@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -16,7 +15,7 @@ import {
   resolveChangelogModalRoute,
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
-import { useWikiWindowVirtualizer } from '@/shared/ui';
+import { useHydrated, useWikiWindowVirtualizer } from '@/shared/ui';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -78,22 +77,6 @@ const UPDATED_ROW_HEIGHT_REM = 10.5;
 const MAX_UPDATED_COLUMNS = 2;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function subscribeToHydration(): () => void {
-  return () => undefined;
-}
-
-function getHydratedSnapshot(): boolean {
-  return true;
-}
-
-function getServerHydratedSnapshot(): boolean {
-  return false;
-}
-
-function useHydrated(): boolean {
-  return useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerHydratedSnapshot);
-}
 
 function getRootFontSize(): number {
   if (typeof window === 'undefined') return 16;

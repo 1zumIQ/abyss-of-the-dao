@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
 import { CharacterCard } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
-import { useWikiWindowVirtualizer } from '@/shared/ui';
+import { useHydrated, useWikiWindowVirtualizer } from '@/shared/ui';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,
@@ -85,22 +85,6 @@ const CARD_IMAGE_HEIGHT_RATIO = 1.5;
 const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const gridMetricsCache = new Map<VersionKey, GridMetrics>();
-
-function subscribeToHydration(): () => void {
-  return () => undefined;
-}
-
-function getHydratedSnapshot(): boolean {
-  return true;
-}
-
-function getServerHydratedSnapshot(): boolean {
-  return false;
-}
-
-function useHydrated(): boolean {
-  return useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerHydratedSnapshot);
-}
 
 function getRootFontSize(): number {
   if (typeof window === 'undefined') return 16;

@@ -7,4 +7,5 @@ export * from './IntentPrefetchLink';
 export * from './LoadingSkeleton';
 export * from './ToastProvider';
 export * from './WikiMainNavigationLink';
+export * from './useHydrated';
 export * from './useWikiWindowVirtualizer';
