@@ -8,64 +8,64 @@
         "added": [
           {
             "name": "烬璃",
-            "gender": "未知",
-            "realm": "",
-            "realmTier": "未知",
+            "gender": "女",
+            "realm": "炼虚初期",
+            "realmTier": "炼虚期",
             "affiliation": "",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%AC%E7%92%83.image.588ba0daf7.webp"
           },
           {
             "name": "绯萝",
-            "gender": "未知",
-            "realm": "二阶初期妖植，实战战力媲美筑基初期",
+            "gender": "女",
+            "realm": "二阶初期",
             "realmTier": "筑基期",
             "affiliation": "幽林血沼守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.e01731ca06.webp"
           },
           {
             "name": "月珑",
-            "gender": "未知",
-            "realm": "四阶初期妖王",
+            "gender": "女",
+            "realm": "四阶初期",
             "realmTier": "元婴期",
             "affiliation": "琉璃净月宫守护者·霜",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp"
           },
           {
             "name": "辛绫",
-            "gender": "未知",
-            "realm": "八阶初期冥兽",
+            "gender": "女",
+            "realm": "八阶初期",
             "realmTier": "大乘期",
             "affiliation": "黄泉冥河引守渡者·渡",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.f7363dfbd6.webp"
           },
           {
             "name": "幽姬",
-            "gender": "未知",
-            "realm": "七阶初期不死生物",
+            "gender": "女",
+            "realm": "七阶初期",
             "realmTier": "合体期",
             "affiliation": "陨圣乱墟守墓者·怨念",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp"
           },
           {
             "name": "玄曦",
-            "gender": "未知",
-            "realm": "伪真仙。由天道一缕气息衍化而生，实力仅无限逼近真仙。",
+            "gender": "女",
+            "realm": "伪真仙",
             "realmTier": "真仙境",
             "affiliation": "天渊起源地守护者·天",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.79d30a0afb.webp"
           },
           {
             "name": "霜甄",
-            "gender": "未知",
-            "realm": "三阶初期傀儡灵体，实战媲美金丹修士",
+            "gender": "女",
+            "realm": "三阶初期",
             "realmTier": "金丹期",
             "affiliation": "庚金剑冢守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%9C%E7%94%84.image.87cfba7569.webp"
           },
           {
             "name": "蜃娆",
-            "gender": "未知",
-            "realm": "六阶初期妖魂，完整本体底蕴等同炼虚初期",
+            "gender": "女",
+            "realm": "六阶初期",
             "realmTier": "炼虚期",
             "affiliation": "无垠沙海镜像守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.36ef066106.webp"
@@ -73,14 +73,14 @@
           {
             "name": "袁战天",
             "gender": "男",
-            "realm": "八阶中期妖帝",
+            "realm": "八阶中期",
             "realmTier": "大乘期",
             "affiliation": "神猿族",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.e3cfa3ee7f.webp"
           },
           {
             "name": "虚渊",
-            "gender": "未知",
+            "gender": "女",
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "五行碎层守护者",
@@ -118,22 +118,6 @@
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.8f32065b84.webp"
           },
           {
-            "name": "魏喑",
-            "settings": [
-              {
-                "field": "宗门/势力",
-                "oldValue": "人道盟、散修",
-                "newValue": "小型势力“人道盟”盟"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "女",
-            "realm": "元婴中期",
-            "realmTier": "元婴期",
-            "affiliation": "小型势力“人道盟”盟",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.5d65064594.webp"
-          },
-          {
             "name": "辟易川",
             "image": {
               "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.6a2ce21362.webp",
@@ -166,107 +150,6 @@
             "realmTier": "化神期",
             "affiliation": "符韵门",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp"
-          },
-          {
-            "name": "卡斯蒂利亚·哈布斯堡",
-            "settings": [
-              {
-                "field": "性别",
-                "oldValue": "女",
-                "newValue": "未知"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "未知",
-            "realm": "合体初期",
-            "realmTier": "合体期",
-            "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.image.5df9fa67ee.webp"
-          },
-          {
-            "name": "代安池",
-            "settings": [
-              {
-                "field": "宗门/势力",
-                "oldValue": "豪猫族、散修",
-                "newValue": "东极青木域"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "女",
-            "realm": "三阶后期妖兽",
-            "realmTier": "金丹期",
-            "affiliation": "东极青木域",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b9d7595948.webp"
-          },
-          {
-            "name": "桃幽",
-            "settings": [
-              {
-                "field": "性别",
-                "oldValue": "女",
-                "newValue": "未知"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "未知",
-            "realm": "大乘后期",
-            "realmTier": "大乘期",
-            "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.cbf2639270.webp"
-          },
-          {
-            "name": "颜小落",
-            "settings": [
-              {
-                "field": "性别",
-                "oldValue": "女",
-                "newValue": "未知"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "未知",
-            "realm": "合体初期",
-            "realmTier": "合体期",
-            "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.e9b2d94eff.webp"
-          },
-          {
-            "name": "桃夭诺",
-            "settings": [
-              {
-                "field": "性别",
-                "oldValue": "女",
-                "newValue": "未知"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "未知",
-            "realm": "化神中期",
-            "realmTier": "化神期",
-            "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.2d4adbc5d0.webp"
-          },
-          {
-            "name": "姜梦",
-            "settings": [
-              {
-                "field": "境界",
-                "oldValue": "炼虚后期",
-                "newValue": "炼虚后期##概述姜梦年少时参与过蜀山考核，灵根资质极差，因此不受重视。但姜梦毫不气馁，慢慢修炼到了炼虚期，如今稳坐蜀山剑门无我峰峰主之位。"
-              },
-              {
-                "field": "性别",
-                "oldValue": "女",
-                "newValue": "未知"
-              }
-            ],
-            "textUpdatedFields": [],
-            "gender": "未知",
-            "realm": "炼虚后期##概述姜梦年少时参与过蜀山考核，灵根资质极差，因此不受重视。但姜梦毫不气馁，慢慢修炼到了炼虚期，如今稳坐蜀山剑门无我峰峰主之位。",
-            "realmTier": "炼虚期",
-            "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%9C%E6%A2%A6.image.938077dd10.webp"
           },
           {
             "name": "顾清清",

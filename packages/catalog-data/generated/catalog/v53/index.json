@@ -9,8 +9,8 @@
       "imageCount": 266,
       "excludedEntries": 143,
       "namelessCount": 0,
-      "missingGenderCount": 14,
-      "missingRealmCount": 1,
+      "missingGenderCount": 0,
+      "missingRealmCount": 0,
       "missingImageCount": 0,
       "femalePortraitVariantCount": 35
     },
@@ -1509,7 +1509,7 @@
         "aliases": [
           "本命天尸·烬璃"
         ],
-        "realmTier": "未知"
+        "realmTier": "炼虚期"
       },
       {
         "id": 310,

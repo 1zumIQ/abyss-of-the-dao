@@ -33,10 +33,75 @@
   },
   "$all": {
     "卡斯蒂利亚·哈布斯堡": {
+      "gender": "女",
       "aliases": [
         "卡斯蒂利亚_哈布斯堡",
         "卡斯蒂利亚"
       ]
+    },
+    "桃幽": {
+      "gender": "女"
+    },
+    "颜小落": {
+      "gender": "女"
+    },
+    "桃夭诺": {
+      "gender": "女"
+    },
+    "姜梦": {
+      "gender": "女",
+      "realm": "炼虚后期"
+    },
+    "烬璃": {
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期"
+    },
+    "绯萝": {
+      "gender": "女",
+      "realm": "二阶初期",
+      "realmTier": "筑基期"
+    },
+    "月珑": {
+      "gender": "女",
+      "realm": "四阶初期",
+      "realmTier": "元婴期"
+    },
+    "辛绫": {
+      "gender": "女",
+      "realm": "八阶初期",
+      "realmTier": "大乘期"
+    },
+    "幽姬": {
+      "gender": "女",
+      "realm": "七阶初期",
+      "realmTier": "合体期"
+    },
+    "玄曦": {
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "伪真仙",
+      "realmTier": "真仙境"
+    },
+    "霜甄": {
+      "gender": "女",
+      "realm": "三阶初期",
+      "realmTier": "金丹期"
+    },
+    "蜃娆": {
+      "gender": "女",
+      "realm": "六阶初期",
+      "realmTier": "炼虚期"
+    },
+    "袁战天": {
+      "realm": "八阶中期",
+      "realmTier": "大乘期"
+    },
+    "虚渊": {
+      "gender": "女",
+      "realm": "化神初期",
+      "realmTier": "化神期"
     },
     "侯小妹": {
       "realm": "筑基初期"
@@ -297,30 +362,12 @@
     },
     "蛛心儿": {
       "affiliation": "万蛛谷"
-    }
-  },
-  "v52": {
-    "卡斯蒂利亚·哈布斯堡": {
-      "gender": "女"
-    },
-    "桃幽": {
-      "gender": "女"
-    },
-    "颜小落": {
-      "gender": "女"
-    },
-    "桃夭诺": {
-      "gender": "女"
     },
     "魏喑": {
       "affiliation": "人道盟、散修",
       "affiliations": [
         "散修"
       ]
-    },
-    "姜梦": {
-      "gender": "女",
-      "realm": "炼虚后期"
     },
     "代安池": {
       "affiliation": "豪猫族、散修",
