@@ -11,11 +11,11 @@ import { versionPath } from '@daoyuan/catalog/versioning';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import {
-  galleryHasFemalePortrait,
-  galleryHasSpecialPortrait,
+  galleryPreferredPortraitVariant,
   galleryPortraitFor,
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
+import type { PortraitPreferences } from '@/modules/catalog/preferences/domain';
 import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
@@ -24,18 +24,17 @@ import {
 type UseGalleryModalOpeningInput = {
   version: VersionKey;
   filteredCharacters: readonly GalleryCharacter[];
-  defaultPortraitVariant: PortraitVariant;
+  portraitPreferences: PortraitPreferences;
   galleryBackgroundSearch?: string;
 };
 
 export function galleryPortraitVariantForCharacter(
   character: GalleryCharacter | undefined,
-  defaultPortraitVariant: PortraitVariant,
+  portraitPreferences: PortraitPreferences,
 ): PortraitVariant | undefined {
   if (!character) return undefined;
-  if (defaultPortraitVariant === 'female' && galleryHasFemalePortrait(character)) return 'female';
-  if (defaultPortraitVariant === 'special' && galleryHasSpecialPortrait(character)) return 'special';
-  return undefined;
+  const variant = galleryPreferredPortraitVariant(character, portraitPreferences);
+  return variant === 'male' ? undefined : variant;
 }
 
 export function characterPathWithPortrait(
@@ -68,7 +67,7 @@ export function modalOpeningPortraitAsset(
 export function useGalleryModalOpening({
   version,
   filteredCharacters,
-  defaultPortraitVariant,
+  portraitPreferences,
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
   const { patchModalInteractionState } = useModalInteraction();
@@ -111,7 +110,7 @@ export function useGalleryModalOpening({
   }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
 
   const selectCharacter = useCallback((character: GalleryCharacter) => {
-    const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+    const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
     const portrait = galleryPortraitFor(character, portraitVariant);
     const path = characterPathWithPortrait(version, character, portraitVariant);
     const modalRouteScope = getGalleryModalRouteScope();
@@ -133,13 +132,13 @@ export function useGalleryModalOpening({
       portrait,
       label: `正在打开 ${character.name} 详情`,
     });
-  }, [characterSequenceEntries, defaultPortraitVariant, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, version]);
+  }, [characterSequenceEntries, getGalleryModalRouteScope, openRouteModal, portraitPreferences, resolveGalleryRoute, version]);
 
   const buildCharacterRouteTarget = useCallback((character: GalleryCharacter) => {
-    const portraitVariant = galleryPortraitVariantForCharacter(character, defaultPortraitVariant);
+    const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
     const path = characterPathWithPortrait(version, character, portraitVariant);
     return resolveGalleryRoute(path);
-  }, [defaultPortraitVariant, resolveGalleryRoute, version]);
+  }, [portraitPreferences, resolveGalleryRoute, version]);
 
   return {
     characterSequenceEntries,

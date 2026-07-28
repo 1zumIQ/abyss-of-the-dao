@@ -19,22 +19,28 @@ function Probe() {
     favoriteNames,
     favoriteList,
     defaultVersion,
-    defaultPortraitVariant,
+    portraitPreferences,
     isFavoriteListHydrated,
     toggleFavorite,
     setDefaultVersion,
-    setDefaultPortraitVariant,
+    setPortraitPreference,
   } = useUserPreferences();
+  const activePortraitPreferences = [
+    portraitPreferences.female ? 'female' : '',
+    portraitPreferences.special ? 'special' : '',
+  ].filter(Boolean).join('+') || 'male';
   return (
     <div>
       <p data-testid="favorites">{[...favoriteNames].join(',')}</p>
       <p data-testid="favorite-list">{favoriteList.join(',')}</p>
       <p data-testid="version">{defaultVersion}</p>
-      <p data-testid="portrait">{defaultPortraitVariant}</p>
+      <p data-testid="portrait">{activePortraitPreferences}</p>
       <p data-testid="favorites-hydrated">{String(isFavoriteListHydrated)}</p>
       <button type="button" onClick={() => toggleFavorite('林若悠')}>toggle favorite</button>
       <button type="button" onClick={() => setDefaultVersion('v49')}>set version</button>
-      <button type="button" onClick={() => setDefaultPortraitVariant('female')}>set portrait</button>
+      <button type="button" onClick={() => setPortraitPreference('female', true)}>enable female</button>
+      <button type="button" onClick={() => setPortraitPreference('special', true)}>enable special</button>
+      <button type="button" onClick={() => setPortraitPreference('female', false)}>disable female</button>
     </div>
   );
 }
@@ -90,6 +96,12 @@ describe('UserPreferencesProvider', () => {
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('林若悠,乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v50');
     expect(screen.getByTestId('portrait')).toHaveTextContent('female');
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
+        schemaVersion: 3,
+        data: { female: true, special: false },
+      });
+    });
 
     await user.click(screen.getByRole('button', { name: 'toggle favorite' }));
     await waitFor(() => {
@@ -107,11 +119,11 @@ describe('UserPreferencesProvider', () => {
       });
     });
 
-    await user.click(screen.getByRole('button', { name: 'set portrait' }));
+    await user.click(screen.getByRole('button', { name: 'enable special' }));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 2,
-        data: 'female',
+        schemaVersion: 3,
+        data: { female: true, special: true },
       });
     });
   });
@@ -152,7 +164,7 @@ describe('UserPreferencesProvider', () => {
     });
   });
 
-  it('normalizes corrupt portrait storage to male', async () => {
+  it('normalizes corrupt portrait storage to disabled preferences', async () => {
     window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('unknown'));
 
     render(
@@ -164,13 +176,13 @@ describe('UserPreferencesProvider', () => {
     await waitFor(() => expect(screen.getByTestId('portrait')).toHaveTextContent('male'));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 2,
-        data: 'male',
+        schemaVersion: 3,
+        data: { female: false, special: false },
       });
     });
   });
 
-  it('synchronizes portrait preference to cookies', async () => {
+  it('updates portrait preferences independently and synchronizes the combined cookie', async () => {
     const user = userEvent.setup();
 
     render(
@@ -183,9 +195,21 @@ describe('UserPreferencesProvider', () => {
       expect(document.cookie).toContain('default-portrait=male');
     });
 
-    await user.click(screen.getByRole('button', { name: 'set portrait' }));
+    await user.click(screen.getByRole('button', { name: 'enable female' }));
     await waitFor(() => {
       expect(document.cookie).toContain('default-portrait=female');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'enable special' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('portrait')).toHaveTextContent('female+special');
+      expect(document.cookie).toContain('default-portrait=female+special');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'disable female' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('portrait')).toHaveTextContent('special');
+      expect(document.cookie).toContain('default-portrait=special');
     });
   });
 

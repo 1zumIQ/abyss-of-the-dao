@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import {
+  DEFAULT_PORTRAIT_PREFERENCES,
   DEFAULT_PORTRAIT_COOKIE_NAME,
   DEFAULT_VERSION_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
@@ -8,9 +9,10 @@ import {
   VERSION_STORAGE_KEY,
   buildDefaultPortraitCookie,
   buildDefaultVersionCookie,
+  portraitPreferencesFromVariant,
   readCookieValue,
+  resolvePreferredPortraitVariant,
   sanitizeFavoriteList,
-  sanitizeStoredPortrait,
   sanitizeStoredVersion,
 } from './preferences';
 
@@ -37,13 +39,28 @@ describe('preferences domain helpers', () => {
     expect(sanitizeStoredVersion('bad', 'v50')).toBe('v50');
   });
 
-  it('normalizes stored portrait defaults', () => {
-    expect(sanitizeStoredPortrait('female')).toBe('female');
-    expect(sanitizeStoredPortrait(' FEMALE ')).toBe('female');
-    expect(sanitizeStoredPortrait('male')).toBe('male');
-    expect(sanitizeStoredPortrait('special')).toBe('special');
-    expect(sanitizeStoredPortrait('bad')).toBe('male');
-    expect(sanitizeStoredPortrait(null)).toBe('male');
+  it('migrates scalar portrait variants to independent preferences', () => {
+    expect(portraitPreferencesFromVariant('female')).toEqual({ female: true, special: false });
+    expect(portraitPreferencesFromVariant(' FEMALE ')).toEqual({ female: true, special: false });
+    expect(portraitPreferencesFromVariant('male')).toEqual(DEFAULT_PORTRAIT_PREFERENCES);
+    expect(portraitPreferencesFromVariant('special')).toEqual({ female: false, special: true });
+    expect(portraitPreferencesFromVariant('bad')).toBeUndefined();
+    expect(portraitPreferencesFromVariant(null)).toBeUndefined();
+  });
+
+  it('resolves special before female when both preferences and capabilities are enabled', () => {
+    expect(resolvePreferredPortraitVariant(
+      { female: true, special: true },
+      { female: true, special: true },
+    )).toBe('special');
+    expect(resolvePreferredPortraitVariant(
+      { female: true, special: true },
+      { female: true, special: false },
+    )).toBe('female');
+    expect(resolvePreferredPortraitVariant(
+      { female: true, special: true },
+      { female: false, special: false },
+    )).toBe('male');
   });
 
   it('builds and reads the default-version cookie value', () => {
@@ -53,7 +70,8 @@ describe('preferences domain helpers', () => {
   });
 
   it('builds and reads the default-portrait cookie value', () => {
-    expect(buildDefaultPortraitCookie('female')).toBe('default-portrait=female; path=/; max-age=31536000; SameSite=Lax');
+    expect(buildDefaultPortraitCookie({ female: true, special: false })).toBe('default-portrait=female; path=/; max-age=31536000; SameSite=Lax');
+    expect(buildDefaultPortraitCookie({ female: true, special: true })).toBe('default-portrait=female+special; path=/; max-age=31536000; SameSite=Lax');
     expect(readCookieValue('default-portrait', 'foo=1; default-portrait=male; bar=2')).toBe('male');
   });
 });

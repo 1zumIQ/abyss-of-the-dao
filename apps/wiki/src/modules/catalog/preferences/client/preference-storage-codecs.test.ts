@@ -12,22 +12,43 @@ describe('preference storage codecs', () => {
       data: ['林若悠', '乔梦玉'],
     });
     expect(versionStorageCodec.decode(' V50 ')).toEqual({ schemaVersion: 1, data: 'v50' });
-    expect(portraitStorageCodec.decode(' FEMALE ')).toEqual({ schemaVersion: 2, data: 'female' });
+    expect(portraitStorageCodec.decode(' FEMALE ')).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: false },
+    });
     expect(versionStorageCodec.encode('v51')).toEqual({ schemaVersion: 1, data: 'v51' });
   });
 
-  it('migrates portrait v1, writes v2 special values, and rejects future versions', () => {
+  it('migrates portrait v1 and v2, writes v3 independent preferences, and rejects future versions', () => {
     expect(portraitStorageCodec.decode({
       schemaVersion: 1,
       data: 'female',
-    })).toEqual({ schemaVersion: 2, data: 'female' });
-    expect(portraitStorageCodec.encode('special')).toEqual({
+    })).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: false },
+    });
+    expect(portraitStorageCodec.decode({
       schemaVersion: 2,
       data: 'special',
+    })).toEqual({
+      schemaVersion: 3,
+      data: { female: false, special: true },
+    });
+    expect(portraitStorageCodec.encode({ female: true, special: true })).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: true },
+    });
+    expect(portraitStorageCodec.decode({
+      schemaVersion: 3,
+      futureRoot: true,
+      data: { female: true, special: true, futurePreference: true },
+    })).toEqual({
+      schemaVersion: 3,
+      data: { female: true, special: true },
     });
     expect(portraitStorageCodec.safeDecode({
-      schemaVersion: 3,
-      data: 'special',
+      schemaVersion: 4,
+      data: { female: true, special: true },
     }).success).toBe(false);
   });
 

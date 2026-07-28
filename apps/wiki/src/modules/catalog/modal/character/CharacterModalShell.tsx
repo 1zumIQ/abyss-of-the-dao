@@ -12,6 +12,8 @@ import {
 } from '@daoyuan/catalog/versioning';
 import {
   characterPrimaryPortraitFor,
+  hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
@@ -37,6 +39,7 @@ import {
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
+import { resolvePreferredPortraitVariant } from '@/modules/catalog/preferences/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import {
   formatModalMediaAspect,
@@ -260,12 +263,16 @@ function CharacterModalShellContent({
     isMobileModalViewport,
     getModalViewportServerSnapshot,
   );
-  const { favoriteNames, toggleFavorite, defaultPortraitVariant } = useUserPreferences();
+  const { favoriteNames, toggleFavorite, portraitPreferences } = useUserPreferences();
   const favorite = favoriteNames.has(character.name);
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
-  const fallbackPortrait = shareLandingPortrait ?? defaultPortraitVariant;
-  const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || defaultPortraitVariant !== 'male';
+  const preferredPortraitVariant = resolvePreferredPortraitVariant(portraitPreferences, {
+    female: hasFemalePortraitVariant(character),
+    special: hasSpecialPortraitVariant(character),
+  });
+  const fallbackPortrait = shareLandingPortrait ?? preferredPortraitVariant;
+  const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || preferredPortraitVariant !== 'male';
   const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
     resolvePortraitRouteStateFromLocation({
       character,

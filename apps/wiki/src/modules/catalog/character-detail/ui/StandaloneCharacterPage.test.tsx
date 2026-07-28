@@ -103,6 +103,20 @@ describe('StandaloneCharacterPage', () => {
       .toHaveAttribute('aria-checked', 'false');
   });
 
+  it('uses special before female when both global preferences are enabled', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 3,
+      data: { female: true, special: true },
+    }));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
+    });
+  });
+
   it('keeps the hero actions ordered as rank badge, applause, then share', async () => {
     renderPage();
 

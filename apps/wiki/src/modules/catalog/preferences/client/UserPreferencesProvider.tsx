@@ -3,19 +3,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import { mergeImportedFavoriteLists } from '@/modules/catalog/preferences/migration';
 import {
+  DEFAULT_PORTRAIT_PREFERENCES,
   DEFAULT_VERSION_COOKIE_NAME,
   DEFAULT_PORTRAIT_COOKIE_NAME,
   FAVORITES_STORAGE_KEY,
   PORTRAIT_STORAGE_KEY,
   VERSION_STORAGE_KEY,
-  buildDefaultPortraitCookie,
   buildDefaultVersionCookie,
   readCookieValue,
   sanitizeFavoriteList,
-  sanitizeStoredPortrait,
   sanitizeStoredVersion,
   writeDefaultPortraitCookie,
   writeDefaultVersionCookie,
@@ -23,6 +21,8 @@ import {
   encodeVersionPreference,
   favoriteListStorageCodec,
   portraitStorageCodec,
+  type AlternatePortraitVariant,
+  type PortraitPreferences,
   type PreferenceStorageCodec,
   versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
@@ -46,12 +46,12 @@ type UserPreferencesContextValue = {
   favoriteNames: Set<string>;
   favoriteList: string[];
   defaultVersion: VersionKey;
-  defaultPortraitVariant: PortraitVariant;
+  portraitPreferences: PortraitPreferences;
   isFavoriteListHydrated: boolean;
   isPortraitHydrated: boolean;
   isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
-  setDefaultPortraitVariant: (portrait: PortraitVariant) => void;
+  setPortraitPreference: (variant: AlternatePortraitVariant, enabled: boolean) => void;
   toggleFavorite: (name: string) => void;
   mergeImportedPreferences: (preferences: ImportedPreferences) => ImportedPreferencesResult;
 };
@@ -97,7 +97,7 @@ function restoreDefaultVersionCookie(value: string | undefined): void {
 function restoreDefaultPortraitCookie(value: string | undefined): void {
   if (typeof document === 'undefined') return;
   if (value) {
-    document.cookie = buildDefaultPortraitCookie(value as PortraitVariant);
+    document.cookie = `${DEFAULT_PORTRAIT_COOKIE_NAME}=${value}; path=/; max-age=31536000; SameSite=Lax`;
   } else {
     document.cookie = `${DEFAULT_PORTRAIT_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
   }
@@ -122,13 +122,13 @@ export function UserPreferencesProvider({
   );
   const [storedPortrait, setStoredPortrait, isPortraitHydrated] = useLocalStorageState(
     PORTRAIT_STORAGE_KEY,
-    'male' as const,
+    DEFAULT_PORTRAIT_PREFERENCES,
     portraitStorageCodec,
   );
   const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
-  const defaultPortraitVariant = sanitizeStoredPortrait(storedPortrait);
+  const portraitPreferences = storedPortrait;
 
   useEffect(() => {
     if (!hasSameStringItems(storedFavoriteList, favoriteList)) {
@@ -143,18 +143,23 @@ export function UserPreferencesProvider({
   }, [defaultVersion, setStoredVersion, storedVersion]);
 
   useEffect(() => {
-    if (storedPortrait !== defaultPortraitVariant) {
-      setStoredPortrait(defaultPortraitVariant);
-    }
-  }, [defaultPortraitVariant, setStoredPortrait, storedPortrait]);
-
-  useEffect(() => {
     writeDefaultVersionCookie(defaultVersion);
   }, [defaultVersion]);
 
   useEffect(() => {
-    writeDefaultPortraitCookie(defaultPortraitVariant);
-  }, [defaultPortraitVariant]);
+    writeDefaultPortraitCookie(portraitPreferences);
+  }, [portraitPreferences]);
+
+  const setPortraitPreference = useCallback((
+    variant: AlternatePortraitVariant,
+    enabled: boolean,
+  ) => {
+    setStoredPortrait((previous) => (
+      previous[variant] === enabled
+        ? previous
+        : { ...previous, [variant]: enabled }
+    ));
+  }, [setStoredPortrait]);
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -222,12 +227,12 @@ export function UserPreferencesProvider({
     favoriteNames,
     favoriteList,
     defaultVersion,
-    defaultPortraitVariant,
+    portraitPreferences,
     isFavoriteListHydrated,
     isPortraitHydrated,
     isVersionHydrated,
     setDefaultVersion: setStoredVersion,
-    setDefaultPortraitVariant: setStoredPortrait,
+    setPortraitPreference,
     toggleFavorite(name: string) {
       setStoredFavoriteList(favoriteNames.has(name)
         ? favoriteList.filter((item) => item !== name)
@@ -236,14 +241,14 @@ export function UserPreferencesProvider({
     mergeImportedPreferences,
   }), [
     defaultVersion,
-    defaultPortraitVariant,
     favoriteList,
     favoriteNames,
     isFavoriteListHydrated,
     isPortraitHydrated,
     isVersionHydrated,
     mergeImportedPreferences,
-    setStoredPortrait,
+    portraitPreferences,
+    setPortraitPreference,
     setStoredFavoriteList,
     setStoredVersion,
   ]);

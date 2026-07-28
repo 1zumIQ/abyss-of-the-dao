@@ -31,6 +31,10 @@ import {
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferencesContext } from '@/modules/catalog/preferences/client';
+import {
+  DEFAULT_PORTRAIT_PREFERENCES,
+  resolvePreferredPortraitVariant,
+} from '@/modules/catalog/preferences/domain';
 import { ApplauseButton, ApplauseStatsPopover } from '@/modules/catalog/applause/ui';
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
@@ -58,7 +62,11 @@ function StandaloneCharacterPageContent({
 }: StandaloneCharacterPageProps) {
   useApplauseCharacterConsumer(character.id);
   const userPreferences = useUserPreferencesContext();
-  const defaultPortraitVariant = userPreferences?.defaultPortraitVariant ?? 'male';
+  const portraitPreferences = userPreferences?.portraitPreferences ?? DEFAULT_PORTRAIT_PREFERENCES;
+  const preferredPortraitVariant = resolvePreferredPortraitVariant(portraitPreferences, {
+    female: hasFemalePortraitVariant(character),
+    special: hasSpecialPortraitVariant(character),
+  });
   const isPortraitHydrated = userPreferences?.isPortraitHydrated ?? true;
   const supportsPortraitToggle = hasFemalePortraitVariant(character);
   const hasAlternatePortrait = supportsPortraitToggle || hasSpecialPortraitVariant(character);
@@ -88,8 +96,8 @@ function StandaloneCharacterPageContent({
     let cancelled = false;
     const state = resolvePortraitRouteStateFromLocation({
       character,
-      fallbackPortrait: defaultPortraitVariant,
-      fallbackShouldShare: defaultPortraitVariant !== 'male',
+      fallbackPortrait: preferredPortraitVariant,
+      fallbackShouldShare: preferredPortraitVariant !== 'male',
       isPortraitHydrated,
       waitForPreferenceHydration: true,
     });
@@ -113,7 +121,7 @@ function StandaloneCharacterPageContent({
     return () => {
       cancelled = true;
     };
-  }, [character, defaultPortraitVariant, isPortraitHydrated]);
+  }, [character, isPortraitHydrated, preferredPortraitVariant]);
 
   const handlePortraitVariantChange = (variant: PortraitVariant) => {
     setActivePortraitVariant(variant);

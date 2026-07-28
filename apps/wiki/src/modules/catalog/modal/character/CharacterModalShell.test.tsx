@@ -7,6 +7,7 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   FAVORITES_STORAGE_KEY,
+  PORTRAIT_STORAGE_KEY,
   VERSION_STORAGE_KEY,
   encodeFavoriteListPreference,
   encodeVersionPreference,
@@ -144,6 +145,12 @@ const hanFemalePortrait = portrait(
   1200,
   'data:image/webp;base64,ZmVtYWxl',
 );
+const hanSpecialPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-special.webp',
+  720,
+  1200,
+  'data:image/webp;base64,c3BlY2lhbA==',
+);
 const han = {
   ...lin,
   id: 4,
@@ -155,7 +162,7 @@ const han = {
   portraits: {
     default: [hanMalePortrait],
     female: [hanFemalePortrait],
-    special: [],
+    special: [hanSpecialPortrait],
   },
 } satisfies CharacterRecord;
 
@@ -676,6 +683,27 @@ describe('CharacterModalShell', () => {
       expect(window.location.search).toBe('?portrait=male');
     });
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanMalePortrait.url);
+  });
+
+  it('uses special before female when both global preferences are enabled', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 3,
+      data: { female: true, special: true },
+    }));
+    window.history.replaceState({}, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanSpecialPortrait.url);
+      expect(window.location.search).toBe('?portrait=special');
+    });
   });
 
   it('uses the active female portrait size for the initial modal frame', async () => {

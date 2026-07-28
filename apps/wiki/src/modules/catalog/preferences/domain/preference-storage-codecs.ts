@@ -5,12 +5,16 @@ import {
   type VersionedEnvelopeStorageCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
-import { sanitizeFavoriteList } from './preferences';
+import {
+  portraitPreferencesFromVariant,
+  portraitPreferencesForVariant,
+  sanitizeFavoriteList,
+  type PortraitPreferences,
+} from './preferences';
 
 export const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
-export const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 2 as const;
+export const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 3 as const;
 
 function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
   return createUnversionedLegacySchema(z.unknown())
@@ -27,7 +31,11 @@ function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
 const favoriteListSchema = z.array(z.string());
 const versionSchema = z.custom<VersionKey>((value) => normalizeVersionKey(value) === value);
 const portraitV1Schema = z.enum(['male', 'female']);
-const portraitSchema = z.enum(['male', 'female', 'special']);
+const portraitV2Schema = z.enum(['male', 'female', 'special']);
+const portraitSchema = z.object({
+  female: z.boolean(),
+  special: z.boolean(),
+});
 
 export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: PREFERENCE_STORAGE_SCHEMA_VERSION,
@@ -53,11 +61,16 @@ export const portraitStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: portraitSchema,
   persistedSchema: z.union([
-    legacySchema((value) => normalizePortraitVariant(value)),
+    legacySchema((value) => portraitPreferencesFromVariant(value)),
     createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, portraitV1Schema),
+    createEnvelopeSchema(2, portraitV2Schema),
     createEnvelopeSchema(PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
   ]),
-  migrate: (persisted) => persisted.data,
+  migrate: (persisted) => (
+    typeof persisted.data === 'string'
+      ? portraitPreferencesForVariant(persisted.data)
+      : persisted.data
+  ),
 });
 
 export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data>;
@@ -70,4 +83,4 @@ export function encodeVersionPreference(value: VersionKey): string {
   return versionStorageCodec.encodeJson(value);
 }
 
-export type StoredPortraitPreference = PortraitVariant;
+export type StoredPortraitPreference = PortraitPreferences;

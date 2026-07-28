@@ -113,10 +113,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     favoriteNames,
     toggleFavorite,
     defaultVersion,
-    defaultPortraitVariant,
+    portraitPreferences,
     isVersionHydrated,
     setDefaultVersion,
-    setDefaultPortraitVariant,
+    setPortraitPreference,
   } = useUserPreferences();
   const initialShareToastRef = useRef<string | undefined>(undefined);
   const [gridColumnCount, setGridColumnCount] = useState<number>();
@@ -189,7 +189,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   } = useGalleryModalOpening({
     version,
     filteredCharacters: ordering.characters,
-    defaultPortraitVariant,
+    portraitPreferences,
     galleryBackgroundSearch,
   });
 
@@ -297,14 +297,14 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
                   <PortraitVariantButton
                     id="mobile-menu-portrait-default"
-                    defaultPortraitVariant={defaultPortraitVariant}
-                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    active={portraitPreferences.female}
+                    onActiveChange={(enabled) => setPortraitPreference('female', enabled)}
                     disabled={!hasFemalePortraits}
                   />
                   <SpecialPortraitButton
                     id="mobile-menu-portrait-special"
-                    defaultPortraitVariant={defaultPortraitVariant}
-                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    active={portraitPreferences.special}
+                    onActiveChange={(enabled) => setPortraitPreference('special', enabled)}
                     disabled={!hasSpecialPortraits}
                   />
                   <FavoritesOnlyButton
@@ -476,8 +476,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           orderMode={orderMode}
           rankingState={weeklyRanking.state}
           onOrderModeChange={changeOrderMode}
-          defaultPortraitVariant={defaultPortraitVariant}
-          onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+          portraitPreferences={portraitPreferences}
+          onPortraitPreferenceChange={setPortraitPreference}
           hasFemalePortraits={hasFemalePortraits}
           hasSpecialPortraits={hasSpecialPortraits}
           version={version}
@@ -514,7 +514,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               favoriteNames={favoriteNames}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
-              portraitVariant={defaultPortraitVariant}
+              portraitPreferences={portraitPreferences}
               getRouteTarget={buildCharacterRouteTarget}
               freezeMeasurements={freezeGridMeasurements}
             />
