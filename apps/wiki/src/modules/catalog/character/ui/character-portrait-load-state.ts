@@ -1,64 +1,95 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
-import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 
-// Portrait URLs are content-addressed, so successful loads stay valid for this page session.
-const loadedOriginalPortraitUrls = new Set<string>();
-const originalPortraitListeners = new Set<() => void>();
+type CharacterPortraitLoadState = Readonly<{
+  thumbnailUrl?: string;
+  originalLoaded: boolean;
+}>;
 
-function emitOriginalPortraitChange() {
-  for (const listener of originalPortraitListeners) {
+const EMPTY_PORTRAIT_LOAD_STATE: CharacterPortraitLoadState = {
+  originalLoaded: false,
+};
+
+// Portrait URLs are content-addressed, so decoded resources stay valid for this page session.
+const portraitLoadStates = new Map<string, CharacterPortraitLoadState>();
+const portraitLoadListeners = new Map<string, Set<() => void>>();
+
+function portraitLoadStateFor(url: string | undefined): CharacterPortraitLoadState {
+  return url ? portraitLoadStates.get(url) ?? EMPTY_PORTRAIT_LOAD_STATE : EMPTY_PORTRAIT_LOAD_STATE;
+}
+
+function subscribeToPortraitLoadState(url: string | undefined, listener: () => void) {
+  if (!url) return () => undefined;
+
+  const listeners = portraitLoadListeners.get(url) ?? new Set();
+  listeners.add(listener);
+  portraitLoadListeners.set(url, listeners);
+
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) portraitLoadListeners.delete(url);
+  };
+}
+
+function updatePortraitLoadState(
+  url: string,
+  update: (current: CharacterPortraitLoadState) => CharacterPortraitLoadState,
+) {
+  const current = portraitLoadStateFor(url);
+  const next = update(current);
+  if (next === current) return;
+
+  portraitLoadStates.set(url, next);
+  for (const listener of portraitLoadListeners.get(url) ?? []) {
     listener();
   }
 }
 
-function subscribeToOriginalPortraits(listener: () => void) {
-  originalPortraitListeners.add(listener);
-  return () => {
-    originalPortraitListeners.delete(listener);
-  };
+function portraitLoadStateOnServer() {
+  return EMPTY_PORTRAIT_LOAD_STATE;
 }
 
-function originalPortraitNotLoadedOnServer() {
-  return false;
-}
-
-export function characterPortraitBlurDataURLFor(
-  portrait: WikiPortraitSource | undefined,
-  delivery: 'thumbnail' | 'original',
-) {
-  if (!portrait) return undefined;
-  const blurDataURL = portrait.blurDataURL?.trim();
-  if (!blurDataURL) return undefined;
-  if (delivery === 'original' && loadedOriginalPortraitUrls.has(portrait.url)) return undefined;
-  return blurDataURL;
-}
-
-export function useOriginalCharacterPortraitBlurDataURL(
-  portrait: WikiPortraitSource | undefined,
-) {
-  const originalUrl = portrait?.url;
-  const getSnapshot = useCallback(
-    () => Boolean(originalUrl && loadedOriginalPortraitUrls.has(originalUrl)),
+export function useCharacterPortraitLoadState(originalUrl: string | undefined) {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeToPortraitLoadState(originalUrl, listener),
     [originalUrl],
   );
-  useSyncExternalStore(
-    subscribeToOriginalPortraits,
-    getSnapshot,
-    originalPortraitNotLoadedOnServer,
+  const getSnapshot = useCallback(
+    () => portraitLoadStateFor(originalUrl),
+    [originalUrl],
   );
 
-  return characterPortraitBlurDataURLFor(portrait, 'original');
+  return useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    portraitLoadStateOnServer,
+  );
+}
+
+export function rememberCharacterPortraitThumbnail(originalUrl: string, thumbnailUrl: string) {
+  const normalizedUrl = thumbnailUrl.trim();
+  if (!normalizedUrl) return;
+
+  updatePortraitLoadState(originalUrl, (current) => (
+    current.thumbnailUrl === normalizedUrl
+      ? current
+      : { ...current, thumbnailUrl: normalizedUrl }
+  ));
 }
 
 export function markOriginalCharacterPortraitLoaded(url: string) {
-  if (loadedOriginalPortraitUrls.has(url)) return;
-  loadedOriginalPortraitUrls.add(url);
-  emitOriginalPortraitChange();
+  updatePortraitLoadState(url, (current) => (
+    current.originalLoaded
+      ? current
+      : { ...current, originalLoaded: true }
+  ));
 }
 
 export function forgetOriginalCharacterPortraitLoaded(url: string) {
-  if (!loadedOriginalPortraitUrls.delete(url)) return;
-  emitOriginalPortraitChange();
+  updatePortraitLoadState(url, (current) => (
+    current.originalLoaded
+      ? { ...current, originalLoaded: false }
+      : current
+  ));
 }

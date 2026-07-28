@@ -265,10 +265,6 @@
     height: var(--modal-mobile-expanded-frame-height);
   }
 
-  .c-character-modal__media .c-character-modal__media-blur-bg {
-    opacity: 1;
-  }
-
   .c-character-modal__media img {
     position: absolute;
     inset: 0;

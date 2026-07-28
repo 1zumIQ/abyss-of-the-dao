@@ -14,10 +14,7 @@ import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
-import {
-  CharacterPortraitImage,
-  useOriginalCharacterPortraitBlurDataURL,
-} from '@/modules/catalog/character/ui';
+import { CharacterPortraitHandoff } from '@/modules/catalog/character/ui';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -40,7 +37,6 @@ export function CharacterModalLoadingState({
 } = {}) {
   const modalInteraction = useModalInteractionContext();
   const portrait = portraitProp ?? modalInteraction?.openingPortrait;
-  const portraitBlurDataURL = useOriginalCharacterPortraitBlurDataURL(portrait);
   const imageSize = hasWikiPortraitDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : undefined;
@@ -92,25 +88,15 @@ export function CharacterModalLoadingState({
             aria-hidden="true"
           >
             {portrait ? (
-              <>
-                {portraitBlurDataURL ? (
-                  <div
-                    className="c-character-modal__media-blur-bg"
-                    style={{ backgroundImage: `url("${portraitBlurDataURL}")` }}
-                  />
-                ) : null}
-                <CharacterPortraitImage
-                  key={portrait.url}
-                  portrait={portrait}
-                  delivery="original"
-                  alt=""
-                  fallbackText=""
-                  className="c-character-modal__media-image--opening"
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority="high"
-                />
-              </>
+              <CharacterPortraitHandoff
+                portrait={portrait}
+                alt=""
+                fallbackText=""
+                className="c-character-modal__media-image--opening"
+                loadingFallback={(
+                  <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
+                )}
+              />
             ) : (
               <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
             )}

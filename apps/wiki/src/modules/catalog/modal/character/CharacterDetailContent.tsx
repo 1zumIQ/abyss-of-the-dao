@@ -12,10 +12,9 @@ import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
-  CharacterPortraitImage,
+  CharacterPortraitHandoff,
   InfoGrid,
   PortraitVariantToggle,
-  useOriginalCharacterPortraitBlurDataURL,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
@@ -132,35 +131,22 @@ export function CharacterDetailContent({
     : undefined;
   const effectivePortraitVariant = activePortraitVariant ?? activeShareLanding?.portrait ?? 'male';
   const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant);
-  const portraitBlurDataURL = useOriginalCharacterPortraitBlurDataURL(portrait);
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
   const portraitFailed = portrait?.url === failedPortraitUrl;
   const showPortraitToggle = hasFemalePortraitVariant(character);
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
-    <>
-      {portraitBlurDataURL ? (
-        <div
-          className="c-character-modal__media-blur-bg"
-          style={{ backgroundImage: `url(${portraitBlurDataURL})` }}
-        />
-      ) : null}
-      <CharacterPortraitImage
-        key={portrait?.url ?? `missing:${character.id}`}
-        portrait={portrait}
-        delivery="original"
-        alt={character.name}
-        fallbackText={character.name.slice(0, 2)}
-        fallbackClassName="c-text-avatar--large"
-        className="c-character-modal__media-image"
-        loading="eager"
-        fetchPriority="high"
-        onError={() => {
-          if (portrait) setFailedPortraitUrl(portrait.url);
-        }}
-      />
-    </>
+    <CharacterPortraitHandoff
+      portrait={portrait}
+      alt={character.name}
+      fallbackText={character.name.slice(0, 2)}
+      fallbackClassName="c-text-avatar--large"
+      className="c-character-modal__media-image"
+      onError={() => {
+        if (portrait) setFailedPortraitUrl(portrait.url);
+      }}
+    />
   );
 
   return (
