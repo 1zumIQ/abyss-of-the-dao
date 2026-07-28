@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
-import { LoreCategoryPage } from '@/app/composition/lore/LorePages';
+import { LoreCategoryPage } from '@/app/composition/lore/LoreDirectoryPages';
 import { markdownPlainTextSummary } from '@daoyuan/catalog/terms/index';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/catalog/lore/routes';
 import {

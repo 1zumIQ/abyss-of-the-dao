@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
-import { ModalLoreRouteView } from '@/modules/catalog/modal/ui';
 import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
+import { ModalLoreRouteView } from '@/modules/catalog/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/modules/catalog/modal/server';
 
 type ChangelogModalLorePageProps = {

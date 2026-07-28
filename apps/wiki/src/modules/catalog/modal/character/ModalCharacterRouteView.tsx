@@ -1,11 +1,16 @@
 'use client';
 
-import type { CharacterLinkEntry, CharacterNavigationEntry, CharacterRecord } from '@daoyuan/catalog/character/domain';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
+import type {
+  CharacterNavigationEntry,
+  CharacterRecord,
+} from '@daoyuan/catalog/character/domain';
+import type { LoreIndexEntry } from '@daoyuan/catalog/lore/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { CharacterModalShell, MissingCharacterModalShell } from '../character/CharacterModalShell';
-import { LoreModalShell } from '../lore/LoreModalShell';
-import type { ModalSurfaceName } from './modal-surface';
+import {
+  CharacterModalShell,
+  MissingCharacterModalShell,
+} from './CharacterModalShell';
+import type { ModalSurfaceName } from '../ui/modal-surface';
 
 type ModalCharacterRouteViewData =
   | {
@@ -20,12 +25,6 @@ type ModalCharacterRouteViewData =
     loreEntriesForLinks: Array<Pick<LoreIndexEntry, 'id' | 'category' | 'title' | 'keys'>>;
     versionsWithCharacter: VersionKey[];
   };
-
-type ModalLoreRouteViewData = {
-  entry: LoreRecord;
-  loreEntries: LoreIndexEntry[];
-  characterLinks: CharacterLinkEntry[];
-};
 
 export function ModalCharacterRouteView({
   version,
@@ -55,26 +54,6 @@ export function ModalCharacterRouteView({
       loreEntriesForLinks={data.loreEntriesForLinks}
       availableVersions={data.versionsWithCharacter}
       initialImageSize={data.character.imageSize}
-      surface={surface}
-    />
-  );
-}
-
-export function ModalLoreRouteView({
-  version,
-  data,
-  surface = 'default',
-}: {
-  version: VersionKey;
-  data: ModalLoreRouteViewData;
-  surface?: ModalSurfaceName;
-}) {
-  return (
-    <LoreModalShell
-      version={version}
-      entry={data.entry}
-      loreEntries={data.loreEntries}
-      characterLinks={data.characterLinks}
       surface={surface}
     />
   );

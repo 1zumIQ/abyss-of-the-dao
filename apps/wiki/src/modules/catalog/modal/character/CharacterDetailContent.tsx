@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/catalog/sharing/domain';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui';
+import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
   InfoGrid,

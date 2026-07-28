@@ -234,6 +234,29 @@ describe('normalizeWorkshopImage', () => {
     );
   });
 
+  it.each(['gif', 'tiff'] as const)(
+    'rejects an unsupported %s container even when it is declared as PNG',
+    async (format) => {
+      const source = await sharp({
+        create: {
+          width: 2,
+          height: 2,
+          channels: 3,
+          background: { r: 16, g: 32, b: 64 },
+        },
+      })[format]().toBuffer();
+
+      await expectImageError(
+        normalizeWorkshopImage({
+          bytes: source,
+          declaredMediaType: 'image/png',
+          purpose: 'asset',
+        }),
+        'SOURCE_DECODE_FAILED',
+      );
+    },
+  );
+
   it('uses one total deadline across metadata, main output, and LQIP compute', async () => {
     const source = await createImage('jpeg', 6_000, 5_000);
     const startedAt = performance.now();

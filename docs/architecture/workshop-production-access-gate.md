@@ -221,6 +221,11 @@ access gate；`DAOYUAN_WORKSHOP_ZONE_ENABLED`、既有 API authentication/RBAC �
 - 精确的 `/workshop-static/registry/v1/current.json` 产品 Registry 发现入口；
 - 同一路径的 direct Workshop upstream 请求。
 
+后续监控分层 ADR 把精确的
+`GET|HEAD /workshop/api/registry/packages` 定义为匿名 L1 用户可用性读取。
+这是临时 Production gate 的唯一产品 API 例外；query 不改变路径分类，其它
+method、Registry 子路径和 discovery JSON 仍在门禁内。
+
 页面门禁只决定是否让正常 route 执行。正常页面和所有用户 API 仍执行已有
 session、profile、RBAC、origin、CSRF、DPoP、limiter、CAS 与资源隐藏检查。
 
@@ -233,6 +238,8 @@ session、profile、RBAC、origin、CSRF、DPoP、limiter、CAS 与资源隐藏�
   signed callback；不得把该例外扩大为 `/workshop/api/internal/**`；
 - `/workshop/api/registry/dymod-keys` 的 CORS `OPTIONS` 预检；同路径实际
   `GET`/`HEAD` 仍属于门禁范围；
+- 精确的 `GET|HEAD /workshop/api/registry/packages` 匿名只读 L1；不得扩大到
+  POST、package 子路径或其它 Registry API；
 - public Blob origin 上已经发布的 Index、ReleaseDocument、README 和图片；
 - provider private Blob 的短期签名 URL；
 - Wiki 拥有的 `/api/auth/**`。

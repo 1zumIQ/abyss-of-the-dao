@@ -5,7 +5,11 @@ import type { ReactNode } from 'react';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { LoreCatalogShell } from '@/app/composition/lore/LoreCatalogShell';
 import { LoreDirectory } from '@/app/composition/lore/LoreDirectory';
-import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from '@/app/composition/lore/LorePages';
+import {
+  LoreCategoryPage,
+  LoreIndexPage,
+} from '@/app/composition/lore/LoreDirectoryPages';
+import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
 import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';

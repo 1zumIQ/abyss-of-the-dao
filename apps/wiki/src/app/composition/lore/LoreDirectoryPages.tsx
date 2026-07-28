@@ -3,7 +3,6 @@ import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterLinkEntry } from '@daoyuan/catalog/character/domain';
 import type {
   LoreCategory,
   LoreCategoryGroup,
@@ -16,10 +15,8 @@ import {
   loreEntryPath,
   withLoreSearchQuery,
 } from '@daoyuan/catalog/lore/routes';
-import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { CatalogResultsState, IntentPrefetchLink } from '@/shared/ui';
-import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/catalog/terms/domain';
-import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui';
+import { LorePageSeparator } from './LorePageSeparator';
 
 type LoreIndexPageProps = {
   version: VersionKey;
@@ -42,25 +39,6 @@ type LoreSearchResultsPageProps = {
   isRetrying: boolean;
   onRetry: () => void;
 };
-
-type LoreEntryPageProps = {
-  version: VersionKey;
-  entries: LoreIndexEntry[];
-  characterLinks: CharacterLinkEntry[];
-  entry: LoreRecord;
-  previousEntry: LoreIndexEntry | null;
-  nextEntry: LoreIndexEntry | null;
-};
-
-function LoreSeparator() {
-  return (
-    <div className="c-character-detail__separator" role="separator" aria-orientation="horizontal">
-      <div className="c-character-detail__separator-line" />
-      <span className="c-character-detail__separator-icon">✦</span>
-      <div className="c-character-detail__separator-line" />
-    </div>
-  );
-}
 
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
 
@@ -123,7 +101,7 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
         </div>
       </div>
 
-      <LoreSeparator />
+      <LorePageSeparator />
 
       <div className="c-lore-category-grid" aria-label="设定分类">
         {groups.map((group) => (
@@ -168,7 +146,7 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
         </div>
       </div>
 
-      <LoreSeparator />
+      <LorePageSeparator />
 
       <LoreEntryCardList version={version} entries={entries} label={`${category} 词条`} />
     </>
@@ -207,7 +185,7 @@ export function LoreSearchResultsPage({
         </div>
       </div>
 
-      <LoreSeparator />
+      <LorePageSeparator />
 
       {state === 'loading' ? (
         <CatalogResultsState
@@ -257,65 +235,6 @@ export function LoreSearchResultsPage({
           description="换一个关键词继续检索。"
         />
       )}
-    </>
-  );
-}
-
-export function LoreEntryPage({
-  version,
-  entries,
-  characterLinks,
-  entry,
-  previousEntry,
-  nextEntry,
-}: LoreEntryPageProps) {
-  const loreLinks = buildLoreTermLinks(version, entries);
-  const characterMarkdownLinks = buildCharacterTermLinks(version, characterLinks);
-
-  return (
-    <>
-      <div className="c-character-detail__hero">
-        <div className="c-character-detail__title-stack">
-          <div className="c-character-detail__meta-badges" aria-label="词条属性">
-            <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{entry.category}</Badge>
-          </div>
-          <div className="c-character-detail__title-row">
-            <h1 id="lore-entry-title">{entry.title}</h1>
-          </div>
-          <p>《道渊》设定词条</p>
-        </div>
-      </div>
-
-      <dl className="c-info-grid c-lore-info-grid">
-        <div>
-          <dt>词条 ID</dt>
-          <dd>#{entry.id}</dd>
-        </div>
-        <div className="c-info-grid__alias">
-          <dt>关键词</dt>
-          <dd>{entry.keys.length ? entry.keys.join('、') : '未载'}</dd>
-        </div>
-      </dl>
-
-      <LoreSeparator />
-
-      <MarkdownSection
-        value={entry.rawText}
-        characterNames={[]}
-        excludeNames={[]}
-        characterLinks={characterMarkdownLinks}
-        loreLinks={loreLinks}
-        excludeLoreTerms={[entry.title, ...entry.keys]}
-        termLinkNavigation="document"
-      />
-
-      <LoreEntryBottomNavigation
-        version={version}
-        entry={entry}
-        previousEntry={previousEntry}
-        nextEntry={nextEntry}
-      />
     </>
   );
 }

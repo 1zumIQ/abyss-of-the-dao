@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui';
+import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';

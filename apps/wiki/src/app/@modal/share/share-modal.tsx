@@ -1,4 +1,7 @@
-import { CharacterModalShell, MissingCharacterModalShell } from '@/modules/catalog/modal/ui';
+import {
+  CharacterModalShell,
+  MissingCharacterModalShell,
+} from '@/modules/catalog/modal/character/CharacterModalShell';
 import { getModalCharacterRouteData } from '@/modules/catalog/modal/server';
 import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
 import { ShareLandingInteractionInitializer } from '@/modules/catalog/sharing/modal-opening';

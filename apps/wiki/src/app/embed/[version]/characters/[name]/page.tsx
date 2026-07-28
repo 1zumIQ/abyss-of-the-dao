@@ -1,5 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
-import { CharacterModalShell, MissingCharacterModalShell } from '@/modules/catalog/modal/ui';
+import {
+  CharacterModalShell,
+  MissingCharacterModalShell,
+} from '@/modules/catalog/modal/character/CharacterModalShell';
 import { EMBED_MODAL_ROUTE_ADAPTER, EmbedModalBridge } from '@/modules/catalog/modal/embed/client';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
