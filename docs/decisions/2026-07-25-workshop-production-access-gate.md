@@ -15,6 +15,12 @@
 > 暂停执行；只有
 > [`workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
 > 的门禁完成并再次获得显式授权后才能恢复。现有 deployment 不受该配置变更影响。
+>
+> 2026-07-28 的
+> [`workshop-monitoring-layering`](./2026-07-28-workshop-monitoring-layering.md)
+> 决策进一步将精确的
+> `GET|HEAD /workshop/api/registry/packages` 定义为匿名 L1 用户可用性读取。
+> 该只读例外取代本文对应的门禁范围；其它 Registry 路径和方法继续失败关闭。
 
 ## Context
 
