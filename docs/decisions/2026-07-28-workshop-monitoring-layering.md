@@ -1,6 +1,7 @@
 # ADR：分离 Workshop 监控职责并采用两小时维护周期
 
-> 状态：Accepted（代码与远端迁移待实施；当前仍为 8 小时维护周期）
+> 状态：Accepted（代码、部署、L1 与状态页迁移已实施；L3 远端降频待
+> Better Stack MCP 支持）
 >
 > 日期：2026-07-28
 >
@@ -31,7 +32,7 @@ public immutable Index；服务端可复用已经验真的 materialized snapshot
 1. Neon 故障会把仍可使用已签名 Blob Registry 的浏览路径错误标记为宕机；
 2. 高频审计持续重置 Neon Free 的五分钟 idle timer，使 scale to zero 无法发生。
 
-2026-07-28 的远端只读检查还显示：
+2026-07-28 迁移前的远端只读检查显示：
 
 | Monitor | 远端周期 | 当前行为 |
 | --- | ---: | --- |
@@ -45,7 +46,7 @@ public immutable Index；服务端可复用已经验真的 materialized snapshot
 周期，[API 文档](https://betterstack.com/docs/uptime/api/create-a-new-monitor/)
 没有声明全平台最长值，因此 30 分钟只是当前账户的运营约束。
 
-相关维护 ADR 已把 Workshop 的三条 Vercel Cron 统一为
+相关维护 ADR 当时把 Workshop 的三条 Vercel Cron 统一为
 `10 */8 * * *`，即每天 `00:10`、`08:10`、`16:10` UTC。其容量与清理时限由
 相关的已接受 ADR 负责，本决策不再重复定义。
 
@@ -85,6 +86,10 @@ GET /workshop/api/registry/packages?limit=1
 Workshop Function、private current pointer、public immutable Index、正常 verified
 snapshot cache 和版本化响应编码。API 只有在内部 schema 校验通过后才返回
 `200`，因此 Monitor 不另行解析 Provider 内容。L1 不访问 Neon。
+
+Production 的临时 Flags access gate 对这个精确 pathname 的 `GET` 与 `HEAD`
+显式旁路；query 不参与分类。其它 Registry 路径和方法仍按内测准入 ADR
+失败关闭，L1 不获得用户、创作、下载或管理能力。
 
 L2 保留 `/readyz/authoring` 与 `/readyz/downloads` 的空 `204/503` 契约：
 
@@ -224,7 +229,24 @@ pending/running 时每 5 秒刷新。它们都由真实用户会话或正在运�
 7. 将现有 Registry Monitor 改名为内部 L3、调整为 30 分钟并移出公开状态页。
 8. 保持 Authoring、Downloads、Integrity 三个 30 分钟 Monitor 同相。
 
-任何远端 Monitor、Status Page 或部署变更都需要单独确认。
+本次迁移已获得用户明确授权。后续远端 Monitor、Status Page 或部署变更仍需
+单独确认。
+
+### 2026-07-28 执行记录
+
+- Workshop Preview 与 Production 均完成独立构建；Production 已绑定
+  `https://workshop.daoyuan.mayuworld.com`。
+- 主域 L1 返回 `200` 与 `schemaVersion: 2`；Authoring、Downloads 与 Registry
+  Integrity 分别返回空 `204`，四条响应契约 smoke check 全部通过。
+- Better Stack MCP 新建 Monitor `4735518`，周期 `180` 秒、timeout `15`
+  秒、Asia region、仅接受 `200`；首次检查为 Up。
+- Status Page 的 `Workshop 浏览` 已切换到新 L1。创作与下载资源在完成维护后
+  重新关联到原 Monitor，三个 Workshop 资源与状态页整体均为 Operational。
+- 旧 Monitor `4729858` 已移出公开 Status Page，但仍保持旧名称与 `180` 秒
+  周期。当前 Better Stack MCP 只提供 Monitor 的读取与创建，不提供更新、暂停
+  或删除，因此不能在遵守“Better Stack 只通过 MCP 修改”的边界下把它改名并
+  降到 `1800` 秒。`4729863` healthz 同理仍为 `1800` 秒。
+- 本次没有新增或执行 GitHub CI，也没有通过 GitHub 触发部署。
 
 ## Non-goals
 
@@ -247,6 +269,8 @@ pending/running 时每 5 秒刷新。它们都由真实用户会话或正在运�
 
 ### Costs and risks
 
+- 在 Better Stack MCP 获得 Monitor 更新能力前，旧 L3 仍以三分钟唤醒 Neon，
+  因此目标休眠预算尚未实际生效。
 - L3 的周期性故障发现最坏延长到约 30 分钟，但新 generation 仍在发布边界即时
   校验。
 - L2 只抽样一个真实可下载 release，不宣称审计所有历史 artifact；全量跨存储

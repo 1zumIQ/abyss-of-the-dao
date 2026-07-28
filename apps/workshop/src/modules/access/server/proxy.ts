@@ -16,6 +16,8 @@ export const WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH =
   '/workshop/api/internal/blob/upload-completed';
 export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
+export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
+  '/workshop/api/registry/packages';
 export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
 export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
@@ -43,6 +45,7 @@ export type WorkshopAccessRouteClass =
   | 'maintenance-machine'
   | 'blob-callback-machine'
   | 'registry-cors-preflight'
+  | 'registry-public-read'
   | 'workflow-machine';
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
@@ -76,6 +79,12 @@ export function classifyWorkshopAccessRequest(
   }
   if (pathname === WORKSHOP_REGISTRY_KEYS_PATH && method === 'OPTIONS') {
     return 'registry-cors-preflight';
+  }
+  if (
+    pathname === WORKSHOP_REGISTRY_PACKAGE_LIST_PATH
+    && (method === 'GET' || method === 'HEAD')
+  ) {
+    return 'registry-public-read';
   }
   if (
     isPathOrDescendant(pathname, '/workshop')

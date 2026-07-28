@@ -220,8 +220,10 @@ describe('monorepo operational safety', () => {
 
   it('keeps the local release gate comprehensive and side-effect free', () => {
     const verify = rootPackage.scripts?.['verify:local'] ?? '';
+    const audit = rootPackage.scripts?.['audit:prod'] ?? '';
 
     for (const required of [
+      'pnpm audit:prod',
       'pnpm check',
       'db:check',
       'db:verify-current-lineage',
@@ -232,6 +234,7 @@ describe('monorepo operational safety', () => {
     ]) {
       expect(verify).toContain(required);
     }
+    expect(audit).toContain('pnpm audit --prod --audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
     expect(readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim())
       .toBe('pnpm verify:local');

@@ -564,7 +564,12 @@ runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执�
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
 contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
 Navigation Playwright、全仓 Production build、Next build budgets、真实 HTTP
-语义和 Production browser flows。Husky `pre-push` 强制调用该脚本。
+语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
+显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
+`GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖
+`minimatch@3/5/9` 的 ESLint、Workflow CLI/build adapter 仍要求旧 major；
+这些路径不接收产品用户 glob 输入，因此本地门禁暂时显式忽略该公告，并把
+旧 major 固定到各自可用的最新补丁。依赖方发布兼容升级后必须删除该例外。
 该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
 deployment、release 或其它外部写入。GitHub CI 若恢复，必须重新建立独立决策
 和资源预算；历史决定见
