@@ -5,12 +5,14 @@
     "character": {
       "id": 315,
       "name": "霜甄",
-      "aliases": [],
+      "aliases": [
+        "庚金剑冢守护者"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：霜甄",
-      "affiliation": "庚金剑冢守护者",
+      "affiliation": "守护者",
       "affiliations": [
-        "庚金剑冢守护者"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",

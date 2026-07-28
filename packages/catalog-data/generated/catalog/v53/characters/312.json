@@ -5,12 +5,14 @@
     "character": {
       "id": 312,
       "name": "辛绫",
-      "aliases": [],
+      "aliases": [
+        "黄泉冥河引守渡者·渡"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：辛绫",
-      "affiliation": "黄泉冥河引守渡者·渡",
+      "affiliation": "守护者",
       "affiliations": [
-        "黄泉冥河引守渡者·渡"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",

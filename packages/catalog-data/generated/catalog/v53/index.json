@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "data": {
     "sourceVersion": "v53",
-    "generatedAt": "2026-07-28T06:31:41.000Z",
+    "generatedAt": "2026-07-28T08:39:00.000Z",
     "stats": {
       "sourceEntries": 319,
       "characterCount": 176,
@@ -1514,43 +1514,57 @@
       {
         "id": 310,
         "name": "绯萝",
-        "aliases": [],
+        "aliases": [
+          "幽林血沼守护者"
+        ],
         "realmTier": "筑基期"
       },
       {
         "id": 311,
         "name": "月珑",
-        "aliases": [],
+        "aliases": [
+          "琉璃净月宫守护者·霜"
+        ],
         "realmTier": "元婴期"
       },
       {
         "id": 312,
         "name": "辛绫",
-        "aliases": [],
+        "aliases": [
+          "黄泉冥河引守渡者·渡"
+        ],
         "realmTier": "大乘期"
       },
       {
         "id": 313,
         "name": "幽姬",
-        "aliases": [],
+        "aliases": [
+          "陨圣乱墟守墓者·怨念"
+        ],
         "realmTier": "合体期"
       },
       {
         "id": 314,
         "name": "玄曦",
-        "aliases": [],
+        "aliases": [
+          "天渊起源地守护者·天"
+        ],
         "realmTier": "真仙境"
       },
       {
         "id": 315,
         "name": "霜甄",
-        "aliases": [],
+        "aliases": [
+          "庚金剑冢守护者"
+        ],
         "realmTier": "金丹期"
       },
       {
         "id": 316,
         "name": "蜃娆",
-        "aliases": [],
+        "aliases": [
+          "无垠沙海镜像守护者"
+        ],
         "realmTier": "炼虚期"
       },
       {
@@ -1562,7 +1576,9 @@
       {
         "id": 318,
         "name": "虚渊",
-        "aliases": [],
+        "aliases": [
+          "五行碎层守护者"
+        ],
         "realmTier": "化神期"
       }
     ]

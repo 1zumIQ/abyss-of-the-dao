@@ -5,12 +5,14 @@
     "character": {
       "id": 316,
       "name": "蜃娆",
-      "aliases": [],
+      "aliases": [
+        "无垠沙海镜像守护者"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：蜃娆",
-      "affiliation": "无垠沙海镜像守护者",
+      "affiliation": "守护者",
       "affiliations": [
-        "无垠沙海镜像守护者"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",
