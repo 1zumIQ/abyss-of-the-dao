@@ -15,6 +15,7 @@ import {
   CharacterPortraitImage,
   InfoGrid,
   PortraitVariantToggle,
+  useOriginalCharacterPortraitBlurDataURL,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
@@ -131,6 +132,7 @@ export function CharacterDetailContent({
     : undefined;
   const effectivePortraitVariant = activePortraitVariant ?? activeShareLanding?.portrait ?? 'male';
   const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant);
+  const portraitBlurDataURL = useOriginalCharacterPortraitBlurDataURL(portrait);
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
   const portraitFailed = portrait?.url === failedPortraitUrl;
   const showPortraitToggle = hasFemalePortraitVariant(character);
@@ -138,10 +140,10 @@ export function CharacterDetailContent({
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
     <>
-      {portrait?.blurDataURL ? (
+      {portraitBlurDataURL ? (
         <div
           className="c-character-modal__media-blur-bg"
-          style={{ backgroundImage: `url(${portrait.blurDataURL})` }}
+          style={{ backgroundImage: `url(${portraitBlurDataURL})` }}
         />
       ) : null}
       <CharacterPortraitImage

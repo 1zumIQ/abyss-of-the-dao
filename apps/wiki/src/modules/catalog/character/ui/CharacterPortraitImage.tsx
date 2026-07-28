@@ -6,6 +6,11 @@ import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
+import {
+  characterPortraitBlurDataURLFor,
+  forgetOriginalCharacterPortraitLoaded,
+  markOriginalCharacterPortraitLoaded,
+} from './character-portrait-load-state';
 
 type ControlledImageProp =
   | 'src'
@@ -18,6 +23,7 @@ type ControlledImageProp =
   | 'unoptimized'
   | 'placeholder'
   | 'blurDataURL'
+  | 'onLoad'
   | 'onError';
 
 type CharacterPortraitImageBaseProps = Omit<ImageProps, ControlledImageProp> & {
@@ -25,6 +31,7 @@ type CharacterPortraitImageBaseProps = Omit<ImageProps, ControlledImageProp> & {
   alt: string;
   fallbackText?: string;
   fallbackClassName?: string;
+  onLoad?: ImageProps['onLoad'];
   onError?: ImageProps['onError'];
 };
 
@@ -49,6 +56,7 @@ export const CharacterPortraitImage = forwardRef<
   fallbackText,
   fallbackClassName,
   className,
+  onLoad,
   onError,
   sizes,
   ...imageProps
@@ -70,7 +78,7 @@ export const CharacterPortraitImage = forwardRef<
     );
   }
 
-  const blurDataURL = portrait.blurDataURL?.trim();
+  const blurDataURL = characterPortraitBlurDataURLFor(portrait, delivery);
   const sizingProps = hasWikiPortraitDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : { fill: true as const };
@@ -91,7 +99,12 @@ export const CharacterPortraitImage = forwardRef<
       src={portrait.url}
       alt={alt}
       className={className}
+      onLoad={(event) => {
+        if (delivery === 'original') markOriginalCharacterPortraitLoaded(portrait.url);
+        onLoad?.(event);
+      }}
       onError={(event) => {
+        if (delivery === 'original') forgetOriginalCharacterPortraitLoaded(portrait.url);
         setFailedUrl(portrait.url);
         onError?.(event);
       }}

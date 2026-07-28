@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
@@ -39,7 +39,7 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__mobile-scroll-arrow-container--loading')).not.toBeNull();
   });
 
-  it('renders the canonical original and inline blur in optimistic loading shells', () => {
+  it('renders the canonical original and removes its inline blur after loading', async () => {
     const { container } = render(
       <CharacterModalLoadingState
         portrait={{
@@ -72,6 +72,11 @@ describe('route loading states', () => {
       backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
     });
     expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();
+
+    await act(async () => {
+      fireEvent.load(container.querySelector('.c-character-modal__media-image--opening')!);
+    });
+    expect(container.querySelector('.c-character-modal__media-blur-bg')).toBeNull();
   });
 
   it('cancels an optimistic modal only after a complete backdrop press', () => {

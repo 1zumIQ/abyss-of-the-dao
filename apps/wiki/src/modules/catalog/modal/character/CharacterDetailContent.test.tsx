@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { CharacterDetailContent } from './CharacterDetailContent';
@@ -77,6 +77,52 @@ const han = {
 } satisfies CharacterRecord;
 
 describe('CharacterDetailContent', () => {
+  it('does not replay portrait blur when a loaded original is mounted again', async () => {
+    const handoffPortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/modal-handoff.webp',
+    );
+    const handoffCharacter = {
+      ...lin,
+      id: 101,
+      name: '接管测试',
+      portraits: {
+        default: [handoffPortrait],
+        female: [],
+        special: [],
+      },
+    } satisfies CharacterRecord;
+    const { unmount } = render(
+      <CharacterDetailContent
+        character={handoffCharacter}
+        version="v51"
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.load(screen.getByRole('img', { name: handoffCharacter.name }));
+    });
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <CharacterDetailContent
+        character={handoffCharacter}
+        version="v51"
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: handoffCharacter.name })).toHaveAttribute(
+      'src',
+      handoffPortrait.url,
+    );
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+  });
+
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
     render(
       <CharacterDetailContent
