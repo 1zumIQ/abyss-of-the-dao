@@ -60,7 +60,7 @@ export const XUANTIAN_AFFILIATIONS = [
   '万宝楼', '黑金阁',
   '柳蛇族', '九尾天狐族', '五色孔雀族', '蛟龙一族', '神猿族', '万蛛谷',
   '阵天宗', '符韵门', '青玉宗', '灵墟宗', '湮丹宗',
-  '南梁古国', '蓬莱仙岛',
+  '南梁古国', '蓬莱仙岛', '守护者',
   '散修',
 ] as const;
 
@@ -76,6 +76,24 @@ export type Affiliation = (typeof AFFILIATIONS)[number];
 export interface CharacterImageSize {
   width: number;
   height: number;
+}
+
+export interface PortraitAsset {
+  url: string;
+  width: number;
+  height: number;
+  blurDataURL: string;
+  og: {
+    url: string;
+    width: number;
+    height: number;
+  };
+}
+
+export interface CharacterPortraits {
+  default: PortraitAsset[];
+  female: PortraitAsset[];
+  special: PortraitAsset[];
 }
 
 export type PortraitVariant = 'male' | 'female';
@@ -119,6 +137,7 @@ export interface CharacterRecord {
   imageOgSize?: CharacterImageSize;
   imageThumb?: string;
   imageThumbSize?: CharacterImageSize;
+  portraits?: CharacterPortraits;
   portraitVariants?: CharacterPortraitVariants;
 }
 
@@ -126,8 +145,10 @@ export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'al
 
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
 
+export const CHARACTER_DATA_SCHEMA_VERSION = 3 as const;
+
 export interface CharacterData {
-  schemaVersion: 2;
+  schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: {

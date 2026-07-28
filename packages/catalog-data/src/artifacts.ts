@@ -9,7 +9,7 @@ import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
-export const DATASET_CHARACTER_SCHEMA_VERSION = 2 as const;
+export const DATASET_CHARACTER_SCHEMA_VERSION = 3 as const;
 export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 2 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 2 as const;
@@ -28,16 +28,26 @@ const characterImageSizeSchema = z.object({
   height: positiveSafeIntegerSchema,
 });
 
-const characterPortraitAssetSchema = z.object({
+const characterPortraitAssetSchema = z.strictObject({
   image: z.string(),
   imageSize: characterImageSizeSchema.optional(),
   imageOg: z.string().optional(),
   imageOgSize: characterImageSizeSchema.optional(),
-  imageThumb: z.string().optional(),
-  imageThumbSize: characterImageSizeSchema.optional(),
 });
 
-const characterRecordSchema = z.object({
+const portraitAssetSchema = z.strictObject({
+  url: z.string().url(),
+  width: positiveSafeIntegerSchema,
+  height: positiveSafeIntegerSchema,
+  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
+  og: z.strictObject({
+    url: z.string().url(),
+    width: positiveSafeIntegerSchema,
+    height: positiveSafeIntegerSchema,
+  }),
+});
+
+const characterRecordBaseSchema = z.strictObject({
   id: positiveSafeIntegerSchema,
   name: z.string().min(1),
   aliases: z.array(z.string()),
@@ -61,11 +71,65 @@ const characterRecordSchema = z.object({
   imageSize: characterImageSizeSchema.optional(),
   imageOg: z.string().optional(),
   imageOgSize: characterImageSizeSchema.optional(),
-  imageThumb: z.string().optional(),
-  imageThumbSize: characterImageSizeSchema.optional(),
+  portraits: z.strictObject({
+    default: z.array(portraitAssetSchema),
+    female: z.array(portraitAssetSchema),
+    special: z.array(portraitAssetSchema),
+  }),
   portraitVariants: z.object({
     female: characterPortraitAssetSchema.optional(),
   }).optional(),
+});
+
+const characterRecordSchema = characterRecordBaseSchema.superRefine((character, context) => {
+  const defaultPortrait = character.portraits.default[0];
+  if (defaultPortrait) {
+    if (
+      character.image !== defaultPortrait.url
+      || character.imageSize?.width !== defaultPortrait.width
+      || character.imageSize?.height !== defaultPortrait.height
+      || character.imageOg !== defaultPortrait.og.url
+      || character.imageOgSize?.width !== defaultPortrait.og.width
+      || character.imageOgSize?.height !== defaultPortrait.og.height
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['portraits', 'default', 0],
+        message: 'Default portrait compatibility fields must match portraits.default[0]',
+      });
+    }
+  } else if (character.image !== '') {
+    context.addIssue({
+      code: 'custom',
+      path: ['image'],
+      message: 'Characters without a default portrait must have an empty image',
+    });
+  }
+
+  const femalePortrait = character.portraits.female[0];
+  const femaleCompatibility = character.portraitVariants?.female;
+  if (femalePortrait) {
+    if (
+      femaleCompatibility?.image !== femalePortrait.url
+      || femaleCompatibility.imageSize?.width !== femalePortrait.width
+      || femaleCompatibility.imageSize?.height !== femalePortrait.height
+      || femaleCompatibility.imageOg !== femalePortrait.og.url
+      || femaleCompatibility.imageOgSize?.width !== femalePortrait.og.width
+      || femaleCompatibility.imageOgSize?.height !== femalePortrait.og.height
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['portraits', 'female', 0],
+        message: 'Female portrait compatibility fields must match portraits.female[0]',
+      });
+    }
+  } else if (femaleCompatibility !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['portraitVariants', 'female'],
+      message: 'Female portrait compatibility fields require portraits.female[0]',
+    });
+  }
 });
 
 const datasetIndexStatsSchema = z.object({
@@ -79,7 +143,7 @@ const datasetIndexStatsSchema = z.object({
   missingImageCount: nonNegativeSafeIntegerSchema,
   femalePortraitVariantCount: nonNegativeSafeIntegerSchema.optional(),
 });
-const datasetIndexCharacterSchema = characterRecordSchema.pick({
+const datasetIndexCharacterSchema = characterRecordBaseSchema.pick({
   id: true,
   name: true,
   aliases: true,
@@ -146,9 +210,6 @@ const datasetCharacterDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   character: characterRecordSchema,
 });
-const legacyDatasetCharacterSchema = datasetCharacterDataSchema.extend({
-  schemaVersion: z.literal(1),
-});
 const currentDatasetCharacterSchema = createEnvelopeSchema(
   DATASET_CHARACTER_SCHEMA_VERSION,
   datasetCharacterDataSchema,
@@ -157,13 +218,8 @@ const currentDatasetCharacterSchema = createEnvelopeSchema(
 export const datasetCharacterCodec = createVersionedEnvelopeCodec({
   schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
   dataSchema: datasetCharacterDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetCharacterSchema,
-    currentDatasetCharacterSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? { sourceVersion: persisted.sourceVersion, character: persisted.character }
-    : persisted.data,
+  persistedSchema: currentDatasetCharacterSchema,
+  migrate: (persisted) => persisted.data,
 });
 
 const loreCategorySchema = z.enum(LORE_CATEGORIES);

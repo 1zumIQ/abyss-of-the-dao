@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -30,20 +30,32 @@
       "realm": "化神中期",
       "realmTier": "化神期",
       "rawText": "【大周仙朝·皇室天骄】\n## 角色信息\n  **名称:** 姬紫月\n  **职位:** 永宁公主 / 神策军监军\n  **境界:** 化神中期\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米七零，身姿娉婷袅娜，气韵华贵天成，是大周皇朝最耀眼的掌上明珠。\n容貌倾城绝世，灵动明艳，肤若凝脂，领如蝤蛴，笑时眉眼弯弯，酒窝浅漾，甜美间自带皇家傲骨。\n常着淡紫流仙裙，腰系流云丝带，纤腰盈盈一握，身段曼妙多姿，步履间环佩轻鸣，步步生莲，宛若画中谪仙。\n\n  ## 功法/能力\n  **特殊体质:** 紫色帝气 - 天生自带微弱的紫薇帝气，万法不侵，运气极佳。\n  **通天灵宝:** [紫绶仙衣] - 一件极品通天灵宝，穿在身上水火不侵，轻盈如无物。\n\n  ## 宗门地位/事迹\n  **地位:** 神武大帝最宠爱的小女儿，也是皇室年轻一代中天赋最高者。\n  **性格:** 虽身处高位，却有些古灵精怪，厌恶朝堂的死板，向往宗门的逍遥。\n  **事迹:** 曾偷偷溜出神都，化名游历江湖，惩治了不少仗势欺人的恶少，被民间称为“紫衣女侠”。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E7%B4%AB%E6%9C%88.portrait.699d2d.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
       "imageSize": {
         "width": 1199,
         "height": 1312
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.ae9797.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.ae9797599d.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 560
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%A7%AC%E7%B4%AB%E6%9C%88.thumb.d17270.webp",
-      "imageThumbSize": {
-        "width": 702,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
+            "width": 1199,
+            "height": 1312,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JYgC7AEPAaCVTVUAAP71+ZLwgIzpnkHXf438Zz3DYfHWmJX0ts5+37nbmA5A4Tb8TYTGztbIujjwZUjVpQAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.og.ae9797599d.jpg",
+              "width": 512,
+              "height": 560
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

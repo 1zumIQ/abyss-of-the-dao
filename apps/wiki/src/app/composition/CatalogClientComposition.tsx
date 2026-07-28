@@ -4,7 +4,7 @@ import { useCallback, type ReactNode } from 'react';
 import {
   ApplauseProvider, type ApplauseActionButtonComponent, } from '@/modules/catalog/applause/client';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import { CharacterActionButton } from '@/modules/catalog/preferences/ui';
+import { CharacterActionButton } from '@/modules/catalog/preferences/ui/CharacterActionButton';
 import { useToast } from '@/shared/ui';
 import { AuthClientComposition } from './AuthClientComposition';
 import { GalleryClientComposition } from './GalleryClientComposition';

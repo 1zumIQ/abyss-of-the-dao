@@ -3096,6 +3096,16 @@
             "sourceId": 154,
             "sourceName": "详细人物设定:商心慈"
           }
+        },
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 154,
+            "sourceName": "详细人物:商心慈"
+          }
         }
       ]
     },
@@ -5452,6 +5462,16 @@
             "sourceId": "42f2dc7e-7433-420e-a2c1-b66c4de0f3bb",
             "sourceName": "MVU状态栏"
           }
+        },
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "66a24597-17b6-4bd3-8650-642ee4d1099c",
+            "sourceName": "MVU状态栏"
+          }
         }
       ]
     },
@@ -6448,6 +6468,210 @@
             "sourceType": "regex",
             "sourceId": "c4a0fb64-9a1d-414e-b856-d8e09cae7385",
             "sourceName": "仙界绝色榜人物注入2"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_万祀尸皇经",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 307,
+            "sourceName": "详细：万祀尸皇经"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_幽悦神通",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 308,
+            "sourceName": "详细：幽悦神通"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_本命天尸_烬璃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 309,
+            "sourceName": "详细：本命天尸·烬璃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_绯萝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 310,
+            "sourceName": "人物详情：绯萝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_月珑",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 311,
+            "sourceName": "人物详情：月珑"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_辛绫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 312,
+            "sourceName": "人物详情：辛绫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_幽姬",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 313,
+            "sourceName": "人物详情：幽姬"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_玄曦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 314,
+            "sourceName": "人物详情：玄曦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_霜甄",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 315,
+            "sourceName": "人物详情：霜甄"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_蜃娆",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 316,
+            "sourceName": "人物详情：蜃娆"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_袁战天",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 317,
+            "sourceName": "人物详情：袁战天"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_虚渊",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 318,
+            "sourceName": "人物详情：虚渊"
           }
         }
       ]

@@ -1,13 +1,8 @@
-export type CatalogVersionCapabilities = {
-  portraitVariants: boolean;
-};
-
 export type CatalogVersionRegistration = {
   key: string;
   label: string;
   coreVersion: string;
   sourceFile: string;
-  capabilities: CatalogVersionCapabilities;
 };
 
 export const CATALOG_VERSION_REGISTRY = [
@@ -16,28 +11,30 @@ export const CATALOG_VERSION_REGISTRY = [
     label: '4.9',
     coreVersion: '4.9.0',
     sourceFile: 'source.json',
-    capabilities: { portraitVariants: false },
   },
   {
     key: 'v50',
     label: '5.0',
     coreVersion: '5.0.0',
     sourceFile: 'source.json',
-    capabilities: { portraitVariants: false },
   },
   {
     key: 'v51',
     label: '5.1',
     coreVersion: '5.1.0',
     sourceFile: 'source.json',
-    capabilities: { portraitVariants: false },
   },
   {
     key: 'v52',
     label: '5.2',
     coreVersion: '5.2.0',
     sourceFile: 'source.json',
-    capabilities: { portraitVariants: true },
+  },
+  {
+    key: 'v53',
+    label: '5.3',
+    coreVersion: '5.3.0',
+    sourceFile: 'source.json',
   },
 ] as const satisfies readonly CatalogVersionRegistration[];
 
@@ -82,10 +79,6 @@ export function getRegisteredVersionKeyByCoreVersion(
   return typeof coreVersion === 'string'
     ? REGISTRY_KEY_BY_CORE_VERSION.get(coreVersion as RegisteredCoreVersion)
     : undefined;
-}
-
-export function getCatalogVersionCapabilities(version: RegisteredVersionKey): CatalogVersionCapabilities {
-  return getCatalogVersionRegistration(version).capabilities;
 }
 
 export const VERSION_LABELS = Object.freeze(Object.fromEntries(

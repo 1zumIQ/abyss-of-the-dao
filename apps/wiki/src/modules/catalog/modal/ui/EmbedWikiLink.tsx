@@ -1,3 +1,5 @@
+'use client';
+
 import type { Route } from 'next';
 import { ExternalLink } from 'lucide-react';
 

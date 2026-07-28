@@ -279,7 +279,7 @@ describe('daoyuan applause V2 web component', () => {
     expect(gesture.payload.target).toEqual({
       characterId: 2,
       label: '为 林若悠 点赞',
-      version: 'v52',
+      version: DEFAULT_VERSION_KEY,
     });
 
     dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(

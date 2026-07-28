@@ -11,9 +11,9 @@ export type CatalogVersionPolicy = {
 };
 
 export const CATALOG_VERSION_POLICY = {
-  published: ['v49', 'v50', 'v51', 'v52'],
-  default: 'v52',
-  termIndexLatest: 'v52',
+  published: ['v49', 'v50', 'v51', 'v52', 'v53'],
+  default: 'v53',
+  termIndexLatest: 'v53',
 } as const satisfies CatalogVersionPolicy;
 
 export type PublishedVersionKey = (typeof CATALOG_VERSION_POLICY.published)[number];

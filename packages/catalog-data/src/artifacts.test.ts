@@ -37,7 +37,25 @@ const character: DatasetCharacterFile['character'] = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '人物资料',
-  image: 'https://example.com/lin.jpg',
+  image: 'https://example.com/lin.webp',
+  imageSize: { width: 1024, height: 1536 },
+  imageOg: 'https://example.com/lin-og.jpg',
+  imageOgSize: { width: 512, height: 768 },
+  portraits: {
+    default: [{
+      url: 'https://example.com/lin.webp',
+      width: 1024,
+      height: 1536,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+      og: {
+        url: 'https://example.com/lin-og.jpg',
+        width: 512,
+        height: 768,
+      },
+    }],
+    female: [],
+    special: [],
+  },
 };
 
 const datasetIndexData: DatasetIndex = {
@@ -150,6 +168,8 @@ type ArtifactCase = Readonly<{
   safeDecode: (value: unknown) => { success: boolean };
   legacy: unknown;
   malformed: unknown;
+  acceptsLegacy?: boolean;
+  acceptsAdditiveFields?: boolean;
   addUnknownFields?: (current: SchemaEnvelope<number, unknown>) => unknown;
 }>;
 
@@ -174,6 +194,8 @@ const artifactCases: readonly ArtifactCase[] = [
     decode: (value) => datasetCharacterCodec.decode(value),
     safeDecode: (value) => datasetCharacterCodec.safeDecode(value),
     legacy: { schemaVersion: 1, ...datasetCharacterData },
+    acceptsLegacy: false,
+    acceptsAdditiveFields: false,
     malformed: {
       schemaVersion: 1,
       ...datasetCharacterData,
@@ -250,7 +272,11 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
   });
 
   it('migrates its legacy representation to the current Envelope', () => {
-    expect(artifact.decode(artifact.legacy)).toEqual(artifact.encode());
+    if (artifact.acceptsLegacy === false) {
+      expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
+    } else {
+      expect(artifact.decode(artifact.legacy)).toEqual(artifact.encode());
+    }
   });
 
   it('strips additive fields while preserving known data', () => {
@@ -260,7 +286,11 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
       additiveEnvelopeField: true,
       data: { ...(current.data as object), additiveDataField: true },
     };
-    expect(artifact.decode(additive)).toEqual(current);
+    if (artifact.acceptsAdditiveFields === false) {
+      expect(artifact.safeDecode(additive).success).toBe(false);
+    } else {
+      expect(artifact.decode(additive)).toEqual(current);
+    }
   });
 
   it('rejects future versions and malformed data', () => {

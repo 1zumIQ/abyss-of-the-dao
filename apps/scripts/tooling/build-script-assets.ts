@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
+  type ConcreteVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol';
@@ -503,7 +504,7 @@ function datasetPath(datasetRoot: string, version: VersionKey, ...segments: stri
   return path.join(datasetRoot, 'generated', 'catalog', version, ...segments);
 }
 
-function readVersionedArtifact<Data extends { sourceVersion: VersionKey }>(
+function readVersionedArtifact<Data extends { sourceVersion: ConcreteVersionKey }>(
   pathname: string,
   expectedVersion: VersionKey,
   codec: VersionedEnvelopeDecoder<Data>,

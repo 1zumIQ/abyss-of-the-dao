@@ -1,12 +1,13 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
     "character": {
       "id": 290,
       "name": "卡斯蒂利亚·哈布斯堡",
       "aliases": [
-        "卡斯蒂利亚_哈布斯堡"
+        "卡斯蒂利亚_哈布斯堡",
+        "卡斯蒂利亚"
       ],
       "enabled": true,
       "sourceComment": "人物详情：卡斯蒂利亚_哈布斯堡",
@@ -19,20 +20,32 @@
       "realm": "合体初期",
       "realmTier": "合体期",
       "rawText": "卡斯蒂利亚_哈布斯堡:\n    基本信息:\n      姓名: 卡斯蒂利亚·哈布斯堡\n      外号: 猎手骑士剑\n      身份: 异界穿越者、散修\n      境界: 合体初期\n    外貌:\n      容貌: 身高182cm，矫健挺拔。下颌线清晰的英气瓜子脸，眉峰高挑。冰蓝色眼瞳，左眼下方有极淡伤痕。\n      特征: 银白色长发垂至膝弯，平日束高马尾，战斗时自然散开。身穿黑银色轻甲长裙（肩胸腹大腿有铠片），左手食指戴刻“猎魂”黑曜戒指。背后背比人高的银白圣剑。\n    核心能力:\n      命运于此显露裂隙: 看穿灵气流动、功法缺陷、法宝弱点及气机漏洞，专攻破绽。\n      死亡始终快你一步: 锁定目标后无论逃至何处无法摆脱，境界差距不超过一个大境界必能找到。\n      此处仍是应许之地: 展开后方圆百里化作银白战场，虚幻骑士列阵压制敌人，大幅提升自身剑意、肉身与神识。\n      猎神（大剑）: 穿越前的圣剑，与灵魂融合，全力催动可分裂九十九柄银色飞剑自动锁定弱点。\n    性格与特质:\n      性格: 宽以待人严以待己，保护弱者，保持距离。看到弱者不争气会说教，杀伐果断行事利落。心如要塞般坚挺，内心深处未曾触及。喜欢收藏兵器，期待跨大陆与强者战斗。\n      誓言: 以勇气驱逐恐惧，以仁慈庇护无辜，以正义审判罪恶，以忠诚守护誓言。\n      NSFW特质: 抖M。从未接触情爱，但萌发受虐倾向。当有人被她放进誓言中，常年思维模式导致倾向服从、卑微，渴望被严苛对待。\n    事迹:\n      过往: 被困此界。20年前蜀山切磋惜败叶冰拒招揽；18年前粉碎尸魔宗对南梁阴谋；12年前反杀试图夺舍的合体老怪并追杀九万里使其神魂俱灭。流传“宁惹魔修，别成猎手骑士剑猎物”。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.portrait.5df9fa.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.image.5df9fa67ee.webp",
       "imageSize": {
         "width": 533,
         "height": 800
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.og.9015ab.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.og.9015abf382.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.thumb.8e29b8.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.image.5df9fa67ee.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZQCdAEegTZi4AD+6kneeaYDbo4ueqWt1ujvoLAiFCuJufsjtuIhLcv4H3Mx6OF7vD62XTPlZIMp2fAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.og.9015abf382.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

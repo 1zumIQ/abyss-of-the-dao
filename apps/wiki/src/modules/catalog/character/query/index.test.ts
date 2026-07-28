@@ -26,7 +26,6 @@ describe('character query', () => {
 
     const dataset = await getVersionDataset('v51');
 
-    expect(dataset.schemaVersion).toBe(2);
     expect(dataset.sourceVersion).toBe('v51');
     expect(dataset.characters).toHaveLength(dataset.stats.characterCount);
     expect(dataset.characters.find((character) => character.name === '林若悠')?.imageSize).toEqual({

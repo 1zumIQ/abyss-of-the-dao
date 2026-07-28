@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
-vi.mock('@/modules/catalog/modal/ui', () => ({
+vi.mock('@/modules/catalog/modal/character/CharacterModalShell', () => ({
   CharacterModalShell: ({ character, surface }: { character: { name: string }; surface: string }) => (
     <div data-testid="character-modal" data-surface={surface}>
       {character.name}

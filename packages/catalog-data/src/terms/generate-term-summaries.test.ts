@@ -69,7 +69,9 @@ describe('loadDaoyuanToolingEnv', () => {
   });
 });
 
-const baseCharacter: CharacterRecord = {
+type ArtifactCharacter = CharacterRecord & Required<Pick<CharacterRecord, 'portraits'>>;
+
+const baseCharacter: ArtifactCharacter = {
   id: 1,
   name: '苏灿灿',
   aliases: ['天命中二病少女'],
@@ -89,6 +91,11 @@ const baseCharacter: CharacterRecord = {
   realmTier: '筑基期',
   rawText: '苏灿灿，自称天命所归的中二病少女。',
   image: '',
+  portraits: {
+    default: [],
+    female: [],
+    special: [],
+  },
 };
 
 const baseLore: LoreRecord = {
@@ -101,7 +108,7 @@ const baseLore: LoreRecord = {
   rawText: '境界体系用于描述修为层次。\n\n第二段不应进入短摘要。',
 };
 
-const secondCharacter: CharacterRecord = {
+const secondCharacter: ArtifactCharacter = {
   ...baseCharacter,
   id: 2,
   name: '海伊',
@@ -126,7 +133,7 @@ function makeTempRoot(): string {
 function writeDataset(
   root: string,
   version: VersionKey,
-  characters: CharacterRecord[] = [baseCharacter],
+  characters: ArtifactCharacter[] = [baseCharacter],
   loreEntries: LoreRecord[] = [baseLore],
 ): void {
   const datasetRoot = path.join(root, 'generated', 'catalog', version);
@@ -230,7 +237,8 @@ function sampleTermSummaryFile(): TermSummaryFile {
 
 describe('parseGenerateTermSummaryArgs', () => {
   it('defaults --no-llm to all concrete versions', () => {
-    expect(parseGenerateTermSummaryArgs(['--no-llm']).versions).toEqual(['v49', 'v50', 'v51', 'v52']);
+    expect(parseGenerateTermSummaryArgs(['--no-llm']).versions)
+      .toEqual(['v49', 'v50', 'v51', 'v52', 'v53']);
   });
 
   it('requires an explicit target for LLM generation', () => {

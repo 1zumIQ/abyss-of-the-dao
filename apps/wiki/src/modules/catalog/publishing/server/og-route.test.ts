@@ -45,7 +45,7 @@ describe('OG route', () => {
 
     expect(response.status).toBe(200);
     expect(imageSources).toEqual(expect.arrayContaining([
-      expect.stringMatching(/\/characters\/images\/%E5%B0%8FD\.og\.[a-f0-9]{6}\.jpg$/),
+      expect.stringMatching(/\/characters\/images\/v1\/%E5%B0%8FD\.og\.[a-f0-9]{10}\.jpg$/),
     ]));
     expect(imageSources.some((src) => src.includes('/characters/images/') && src.endsWith('.webp'))).toBe(false);
   });

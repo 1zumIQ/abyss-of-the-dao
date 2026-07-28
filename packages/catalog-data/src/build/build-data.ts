@@ -3,11 +3,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { imageSize as readImageSize } from 'image-size';
 import {
   REGISTERED_VERSION_KEYS,
   PUBLISHED_VERSION_KEYS,
-  getCatalogVersionCapabilities,
   getCatalogVersionRegistration,
   type ConcreteVersionKey,
   type PublishedVersionKey,
@@ -15,10 +13,9 @@ import {
 } from '@daoyuan/catalog/versioning';
 import type {
   CharacterData,
-  CharacterImageSize,
-  CharacterPortraitAsset,
+  CharacterPortraits,
   CharacterRecord,
-  PortraitVariant,
+  PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
 import {
   APPLAUSE_CHARACTERS,
@@ -28,12 +25,9 @@ import type { FortuneData } from '@daoyuan/catalog/fortune/domain';
 import type { LoreData } from '@daoyuan/catalog/lore/domain';
 import { buildSearchText } from '@daoyuan/catalog/search';
 import {
-  applySourceImageOverrides,
   buildCharacterData,
   buildLoreData,
   emptySourceImageOverrides,
-  extractImageMapFromDeclaration,
-  extractOptionalImageMapFromDeclaration,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
@@ -45,9 +39,19 @@ import {
 import { buildFortuneData } from './fortune-extractor';
 import {
   readImageAssetManifest,
+  createImageProfileFingerprint,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
 } from '../images/sync-r2-images';
+import {
+  PORTRAIT_TYPES,
+  applySourcePortraitOverrides,
+  discoverSourcePortraits,
+  flattenSourcePortraits,
+  resolveSourcePortraitCharacterNames,
+  type PortraitType,
+  type SourcePortraits,
+} from '../images/portrait-sources';
 import {
   buildPublicApplauseCharacterRegistry,
   publicApplauseCharacterRegistryCodec,
@@ -65,7 +69,6 @@ import {
   type CatalogChangelogUpdatedItem,
   type DatasetIndex,
 } from '@daoyuan/catalog-data/artifacts';
-import { decodeSourceRegexScripts } from '../source/source-json';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const monorepoRoot = path.resolve(packageRoot, '../..');
@@ -75,11 +78,13 @@ const outputRoot = process.env.DATASET_OUTPUT_ROOT
 const manualOverlayPath = path.join(packageRoot, 'data/catalog/character-overrides.json');
 const imageAssetManifestPath = path.join(packageRoot, 'data/catalog/image-assets.json');
 const extractionSettingPath = path.join(packageRoot, 'data/catalog/extraction-settings.json');
-const IMAGE_SIZE_FETCH_CONCURRENCY = 24;
-const IMAGE_SIZE_RANGE_HEADER = 'bytes=0-65535';
-type ImageMap = Record<string, string>;
-type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
-type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
+
+type CatalogArtifactCharacter = CharacterRecord & {
+  portraits: CharacterPortraits;
+};
+type CatalogArtifactData = Omit<CharacterData, 'characters'> & {
+  characters: CatalogArtifactCharacter[];
+};
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
   const { sourceFile } = getCatalogVersionRegistration(version);
@@ -118,61 +123,12 @@ export function getApplauseCharacterRegistryOutputPath(): string {
   return path.join(outputRoot, 'generated', 'public', 'applause-character-registry.json');
 }
 
-export function imageMapsForVersion(
-  version: ConcreteVersionKey,
-  mvuImages: ImageMapsByVersion,
-): ImageMapsByVersion {
-  return Object.fromEntries(REGISTERED_VERSION_KEYS.map((key) => (
-    [key, key === version ? mvuImages[key] : {}]
-  ))) as ImageMapsByVersion;
-}
-
-function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {
-  return getCatalogVersionCapabilities(version).portraitVariants;
-}
-
-function emptyImageMapsByVersion(): ImageMapsByVersion {
-  return Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [version, {}])) as ImageMapsByVersion;
-}
-
-function portraitVariantImageMapsForVersion(
-  version: ConcreteVersionKey,
-  sourceMaps: PortraitVariantImageMapsByVersion,
-): PortraitVariantImageMapsByVersion {
-  if (!supportsPortraitVariantsForVersion(version)) return {};
-  return {
-    female: sourceMaps.female ? imageMapsForVersion(version, sourceMaps.female) : emptyImageMapsByVersion(),
-  };
-}
-
-export function scopeOverlayImagesToVersion(overlays: CharacterOverlayMap, version: ConcreteVersionKey): CharacterOverlayMap {
-  const scoped: CharacterOverlayMap = {};
-
-  for (const [name, overlay] of Object.entries(overlays)) {
-    if (!overlay.images) {
-      scoped[name] = overlay;
-      continue;
-    }
-
-    const { images, ...rest } = overlay;
-    scoped[name] = Object.hasOwn(images, version) ? { ...rest, images: { [version]: images[version] ?? '' } } : rest;
-  }
-
-  return scoped;
-}
-
 function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
 
-function getMvuStatusScript(source: unknown): string {
-  const scripts = decodeSourceRegexScripts(source);
-  const script = scripts.find((item) => item.scriptName === 'MVU状态栏');
-  if (typeof script?.replaceString !== 'string') {
-    throw new Error('Missing enabled MVU状态栏 replaceString');
-  }
-
-  return script.replaceString;
+export function getPortraitsPathForVersion(version: ConcreteVersionKey): string {
+  return path.join(packageRoot, 'data', 'catalog', 'versions', version, 'portraits.json');
 }
 
 export function selectLatestIsoTimestamp(timestamps: string[]): Date {
@@ -283,264 +239,181 @@ function removePublicDataArtifacts() {
   fs.rmSync(path.join(outputRoot, 'generated', 'public', 'data'), { recursive: true, force: true });
 }
 
-function normalizeImageSize(value: { width?: number; height?: number } | undefined): CharacterImageSize | undefined {
-  if (!value) return undefined;
-  const width = value.width;
-  const height = value.height;
-  if (
-    typeof width !== 'number'
-    || typeof height !== 'number'
-    || !Number.isSafeInteger(width)
-    || !Number.isSafeInteger(height)
-    || width <= 0
-    || height <= 0
-  ) {
-    return undefined;
-  }
-  return { width, height };
+function manifestUsageKey(
+  version: ConcreteVersionKey,
+  name: string,
+  portraitType: PortraitType,
+  index: number,
+): string {
+  return `${version}\u0000${name}\u0000${portraitType}\u0000${index}`;
 }
 
-async function fetchImageBytes(imageUrl: string, range: string | undefined): Promise<Uint8Array | undefined> {
-  const response = await fetch(imageUrl, {
-    headers: range ? { range } : undefined,
-  });
-  if (!response.ok) return undefined;
-  return new Uint8Array(await response.arrayBuffer());
-}
-
-export async function resolveRemoteImageSize(imageUrl: string): Promise<CharacterImageSize | undefined> {
-  let url: URL;
-  try {
-    url = new URL(imageUrl);
-  } catch {
-    return undefined;
-  }
-
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return undefined;
-  }
-
-  try {
-    const rangedBytes = await fetchImageBytes(url.toString(), IMAGE_SIZE_RANGE_HEADER);
-    const rangedSize = normalizeImageSize(rangedBytes ? readImageSize(rangedBytes) : undefined);
-    if (rangedSize) return rangedSize;
-
-    const fullBytes = await fetchImageBytes(url.toString(), undefined);
-    return normalizeImageSize(fullBytes ? readImageSize(fullBytes) : undefined);
-  } catch {
-    return undefined;
-  }
-}
-
-async function mapWithConcurrency<T, R>(
-  values: readonly T[],
-  concurrency: number,
-  mapper: (value: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  if (values.length === 0) return [];
-
-  const results = new Array<R>(values.length);
-  let nextIndex = 0;
-
-  async function worker() {
-    while (nextIndex < values.length) {
-      const currentIndex = nextIndex;
-      nextIndex += 1;
-      results[currentIndex] = await mapper(values[currentIndex], currentIndex);
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, values.length) }, () => worker()),
-  );
-
-  return results;
-}
-
-async function resolveImageSizeMap(
-  datasets: Record<ConcreteVersionKey, CharacterData>,
-): Promise<Map<string, CharacterImageSize>> {
-  if (process.env.DAOYUAN_CATALOG_ALLOW_REMOTE_IMAGE_PROBES !== 'true') {
-    return new Map();
-  }
-  const imageUrls = [...new Set(
-    REGISTERED_VERSION_KEYS.flatMap((version) => datasets[version].characters
-      .flatMap((character) => {
-        const urls: string[] = [];
-        if (character.image && !character.imageSize) urls.push(character.image);
-        const female = character.portraitVariants?.female;
-        if (female?.image && !female.imageSize) urls.push(female.image);
-        return urls;
-      })
-      .filter(Boolean)),
-  )];
-
-  const entries = await mapWithConcurrency(
-    imageUrls,
-    IMAGE_SIZE_FETCH_CONCURRENCY,
-    async (imageUrl) => [imageUrl, await resolveRemoteImageSize(imageUrl)] as const,
-  );
-
-  return new Map(
-    entries.filter((entry): entry is readonly [string, CharacterImageSize] => Boolean(entry[1])),
-  );
-}
-
-function attachImageSizes(
-  data: CharacterData,
-  resolvedImageSizes: ReadonlyMap<string, CharacterImageSize>,
-): CharacterData {
-  return {
-    ...data,
-    characters: data.characters.map((character) => {
-      const female = character.portraitVariants?.female;
-      return {
-        ...character,
-        imageSize: character.image ? (resolvedImageSizes.get(character.image) ?? character.imageSize) : undefined,
-        ...(female ? {
-          portraitVariants: {
-            ...character.portraitVariants,
-            female: {
-              ...female,
-              imageSize: female.image ? (resolvedImageSizes.get(female.image) ?? female.imageSize) : undefined,
-            },
-          },
-        } : {}),
-      };
-    }),
-  };
-}
-
-export function applyImageAssetManifest(data: CharacterData, manifest: ImageAssetManifest): CharacterData {
-  const assetByUsage = buildManifestUsageIndex(manifest);
-  const assetBySourceUrl = buildManifestSourceUrlIndex(manifest);
-
-  return {
-    ...data,
-    characters: data.characters.map((character) => {
-      const maleAsset = findManifestAssetForCharacter(
-        assetByUsage,
-        assetBySourceUrl,
-        data.sourceVersion,
-        character.name,
-        'male',
-        character.image,
-      );
-      const femaleImage = character.portraitVariants?.female?.image;
-      const femaleAsset = femaleImage
-        ? findManifestAssetForCharacter(
-          assetByUsage,
-          assetBySourceUrl,
-          data.sourceVersion,
-          character.name,
-          'female',
-          femaleImage,
-        )
-        : undefined;
-
-      const nextCharacter = maleAsset ? applyManifestAssetToDefaultPortrait(character, maleAsset) : character;
-      if (!femaleAsset || !nextCharacter.portraitVariants?.female) return nextCharacter;
-
-      return {
-        ...nextCharacter,
-        portraitVariants: {
-          ...nextCharacter.portraitVariants,
-          female: applyManifestAssetToPortrait(nextCharacter.portraitVariants.female, femaleAsset),
-        },
-      };
-    }),
-  };
-}
-
-function manifestUsageKey(version: ConcreteVersionKey, name: string, portraitVariant: PortraitVariant): string {
-  return `${version}\u0000${name}\u0000${portraitVariant}`;
-}
-
-function buildManifestUsageIndex(manifest: ImageAssetManifest): Map<string, ImageAssetManifestEntry> {
+function buildManifestUsageIndex(
+  manifest: ImageAssetManifest,
+): Map<string, ImageAssetManifestEntry> {
   const index = new Map<string, ImageAssetManifestEntry>();
   for (const entry of Object.values(manifest.entries)) {
     for (const usage of entry.usages) {
-      index.set(manifestUsageKey(usage.version, usage.name, usage.portraitVariant), entry);
+      const key = manifestUsageKey(
+        usage.version,
+        usage.name,
+        usage.portraitType,
+        usage.index,
+      );
+      if (index.has(key)) {
+        throw new Error(`Image Manifest contains duplicate usage: ${key}`);
+      }
+      index.set(key, entry);
     }
   }
   return index;
 }
 
-function buildManifestSourceUrlIndex(manifest: ImageAssetManifest): Map<string, ImageAssetManifestEntry> {
-  const index = new Map<string, ImageAssetManifestEntry>();
-  for (const entry of Object.values(manifest.entries)) {
-    const sourceUrl = entry.sourceUrl.trim();
-    if (sourceUrl) index.set(sourceUrl, entry);
+function projectPortraitAsset(entry: ImageAssetManifestEntry): PortraitAsset {
+  return {
+    url: entry.variants.image.url,
+    width: entry.variants.image.width,
+    height: entry.variants.image.height,
+    blurDataURL: entry.variants.image.blurDataURL,
+    og: {
+      url: entry.variants.og.url,
+      width: entry.variants.og.width,
+      height: entry.variants.og.height,
+    },
+  };
+}
+
+export function applyImageAssetManifest(
+  data: CharacterData,
+  sourcePortraits: SourcePortraits,
+  manifest: ImageAssetManifest,
+): CatalogArtifactData {
+  const expectedProfile = createImageProfileFingerprint();
+  if (manifest.profileFingerprint !== expectedProfile) {
+    throw new Error(
+      `Image Manifest profile is stale: expected ${expectedProfile}, got ${
+        manifest.profileFingerprint
+      }`,
+    );
   }
-  return index;
-}
 
-function findManifestAssetForCharacter(
-  usageIndex: ReadonlyMap<string, ImageAssetManifestEntry>,
-  sourceUrlIndex: ReadonlyMap<string, ImageAssetManifestEntry>,
-  version: CharacterData['sourceVersion'],
-  name: string,
-  portraitVariant: PortraitVariant,
-  sourceImage: string | undefined,
-): ImageAssetManifestEntry | undefined {
-  const currentImage = sourceImage?.trim();
-  if (!currentImage) return undefined;
-  const asset = usageIndex.get(manifestUsageKey(version as ConcreteVersionKey, name, portraitVariant));
-  if (asset?.sourceUrl === currentImage) return asset;
+  const usageIndex = buildManifestUsageIndex(manifest);
+  const expectedUsageKeys = new Set(
+    flattenSourcePortraits(data.sourceVersion, sourcePortraits).map((entry) => (
+      manifestUsageKey(
+        entry.version,
+        entry.name,
+        entry.portraitType,
+        entry.index,
+      )
+    )),
+  );
+  const characterNames = new Set(data.characters.map(({ name }) => name));
+  for (const portraitType of PORTRAIT_TYPES) {
+    for (const name of Object.keys(sourcePortraits[portraitType])) {
+      if (!characterNames.has(name)) {
+        throw new Error(
+          `${data.sourceVersion} ${portraitType} portraits reference unknown character: ${name}`,
+        );
+      }
+    }
+  }
+  for (const entry of Object.values(manifest.entries)) {
+    for (const usage of entry.usages) {
+      if (usage.version !== data.sourceVersion) continue;
+      const key = manifestUsageKey(
+        usage.version,
+        usage.name,
+        usage.portraitType,
+        usage.index,
+      );
+      if (!expectedUsageKeys.has(key)) {
+        throw new Error(`Image Manifest contains stale usage: ${key}`);
+      }
+    }
+  }
 
-  const sourceAsset = sourceUrlIndex.get(currentImage);
-  if (!sourceAsset) return undefined;
-  return sourceAsset.usages.some((usage) => (
-    usage.version === version
-    && usage.portraitVariant === portraitVariant
-  ))
-    ? sourceAsset
-    : undefined;
-}
+  const characters = data.characters.map((character) => {
+    const projectPortraitType = (portraitType: PortraitType): PortraitAsset[] => (
+      (sourcePortraits[portraitType][character.name] ?? []).map(
+        (sourceUrl, index) => {
+          const key = manifestUsageKey(
+            data.sourceVersion,
+            character.name,
+            portraitType,
+            index,
+          );
+          const manifestEntry = usageIndex.get(key);
+          if (!manifestEntry) {
+            throw new Error(`Image Manifest is missing usage: ${key}`);
+          }
+          if (manifestEntry.sourceUrl !== sourceUrl) {
+            throw new Error(
+              `Image Manifest source mismatch for ${key}: expected ${sourceUrl}, got ${
+                manifestEntry.sourceUrl
+              }`,
+            );
+          }
+          return projectPortraitAsset(manifestEntry);
+        },
+      )
+    );
+    const portraits: CharacterPortraits = {
+      default: projectPortraitType('default'),
+      female: projectPortraitType('female'),
+      special: projectPortraitType('special'),
+    };
+    const defaultPortrait = portraits.default[0];
+    const femalePortrait = portraits.female[0];
+    const withoutThumb = { ...character };
+    delete withoutThumb.imageThumb;
+    delete withoutThumb.imageThumbSize;
 
-function applyManifestAssetToPortrait(
-  portrait: CharacterPortraitAsset,
-  asset: ImageAssetManifestEntry,
-): CharacterPortraitAsset {
+    return {
+      ...withoutThumb,
+      portraits,
+      image: defaultPortrait?.url ?? '',
+      imageSize: defaultPortrait
+        ? { width: defaultPortrait.width, height: defaultPortrait.height }
+        : undefined,
+      imageOg: defaultPortrait?.og.url,
+      imageOgSize: defaultPortrait
+        ? { width: defaultPortrait.og.width, height: defaultPortrait.og.height }
+        : undefined,
+      portraitVariants: femalePortrait
+        ? {
+            female: {
+              image: femalePortrait.url,
+              imageSize: { width: femalePortrait.width, height: femalePortrait.height },
+              imageOg: femalePortrait.og.url,
+              imageOgSize: {
+                width: femalePortrait.og.width,
+                height: femalePortrait.og.height,
+              },
+            },
+          }
+        : undefined,
+    };
+  });
+
   return {
-    ...portrait,
-    image: asset.variants.portrait.url,
-    imageSize: {
-      width: asset.variants.portrait.width,
-      height: asset.variants.portrait.height,
+    ...data,
+    stats: {
+      ...data.stats,
+      imageCount: Object.values(sourcePortraits.default)
+        .reduce((count, urls) => count + urls.length, 0),
+      femalePortraitVariantCount: characters.filter(
+        (character) => character.portraits.female.length > 0,
+      ).length,
+      missingImageCount: characters.filter(
+        (character) => character.portraits.default.length === 0,
+      ).length,
     },
-    imageThumb: asset.variants.thumb.url,
-    imageThumbSize: {
-      width: asset.variants.thumb.width,
-      height: asset.variants.thumb.height,
-    },
-    ...(asset.variants.og ? {
-      imageOg: asset.variants.og.url,
-      imageOgSize: {
-        width: asset.variants.og.width,
-        height: asset.variants.og.height,
-      },
-    } : {}),
+    characters,
   };
 }
 
-function applyManifestAssetToDefaultPortrait(
-  character: CharacterData['characters'][number],
-  asset: ImageAssetManifestEntry,
-): CharacterData['characters'][number] {
-  const portrait = applyManifestAssetToPortrait({ image: character.image }, asset);
-  return {
-    ...character,
-    image: portrait.image,
-    imageSize: portrait.imageSize,
-    imageThumb: portrait.imageThumb,
-    imageThumbSize: portrait.imageThumbSize,
-    ...(portrait.imageOg ? { imageOg: portrait.imageOg } : {}),
-    ...(portrait.imageOgSize ? { imageOgSize: portrait.imageOgSize } : {}),
-  };
-}
-
-function writeDataset(version: ConcreteVersionKey, data: ReturnType<typeof buildCharacterData>) {
+function writeDataset(version: ConcreteVersionKey, data: CatalogArtifactData) {
   const index = {
     sourceVersion: version,
     generatedAt: data.generatedAt,
@@ -768,7 +641,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realm: c.realm,
           realmTier: c.realmTier,
           affiliation: c.affiliation,
-          imageThumb: c.imageThumb || '',
+          imageThumb: c.imageThumb || c.image || '',
           ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
         })),
         removed: [],
@@ -791,7 +664,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
         realm: c.realm,
         realmTier: c.realmTier,
         affiliation: c.affiliation,
-        imageThumb: c.imageThumb || '',
+        imageThumb: c.imageThumb || c.image || '',
         ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
       }));
 
@@ -827,9 +700,9 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           name: c.name,
           image: hasImageChange
             ? {
-                oldThumb: prevChar.imageThumb || '',
+                oldThumb: prevChar.imageThumb || prevChar.image || '',
                 ...(prevChar.imageThumbSize ? { oldThumbSize: prevChar.imageThumbSize } : {}),
-                newThumb: c.imageThumb || '',
+                newThumb: c.imageThumb || c.image || '',
                 ...(c.imageThumbSize ? { newThumbSize: c.imageThumbSize } : {}),
               }
             : undefined,
@@ -839,7 +712,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realm: c.realm,
           realmTier: c.realmTier,
           affiliation: c.affiliation,
-          imageThumb: c.imageThumb || '',
+          imageThumb: c.imageThumb || c.image || '',
           ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
         });
       }
@@ -877,52 +750,67 @@ async function main() {
   const sources = Object.fromEntries(
     REGISTERED_VERSION_KEYS.map((version) => [version, readJson(getSourcePathForVersion(version))]),
   ) as Record<ConcreteVersionKey, unknown>;
-  const mvuImages = Object.fromEntries(
-    REGISTERED_VERSION_KEYS.map((version) => {
-      const script = getMvuStatusScript(sources[version]);
-      return [version, extractImageMapFromDeclaration(script, 'charPortraits')];
-    }),
-  ) as ImageMapsByVersion;
-  const mvuFemalePortraitImages = Object.fromEntries(
-    REGISTERED_VERSION_KEYS.map((version) => {
-      const script = getMvuStatusScript(sources[version]);
-      return [version, extractOptionalImageMapFromDeclaration(script, 'charPortraitsFemale')];
-    }),
-  ) as ImageMapsByVersion;
   const manualOverlays = readOptionalVersionedCharacterOverlay(manualOverlayPath);
-  const sourceImages = applySourceImageOverrides(mvuImages, manualOverlays.sourceImages.images);
-  const sourceFemalePortraitImages = applySourceImageOverrides(
-    mvuFemalePortraitImages,
-    manualOverlays.sourceImages.portraitVariants.female,
-  );
+  const extractionConfigs = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => (
+    [version, loadExtractionConfig(version, extractionSettingPath)]
+  ))) as Record<ConcreteVersionKey, ReturnType<typeof loadExtractionConfig>>;
+  const discoveredSourcePortraits = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => {
+    const sourcePath = getSourcePathForVersion(version);
+    const portraitsPath = getPortraitsPathForVersion(version);
+    const extractionConfig = extractionConfigs[version];
+    const discovered = discoverSourcePortraits({
+      imageDiscovery: extractionConfig.imageDiscovery,
+      source: sources[version],
+      sourceLabel: path.relative(monorepoRoot, sourcePath),
+      ...(extractionConfig.imageDiscovery === 'portraits-json'
+        ? {
+            portraitsJson: readJson(portraitsPath),
+            portraitsLabel: path.relative(monorepoRoot, portraitsPath),
+          }
+        : {}),
+    });
+    return [
+      version,
+      applySourcePortraitOverrides(discovered, manualOverlays.sourceImages[version]),
+    ];
+  })) as Record<ConcreteVersionKey, SourcePortraits>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);
   const generatedAtSourceFiles = [
     ...REGISTERED_VERSION_KEYS.map(getSourcePathForVersion),
+    ...REGISTERED_VERSION_KEYS
+      .filter((version) => extractionConfigs[version].imageDiscovery === 'portraits-json')
+      .map(getPortraitsPathForVersion),
     ...(fs.existsSync(manualOverlayPath) && isGitTrackedSourceFile(manualOverlayPath) ? [manualOverlayPath] : []),
     ...(fs.existsSync(imageAssetManifestPath) && isGitTrackedSourceFile(imageAssetManifestPath) ? [imageAssetManifestPath] : []),
     ...(fs.existsSync(extractionSettingPath) && isGitTrackedSourceFile(extractionSettingPath) ? [extractionSettingPath] : []),
   ];
   const generatedAt = getGeneratedAtForSourceFiles(generatedAtSourceFiles);
-  const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
+  const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
   const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
   const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
 
   for (const version of REGISTERED_VERSION_KEYS) {
-    const extractionConfig = loadExtractionConfig(version, extractionSettingPath);
-    const imageMaps = imageMapsForVersion(version, sourceImages);
-    const portraitVariantImageMaps = portraitVariantImageMapsForVersion(version, { female: sourceFemalePortraitImages });
-    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
+    const extractionConfig = extractionConfigs[version];
+    const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
     const data = buildCharacterData(
       sources[version],
-      imageMaps,
+      discoveredSourcePortraits[version],
       generatedAt,
       overlays,
       version,
       manualOverlays.textReplacements,
       extractionConfig,
-      portraitVariantImageMaps,
     );
-    datasets[version] = applyImageAssetManifest(data, imageAssetManifest);
+    const sourcePortraits = resolveSourcePortraitCharacterNames(
+      discoveredSourcePortraits[version],
+      data.characters,
+      `${version} source portraits`,
+    );
+    datasets[version] = applyImageAssetManifest(
+      data,
+      sourcePortraits,
+      imageAssetManifest,
+    );
     loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
   }
@@ -944,15 +832,12 @@ async function main() {
   console.log(`[applause-registry] wrote ${path.relative(monorepoRoot, applauseCharacterRegistryOutputPath)}`);
   removePublicDataArtifacts();
 
-  const resolvedImageSizes = await resolveImageSizeMap(datasets);
-
   const generatedCatalogRoot = path.join(outputRoot, 'generated', 'catalog');
   fs.rmSync(generatedCatalogRoot, { recursive: true, force: true });
 
   for (const version of REGISTERED_VERSION_KEYS) {
-    const overlays = scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, version), version);
-    const data = attachImageSizes(datasets[version], resolvedImageSizes);
-    datasets[version] = data;
+    const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
+    const data = datasets[version];
     writeDataset(version, data);
     logDataSummary(version, data, overlays);
     writeLoreDataset(version, loreDatasets[version]);

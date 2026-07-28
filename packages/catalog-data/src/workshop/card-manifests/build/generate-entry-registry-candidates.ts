@@ -3,10 +3,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
-
+import {
+  CARD_MANIFEST_CATALOG_VERSIONS,
+  type CardManifestCatalogVersion,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 import { cardSourceJsonSchema } from './source-builder';
-
-const CATALOG_VERSIONS = ['v49', 'v50', 'v51', 'v52'] as const;
 
 const CHARACTER_ENTRY_IDS = new Map<string, string>([
   ['人物详情:金玉满', 'daoyuan.character.金玉满'],
@@ -53,7 +54,6 @@ const PEACH_BLOSSOM_WORLD_BOOK_NAMES = new Set([
   '人物详情：桃夭诺',
 ]);
 
-type CatalogVersion = typeof CATALOG_VERSIONS[number];
 type SourceLocator = Readonly<{
   sourceType: 'worldbook' | 'regex';
   sourceId: number | string;
@@ -65,7 +65,7 @@ type CandidateIdentity = {
   kind: 'worldbook' | 'character' | 'regex';
   componentId: string;
   occurrences: Array<Readonly<{
-    catalogVersion: CatalogVersion;
+    catalogVersion: CardManifestCatalogVersion;
     sourceLocator: SourceLocator;
   }>>;
 };
@@ -119,7 +119,7 @@ function locatorKey(locator: SourceLocator): string {
   return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
 }
 
-function readSource(catalogVersion: CatalogVersion) {
+function readSource(catalogVersion: CardManifestCatalogVersion) {
   const rawSource: unknown = JSON.parse(fs.readFileSync(
     catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`),
     'utf8',
@@ -132,7 +132,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   const entryIdOwners = new Map<string, string>();
 
   const addOccurrence = (
-    catalogVersion: CatalogVersion,
+    catalogVersion: CardManifestCatalogVersion,
     sourceLocator: SourceLocator,
     classification: Readonly<{
       kind: CandidateIdentity['kind'];
@@ -169,7 +169,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
     });
   };
 
-  for (const catalogVersion of CATALOG_VERSIONS) {
+  for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
     const source = readSource(catalogVersion);
     for (const entry of source.data.character_book.entries) {
       const sourceLocator = {
@@ -199,7 +199,7 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
     reviewState: 'candidate',
     entries: [...identities.values()].map((identity) => {
       const bindingsByLocator = new Map<string, {
-        catalogVersions: CatalogVersion[];
+        catalogVersions: CardManifestCatalogVersion[];
         sourceLocator: SourceLocator;
       }>();
       for (const occurrence of identity.occurrences) {

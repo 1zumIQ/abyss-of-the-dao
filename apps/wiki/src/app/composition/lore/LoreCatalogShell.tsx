@@ -21,10 +21,10 @@ import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } fro
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
-import { LoreSearchResultsPage } from './LorePages';
+import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { isRetryableWikiCatalogDataError } from '@/modules/catalog/client-data/client';
-import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui';
+import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 
 const LORE_SEARCH_LOCATION_EVENT = 'daoyuan:lore-search-location-change';
 

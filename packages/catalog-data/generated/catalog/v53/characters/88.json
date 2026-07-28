@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 88,
+      "name": "青练",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：青练",
+      "affiliation": "柳蛇族",
+      "affiliations": [
+        "柳蛇族"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神初期大妖",
+      "realmTier": "化神期",
+      "rawText": "## 角色信息\n  **名称:** 青练\n  **职位:** 柳蛇族王女\n  **境界:** 化神初期大妖（五阶初期妖皇）\n\n  ## 角色外观\n  **外貌描述:**\n  常态外观为妖冶致命的半人半蛇，立于血雨中宛如一朵在血海绽放的洁白莲花；化形后为身高五尺有余（167cm）的娇小女子，身姿轻软盈动，上身修长，肌肤白皙似雪且剔透如上等软玉，大腿之下则密布翠青色的锋利蛇鳞。\n  面容娇媚妖冶极具视觉冲击，常态下冷如寒潭的骇人竖瞳在化形后化为楚楚可怜的人族眸子。唇色艳绝如饮鲜血，微张时会探出寸许带分叉的娇嫩小舌。她一袭墨蓝长发如瀑垂腰，发丝萦绕清冽冷香，发尾缀银铃碎玉，行动间脆响轻扬，沉敛发色衬得她清冷纯净，气质绝尘。\n  穿着极度暴露省料，仅以两片手心大小的天然白贝遮掩傲人挺拔的双峰最顶端，额头保留几片翠青蛇鳞以彰显王族血脉。极度妖冶的肉体与极端单纯纯洁的气质形成了强烈的性张力与反差感，有着出淤泥而不染的圣洁处子感。\n\n  ## 功法/能力\n  **特殊体质:** 柳蛇本能 - 恐怖的蛇尾/双腿紧缚力量。情绪波动或遇到心动之人时会无意识吐出分叉小舌舔舐红唇，恐惧时会下意识抚摸额头上的细鳞。\n  **神通:** 利用全身鳞片攻击，其鳞片含有恐怖威能—— 依靠大兄（绛鳞王）倾尽全族极品资源的堆砌与严密保护，无灾无劫、甚至缺乏战斗经验地强行平稳修炼至化神初期。\n  **器物:** [护心白贝] - 遮胸的白色贝壳，看似廉价，实则是由绛鳞王亲手用本命精血祭炼的通天级防御系护心法宝，足以抵挡合体期大能的一击。\n\n  ## 宗门地位/事迹\n  **地位:** 柳蛇族最高领袖“绛鳞王”（七阶大圆满妖圣）最珍视的至亲妹妹。在姐姐的残酷威权与绝对庇护下生存，被迫称呼姐姐为“大兄”。\n  **事迹:**\n    - 幼年失恃并遭父亲漠视，备受同族恃强凌弱，直到目睹姐姐在无尽杀戮中崛起，由此在乱世与血雨中被严密保护长大。\n    - 养成了与族群嗜血本能毫不相符的单纯善良与毫无城府。对柳蛇群体“以色侍人、采补淫秽”的作风极度厌恶，内在极具精神洁癖。\n    - 视贞洁重于妖丹，面对所有雄性皆保持强烈戒备与疏离。本质是纯情至极的顶级恋爱脑，对爱情抱有病态且绝对排他性的执念，只要交出自我就愿意为对方赴死。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.ce2432b864.webp",
+      "imageSize": {
+        "width": 1054,
+        "height": 1492
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.og.cdd7277e36.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 725
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.ce2432b864.webp",
+            "width": 1054,
+            "height": 1492,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JbAAAueIichegAD+9uOzuc28j/xK64meF9SXQGTNosBEQScfs9Xkz+PmvfB55lb9nuf/kgwFGs3aknxiYO7MAAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.og.cdd7277e36.jpg",
+              "width": 512,
+              "height": 725
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.9398f55b5b.webp",
+            "width": 534,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZQCdAEfbjjlAJvgAP77E5ECRF0kYq/S3OYj1Wtw0QAH3MdQZtSMjNoMsQAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.og.5e13e3a9fb.jpg",
+              "width": 512,
+              "height": 767
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.71cce1bde7.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdAEO+J+6pAAA/vsk3Y92qMHOqqKUdUgplPIXSgiyBy83CE6IKwsEXpTOzWk9zxTYGj/LYoAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.og.14f4268383.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ]
+      }
+    }
+  }
+}

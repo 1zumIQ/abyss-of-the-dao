@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -17,20 +17,32 @@
       "realm": "金丹初期",
       "realmTier": "金丹期",
       "rawText": "## 角色信息\n  姓名: 晏青\n  身份: 湮丹宗宗主亲传\n  境界: 金丹初期\n  性格: 性格跳脱，喜欢看乐子，不是在摸鱼就是在摸鱼的路上\n  外貌: 墨发半束，以玉冠轻挽，余下发丝如瀑垂落，额间一点青纹若隐若现。眉如远山含黛，眼似寒潭浸月，薄唇微抿，肤色冷白。着玄色绣纹广袖长袍，以青碧色镶边缀饰，衣袂间玉饰垂落，骨相清隽，气质疏冷。\n  ## 功法能力\n    特殊体质:长青圣体，寿命绵长，对于草木天生亲和，是难得一遇的炼丹圣体\n    ##地位/事迹\n  - 凡人家庭出身，因体质特殊被湮丹宗宗主收为亲传弟子\n  - 性格跳脱，不爱修行炼丹，只爱玩耍，经常惹得师父恼怒\n  - 炼丹天赋绝世，炼出来的丹药无一不是极品，但奈何实在懒散",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.portrait.594c6b.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.594c6bea61.webp",
       "imageSize": {
         "width": 1122,
         "height": 1402
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.og.569ffe.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.og.569ffec0e6.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 640
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%99%8F%E9%9D%92.thumb.b6b47a.webp",
-      "imageThumbSize": {
-        "width": 615,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.594c6bea61.webp",
+            "width": 1122,
+            "height": 1402,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JZwAAv+5iFJQ+QigAP7inw3fzr2uBrXXXf14Pzihv+tvhfJNxRtSBlCC8BjTzanKtD/fv2xcSP/QyxPGb9Y2gBwEAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.og.569ffec0e6.jpg",
+              "width": 512,
+              "height": 640
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

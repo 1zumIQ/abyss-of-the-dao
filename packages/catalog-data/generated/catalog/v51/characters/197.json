@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -21,20 +21,32 @@
       "realm": "仙帝初期",
       "realmTier": "仙帝境",
       "rawText": "**姓名**：苏绾影\n**身份**：极乐宗主\n**境界**：仙帝初期\n**种族**：人族\n**外貌**：身高170cm，D罩杯丰润成熟极具压迫感；容貌倾国倾城，美带侵略性，眼波流转拉人坠入欲海，唇色妖异暗红，暗赤金色眼瞳魅惑勾魂；墨红渐变大波浪长发慵懒披散，风情万种。常着半透薄纱赤色长裙，大片雪肤若隐若现，赤足踏空，脚踝缠黑丝罗网。\n**能力**：九魅天香体，呼吸散无形迷幻异香，吸入者理智尽失沦为傀儡；本命仙器极乐销魂锁，形似暗红色触手骨链，锁肉身、神魂与情欲底线。\n**性格**：痴女、黑化，平日魅惑众生，遇认定的鼎炉或猎物便展露病态独占欲与跟踪狂本性，一心囚为私有。\n**事迹**：看中西天佛门无垢佛子，单枪匹马杀入佛门圣地，于万佛大阵掳走佛子，关在地宫日夜采补折磨，将圣僧逼成只知索求的病娇妖僧，寸步不离带在身边。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%BB%BE%E5%BD%B1.portrait.db95be.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.db95be3cd1.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.85693c.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.85693cd5d1.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E8%8B%8F%E7%BB%BE%E5%BD%B1.thumb.bef977.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.db95be3cd1.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoHAAoAAkA4JQBOgCLKHFECvQAAzjvAziaeE7dzziLNZcsuM6LIJm7WISrwB2Q8+bFqcYvWRi9yd0WGPIA4MFlYFXLw767JkcOZYBAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.85693cd5d1.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

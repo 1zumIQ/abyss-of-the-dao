@@ -8,7 +8,23 @@
 > 决策 ADR：
 > [`../decisions/2026-07-28-workshop-monitoring-layering.md`](../decisions/2026-07-28-workshop-monitoring-layering.md)
 >
-> 本文描述目标 Monitor 与 Status Page 配置，不执行远端创建或修改。
+> 本文同时描述目标配置与 2026-07-28 的实际迁移结果；本轮远端修改均通过
+> Better Stack MCP 完成。
+
+## 当前执行状态
+
+| 对象 | 当前状态 |
+| --- | --- |
+| Workshop Production | 已部署；L1 为 `200/schemaVersion 2`，两个 L2 与 L3 均为空 `204` |
+| L1 Monitor | `4735518`，`180` 秒，Up，已公开为 `Workshop 浏览` |
+| Authoring / Downloads | `4729859` / `4729860`，均为 `1800` 秒，Up |
+| 旧 Registry / L3 | `4729858`，已移出状态页，但仍为 `180` 秒 |
+| Workshop healthz | `4729863`，仍为 `1800` 秒 |
+| Status Page | `256684`，三个 Workshop 资源与页面整体均为 Operational |
+
+Better Stack MCP 当前不提供 Monitor 的更新、暂停或删除操作。因此旧 L3 的改名与
+降频、healthz 的提频不能在“Better Stack 只通过 MCP 修改”的约束下完成。不要
+创建重复 L3；这会保留旧三分钟唤醒并额外增加一次 Neon 检查。
 
 ## 1. 监控原则
 
@@ -72,6 +88,11 @@ X-Daoyuan-Zone: wiki | workshop
 
 `503` 额外返回 `Retry-After: 5`。`readyz` Monitor 必须使用无 query、无 body
 的 `GET`。
+
+主域的 Multi-Zone 响应由 Wiki 外层统一写入 `X-Daoyuan-Zone: wiki`；Workshop
+readiness 仍保留 `X-Daoyuan-Monitor-Component: workshop-*`。直接 Workshop
+origin 才返回 `X-Daoyuan-Zone: workshop`。生产验收应按访问入口选择预期值，
+不能把主域的外层 zone header 误判为未执行 rewrite。
 
 ## 4. 目标公开组件与主 Monitor
 
@@ -174,8 +195,7 @@ Integrity。存在可下载 release 时，确定性选择首个 release，并从
 
 ### 远端迁移顺序
 
-当前远端 Registry Monitor 仍以三分钟运行，不能直接原地改频率并继续充当公开
-浏览状态。目标迁移顺序是：
+迁移按以下顺序执行：
 
 1. 先完成 ADR 对应实现和本地验证，包括把三条 Vercel Cron 统一为
    `10 */2 * * *`。
@@ -189,7 +209,13 @@ Integrity。存在可下载 release 时，确定性选择首个 release，并从
    调整为 30 分钟并移出公开 Status Page。
 7. 让 Authoring、Downloads 与 Integrity 三个 30 分钟 Monitor 尽量同相。
 
-本规范不授权部署、Monitor 保存、Status Page 修改或其它远端写入。
+步骤 1 至 5 已完成。步骤 6 已完成“移出公开 Status Page”，但旧 L3 的改名与
+`1800` 秒降频仍受 Better Stack MCP 能力阻塞；步骤 7 中 Authoring 与 Downloads
+已为 `1800` 秒，Integrity 仍为 `180` 秒。状态页维护报告的 resolved update 被
+MCP/API 以 `422` 拒绝，因此在 L1 切换后重新关联三个已恢复的 Workshop 资源，
+既有维护报告保留为历史记录，页面聚合状态已恢复 Operational。
+
+本轮部署与远端修改已获用户明确授权。后续保存仍按仓库权限边界单独确认。
 
 ## 6. 后续合成检查
 
@@ -257,9 +283,9 @@ curl --fail-with-body --include \
 ```
 
 公开 Registry API 应返回 `200` 与当前版本化 JSON envelope。`readyz` 成功状态
-为 `204`、body 为空、`X-Daoyuan-Zone` 正确且两类 Cache-Control 都是
-`no-store`。未携带 Bearer 的 `readyz` 应返回 `401`；Preview 或 Development
-的同一路径应返回 `404`。
+为 `204`、body 为空，并满足上文所述主域/直连 zone header 契约；两类
+Cache-Control 都应为 `no-store`。未携带 Bearer 的 `readyz` 应返回 `401`；
+Preview 或 Development 的同一路径应返回 `404`。
 
 Production 部署后、切换远端 Monitor 前，对浏览、创作、下载与 Integrity 各做
 一次响应契约 smoke check；不进行固定次数的性能采样。

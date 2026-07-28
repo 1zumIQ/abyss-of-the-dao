@@ -9,10 +9,12 @@ import { LORE_CATEGORIES, type LoreCategory } from '@daoyuan/catalog/lore/domain
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/catalog-data/paths';
 
 export type EntryBucket = 'character' | 'excluded' | `lore:${LoreCategory}`;
+export type ImageDiscovery = 'legacy' | 'portraits-json';
 
 const LORE_CATEGORY_SET = new Set<string>(LORE_CATEGORIES);
 const VALID_BUCKETS = new Set<string>(['character', 'excluded']);
-const SCHEMA_VERSION = 1;
+const IMAGE_DISCOVERY_VALUES = new Set<ImageDiscovery>(['legacy', 'portraits-json']);
+const SCHEMA_VERSION = 2;
 const VERSION_BUCKET_KEYS = new Set<string>(REGISTERED_VERSION_KEYS);
 const DEFAULT_EXTRACTION_SETTING_PATH = catalogDataPath('data', 'catalog', 'extraction-settings.json');
 
@@ -37,6 +39,7 @@ export interface CompiledExtractionConfig {
     lore: readonly RegExp[];
   };
   characterExtraction: Record<string, unknown>;
+  imageDiscovery: ImageDiscovery;
 }
 
 interface RawMatch {
@@ -68,6 +71,7 @@ interface RawExtractionBucket {
   classification?: readonly RawClassificationRule[];
   titleDerivation?: RawTitleDerivation;
   characterExtraction?: Record<string, unknown>;
+  imageDiscovery?: string;
 }
 
 interface RawExtractionSetting {
@@ -194,9 +198,13 @@ function compileBucket(raw: RawExtractionBucket, label: string): CompiledExtract
     throw new Error(`${label}.categories must be an object`);
   }
   const categories = categoriesRaw;
+  const imageDiscovery = raw.imageDiscovery;
 
   if (!categories.character || !categories.excluded) {
     throw new Error(`${label}.categories must define both "character" and "excluded"`);
+  }
+  if (!IMAGE_DISCOVERY_VALUES.has(imageDiscovery as ImageDiscovery)) {
+    throw new Error(`${label}.imageDiscovery must be legacy or portraits-json`);
   }
 
   return {
@@ -208,6 +216,7 @@ function compileBucket(raw: RawExtractionBucket, label: string): CompiledExtract
     classification: compileClassificationRules(raw.classification, `${label}.classification`),
     titleDerivation: compileTitleDerivation(raw.titleDerivation, `${label}.titleDerivation`),
     characterExtraction: isPlainObject(raw.characterExtraction) ? raw.characterExtraction : {},
+    imageDiscovery: imageDiscovery as ImageDiscovery,
   };
 }
 
