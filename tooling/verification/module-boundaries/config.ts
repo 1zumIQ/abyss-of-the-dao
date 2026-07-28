@@ -264,8 +264,8 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.lore.ui',
       sourceRoot: 'src/modules/catalog/lore/ui',
-      entryFile: 'src/modules/catalog/lore/ui/index.ts',
-      importPath: '@/modules/catalog/lore/ui',
+      entryFile: 'src/modules/catalog/lore/ui/LoreSearchNavigation.tsx',
+      importPath: '@/modules/catalog/lore/ui/LoreSearchNavigation',
       runtimeKind: 'client',
     },
     {

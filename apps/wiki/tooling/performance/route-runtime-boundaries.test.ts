@@ -24,9 +24,10 @@ afterEach(() => {
 });
 
 describe('Wiki production route runtime boundaries', () => {
-  it('keeps Markdown out of Fortunes while retaining the Lore entry renderer', () => {
+  it('keeps Markdown out of directory routes while retaining the Lore entry renderer', () => {
     const appRoot = writeBuild({
       fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
       entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
     });
 
@@ -35,6 +36,11 @@ describe('Wiki production route runtime boundaries', () => {
     expect(report.routes).toEqual([
       {
         pathname: '/[version]/fortunes',
+        initialChunkCount: 1,
+        includesReactMarkdown: false,
+      },
+      {
+        pathname: '/[version]/lore',
         initialChunkCount: 1,
         includesReactMarkdown: false,
       },
@@ -48,11 +54,13 @@ describe('Wiki production route runtime boundaries', () => {
 
   it('rejects both leakage and removal of the required Markdown runtime', () => {
     const leakingRoot = writeBuild({
-      fortuneChunks: ['static/chunks/markdown.js'],
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/markdown.js'],
       entryChunks: ['static/chunks/markdown.js'],
     });
     const missingRoot = writeBuild({
       fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
       entryChunks: ['static/chunks/shared.js'],
     });
 
@@ -67,9 +75,11 @@ describe('Wiki production route runtime boundaries', () => {
 
 function writeBuild({
   fortuneChunks,
+  loreIndexChunks,
   entryChunks,
 }: {
   fortuneChunks: readonly string[];
+  loreIndexChunks: readonly string[];
   entryChunks: readonly string[];
 }): string {
   const appRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
@@ -77,6 +87,7 @@ function writeBuild({
   writeChunk(appRoot, 'static/chunks/shared.js', 'shared client runtime');
   writeChunk(appRoot, 'static/chunks/markdown.js', reactMarkdownRuntime);
   writeClientManifest(appRoot, '[version]/fortunes/page', fortuneChunks);
+  writeClientManifest(appRoot, '[version]/lore/page', loreIndexChunks);
   writeClientManifest(
     appRoot,
     '[version]/lore/[category]/[entry]/page',
