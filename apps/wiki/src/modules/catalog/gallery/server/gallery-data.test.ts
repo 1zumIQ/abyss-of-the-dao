@@ -62,6 +62,16 @@ const character = {
         width: 512,
         height: 768,
       },
+    }, {
+      url: 'special-second.webp',
+      width: 1024,
+      height: 1536,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+      og: {
+        url: 'special-second.og.jpg',
+        width: 512,
+        height: 768,
+      },
     }],
   },
 } satisfies CharacterRecord;
@@ -93,6 +103,12 @@ describe('Gallery data projection', () => {
         height: 1536,
         blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
+      specialPortrait: {
+        url: 'special.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
       cardSummary: '玉灵宫圣女',
     });
     expect(projected).not.toHaveProperty('searchText');
@@ -101,7 +117,8 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('portrait.og.jpg');
     expect(serialized).not.toContain('female.og.jpg');
     expect(serialized).not.toContain('portrait-second.webp');
-    expect(serialized).not.toContain('special.webp');
+    expect(serialized).not.toContain('special.og.jpg');
+    expect(serialized).not.toContain('special-second.webp');
     expect(serialized).not.toContain('rawText');
     expect(serialized).not.toContain('searchText');
     expect(serialized).not.toContain('"description"');

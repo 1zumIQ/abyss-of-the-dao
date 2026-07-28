@@ -265,7 +265,7 @@ function CharacterModalShellContent({
   const shareLanding = modalInteraction.shareLanding;
   const shareLandingPortrait = normalizePortraitVariant(shareLanding?.portrait);
   const fallbackPortrait = shareLandingPortrait ?? defaultPortraitVariant;
-  const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || defaultPortraitVariant === 'female';
+  const fallbackPortraitShouldShare = Boolean(shareLandingPortrait) || defaultPortraitVariant !== 'male';
   const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
     resolvePortraitRouteStateFromLocation({
       character,

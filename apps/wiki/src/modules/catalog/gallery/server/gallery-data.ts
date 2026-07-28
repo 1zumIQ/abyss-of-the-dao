@@ -6,6 +6,7 @@ import {
   characterCardSummary,
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   type CharacterData,
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
@@ -40,6 +41,9 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
   const femalePortrait = hasFemalePortraitVariant(character)
     ? toWikiPortraitSource(characterPrimaryPortraitFor(character, 'female'))
     : undefined;
+  const specialPortrait = hasSpecialPortraitVariant(character)
+    ? toWikiPortraitSource(characterPrimaryPortraitFor(character, 'special'))
+    : undefined;
 
   return {
     id: character.id,
@@ -53,6 +57,7 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
     realmTier: character.realmTier,
     ...(portrait ? { portrait } : {}),
     ...(femalePortrait ? { femalePortrait } : {}),
+    ...(specialPortrait ? { specialPortrait } : {}),
     cardSummary: characterCardSummary(character),
   };
 }

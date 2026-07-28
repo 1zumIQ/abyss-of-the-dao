@@ -9,7 +9,11 @@ export {
   SortModeControl,
   VersionControl,
 } from './FilterPanel';
-export { FavoritesOnlyButton, PortraitVariantButton } from './GalleryQuickToggles';
+export {
+  FavoritesOnlyButton,
+  PortraitVariantButton,
+  SpecialPortraitButton,
+} from './GalleryQuickToggles';
 export { GalleryLoadingState } from './GalleryLoadingState';
 export {
   ErrorState,

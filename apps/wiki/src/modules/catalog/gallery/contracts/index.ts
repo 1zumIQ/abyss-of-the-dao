@@ -20,10 +20,15 @@ export type GalleryCharacter = Pick<
   cardSummary: string;
   portrait?: WikiPortraitSource;
   femalePortrait?: WikiPortraitSource;
+  specialPortrait?: WikiPortraitSource;
 };
 
 export function galleryHasFemalePortrait(character: GalleryCharacter): boolean {
   return character.gender === '男' && character.femalePortrait !== undefined;
+}
+
+export function galleryHasSpecialPortrait(character: GalleryCharacter): boolean {
+  return character.specialPortrait !== undefined;
 }
 
 export function galleryPortraitFor(
@@ -32,6 +37,9 @@ export function galleryPortraitFor(
 ): WikiPortraitSource | undefined {
   if (variant === 'female' && galleryHasFemalePortrait(character)) {
     return character.femalePortrait;
+  }
+  if (variant === 'special' && galleryHasSpecialPortrait(character)) {
+    return character.specialPortrait;
   }
   return character.portrait;
 }

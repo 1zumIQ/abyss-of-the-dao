@@ -47,6 +47,14 @@ const maleWithoutFemale = {
   },
 } satisfies CharacterRecord;
 
+const hanWithSpecial = {
+  ...maleWithoutFemale,
+  portraits: {
+    ...maleWithoutFemale.portraits,
+    special: [portrait('han-special.webp')],
+  },
+} satisfies CharacterRecord;
+
 const femaleCharacter = {
   ...han,
   name: '林若悠',
@@ -127,6 +135,30 @@ describe('portraitRouteState', () => {
     });
   });
 
+  it('uses supported special portraits and normalizes unsupported requests', () => {
+    expect(resolvePortraitRouteState({
+      character: hanWithSpecial,
+      currentUrlPortrait: 'special',
+      fallbackPortrait: 'male',
+    })).toEqual({
+      activeVariant: 'special',
+      explicitVariant: 'special',
+      currentUrlPortrait: 'special',
+      normalizedUrlPortrait: 'special',
+    });
+
+    expect(resolvePortraitRouteState({
+      character: maleWithoutFemale,
+      currentUrlPortrait: 'special',
+      fallbackPortrait: 'male',
+    })).toEqual({
+      activeVariant: 'male',
+      explicitVariant: 'male',
+      currentUrlPortrait: 'special',
+      normalizedUrlPortrait: 'male',
+    });
+  });
+
   it('drops invalid portrait query state for non-switchable female characters', () => {
     expect(resolvePortraitRouteState({
       character: femaleCharacter,
@@ -144,6 +176,7 @@ describe('portraitRouteState', () => {
 
   it('builds character paths and replaces portrait search params without losing other URL state', () => {
     expect(characterPathWithPortrait('v52', '韩立', 'female')).toBe('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
+    expect(characterPathWithPortrait('v52', '韩立', 'special')).toBe('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=special');
     expect(characterPathWithPortrait('v52', '韩立', undefined)).toBe('/v52/characters/%E9%9F%A9%E7%AB%8B');
 
     window.history.replaceState({}, '', '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=side&x=1#bio');

@@ -41,7 +41,7 @@ export function PortraitVariantToggle({
         <span
           key={option.variant}
           className="c-portrait-switch__button"
-          data-active={activeVariant === option.variant ? 'true' : undefined}
+          data-active={(isFemaleActive ? 'female' : 'male') === option.variant ? 'true' : undefined}
           aria-hidden="true"
         >
           {option.symbol}

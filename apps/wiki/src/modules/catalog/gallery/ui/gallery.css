@@ -388,7 +388,7 @@
 }
 
 .c-filter-panel__scroll-top,
-.c-filter-panel__portrait-default,
+.c-filter-panel__portrait-option,
 .c-filter-panel__favorites {
   flex: 0 0 auto;
   width: auto;
@@ -435,6 +435,7 @@
 
 .c-image-version-control__heading svg,
 .c-filter-panel__scroll-top svg,
+.c-filter-panel__portrait-option svg,
 .c-filter-panel__favorites svg,
 .c-filter-panel__favorites-filter svg {
   flex: none;
@@ -443,31 +444,38 @@
   color: var(--gold-bright);
 }
 
-.c-filter-panel__portrait-default {
+.c-filter-panel__portrait-option {
   position: relative;
   color: var(--gold-bright);
-  font-size: 0.95rem;
-  font-weight: 800;
-  line-height: 1;
   background: transparent;
   border-color: transparent;
   transition: color 220ms ease;
 }
 
-.c-filter-panel__portrait-default.is-active {
+.c-filter-panel__portrait-option svg {
+  color: currentColor;
+}
+
+.c-filter-panel__portrait-option.is-active {
   color: var(--jade);
 }
 
-.c-filter-panel__portrait-default:hover,
-.c-filter-panel__portrait-default:focus-visible,
+.c-filter-panel__portrait-option:hover,
+.c-filter-panel__portrait-option:focus-visible,
 .c-filter-panel__favorites:hover,
 .c-filter-panel__favorites:focus-visible {
   background: rgba(228, 200, 120, 0.1);
 }
 
-.c-filter-panel__portrait-default:disabled {
+.c-filter-panel__portrait-option:disabled {
   color: color-mix(in srgb, var(--text-muted) 52%, transparent);
   opacity: 0.56;
+}
+
+.c-filter-panel__portrait-default {
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .c-filter-panel__portrait-default-flip {
@@ -496,6 +504,14 @@
   transform: rotate(0deg) scale(1);
 }
 
+.c-filter-panel__portrait-special svg {
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-filter-panel__portrait-special.is-active svg {
+  transform: rotate(12deg) scale(1.08);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-filter-panel__sort-control::before {
     transition: none;
@@ -508,6 +524,11 @@
   .c-filter-panel__portrait-default-face {
     transform: none !important;
     transition: opacity 220ms ease;
+  }
+
+  .c-filter-panel__portrait-special svg {
+    transform: none;
+    transition: none;
   }
 
   .c-character-card,

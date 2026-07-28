@@ -36,6 +36,7 @@ import {
   GalleryLoadingState,
   GalleryResultsState,
   PortraitVariantButton,
+  SpecialPortraitButton,
   SortModeControl,
   VersionControl,
   VirtualizedCharacterGrid,
@@ -152,7 +153,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
-    hasPortraitVariants,
+    hasFemalePortraits,
+    hasSpecialPortraits,
     galleryBackgroundSearch,
     resetFilters,
   } = useGalleryFilters({
@@ -287,17 +289,23 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               key: 'quick-toggles',
               content: (
                 <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
+                  <PortraitVariantButton
+                    id="mobile-menu-portrait-default"
+                    defaultPortraitVariant={defaultPortraitVariant}
+                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    disabled={!hasFemalePortraits}
+                  />
+                  <SpecialPortraitButton
+                    id="mobile-menu-portrait-special"
+                    defaultPortraitVariant={defaultPortraitVariant}
+                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    disabled={!hasSpecialPortraits}
+                  />
                   <FavoritesOnlyButton
                     id="mobile-menu-favorites-only"
                     favoritesOnly={favoritesOnly}
                     onFavoritesOnlyChange={setFavoritesOnly}
                     label="只看收藏"
-                  />
-                  <PortraitVariantButton
-                    id="mobile-menu-portrait-default"
-                    defaultPortraitVariant={defaultPortraitVariant}
-                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
-                    disabled={!hasPortraitVariants}
                   />
                 </div>
               ),
@@ -464,7 +472,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onOrderModeChange={changeOrderMode}
           defaultPortraitVariant={defaultPortraitVariant}
           onDefaultPortraitVariantChange={setDefaultPortraitVariant}
-          hasPortraitVariants={hasPortraitVariants}
+          hasFemalePortraits={hasFemalePortraits}
+          hasSpecialPortraits={hasSpecialPortraits}
           version={version}
           onVersionChange={changeVersion}
           totalCount={data.characters.length}

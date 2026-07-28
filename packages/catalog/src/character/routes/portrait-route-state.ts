@@ -1,6 +1,7 @@
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import {
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
@@ -29,6 +30,24 @@ export function currentPortraitSearchParam(): string | undefined {
   return new URLSearchParams(window.location.search).get('portrait') ?? undefined;
 }
 
+function supportsPortraitVariant(
+  character: CharacterRecord,
+  variant: PortraitVariant,
+): boolean {
+  if (variant === 'female') return hasFemalePortraitVariant(character);
+  if (variant === 'special') return hasSpecialPortraitVariant(character);
+  return true;
+}
+
+function canonicalPortraitVariant(
+  character: CharacterRecord,
+  variant: PortraitVariant | undefined,
+): PortraitVariant | undefined {
+  if (!variant) return undefined;
+  if (supportsPortraitVariant(character, variant)) return variant;
+  return character.gender === '男' ? 'male' : undefined;
+}
+
 export function resolvePortraitRouteState({
   character,
   currentUrlPortrait,
@@ -38,8 +57,10 @@ export function resolvePortraitRouteState({
   waitForPreferenceHydration = false,
 }: ResolvePortraitRouteStateInput): PortraitRouteState {
   const normalizedUrlPortrait = normalizePortraitVariant(currentUrlPortrait);
+  const hasAlternatePortrait = hasFemalePortraitVariant(character)
+    || hasSpecialPortraitVariant(character);
 
-  if (hasFemalePortraitVariant(character)) {
+  if (hasAlternatePortrait) {
     if (!normalizedUrlPortrait && waitForPreferenceHydration && !isPortraitHydrated) {
       return {
         activeVariant: 'male',
@@ -49,18 +70,27 @@ export function resolvePortraitRouteState({
       };
     }
 
-    const activeVariant = normalizedUrlPortrait ?? fallbackPortrait ?? 'male';
+    const requestedVariant = normalizedUrlPortrait ?? fallbackPortrait ?? 'male';
+    const activeVariant = canonicalPortraitVariant(character, requestedVariant) ?? 'male';
+    const explicitVariant = canonicalPortraitVariant(
+      character,
+      normalizedUrlPortrait ?? (fallbackShouldShare ? fallbackPortrait : undefined),
+    );
+    const canonicalUrlPortrait = currentUrlPortrait === undefined
+      ? undefined
+      : canonicalPortraitVariant(character, normalizedUrlPortrait);
+
     return {
       activeVariant,
-      explicitVariant: normalizedUrlPortrait ?? (fallbackShouldShare ? fallbackPortrait : undefined),
+      explicitVariant,
       currentUrlPortrait,
-      normalizedUrlPortrait,
+      normalizedUrlPortrait: canonicalUrlPortrait,
     };
   }
 
   if (character.gender === '男') {
     const requested = normalizedUrlPortrait ?? (fallbackShouldShare ? fallbackPortrait : undefined);
-    const nextPortrait = requested === 'female' ? 'male' : requested;
+    const nextPortrait = canonicalPortraitVariant(character, requested);
     return {
       activeVariant: 'male',
       explicitVariant: nextPortrait,

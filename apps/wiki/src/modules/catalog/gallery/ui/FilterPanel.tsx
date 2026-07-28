@@ -43,6 +43,7 @@ import {
 import {
   FavoritesOnlyButton,
   PortraitVariantButton,
+  SpecialPortraitButton,
 } from './GalleryQuickToggles';
 
 export interface FilterPanelProps {
@@ -64,7 +65,8 @@ export interface FilterPanelProps {
   onOrderModeChange: (value: GalleryOrderMode) => void;
   defaultPortraitVariant: PortraitVariant;
   onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
-  hasPortraitVariants: boolean;
+  hasFemalePortraits: boolean;
+  hasSpecialPortraits: boolean;
   version: VersionKey;
   onVersionChange: (value: VersionKey) => void;
   totalCount: number;
@@ -192,7 +194,13 @@ export function FilterPanel(props: FilterPanelProps) {
               id="toolbar-portrait-default"
               defaultPortraitVariant={props.defaultPortraitVariant}
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
-              disabled={!props.hasPortraitVariants}
+              disabled={!props.hasFemalePortraits}
+            />
+            <SpecialPortraitButton
+              id="toolbar-portrait-special"
+              defaultPortraitVariant={props.defaultPortraitVariant}
+              onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
+              disabled={!props.hasSpecialPortraits}
             />
             <FavoritesOnlyButton
               id="toolbar-favorites-only"

@@ -2,7 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { FavoritesOnlyButton, PortraitVariantButton } from './GalleryQuickToggles';
+import {
+  FavoritesOnlyButton,
+  PortraitVariantButton,
+  SpecialPortraitButton,
+} from './GalleryQuickToggles';
 
 describe('GalleryQuickToggles', () => {
   it('keeps the favorites action icon-only and toggles its pressed state', async () => {
@@ -47,5 +51,36 @@ describe('GalleryQuickToggles', () => {
 
     await user.click(button);
     expect(onDefaultPortraitVariantChange).toHaveBeenCalledWith('female');
+  });
+
+  it('uses the shared portrait action to enter and leave the special variant', async () => {
+    const user = userEvent.setup();
+    const onDefaultPortraitVariantChange = vi.fn();
+    const { rerender } = render(
+      <SpecialPortraitButton
+        id="special-portrait"
+        defaultPortraitVariant="female"
+        onDefaultPortraitVariantChange={onDefaultPortraitVariantChange}
+        disabled={false}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: '切换到特殊版立绘' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button).not.toHaveTextContent(/特殊|立绘/);
+
+    await user.click(button);
+    expect(onDefaultPortraitVariantChange).toHaveBeenLastCalledWith('special');
+
+    rerender(
+      <SpecialPortraitButton
+        id="special-portrait"
+        defaultPortraitVariant="special"
+        onDefaultPortraitVariantChange={onDefaultPortraitVariantChange}
+        disabled={false}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '立绘默认显示特殊版' }));
+    expect(onDefaultPortraitVariantChange).toHaveBeenLastCalledWith('male');
   });
 });
