@@ -140,24 +140,17 @@ describe('ChangelogTimeline', () => {
     }));
   });
 
-  it('renders long changelog character lists through virtual rows', () => {
+  it('renders long changelog character lists through virtual rows', async () => {
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
 
-    renderChangelogTimeline([makeChangelogItem({ added, updated })]);
+    const { container } = renderChangelogTimeline([
+      makeChangelogItem({ added, updated }),
+    ]);
 
-    expect(mockUseWindowVirtualizer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        count: added.length,
-        enabled: true,
-      }),
-    );
-    expect(mockUseWindowVirtualizer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        count: updated.length,
-        enabled: true,
-      }),
-    );
+    await waitFor(() => {
+      expect(container.querySelectorAll('.c-changelog__virtual-spacer')).toHaveLength(2);
+    });
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.queryByText('新增角色29')).not.toBeInTheDocument();
     expect(screen.getByText('更新角色0')).toBeInTheDocument();

@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { Flame } from 'lucide-react';
 import { CharacterCard } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
+import { useWikiWindowVirtualizer } from '@/shared/ui';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,
@@ -379,7 +379,10 @@ export function VirtualizedCharacterGrid({
     [characters, isFeaturedRowLoading, metrics.columns],
   );
   const shouldVirtualize = hydrated && characters.length > VIRTUALIZATION_THRESHOLD;
-  const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
+  const {
+    isActive: isVirtualizing,
+    virtualizer: rowVirtualizer,
+  } = useWikiWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: (index) => {
       const row = rows[index];
@@ -425,6 +428,7 @@ export function VirtualizedCharacterGrid({
     metrics.featuredRowChromePx,
     metrics.gapPx,
     metrics.rowHeightPx,
+    isVirtualizing,
     rowVirtualizer,
     rows.length,
   ]);
@@ -432,8 +436,8 @@ export function VirtualizedCharacterGrid({
     '--virtual-grid-columns': String(metrics.columns),
   };
 
-  if (!shouldVirtualize) {
-    const staticCharacters = hydrated
+  if (!isVirtualizing) {
+    const staticCharacters = hydrated && !shouldVirtualize
       ? characters
       : characters.slice(0, INITIAL_STATIC_CARD_COUNT);
     const staticRows = buildGridRows(staticCharacters, metrics.columns, isFeaturedRowLoading);
