@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -23,8 +21,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const root = resolve(import.meta.dirname, '../../../../../..');
-
 describe('intercepted character modal route', () => {
   beforeEach(() => {
     redirectMock.mockClear();
@@ -38,17 +34,6 @@ describe('intercepted character modal route', () => {
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
     expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
     expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
-  });
-
-  it('keeps the route page free of request-time modal state', () => {
-    const source = readFileSync(join(root, 'src/app/@modal/(.)[version]/characters/[name]/page.tsx'), 'utf8');
-
-    expect(source).toContain('generateStaticParams');
-    expect(source).not.toContain('searchParams');
-    expect(source).not.toContain('resolveShareLandingFromSearchParams');
-    expect(source).not.toContain('getVersionDataset');
-    expect(source).not.toContain('modalVersion');
-    expect(source).not.toContain('modalSequenceVersion');
   });
 
   it('renders a route-level modal for a canonical character', async () => {

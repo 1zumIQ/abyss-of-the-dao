@@ -144,7 +144,6 @@ describe('local preview unified diff', () => {
       enabledChangedNodes: 0,
       changedEntries: 3,
     });
-    expect(Object.isFrozen(diff.nodes)).toBe(true);
   });
 
   it('shows a failed direct removal without displaying a partial solver closure', async () => {

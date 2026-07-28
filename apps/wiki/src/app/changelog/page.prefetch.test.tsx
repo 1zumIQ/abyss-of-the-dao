@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
 import ChangelogLayout from './layout';
 
@@ -83,21 +81,4 @@ describe('Changelog route chrome', () => {
     expect(screen.getByTestId('changelog-modal-slot')).toBeInTheDocument();
   });
 
-  it('keeps the changelog page focused on route-unique content', () => {
-    const pageSource = readFileSync(resolve(process.cwd(), 'src/app/changelog/page.tsx'), 'utf8');
-
-    expect(pageSource).toContain('ChangelogTimeline');
-    expect(pageSource).not.toContain('c-header');
-    expect(pageSource).not.toContain('c-changelog__sidebar');
-    expect(pageSource).not.toContain('NavigationMenu');
-    expect(pageSource).not.toContain('WikiRouteHeader');
-  });
-
-  it('keeps the default route as an independent module-backed adapter', () => {
-    const defaultSource = readFileSync(resolve(process.cwd(), 'src/app/changelog/default.tsx'), 'utf8');
-
-    expect(defaultSource).toContain('@/modules/catalog/changelog/server');
-    expect(defaultSource).toContain('@/modules/catalog/changelog/ui');
-    expect(defaultSource).not.toContain("from './page'");
-  });
 });

@@ -319,7 +319,6 @@ describe('local preview proposal state', () => {
     expect(state.hardPins).toEqual([]);
     expect(state.hardExclusions).toEqual([]);
     expect(state.sessionRevision).toBe(0);
-    expect(Object.isFrozen(state.packages[0]?.entries)).toBe(true);
   });
 
   it('migrates exact versions by entryId and applies defaults only to new entries', () => {

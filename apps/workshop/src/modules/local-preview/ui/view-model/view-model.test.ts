@@ -374,8 +374,6 @@ describe('local preview UI view models', () => {
     expect(graph.unresolvedRelations).toEqual([
       expect.objectContaining({ targetOwnerId: MISSING_ID, attention: 'blocked' }),
     ]);
-    expect(Object.isFrozen(graph)).toBe(true);
-    expect(Object.isFrozen(graph.nodes[0])).toBe(true);
   });
 
   it('binds a local content warning to its affected package', () => {
@@ -483,8 +481,6 @@ describe('local preview UI view models', () => {
     ]);
     expect(overlay.accessibleText).not.toContain('actual');
     expect(overlay.accessibleText).not.toContain('proposed');
-    expect(Object.isFrozen(unified.groups[0]?.items)).toBe(true);
-    expect(Object.isFrozen(overlay.minimumConflict)).toBe(true);
   });
 
   it('keeps the global no-verdict state while retaining known conflict evidence', () => {

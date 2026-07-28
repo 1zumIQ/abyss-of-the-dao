@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import sitemap from './sitemap';
 import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
@@ -157,16 +158,46 @@ describe('Sitemap & Robots routing files', () => {
 
   describe('Next config agent routing', () => {
     it('defines precise Accept-gated Markdown rewrites and final Vercel Vary transforms', async () => {
-      const nextConfigSource = readFileSync(join(root, 'next.config.mjs'), 'utf8');
+      vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'true');
+      const configUrl = pathToFileURL(join(root, 'next.config.mjs'));
+      configUrl.searchParams.set('agent-routing-test', String(Date.now()));
+      const configModule = await import(configUrl.href) as {
+        default: {
+          rewrites(): Promise<{
+            beforeFiles: readonly {
+              source: string;
+              destination: string;
+              has?: readonly { type: string; key: string; value: string }[];
+            }[];
+          }>;
+        };
+      };
+      const rewrites = await configModule.default.rewrites();
       const vercelConfig = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+      const markdownRewrites = rewrites.beforeFiles.filter(
+        ({ destination }) => destination.startsWith('/md/negotiated/'),
+      );
 
-      expect(nextConfigSource).toContain("const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';");
-      expect(nextConfigSource.match(/destination: '\/md\/negotiated/g)).toHaveLength(2);
-      expect(nextConfigSource).toContain("source: '/:version/characters/:name'");
-      expect(nextConfigSource).toContain("destination: '/md/negotiated/:version/characters/:name'");
-      expect(nextConfigSource).toContain("source: '/:version/lore/:category/:entry'");
-      expect(nextConfigSource).toContain("destination: '/md/negotiated/:version/lore/:category/:entry'");
-      expect(nextConfigSource).not.toContain("destination: '/md/:version");
+      expect(markdownRewrites).toEqual([
+        {
+          source: '/:version/characters/:name',
+          has: [{
+            type: 'header',
+            key: 'accept',
+            value: '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*',
+          }],
+          destination: '/md/negotiated/:version/characters/:name',
+        },
+        {
+          source: '/:version/lore/:category/:entry',
+          has: [{
+            type: 'header',
+            key: 'accept',
+            value: '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*',
+          }],
+          destination: '/md/negotiated/:version/lore/:category/:entry',
+        },
+      ]);
 
       expect(vercelConfig.routes).toEqual([
         {

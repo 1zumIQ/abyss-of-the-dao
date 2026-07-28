@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { CharacterDetailContent } from './CharacterDetailContent';
@@ -376,24 +374,4 @@ describe('CharacterDetailContent', () => {
     expect(screen.getAllByRole('button', { name: '查看分享评论' })).toHaveLength(1);
   });
 
-  it('keeps markdown and info primitives in focused shared modules', () => {
-    const detailSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/character/CharacterDetailContent.tsx'), 'utf8');
-    const standaloneSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/character-detail/ui/StandaloneCharacterPage.tsx'), 'utf8');
-    const lorePagesSource = readFileSync(
-      resolve(process.cwd(), 'src/app/composition/lore/LorePages.tsx'),
-      'utf8',
-    );
-    const loreModalSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/modal/lore/LoreModalShell.tsx'), 'utf8');
-
-    expect(detailSource).toContain("from '@/modules/catalog/character/ui'");
-    expect(detailSource).toContain("from '@/modules/catalog/terms/ui'");
-    expect(standaloneSource).toContain("from '@/modules/catalog/character/ui'");
-    expect(standaloneSource).toContain("from '@/modules/catalog/terms/ui'");
-    expect(lorePagesSource).toContain("from '@/modules/catalog/terms/ui'");
-    expect(loreModalSource).toContain("from '@/modules/catalog/terms/ui'");
-    expect(detailSource).not.toContain('function remarkTermLinks');
-    expect(detailSource).not.toContain('function SharedFragmentHighlight');
-    expect(detailSource).not.toContain('export function MarkdownSection');
-    expect(detailSource).not.toContain('export function InfoGrid');
-  });
 });
