@@ -16,10 +16,6 @@ export {
   WorkshopPreviewGraphSurface,
   type WorkshopPreviewGraphSurfaceProps,
 } from './WorkshopPreviewGraphSurface';
-export {
-  WorkshopPreviewNotice,
-  type WorkshopPreviewNoticeProps,
-} from './WorkshopPreviewNotice';
 export { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 export {
   WorkshopTavernSnapshotPicker,

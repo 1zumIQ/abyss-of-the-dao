@@ -17,8 +17,8 @@ import {
   presentWorkshopTavernActionError,
 } from '@/modules/local-preview/client/tavern-action-error';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
-import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
 import styles from './workshop-preview-panel.module.css';
 
 type PreparedState = Readonly<{
@@ -160,9 +160,9 @@ export function WorkshopTavernSnapshotPicker({
   const details = actionError || canPrepare || preparedPreview ? (
     <>
       {actionError ? (
-        <WorkshopPreviewNotice role="alert" tone="warning">
+        <WorkshopNotice role="alert" tone="warning">
           {actionError}
-        </WorkshopPreviewNotice>
+        </WorkshopNotice>
       ) : null}
       {canPrepare || preparedPreview ? (
         <section aria-label="Tavern 应用操作" className={styles.previewActions}>

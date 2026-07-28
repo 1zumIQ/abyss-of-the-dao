@@ -116,9 +116,16 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
       });
       listeners.forEach((listener) => listener());
     });
-    expect(screen.getByText(
-      '暂时无法检查更新，正在使用上次成功读取的内容',
-    ).closest('[role="status"]')).toBeInTheDocument();
+    const fallbackNotice = screen.getByText(
+      '正在使用上次成功读取的内容',
+    ).closest('[role="status"]');
+    expect(fallbackNotice).not.toBeNull();
+    expect(fallbackNotice).toHaveTextContent(
+      '正在使用上次成功读取的内容',
+    );
+    expect(fallbackNotice).toHaveTextContent(
+      '暂时无法检查公开目录更新。',
+    );
 
     view.unmount();
     await act(async () => Promise.resolve());
