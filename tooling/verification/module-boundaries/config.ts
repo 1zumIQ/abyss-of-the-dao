@@ -565,8 +565,30 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.modal.ui',
       sourceRoot: 'src/modules/catalog/modal',
-      entryFile: 'src/modules/catalog/modal/ui/index.ts',
-      importPath: '@/modules/catalog/modal/ui',
+      entryFile: 'src/modules/catalog/modal/ui/RouteModalCoordinatorProvider.tsx',
+      importPath: '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/modal/character/CharacterModalShell.tsx',
+          importPath: '@/modules/catalog/modal/character/CharacterModalShell',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/character/ModalCharacterRouteView.tsx',
+          importPath: '@/modules/catalog/modal/character/ModalCharacterRouteView',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/lore/LoreModalShell.tsx',
+          importPath: '@/modules/catalog/modal/lore/LoreModalShell',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/lore/ModalLoreRouteView.tsx',
+          importPath: '@/modules/catalog/modal/lore/ModalLoreRouteView',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/ui/EmbedWikiLink.tsx',
+          importPath: '@/modules/catalog/modal/ui/EmbedWikiLink',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -2468,6 +2490,10 @@ const migratedPublicEntries = legacyModuleBoundaryConfig.publicEntries
       ...entry,
       sourceRoot: wikiPath(entry.sourceRoot),
       entryFile: wikiPath(entry.entryFile),
+      additionalEntries: entry.additionalEntries?.map((additionalEntry) => ({
+        ...additionalEntry,
+        entryFile: wikiPath(additionalEntry.entryFile),
+      })),
     };
   });
 

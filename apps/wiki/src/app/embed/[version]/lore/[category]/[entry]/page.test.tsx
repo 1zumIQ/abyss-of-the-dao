@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
-vi.mock('@/modules/catalog/modal/ui', () => ({
+vi.mock('@/modules/catalog/modal/lore/LoreModalShell', () => ({
   LoreModalShell: ({ entry, surface }: { entry: { title: string }; surface: string }) => (
     <div data-testid="lore-modal" data-surface={surface}>
       {entry.title}

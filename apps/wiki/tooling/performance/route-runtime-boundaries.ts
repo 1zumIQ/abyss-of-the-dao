@@ -1,0 +1,170 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { z } from 'zod';
+
+const clientReferenceManifestSchema = z.object({
+  entryJSFiles: z.record(z.string(), z.array(z.string())),
+}).passthrough();
+
+const REACT_MARKDOWN_RUNTIME_MARKER = Buffer.from(
+  'github.com/remarkjs/react-markdown',
+);
+
+const routeRuntimeExpectations = [
+  {
+    manifestRoute: '[version]/fortunes/page',
+    pathname: '/[version]/fortunes',
+    includesReactMarkdown: false,
+  },
+  {
+    manifestRoute: '[version]/lore/[category]/[entry]/page',
+    pathname: '/[version]/lore/[category]/[entry]',
+    includesReactMarkdown: true,
+  },
+] as const;
+
+export type WikiRouteRuntimeMeasurement = Readonly<{
+  pathname: string;
+  initialChunkCount: number;
+  includesReactMarkdown: boolean;
+}>;
+
+export type WikiRouteRuntimeBoundaryReport = Readonly<{
+  routes: readonly WikiRouteRuntimeMeasurement[];
+}>;
+
+export class WikiRouteRuntimeBoundaryError extends Error {
+  readonly violations: readonly string[];
+
+  constructor(violations: readonly string[]) {
+    super([
+      'Wiki production route runtime boundaries failed:',
+      ...violations.map((violation) => `- ${violation}`),
+    ].join('\n'));
+    this.name = 'WikiRouteRuntimeBoundaryError';
+    this.violations = violations;
+  }
+}
+
+export function readWikiRouteRuntimeBoundaryReport(
+  appRoot: string,
+  distDir = '.next',
+): WikiRouteRuntimeBoundaryReport {
+  const buildRoot = resolveProjectLocalBuildRoot(appRoot, distDir);
+  const routes = routeRuntimeExpectations.map((expectation) => (
+    readRouteRuntimeMeasurement(buildRoot, expectation)
+  ));
+  return Object.freeze({ routes: Object.freeze(routes) });
+}
+
+export function verifyWikiRouteRuntimeBoundaries(
+  appRoot: string,
+  distDir = '.next',
+): WikiRouteRuntimeBoundaryReport {
+  const report = readWikiRouteRuntimeBoundaryReport(appRoot, distDir);
+  const violations = report.routes.flatMap((measurement, index) => {
+    const expectation = routeRuntimeExpectations[index];
+    if (measurement.includesReactMarkdown === expectation.includesReactMarkdown) {
+      return [];
+    }
+    return expectation.includesReactMarkdown
+      ? [`${measurement.pathname} must retain the react-markdown runtime`]
+      : [`${measurement.pathname} must not include the react-markdown runtime`];
+  });
+
+  if (violations.length > 0) {
+    throw new WikiRouteRuntimeBoundaryError(violations);
+  }
+  return report;
+}
+
+export function formatWikiRouteRuntimeBoundaryReport(
+  report: WikiRouteRuntimeBoundaryReport,
+): string {
+  return [
+    'Wiki production route runtime boundaries:',
+    ...report.routes.map((route) => (
+      `- ${route.pathname}: react-markdown ${
+        route.includesReactMarkdown ? 'present' : 'absent'
+      } (${route.initialChunkCount} initial chunks)`
+    )),
+  ].join('\n');
+}
+
+function readRouteRuntimeMeasurement(
+  buildRoot: string,
+  expectation: (typeof routeRuntimeExpectations)[number],
+): WikiRouteRuntimeMeasurement {
+  const manifestPath = path.join(
+    buildRoot,
+    'server',
+    'app',
+    `${expectation.manifestRoute}_client-reference-manifest.js`,
+  );
+  const manifest = parseClientReferenceManifest(manifestPath);
+  const chunks = [...new Set(Object.values(manifest.entryJSFiles).flat())].sort();
+  const includesReactMarkdown = chunks.some((chunk) => {
+    const chunkPath = resolveBuildFile(buildRoot, chunk);
+    if (!existsSync(chunkPath)) {
+      throw new Error(`Next client chunk does not exist: ${chunkPath}`);
+    }
+    return readFileSync(chunkPath).includes(REACT_MARKDOWN_RUNTIME_MARKER);
+  });
+
+  return Object.freeze({
+    pathname: expectation.pathname,
+    initialChunkCount: chunks.length,
+    includesReactMarkdown,
+  });
+}
+
+function parseClientReferenceManifest(pathname: string) {
+  if (!existsSync(pathname)) {
+    throw new Error(`Next client reference manifest does not exist: ${pathname}`);
+  }
+  const source = readFileSync(pathname, 'utf8');
+  const assignment = source.lastIndexOf(' = ');
+  if (assignment < 0) {
+    throw new Error(`Next client reference manifest has no payload: ${pathname}`);
+  }
+  const payload = source.slice(assignment + 3).replace(/;\s*$/u, '');
+  let document: unknown;
+  try {
+    document = JSON.parse(payload);
+  } catch (error) {
+    throw new Error(`Next client reference manifest is invalid: ${pathname}`, {
+      cause: error,
+    });
+  }
+  return clientReferenceManifestSchema.parse(document);
+}
+
+function resolveProjectLocalBuildRoot(appRoot: string, distDir: string): string {
+  const resolvedAppRoot = path.resolve(appRoot);
+  const buildRoot = path.resolve(resolvedAppRoot, distDir);
+  const relative = path.relative(resolvedAppRoot, buildRoot);
+  if (
+    !relative
+    || relative === '..'
+    || relative.startsWith(`..${path.sep}`)
+    || path.isAbsolute(relative)
+  ) {
+    throw new Error('The Wiki Next distDir must stay inside the app root.');
+  }
+  return buildRoot;
+}
+
+function resolveBuildFile(buildRoot: string, relativePath: string): string {
+  const pathname = path.resolve(buildRoot, relativePath);
+  const relative = path.relative(buildRoot, pathname);
+  if (
+    !relative
+    || relative === '..'
+    || relative.startsWith(`..${path.sep}`)
+    || path.isAbsolute(relative)
+  ) {
+    throw new Error(`Next build file escapes the build root: ${relativePath}`);
+  }
+  return pathname;
+}
