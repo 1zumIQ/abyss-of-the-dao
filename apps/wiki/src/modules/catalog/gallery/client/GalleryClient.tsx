@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   ActionDrawer,
+  useHydrated,
   useToast,
   WikiMainNavigationLink,
 } from '@/shared/ui';
@@ -92,6 +93,7 @@ export function GalleryClient(props: GalleryClientProps) {
 }
 
 function GalleryClientContent({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
+  const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
   const {
@@ -263,7 +265,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     || searchIndexState.status === 'error'
     || candidates.length === 0;
 
-  if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
+  if (!hydrated || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version))) {
     return <GalleryLoadingState />;
   }
 
