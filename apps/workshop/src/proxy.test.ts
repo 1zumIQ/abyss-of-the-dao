@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import {
   getRewrittenUrl,
@@ -23,13 +24,9 @@ import {
   type WorkshopProductionAccessResult,
 } from '@/modules/access/server';
 
-const PROXY_CONFIG = Object.freeze({
-  matcher: [
-    '/workshop/:path*',
-    '/workshop-static/registry/v1/current.json',
-    '/.well-known/workflow/:path*',
-  ],
-});
+const { config: PROXY_CONFIG } = await vi.importActual<{
+  config: { matcher: readonly string[] };
+}>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
 function workshopRequest(
   pathname: string,
@@ -67,17 +64,6 @@ function entryPathname(appRoot: string, filename: string): string {
 }
 
 describe('Workshop access Proxy coverage', () => {
-  it('keeps the Next.js Proxy matcher synchronized with the tested paths', () => {
-    const source = readFileSync(
-      resolve(process.cwd(), 'src/proxy.ts'),
-      'utf8',
-    );
-    const pathLiterals = [...source.matchAll(/'(\/[^']+)'/gu)]
-      .map((match) => match[1]);
-
-    expect(pathLiterals).toEqual(PROXY_CONFIG.matcher);
-  });
-
   it.each([
     ['/workshop', true],
     ['/workshop/create', true],

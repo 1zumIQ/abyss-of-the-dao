@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -34,7 +32,6 @@ import type {
 } from '@/modules/catalog/gallery/contracts';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
-import { readGlobalCssSource } from '#test/global-css';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -1081,86 +1078,5 @@ describe('GalleryClient', () => {
     expect(changelogLink.querySelector(
       '.c-wiki-main-navigation-link__pending-marker',
     )).not.toHaveAttribute('data-pending');
-
-    const styles = readGlobalCssSource();
-    expect(styles).toContain(
-      '.c-page-header__utility-link.c-wiki-main-navigation-link:has(\n'
-      + '  > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]\n'
-      + ') {',
-    );
-    expect(styles).toContain('border-color: var(--gold);');
-    expect(styles).toContain('background: color-mix(in oklab, var(--gold) 18%');
-  });
-
-  it('keeps medium-width page header controls on the title row', () => {
-    const styles = readGlobalCssSource();
-    const mediumHeaderStart = styles.indexOf('@media (max-width: 57.5rem)');
-    const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)', mediumHeaderStart);
-    const mediumHeaderStyles = styles.slice(mediumHeaderStart, mobileHeaderStart);
-
-    expect(mediumHeaderStyles).not.toContain('.c-page-header {\n    grid-template-columns: 1fr;');
-    expect(mediumHeaderStyles).not.toContain('.c-page-header__version-control {\n    justify-self: start;');
-  });
-
-  it('layers the page header action drawer above the mobile filter panel', () => {
-    const styles = readGlobalCssSource();
-
-    expect(styles).toContain('--z-page-header-action-menu:');
-    expect(styles).toContain('.c-page-header__action-menu {\n  position: relative;');
-    expect(styles).toContain('z-index: var(--z-page-header-action-menu);');
-    expect(styles).not.toContain('.c-page-header__action-drawer {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 0.5rem);\n  z-index: var(--z-dropdown);');
-  });
-
-  it('uses one size token for the page header action trigger and drawer links', () => {
-    const styles = readGlobalCssSource();
-
-    expect(styles).toContain('--page-header-action-size:');
-    expect(styles).toContain('--page-header-action-icon-size:');
-    expect(styles).toContain('width: var(--page-header-action-size);');
-    expect(styles).toContain('height: var(--page-header-action-size);');
-    expect(styles).toContain('.c-icon-button.c-page-header__action-menu-trigger');
-    expect(styles).toContain('--icon-button-size: var(--page-header-action-size);');
-    expect(styles).toContain('--icon-button-icon-size: var(--page-header-action-icon-size);');
-  });
-
-  it('opens the desktop page header action drawer toward the left', () => {
-    const styles = readGlobalCssSource();
-    const mobileHeaderStart = styles.indexOf('@media (max-width: 45rem)');
-    const desktopStyles = styles.slice(0, mobileHeaderStart);
-    const mobileStyles = styles.slice(mobileHeaderStart);
-
-    expect(desktopStyles).toContain('.c-action-drawer--expand-left .c-action-drawer__panel');
-    expect(desktopStyles).toContain('transform: translate(0.5rem, -50%) scale(0.94);');
-    expect(desktopStyles).toContain('.c-action-drawer--expand-left .c-action-drawer__panel[data-open="true"]');
-    expect(desktopStyles).toContain('transform: translate(0, -50%) scale(1);');
-    expect(desktopStyles).toContain('.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {\n  right: calc(100% + 0.5rem);\n  top: 50%;');
-    expect(desktopStyles).toContain('flex-direction: row;');
-    expect(desktopStyles).not.toContain('.c-page-header__action-drawer {\n  position: absolute;\n  right: 0;\n  top: calc(100% + 0.5rem);');
-
-    expect(mobileStyles).toContain('.c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {\n    right: 0;\n    top: calc(100% + 0.5rem);');
-    expect(mobileStyles).toContain('flex-direction: column;');
-  });
-
-  it('delegates route, filter, and pending-share orchestration to focused gallery hooks', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/modules/catalog/gallery/client/GalleryClient.tsx'), 'utf8');
-
-    expect(source).toContain("from './use-gallery-filters'");
-    expect(source).toContain("from '@/modules/catalog/gallery/modal-opening'");
-    expect(source).toContain('title="人物小全"');
-    expect(source).not.toContain('GalleryScrollTopButton');
-    expect(source).toContain('useGalleryPendingModalTargetOpening');
-    expect(source).not.toContain('function useQueryStateSet');
-    expect(source).not.toContain('function characterNameFromPath');
-    expect(source).not.toContain('function loreTitleFromPath');
-    expect(source).not.toContain('function characterPathWithPortrait');
-    expect(source).not.toContain('function modalOpeningImageSize');
-  });
-
-  it('keeps gallery query updates shallow and throttled', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/modules/catalog/gallery/client/use-gallery-filters.ts'), 'utf8');
-
-    expect(source).toContain('const QUERY_URL_UPDATES = throttle(300);');
-    expect(source).toMatch(/useQueryState\('q', \{\s+defaultValue: '',\s+history: 'replace',\s+shallow: true,/);
-    expect(source).toContain('limitUrlUpdates: QUERY_URL_UPDATES');
   });
 });

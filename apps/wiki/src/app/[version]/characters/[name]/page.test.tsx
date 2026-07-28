@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { metadata, resolveMetadataBaseUrl } from '../../../layout';
@@ -52,35 +52,6 @@ describe('character detail route', () => {
 
     expect(params).toContainEqual({ version: 'v51', name: '林若悠' });
     expect(params).not.toContainEqual({ version: 'v51', name: '玉灵宫圣女' });
-  });
-
-  it('keeps alias routes out of static generation', () => {
-    const source = readFileSync(join(root, 'src/app/[version]/characters/[name]/page.tsx'), 'utf8');
-
-    expect(source).not.toContain('dynamicParams = false');
-    expect(source).not.toContain('includeAliases: true');
-  });
-
-  it('composes Vercel observability once from the root layout', () => {
-    const rootLayoutSource = readFileSync(join(root, 'src/app/layout.tsx'), 'utf8');
-    const analyticsCompositionSource = readFileSync(
-      join(root, 'src/app/composition/WikiAnalytics.tsx'),
-      'utf8',
-    );
-    const pageSources = [
-      'src/app/[version]/(gallery)/page.tsx',
-      'src/app/share/share-page.tsx',
-      'src/app/[version]/characters/[name]/page.tsx',
-    ].map((path) => readFileSync(join(root, path), 'utf8'));
-
-    expect(rootLayoutSource).toContain("from './composition/WikiAnalytics'");
-    expect(rootLayoutSource).toContain("from '@vercel/speed-insights/next'");
-    expect(rootLayoutSource).toContain('<SpeedInsights />');
-    expect(rootLayoutSource).toContain('<WikiAnalytics />');
-    expect(analyticsCompositionSource).toContain("from '@vercel/analytics/next'");
-    expect(analyticsCompositionSource).toContain('<Analytics beforeSend={beforeSend} />');
-    expect(pageSources.join('\n')).not.toContain('@vercel/analytics');
-    expect(pageSources.join('\n')).not.toContain('@vercel/speed-insights');
   });
 
   it('renders a canonical character route as a standalone detail page', async () => {

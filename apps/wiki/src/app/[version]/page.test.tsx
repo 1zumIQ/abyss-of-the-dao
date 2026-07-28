@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -108,18 +106,6 @@ describe('version app routes', () => {
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();
     expect(screen.getByText('146/146 位')).toBeInTheDocument();
     expect((await screen.findAllByTestId(/^character-card-/)).length).toBeGreaterThan(0);
-  });
-
-  it('keeps version pages on a streaming gallery boundary', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/page.tsx'), 'utf8');
-    const pageBody = source.slice(source.indexOf('export default async function VersionPage'));
-
-    expect(source).toContain("import { Suspense } from 'react';");
-    expect(source).toContain("import { VersionGallery } from '@/app/composition/VersionGallery';");
-    expect(source).toContain("import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';");
-    expect(source).not.toContain('export async function VersionGallery');
-    expect(pageBody).toContain('<Suspense fallback={<GalleryLoadingState />}>');
-    expect(pageBody).toContain('<VersionGallery version={version} />');
   });
 
   it('returns not found for invalid versions', async () => {

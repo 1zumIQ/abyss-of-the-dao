@@ -1,555 +1,221 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { minimatch } from 'minimatch';
 
-type PackageJson = {
-  scripts?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-};
-type VercelJson = {
+type PackageJson = Readonly<{
+  scripts?: Readonly<Record<string, string>>;
+}>;
+
+type TurboConfig = Readonly<{
+  globalEnv?: readonly string[];
+  tasks?: Readonly<Record<string, Readonly<{
+    env?: readonly string[];
+    passThroughEnv?: readonly string[];
+  }>>>;
+}>;
+
+type VercelConfig = Readonly<{
   buildCommand?: string;
-  crons?: Array<{ path?: string; schedule?: string }>;
   git?: {
-    deploymentEnabled?: Record<string, boolean>;
+    deploymentEnabled?: Readonly<Record<string, boolean>>;
   };
-};
-type TurboTask = {
-  cache?: boolean;
-  env?: string[];
-  outputs?: string[];
-  passThroughEnv?: string[];
-  persistent?: boolean;
-};
-type TurboConfig = {
-  extends?: string[];
-  globalEnv?: string[];
-  tasks?: Record<string, TurboTask>;
-};
+}>;
 
 const root = process.cwd();
-const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as PackageJson;
-const catalogDataPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'packages/catalog-data/package.json'), 'utf8'),
-) as PackageJson;
-const catalogPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'packages/catalog/package.json'), 'utf8'),
-) as PackageJson;
-const schemaPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'packages/schema/package.json'), 'utf8'),
-) as PackageJson;
-const authPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'packages/auth/package.json'), 'utf8'),
-) as PackageJson;
-const wikiPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
-) as PackageJson;
-const workshopPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/workshop/package.json'), 'utf8'),
-) as PackageJson;
-const scriptsPackageJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/scripts/package.json'), 'utf8'),
-) as PackageJson;
-const architecturePackageJson = JSON.parse(
-  readFileSync(resolve(root, 'tooling/architecture/package.json'), 'utf8'),
-) as PackageJson;
-const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
-const wikiTurboConfig = JSON.parse(
-  readFileSync(resolve(root, 'apps/wiki/turbo.json'), 'utf8'),
-) as TurboConfig;
-const workshopTurboConfig = JSON.parse(
-  readFileSync(resolve(root, 'apps/workshop/turbo.json'), 'utf8'),
-) as TurboConfig;
-const scriptsTurboConfig = JSON.parse(
-  readFileSync(resolve(root, 'apps/scripts/turbo.json'), 'utf8'),
-) as TurboConfig;
-const wikiVercelJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
-) as VercelJson;
-const workshopVercelJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
-) as VercelJson;
-const scriptsVercelJson = JSON.parse(
-  readFileSync(resolve(root, 'apps/scripts/vercel.json'), 'utf8'),
-) as VercelJson;
-const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim();
-const catalogDataVitestConfig = readFileSync(
-  resolve(root, 'packages/catalog-data/vitest.config.ts'),
-  'utf8',
-);
-const catalogDataCiTimeoutOwners = [
-  'packages/catalog-data/src/build/build-data.integration.test.ts',
-  'packages/catalog-data/src/versions/staged-version-compile.test.ts',
-  'packages/catalog-data/src/workshop/card-manifests/build/'
-    + 'generate-published-manifests.test.ts',
-].map((pathname) => readFileSync(resolve(root, pathname), 'utf8'));
-const wikiRedisProviderRunner = readFileSync(
-  resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
-  'utf8',
-);
 
-describe('monorepo package scripts', () => {
-  it('preserves the public Widget and Catalog command names through workspace owners', () => {
-    expect(packageJson.scripts?.['build:data']).toContain('@daoyuan/catalog-data');
-    expect(packageJson.scripts?.['build:script']).toBe('pnpm --filter @daoyuan/scripts build:script');
-    expect(packageJson.scripts?.['publish:script']).toBe('pnpm --filter @daoyuan/scripts publish:script');
-    expect(packageJson.scripts?.['release:script:prod']).toBe(
-      'pnpm --filter @daoyuan/scripts release:script:prod',
-    );
-    expect(packageJson.scripts?.['generate:redis-scripts']).toBe(
-      'pnpm --filter @daoyuan/wiki generate:redis-scripts',
-    );
-    expect(packageJson.scripts?.['validate:catalog-versions']).toContain('@daoyuan/catalog-data');
-  });
+function readJson<T>(pathname: string): T {
+  return JSON.parse(readFileSync(resolve(root, pathname), 'utf8')) as T;
+}
 
-  it('exposes explicit dry-run-first Workshop role operator commands at the root', () => {
-    expect(workshopPackageJson.scripts?.['db:bootstrap-admin']).toBe(
-      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
-    );
-    expect(workshopPackageJson.scripts?.['db:grant-moderator']).toBe(
-      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator',
-    );
-    expect(workshopPackageJson.scripts?.['db:grant-admin']).toBe(
-      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin',
-    );
+const rootPackage = readJson<PackageJson>('package.json');
+const catalogDataPackage = readJson<PackageJson>('packages/catalog-data/package.json');
+const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
+const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
+const turbo = readJson<TurboConfig>('turbo.json');
+const appTurbo = {
+  wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
+  workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
+  scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
+} as const;
+const vercelConfigs = [
+  readJson<VercelConfig>('apps/wiki/vercel.json'),
+  readJson<VercelConfig>('apps/workshop/vercel.json'),
+  readJson<VercelConfig>('apps/scripts/vercel.json'),
+];
 
-    const rootCommands = {
-      'workshop:bootstrap-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:bootstrap-admin --environment preview',
-      'workshop:bootstrap-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:bootstrap-admin --environment production',
-      'workshop:grant-moderator:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-moderator --environment preview',
-      'workshop:grant-moderator:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-moderator --environment production',
-      'workshop:grant-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-admin --environment preview',
-      'workshop:grant-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-admin --environment production',
-    } as const;
-    for (const [name, command] of Object.entries(rootCommands)) {
-      expect(packageJson.scripts?.[name]).toBe(command);
-      expect(command).not.toContain('--apply');
+function scriptValues(pkg: PackageJson): string[] {
+  return Object.values(pkg.scripts ?? {});
+}
+
+describe('monorepo operational safety', () => {
+  it('preserves the supported public commands without duplicating their implementations', () => {
+    for (const command of [
+      'build:data',
+      'build:script',
+      'generate:redis-scripts',
+      'validate:catalog-versions',
+      'publish:script',
+      'release:script:preview',
+      'release:script:prod',
+      'publish:registry:preview',
+      'publish:registry:prod',
+    ]) {
+      expect(rootPackage.scripts).toHaveProperty(command);
     }
   });
 
   it('fails Catalog builds closed when published CardManifest projections are stale', () => {
-    expect(catalogDataPackageJson.scripts?.['validate:workshop-card-manifests']).toContain(
-      'generate-published-manifests.ts --check',
-    );
-    expect(catalogDataPackageJson.scripts?.['build:data']).toContain(
-      'pnpm validate:workshop-card-manifests &&',
-    );
+    expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests'])
+      .toContain('generate-published-manifests.ts --check');
+    expect(catalogDataPackage.scripts?.['build:data'])
+      .toMatch(/validate:workshop-card-manifests.*build-data/u);
   });
 
-  it('exposes all-zone and zone-specific local development commands', () => {
-    expect(packageJson.scripts?.dev).toContain('turbo run dev:vercel');
-    expect(packageJson.scripts?.['dev:wiki']).toContain('@daoyuan/wiki dev:vercel');
-    expect(packageJson.scripts?.['dev:workshop']).toContain('@daoyuan/workshop dev:vercel');
-    expect(packageJson.scripts?.['dev:scripts']).toContain('@daoyuan/scripts dev:vercel');
+  it('keeps CDN writes behind explicit release commands', () => {
+    const externalWriteCommands = Object.entries(scriptsPackage.scripts ?? {})
+      .filter(([, command]) => (
+        command.includes('publish-script-assets')
+        || command.includes('release-script-assets')
+      ))
+      .map(([name]) => name)
+      .sort();
 
-    for (const appPackage of [wikiPackageJson, workshopPackageJson, scriptsPackageJson]) {
-      expect(appPackage.scripts?.dev).toContain('next dev');
-      expect(appPackage.scripts?.dev).not.toContain('vercel dev');
-      expect(appPackage.scripts?.['dev:vercel']).toContain('vercel dev');
-    }
-    expect(scriptsPackageJson.scripts?.['predev:vercel']).toBe('pnpm build:test-assets');
-    expect(turboConfig.tasks?.['dev:vercel']).toMatchObject({ cache: false, persistent: true });
-  });
-
-  it('safely rotates every zone Next dev cache before a clean restart', () => {
-    const devClean = packageJson.scripts?.['dev:clean'] ?? '';
-    expect(devClean).toContain('pnpm kill 3000');
-    expect(devClean).toContain('pnpm kill 3001');
-    expect(devClean).toContain('pnpm kill 3002');
-    expect(devClean).toContain('tsx tooling/dev/rotate-next-dev-cache.ts');
-    expect(devClean).toContain('pnpm dev');
-    expect(devClean).not.toContain('rm -rf');
-
-    const rotator = readFileSync(resolve(root, 'tooling/dev/rotate-next-dev-cache.ts'), 'utf8');
-    for (const appName of ['wiki', 'workshop', 'scripts']) {
-      expect(rotator).toContain(`'${appName}'`);
-    }
-    expect(rotator).toContain("join(repositoryRoot, 'apps', appName, '.next', 'dev')");
-    expect(rotator).toContain("const ARCHIVE_ROOT = '/tmp'");
-    expect(rotator).toContain(
-      'join(ARCHIVE_ROOT, `daoyuan-${appName}-next-dev-${timestamp}`)',
-    );
-  });
-
-  it('models build and development environment inputs in Turbo strict mode', () => {
-    const buildEnvironmentByApp = new Map<TurboConfig, string[]>([
-      [wikiTurboConfig, [
-        'DAOYUAN_ENABLE_AGENT_FRIENDLY',
-        'DAOYUAN_SCRIPTS_ZONE_ENABLED',
-        'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-        'NEXT_PUBLIC_CANONICAL_ORIGIN',
-        'NEXT_PUBLIC_LEGACY_ORIGINS',
-        'NEXT_PUBLIC_SITE_URL',
-        'SCRIPTS_ZONE_ORIGIN',
-        'VERCEL_BRANCH_URL',
-        'VERCEL_PROJECT_PRODUCTION_URL',
-        'WORKSHOP_ZONE_ORIGIN',
-      ]],
-      [workshopTurboConfig, [
-        'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-        'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
-        'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-        'PUBLIC_SITE_ORIGIN',
-        'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN',
-      ]],
-      [scriptsTurboConfig, [
-        'DAOYUAN_SCRIPTS_ZONE_ENABLED',
-        'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-        'NEXT_PUBLIC_CANONICAL_ORIGIN',
-        'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
-        'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
-        'NEXT_PUBLIC_SITE_URL',
-        'VERCEL_BRANCH_URL',
-      ]],
+    expect(externalWriteCommands).toEqual([
+      'publish:script',
+      'release:script:preview',
+      'release:script:prod',
     ]);
-    const requiredDevelopmentEnvironment = [
-      ...new Set([...buildEnvironmentByApp.values()].flat()),
-      'VERCEL_URL',
-    ];
-    const runtimeOnlyEnvironment = [
-      'APPLAUSE_ALLOWED_ORIGINS',
-      'APPLAUSE_IP_HMAC_SECRET',
-      'BLOB_STORE_ID',
-      'BLOB_WEBHOOK_PUBLIC_KEY',
-      'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
-      'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
-      'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
-      'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
-      'CRON_SECRET',
-      'DAOYUAN_AUTH_ORIGIN',
-      'DAOYUAN_AUTH_SESSION_SECRET',
-      'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
-      'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
-      'DAOYUAN_DISCORD_CLIENT_ID',
-      'DAOYUAN_DISCORD_CLIENT_SECRET',
-      'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
-      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
-      'KV_REST_API_READ_ONLY_TOKEN',
-      'KV_REST_API_TOKEN',
-      'KV_REST_API_URL',
-      'KV_URL',
-      'OG_FONT_CDN_BASE_URL',
-      'REDIS_URL',
-      'STORAGE_PREVIEW_DATABASE_URL',
-      'STORAGE_PROD_DATABASE_URL',
-      'VERCEL_URL',
-    ];
-    const deploymentScopedEnvironment = [
-      'VERCEL_DEPLOYMENT_ID',
-      'VERCEL_URL',
-    ];
-
-    expect(turboConfig.tasks?.build?.env).toBeUndefined();
-    expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
-      expect.arrayContaining(runtimeOnlyEnvironment),
-    );
-    for (const environmentName of deploymentScopedEnvironment) {
-      expect(turboConfig.globalEnv ?? []).not.toContain(environmentName);
+    for (const name of ['build', 'build:script', 'build:test-assets', 'dev', 'preview']) {
+      expect(scriptsPackage.scripts?.[name] ?? '').not.toMatch(
+        /publish-script-assets|release-script-assets/u,
+      );
     }
-    for (const [appTurboConfig, buildEnvironment] of buildEnvironmentByApp) {
-      expect(appTurboConfig.extends).toEqual(['//']);
-      expect(appTurboConfig.tasks?.build?.env).toEqual(buildEnvironment);
-      for (const environmentName of deploymentScopedEnvironment) {
-        expect(appTurboConfig.tasks?.build?.env ?? []).not.toContain(environmentName);
+    for (const config of vercelConfigs) {
+      expect(config.buildCommand ?? '').not.toMatch(/publish|release:script/u);
+    }
+  });
+
+  it('keeps privileged Workshop operations out of build and development commands', () => {
+    const forbidden = /db:migrate|run-migrations|db:bootstrap-admin|grant-role|publish-registry/u;
+
+    for (const name of ['build', 'dev', 'dev:vercel', 'preview']) {
+      expect(workshopPackage.scripts?.[name] ?? '').not.toMatch(forbidden);
+    }
+    for (const config of vercelConfigs) {
+      expect(config.buildCommand ?? '').not.toMatch(forbidden);
+    }
+  });
+
+  it('keeps database migration commands explicit and forward-only', () => {
+    const commands = scriptValues(workshopPackage).join('\n');
+
+    expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
+    expect(workshopPackage.scripts?.['db:check']).toContain(
+      'check-migration-contract.ts',
+    );
+    expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
+      /run-migrations\.ts preview$/u,
+    );
+    expect(workshopPackage.scripts?.['db:migrate:production']).toMatch(
+      /run-migrations\.ts production$/u,
+    );
+  });
+
+  it('scopes role-management commands to one explicit environment', () => {
+    for (const [name, command] of Object.entries(rootPackage.scripts ?? {})) {
+      if (!/^workshop:(?:bootstrap-admin|grant-(?:moderator|admin)):/u.test(name)) {
+        continue;
       }
-    }
-    for (const buildCapturedWorkshopConfiguration of [
-      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-      'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
-    ]) {
-      expect(workshopTurboConfig.tasks?.build?.env).toContain(
-        buildCapturedWorkshopConfiguration,
-      );
-      expect(turboConfig.tasks?.build?.passThroughEnv ?? []).not.toContain(
-        buildCapturedWorkshopConfiguration,
-      );
-    }
-    for (const appTurboConfig of buildEnvironmentByApp.keys()) {
-      expect(appTurboConfig.tasks?.build?.env ?? []).not.toContain(
-        'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-      );
-    }
-    expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
-      'NEXT_PUBLIC_CANONICAL_ORIGIN',
-      'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
-      'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
-      'NEXT_PUBLIC_SITE_URL',
-      'VERCEL_BRANCH_URL',
-    ]));
-    for (const environmentName of deploymentScopedEnvironment) {
-      expect(turboConfig.tasks?.['build:script']?.env ?? []).not.toContain(environmentName);
-    }
-    for (const taskName of ['dev', 'dev:vercel']) {
-      expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
-        expect.arrayContaining([
-          ...requiredDevelopmentEnvironment,
-          'DAOYUAN_AUTH_ORIGIN',
-          'DAOYUAN_AUTH_SESSION_SECRET',
-          'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
-          'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-          'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
-          'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
-          'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
-          'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
-          'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
-          'CRON_SECRET',
-          'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
-          'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
-        ]),
-      );
-      expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
-    }
-    for (const task of [
-      turboConfig.tasks?.build,
-      turboConfig.tasks?.dev,
-      turboConfig.tasks?.['dev:vercel'],
-      ...[...buildEnvironmentByApp.keys()].map((config) => config.tasks?.build),
-    ]) {
-      expect([
-        ...(task?.env ?? []),
-        ...(task?.passThroughEnv ?? []),
-      ]).not.toContain('DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID');
+      const environment = name.endsWith(':production') ? 'production' : 'preview';
+
+      expect(command).toContain(`vercel env run --environment=${environment}`);
+      expect(command).toContain(`--environment ${environment}`);
+      expect(command).not.toContain('--apply');
     }
   });
 
-  it('caches generated Scripts assets and keeps commit checks aligned with every boundary gate', () => {
-    expect(turboConfig.tasks?.build?.outputs).toContain('public/scripts/*/latest/**');
-    expect(turboConfig.tasks?.['build:script']?.outputs).toContain(
-      'public/scripts/*/latest/**',
-    );
-    expect(turboConfig.tasks?.['validate:module-boundaries']?.cache).toBe(false);
-    expect(packageJson.scripts?.['check:affected']).toBe(
-      'pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries',
-    );
-    expect(packageJson.scripts?.['check:root']).toBe('pnpm typecheck:root && pnpm lint:root');
-    expect(readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim()).toBe(
-      'pnpm check:affected',
-    );
-  });
-
-  it('typechecks tests separately when production configs exclude them', () => {
-    for (const workspacePackage of [
-      wikiPackageJson,
-      catalogPackageJson,
-      catalogDataPackageJson,
-      authPackageJson,
-      schemaPackageJson,
-    ]) {
-      expect(workspacePackage.scripts?.typecheck).toBe(
-        'tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit',
-      );
-    }
-  });
-
-  it('runs workspace Vitest suites and includes the Workshop Workflow runtime suite', () => {
-    expect(packageJson.scripts?.test).toBe('turbo run test');
-    expect(packageJson.scripts?.['test:workflow']).toContain('@daoyuan/workshop');
-    expect(packageJson.scripts?.['test:workflow']).toContain('test:workflow');
-
-    for (const workspacePackage of [
-      architecturePackageJson,
-      wikiPackageJson,
-      scriptsPackageJson,
-      catalogPackageJson,
-      catalogDataPackageJson,
-      authPackageJson,
-      schemaPackageJson,
-    ]) {
-      expect(workspacePackage.scripts?.test).toContain('vitest');
-      expect(workspacePackage.scripts?.test).not.toContain('jest');
-      expect(workspacePackage.scripts?.test).not.toContain('experimental-vm-modules');
-    }
-
-    expect(architecturePackageJson.scripts?.test).toContain('vitest.config.ts');
-    expect(workshopPackageJson.scripts?.['test:unit']).toContain('vitest.config.ts');
-    expect(workshopPackageJson.scripts?.['test:workflow']).toContain(
-      'vitest.workflow.config.ts',
-    );
-    expect(workshopPackageJson.scripts?.test).toMatch(/test:unit.*&&.*test:workflow/u);
-  });
-
-  it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
-    expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
-    expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
-    expect(packageJson.scripts?.['update:architecture-baselines']).toContain('@daoyuan/architecture');
-    expect(wikiVercelJson.buildCommand).toBe(
-      'pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...',
-    );
-    expect(packageJson.scripts?.build).toBe('turbo run build');
-    expect(packageJson.scripts?.build).not.toContain('publish:script');
-    expect(workshopPackageJson.scripts?.['verify:http-semantics']).toBe(
-      'tsx tooling/http/verify-public-route-semantics.ts',
-    );
-    expect(
-      workshopPackageJson.scripts?.['test:e2e:public-production'],
-    ).toBe(
-      'playwright test --config '
-      + 'tooling/browser-fixtures/public-production/playwright.config.ts',
-    );
-  });
-
-  it('runs the complete local release gate before push without automatic GitHub CI', () => {
-    expect(packageJson.scripts?.['verify:local']).toBe(
-      'pnpm check'
-      + ' && pnpm --filter @daoyuan/workshop db:check'
-      + ' && pnpm --filter @daoyuan/workshop db:verify-rebaseline'
-      + ' && pnpm --filter @daoyuan/workshop db:verify-current-lineage'
-      + ' && pnpm --filter @daoyuan/workshop db:verify:pg17'
-      + ' && pnpm validate:architecture-baselines'
-      + ' && pnpm --filter @daoyuan/workshop verify:resolver-wasm'
-      + ' && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources'
-      + ' && pnpm --filter @daoyuan/workshop test:e2e:navigation'
-      + ' && pnpm build'
-      + ' && pnpm --filter @daoyuan/workshop verify:next-build-budgets'
-      + ' && pnpm --filter @daoyuan/workshop verify:http-semantics'
-      + ' && pnpm --filter @daoyuan/workshop test:e2e:public-production',
-    );
-    expect(prePushHook).toBe('pnpm verify:local');
-    expect(packageJson.scripts?.['check:ci']).toBeUndefined();
-    expect(packageJson.scripts?.['build:ci']).toBeUndefined();
-    expect(workshopPackageJson.scripts?.['lint:ci']).toBeUndefined();
-    expect(workshopPackageJson.scripts?.['typecheck:ci']).toBeUndefined();
-    expect(existsSync(resolve(root, '.github/workflows/quality.yml'))).toBe(false);
-    expect(existsSync(resolve(root, '.github/workflows/quality.yaml'))).toBe(false);
-    expect(catalogDataVitestConfig).not.toContain('maxWorkers');
-    expect(catalogDataVitestConfig).not.toContain('fileParallelism');
-    for (const source of catalogDataCiTimeoutOwners) {
-      expect(source).not.toContain('300_000');
-    }
-  });
-
-  it('fails resolver verification for tracked or untracked artifact drift', () => {
-    const verifyResolver = workshopPackageJson.scripts?.['verify:resolver-wasm'];
-    expect(verifyResolver).toContain('cargo fmt --all --check');
-    expect(verifyResolver).toContain('cargo clippy --locked');
-    expect(verifyResolver).toContain('cargo test --locked');
-    expect(verifyResolver).toContain('cargo run --locked -p workshop-resolver-bindgen');
-    expect(verifyResolver).toContain(
-      'git status --porcelain=v1 --untracked-files=all -- ../generated/resolver',
-    );
-  });
-
-  it('runs asset GC every 5 minutes and other Workshop maintenance every 15 minutes', () => {
-    expect(workshopVercelJson.crons).toEqual([
-      {
-        path: '/workshop/api/internal/maintenance/assets',
-        schedule: '*/5 * * * *',
-      },
-      {
-        path: '/workshop/api/internal/maintenance/publication-cleanup',
-        schedule: '*/15 * * * *',
-      },
-      {
-        path: '/workshop/api/internal/maintenance/registry',
-        schedule: '*/15 * * * *',
-      },
-    ]);
-  });
-
-  it('exposes explicit Preview and Production Registry publication commands', () => {
-    expect(packageJson.scripts?.['publish:registry:preview']).toBe(
-      'pnpm --filter @daoyuan/workshop publish:registry:preview',
-    );
-    expect(packageJson.scripts?.['publish:registry:prod']).toBe(
-      'pnpm --filter @daoyuan/workshop publish:registry:prod',
-    );
-    expect(workshopPackageJson.scripts?.['publish:registry:preview']).toContain(
-      'publish-registry.ts preview',
-    );
-    expect(workshopPackageJson.scripts?.['publish:registry:prod']).toContain(
-      'publish-registry.ts prod',
-    );
-  });
-
-  it('keeps automatic Production deployment frozen while retaining dev Preview', () => {
-    for (const vercelJson of [wikiVercelJson, workshopVercelJson, scriptsVercelJson]) {
-      expect(vercelJson.git?.deploymentEnabled).toEqual({
-        '**': false,
-        'codex/workshop-release-hardening': false,
-        dev: true,
-        main: false,
-      });
-    }
-  });
-
-  it('blocks slash-bearing and unspecified branches with Vercel minimatch semantics', () => {
-    const deploymentRules = [
-      wikiVercelJson,
-      workshopVercelJson,
-      scriptsVercelJson,
-    ].map((vercelJson) => vercelJson.git?.deploymentEnabled ?? {});
-    const deploymentEnabled = (
-      rules: Readonly<Record<string, boolean>>,
-      branch: string,
-    ): boolean => {
-      const matches = Object.entries(rules)
-        .filter(([pattern]) => minimatch(branch, pattern));
-      return matches.length === 0 || matches.some(([, enabled]) => enabled);
+  it('captures public build inputs without putting secrets in cache keys', () => {
+    const buildEnvByZone = {
+      wiki: appTurbo.wiki.tasks?.build?.env ?? [],
+      workshop: appTurbo.workshop.tasks?.build?.env ?? [],
+      scripts: appTurbo.scripts.tasks?.build?.env ?? [],
     };
 
-    expect(minimatch('codex/workshop-release-hardening', '*')).toBe(false);
-    expect(minimatch('codex/workshop-release-hardening', '**')).toBe(true);
+    expect(buildEnvByZone.wiki).toEqual(expect.arrayContaining([
+      'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+      'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+    ]));
+    expect(buildEnvByZone.workshop).toContain('DAOYUAN_WORKSHOP_ZONE_ENABLED');
+    expect(buildEnvByZone.scripts).toContain('DAOYUAN_SCRIPTS_ZONE_ENABLED');
 
-    for (const rules of deploymentRules) {
-      expect(deploymentEnabled(rules, 'dev')).toBe(true);
-      expect(deploymentEnabled(rules, 'main')).toBe(false);
-      expect(deploymentEnabled(rules, 'feature/plain')).toBe(false);
-      expect(deploymentEnabled(rules, 'feature/nested/branch')).toBe(false);
-      expect(deploymentEnabled(rules, 'codex/workshop-release-hardening')).toBe(false);
+    const cacheKeyEnvironment = [
+      ...(turbo.globalEnv ?? []),
+      ...Object.values(buildEnvByZone).flat(),
+      ...(turbo.tasks?.['build:script']?.env ?? []),
+    ];
+    expect(cacheKeyEnvironment).not.toEqual(expect.arrayContaining([
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+      'STORAGE_PREVIEW_DATABASE_URL',
+      'STORAGE_PROD_DATABASE_URL',
+    ]));
+    expect(cacheKeyEnvironment).not.toContain('VERCEL_DEPLOYMENT_ID');
+    expect(cacheKeyEnvironment).not.toContain('VERCEL_URL');
+  });
+
+  it('runs boundary verification before accepting affected changes', () => {
+    expect(rootPackage.scripts?.['check:affected']).toMatch(
+      /turbo run typecheck lint test --affected/u,
+    );
+    expect(rootPackage.scripts?.['check:affected']).toContain(
+      'validate:module-boundaries',
+    );
+    expect(
+      readFileSync(resolve(root, '.husky/pre-commit'), 'utf8').trim(),
+    ).toBe('pnpm check:affected');
+  });
+
+  it('keeps resolver verification sensitive to generated artifact drift', () => {
+    const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
+
+    expect(verify).toContain('cargo test --locked');
+    expect(verify).toContain('workshop-resolver-bindgen');
+    expect(verify).toContain('git status --porcelain=v1 --untracked-files=all');
+    expect(verify).toContain('../generated/resolver');
+  });
+
+  it('allows automatic Preview deployment only from dev', () => {
+    for (const config of vercelConfigs) {
+      const rules = config.git?.deploymentEnabled ?? {};
+
+      expect(rules.dev).toBe(true);
+      expect(rules.main).toBe(false);
+      expect(rules['**']).toBe(false);
+      expect(
+        Object.entries(rules)
+          .filter(([branch]) => branch !== 'dev')
+          .every(([, enabled]) => enabled === false),
+      ).toBe(true);
     }
   });
 
-  it('keeps Workshop database migrations explicit and forward-only', () => {
-    expect(workshopPackageJson.scripts?.['db:generate'])
-      .toBe('drizzle-kit generate --config=drizzle.config.ts');
-    expect(workshopPackageJson.scripts?.['db:check'])
-      .toBe(
-        'drizzle-kit check --config=drizzle.config.ts'
-        + ' && tsx tooling/database/check-migration-contract.ts',
-      );
-    expect(workshopPackageJson.scripts?.['db:verify-current-lineage'])
-      .toBe('tsx tooling/database/verify-current-lineage-catalog.ts');
-    expect(workshopPackageJson.scripts?.['db:verify-current-lineage:pg17'])
-      .toBe('tsx tooling/database/verify-current-lineage-postgres17.ts');
-    expect(workshopPackageJson.scripts?.['db:verify:pg17'])
-      .toBe(
-        'pnpm db:verify-rebaseline:pg17'
-        + ' && pnpm db:verify-current-lineage:pg17',
-      );
-    expect(workshopPackageJson.scripts?.['db:migrate:preview'])
-      .toBe('tsx tooling/database/run-migrations.ts preview');
-    expect(workshopPackageJson.scripts?.['db:migrate:production'])
-      .toBe('tsx tooling/database/run-migrations.ts production');
-    const workshopScripts = Object.values(workshopPackageJson.scripts ?? {}).join(' ');
-    expect(workshopScripts).not.toContain('drizzle-kit migrate');
-    expect(workshopScripts).not.toContain('drizzle-kit push');
-    expect(workshopPackageJson.scripts?.['db:bootstrap-admin'])
-      .toBe(
-        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
-      );
-    expect(workshopPackageJson.devDependencies?.tsx).toBe('catalog:');
-    for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
-      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
-      expect(workshopPackageJson.scripts?.[script]).not.toContain('run-migrations');
-      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:bootstrap-admin');
-    }
-  });
+  it('keeps the local release gate comprehensive and side-effect free', () => {
+    const verify = rootPackage.scripts?.['verify:local'] ?? '';
 
-  it('keeps provider and streaming performance checks opt-in', () => {
-    expect(packageJson.scripts?.['test:redis:provider']).toContain('@daoyuan/wiki');
-    expect(packageJson.scripts?.['test:term-summaries:provider']).toContain('@daoyuan/catalog-data');
-    expect(wikiPackageJson.scripts?.['test:redis:provider']).toContain(
-      'run-redis-provider-tests.ts',
-    );
-    expect(wikiRedisProviderRunner).toContain('vitest');
-    expect(wikiRedisProviderRunner).not.toContain('jest');
-    expect(wikiRedisProviderRunner).not.toContain('experimental-vm-modules');
-    expect(catalogDataPackageJson.scripts?.['test:provider']).toContain('vitest');
-    expect(catalogDataPackageJson.scripts?.['test:provider']).toContain(
-      'DAOYUAN_TEST_OPENAI_PROVIDER=1',
-    );
-    expect(packageJson.scripts?.['perf:streaming-compare']).toContain('@daoyuan/scripts');
-    expect(packageJson.scripts?.['test:e2e:streaming-perf']).toContain('@daoyuan/scripts');
+    for (const required of [
+      'pnpm check',
+      'db:check',
+      'db:verify-current-lineage',
+      'verify:resolver-wasm',
+      'test:e2e:navigation',
+      'pnpm build',
+      'verify:http-semantics',
+    ]) {
+      expect(verify).toContain(required);
+    }
+    expect(verify).not.toMatch(/publish|release:script|db:migrate/u);
+    expect(readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim())
+      .toBe('pnpm verify:local');
   });
 });

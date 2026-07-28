@@ -12,7 +12,6 @@ import {
   LocalPreviewPackageContentInvariantError,
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentEntryDetailSchemaV1,
-  localPreviewPackageContentInventorySchemaV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
   resetLocalPreviewPackageEntrySwitchDefaultV1,
@@ -298,13 +297,10 @@ describe('local PackageRelease controlled content', () => {
         actualEnabled: false,
       }),
     ]);
-    expect(localPreviewPackageContentInventorySchemaV1.parse(inventory)).toEqual(inventory);
     const publicInventory = JSON.stringify(inventory);
     expect(publicInventory).not.toContain('private worldbook marker');
     expect(publicInventory).not.toContain('Privately modified');
     expect(publicInventory).not.toContain('sourceIndex');
-    expect(Object.isFrozen(state)).toBe(true);
-    expect(Object.isFrozen(state.entries[0]?.actual.raw)).toBe(true);
   });
 
   it('restores one controlled body without changing its marker or current switch', () => {

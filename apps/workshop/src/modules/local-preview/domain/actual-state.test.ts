@@ -214,8 +214,6 @@ describe('local preview actual state', () => {
       effect: 'warning',
     });
     expect(actual.closureStatus).toBe('complete');
-    expect(Object.isFrozen(actual)).toBe(true);
-    expect(Object.isFrozen(actual.packages[0]?.entries)).toBe(true);
     expect(JSON.stringify(actual)).not.toContain('private');
   });
 

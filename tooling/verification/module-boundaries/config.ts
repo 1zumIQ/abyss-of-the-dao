@@ -656,13 +656,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       runtimeKind: 'browser-safe',
     },
   ],
-  testSupportEntries: [
-    {
-      id: 'test.global-css',
-      entryFile: 'src/shared/testing/global-css.ts',
-      importPath: '#test/global-css',
-    },
-  ],
+  testSupportEntries: [],
   allowedEntryEdges: [
     { from: 'shared.ui', to: 'shared.lib' },
 

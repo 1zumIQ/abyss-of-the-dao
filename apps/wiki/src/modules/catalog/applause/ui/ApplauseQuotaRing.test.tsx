@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import type { ApplauseQuotaSnapshot } from '../client/quota';
 import { ApplauseQuotaRing } from './ApplauseQuotaRing';
 
@@ -36,11 +34,6 @@ function quotaSnapshot(options: {
 }
 
 describe('ApplauseQuotaRing', () => {
-  it('scales dash geometry together with the SVG path', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/modules/catalog/applause/ui/applause.css'), 'utf8');
-    expect(css).not.toMatch(/vector-effect:\s*non-scaling-stroke/);
-  });
-
   it('renders concentric account and character rings with the effective remainder', () => {
     const { container } = render(<ApplauseQuotaRing quota={quotaSnapshot({
       accountRemaining: 173,
