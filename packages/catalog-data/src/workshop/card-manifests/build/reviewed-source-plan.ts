@@ -1,5 +1,6 @@
 import {
   getCatalogVersionRegistration,
+  PUBLISHED_VERSION_KEYS,
   type PublishedVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
@@ -78,51 +79,24 @@ const COMPONENT_DEFINITIONS = {
   },
 } as const satisfies Record<V1CardComponentId, CardComponentDefinition>;
 
-const COMPONENT_IDS_BY_CATALOG_VERSION = {
-  v49: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-  ],
-  v50: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-  ],
-  v51: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-  ],
-  v52: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-    'daoyuan.桃花灼灼',
-  ],
-} as const satisfies Record<PublishedVersionKey, readonly V1CardComponentId[]>;
+const BASE_COMPONENT_IDS = [
+  'daoyuan.core',
+  'daoyuan.worldbook.core',
+  'daoyuan.worldbook.core.mvu',
+  'daoyuan.regex.core',
+  'daoyuan.regex.core.mvu.statusbar',
+] as const satisfies readonly V1CardComponentId[];
 
-const REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION = {
-  v49: { catalogVersion: 'v49', formalName: '《道渊》4.9版本', aliases: [] },
-  v50: { catalogVersion: 'v50', formalName: '《道渊》v5.0', aliases: [] },
-  v51: { catalogVersion: 'v51', formalName: '《道渊》v5.1', aliases: [] },
-  v52: { catalogVersion: 'v52', formalName: '《道渊》v5.2', aliases: [] },
-} as const satisfies Record<PublishedVersionKey, Readonly<{
-  catalogVersion: PublishedVersionKey;
-  formalName: string;
-  aliases: readonly string[];
-}>>;
+const COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION:
+Partial<Record<PublishedVersionKey, readonly V1CardComponentId[]>> = {
+  v50: ['daoyuan.聚宝乾坤'],
+  v52: ['daoyuan.桃花灼灼'],
+};
+
+const REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES:
+Partial<Record<PublishedVersionKey, string>> = {
+  v49: '《道渊》4.9版本',
+};
 
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
@@ -135,6 +109,31 @@ export class ReviewedBuiltinEntrySourceError extends Error {
 
 function sourceKey(sourceType: 'worldbook' | 'regex', sourceId: number | string): string {
   return `${sourceType}:${sourceId}`;
+}
+
+function componentIdsForCatalogVersion(
+  catalogVersion: PublishedVersionKey,
+): readonly V1CardComponentId[] {
+  const versionIndex = PUBLISHED_VERSION_KEYS.indexOf(catalogVersion);
+  if (versionIndex < 0) {
+    throw new ReviewedBuiltinEntrySourceError(`Unsupported published Catalog version: ${catalogVersion}`);
+  }
+  return [
+    ...BASE_COMPONENT_IDS,
+    ...PUBLISHED_VERSION_KEYS
+      .slice(0, versionIndex + 1)
+      .flatMap((version) => COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION[version] ?? []),
+  ];
+}
+
+function reviewedCardSource(catalogVersion: PublishedVersionKey) {
+  const registration = getCatalogVersionRegistration(catalogVersion);
+  return {
+    catalogVersion,
+    formalName: REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES[catalogVersion]
+      ?? `《道渊》v${registration.label}`,
+    aliases: [],
+  };
 }
 
 /**
@@ -187,7 +186,7 @@ export function createReviewedCardManifestSourcePlan(
     return left.position.sourceIndex - right.position.sourceIndex;
   });
 
-  const componentIds = COMPONENT_IDS_BY_CATALOG_VERSION[catalogVersion];
+  const componentIds = componentIdsForCatalogVersion(catalogVersion);
   const activeComponentIds = new Set<V1CardComponentId>(componentIds);
   const membersByComponent = new Map<V1CardComponentId, string[]>(
     componentIds.map((componentId) => [componentId, []]),
@@ -209,7 +208,7 @@ export function createReviewedCardManifestSourcePlan(
 
   return cardManifestSourcePlanSchema.parse({
     coreVersion: getCatalogVersionRegistration(catalogVersion).coreVersion,
-    source: REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION[catalogVersion],
+    source: reviewedCardSource(catalogVersion),
     components,
     entries: orderedMappings.map(({ entry }) => ({
       entryId: entry.entryId,

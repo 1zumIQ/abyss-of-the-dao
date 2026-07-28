@@ -145,8 +145,10 @@ export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'al
 
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
 
+export const CHARACTER_DATA_SCHEMA_VERSION = 3 as const;
+
 export interface CharacterData {
-  schemaVersion: 3;
+  schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: {

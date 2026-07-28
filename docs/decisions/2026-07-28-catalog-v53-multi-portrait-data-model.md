@@ -196,6 +196,9 @@ key 使用
 output hash；若相同 key 的 10 位前缀对应不同完整 hash，整批失败，不覆盖对象或
 动态延长 URL。
 
+Manifest 只在整批成功后原子写入。若中断批次已经留下同名 v1 对象，重跑会下载
+远端对象并比较完整 SHA-256；内容一致则复用，内容不一致则失败关闭，绝不覆盖。
+
 普通增量同步在 source URL、当前 profile fingerprint 和 Manifest 输出完整时直接
 跳过下载、转换与上传。只有显式 `--verify-content` 才重新下载 source 并比较
 `sourceHash`；内容相同仍跳过转换与上传。不引入 ETag、Last-Modified 或额外缓存层。

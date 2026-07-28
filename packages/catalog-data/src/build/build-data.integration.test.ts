@@ -296,13 +296,21 @@ describe('real data build', () => {
       const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
         path.join(monorepoRoot, 'packages/catalog/src/applause/domain/character-registry.json'),
       )).data;
+      const publishedCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
+        datasetIndexCodec.currentSchema.parse(readUnknownJson(
+          path.join(testOutputRoot, `generated/catalog/${version}/index.json`),
+        )).data.characters.map(({ id }) => id)
+      )));
       expect(publicRegistryEnvelope.schemaVersion).toBe(
         PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION,
       );
       expect(publicRegistry).toEqual({
         characters: Object.fromEntries(
           sourceRegistry.characters
-            .filter((entry) => entry.status === 'active')
+            .filter((entry) => (
+              entry.status === 'active'
+              && publishedCharacterIds.has(entry.characterId)
+            ))
             .map((entry) => [entry.name, entry.characterId]),
         ),
       });

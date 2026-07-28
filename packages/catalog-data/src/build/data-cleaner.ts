@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CHARACTER_DATA_SCHEMA_VERSION,
   GENDERS,
   REALM_TIERS,
   WORLDS,
@@ -234,7 +235,7 @@ export function buildCharacterData(
     .sort((a, b) => a.id - b.id);
 
   return {
-    schemaVersion: 3,
+    schemaVersion: CHARACTER_DATA_SCHEMA_VERSION,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
