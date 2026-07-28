@@ -18,6 +18,12 @@ import {
   type ConsumerReleaseContentV1,
   type RegistryAvailablePackageV3,
 } from '@/modules/registry/domain';
+import {
+  cancelGlobalTimeout,
+  scheduleGlobalTimeout,
+  type TimeoutCanceller,
+  type TimeoutScheduler,
+} from '@/platform/browser/timers';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,
@@ -98,11 +104,8 @@ export type WorkshopConsumerReleaseContentSessionOptions = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
   now?: () => number;
   fetch?: WorkshopConsumerReleaseDocumentFetch;
-  scheduleTimeout?: (
-    callback: () => void,
-    delayMilliseconds: number,
-  ) => ReturnType<typeof setTimeout>;
-  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+  scheduleTimeout?: TimeoutScheduler;
+  cancelTimeout?: TimeoutCanceller;
 }>;
 
 function releaseContentKey(packageId: string, version: string): string {
@@ -126,12 +129,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly #handle: WorkshopRegistrySnapshotHandle;
   readonly #now: () => number;
   readonly #fetch: WorkshopConsumerReleaseDocumentFetch | undefined;
-  readonly #scheduleTimeout: NonNullable<
-    WorkshopConsumerReleaseContentSessionOptions['scheduleTimeout']
-  >;
-  readonly #cancelTimeout: NonNullable<
-    WorkshopConsumerReleaseContentSessionOptions['cancelTimeout']
-  >;
+  readonly #scheduleTimeout: TimeoutScheduler;
+  readonly #cancelTimeout: TimeoutCanceller;
   readonly #cache = new Map<string, CachedReleaseDocument>();
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
   #cachedBytes = 0;
@@ -143,8 +142,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#handle = options.handle;
     this.#now = options.now ?? Date.now;
     this.#fetch = options.fetch;
-    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
+    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
   }
 
   readonly open = async (
