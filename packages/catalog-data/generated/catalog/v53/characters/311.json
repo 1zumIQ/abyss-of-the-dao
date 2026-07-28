@@ -5,12 +5,14 @@
     "character": {
       "id": 311,
       "name": "月珑",
-      "aliases": [],
+      "aliases": [
+        "琉璃净月宫守护者·霜"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：月珑",
-      "affiliation": "琉璃净月宫守护者·霜",
+      "affiliation": "守护者",
       "affiliations": [
-        "琉璃净月宫守护者·霜"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",

@@ -10,8 +10,10 @@
       ],
       "enabled": true,
       "sourceComment": "详细：本命天尸·烬璃",
-      "affiliation": "",
-      "affiliations": [],
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
       "gender": "女",
       "world": "玄天界",
       "realm": "炼虚初期",

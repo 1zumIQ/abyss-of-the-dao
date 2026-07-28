@@ -54,43 +54,72 @@
     },
     "烬璃": {
       "gender": "女",
+      "affiliation": "尸魔宗",
       "world": "玄天界",
       "realm": "炼虚初期",
       "realmTier": "炼虚期"
     },
     "绯萝": {
       "gender": "女",
+      "aliases": [
+        "幽林血沼守护者"
+      ],
+      "affiliation": "守护者",
       "realm": "二阶初期",
       "realmTier": "筑基期"
     },
     "月珑": {
       "gender": "女",
+      "aliases": [
+        "琉璃净月宫守护者·霜"
+      ],
+      "affiliation": "守护者",
       "realm": "四阶初期",
       "realmTier": "元婴期"
     },
     "辛绫": {
       "gender": "女",
+      "aliases": [
+        "黄泉冥河引守渡者·渡"
+      ],
+      "affiliation": "守护者",
       "realm": "八阶初期",
       "realmTier": "大乘期"
     },
     "幽姬": {
       "gender": "女",
+      "aliases": [
+        "陨圣乱墟守墓者·怨念"
+      ],
+      "affiliation": "守护者",
       "realm": "七阶初期",
       "realmTier": "合体期"
     },
     "玄曦": {
       "gender": "女",
+      "aliases": [
+        "天渊起源地守护者·天"
+      ],
+      "affiliation": "守护者",
       "world": "玄天界",
       "realm": "伪真仙",
       "realmTier": "真仙境"
     },
     "霜甄": {
       "gender": "女",
+      "aliases": [
+        "庚金剑冢守护者"
+      ],
+      "affiliation": "守护者",
       "realm": "三阶初期",
       "realmTier": "金丹期"
     },
     "蜃娆": {
       "gender": "女",
+      "aliases": [
+        "无垠沙海镜像守护者"
+      ],
+      "affiliation": "守护者",
       "realm": "六阶初期",
       "realmTier": "炼虚期"
     },
@@ -100,6 +129,10 @@
     },
     "虚渊": {
       "gender": "女",
+      "aliases": [
+        "五行碎层守护者"
+      ],
+      "affiliation": "守护者",
       "realm": "化神初期",
       "realmTier": "化神期"
     },

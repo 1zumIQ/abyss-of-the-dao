@@ -5,12 +5,14 @@
     "character": {
       "id": 314,
       "name": "玄曦",
-      "aliases": [],
+      "aliases": [
+        "天渊起源地守护者·天"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：玄曦",
-      "affiliation": "天渊起源地守护者·天",
+      "affiliation": "守护者",
       "affiliations": [
-        "天渊起源地守护者·天"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",

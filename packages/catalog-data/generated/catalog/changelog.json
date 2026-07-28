@@ -11,7 +11,7 @@
             "gender": "女",
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
-            "affiliation": "",
+            "affiliation": "尸魔宗",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%AC%E7%92%83.image.588ba0daf7.webp"
           },
           {
@@ -19,7 +19,7 @@
             "gender": "女",
             "realm": "二阶初期",
             "realmTier": "筑基期",
-            "affiliation": "幽林血沼守护者",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.e01731ca06.webp"
           },
           {
@@ -27,7 +27,7 @@
             "gender": "女",
             "realm": "四阶初期",
             "realmTier": "元婴期",
-            "affiliation": "琉璃净月宫守护者·霜",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp"
           },
           {
@@ -35,7 +35,7 @@
             "gender": "女",
             "realm": "八阶初期",
             "realmTier": "大乘期",
-            "affiliation": "黄泉冥河引守渡者·渡",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.f7363dfbd6.webp"
           },
           {
@@ -43,7 +43,7 @@
             "gender": "女",
             "realm": "七阶初期",
             "realmTier": "合体期",
-            "affiliation": "陨圣乱墟守墓者·怨念",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp"
           },
           {
@@ -51,7 +51,7 @@
             "gender": "女",
             "realm": "伪真仙",
             "realmTier": "真仙境",
-            "affiliation": "天渊起源地守护者·天",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.79d30a0afb.webp"
           },
           {
@@ -59,7 +59,7 @@
             "gender": "女",
             "realm": "三阶初期",
             "realmTier": "金丹期",
-            "affiliation": "庚金剑冢守护者",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%9C%E7%94%84.image.87cfba7569.webp"
           },
           {
@@ -67,7 +67,7 @@
             "gender": "女",
             "realm": "六阶初期",
             "realmTier": "炼虚期",
-            "affiliation": "无垠沙海镜像守护者",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.36ef066106.webp"
           },
           {
@@ -83,7 +83,7 @@
             "gender": "女",
             "realm": "化神初期",
             "realmTier": "化神期",
-            "affiliation": "五行碎层守护者",
+            "affiliation": "守护者",
             "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%99%9A%E6%B8%8A.image.5c7ec7c20c.webp"
           }
         ],

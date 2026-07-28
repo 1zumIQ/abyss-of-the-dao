@@ -5,12 +5,14 @@
     "character": {
       "id": 313,
       "name": "幽姬",
-      "aliases": [],
+      "aliases": [
+        "陨圣乱墟守墓者·怨念"
+      ],
       "enabled": true,
       "sourceComment": "人物详情：幽姬",
-      "affiliation": "陨圣乱墟守墓者·怨念",
+      "affiliation": "守护者",
       "affiliations": [
-        "陨圣乱墟守墓者·怨念"
+        "守护者"
       ],
       "gender": "女",
       "world": "玄天界",
