@@ -453,8 +453,26 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.preferences.ui',
       sourceRoot: 'src/modules/catalog/preferences/ui',
-      entryFile: 'src/modules/catalog/preferences/ui/index.ts',
-      importPath: '@/modules/catalog/preferences/ui',
+      entryFile: 'src/modules/catalog/preferences/ui/RuntimeChrome.tsx',
+      importPath: '@/modules/catalog/preferences/ui/RuntimeChrome',
+      additionalEntries: [
+        {
+          entryFile:
+            'src/modules/catalog/preferences/ui/CharacterActionButton.tsx',
+          importPath:
+            '@/modules/catalog/preferences/ui/CharacterActionButton',
+        },
+        {
+          entryFile:
+            'src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
+          importPath:
+            '@/modules/catalog/preferences/ui/DomainMigrationImport',
+        },
+        {
+          entryFile: 'src/modules/catalog/preferences/ui/FavoriteButton.tsx',
+          importPath: '@/modules/catalog/preferences/ui/FavoriteButton',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
