@@ -96,12 +96,7 @@ export function useGalleryPendingModalTargetOpening({
         shareLanding: undefined,
         resolveRoute: resolveGalleryRoute,
       },
-      imageThumb: targetKind === 'character'
-        ? pendingTargetAsset?.imageThumb ?? targetCharacter?.imageThumb
-        : undefined,
-      imageSize: targetKind === 'character'
-        ? pendingTargetAsset?.imageSize ?? pendingTargetAsset?.imageThumbSize
-        : undefined,
+      portrait: targetKind === 'character' ? pendingTargetAsset : undefined,
       label: targetKind === 'lore'
         ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
         : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),

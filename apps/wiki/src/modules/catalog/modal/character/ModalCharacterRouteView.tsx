@@ -53,7 +53,6 @@ export function ModalCharacterRouteView({
       linkableCharacters={data.charactersForNavigation}
       loreEntriesForLinks={data.loreEntriesForLinks}
       availableVersions={data.versionsWithCharacter}
-      initialImageSize={data.character.imageSize}
       surface={surface}
     />
   );

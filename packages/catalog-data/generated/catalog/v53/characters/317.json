@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -17,16 +17,6 @@
       "realm": "八阶中期",
       "realmTier": "大乘期",
       "rawText": "角色信息\n \n名称: 袁战天\n职位: 神猿族族长、袁琪的父亲\n境界: 八阶中期妖帝\n \n角色外观\n \n外貌描述:\n身高两米三，本体为太古战猿，常态化作人形，看着四十余岁，身躯魁梧如山，肌肉线条磅礴虬劲。一身玄黑兽纹战袍，材质取自上古异兽皮甲，粗犷厚重，不加多余纹饰。\n面容棱角锋利，阔目圆睁，瞳孔泛着淡淡的鎏金光泽，不怒自带滔天凶威，眉宇间满是悍勇霸道。一头如钢针般的墨黑色短发根根倒竖，周身土金灵气萦绕，肉身威压沉沉压迫四方，如同巍然不动的太古山岳，一望便知是崇尚力量的妖族霸主。发怒时肌肤会浮现暗金色猿猴纹路，隐隐露出猿族本相。\n \n功法/能力\n \n主修功法: 《太古崩神猿经》‑神猿族镇族绝学，专修肉身，重淬炼筋骨脏腑，信奉以力破万法，可硬撼法宝神通，肉身越战越强。\n神通: [碎岳战域]‑引动土金天地灵气铺开战域，域内力量大幅增幅，压制对手术法推演，强行瓦解阵法、法宝，最擅长正面硬刚。\n兵器: [崩山骨棍]‑上品伪仙器，以远古神兽脊骨混合神猿族地脉庚金锻造，无花哨术法，纯粹依靠巨力碾压敌手。\n \n宗门地位/事迹\n \n地位: 神猿族至高领袖，万妖山脉无可争议的霸主，奉行擂台定尊卑，手握全族生杀大权。\n事迹:\n \n- 上代族长陨落，族内群雄割据，袁战天接连闯过十座生死擂台，横扫族内所有挑战者，凭绝对武力登顶族长之位。\n- 掌权之后向外扩张，牢牢占据东极青木域七成庚金、赤铜矿脉，壮大神猿战兵军团。\n- 行事好勇斗狠，多次率军袭扰万法宗据点与大周边境要塞，素来鄙夷九尾天狐族依仗诡计媚术，不屑与其为伍。\n- 极其看重力量，欣赏敢正面死战的对手，轻视阴谋算计，若是族人怯战耍诈，会亲自将其打落生死擂台。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.e3cfa3ee7f.webp",
-      "imageSize": {
-        "width": 533,
-        "height": 800
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.og.c99283c6fa.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 768
-      },
       "portraits": {
         "default": [
           {
@@ -55,20 +45,6 @@
           }
         ],
         "special": []
-      },
-      "portraitVariants": {
-        "female": {
-          "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.88fa113c22.webp",
-          "imageSize": {
-            "width": 533,
-            "height": 800
-          },
-          "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.og.02e60059f1.jpg",
-          "imageOgSize": {
-            "width": 512,
-            "height": 768
-          }
-        }
       }
     }
   }

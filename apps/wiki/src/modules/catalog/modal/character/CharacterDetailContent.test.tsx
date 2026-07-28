@@ -4,6 +4,21 @@ import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
+function portrait(url: string) {
+  return {
+    url,
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 450,
+      height: 600,
+    },
+  };
+}
+
+const linPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp');
 const lin = {
   id: 1,
   name: '林若悠',
@@ -22,9 +37,14 @@ const lin = {
   ability: '空明幻体',
   deeds: '误入上古穷奇巢穴',
   rawText: ['## 角色信息', '**姓名**：林若悠', '**身份**：玉灵宫圣女', '**能力**：空明幻体', '相关人物：乔梦玉'].join('\n'),
-  image: 'fresh-lin.png',
+  portraits: {
+    default: [linPortrait],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
+const qiaoPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/qiao.webp');
 const qiao = {
   ...lin,
   id: 2,
@@ -32,9 +52,15 @@ const qiao = {
   aliases: ['阵天宗宗主'],
   affiliation: '阵天宗',
   rawText: '乔梦玉 阵天宗',
-  image: '',
+  portraits: {
+    default: [qiaoPortrait],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
+const hanMalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp');
+const hanFemalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-female.webp');
 const han = {
   ...lin,
   id: 3,
@@ -43,13 +69,10 @@ const han = {
   affiliation: '散修',
   gender: '男',
   rawText: '韩立 散修',
-  image: 'han-male.webp',
-  imageThumb: 'han-male-thumb.webp',
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-      imageThumb: 'han-female-thumb.webp',
-    },
+  portraits: {
+    default: [hanMalePortrait],
+    female: [hanFemalePortrait],
+    special: [],
   },
 } satisfies CharacterRecord;
 
@@ -126,7 +149,7 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('heading', { name: '林若悠' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.png');
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
     expect(screen.getByRole('combobox', { name: '详情版本' })).toHaveTextContent('5.1');
     const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
     expect(favoriteButton).toBeInTheDocument();
@@ -213,8 +236,8 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
-    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
     const portraitSwitch = screen.getByRole('switch', { name: '使用女版立绘' });
     expect(portraitSwitch).toHaveTextContent('♂');
     expect(portraitSwitch).toHaveTextContent('♀');

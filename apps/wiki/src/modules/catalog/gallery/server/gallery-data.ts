@@ -4,8 +4,9 @@ import { getVersionDataset } from '@/modules/catalog/character/query';
 import {
   characterAffiliations,
   characterCardSummary,
+  characterPrimaryPortraitFor,
+  hasFemalePortraitVariant,
   type CharacterData,
-  type CharacterPortraitAsset,
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
 import { buildSearchText } from '@daoyuan/catalog/search';
@@ -26,6 +27,7 @@ import type {
   GalleryCharacter,
   GalleryData,
 } from '@/modules/catalog/gallery/contracts';
+import { toWikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
 const gallerySearchIndexResources = new Map<
@@ -33,18 +35,12 @@ const gallerySearchIndexResources = new Map<
   Promise<WikiCatalogProjectionResource<GallerySearchIndexData>>
 >();
 
-function projectPortraitAsset(asset: CharacterPortraitAsset): GalleryCharacter['portraitVariants'] {
-  return {
-    female: {
-      image: asset.image,
-      ...(asset.imageSize ? { imageSize: asset.imageSize } : {}),
-      ...(asset.imageThumb ? { imageThumb: asset.imageThumb } : {}),
-      ...(asset.imageThumbSize ? { imageThumbSize: asset.imageThumbSize } : {}),
-    },
-  };
-}
-
 export function projectGalleryCharacter(character: CharacterRecord): GalleryCharacter {
+  const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
+  const femalePortrait = hasFemalePortraitVariant(character)
+    ? toWikiPortraitSource(characterPrimaryPortraitFor(character, 'female'))
+    : undefined;
+
   return {
     id: character.id,
     name: character.name,
@@ -55,13 +51,8 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
     world: character.world,
     realm: character.realm,
     realmTier: character.realmTier,
-    image: character.image,
-    ...(character.imageSize ? { imageSize: character.imageSize } : {}),
-    ...(character.imageThumb ? { imageThumb: character.imageThumb } : {}),
-    ...(character.imageThumbSize ? { imageThumbSize: character.imageThumbSize } : {}),
-    ...(character.portraitVariants?.female
-      ? { portraitVariants: projectPortraitAsset(character.portraitVariants.female) }
-      : {}),
+    ...(portrait ? { portrait } : {}),
+    ...(femalePortrait ? { femalePortrait } : {}),
     cardSummary: characterCardSummary(character),
   };
 }

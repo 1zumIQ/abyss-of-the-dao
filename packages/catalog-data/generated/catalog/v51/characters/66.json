@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -21,16 +21,6 @@
       "realm": "化神大圆满",
       "realmTier": "化神期",
       "rawText": "## 角色信息\n  **名称:** 般若\n  **职位:** 大雷音寺佛女\n  **境界:** 化神大圆满\n\n  ## 角色外观\n  **外貌描述:**\n   身高一米七三，身姿清雅端方，素衣垂顺不染尘俗，是凡尘里净与圣的极致化身。\n有着圣洁无瑕的清丽容颜，气质空灵脱俗，青丝如瀑更衬得五官精致绝伦。\n双眸澄澈如琉璃，目光纯净温和，一眼便能涤荡人心间所有杂念与污秽。\n\n  ## 功法/能力\n  **特殊体质:** 天生佛心 - 生来便与佛法有缘，能轻易领悟高深佛理，且不受心魔困扰。\n  **神通:** [言出法随] - 她的话语中蕴含着佛理，能对敌人造成精神层面的震慑，也能为友方加持祝福。\n\n  ## 宗门地位/事迹\n  **地位:** 被认为是观音转世，是慧空之下，大雷音寺地位最尊崇的人。\n  **事迹:**\n    - 本是凡间孤女，在一座破庙的菩提树下顿悟，被慧空亲自接引回大雷音寺。\n    - 曾与魔道巨擘论法七日七夜，最终令对方道心崩溃，自行兵解。\n\n(注：般若有一本欢喜禅双修功法，但一直未找到心仪的人)",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp",
-      "imageSize": {
-        "width": 1024,
-        "height": 1535
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.8fa7e8df5b.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 768
-      },
       "portraits": {
         "default": [
           {

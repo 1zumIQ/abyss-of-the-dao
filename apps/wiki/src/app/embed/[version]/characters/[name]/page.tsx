@@ -56,7 +56,6 @@ export default async function CharacterEmbedPage({ params }: CharacterEmbedPageP
           linkableCharacters={routeData.charactersForNavigation}
           loreEntriesForLinks={routeData.loreEntriesForLinks}
           availableVersions={routeData.versionsWithCharacter}
-          initialImageSize={routeData.character.imageSize}
           surface="embed"
           routeAdapter={EMBED_MODAL_ROUTE_ADAPTER}
         />

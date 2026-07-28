@@ -1,6 +1,5 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Standalone detail pages render dataset image URLs directly to match modal image behavior. */
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 
@@ -10,8 +9,9 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
-  characterPortraitAssetFor,
+  characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
+  type CharacterNavigationEntry,
   type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
@@ -23,6 +23,7 @@ import {
 import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import {
   CharacterGenderSymbol,
+  CharacterPortraitImage,
   InfoGrid,
   PortraitVariantToggle,
 } from '@/modules/catalog/character/ui';
@@ -36,7 +37,7 @@ import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 type StandaloneCharacterPageProps = {
   character: CharacterRecord;
   version: VersionKey;
-  navigationCharacters: CharacterRecord[];
+  navigationCharacters: readonly CharacterNavigationEntry[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
 };
 
@@ -62,8 +63,8 @@ function StandaloneCharacterPageContent({
   const [isPortraitReady, setIsPortraitReady] = useState(!supportsPortraitToggle);
   const [activePortraitVariant, setActivePortraitVariant] = useState<PortraitVariant>('male');
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
-  const portraitAsset = characterPortraitAssetFor(character, activePortraitVariant);
-  const charImage = isPortraitReady ? portraitAsset.image : '';
+  const activePortrait = characterPrimaryPortraitFor(character, activePortraitVariant);
+  const portrait = isPortraitReady ? activePortrait : undefined;
   const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
   const characterLinks = navigationCharacters.map((item) => ({
     terms: [item.name, ...item.aliases.filter(Boolean)],
@@ -73,8 +74,8 @@ function StandaloneCharacterPageContent({
   const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
   const identityLabel = character.identity || character.position || character.affiliation || '未载身份';
 
-  const imageAspect = portraitAsset.imageSize?.width && portraitAsset.imageSize?.height
-    ? portraitAsset.imageSize.width / portraitAsset.imageSize.height
+  const imageAspect = activePortrait
+    ? activePortrait.width / activePortrait.height
     : 2 / 3;
 
   const mediaStyle = {
@@ -133,11 +134,24 @@ function StandaloneCharacterPageContent({
       <div className="c-character-detail__stage">
         <article className="c-character-detail__shell">
           <aside className="c-character-detail__portrait-panel" aria-label={`${character.name} 立绘`}>
-            <div className="c-character-detail__portrait-frame" style={charImage ? mediaStyle : undefined}>
-              {charImage ? (
+            <div className="c-character-detail__portrait-frame" style={mediaStyle}>
+              {isPortraitReady ? (
                 <>
-                  <div className="c-character-detail__portrait-glow" style={{ backgroundImage: `url(${portraitAsset.imageThumb || charImage})` }} />
-                  <img src={charImage} alt={character.name} />
+                  {portrait?.blurDataURL ? (
+                    <div
+                      className="c-character-detail__portrait-glow"
+                      style={{ backgroundImage: `url(${portrait.blurDataURL})` }}
+                    />
+                  ) : null}
+                  <CharacterPortraitImage
+                    key={portrait?.url ?? `missing:${character.id}`}
+                    portrait={portrait}
+                    delivery="original"
+                    alt={character.name}
+                    fallbackText={character.name.slice(0, 2)}
+                    loading="eager"
+                    fetchPriority="high"
+                  />
                 </>
               ) : (
                 <div className="c-character-detail__portrait-placeholder" aria-hidden="true" />

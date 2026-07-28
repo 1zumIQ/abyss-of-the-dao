@@ -1,0 +1,102 @@
+'use client';
+
+import Image, { type ImageProps } from 'next/image';
+import { forwardRef, useState } from 'react';
+import {
+  hasWikiPortraitDimensions,
+  type WikiPortraitSource,
+} from '@/modules/catalog/character/contracts';
+
+type ControlledImageProp =
+  | 'src'
+  | 'alt'
+  | 'width'
+  | 'height'
+  | 'fill'
+  | 'quality'
+  | 'sizes'
+  | 'unoptimized'
+  | 'placeholder'
+  | 'blurDataURL'
+  | 'onError';
+
+type CharacterPortraitImageBaseProps = Omit<ImageProps, ControlledImageProp> & {
+  portrait?: WikiPortraitSource;
+  alt: string;
+  fallbackText?: string;
+  fallbackClassName?: string;
+  onError?: ImageProps['onError'];
+};
+
+export type CharacterPortraitImageProps = CharacterPortraitImageBaseProps & (
+  | {
+    delivery: 'thumbnail';
+    sizes: string;
+  }
+  | {
+    delivery: 'original';
+    sizes?: never;
+  }
+);
+
+export const CharacterPortraitImage = forwardRef<
+  HTMLImageElement,
+  CharacterPortraitImageProps
+>(function CharacterPortraitImage({
+  portrait,
+  delivery,
+  alt,
+  fallbackText,
+  fallbackClassName,
+  className,
+  onError,
+  sizes,
+  ...imageProps
+}, ref) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const failed = Boolean(portrait && failedUrl === portrait.url);
+
+  if (!portrait || failed) {
+    const text = fallbackText ?? alt.trim().slice(0, 2);
+    return (
+      <div
+        className={['c-text-avatar', className, fallbackClassName].filter(Boolean).join(' ')}
+        role={alt ? 'img' : undefined}
+        aria-label={alt || undefined}
+        aria-hidden={alt ? undefined : 'true'}
+      >
+        {text}
+      </div>
+    );
+  }
+
+  const blurDataURL = portrait.blurDataURL?.trim();
+  const sizingProps = hasWikiPortraitDimensions(portrait)
+    ? { width: portrait.width, height: portrait.height }
+    : { fill: true as const };
+  const deliveryProps = delivery === 'thumbnail'
+    ? { quality: 75, sizes }
+    : { unoptimized: true };
+  const placeholderProps = blurDataURL
+    ? { placeholder: 'blur' as const, blurDataURL }
+    : {};
+
+  return (
+    <Image
+      {...imageProps}
+      {...sizingProps}
+      {...deliveryProps}
+      {...placeholderProps}
+      ref={ref}
+      src={portrait.url}
+      alt={alt}
+      className={className}
+      onError={(event) => {
+        setFailedUrl(portrait.url);
+        onError?.(event);
+      }}
+    />
+  );
+});
+
+CharacterPortraitImage.displayName = 'CharacterPortraitImage';

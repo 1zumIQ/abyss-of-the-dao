@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-27
+> 最近更新：2026-07-28
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -54,6 +54,14 @@ Modal route history 保持既有 `sessionStorage` key；session reader 支持 le
 
 Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key，读取 legacy scalar/array 后归一化并惰性重写为 Envelope v1。
 
+Catalog Changelog writer 只输出 Envelope v3。v3 的人物图片字段统一为 canonical `portrait`，图片变更统一为 `oldPortrait` / `newPortrait`；每个对象写入 `url`、`width`、`height` 与 `blurDataURL`。reader 显式接受历史 raw array v1 与 Envelope v2，把 `imageThumb`、`oldThumb`、`newThumb` 迁移为当前 portrait 模型；历史记录只保留原有 URL 与尺寸，不伪造 blur。未知未来版本继续失败关闭。
+
+Catalog Character artifact writer 只输出 Envelope v4。v4 人物记录只保留 canonical
+`portraits.default/female/special`，不再写入或读取旧 `image*`、
+`portraitVariants.female` 与 thumbnail compatibility 字段；历史 v1-v3 与未知未来版本
+均失败关闭。源数据抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，
+不会进入 artifact 或应用领域模型。
+
 Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
 
 服务端先由各自 encoder 产生当前 Envelope，再对其 RFC 8785 canonical JSON 计算 SHA-256，形成 `sha256:<hex>` revision；轻量 RSC 壳把该 revision 交给浏览器并纳入请求 URL 与 SWR key，`generatedAt` 只保留为源数据身份，不充当内容 revision。API 必须在 `X-Daoyuan-Catalog-Revision` 响应头返回同一 revision；browser reader 在解析正文前复核响应头，并在解码后继续核对 `sourceVersion` 与 `generatedAt`，任一缺失或不匹配都拒绝该响应。
@@ -78,7 +86,9 @@ Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fort
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol` |
 | Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
-| Character、Lore、Fortune、Changelog artifact | Envelope v2 | flat v1 / raw array | `@daoyuan/catalog-data/artifacts` |
+| Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
+| Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |
+| Changelog artifact | Envelope v3 | raw array v1 / Envelope v2 | `@daoyuan/catalog-data/artifacts` |
 | Wiki Gallery 角色搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本、身份或 ID 闭包不匹配失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Lore 搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |

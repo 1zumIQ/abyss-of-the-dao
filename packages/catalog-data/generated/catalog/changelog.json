@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "entries": [
       {
@@ -12,7 +12,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%AC%E7%92%83.image.588ba0daf7.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%AC%E7%92%83.image.588ba0daf7.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACQAQCdASoHAAoAAkA4JZQAAppfnsIA/vqcK30slsIQRY9aHS07+rmLY+fDKU6zv1oAzMIAAAA="
+            }
           },
           {
             "name": "绯萝",
@@ -20,7 +25,12 @@
             "realm": "二阶初期",
             "realmTier": "筑基期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.e01731ca06.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.e01731ca06.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYgCdAEUpCL2K1gAAP76C7tlrCwezsKqFibHoSay7u0ZbG1CCtXx8NcWuUmM/c/wTts8Y2pVAAAA"
+            }
           },
           {
             "name": "月珑",
@@ -28,7 +38,12 @@
             "realm": "四阶初期",
             "realmTier": "元婴期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JaACdADbH57AAP7JRPSuDIPlzCiKCxfJOGaY5PbHaMol06LvDc3bMIPPVk2RLmgR9y7fkTPnb5rA/7VLne5NwAA="
+            }
           },
           {
             "name": "辛绫",
@@ -36,7 +51,12 @@
             "realm": "八阶初期",
             "realmTier": "大乘期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.f7363dfbd6.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.f7363dfbd6.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JYwCdAD0tu4pAAD++KoWDNKWqdIkTKbvZuCmxlFQhCyXoejXgzMK5uK2U8aCBoiwAA=="
+            }
           },
           {
             "name": "幽姬",
@@ -44,7 +64,12 @@
             "realm": "七阶初期",
             "realmTier": "合体期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwC7AD0Zi9Xl8AA/olJPfjwCE8j5xzh2N6WO4I469hWrnNbAlovTknvKFMSGwKQJPeFe2eQAA=="
+            }
           },
           {
             "name": "玄曦",
@@ -52,7 +77,12 @@
             "realm": "伪真仙",
             "realmTier": "真仙境",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.79d30a0afb.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.79d30a0afb.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAEfbMhAAoAA/u+uc7Lfn34KSTJOQ0jp/Mbs1EWqCvTmX9ah3qWevihEGr2rWf76N/hDdut4PdgAAA=="
+            }
           },
           {
             "name": "霜甄",
@@ -60,7 +90,12 @@
             "realm": "三阶初期",
             "realmTier": "金丹期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%9C%E7%94%84.image.87cfba7569.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%9C%E7%94%84.image.87cfba7569.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAQCdASoHAAoAAkA4JZQAAppcH7AA/DO+N4x/xvxHLqhjmjLkWlbbJ8UFMWCTPICEc9tTyR3bzxvNEAAAAA=="
+            }
           },
           {
             "name": "蜃娆",
@@ -68,7 +103,12 @@
             "realm": "六阶初期",
             "realmTier": "炼虚期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.36ef066106.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.36ef066106.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoHAAoAAkA4JQBOgB5v/DeAAP7uao5J9/OyrPzC50m0s7OPms7NaGyPgodoITyDKOWZwPwyr1d5AAAA"
+            }
           },
           {
             "name": "袁战天",
@@ -76,7 +116,12 @@
             "realm": "八阶中期",
             "realmTier": "大乘期",
             "affiliation": "神猿族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.e3cfa3ee7f.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.e3cfa3ee7f.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JQBOgB6W3cGAAM4zVbXpt1gkU9AjAb74cHh95tPi5uFopKw2Yyu/5dPrZBG7+Et71KnCAAA="
+            }
           },
           {
             "name": "虚渊",
@@ -84,45 +129,76 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "守护者",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%99%9A%E6%B8%8A.image.5c7ec7c20c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%99%9A%E6%B8%8A.image.5c7ec7c20c.webp",
+              "width": 532,
+              "height": 799,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoHAAoAAkA4JaAC7AD0rJQUaMAA/vy3CgNJYr9hZoyjJrc0bNoHPlu5p4HPON/4tAZq3o/uAAA="
+            }
           }
         ],
         "removed": [],
         "updated": [
           {
             "name": "白薇",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.6d03a92a1e.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.6d03a92a1e.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYwCdAEWUQeZnddgAP7rxZmX8p1AYG0JA1A9IvGBtLJxzZ3kEkidvAPjPmgtkUogLVfuVTaQwAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.6d03a92a1e.webp",
+                "width": 640,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoIAAoAAkA4JZQC7AD0lXZLAAD++EBeidH8f4NvmhiLwnxYgapynXwL/I/x39BTWmvYxMPjkMWj7xtilRgAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.6d03a92a1e.webp",
+              "width": 640,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoIAAoAAkA4JZQC7AD0lXZLAAD++EBeidH8f4NvmhiLwnxYgapynXwL/I/x39BTWmvYxMPjkMWj7xtilRgAAA=="
+            }
           },
           {
             "name": "秦浅月",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.8f32065b84.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "万魂殿",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.8f32065b84.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
+                "width": 1254,
+                "height": 1254,
+                "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAoAAkA4JYwCdADc6o7OHAAA/vytfOtA5Z5eSWji8w7VWYlKKEfS3uh3qdpXtQQpan935F9AAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.8f32065b84.webp",
+                "width": 640,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAwAgCdASoIAAoAAkA4JYgCdAEWUR+WHypGAAD++g7pH9YK8J7Uj3CmX+MpPo2GncN512pUT5wKGz7WqPj/LiWYsWY3uAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.8f32065b84.webp",
+              "width": 640,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAwAgCdASoIAAoAAkA4JYgCdAEWUR+WHypGAAD++g7pH9YK8J7Uj3CmX+MpPo2GncN512pUT5wKGz7WqPj/LiWYsWY3uAAA"
+            }
           },
           {
             "name": "辟易川",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.6a2ce21362.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.1c63d87626.webp"
-            },
             "settings": [
               {
                 "field": "境界",
@@ -135,35 +211,84 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.1c63d87626.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.6a2ce21362.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACQAQCdASoHAAoAAkA4JZQAApplHeAA/uvHBlbfGiW3F5LDa+t5jli23GKQRruaJGTyhmWaq2lVyQw8pbVSKY+linl5WBLnNbjHJUBQAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.1c63d87626.webp",
+                "width": 533,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYwCdAD0sNRAQAAA+PybKzWf2udgDmYiETn7Z0qsmvi/uTspAFWrtnzpV800hhZO/uvho1dAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.1c63d87626.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYwCdAD0sNRAQAAA+PybKzWf2udgDmYiETn7Z0qsmvi/uTspAFWrtnzpV800hhZO/uvho1dAAA=="
+            }
           },
           {
             "name": "黑姬结灯",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.b18f7e5784.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "符韵门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.b18f7e5784.webp",
+                "width": 1054,
+                "height": 1493,
+                "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB5uzIjVAAD+4ox8eFl30aiKsnbTyXGSqpQtwvX8srtOZuIy54Af4C0zE5jdvuI2l9FN7d7sEAAAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp",
+                "width": 533,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYgCdAD0kBoGqYAA/vqb/L+CABIjfQ7cQWitQ9MQBllBY0EpQ4Yd3mpOzH/RO6cfI+2S4g1gdpZm6ri+WpyyAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYgCdAD0kBoGqYAA/vqb/L+CABIjfQ7cQWitQ9MQBllBY0EpQ4Yd3mpOzH/RO6cfI+2S4g1gdpZm6ri+WpyyAAA="
+            }
           },
           {
             "name": "顾清清",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.2d2e9aa8ee.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.29b0a93176.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "炼虚后期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.29b0a93176.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.2d2e9aa8ee.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoHAAoAAkA4JYgCdAEfbjfwfQylAAD++pKl93Q7chU9k+XOy2XdnWKrjAM2Et8SHkReG+FNh/QMc5IAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.29b0a93176.webp",
+                "width": 533,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JZQCdAEXfrvL7rYAAP7YfFpRWfnOBbve6Ts24eJt12c9P304WVTFz+iVuJUl4VzuW9MwVMo/iqbW9TqyGvrW1YHrSCVYAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.29b0a93176.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JZQCdAEXfrvL7rYAAP7YfFpRWfnOBbve6Ts24eJt12c9P304WVTFz+iVuJUl4VzuW9MwVMo/iqbW9TqyGvrW1YHrSCVYAAA="
+            }
           }
         ]
       },
@@ -177,7 +302,12 @@
             "realm": "元婴中期",
             "realmTier": "元婴期",
             "affiliation": "人道盟、散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.5d65064594.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.5d65064594.webp",
+              "width": 447,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoGAAoAAkA4JZwCdADzf8QYgAAA/th+//fciNqDxSZj0N6c+fgGiRfS3fGPvshWUz1Ie+Q5xUtT/r8vJdQ9WeyOhpT2fS2IAAA="
+            }
           },
           {
             "name": "李溯",
@@ -185,7 +315,12 @@
             "realm": "金丹中期",
             "realmTier": "金丹期",
             "affiliation": "散修、合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.015003a85a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.015003a85a.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZwC7AD0l+dPcAD+yrxrTwa95vREm06w4xT7MiBfvbUSd/kp1wcYZGAT4m+iL3vQv8AA"
+            }
           },
           {
             "name": "百铃",
@@ -193,7 +328,12 @@
             "realm": "金丹圆满",
             "realmTier": "金丹期",
             "affiliation": "黑金阁",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.608a05663e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.608a05663e.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADwAQCdASoHAAoAAkA4JaQAAxZhSxGLZLAA/vqajEDgp7nbMMo5xN90qJfrvAJ/jjzitJxVnIAAAA=="
+            }
           },
           {
             "name": "樊月汐",
@@ -201,7 +341,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.06aa73d567.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.06aa73d567.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JZACdAD0eqhEAAD+9902YI6sWbPaZ7+UmVmvG9GKHJch588ub3P6GUH4H7+FCcrm9/uHXO4mspkSubhlZD4OUyalMIAA"
+            }
           },
           {
             "name": "卡斯蒂利亚·哈布斯堡",
@@ -209,7 +354,12 @@
             "realm": "合体初期",
             "realmTier": "合体期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.image.5df9fa67ee.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%A1%E6%96%AF%E8%92%82%E5%88%A9%E4%BA%9A%C2%B7%E5%93%88%E5%B8%83%E6%96%AF%E5%A0%A1.image.5df9fa67ee.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZQCdAEegTZi4AD+6kneeaYDbo4ueqWt1ujvoLAiFCuJufsjtuIhLcv4H3Mx6OF7vD62XTPlZIMp2fAAAA=="
+            }
           },
           {
             "name": "君姝",
@@ -217,7 +367,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%90%9B%E5%A7%9D.image.5a97872c28.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%90%9B%E5%A7%9D.image.5a97872c28.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JaQAAv+4HPYrOkAA/vX1heh4FAZ2A06icztwAp67xamOdIj5bRiY2iaBm2IeVTs56EwIWKAAAA=="
+            }
           },
           {
             "name": "代安池",
@@ -225,7 +380,12 @@
             "realm": "三阶后期妖兽",
             "realmTier": "金丹期",
             "affiliation": "豪猫族、散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b9d7595948.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b9d7595948.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBOgB6MdSuyQAD+3ZFpj9M2eWN1cC58FOb58hiGgEdRjIn1k4D+BlN/mMPoVZcQywU3IJxQDYAA"
+            }
           },
           {
             "name": "桃幽",
@@ -233,7 +393,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.cbf2639270.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%B9%BD.image.cbf2639270.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAwAgCdASoHAAoAAkA4JagCdAYtzkzBQ/NSAAD+4AtUZbfXiHL4jBm62LWrRg1PpNnKtxIZaGTiGpBSsGQVG4REVZNTs413r/FOopL9sC/FiYAA"
+            }
           },
           {
             "name": "颜小落",
@@ -241,7 +406,12 @@
             "realm": "合体初期",
             "realmTier": "合体期",
             "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.e9b2d94eff.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.e9b2d94eff.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JagC7ADzVLLIAPkSPmh8FFsB/c5lBqsPNqltYrn8wEybyAPf3xUy3jzoyobRFWQkzsli+Qah34yN4CN+IV3MAAA="
+            }
           },
           {
             "name": "桃夭诺",
@@ -249,7 +419,12 @@
             "realm": "化神中期",
             "realmTier": "化神期",
             "affiliation": "桃花宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.2d4adbc5d0.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.2d4adbc5d0.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoHAAoAAkA4JYgCdADzVKYAAP7YSk/n5CnAak3pNC1g8ryJVKlwCm2WiRCu397RGpTRxKYaHYNISkls3tkjwv2VJbDUgAAA"
+            }
           },
           {
             "name": "苏慕渊",
@@ -257,7 +432,12 @@
             "realm": "筑基中期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%85%95%E6%B8%8A.image.910f4cd1b8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%85%95%E6%B8%8A.image.910f4cd1b8.webp",
+              "width": 640,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoIAAoAAkA4JZwAAsfqQIjNgAD+ao497Py7tl/v9XLdhOGehudv2d2jMlwh3aWPt0ZldcK4y9rKjG2TzP3q3RPJ8AA="
+            }
           },
           {
             "name": "姬觅弥",
@@ -265,7 +445,12 @@
             "realm": "金丹初期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E8%A7%85%E5%BC%A5.image.b59c04aa0d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E8%A7%85%E5%BC%A5.image.b59c04aa0d.webp",
+              "width": 731,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoJAAoAAkA4JZQAAxO8/bJAAP72Quc9dKyRqYpxSUnZjc4ijARUB/R4/6jS9mORfSsHjG+CjXaQ0wTkLCgGgAAA"
+            }
           },
           {
             "name": "燕重微",
@@ -273,7 +458,12 @@
             "realm": "筑基后期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%87%95%E9%87%8D%E5%BE%AE.image.72f0aae53e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%87%95%E9%87%8D%E5%BE%AE.image.72f0aae53e.webp",
+              "width": 730,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAQAgCdASoJAAoAAkA4JZwCdAEfUpWfo0QAAP7yjUwc+d7indUaLVQJwdb0ShgdeiZw3dJ5XVzwJBc2I30H32sh3Lf2ZhA5rOS2Hqt9jHd7oKVKbszNbzQA"
+            }
           },
           {
             "name": "林素铃",
@@ -281,7 +471,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E7%B4%A0%E9%93%83.image.27f33d3fcd.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E7%B4%A0%E9%93%83.image.27f33d3fcd.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwC7AD0uFcaHAAA/vwNsUaqh7A9TDA/rKSo917vPMPn6Kp903vJoxknm3aGa0T5TIUzAvlpKAAA"
+            }
           },
           {
             "name": "李铭",
@@ -289,7 +484,12 @@
             "realm": "金丹初期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E9%93%AD.image.169b86aaae.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E9%93%AD.image.169b86aaae.webp",
+              "width": 671,
+              "height": 799,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoIAAoAAkA4JaQAAp2QLieQu4AA/vQXi/+HoG0qDsA8/tGU+z2j8n/8wG/XK+2+funAExEK2fdKmqa3nwsonHNNkRW94A3lW8SSC4ZsAAA="
+            }
           },
           {
             "name": "苏清漪",
@@ -297,7 +497,12 @@
             "realm": "元婴后期",
             "realmTier": "元婴期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E6%BC%AA.image.f8aed013d0.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E6%BC%AA.image.f8aed013d0.webp",
+              "width": 731,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoJAAoAAkA4JZwC7AD0S26fNAD+6x4YAch35YtLyoYAqxOyedJeNdTiS9TUl9+ImPoMsnDiteleAC6wIvMi2EgybDlgAA=="
+            }
           },
           {
             "name": "姜梦",
@@ -305,7 +510,12 @@
             "realm": "炼虚后期",
             "realmTier": "炼虚期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%9C%E6%A2%A6.image.938077dd10.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%9C%E6%A2%A6.image.938077dd10.webp",
+              "width": 600,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoIAAoAAkA4JYwCdAEfbaSb8UAAAP7zZklbooSSDS62BLTL1YZCsvM/VZhpFLqc85PVcOmV+fn+cJCNhHOvohYSKcZ98nKNsohbu34AAAA="
+            }
           },
           {
             "name": "云初未来",
@@ -313,7 +523,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.7fbd8ecacd.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.7fbd8ecacd.webp",
+              "width": 532,
+              "height": 799,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoHAAoAAkA4JYwC7AEUpBNG8xyAAP7z+63kECNC8GKJmzSv2UWo+ZCAyFcFcifDRtgPnkA9VI687/PJgYAAAA=="
+            }
           },
           {
             "name": "白倾颜",
@@ -321,7 +536,12 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%80%BE%E9%A2%9C.image.cbdf053b72.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%80%BE%E9%A2%9C.image.cbdf053b72.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JQAAU5GESmBPbAD+9v5Uwt6u31eErpj5XU/Al5Y0R8XaIOsivZWUZo5QE+Hv/dJ+tLtAAAA="
+            }
           },
           {
             "name": "顾清清",
@@ -329,66 +549,131 @@
             "realm": "炼虚后期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.2d2e9aa8ee.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.2d2e9aa8ee.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAwAgCdASoHAAoAAkA4JYgCdAEfbjfwfQylAAD++pKl93Q7chU9k+XOy2XdnWKrjAM2Et8SHkReG+FNh/QMc5IAAAA="
+            }
           }
         ],
         "removed": [],
         "updated": [
           {
             "name": "凌月",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.2f512a1dca.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.00e5cf157d.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "化神期大圆满",
             "realmTier": "化神期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.00e5cf157d.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.2f512a1dca.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZwCdAD0sRJnCBMAAP734XFMw4icHtu0Fpju2sNS+cz1O+LLaXq10NmlZkxcEhC3tvXGPpwAme6PAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.00e5cf157d.webp",
+                "width": 532,
+                "height": 799,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgCLKHkcEksAA/u0tYedWPUC92bHCC59UPTW5vStwfac2Us/yAD8haS5esOH26zCgAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.00e5cf157d.webp",
+              "width": 532,
+              "height": 799,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgCLKHkcEksAA/u0tYedWPUC92bHCC59UPTW5vStwfac2Us/yAD8haS5esOH26zCgAAA="
+            }
           },
           {
             "name": "白薇",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JQBOgCHHfhYAAP70xYzEt/jSCnO8Ty9Wfx+A3tzbBUfBJj4ZFNYWJK0Blz8Gu7+fXJ+iMAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYwCdAEWUQeZnddgAP7rxZmX8p1AYG0JA1A9IvGBtLJxzZ3kEkidvAPjPmgtkUogLVfuVTaQwAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.c4b0ac5bc7.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYwCdAEWUQeZnddgAP7rxZmX8p1AYG0JA1A9IvGBtLJxzZ3kEkidvAPjPmgtkUogLVfuVTaQwAAA"
+            }
           },
           {
             "name": "幽梦",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "万魂殿",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZQCdADzgeIfQAD++vEiAKVb28GavL9zFk3aeZ9u5TAVpg+kNnwNasXb2BRu0UjiB8wCAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp",
+                "width": 600,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoIAAoAAkA4JQAAXOljZdeYgAD++ptY1vCIA1O/vKiwlnTHAahB9wxVYACiF/X8fn7biF/gzD03vuuAAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp",
+              "width": 600,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoIAAoAAkA4JQAAXOljZdeYgAD++ptY1vCIA1O/vKiwlnTHAahB9wxVYACiF/X8fn7biF/gzD03vuuAAAA="
+            }
           },
           {
             "name": "白疏影",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.180a15b964.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.4c60b60e92.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.4c60b60e92.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.180a15b964.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACwAQCdASoHAAoAAkA4JZQAAp2olDGgAP71YDdTm1QnGOTpo1h3eTskFHQrfWbMbfmqMYqAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.4c60b60e92.webp",
+                "width": 533,
+                "height": 800,
+                "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoHAAoAAkA4JZQAAup4OrPK6AAA/vj2ZXK5GHaqEplw/LdNt7ZBYftsxlDkAAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.4c60b60e92.webp",
+              "width": 533,
+              "height": 800,
+              "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoHAAoAAkA4JZQAAup4OrPK6AAA/vj2ZXK5GHaqEplw/LdNt7ZBYftsxlDkAAAA"
+            }
           }
         ]
       },
@@ -400,17 +685,32 @@
         "updated": [
           {
             "name": "许千寻",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.da1b20e14e.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.14bfa995a1.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘中期",
             "realmTier": "大乘期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.14bfa995a1.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.da1b20e14e.webp",
+                "width": 1336,
+                "height": 2004,
+                "blurDataURL": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4WAoAAAAQAAAABgAACQAAQUxQSAUAAAABaH9EBABWUDggUgAAAPABAJ0BKgcACgACQDgllAJ0AQ8Cioz7AAD+9BfXeWHACduv/O/voXTJgYNqwO4xLkc492cocfgjUmvVkHLNO0gp3prLaDXWXJcX0OFXHIotAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.14bfa995a1.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JQBOgB6XUuedKAD+yqnI36qOtCCK/a9CkxE6P4CCr57vne77KT55YPyTKv3KLewAOMFnQ3roV2Yj/h5eKMmeWi8AAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.14bfa995a1.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JQBOgB6XUuedKAD+yqnI36qOtCCK/a9CkxE6P4CCr57vne77KT55YPyTKv3KLewAOMFnQ3roV2Yj/h5eKMmeWi8AAA=="
+            }
           }
         ]
       },
@@ -424,7 +724,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.image.b73a0fd6b3.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB.image.b73a0fd6b3.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JQBOgMWbyZgnAWcAAPa/orJFfGOVtTIEYfuQaBZk6ZUSqQNz5EXFU+Tlt6S2BGB0ZuwiQN8Nr51IqJnO9OPYeriIBAAA"
+            }
           },
           {
             "name": "紫澪",
@@ -432,7 +737,12 @@
             "realm": "六阶后期",
             "realmTier": "炼虚期",
             "affiliation": "蓬莱仙岛",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.8bd935148a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.8bd935148a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgCPtYwjo5WAA/vlTRe3ApaACQbeKmYGcz+bOg4gBt5pc4JlQM+Pf+l5APgTRQKhqAAA="
+            }
           },
           {
             "name": "金玉满",
@@ -440,7 +750,12 @@
             "realm": "大乘初期",
             "realmTier": "大乘期",
             "affiliation": "黑金阁",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.f8de9aafaf.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%87%91%E7%8E%89%E6%BB%A1.image.f8de9aafaf.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JQBOgB6KBbtwuAAA/vXxuCz9sZHGLw/aSkzzRmAZoLRmWKXNIn24WWNb2BfRe5qecKhYBlhhME68qDGFtnppgAA="
+            }
           },
           {
             "name": "小翠",
@@ -448,7 +763,12 @@
             "realm": "元婴初期",
             "realmTier": "元婴期",
             "affiliation": "万宝楼",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8F%E7%BF%A0.image.cef5182d74.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8F%E7%BF%A0.image.cef5182d74.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZQC7AD0jXYZCjfAAP73cERr3cY7Cd+i9vA0PBDp4iZHmvis8uVjCKbgs36xFVSk38UZf5tskyuAAWAAAA=="
+            }
           },
           {
             "name": "万金柝",
@@ -456,7 +776,12 @@
             "realm": "大乘初期",
             "realmTier": "大乘期",
             "affiliation": "万宝楼",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E9%87%91%E6%9F%9D.image.1a911f3c7b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E9%87%91%E6%9F%9D.image.1a911f3c7b.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoIAAoAAkA4JYwCdAD0j06xhIAA/vQXhFZzRwqD0MST/3qRYspG/rVSVr76jHGaV0wv9ldNh3k2c8xBJVQ1+3Vy+TcdvBUld0GAAA=="
+            }
           },
           {
             "name": "万璇玑",
@@ -464,7 +789,12 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "万宝楼",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E7%92%87%E7%8E%91.image.0b95a19790.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E7%92%87%E7%8E%91.image.0b95a19790.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JZQCdADzbycAAP75CBLVZ/vlla+p40m0n8Fg7bqQkA487WU/QaonkDfxoIFTNbKcKX1mE3YGAAAA"
+            }
           },
           {
             "name": "叶焚渊",
@@ -472,7 +802,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.4c881b3a77.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.4c881b3a77.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JZwCdAYq1kqUlZGAAP6cPJClkrDnIrnkb72W9/G/4x87qhJioy1MvZy1FNgenKn0QsAvfKQPzkNx/aWwXskXyfsrS0AA"
+            }
           },
           {
             "name": "小显示",
@@ -480,7 +815,12 @@
             "realm": "大乘初期",
             "realmTier": "大乘期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8F%E6%98%BE%E7%A4%BA.image.7afab52469.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8F%E6%98%BE%E7%A4%BA.image.7afab52469.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACQAQCdASoHAAoAAkA4JZQAApn5OAAA4n7++9nrNhVmTxDdlq5YtsenF1OAkDk114LNffBb89BslDWtXZ5M31NFvnY98AAA"
+            }
           },
           {
             "name": "海伊",
@@ -488,7 +828,12 @@
             "realm": "元婴中期",
             "realmTier": "元婴期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.849a4eec7b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.849a4eec7b.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZQCdAEOZttRYAD+9VhkWGLZHoGKDMo+N1TZ8WeRzxgzjkXBaMMcayd902RX7He13M6gAAA="
+            }
           },
           {
             "name": "柳舞蝶",
@@ -496,7 +841,12 @@
             "realm": "筑基初期",
             "realmTier": "筑基期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.image.abb04819c8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.image.abb04819c8.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAABQAgCdASoKAAoAAkA4JZQCdAYt9a4a70AfmAAA/thRU0Pk6UKCkW1lKkU19ndOPvc04nEyFTx8EXsCrDyZzf9nDwAEx8ngABLXxqm7edFDllMPFg+YpruwjDP3wzAA"
+            }
           },
           {
             "name": "白疏影",
@@ -504,52 +854,102 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.180a15b964.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.180a15b964.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACwAQCdASoHAAoAAkA4JZQAAp2olDGgAP71YDdTm1QnGOTpo1h3eTskFHQrfWbMbfmqMYqAAAA="
+            }
           }
         ],
         "removed": [],
         "updated": [
           {
             "name": "林若悠",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.12bcdba0bf.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.36b350966e.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "玄仙初期",
             "realmTier": "玄仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.36b350966e.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.12bcdba0bf.webp",
+                "width": 1254,
+                "height": 1254,
+                "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoKAAoAAkA4JYwCdADdjH8o7JAA/t44iwLnQ5HS2EhEesKPk7xIqdr8HkGdhi1MJiKjL/DvTRKPfFdfjCaSdDXhsOAAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.36b350966e.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JQBOgB6TMbzfLIgAAP7tLtJuyfCzYz6H+5r/jtLTP2bGapOoM+AUPfxI6Ah/mafU53WcluVrdOZP9A3B6njkYKyHyG8AAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.36b350966e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JQBOgB6TMbzfLIgAAP7tLtJuyfCzYz6H+5r/jtLTP2bGapOoM+AUPfxI6Ah/mafU53WcluVrdOZP9A3B6njkYKyHyG8AAAA="
+            }
           },
           {
             "name": "宫银叶",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.a4a6aef303.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "筑基初期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.a4a6aef303.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZwCdAD0ljSx3gAA/sq+e3IIfjzvx8P9mI0cpw77+3LncXMU6R+Laf7oO8f+KWoQp7DTfN9VsAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.a4a6aef303.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZQCdAEOZwTgpkAA/vb0ieUP3W982+qXVy4g4UJKIuSZp1TglCnCpUolIDZVTWIeGnflwAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.a4a6aef303.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZQCdAEOZwTgpkAA/vb0ieUP3W982+qXVy4g4UJKIuSZp1TglCnCpUolIDZVTWIeGnflwAA="
+            }
           },
           {
             "name": "幽悦",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.75864eed25.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.dd424b5b3b.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.dd424b5b3b.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.75864eed25.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADwAQCdASoHAAoAAkA4JZwCdAEPDE55MwAA/v0H3XdxsD1TVTjL0ZK0uYxV811zNQi3puhLE8nIAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.dd424b5b3b.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JbACdAD0X3BhNzAA/ubgyCMdz3RCQ9qJNbkjanyN47bv1lXREz0JSaGPsv6GCpzvFRWBXK8taqxtMgAi404v1eDJCL87qz83dBHq6WmYAAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.dd424b5b3b.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JbACdAD0X3BhNzAA/ubgyCMdz3RCQ9qJNbkjanyN47bv1lXREz0JSaGPsv6GCpzvFRWBXK8taqxtMgAi404v1eDJCL87qz83dBHq6WmYAAAA"
+            }
           },
           {
             "name": "白薇",
@@ -565,231 +965,476 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JQBOgCHHfhYAAP70xYzEt/jSCnO8Ty9Wfx+A3tzbBUfBJj4ZFNYWJK0Blz8Gu7+fXJ+iMAA="
+            }
           },
           {
             "name": "红绡",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.62f1545adc.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.62f1545adc.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdAD0twTciAAA/rVoXpobIJ9hp1RuqRrdZ8f48Mg1e7jvxwr/nthHopOe/sKmUyU3twKMz285s3ZMgAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdADzdcTzbAD+ikt267WZ/9cQX00qOJkasphEMB0sPmStjewSsAzjcODaJqQM8mKvVpeh6RJL1lbMAAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdADzdcTzbAD+ikt267WZ/9cQX00qOJkasphEMB0sPmStjewSsAzjcODaJqQM8mKvVpeh6RJL1lbMAAAA"
+            }
           },
           {
             "name": "顾长枫",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.a4f03d6136.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.7e1aa02814.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "男",
             "realm": "仙帝初期",
             "realmTier": "仙帝境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.7e1aa02814.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.a4f03d6136.webp",
+                "width": 1122,
+                "height": 1402,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoIAAoAAkA4JZQCdAEWToO/lGQAAP7CFihi8p+8Yn0+yaoxG0WJj7crD2p0vTFg/5GpjXt537d+CDkDWQ2Yq6QAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.7e1aa02814.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZQCdAD0Y7xj60GAAP7bhTA7H2uIWTpQ4YaOoX1timR+/oSPyhT6iuszqUebtg7FlD0TCiRgJr4AAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.7e1aa02814.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZQCdAD0Y7xj60GAAP7bhTA7H2uIWTpQ4YaOoX1timR+/oSPyhT6iuszqUebtg7FlD0TCiRgJr4AAAA="
+            }
           },
           {
             "name": "云糯糯",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.f18c079990.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.26c60f50cb.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.26c60f50cb.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.f18c079990.webp",
+                "width": 1254,
+                "height": 1254,
+                "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAwAgCdASoKAAoAAkA4JZwCw7EQFShuYfgPgAD++N/AmvEM+9VNu/rRtMIIDxNgz1tudgsbWlXp70MM1EgACofmy3I+4qfYTwAPbgAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.26c60f50cb.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYgCdADzVOa2AAD9wf16/uzemsozLQmVvp29Rv4Fu9eXQ4WAIp9PkvswqswaQaIJ8w0pf0IIlzmJq7oti7Z0kAAAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.26c60f50cb.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYgCdADzVOa2AAD9wf16/uzemsozLQmVvp29Rv4Fu9eXQ4WAIp9PkvswqswaQaIJ8w0pf0IIlzmJq7oti7Z0kAAAAA=="
+            }
           },
           {
             "name": "苏珞刹",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.3cbb946688.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.4be4354027.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "金仙大圆满",
             "realmTier": "金仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.4be4354027.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.3cbb946688.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JZwC/OD0eybIYAD++QkPTf/ZKTIkkolMHrZZ28yN2DBxEvX5xLjEEbAwGXosio41kqdZMXlpsBLtjaWwHcMAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.4be4354027.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAQCdASoHAAoAAkA4JZwAApdBI8AA/v0f9U3l/CZDYD/k3/bn1/z21rDB6xI2K2U/SLyNNNK/O+EuW4AAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.4be4354027.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACQAQCdASoHAAoAAkA4JZwAApdBI8AA/v0f9U3l/CZDYD/k3/bn1/z21rDB6xI2K2U/SLyNNNK/O+EuW4AAAA=="
+            }
           },
           {
             "name": "冥霜儿",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.e4150032c8.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.2107b5eb7d.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "真仙后期",
             "realmTier": "真仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.2107b5eb7d.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.e4150032c8.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JaQCdAD0me5N+AAA/vC3T+TfjheQ8Cjec8jbJLmcVG1SruaV37n17lC2AGKIF9UAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.2107b5eb7d.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwAAp3JNPKPC8AA/t1+Dff3oYKf4eFC5hSEI8xYZoh/bRjfLV8jwe5hOicG0WcdwQLwzAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.2107b5eb7d.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwAAp3JNPKPC8AA/t1+Dff3oYKf4eFC5hSEI8xYZoh/bRjfLV8jwe5hOicG0WcdwQLwzAA="
+            }
           },
           {
             "name": "青木璇",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.8fcec862b8.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.d2104eb801.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "玄仙大圆满",
             "realmTier": "玄仙境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.d2104eb801.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.8fcec862b8.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYwCdAD0e01w4AAA/vQWJns+KcNd3+NLjW3pudOtyX99LZKmd9L8wXmMk3R8agUCSVQpKUs8TaWPctEXCAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.d2104eb801.webp",
+                "width": 1086,
+                "height": 1448,
+                "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JYgCdAYstkU9AngAAPwvp0/2NAMsaOqL2O+QD8RvfIdEi0IbO9BAH885D4c22LWpzKdby2QeALK2Pm/X6lObszN7rIPoGHAAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.d2104eb801.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JYgCdAYstkU9AngAAPwvp0/2NAMsaOqL2O+QD8RvfIdEi0IbO9BAH885D4c22LWpzKdby2QeALK2Pm/X6lObszN7rIPoGHAAAA=="
+            }
           },
           {
             "name": "璃杏",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.233df68122.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "真仙后期",
             "realmTier": "真仙境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.233df68122.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JYwCdAEfbj3STyAAAP73bt+2Gpr6d/gq3FwPzZfqMWQKEp00osi4BJvkHxNO3KLvD+AA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgB6WHVUnQAAA/qxzawH/10fZ+T2TyBD+CWzMItc5yQD6AU5u0mOx7zNh7+0LNSZAmmtI0mKvjq2k7lRXLWtbL9zgAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.cc3cdca390.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgB6WHVUnQAAA/qxzawH/10fZ+T2TyBD+CWzMItc5yQD6AU5u0mOx7zNh7+0LNSZAmmtI0mKvjq2k7lRXLWtbL9zgAAA="
+            }
           },
           {
             "name": "慕容初袖",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.c0a560838a.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "先天仙族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.c0a560838a.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoHAAoAAkA4JYwCsAEfaweTgAD+9mmtOvKatlx5IvRMKlWBCwqc9LZr5ogAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZgCdAD0XapQ0ADieeEych8mV5nWH4F164L/WLnzeH8ydoxj4biSNqLOJ7FYt4op8DXi8JMypLsHTAAAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZgCdAD0XapQ0ADieeEych8mV5nWH4F164L/WLnzeH8ydoxj4biSNqLOJ7FYt4op8DXi8JMypLsHTAAAAA=="
+            }
           },
           {
             "name": "星宿",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.ff63c01cef.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.793655fa21.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "星道宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.793655fa21.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.ff63c01cef.webp",
+                "width": 1084,
+                "height": 1451,
+                "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZgCdAD0mi54XwAA/u0oHIjDHe29YxgPzcyLO5SGImuGA+ZyzlH9h7uULsbMLMza7xIfFD3hD0Zr2bJ6Ex8BjsaAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.793655fa21.webp",
+                "width": 1085,
+                "height": 1450,
+                "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADQAQCdASoHAAoAAkA4JagCdAD0tu4zIAD+6lyR/B/K4B1edJFtLMo6ygMIGzDH8x7wHrBxCRuOg2xW4SoYsVCoai7AtayD7VKJR3ygTvjAo7l4AU0AAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.793655fa21.webp",
+              "width": 1085,
+              "height": 1450,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADQAQCdASoHAAoAAkA4JagCdAD0tu4zIAD+6lyR/B/K4B1edJFtLMo6ygMIGzDH8x7wHrBxCRuOg2xW4SoYsVCoai7AtayD7VKJR3ygTvjAo7l4AU0AAA=="
+            }
           },
           {
             "name": "公孙清",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.9abc735071.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.2a38247ccc.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "元婴中期",
             "realmTier": "元婴期",
             "affiliation": "星道宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.2a38247ccc.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.9abc735071.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZQCdADze6vAAP7ykwic6j6FsDvTTcBcZAbLiCoCbst6FmQkjZOEYgfNTEVmhPL4YyUECngAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.2a38247ccc.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JZQCdAD0toIpRAwAAP4L0/dW11/R4Qq94+/GEphC9g2R6qX76zicwuzy6IiXw9sea4m4ibBj+uQU0CrWo5NhsIoAIqP7AAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.2a38247ccc.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JZQCdAD0toIpRAwAAP4L0/dW11/R4Qq94+/GEphC9g2R6qX76zicwuzy6IiXw9sea4m4ibBj+uQU0CrWo5NhsIoAIqP7AAA="
+            }
           },
           {
             "name": "乔梦玉",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.ae683b082c.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.8efc4d4ac8.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "阵天宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.8efc4d4ac8.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.ae683b082c.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JaQAAwh5gWu8AAD+yr6C5LiyJeIqPz02Tsz4GOOeahe9+K0dyR4AhPYcDtVz7CErfgFZZY3ccAJQAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.8efc4d4ac8.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAwAgCdASoHAAoAAkA4JaACdAEeglfWoV4qAAD+6k0WPdR68N73UryjTLN6IIjypgLZOnoLVxd/g/ZMjw9ytcVpeP66JDQ+J+KHNzrfCn4NRCRAAAA="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.8efc4d4ac8.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAwAgCdASoHAAoAAkA4JaACdAEeglfWoV4qAAD+6k0WPdR68N73UryjTLN6IIjypgLZOnoLVxd/g/ZMjw9ytcVpeP66JDQ+J+KHNzrfCn4NRCRAAAA="
+            }
           },
           {
             "name": "元容",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.915e759273.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.d1f36e5614.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "男",
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "符韵门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.d1f36e5614.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.915e759273.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEfbjgjOvAAAP73b9q2E+cevU2EemkC4Bl9PD/sF1fRFlQZiemoF584R2jHJwblsAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.d1f36e5614.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdAD0UC5M14AA/kz8jflKSpf0D62PcxXGGapOwDFh9Wzt25/5FORFMztHZ8QvSlCssufJg4AA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.d1f36e5614.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdAD0UC5M14AA/kz8jflKSpf0D62PcxXGGapOwDFh9Wzt25/5FORFMztHZ8QvSlCssufJg4AA"
+            }
           },
           {
             "name": "玄璃",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.20189999ab.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "青玉宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.20189999ab.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwAApyD7xoAAP7ykpYp0EvUwCFadI9e+JoMDyCdyBn9tj9zPKwVwfGLtuuaLxZ9kKAADAz8AlSQaAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYwCdAEXe336AAD+CLaWO+pmCuoXZE7pY5IIjkKV2LkTCQdIc2H5Qk3Na7n6syNrZQJ+QCMM6wAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYwCdAEXe336AAD+CLaWO+pmCuoXZE7pY5IIjkKV2LkTCQdIc2H5Qk3Na7n6syNrZQJ+QCMM6wAA"
+            }
           },
           {
             "name": "阳宇",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.e5d9f9a545.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.705ceefd60.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "男",
             "realm": "合体大圆满",
             "realmTier": "合体期",
             "affiliation": "灵墟宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.705ceefd60.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.e5d9f9a545.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZwCdAD0McCowAD+C/TDDdl764bK83wt9gAbjg6m+AetEPEDkPPlvvDOifH2ZvKJC9dOsXayPI35loQAAA=="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.705ceefd60.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZwCdAEf3Wx8+zAAAP71kc/PskwaXT+klc/TlLYuTNAtvYDdVL/gK1XfHzgA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.705ceefd60.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZwCdAEf3Wx8+zAAAP71kc/PskwaXT+klc/TlLYuTNAtvYDdVL/gK1XfHzgA"
+            }
           },
           {
             "name": "林寒绾",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.53424d9989.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.d4a7d0759f.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "湮丹宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.d4a7d0759f.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.53424d9989.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCsAEO9EEAbVgA/vC1G8x5vYrbTSx5d/gJmWfkO0lB5pxPnFtrmLqhXe8LKNu72xL5qq1GAvIRz/4KkAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.d4a7d0759f.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZQC7AEOuhg1YQAA/vGESD7lJkJdkkZ3iehX5hw1q2UMbP5NBhPRvgdMLW9TTL7PY7IN0Mi7kwAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.d4a7d0759f.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZQC7AEOuhg1YQAA/vGESD7lJkJdkkZ3iehX5hw1q2UMbP5NBhPRvgdMLW9TTL7PY7IN0Mi7kwAA"
+            }
           },
           {
             "name": "柳青螭",
-            "image": {
-              "oldThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.e779844cbb.webp",
-              "newThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.76805ce814.webp"
-            },
             "settings": [],
             "textUpdatedFields": [],
             "gender": "女",
             "realm": "八阶大圆满",
             "realmTier": "大乘期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.76805ce814.webp"
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.e779844cbb.webp",
+                "width": 1254,
+                "height": 1254,
+                "blurDataURL": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABwAgCdASoKAAoAAkA4JZQCdAYtVqc7fLPtuOYAAP7484mXQKF/fUkim7YMSuiK9kMLkP1UPrbZNE8Z1cpvKtR2+t8F9dUfJ1N+V8yph794ac/DtRaRY6zPaco+8Q0KeHh0wAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.76805ce814.webp",
+                "width": 1254,
+                "height": 1254,
+                "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAwAgCdASoKAAoAAkA4JZQCdAEbOqL2t/Ql4AD+88TaDpE5sVWrugbxv/K5P+hroxEfRVAq9T9o1imeeGl16H/anyVXzpwVaItv5WQuWX7yU/82U+D5wQAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.76805ce814.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAwAgCdASoKAAoAAkA4JZQCdAEbOqL2t/Ql4AD+88TaDpE5sVWrugbxv/K5P+hroxEfRVAq9T9o1imeeGl16H/anyVXzpwVaItv5WQuWX7yU/82U+D5wQAA"
+            }
           }
         ]
       },
@@ -803,7 +1448,12 @@
             "realm": "玄仙初期",
             "realmTier": "玄仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.12bcdba0bf.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.12bcdba0bf.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoKAAoAAkA4JYwCdADdjH8o7JAA/t44iwLnQ5HS2EhEesKPk7xIqdr8HkGdhi1MJiKjL/DvTRKPfFdfjCaSdDXhsOAAAA=="
+            }
           },
           {
             "name": "宫银叶",
@@ -811,7 +1461,12 @@
             "realm": "筑基初期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZwCdAD0ljSx3gAA/sq+e3IIfjzvx8P9mI0cpw77+3LncXMU6R+Laf7oO8f+KWoQp7DTfN9VsAAA"
+            }
           },
           {
             "name": "慕欣心",
@@ -819,7 +1474,12 @@
             "realm": "仙帝大圆满",
             "realmTier": "仙帝境",
             "affiliation": "天庭、云上瑶池",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E6%AC%A3%E5%BF%83.image.706bac625e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E6%AC%A3%E5%BF%83.image.706bac625e.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoKAAoAAkA4JQBOgCFllclG2AAA/vuULqNohk4NjBiMXrYHdIgF6NmHDYlYpLNIImEmX1OkEMkyYcNAC3aHJLQAAAA="
+            }
           },
           {
             "name": "青衣",
@@ -827,7 +1487,12 @@
             "realm": "七阶大圆满妖圣",
             "realmTier": "合体期",
             "affiliation": "柳蛇族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E8%A1%A3.image.2d38a5657e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E8%A1%A3.image.2d38a5657e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZQAAueDt6fnCAD+82P1MirE6KvaJLhxOf6wr9/Rqol+E6MfWyheEOJq2m1yfJSfELSY0neZ3wf3FwgVIAAA"
+            }
           },
           {
             "name": "幽悦",
@@ -835,7 +1500,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.75864eed25.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.75864eed25.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADwAQCdASoHAAoAAkA4JZwCdAEPDE55MwAA/v0H3XdxsD1TVTjL0ZK0uYxV811zNQi3puhLE8nIAA=="
+            }
           },
           {
             "name": "凌月",
@@ -843,7 +1513,12 @@
             "realm": "化神期大圆满",
             "realmTier": "化神期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.2f512a1dca.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.2f512a1dca.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JZwCdAD0sRJnCBMAAP734XFMw4icHtu0Fpju2sNS+cz1O+LLaXq10NmlZkxcEhC3tvXGPpwAme6PAAA="
+            }
           },
           {
             "name": "阴罗",
@@ -851,7 +1526,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.2d0398374e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.2d0398374e.webp",
+              "width": 1149,
+              "height": 1369,
+              "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAQCdASoIAAoAAkA4JZwAAxZhSxRaSAQA/vxxWMV09mFMzq+GJl+eMjnkfiNtF91gAA=="
+            }
           },
           {
             "name": "晚絮",
@@ -859,7 +1539,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "尸魔宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.74bd5dbaf2.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.74bd5dbaf2.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADwAQCdASoHAAoAAkA4JZwC7AD0kHVmT4AA/vqbWlHU/rbd6dLBwT+8XLwDIKPtAAA="
+            }
           },
           {
             "name": "瑶汐",
@@ -867,7 +1552,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "广寒宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.772851e85e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.772851e85e.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB6Svg5kAAD++e2O/GsdkF3f/gf8DoUy0jiANkZq/6SiDIf+u5hAOWEx9ef87bSabXEz9mFfRfcAAA=="
+            }
           },
           {
             "name": "林雪",
@@ -875,7 +1565,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "广寒宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.7af8df74f3.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.7af8df74f3.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZwCdAD0r2hzryrwAP764XEbRoS/jd4ZXG+7FbEFuuVZNuJnZf/70thcvedIcgsfEg5XuTZGoUAA"
+            }
           },
           {
             "name": "白薇",
@@ -883,7 +1578,12 @@
             "realm": "大乘中期",
             "realmTier": "大乘期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.baee13957d.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JQBOgCHHfhYAAP70xYzEt/jSCnO8Ty9Wfx+A3tzbBUfBJj4ZFNYWJK0Blz8Gu7+fXJ+iMAA="
+            }
           },
           {
             "name": "苏清雪",
@@ -891,7 +1591,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwAApyqAJiQgAD+7mZaMhtOmBu3bcRfuPaLDVtlJgU1OEjcefYK4U1H1r4v81fHjpqajMeBjrdHHCXeLgAA"
+            }
           },
           {
             "name": "玄虚",
@@ -899,7 +1604,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "昆仑道门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.10c00816fe.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.10c00816fe.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JZwAAp2paMIAAP76B+ou319NaeirX4jo/M5Nd7Z9e37UQVhUnqXvjmnklIQA"
+            }
           },
           {
             "name": "陆雪琪",
@@ -907,7 +1617,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "昆仑道门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwAAvxO0ZnhoAD+uFAqMh+otf4z8LIvuD0INOw4Azk4e3mRoUaAEXz6HYaUiqibYInmgAvtBQAA"
+            }
           },
           {
             "name": "紫薇",
@@ -915,7 +1630,12 @@
             "realm": "大乘初期",
             "realmTier": "大乘期",
             "affiliation": "天机阁",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA=="
+            }
           },
           {
             "name": "曦和",
@@ -923,7 +1643,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "太阳神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA=="
+            }
           },
           {
             "name": "绯月",
@@ -931,7 +1656,12 @@
             "realm": "大乘中期",
             "realmTier": "大乘期",
             "affiliation": "血神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZgCdAD0jPcZOAD++gx8IWf0I7gNBFg2JlKtkpFu3eGohaSq9DQ7oxMqfb9siz3804knxhJwAA=="
+            }
           },
           {
             "name": "天妤",
@@ -939,7 +1669,12 @@
             "realm": "大乘中期",
             "realmTier": "大乘期",
             "affiliation": "合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYwCdADzc2dmgAD+0roNrel3cfJegwoZlKuvPMRNtmusJOWa/ZzQhbNiNmecRZ1Lx/ofY/mg7jMGjDKHNlA1xIAAAA=="
+            }
           },
           {
             "name": "叶清",
@@ -947,7 +1682,12 @@
             "realm": "炼虚中期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.e086c86630.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.e086c86630.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoIAAoAAkA4JZwAAxafMH3VmWgAAP7Yb2W1x1Ph8bVDc3B4ELbuXzQnj46i5YkXRx9G3JZxN4TTjemcfss1BowRSy0rgC4AAAA="
+            }
           },
           {
             "name": "龙傲飞",
@@ -955,7 +1695,12 @@
             "realm": "金丹初期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA="
+            }
           },
           {
             "name": "苏沐雪",
@@ -963,7 +1708,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "广寒宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.91428e496e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.91428e496e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZQCdAD0sALFmD4wAP75zVqg3qXnjYyDBfN9DEx9w/qJsKIhQm6fA1EEQuus7tQAAA=="
+            }
           },
           {
             "name": "叶冰",
@@ -971,7 +1721,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "蜀山剑门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA="
+            }
           },
           {
             "name": "炎帝",
@@ -979,7 +1734,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "太阳神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.9ea4943c9b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.9ea4943c9b.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQAgCdASoHAAoAAkA4JZgCdAD0uRxaCSAAAP72fr2FVGXDKJXyd6Kv+KXtvjlRzcAKJSFYFAxisgrUJui2kWhTcHFsaETGDZXSPt3cEu97hEq4If8H5eHy0e5HyFFjcQAAAA=="
+            }
           },
           {
             "name": "秦心",
@@ -987,7 +1747,12 @@
             "realm": "化神大圆满",
             "realmTier": "化神期",
             "affiliation": "血神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9b1f468bf9.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9b1f468bf9.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoJAAoAAkA4JZQAAluQg9AA/voH7PrWy9TSGtm3+QXA8mH3r7FRWZiceCxsJO5n5VZ/Wm+uAAA="
+            }
           },
           {
             "name": "红绡",
@@ -995,7 +1760,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.62f1545adc.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.62f1545adc.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdAD0twTciAAA/rVoXpobIJ9hp1RuqRrdZ8f48Mg1e7jvxwr/nthHopOe/sKmUyU3twKMz285s3ZMgAAA"
+            }
           },
           {
             "name": "苏琉璃",
@@ -1003,7 +1773,12 @@
             "realm": "六阶中期妖尊",
             "realmTier": "炼虚期",
             "affiliation": "九尾天狐族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.422e7821d2.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.422e7821d2.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgCLMJmmMtHAA/qN2QY2bw87z2lzRFSmXke/kUC7ZMc+mFEviE1xOJ9K6YHiC+ob71H7gTosXDsXOOwOtcvePcP4AAAA="
+            }
           },
           {
             "name": "秦无夜",
@@ -1011,7 +1786,12 @@
             "realm": "合体初期",
             "realmTier": "合体期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.image.c28d75cb79.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%97%A0%E5%A4%9C.image.c28d75cb79.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoJAAoAAkA4JZQAAp0GhEAAAP77DPkPj6uK9IedAjdhu/FK6N3VI2C0xB3dI/zaZoMio2eNHzQAAA=="
+            }
           },
           {
             "name": "云舒窈",
@@ -1019,7 +1799,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "昆仑道门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0Zj8/yAAA/uKc7I/+g8J35C/tdgDnjSkZiCbNUTkQ9IJ+4RuU6GB1ULbu8e18iA8ILsZyD4ytdj2uAAA="
+            }
           },
           {
             "name": "大衍",
@@ -1027,7 +1812,12 @@
             "realm": "合体大圆满",
             "realmTier": "合体期",
             "affiliation": "天机阁",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E8%A1%8D.image.71a6245781.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E8%A1%8D.image.71a6245781.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwCdAD0pu34P4AA/vVeM53B45PiJwMPb+MT/6jTXsI30cdVCSxRqYb3zyzbg96cd87SILQAAA=="
+            }
           },
           {
             "name": "烈阳",
@@ -1035,7 +1825,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "太阳神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.2bc225f738.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.2bc225f738.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JQBOgCPtxciOKhAAAP70FkD+/9jvAQEP9A/su/r+x+cW7WuE9nK3KA57FA3fcErLaupNX2fCafrTrWBLlqWPI8WlO1L+D9EAAA=="
+            }
           },
           {
             "name": "构军",
@@ -1043,7 +1838,12 @@
             "realm": "合体初期",
             "realmTier": "合体期",
             "affiliation": "血神宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.7f11872283.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%84%E5%86%9B.image.7f11872283.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0jfhB6AAA/vqNjphofW72nX9cO9BmbIQcyQ79/sWZt+I/FBW+vU2k0OwAAA=="
+            }
           },
           {
             "name": "林欣",
@@ -1051,7 +1851,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "合欢宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.9671152a39.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.9671152a39.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoJAAoAAkA4JQBOgB6U5t8ZiqoAAPz+B+qtaF03hpk24IYHVf8DIzFOqSmSGCIwPRU2f4qrILPs+YR5v1wdCWh3SfsCuKAgAAA="
+            }
           },
           {
             "name": "慧空",
@@ -1059,7 +1864,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "大雷音寺",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdADc9yxHojAA/vm2g50GVNiSUKF/WS1hASyGF4DIBq+0pH79Ae7fh4m/aPJsjFGXkHJ+sCTmKtJJuRAA"
+            }
           },
           {
             "name": "般若",
@@ -1067,7 +1877,12 @@
             "realm": "化神大圆满",
             "realmTier": "化神期",
             "affiliation": "大雷音寺",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp",
+              "width": 1024,
+              "height": 1535,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JQBOgCPQS24WnsAA9rY8KT/sKUIJdWJORCSGiNGJGGltnAeFnJIXNmrtUcvZUdERFMKyc1SXS5rkq9aKSAAA"
+            }
           },
           {
             "name": "韩月灵",
@@ -1075,7 +1890,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.ffb64a0b06.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.ffb64a0b06.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQCdAD0lXZWSAD+/DljnUQIST+2pi0nNuaenXlWehCezG+0rth/Hn6Vl5b+6wyYco2EDl11WBxAAAA="
+            }
           },
           {
             "name": "林妙音",
@@ -1083,7 +1903,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.98d4855e84.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.98d4855e84.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZwAAvxQ9YqIAAD++EUFWOwaxR1M/j7tfqRAhc13P7NEEQHVYieAyt1Uhl5VdDV35eFh53zIDaQUAAA="
+            }
           },
           {
             "name": "广慧",
@@ -1091,7 +1916,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "大雷音寺",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BF%E6%85%A7.image.a52b353edb.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JYwCdAEWT0dDrkAAAP71Yko23xhrQ4VxpAPg6Ic2f9Nd768PAeeBbpuRCLlrJLEuMtLaG9TIFbOgvh5uv82Q9gAAAA=="
+            }
           },
           {
             "name": "幽梦",
@@ -1099,7 +1929,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "万魂殿",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZQCdADzgeIfQAD++vEiAKVb28GavL9zFk3aeZ9u5TAVpg+kNnwNasXb2BRu0UjiB8wCAAA="
+            }
           },
           {
             "name": "噬魂",
@@ -1107,7 +1942,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "万魂殿",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AEfbpvbNFgA/verjfkOeF+7d5i7iATrUb11M3frt0ksB7BEeAggIAAA"
+            }
           },
           {
             "name": "冰凤",
@@ -1115,7 +1955,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%B0%E5%87%A4.image.77a9cad52c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%B0%E5%87%A4.image.77a9cad52c.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAABQAgCdASoHAAoAAkA4JbACdLoAArrEx+jBfIAA/t4037CLqZJPrc0PovHJk4uMXHRSAjntoWmk7HBQFYmyIjxBXzfYffZn+zsgHWTrwphwAA=="
+            }
           },
           {
             "name": "姬紫月",
@@ -1123,7 +1968,12 @@
             "realm": "化神中期",
             "realmTier": "化神期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JYgC7AEPAaCVTVUAAP71+ZLwgIzpnkHXf438Zz3DYfHWmJX0ts5+37nbmA5A4Tb8TYTGztbIujjwZUjVpQAA"
+            }
           },
           {
             "name": "苏媚",
@@ -1131,7 +1981,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "合欢宗、南梁古国",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.1c977e1cc8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.1c977e1cc8.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoKAAoAAkA4JQBOgCBUuKAy3nAA/D4S+697srBZAsfXBEPH7WsCWshw7kobXcOAKEtgbeD+Xn+rHT3qNz6g0ms5KRHqo7HJzqxLWcoAAAA="
+            }
           },
           {
             "name": "萧婉儿",
@@ -1139,7 +1994,12 @@
             "realm": "凡人",
             "realmTier": "凡人",
             "affiliation": "南梁古国",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.3dde6ab143.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E5%A9%89%E5%84%BF.image.3dde6ab143.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JaQAAp3Pw9o/SEAA/vbj6r2jwOv73qZ4pXjDAnZwNqMAy+XJfXr8enw5IJfC5QUAAA=="
+            }
           },
           {
             "name": "姬昊天",
@@ -1147,7 +2007,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAoAAkA4JZQCdAEfUOGHLVAA/vt9v2Oli9ZkWutOsZ+eC99SA7VwbNZPGfg5x2UCq1kJpLA+JZBQeHdDbAAA"
+            }
           },
           {
             "name": "李牧",
@@ -1155,7 +2020,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.0402092fb0.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.0402092fb0.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoHAAoAAkA4JaQAApyqLFeU14AA/vqTjKDjBFMTj3AsCrAfOgrFhOIwVU/euEVq5r4CXu6wAAA="
+            }
           },
           {
             "name": "萧衍",
@@ -1163,7 +2033,12 @@
             "realm": "凡人",
             "realmTier": "凡人",
             "affiliation": "南梁古国",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.image.88021aba6a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E8%A1%8D.image.88021aba6a.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoJAAoAAkA4JZwAAlxS+O2HAAD++d1Ecam1e9xO8vk9LsnmNu6H6ZWnDu5hDDe/JulPoDyVmf1Q6/84ovXG5KPhQAA="
+            }
           },
           {
             "name": "青练",
@@ -1171,7 +2046,12 @@
             "realm": "化神初期大妖",
             "realmTier": "化神期",
             "affiliation": "柳蛇族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.ce2432b864.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E7%BB%83.image.ce2432b864.webp",
+              "width": 1054,
+              "height": 1492,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JbAAAueIichegAD+9uOzuc28j/xK64meF9SXQGTNosBEQScfs9Xkz+PmvfB55lb9nuf/kgwFGs3aknxiYO7MAAA="
+            }
           },
           {
             "name": "敖凌霜",
@@ -1179,7 +2059,12 @@
             "realm": "八阶大圆满妖帝",
             "realmTier": "大乘期",
             "affiliation": "蛟龙一族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwCdADzgwjoAAD+rQPt7nmyZglveVt0gnDdY1zctS/PQaw5yZBYT5J20/pt4u7DGrp2PSHKYAAA"
+            }
           },
           {
             "name": "袁琪",
@@ -1187,7 +2072,12 @@
             "realm": "六阶后期妖尊",
             "realmTier": "炼虚期",
             "affiliation": "神猿族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCP7tlEpomYAAP78A3NOkjA74FYe/swvNTYp5HvwkH2jEG25a7CmWlxGbSSvUF08AAA="
+            }
           },
           {
             "name": "孔灵月",
@@ -1195,7 +2085,12 @@
             "realm": "八阶初期妖帝",
             "realmTier": "大乘期",
             "affiliation": "五色孔雀族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.6601c738f1.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.6601c738f1.webp",
+              "width": 1189,
+              "height": 1323,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoJAAoAAkA4JYwCdAYt9bY6PYgA/ubQqaV5PdYDrod49Xz8SyYIkqUlmkzAQm0y0Z3dzKxoKqcwdJVI2V5rMbb9azIyb/4Cpj886pwA"
+            }
           },
           {
             "name": "蛛心儿",
@@ -1203,7 +2098,12 @@
             "realm": "七阶大圆满妖圣",
             "realmTier": "合体期",
             "affiliation": "万蛛谷",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBOgB6PXmz8AAD++yDLCHwGgnjG5Cn/JDPT4reyv2kYwoaC7Yq9kwiPpMCiwAA="
+            }
           },
           {
             "name": "苏千媚",
@@ -1211,7 +2111,12 @@
             "realm": "八阶后期妖帝",
             "realmTier": "大乘期",
             "affiliation": "九尾天狐族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.1d64e35fba.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.1d64e35fba.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYgCdAD0X2UcIAD++V+Rr8hGmL4FTUP0Fxia72SzEGoyisAfTG4WUFPRJ/jLrSXlOwJ11+fUHB7cAAA="
+            }
           },
           {
             "name": "江楚楚",
@@ -1219,7 +2124,12 @@
             "realm": "炼虚初期",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZgCdAD0mZgKAEiAAP76DFlQjhb6Kv5imcRZk47IfOVuvTWZM8jZEY0do+tw0WsRSS/blM8P6B6lTFUAAA=="
+            }
           },
           {
             "name": "苏灿灿",
@@ -1227,7 +2137,12 @@
             "realm": "炼气九层",
             "realmTier": "炼气期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.image.4e9e82d4dc.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.image.4e9e82d4dc.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACwAQCdASoHAAoAAkA4JZwAAlvIYo5AAP76WLHBnDtmofl9XHEz8q146lJlH3vfyxSokRKvz/2myDnnpVXA3utE8ygl2fz1gQQAAA=="
+            }
           },
           {
             "name": "苏辰",
@@ -1235,7 +2150,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.image.66f98b83a0.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.image.66f98b83a0.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAQAgCdASoKAAoAAkA4JYwCdAEf3ZuwbGAAAP71wM10y4daA5AlzTEKa5CFjrV94GHNnFfaoUneUoiznmRwSQ1Hf993uU3HEFdVnY9kbH889Kvhu3i704AA"
+            }
           },
           {
             "name": "慕清弦",
@@ -1243,7 +2163,12 @@
             "realm": "元婴后期",
             "realmTier": "元婴期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E6%B8%85%E5%BC%A6.image.0a3d0d550d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E6%B8%85%E5%BC%A6.image.0a3d0d550d.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZwAAv+5xzOoAAD+9d3XO93dfg5541xT5lhkXDN2WDNehuLbjGfazOye0kYhAWvV81pa95hbTcRQAAA="
+            }
           },
           {
             "name": "温月清",
@@ -1251,7 +2176,12 @@
             "realm": "金丹中期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E6%9C%88%E6%B8%85.image.7c8b109032.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E6%9C%88%E6%B8%85.image.7c8b109032.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoJAAoAAkA4JYwCdH8AE1zRmMAA/qoR57fxadNFvNxREa+L3NrwOOtVix5gH70tV/6JBb8agm75Zzjxkkp9kKIQgiy4m20zeJeQAAAA"
+            }
           },
           {
             "name": "温小暖",
@@ -1259,7 +2189,12 @@
             "realm": "筑基中期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.784d7887af.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B8%A9%E5%B0%8F%E6%9A%96.image.784d7887af.webp",
+              "width": 800,
+              "height": 1200,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JYwCdAD0udYkQiIAAP72+03Ez71BONL15SjPm59HKozzO4fjliadgk09vaSQv1QXAanv4MvIyFgQkAAAAA=="
+            }
           },
           {
             "name": "玖柒",
@@ -1267,7 +2202,12 @@
             "realm": "超脱境",
             "realmTier": "超脱境",
             "affiliation": "云上瑶池",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.image.07a54d164f.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.image.07a54d164f.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoHAAoAAkA4JZQCdAEfblbuPSAA/vsgRPBK5jQ0ar/GWWjhDmE9a641K15QAAAA"
+            }
           },
           {
             "name": "韩立",
@@ -1275,7 +2215,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.image.fc4dc19ed8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.image.fc4dc19ed8.webp",
+              "width": 1148,
+              "height": 1370,
+              "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAACwAQCdASoIAAoAAkA4JZwAAxZYUAfIAP77Jh4I8yaOnz1r7uidvZ3gxmR1LYRIrVjgAA=="
+            }
           },
           {
             "name": "南宫婉",
@@ -1283,7 +2228,12 @@
             "realm": "金丹中期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.image.370dec691f.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%AE%AB%E5%A9%89.image.370dec691f.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZwAApx7j3MQAP7ub7vacMMMIX/wy3141xyIucez69wzsGLiXRx77NPCjMH6fekxwYsGghAAAA=="
+            }
           },
           {
             "name": "银月",
@@ -1291,7 +2241,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%93%B6%E6%9C%88.image.1daa8a0465.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%93%B6%E6%9C%88.image.1daa8a0465.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZwAAl23BG/MwAD+8pL3vX7P4o9NSjGpL/iHPXeQQ2xQXZcJRUd94i54ZP6vZocHXyKFxmoAAA=="
+            }
           },
           {
             "name": "石昊",
@@ -1299,7 +2254,12 @@
             "realm": "凡人",
             "realmTier": "凡人",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.image.6516589c77.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.image.6516589c77.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoIAAoAAkA4JZQCdBOAA0QNSuAA/vQPktcVkGT8k6JdGXfkAeTPPC3/NaukwtHiC75VsRBmbX6XaqorOlZ6Pb1rwRF96U4Rz1gAAA=="
+            }
           },
           {
             "name": "白小纯",
@@ -1307,7 +2267,12 @@
             "realm": "筑基后期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.392d49b9f8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.392d49b9f8.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZwCdAD0uL4TmAAA/vpNks2Fpwk22A9073P2hbRw3lDfFlCxAtupQtshhh9iruqrENXI3UajoPDDWB+60frYAAA="
+            }
           },
           {
             "name": "侯小妹",
@@ -1315,7 +2280,12 @@
             "realm": "筑基初期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.image.703c055405.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E5%B0%8F%E5%A6%B9.image.703c055405.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEWzLNS0vAAAP71YkoOBGUlBs5ZbFNsJ+++4RW7emKdXEtQ4dg6dPitRoAAAA=="
+            }
           },
           {
             "name": "古月方源",
@@ -1323,7 +2293,12 @@
             "realm": "筑基后期",
             "realmTier": "筑基期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.image.3bb6ecd951.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%A4%E6%9C%88%E6%96%B9%E6%BA%90.image.3bb6ecd951.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACwAQCdASoHAAoAAkA4JZwAAueGRacAAP72rveTtpVDji7YqJstzLjsCD6QCLfZIJ/glqZc7yfCvA8AAAA="
+            }
           },
           {
             "name": "宋文",
@@ -1331,7 +2306,12 @@
             "realm": "金丹中期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%8B%E6%96%87.image.e025180354.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%8B%E6%96%87.image.e025180354.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZwC7AEegnI6G1mAAP77k6WfRfirwW5uV3n3IgFSjVxwSrWzASQnplRFwAAA"
+            }
           },
           {
             "name": "商心慈",
@@ -1339,7 +2319,12 @@
             "realm": "凡人",
             "realmTier": "凡人",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%95%86%E5%BF%83%E6%85%88.image.52cab95b05.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%95%86%E5%BF%83%E6%85%88.image.52cab95b05.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAACwAQCdASoHAAoAAkA4JZACdAEOZ/HeAP60JVJw8sFUnIhc4NFeH1ucVj/uXmCP3hAznP7oaIoa8ji/YmHLSEOOlmZ9fTl1BL3AIZ5HYSdZoqAA"
+            }
           },
           {
             "name": "嫣雨烟",
@@ -1347,7 +2332,12 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.image.24d85b14d6.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.image.24d85b14d6.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JaQAAueGjM/ogAD+9V73cmyKe1TeV/pgyK8jE30m/QMyOAzXYuJnpvODywGDx7fHpmjwp4A0QyBIK7gAAA=="
+            }
           },
           {
             "name": "唐弎",
@@ -1355,7 +2345,12 @@
             "realm": "筑基后期",
             "realmTier": "筑基期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%94%90%E5%BC%8E.image.ed5797cdea.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%94%90%E5%BC%8E.image.ed5797cdea.webp",
+              "width": 1000,
+              "height": 1504,
+              "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4WAoAAAAQAAAABgAACQAAQUxQSAUAAAABaH9EBABWUDggPgAAANABAJ0BKgcACgACQDgljAJ0APR6p7AAAP77lFVyzRvFoMOl1SUz7fNQ0HyvLvVOBSJHUmzmDYoX3UERnAAA"
+            }
           },
           {
             "name": "银黎",
@@ -1363,7 +2358,12 @@
             "realm": "六阶初期妖尊",
             "realmTier": "炼虚期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%93%B6%E9%BB%8E.image.194af05fde.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%93%B6%E9%BB%8E.image.194af05fde.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwC7AD0p2p5XOOgAP7ybRU0ArKXsjbkJxk0kDY1Jf/pfgr4xO3V3EF7vWIeCH/AAA=="
+            }
           },
           {
             "name": "红蝶",
@@ -1371,7 +2371,12 @@
             "realm": "金丹大圆满",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%9D%B6.image.795d44418c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%9D%B6.image.795d44418c.webp",
+              "width": 1336,
+              "height": 2004,
+              "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4WAoAAAAQAAAABgAACQAAQUxQSAUAAAABaH9EBABWUDggOAAAALABAJ0BKgcACgACQDglAE6AId7uagAA/vy/NK/52joniX08GSl4Wa+ARcyWXbZoGL1E318BAAAA"
+            }
           },
           {
             "name": "王林",
@@ -1379,7 +2384,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%8B%E6%9E%97.image.7250f0c381.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%8B%E6%9E%97.image.7250f0c381.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoIAAoAAkA4JZwAAudLZQXAAP77GEZ0CJIVWo0dYUd77u296dGxM3XAiJCjL1t7tneHejv7TtLMAA=="
+            }
           },
           {
             "name": "楚星绾",
@@ -1387,7 +2397,12 @@
             "realm": "玄仙大圆满",
             "realmTier": "玄仙境",
             "affiliation": "天庭",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A5%9A%E6%98%9F%E7%BB%BE.image.89fc664c79.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A5%9A%E6%98%9F%E7%BB%BE.image.89fc664c79.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JZwCsAD0mY0/VQgA/vZ+vFvFuwTcZsDbyRpB0NsRgGSvE9iFCKOwPLRUfHt1BNq+uMGQhOXy2xwIoBQOEWuxPocDT0wAAAA="
+            }
           },
           {
             "name": "灵玥",
@@ -1395,7 +2410,12 @@
             "realm": "炼气三层",
             "realmTier": "炼气期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.4a6d412135.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.4a6d412135.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwAAlbcwySgAPyKMH/zKOSYmn6jz3yfV+ERrjaEZ+l/kY8xmp+hBBuhVdqDIxzkTa3uFcxN52WNQAA="
+            }
           },
           {
             "name": "上官玥",
@@ -1403,7 +2423,12 @@
             "realm": "金仙后期",
             "realmTier": "金仙境",
             "affiliation": "天庭",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%8A%E5%AE%98%E7%8E%A5.image.ec3629adc3.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%8A%E5%AE%98%E7%8E%A5.image.ec3629adc3.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZwAD43u0MCwgAD+7m6YqNf2s72Tola12AN34+t1BG7mwFOeieDR7zZPeEbJaorkX3nJ3cLKOJTGGUgAAA=="
+            }
           },
           {
             "name": "秦浅月",
@@ -1411,7 +2436,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "万魂殿",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.2c83d10389.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoKAAoAAkA4JYwCdADc6o7OHAAA/vytfOtA5Z5eSWji8w7VWYlKKEfS3uh3qdpXtQQpan935F9AAA=="
+            }
           },
           {
             "name": "许千寻",
@@ -1419,7 +2449,12 @@
             "realm": "大乘中期",
             "realmTier": "大乘期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.da1b20e14e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%AE%B8%E5%8D%83%E5%AF%BB.image.da1b20e14e.webp",
+              "width": 1336,
+              "height": 2004,
+              "blurDataURL": "data:image/webp;base64,UklGRn4AAABXRUJQVlA4WAoAAAAQAAAABgAACQAAQUxQSAUAAAABaH9EBABWUDggUgAAAPABAJ0BKgcACgACQDgllAJ0AQ8Cioz7AAD+9BfXeWHACduv/O/voXTJgYNqwO4xLkc492cocfgjUmvVkHLNO0gp3prLaDXWXJcX0OFXHIotAAA="
+            }
           },
           {
             "name": "玄清",
@@ -1427,7 +2462,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "万法宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%B8%85.image.366c94bf67.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%B8%85.image.366c94bf67.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JaQAAp3Ga2pocAD++Qal+SjRZjaBzecm+ENafRbSMoUqGTjXdqtwb5ucBxVcIPpOaF3USz+xHQ82VKaFqAAA"
+            }
           },
           {
             "name": "柳依依",
@@ -1435,7 +2475,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "天庭",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E4%BE%9D%E4%BE%9D.image.c7d52b0e87.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E4%BE%9D%E4%BE%9D.image.c7d52b0e87.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCPz9pbWzsggAP7CsoyBHiUXBIyPKVrS82+JAVFiAAOacfvaNRbKqpOIKTI2ywXIAAA="
+            }
           },
           {
             "name": "顾长枫",
@@ -1443,7 +2488,12 @@
             "realm": "仙帝初期",
             "realmTier": "仙帝境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.a4f03d6136.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E9%95%BF%E6%9E%AB.image.a4f03d6136.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoIAAoAAkA4JZQCdAEWToO/lGQAAP7CFihi8p+8Yn0+yaoxG0WJj7crD2p0vTFg/5GpjXt537d+CDkDWQ2Yq6QAAAA="
+            }
           },
           {
             "name": "萧玉寒",
@@ -1451,7 +2501,12 @@
             "realm": "金仙大圆满",
             "realmTier": "金仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E7%8E%89%E5%AF%92.image.a4e88f5b4c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%A7%E7%8E%89%E5%AF%92.image.a4e88f5b4c.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZQCdAD0uURs/IAA/uKZX0QLct3/abd0lTa5b0gQC2LdDQIJ8q5biWR8JTQA"
+            }
           },
           {
             "name": "苏清禾",
@@ -1459,7 +2514,12 @@
             "realm": "真仙后期",
             "realmTier": "真仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.image.f024270198.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.image.f024270198.webp",
+              "width": 1536,
+              "height": 1024,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoKAAcAAkA4JZwAD4SNXmS2AAD+6K4jiVtbKiAGufNlmGkGPJAL9u9Hx1jeagbXdN+syllVF+i4o3T/nU2Rzkj0xQL+BoAA"
+            }
           },
           {
             "name": "云糯糯",
@@ -1467,7 +2527,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "玉灵宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.f18c079990.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E7%B3%AF%E7%B3%AF.image.f18c079990.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAwAgCdASoKAAoAAkA4JZwCw7EQFShuYfgPgAD++N/AmvEM+9VNu/rRtMIIDxNgz1tudgsbWlXp70MM1EgACofmy3I+4qfYTwAPbgAA"
+            }
           },
           {
             "name": "苏绾影",
@@ -1475,7 +2540,12 @@
             "realm": "仙帝初期",
             "realmTier": "仙帝境",
             "affiliation": "极乐宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.db95be3cd1.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.db95be3cd1.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoHAAoAAkA4JQBOgCLKHFECvQAAzjvAziaeE7dzziLNZcsuM6LIJm7WISrwB2Q8+bFqcYvWRi9yd0WGPIA4MFlYFXLw767JkcOZYBAA"
+            }
           },
           {
             "name": "凌阮阮",
@@ -1483,7 +2553,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "极乐宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E9%98%AE%E9%98%AE.image.eff4eeb9da.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E9%98%AE%E9%98%AE.image.eff4eeb9da.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYwCdAD0mLpHBAAA/vQWI/XYLL1eJ05PfOTNQuYtW14sQ4sOtRI7SfUBEKpsB+DRiF7Uv30+AAAA"
+            }
           },
           {
             "name": "叶倾心",
@@ -1491,7 +2566,12 @@
             "realm": "玄仙中期",
             "realmTier": "玄仙境",
             "affiliation": "极乐宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%80%BE%E5%BF%83.image.fa6adff9d8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%80%BE%E5%BF%83.image.fa6adff9d8.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQCdAD0TvW94AD5c9DzOW12Lmb8XUMhgahy46HWZvye9gRO0t08N1z3LPlA23uLOvvEIAIJpnIAAAA="
+            }
           },
           {
             "name": "汐怡",
@@ -1499,7 +2579,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "极乐宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.image.f590e8bf3e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.image.f590e8bf3e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYwCdAEWTxrANlgAAP7in0TV+QZV8f4kbDtUNHhxs75ZRv8vLQIi0bxvGeUSqcldkDPkCaFspowA"
+            }
           },
           {
             "name": "桃夭夭",
@@ -1507,7 +2592,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "极乐宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E5%A4%AD.image.080b35f678.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E5%A4%AD.image.080b35f678.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoHAAoAAkA4JQBOgB5qmDAA/vC1FitnXmfCAIfAaCVyO42iGn7RwFkyYPTN1ELdWtl4Wx9dgAA="
+            }
           },
           {
             "name": "顾幽梵",
@@ -1515,7 +2605,12 @@
             "realm": "仙帝初期",
             "realmTier": "仙帝境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E5%B9%BD%E6%A2%B5.image.700f9658c4.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E5%B9%BD%E6%A2%B5.image.700f9658c4.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JZwAAp1PfL/EQAD+99zy1Qg2/mtWjuJqLaLZBYccFRMiaHudV+VxUcBLB/EAAAA="
+            }
           },
           {
             "name": "苏珞刹",
@@ -1523,7 +2618,12 @@
             "realm": "金仙大圆满",
             "realmTier": "金仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.3cbb946688.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%8F%9E%E5%88%B9.image.3cbb946688.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JZwC/OD0eybIYAD++QkPTf/ZKTIkkolMHrZZ28yN2DBxEvX5xLjEEbAwGXosio41kqdZMXlpsBLtjaWwHcMAAAA="
+            }
           },
           {
             "name": "霖仙怡",
@@ -1531,7 +2631,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%96%E4%BB%99%E6%80%A1.image.2dc4e1b142.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%96%E4%BB%99%E6%80%A1.image.2dc4e1b142.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JZQCdAD0h/hcAAD+C9QTWkP9Rq9RfTeCiuXlxfsfuPH7pdnEGZOzRDOia7ql8FitFu8cqFeF8QMcZ8VMkacOvs14aZAA"
+            }
           },
           {
             "name": "冥霜儿",
@@ -1539,7 +2644,12 @@
             "realm": "真仙后期",
             "realmTier": "真仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.e4150032c8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%A5%E9%9C%9C%E5%84%BF.image.e4150032c8.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JaQCdAD0me5N+AAA/vC3T+TfjheQ8Cjec8jbJLmcVG1SruaV37n17lC2AGKIF9UAAA=="
+            }
           },
           {
             "name": "楚玉璃",
@@ -1547,7 +2657,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "阴煞宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A5%9A%E7%8E%89%E7%92%83.image.e2bc08aafc.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A5%9A%E7%8E%89%E7%92%83.image.e2bc08aafc.webp",
+              "width": 1055,
+              "height": 1491,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZwAAudmVilrMtgA/uvHClE55M4Fh82awqIwhb+9l8oWFQpwPZCxKbUaIHskOLZOz54UUiYojp5DZG9m0AAA"
+            }
           },
           {
             "name": "白玖璃",
@@ -1555,7 +2670,12 @@
             "realm": "仙帝中期",
             "realmTier": "仙帝境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%8E%96%E7%92%83.image.3e0a0e58af.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%8E%96%E7%92%83.image.3e0a0e58af.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYwCdAD0m0jfqsAA/vVg30s7DNz49ChC/K6qROGoYUVFXgUzT5xvfoasyYIdIZdqu7hAiRZuvzcEHBErsoE80AA="
+            }
           },
           {
             "name": "青木璇",
@@ -1563,7 +2683,12 @@
             "realm": "玄仙大圆满",
             "realmTier": "玄仙境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.8fcec862b8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%9C%A8%E7%92%87.image.8fcec862b8.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYwCdAD0e01w4AAA/vQWJns+KcNd3+NLjW3pudOtyX99LZKmd9L8wXmMk3R8agUCSVQpKUs8TaWPctEXCAAA"
+            }
           },
           {
             "name": "璃杏",
@@ -1571,7 +2696,12 @@
             "realm": "真仙后期",
             "realmTier": "真仙境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.233df68122.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%92%83%E6%9D%8F.image.233df68122.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JYwCdAEfbj3STyAAAP73bt+2Gpr6d/gq3FwPzZfqMWQKEp00osi4BJvkHxNO3KLvD+AA"
+            }
           },
           {
             "name": "杜月菲",
@@ -1579,7 +2709,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "上古妖族圣地",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%9C%E6%9C%88%E8%8F%B2.image.79f3a20152.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%9C%E6%9C%88%E8%8F%B2.image.79f3a20152.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAQCdASoHAAoAAkA4JQBOgCPtxbuDU5gA/vZq+qIxUZRMTyle+rUIMEI60Sarey1iKM8pkAA="
+            }
           },
           {
             "name": "慕容无尘",
@@ -1587,7 +2722,12 @@
             "realm": "仙帝中期",
             "realmTier": "仙帝境",
             "affiliation": "先天仙族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.image.cc3d0beab6.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E6%97%A0%E5%B0%98.image.cc3d0beab6.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADwAQCdASoIAAoAAkA4JZwCdAD0kP/9YAAA/vYvgTWFdVEhrnLO+qSKcin7cjxwNInm6P9ow6NAAA=="
+            }
           },
           {
             "name": "慕容初袖",
@@ -1595,7 +2735,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "先天仙族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.c0a560838a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.c0a560838a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoHAAoAAkA4JYwCsAEfaweTgAD+9mmtOvKatlx5IvRMKlWBCwqc9LZr5ogAAA=="
+            }
           },
           {
             "name": "慕容落羽",
@@ -1603,7 +2748,12 @@
             "realm": "玄仙初期",
             "realmTier": "玄仙境",
             "affiliation": "先天仙族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.image.b27a5e065f.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.image.b27a5e065f.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoHAAoAAkA4JZQCdG1/AvAKNeauAAD9x/GOg7G6yqp4+ozVYBzult0Wc0NpVV0LYU8d8nPheNbO/7l24Qsl5y1152UHBZAEZkp211BRgyAAAA=="
+            }
           },
           {
             "name": "萌梦",
@@ -1611,7 +2761,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "先天仙族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.b8a4c341fe.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.b8a4c341fe.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JQAAU6qbBEQAAP7xv7m1Ya6DfC/N+Wr88gLBYvFRgZqCnXOnuSvRFkFiHsy12Mtn/1sufO0dVQAA"
+            }
           },
           {
             "name": "钰仙儿",
@@ -1619,7 +2774,12 @@
             "realm": "仙帝初期",
             "realmTier": "仙帝境",
             "affiliation": "真灵血脉",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%92%B0%E4%BB%99%E5%84%BF.image.d1da39c690.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%92%B0%E4%BB%99%E5%84%BF.image.d1da39c690.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAEO+KEMXQAA/voHFeCM8d6hYYY1qtxuoHgtnNsCqOyGBHRZinampR0PkAAAAA=="
+            }
           },
           {
             "name": "青渝",
@@ -1627,7 +2787,12 @@
             "realm": "玄仙圆满",
             "realmTier": "玄仙境",
             "affiliation": "真灵血脉",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%B8%9D.image.e0e80c7d7b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9D%92%E6%B8%9D.image.e0e80c7d7b.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JaACdAD0eWstzwAA/vNmQkrGZ1bSHsBOlvflByaX+todm6qbgA2OS8zpvTNItGzyvkv349y0W2i/q9wgqP2RZjukvZEAAAA="
+            }
           },
           {
             "name": "齐天麟",
@@ -1635,7 +2800,12 @@
             "realm": "玄仙初期",
             "realmTier": "玄仙境",
             "affiliation": "真灵血脉",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BD%90%E5%A4%A9%E9%BA%9F.image.84d538b86d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BD%90%E5%A4%A9%E9%BA%9F.image.84d538b86d.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCdAD0QWE8UiAA/vX/PT7XWJkF/ZjyA74yzJ6x+cODThICK2u3GE5FPoc37b4gHfLb1eqNiEKzyjw/YAAA"
+            }
           },
           {
             "name": "风梧音",
@@ -1643,7 +2813,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "真灵血脉",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.2fe6769f4a.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A3%8E%E6%A2%A7%E9%9F%B3.image.2fe6769f4a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADwAQCdASoHAAoAAkA4JZQCdAD0sOU6NAAA/uivWDS7xn7HBqrec1pBY4vFv2qU/gqrzfHGgDSROz1WxbPWiQO6oqT74+/7oNYnSIEO3INEHRooFSAAAA=="
+            }
           },
           {
             "name": "秦汐雅",
@@ -1651,7 +2826,12 @@
             "realm": "真仙初期",
             "realmTier": "真仙境",
             "affiliation": "真灵血脉",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B1%90%E9%9B%85.image.d5f41c151f.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B1%90%E9%9B%85.image.d5f41c151f.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoHAAoAAkA4JZQCdADzbycAAP73cFK0nPJan61dTl4ZGJY1dk69X/e7K13QbgVvN48kCf1hVTu25lZjlnQPGVmL3hEnmmAA"
+            }
           },
           {
             "name": "凌天辰",
@@ -1659,7 +2839,12 @@
             "realm": "仙帝后期",
             "realmTier": "仙帝境",
             "affiliation": "太古王族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.image.05d032afd8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E5%A4%A9%E8%BE%B0.image.05d032afd8.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCdAEO5f0jlQAA/vNnQNxiLv7GeHb/SpfiGNlb6Uqm+yQTP12IT0tVZL76sTYILj/MVOamvRy1IydWwAAA"
+            }
           },
           {
             "name": "凌紫嫣",
@@ -1667,7 +2852,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "太古王族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E7%B4%AB%E5%AB%A3.image.42e5c3af83.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E7%B4%AB%E5%AB%A3.image.42e5c3af83.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JZACdADzdr/3QAD+0pQzjHnZ+NiHTDIvNw0lLEjg/VEyNQEty1T98WSYuAZdvYy14MX7/uGtbPRJ1twsF3JNCoAAAA=="
+            }
           },
           {
             "name": "叶婷",
@@ -1675,7 +2865,12 @@
             "realm": "金仙后期",
             "realmTier": "金仙境",
             "affiliation": "太古王族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%A9%B7.image.1e1c401ecb.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%A9%B7.image.1e1c401ecb.webp",
+              "width": 1085,
+              "height": 1450,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JZAAAp0b0QgAAP76kxNNkRGK8sywwfIsJy8UlDzi1J5xqohY2f8kGAosBA+3ve9AAA=="
+            }
           },
           {
             "name": "舞弦琴",
@@ -1683,7 +2878,12 @@
             "realm": "玄仙后期",
             "realmTier": "玄仙境",
             "affiliation": "云上瑶池",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.image.ecbb8b5043.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%9E%E5%BC%A6%E7%90%B4.image.ecbb8b5043.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JZwC7AEXfYUxPVGAAP73z7SvLBQ9Pbu9glBeTzVRr9q/vhHjB9gOXnnHqbFoZmIZpd0Gov0EqVlnX0VEOgxfmAA="
+            }
           },
           {
             "name": "星宿",
@@ -1691,7 +2891,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "星道宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.ff63c01cef.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%98%9F%E5%AE%BF.image.ff63c01cef.webp",
+              "width": 1084,
+              "height": 1451,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZgCdAD0mi54XwAA/u0oHIjDHe29YxgPzcyLO5SGImuGA+ZyzlH9h7uULsbMLMza7xIfFD3hD0Zr2bJ6Ex8BjsaAAA=="
+            }
           },
           {
             "name": "红莲",
@@ -1699,7 +2904,12 @@
             "realm": "金丹大圆满",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.f021c08297.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.f021c08297.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoKAAoAAkA4JbACdADYC1QAAP7zY0+b/NGiKyr9pWBPezd/fyNGeBhSAhv5QtlamzawWzTtd2h1a6D9kfxzDfCLiCOL+LZs27amndtWsYAAAA=="
+            }
           },
           {
             "name": "南可熙",
@@ -1707,7 +2917,12 @@
             "realm": "半步超脱境",
             "realmTier": "半步超脱境",
             "affiliation": "云上瑶池",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%8F%AF%E7%86%99.image.c437030de6.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8D%97%E5%8F%AF%E7%86%99.image.c437030de6.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZwCdAD0ok7ksFYA/vZ70U2fJT0NH4tQnv2jjk0icHpC9W7bBYefRyT9AJZm/W/cBr9Pt6FEAJ7Clr8iN1aOguU8AA=="
+            }
           },
           {
             "name": "凤灵儿",
@@ -1715,7 +2930,12 @@
             "realm": "化神中期",
             "realmTier": "化神期",
             "affiliation": "星道宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%A4%E7%81%B5%E5%84%BF.image.94f49bb334.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%A4%E7%81%B5%E5%84%BF.image.94f49bb334.webp",
+              "width": 1672,
+              "height": 2508,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgCB/XVmsAAD+/D+5R4mppvr4zROWoVKVVKcLESL/3elrkip+FurWcXSunjuuI9NufGf26OKxguicAA=="
+            }
           },
           {
             "name": "公孙清",
@@ -1723,7 +2943,12 @@
             "realm": "元婴中期",
             "realmTier": "元婴期",
             "affiliation": "星道宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.9abc735071.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.9abc735071.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZQCdADze6vAAP7ykwic6j6FsDvTTcBcZAbLiCoCbst6FmQkjZOEYgfNTEVmhPL4YyUECngAAA=="
+            }
           },
           {
             "name": "乔梦玉",
@@ -1731,7 +2956,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "阵天宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.ae683b082c.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.ae683b082c.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JaQAAwh5gWu8AAD+yr6C5LiyJeIqPz02Tsz4GOOeahe9+K0dyR4AhPYcDtVz7CErfgFZZY3ccAJQAAA="
+            }
           },
           {
             "name": "元容",
@@ -1739,7 +2969,12 @@
             "realm": "合体中期",
             "realmTier": "合体期",
             "affiliation": "符韵门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.915e759273.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%83%E5%AE%B9.image.915e759273.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEfbjgjOvAAAP73b9q2E+cevU2EemkC4Bl9PD/sF1fRFlQZiemoF584R2jHJwblsAA="
+            }
           },
           {
             "name": "玄璃",
@@ -1747,7 +2982,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "青玉宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.20189999ab.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.20189999ab.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwAApyD7xoAAP7ykpYp0EvUwCFadI9e+JoMDyCdyBn9tj9zPKwVwfGLtuuaLxZ9kKAADAz8AlSQaAA="
+            }
           },
           {
             "name": "阳宇",
@@ -1755,7 +2995,12 @@
             "realm": "合体大圆满",
             "realmTier": "合体期",
             "affiliation": "灵墟宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.e5d9f9a545.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B3%E5%AE%87.image.e5d9f9a545.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZwCdAD0McCowAD+C/TDDdl764bK83wt9gAbjg6m+AetEPEDkPPlvvDOifH2ZvKJC9dOsXayPI35loQAAA=="
+            }
           },
           {
             "name": "林寒绾",
@@ -1763,7 +3008,12 @@
             "realm": "合体后期",
             "realmTier": "合体期",
             "affiliation": "湮丹宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.53424d9989.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.53424d9989.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZQCsAEO9EEAbVgA/vC1G8x5vYrbTSx5d/gJmWfkO0lB5pxPnFtrmLqhXe8LKNu72xL5qq1GAvIRz/4KkAAA"
+            }
           },
           {
             "name": "朱离",
@@ -1771,7 +3021,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "湮丹宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%B1%E7%A6%BB.image.b171c1c51b.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%B1%E7%A6%BB.image.b171c1c51b.webp",
+              "width": 1024,
+              "height": 1535,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAAAQAgCdASoHAAoAAkA4JYgCdAEPAkwEWmDAAP75hRcnz/gdPax5b9WibO809Q/8YtPV/B5OcDbWI4OgAAA="
+            }
           },
           {
             "name": "侯景",
@@ -1779,7 +3034,12 @@
             "realm": "炼虚中期",
             "realmTier": "炼虚期",
             "affiliation": "阵天宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E6%99%AF.image.3b1175c810.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BE%AF%E6%99%AF.image.3b1175c810.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAACwAQCdASoHAAoAAkA4JaQAAp3MMXBgAM4//vnKr67XQQL6FvMplT17jmz6c/Hc/2pj1qbCCew+yeN9MCCtDAgq0lyUkiNACwy432Fz8FFDpPHAAAA="
+            }
           },
           {
             "name": "长孙镜华",
@@ -1787,7 +3047,12 @@
             "realm": "四阶初期妖王",
             "realmTier": "元婴期",
             "affiliation": "柳蛇族",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%95%BF%E5%AD%99%E9%95%9C%E5%8D%8E.image.db14827abf.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%95%BF%E5%AD%99%E9%95%9C%E5%8D%8E.image.db14827abf.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAAAQAgCdASoHAAoAAkA4JYgCdAD0pljMSwgAAP7hxUdkCh93LA7gW6X8luxIPslGk/7Hovs5xvdOcvZ8AxbWaulDPyaswHXGk/XnvME8XyKBUmqEd1iwAAAA"
+            }
           },
           {
             "name": "柳青螭",
@@ -1795,7 +3060,12 @@
             "realm": "八阶大圆满",
             "realmTier": "大乘期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.e779844cbb.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E9%9D%92%E8%9E%AD.image.e779844cbb.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABwAgCdASoKAAoAAkA4JZQCdAYtVqc7fLPtuOYAAP7484mXQKF/fUkim7YMSuiK9kMLkP1UPrbZNE8Z1cpvKtR2+t8F9dUfJ1N+V8yph794ac/DtRaRY6zPaco+8Q0KeHh0wAAA"
+            }
           },
           {
             "name": "希夷",
@@ -1803,7 +3073,12 @@
             "realm": "渡劫期",
             "realmTier": "渡劫期",
             "affiliation": "天机阁",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.68a33b0cf9.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.68a33b0cf9.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZwAAvyB++3yHDgA/vlSsMYg6HvNz4VxDNSVAqVKeOAJmpC3m22iUxG8105iYW4+WWSFUKFlW3E1jOAAAA=="
+            }
           },
           {
             "name": "辟易川",
@@ -1811,7 +3086,12 @@
             "realm": "金丹后期",
             "realmTier": "金丹期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.6a2ce21362.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9F%E6%98%93%E5%B7%9D.image.6a2ce21362.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACQAQCdASoHAAoAAkA4JZQAApplHeAA/uvHBlbfGiW3F5LDa+t5jli23GKQRruaJGTyhmWaq2lVyQw8pbVSKY+linl5WBLnNbjHJUBQAAA="
+            }
           },
           {
             "name": "欧阳灵",
@@ -1819,7 +3099,12 @@
             "realm": "元婴初期",
             "realmTier": "元婴期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AC%A7%E9%98%B3%E7%81%B5.image.830111592e.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AC%A7%E9%98%B3%E7%81%B5.image.830111592e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JZQCdADzY4I/AAD+uF7n/01XNB32zWfDhtLj9/G7XLs2mXzjQxHgsjGdNbYWEzqB7md3/9wRABomZjxyHYKUDMBAAA=="
+            }
           },
           {
             "name": "黑姬结灯",
@@ -1827,7 +3112,12 @@
             "realm": "化神初期",
             "realmTier": "化神期",
             "affiliation": "符韵门",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.b18f7e5784.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.b18f7e5784.webp",
+              "width": 1054,
+              "height": 1493,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB5uzIjVAAD+4ox8eFl30aiKsnbTyXGSqpQtwvX8srtOZuIy54Af4C0zE5jdvuI2l9FN7d7sEAAAAA=="
+            }
           },
           {
             "name": "李未晞",
@@ -1835,7 +3125,12 @@
             "realm": "半步超脱境",
             "realmTier": "半步超脱境",
             "affiliation": "云上瑶池",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%9C%AA%E6%99%9E.image.549b96b9a8.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%9C%AA%E6%99%9E.image.549b96b9a8.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZwC7AD0jfTKjgAA/sq+65zpLQar7neR3scAkP8M0DRAcM/VbtTFFw9uQMGfMaFBlLuMEWMGh6TytrqoYYCbA4AAAA=="
+            }
           },
           {
             "name": "阴丽华",
@@ -1843,7 +3138,12 @@
             "realm": "大乘后期",
             "realmTier": "大乘期",
             "affiliation": "大周仙朝",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E4%B8%BD%E5%8D%8E.image.976b0a4978.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E4%B8%BD%E5%8D%8E.image.976b0a4978.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JYgCdAD0j1KUKQAAAP4LS4Ij5Hdl7G8EX7kkyw2h9/N0yJHCKQ22Pm9DtzJ2kDkx1JmWv+EXO828oBYP38fRnh8dbLngAAA="
+            }
           },
           {
             "name": "九歌",
@@ -1851,7 +3151,12 @@
             "realm": "化神后期",
             "realmTier": "化神期",
             "affiliation": "散修",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%9D%E6%AD%8C.image.afccfedc30.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%9D%E6%AD%8C.image.afccfedc30.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACQAQCdASoHAAoAAkA4JQAAU00fySgA/vZ28B9wryuHVUiIuV8VE1ebT3/U06WjN9nP4J5NLSAAAA=="
+            }
           },
           {
             "name": "晏青",
@@ -1859,7 +3164,12 @@
             "realm": "金丹初期",
             "realmTier": "金丹期",
             "affiliation": "湮丹宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.594c6bea61.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%8F%E9%9D%92.image.594c6bea61.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoIAAoAAkA4JZwAAv+5iFJQ+QigAP7inw3fzr2uBrXXXf14Pzihv+tvhfJNxRtSBlCC8BjTzanKtD/fv2xcSP/QyxPGb9Y2gBwEAA=="
+            }
           },
           {
             "name": "小D",
@@ -1867,7 +3177,12 @@
             "realm": "合体圆满",
             "realmTier": "合体期",
             "affiliation": "广寒宫",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.ab3995e1d7.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B0%8FD.image.ab3995e1d7.webp",
+              "width": 1049,
+              "height": 1500,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JagCdAEWYGwcmusAAP7icitzk821l5HSZY/q/2cUfqre0mNpDT4xs8HA6QHmrx/1gAv5AYT3sur1xc2Q3gAA"
+            }
           },
           {
             "name": "白祈昼",
@@ -1875,7 +3190,12 @@
             "realm": "炼虚中期",
             "realmTier": "炼虚期",
             "affiliation": "阵天宗",
-            "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.image.ab2a3bd18d.webp"
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%A5%88%E6%98%BC.image.ab2a3bd18d.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoIAAoAAkA4JYwAAp2pqh6AAP731zZDfK9HA9ozU5axONkjog9i/RC9bS7SiTouDZfxpirP7bLSH/gAAAA="
+            }
           }
         ],
         "removed": [],

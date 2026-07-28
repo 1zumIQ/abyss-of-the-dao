@@ -1,9 +1,7 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Opening modal previews use direct CDN thumbnails. */
 import { useEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
-import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 import {
   deferModalCleanup,
   getModalMediaStyle,
@@ -12,6 +10,11 @@ import {
   useModalInteractionContext,
   type DeferredModalCleanup,
 } from '@/modules/catalog/modal/client';
+import {
+  hasWikiPortraitDimensions,
+  type WikiPortraitSource,
+} from '@/modules/catalog/character/contracts';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -24,19 +27,19 @@ function modalLoadingInfoCardClassName(index: number) {
 }
 
 export function CharacterModalLoadingState({
-  imageThumb: imageThumbProp,
-  imageSize: imageSizeProp,
+  portrait: portraitProp,
   label = '人物详情',
   onCancel,
 }: {
-  imageThumb?: string;
-  imageSize?: ModalImageSize;
+  portrait?: WikiPortraitSource;
   label?: string;
   onCancel?: () => void;
 } = {}) {
   const modalInteraction = useModalInteractionContext();
-  const imageThumb = imageThumbProp ?? modalInteraction?.openingImageThumb;
-  const imageSize = imageSizeProp ?? modalInteraction?.openingImageSize;
+  const portrait = portraitProp ?? modalInteraction?.openingPortrait;
+  const imageSize = hasWikiPortraitDimensions(portrait)
+    ? { width: portrait.width, height: portrait.height }
+    : undefined;
   const mediaStyle = getModalMediaStyle(imageSize);
   const cleanupRef = useRef<DeferredModalCleanup | null>(null);
 
@@ -79,27 +82,34 @@ export function CharacterModalLoadingState({
             className={[
               'c-character-modal__media',
               'c-character-modal__media--loading',
-              imageThumb ? 'c-character-modal__media--opening' : '',
+              portrait ? 'c-character-modal__media--opening' : '',
             ].filter(Boolean).join(' ')}
             style={mediaStyle}
             aria-hidden="true"
           >
-            {imageThumb ? (
+            {portrait ? (
               <>
-                <div
-                  className="c-character-modal__media-blur-bg"
-                  style={{ backgroundImage: `url("${imageThumb}")` }}
-                />
-                <img
-                  src={imageThumb}
+                {portrait.blurDataURL ? (
+                  <div
+                    className="c-character-modal__media-blur-bg"
+                    style={{ backgroundImage: `url("${portrait.blurDataURL}")` }}
+                  />
+                ) : null}
+                <CharacterPortraitImage
+                  key={portrait.url}
+                  portrait={portrait}
+                  delivery="original"
                   alt=""
-                  className="c-character-modal__media-image--thumb c-character-modal__media-image--opening"
+                  fallbackText=""
+                  className="c-character-modal__media-image--opening"
                   loading="eager"
                   decoding="async"
+                  fetchPriority="high"
                 />
               </>
-            ) : null}
-            <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
+            ) : (
+              <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
+            )}
           </div>
 
           <div className="c-character-modal__content c-scroll-region">

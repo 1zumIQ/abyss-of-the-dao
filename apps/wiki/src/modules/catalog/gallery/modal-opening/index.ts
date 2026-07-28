@@ -8,7 +8,6 @@ export {
 export {
   characterPathWithPortrait,
   galleryPortraitVariantForCharacter,
-  modalOpeningImageSize,
   modalOpeningPortraitAsset,
   portraitVariantFromPath,
   useGalleryModalOpening,

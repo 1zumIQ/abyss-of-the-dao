@@ -3,7 +3,7 @@ import type { CharacterData } from './index';
 import { findCharacterByName } from './index';
 
 const data = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   sourceVersion: 'v49',
   generatedAt: '2026-06-11T00:00:00.000Z',
   stats: {
@@ -29,7 +29,11 @@ const data = {
       realm: '玄仙初期',
       realmTier: '玄仙境',
       rawText: '林若悠 玉灵宫圣女',
-      image: 'lin.png',
+      portraits: {
+        default: [],
+        female: [],
+        special: [],
+      },
     },
     {
       id: 2,
@@ -43,14 +47,18 @@ const data = {
       realm: '合体后期',
       realmTier: '合体期',
       rawText: '乔梦玉 阵天宗',
-      image: '',
+      portraits: {
+        default: [],
+        female: [],
+        special: [],
+      },
     },
   ],
 } satisfies CharacterData;
 
 describe('findCharacterByName', () => {
   it('finds by primary name', () => {
-    expect(findCharacterByName(data, '林若悠')?.image).toBe('lin.png');
+    expect(findCharacterByName(data, '林若悠')?.name).toBe('林若悠');
   });
 
   it('finds by alias', () => {

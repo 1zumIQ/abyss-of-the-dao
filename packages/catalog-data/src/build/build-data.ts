@@ -11,11 +11,12 @@ import {
   type PublishedVersionKey,
   VERSION_LABELS,
 } from '@daoyuan/catalog/versioning';
-import type {
-  CharacterData,
-  CharacterPortraits,
-  CharacterRecord,
-  PortraitAsset,
+import {
+  characterPrimaryPortraitFor,
+  type CharacterData,
+  type CharacterPortraits,
+  type CharacterRecord,
+  type PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
 import {
   APPLAUSE_CHARACTERS,
@@ -31,6 +32,8 @@ import {
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
+  type ExtractedCharacterData,
+  type ExtractedCharacterRecord,
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
 import {
@@ -65,6 +68,7 @@ import {
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
   type CatalogChangelogArtifactEntry,
+  type CatalogChangelogPortrait,
   type CatalogChangelogSettingChange,
   type CatalogChangelogUpdatedItem,
   type DatasetIndex,
@@ -79,11 +83,8 @@ const manualOverlayPath = path.join(packageRoot, 'data/catalog/character-overrid
 const imageAssetManifestPath = path.join(packageRoot, 'data/catalog/image-assets.json');
 const extractionSettingPath = path.join(packageRoot, 'data/catalog/extraction-settings.json');
 
-type CatalogArtifactCharacter = CharacterRecord & {
-  portraits: CharacterPortraits;
-};
-type CatalogArtifactData = Omit<CharacterData, 'characters'> & {
-  characters: CatalogArtifactCharacter[];
+type CatalogArtifactData = Omit<ExtractedCharacterData, 'characters'> & {
+  characters: CharacterRecord[];
 };
 
 export function getSourcePathForVersion(version: ConcreteVersionKey): string {
@@ -284,7 +285,7 @@ function projectPortraitAsset(entry: ImageAssetManifestEntry): PortraitAsset {
 }
 
 export function applyImageAssetManifest(
-  data: CharacterData,
+  data: ExtractedCharacterData,
   sourcePortraits: SourcePortraits,
   manifest: ImageAssetManifest,
 ): CatalogArtifactData {
@@ -363,37 +364,7 @@ export function applyImageAssetManifest(
       female: projectPortraitType('female'),
       special: projectPortraitType('special'),
     };
-    const defaultPortrait = portraits.default[0];
-    const femalePortrait = portraits.female[0];
-    const withoutThumb = { ...character };
-    delete withoutThumb.imageThumb;
-    delete withoutThumb.imageThumbSize;
-
-    return {
-      ...withoutThumb,
-      portraits,
-      image: defaultPortrait?.url ?? '',
-      imageSize: defaultPortrait
-        ? { width: defaultPortrait.width, height: defaultPortrait.height }
-        : undefined,
-      imageOg: defaultPortrait?.og.url,
-      imageOgSize: defaultPortrait
-        ? { width: defaultPortrait.og.width, height: defaultPortrait.og.height }
-        : undefined,
-      portraitVariants: femalePortrait
-        ? {
-            female: {
-              image: femalePortrait.url,
-              imageSize: { width: femalePortrait.width, height: femalePortrait.height },
-              imageOg: femalePortrait.og.url,
-              imageOgSize: {
-                width: femalePortrait.og.width,
-                height: femalePortrait.og.height,
-              },
-            },
-          }
-        : undefined,
-    };
+    return toCatalogArtifactCharacter(character, portraits);
   });
 
   return {
@@ -410,6 +381,22 @@ export function applyImageAssetManifest(
       ).length,
     },
     characters,
+  };
+}
+
+function toCatalogArtifactCharacter({
+  image: _image,
+  imageSize: _imageSize,
+  imageOg: _imageOg,
+  imageOgSize: _imageOgSize,
+  imageThumb: _imageThumb,
+  imageThumbSize: _imageThumbSize,
+  portraitVariants: _portraitVariants,
+  ...character
+}: ExtractedCharacterRecord, portraits: CharacterPortraits): CharacterRecord {
+  return {
+    ...character,
+    portraits,
   };
 }
 
@@ -495,7 +482,7 @@ export function buildApplauseFeaturedTopDatasetFingerprint(
 }
 
 function writeDatasetIndexManifest(
-  datasets: Record<ConcreteVersionKey, ReturnType<typeof buildCharacterData>>,
+  datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
 ) {
   const fingerprint = buildApplauseFeaturedTopDatasetFingerprint(datasets);
   const lines = [
@@ -518,7 +505,7 @@ function writeDatasetIndexManifest(
 }
 
 function writeDatasetManifest(
-  datasets: Record<ConcreteVersionKey, ReturnType<typeof buildCharacterData>>,
+  datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
   loreDatasets: Record<ConcreteVersionKey, LoreData>,
 ) {
   const lines = [
@@ -582,12 +569,16 @@ function writeDatasetManifest(
   fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
 }
 
-function logDataSummary(version: ConcreteVersionKey, data: CharacterData, overlays: CharacterOverlayMap) {
+function logDataSummary(version: ConcreteVersionKey, data: CatalogArtifactData, overlays: CharacterOverlayMap) {
   const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
   const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
-  const missingImage = data.characters.filter((item) => !item.image).map((item) => item.name);
+  const missingImage = data.characters
+    .filter((item) => item.portraits.default.length === 0)
+    .map((item) => item.name);
   const missingImageSize = data.characters
-    .filter((item) => item.image && !item.imageSize)
+    .filter((item) => item.portraits.default.some(
+      (portrait) => portrait.width <= 0 || portrait.height <= 0,
+    ))
     .map((item) => item.name);
 
   console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
@@ -622,6 +613,19 @@ function logFortuneSummary(version: ConcreteVersionKey, data: FortuneData) {
   console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, getDatasetFortuneOutputPathForVersion(version))}`);
 }
 
+function changelogPortraitFor(character: CharacterRecord): CatalogChangelogPortrait {
+  const portrait = characterPrimaryPortraitFor(character);
+  if (!portrait) {
+    throw new Error(`Changelog character is missing a canonical portrait: ${character.name}`);
+  }
+  return {
+    url: portrait.url,
+    width: portrait.width,
+    height: portrait.height,
+    blurDataURL: portrait.blurDataURL,
+  };
+}
+
 export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterData>): CatalogChangelogArtifactEntry[] {
   const changelog: CatalogChangelogArtifactEntry[] = [];
 
@@ -641,8 +645,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realm: c.realm,
           realmTier: c.realmTier,
           affiliation: c.affiliation,
-          imageThumb: c.imageThumb || c.image || '',
-          ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
+          portrait: changelogPortraitFor(c),
         })),
         removed: [],
         updated: [],
@@ -664,8 +667,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
         realm: c.realm,
         realmTier: c.realmTier,
         affiliation: c.affiliation,
-        imageThumb: c.imageThumb || c.image || '',
-        ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
+        portrait: changelogPortraitFor(c),
       }));
 
     const removed = prevChars
@@ -680,7 +682,10 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
       const prevChar = prevMap.get(c.name);
       if (!prevChar) continue;
 
-      const hasImageChange = prevChar.image !== c.image && c.image !== '';
+      const previousPortrait = characterPrimaryPortraitFor(prevChar);
+      const currentPortrait = characterPrimaryPortraitFor(c);
+      const hasImageChange = previousPortrait?.url !== currentPortrait?.url
+        && currentPortrait !== undefined;
       const settings: CatalogChangelogSettingChange[] = [];
       if (prevChar.realm !== c.realm) {
         settings.push({ field: '境界', oldValue: prevChar.realm, newValue: c.realm });
@@ -700,10 +705,8 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           name: c.name,
           image: hasImageChange
             ? {
-                oldThumb: prevChar.imageThumb || prevChar.image || '',
-                ...(prevChar.imageThumbSize ? { oldThumbSize: prevChar.imageThumbSize } : {}),
-                newThumb: c.imageThumb || c.image || '',
-                ...(c.imageThumbSize ? { newThumbSize: c.imageThumbSize } : {}),
+                oldPortrait: changelogPortraitFor(prevChar),
+                newPortrait: changelogPortraitFor(c),
               }
             : undefined,
           settings,
@@ -712,8 +715,7 @@ export function buildChangelog(datasets: Record<ConcreteVersionKey, CharacterDat
           realm: c.realm,
           realmTier: c.realmTier,
           affiliation: c.affiliation,
-          imageThumb: c.imageThumb || c.image || '',
-          ...(c.imageThumbSize ? { imageThumbSize: c.imageThumbSize } : {}),
+          portrait: changelogPortraitFor(c),
         });
       }
     }
