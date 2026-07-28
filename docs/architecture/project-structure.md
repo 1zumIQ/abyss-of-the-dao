@@ -211,6 +211,53 @@ DAOYUAN_SCRIPTS_ZONE_ENABLED = true | false
 
 关闭时，页面、测试静态资源与 Functions 全部返回 404。启用时允许匿名只读访问，但所有测试响应必须 `no-store`、`noindex`。任何 Vercel build/deploy 都不得自动发布 CDN。
 
+### 4.4 App Router 与 Route Shell 边界
+
+详细动机、取舍、实施范围与验收规则见
+[`2026-07-28-route-owned-app-router-boundaries.md`](../decisions/2026-07-28-route-owned-app-router-boundaries.md)
+（状态：Frozen，决策基线已冻结、尚未实施）。
+
+- `page.tsx` 与 `layout.tsx` 默认保持 Server Component，负责 route params、
+  metadata、服务端读取与路由级策略；只有需要 hooks、浏览器 API 或交互状态的
+  精确叶子声明 `"use client"`。跨边界只传 React 可序列化数据，或以
+  `children`/命名 slot 组合服务端渲染结果。服务端读取默认属于 `page.tsx`
+  或页面内 Server section；只有所有子路由都需要且语义应跨导航保持的数据，
+  才上移到 owning layout。
+- route shell 由各 app 的 owning layout 组合。`@daoyuan/ui` 只共享
+  provider-neutral 的 shell/chrome、slot 与 link contract；pathname 解释、
+  导航项、同 zone `Link`/跨 zone anchor 选择和业务状态由 app client adapter
+  注入。
+- 优化目标是最小化长期客户端边界的依赖图，不是禁止根 layout 挂载 Client
+  Provider。Auth、Preferences、navigation history 等真正全局的 Provider
+  可以保留，但必须使用 leaf import，并通过 `children`/slot 保持页面主体由
+  Server Component 渲染；不得从全局边界导入页面专属浏览器 runtime。
+- Barrel 按边界管理，不一律禁止。`page.tsx`、layout、全局 Provider 与 Client
+  Component 使用 leaf import；模块内部同一运行时的轻量 primitives 可以保留
+  窄 barrel。无外部消费者的 app 内宽 barrel 在更新调用方和测试后删除；公开
+  `@daoyuan/*` API 使用明确 subpath exports，真实旧消费者只通过有迁移期限的
+  一对一 leaf re-export 兼容。
+- Wiki 性能判断必须区分暖缓存网络、冷访问或新 deployment 的首次传输，以及
+  完整刷新时的执行、初始化与 hydration。带内容哈希的共享 chunk 在同一
+  deployment 内可长期缓存，客户端导航也不会重新挂载共享 root layout；因此
+  不得仅以“减少页面切换时的重复下载”为理由重构现有 Wiki root composition。
+  修复范围优先覆盖明显的横向页面耦合，以及 Markdown parser/renderer 等
+  页面专属重依赖误入无关 route；不得为了暖缓存中的共享基础设施做大规模重构。
+  其它现有组合只有在 bundle 分析或线上指标证明冷启动或主线程成本明显时才
+  拆分。新增页面专属重依赖不得静态进入根布局；浏览器专用且非首屏必需的
+  编辑器、图、Worker/WASM 等按所属 route 或首次真实交互加载。实际修复的
+  链路使用现有 import graph 与 fresh production build 检查建立精确门禁，
+  不新增通用依赖图框架。import graph 断言随 `pnpm check` 运行；manifest
+  断言只在 fresh `pnpm build` 后的 `verify:local`/CI 构建验证中运行。Wiki
+  与 Workshop 分开实施；每个切片只处理一条已证明的链，优先处理页面专属
+  重 runtime 误入，并在同一切片加入相应门禁。Markdown 隔离不自动触发
+  服务端迁移；只有无客户端交互且能保持安全、DOM/CSS、可访问性与渲染语义
+  的展示才迁到 Server Component，编辑与实时预览继续使用 route-owned
+  Client Component leaf。
+- Wiki 的 Catalog、Modal、Preferences、Auth 与 Workshop 的 Registry、
+  Preview、Browser Auth、private data scope 保持各自的 provider/runtime
+  生命周期，并挂在最窄的 owning layout。本阶段不提取统一 session、provider
+  或 runtime；只有相同运行时语义出现第二个真实 delivery-unit 消费者时再评估。
+
 ## 5. Zone 路由与域名
 
 Wiki 只有在 enable flag 为 `true` 且 origin 有效时才注册 rewrite。
