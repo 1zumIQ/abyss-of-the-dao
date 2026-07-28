@@ -1,28 +1,87 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-describe('Scripts zone headers', () => {
-  it('keeps the entire test zone private, uncached, and CORS-readable', () => {
-    const source = readFileSync('next.config.mjs', 'utf8');
-    const layoutSource = readFileSync('src/app/layout.tsx', 'utf8');
-    const proxySource = readFileSync('src/proxy.ts', 'utf8');
+const { proxy } = await vi.importActual<{
+  proxy(request: NextRequest): Response;
+}>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
-    expect(source).toContain("source: '/:path*'");
-    expect(source).toContain("key: 'X-Daoyuan-Zone', value: 'scripts'");
-    expect(source).toContain("key: 'Access-Control-Allow-Origin', value: '*'");
-    expect(source).toContain("key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS'");
-    expect(source).toContain("key: 'Cache-Control', value: 'no-store'");
-    expect(source).toContain("key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive'");
-    expect(source).toContain("key: 'X-Content-Type-Options', value: 'nosniff'");
-    expect(source).not.toContain('immutable');
-    expect(source).not.toContain("source: '/widgets/:path*'");
-    expect(layoutSource).toContain("import { connection } from 'next/server'");
-    expect(layoutSource).toContain('await connection()');
-    expect(proxySource).toContain("process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true'");
-    expect(proxySource).toContain('status: 404');
-    expect(proxySource).toContain('status: 204');
-    expect(proxySource).toContain('status: 405');
-    expect(proxySource).toContain("'Cache-Control': 'no-store'");
-    expect(proxySource).not.toContain('/scripts-disabled');
+const EXPECTED_HEADERS = {
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Origin': '*',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Daoyuan-Zone': 'scripts',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+} as const;
+
+function request(method = 'GET'): NextRequest {
+  return new NextRequest('https://daoyuan.example/scripts/fixture.html', {
+    method,
+  });
+}
+
+function expectZoneHeaders(headers: Headers): void {
+  for (const [key, value] of Object.entries(EXPECTED_HEADERS)) {
+    expect(headers.get(key)).toBe(value);
+  }
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('Scripts zone delivery policy', () => {
+  it('applies the private read-only headers to every configured path', async () => {
+    const configModule = await import(
+      pathToFileURL(resolve(process.cwd(), 'next.config.mjs')).href
+    ) as {
+      default: {
+        headers(): Promise<readonly {
+          source: string;
+          headers: readonly { key: string; value: string }[];
+        }[]>;
+      };
+    };
+
+    const rules = await configModule.default.headers();
+
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.source).toBe('/:path*');
+    expect(Object.fromEntries(
+      rules[0]?.headers.map(({ key, value }) => [key, value]) ?? [],
+    )).toEqual(EXPECTED_HEADERS);
+  });
+
+  it('fails closed before serving a disabled zone', () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'TRUE');
+
+    const response = proxy(request());
+
+    expect(response.status).toBe(404);
+    expectZoneHeaders(response.headers);
+  });
+
+  it('serves preflight and rejects write methods with an explicit Allow policy', () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+
+    const preflight = proxy(request('OPTIONS'));
+    const write = proxy(request('POST'));
+
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+    expectZoneHeaders(preflight.headers);
+    expect(write.status).toBe(405);
+    expect(write.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+    expectZoneHeaders(write.headers);
+  });
+
+  it.each(['GET', 'HEAD'])('forwards enabled %s requests with zone headers', (method) => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+
+    const response = proxy(request(method));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expectZoneHeaders(response.headers);
   });
 });

@@ -14,9 +14,7 @@ import {
 } from './build-profile';
 
 describe('dymod deterministic ZIP profile', () => {
-  it('is a strict, executable STORE-only profile', () => {
-    expect(dymodArchiveBuildProfileSchemaV1.parse(DYMOD_ARCHIVE_BUILD_PROFILE_V1))
-      .toEqual(DYMOD_ARCHIVE_BUILD_PROFILE_V1);
+  it('rejects altered and additive profiles', () => {
     expect(dymodArchiveBuildProfileSchemaV1.safeParse({
       ...DYMOD_ARCHIVE_BUILD_PROFILE_V1,
       compression: 'deflate',

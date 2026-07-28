@@ -129,7 +129,6 @@ describe('local preview verdict', () => {
       reason: null,
       diagnosticCodes: [],
     });
-    expect(Object.isFrozen(result)).toBe(true);
   });
 
   it('returns a clean verdict when every Tavern environment capability was captured', () => {

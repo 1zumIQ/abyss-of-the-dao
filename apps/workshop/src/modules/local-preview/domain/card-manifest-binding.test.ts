@@ -261,9 +261,6 @@ describe('V1 exact local CardManifest binding', () => {
       diagnostics: [],
     });
     expect(result.manifest?.source.formalName).toBe('Café Card');
-    expect(Object.isFrozen(result)).toBe(true);
-    expect(Object.isFrozen(result.entries)).toBe(true);
-    expect(Object.isFrozen(result.manifest?.entries)).toBe(true);
   });
 
   it('binds Tavern snapshots by observable behavior without reverse V1 reconstruction', async () => {

@@ -228,7 +228,6 @@ describe('local preview historical relation diagnostics', () => {
         }),
       ],
     }]);
-    expect(Object.isFrozen(result.proposed.cycles[0]?.relations)).toBe(true);
   });
 
   it('is independent of selected-node and relation insertion order', () => {

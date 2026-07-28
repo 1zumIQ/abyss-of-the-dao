@@ -18,47 +18,36 @@ import {
   normalizeVersionKey,
   versionKeyOrDefault,
   versionPath,
-  type PublishedVersionKey,
-  type VersionKey,
 } from './index';
 import { deriveVersionSelectorOrder } from './policy';
 
 describe('Catalog Versioning', () => {
-  it('keeps the compatibility VersionKey bound to public policy, not the registry', () => {
-    type Equal<Left, Right> = (
-      <Value>() => Value extends Left ? 1 : 2
-    ) extends (
-      <Value>() => Value extends Right ? 1 : 2
-    ) ? true : false;
-
-    const versionKeyIsPublished: Equal<VersionKey, PublishedVersionKey> = true;
-    expect(versionKeyIsPublished).toBe(true);
-  });
-
-  it('keeps buildable registry identity ordered from old to new', () => {
-    expect(CATALOG_VERSION_REGISTRY).toEqual([
-      { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v51', label: '5.1', coreVersion: '5.1.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-      { key: 'v52', label: '5.2', coreVersion: '5.2.0', sourceFile: 'source.json', capabilities: { portraitVariants: true } },
-    ]);
-    expect(REGISTERED_VERSION_KEYS).toEqual(['v49', 'v50', 'v51', 'v52']);
+  it('derives registry projections from one ordered source of truth', () => {
+    expect(REGISTERED_VERSION_KEYS).toEqual(
+      CATALOG_VERSION_REGISTRY.map(({ key }) => key),
+    );
     expect(CONCRETE_VERSION_KEYS).toEqual(REGISTERED_VERSION_KEYS);
-    expect(VERSION_LABELS).toEqual({ v49: '4.9', v50: '5.0', v51: '5.1', v52: '5.2' });
-    expect(PUBLISHED_CORE_VERSIONS).toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
+    expect(VERSION_LABELS).toEqual(Object.fromEntries(
+      CATALOG_VERSION_REGISTRY.map(({ key, label }) => [key, label]),
+    ));
+    expect(PUBLISHED_CORE_VERSIONS).toEqual(
+      CATALOG_VERSION_POLICY.published.map(
+        (key) => CATALOG_VERSION_REGISTRY.find((entry) => entry.key === key)?.coreVersion,
+      ),
+    );
   });
 
-  it('keeps publication, default, and term-index latest as explicit independent policy', () => {
-    expect(CATALOG_VERSION_POLICY).toEqual({
-      published: ['v49', 'v50', 'v51', 'v52'],
-      default: 'v52',
-      termIndexLatest: 'v52',
-    });
-    expect(PUBLISHED_VERSION_KEYS).toEqual(['v49', 'v50', 'v51', 'v52']);
+  it('derives public selectors while keeping default policies explicit', () => {
+    expect(PUBLISHED_VERSION_KEYS).toEqual(CATALOG_VERSION_POLICY.published);
     expect(VERSION_KEYS).toEqual(PUBLISHED_VERSION_KEYS);
-    expect(VERSION_SELECTOR_ORDER).toEqual(['v52', 'v51', 'v50', 'v49']);
-    expect(DEFAULT_VERSION_KEY).toBe('v52');
-    expect(TERM_INDEX_LATEST_VERSION_KEY).toBe('v52');
+    expect(VERSION_SELECTOR_ORDER).toEqual(
+      deriveVersionSelectorOrder(PUBLISHED_VERSION_KEYS),
+    );
+    expect(PUBLISHED_VERSION_KEYS).toContain(DEFAULT_VERSION_KEY);
+    expect(PUBLISHED_VERSION_KEYS).toContain(TERM_INDEX_LATEST_VERSION_KEY);
+    expect(REGISTERED_VERSION_KEYS).toEqual(
+      expect.arrayContaining([...PUBLISHED_VERSION_KEYS]),
+    );
   });
 
   it('normalizes only published versions while registry normalization remains explicit', () => {

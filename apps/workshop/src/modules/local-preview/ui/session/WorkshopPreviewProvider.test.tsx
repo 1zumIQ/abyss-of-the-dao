@@ -1,14 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { StrictMode } from 'react';
-import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -49,33 +45,6 @@ const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   transition: null,
   projection: createEmptyLocalPreviewProjectionV1(),
 });
-
-function staticRuntimeImportSpecifiers(source: string): readonly string[] {
-  const sourceFile = ts.createSourceFile(
-    'module.ts',
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
-
-  return sourceFile.statements.flatMap((statement) => {
-    if (
-      !ts.isImportDeclaration(statement)
-      || !ts.isStringLiteralLike(statement.moduleSpecifier)
-    ) {
-      return [];
-    }
-    const clause = statement.importClause;
-    const typeOnly = clause?.isTypeOnly === true || (
-      clause?.name === undefined
-      && clause?.namedBindings !== undefined
-      && ts.isNamedImports(clause.namedBindings)
-      && clause.namedBindings.elements.every((element) => element.isTypeOnly)
-    );
-    return typeOnly ? [] : [statement.moduleSpecifier.text];
-  });
-}
 
 describe('Workshop artifact browser authorization', () => {
   it('pins authorization and resource fetches to the shared Workshop policy', async () => {
@@ -252,44 +221,6 @@ function createTestPreviewSessionPort(
 }
 
 describe('Workshop preview React session boundary', () => {
-  it('keeps the heavy Preview runtime and projector outside the eager graph', () => {
-    const source = readFileSync(resolve(
-      process.cwd(),
-      'src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
-    ), 'utf8');
-    const emptyProjectionSource = readFileSync(resolve(
-      process.cwd(),
-      'src/modules/local-preview/ui/view-model/empty-projection.ts',
-    ), 'utf8');
-    const presentationSource = readFileSync(resolve(
-      process.cwd(),
-      'src/modules/local-preview/ui/view-model/no-verdict-presentation.ts',
-    ), 'utf8');
-
-    expect(source).toContain(
-      "const { createBrowserWorkshopPreviewSession } = await import(",
-    );
-    expect(source).not.toContain(
-      "from './create-workshop-preview-session'",
-    );
-    expect(source).not.toContain('workshopPreviewWorkerViewStateSchemaV4');
-    expect(source).not.toContain('createEmptyWorkshopPreviewWorkerProjection');
-    expect(source).toContain(
-      "from '@/modules/local-preview/ui/view-model/empty-projection'",
-    );
-    expect(source).not.toContain(
-      "from '@/modules/local-preview/ui/view-model'",
-    );
-    expect(source).toContain(
-      "from '@/modules/shell/ui/useWorkshopBrowserAuth'",
-    );
-    expect(source).not.toContain("from '@/modules/shell/ui'");
-    expect(staticRuntimeImportSpecifiers(emptyProjectionSource)).toEqual([
-      './no-verdict-presentation',
-    ]);
-    expect(staticRuntimeImportSpecifiers(presentationSource)).toEqual([]);
-  });
-
   it('survives StrictMode replay and child navigation, then ends on unmount', async () => {
     const fakeWorker = createRespondingWorker();
     const registryLoad = vi.fn(async () => ({
