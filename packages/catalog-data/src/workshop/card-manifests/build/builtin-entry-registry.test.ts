@@ -147,7 +147,12 @@ describe('reviewed built-in entry registry', () => {
       expect(members(catalogVersion, 'daoyuan.worldbook.core.mvu'))
         .toEqual(mvuWorldbookEntries);
       expect(members(catalogVersion, 'daoyuan.regex.core.mvu.statusbar'))
-        .toEqual(statusbarEntries);
+        .toEqual(new Set([
+          ...statusbarEntries,
+          ...(catalogVersion === 'v53'
+            ? ['daoyuan.regex.吃鱼_mvu状态栏_v1_9_3']
+            : []),
+        ]));
     }
     for (const catalogVersion of ['v50', 'v51'] as const) {
       expect(members(catalogVersion, 'daoyuan.聚宝乾坤')).toEqual(treasureEntries);
