@@ -14,7 +14,10 @@ import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import {
+  CharacterPortraitImage,
+  useOriginalCharacterPortraitBlurDataURL,
+} from '@/modules/catalog/character/ui';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -37,6 +40,7 @@ export function CharacterModalLoadingState({
 } = {}) {
   const modalInteraction = useModalInteractionContext();
   const portrait = portraitProp ?? modalInteraction?.openingPortrait;
+  const portraitBlurDataURL = useOriginalCharacterPortraitBlurDataURL(portrait);
   const imageSize = hasWikiPortraitDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : undefined;
@@ -89,10 +93,10 @@ export function CharacterModalLoadingState({
           >
             {portrait ? (
               <>
-                {portrait.blurDataURL ? (
+                {portraitBlurDataURL ? (
                   <div
                     className="c-character-modal__media-blur-bg"
-                    style={{ backgroundImage: `url("${portrait.blurDataURL}")` }}
+                    style={{ backgroundImage: `url("${portraitBlurDataURL}")` }}
                   />
                 ) : null}
                 <CharacterPortraitImage

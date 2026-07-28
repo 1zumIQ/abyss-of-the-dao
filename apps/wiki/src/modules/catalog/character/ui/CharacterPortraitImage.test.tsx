@@ -64,13 +64,17 @@ describe('CharacterPortraitImage', () => {
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('unoptimized');
   });
 
-  it('serves the original URL unoptimized while forwarding refs and events', () => {
+  it('serves the original URL unoptimized without replaying blur after it loads', () => {
     const ref = createRef<HTMLImageElement>();
     const onLoad = vi.fn();
-    render(
+    const originalPortrait = {
+      ...portrait,
+      url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff.webp',
+    };
+    const { unmount } = render(
       <CharacterPortraitImage
         ref={ref}
-        portrait={portrait}
+        portrait={originalPortrait}
         delivery="original"
         alt="林若悠"
         loading="eager"
@@ -80,7 +84,7 @@ describe('CharacterPortraitImage', () => {
     );
 
     expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
-      src: portrait.url,
+      src: originalPortrait.url,
       unoptimized: true,
       placeholder: 'blur',
       loading: 'eager',
@@ -92,6 +96,23 @@ describe('CharacterPortraitImage', () => {
 
     fireEvent.load(ref.current!);
     expect(onLoad).toHaveBeenCalledOnce();
+
+    unmount();
+    nextImageMock.mockClear();
+    render(
+      <CharacterPortraitImage
+        portrait={originalPortrait}
+        delivery="original"
+        alt="林若悠"
+      />,
+    );
+
+    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+      src: originalPortrait.url,
+      unoptimized: true,
+    }));
+    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
+    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
   });
 
   it('uses fill without inventing a blur placeholder for migrated history', () => {
