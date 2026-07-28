@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
 
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
+import { useWikiWindowVirtualizer } from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {
@@ -127,7 +127,10 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
 
   const rows = useMemo(() => chunkFortunes(fortunes, metrics.columns), [fortunes, metrics.columns]);
   const shouldVirtualize = fortunes.length > VIRTUALIZATION_THRESHOLD;
-  const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
+  const {
+    isActive: isVirtualizing,
+    virtualizer: rowVirtualizer,
+  } = useWikiWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,
@@ -139,7 +142,13 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
 
   useEffect(() => {
     rowVirtualizer.measure();
-  }, [metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
+  }, [
+    isVirtualizing,
+    metrics.columns,
+    metrics.gapPx,
+    metrics.rowHeightPx,
+    rowVirtualizer,
+  ]);
 
   function handleSelect(id: number) {
     selectFortune(id);
@@ -151,7 +160,11 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
 
   const gridStyle: VirtualGridStyle = { '--virtual-grid-columns': String(metrics.columns) };
 
-  if (!shouldVirtualize) {
+  if (!isVirtualizing) {
+    const staticFortunes = shouldVirtualize
+      ? fortunes.slice(0, VIRTUALIZATION_THRESHOLD)
+      : fortunes;
+
     return (
       <section
         ref={gridRef}
@@ -159,7 +172,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
         aria-label="气运列表"
         style={gridStyle}
       >
-        {fortunes.map((fortune) => (
+        {staticFortunes.map((fortune) => (
           <FortuneListItem
             key={fortune.id}
             fortune={fortune}

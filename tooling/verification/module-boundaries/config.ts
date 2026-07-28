@@ -828,6 +828,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.changelog.ui', to: 'catalog.changelog.internal' },
     { from: 'catalog.changelog.ui', to: 'catalog.changelog.client' },
     { from: 'catalog.changelog.ui', to: 'catalog.changelog.modal-opening' },
+    { from: 'catalog.changelog.ui', to: 'shared.ui' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.character.domain' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.contracts' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.client' },

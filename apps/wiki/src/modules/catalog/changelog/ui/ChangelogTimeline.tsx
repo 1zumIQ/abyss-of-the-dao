@@ -11,12 +11,13 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { useWindowVirtualizer, type ReactVirtualizer } from '@tanstack/react-virtual';
+import type { ReactVirtualizer } from '@tanstack/react-virtual';
 import {
   ChangelogCharacterLink,
   resolveChangelogModalRoute,
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
+import { useWikiWindowVirtualizer } from '@/shared/ui';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -211,20 +212,29 @@ function useVirtualRows<T>(
   }, [hydrated, items.length, options]);
 
   const rows = useMemo(() => chunkItems(items, metrics.columns), [items, metrics.columns]);
-  const shouldVirtualize = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
-  const rowVirtualizer = useWindowVirtualizer<HTMLDivElement>({
+  const hasVirtualizableItems = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
+  const {
+    isActive: shouldVirtualize,
+    virtualizer: rowVirtualizer,
+  } = useWikiWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,
     getItemKey: (index) => options.getItemKey(rows[index] ?? [], index),
     overscan: 2,
     scrollMargin: metrics.scrollMargin,
-    enabled: shouldVirtualize && rows.length > 0,
+    enabled: hasVirtualizableItems && rows.length > 0,
   });
 
   useEffect(() => {
     rowVirtualizer.measure();
-  }, [metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
+  }, [
+    metrics.columns,
+    metrics.gapPx,
+    metrics.rowHeightPx,
+    rowVirtualizer,
+    shouldVirtualize,
+  ]);
 
   return {
     containerRef,
@@ -232,6 +242,7 @@ function useVirtualRows<T>(
     metrics,
     rows,
     rowVirtualizer,
+    hasVirtualizableItems,
     shouldVirtualize,
   };
 }
@@ -349,6 +360,7 @@ function VirtualizedAddedGrid({
     metrics,
     rows,
     rowVirtualizer,
+    hasVirtualizableItems,
     shouldVirtualize,
   } = useVirtualRows(characters, measureOptions);
   const gridStyle: VirtualRowStyle = {
@@ -356,7 +368,7 @@ function VirtualizedAddedGrid({
   };
 
   if (!shouldVirtualize) {
-    const staticCharacters = hydrated
+    const staticCharacters = hydrated && !hasVirtualizableItems
       ? characters
       : characters.slice(0, INITIAL_STATIC_CHARACTER_COUNT);
 
@@ -566,6 +578,7 @@ function VirtualizedUpdatedList({
     metrics,
     rows,
     rowVirtualizer,
+    hasVirtualizableItems,
     shouldVirtualize,
   } = useVirtualRows(characters, measureOptions);
   const listStyle: VirtualRowStyle = {
@@ -573,7 +586,7 @@ function VirtualizedUpdatedList({
   };
 
   if (!shouldVirtualize) {
-    const staticCharacters = hydrated
+    const staticCharacters = hydrated && !hasVirtualizableItems
       ? characters
       : characters.slice(0, INITIAL_STATIC_CHARACTER_COUNT);
 
