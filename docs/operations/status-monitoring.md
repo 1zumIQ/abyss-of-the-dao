@@ -79,16 +79,20 @@ X-Daoyuan-Zone: wiki | workshop
 | `[Production] 网站与图鉴` | `https://daoyuan.mayuworld.com/` | `200` | 无 | 网站与图鉴 | 道渊主站、页面路由与公开图鉴内容。 |
 | `[Production] 账户与登录` | `https://daoyuan.mayuworld.com/api/auth/session` | `200` | 无 | 账户与登录 | 匿名会话读取、Session 配置与登录基础能力；不代表 Discord OAuth 全流程。 |
 | `[Production] 点赞与分享` | `https://daoyuan.mayuworld.com/api/readyz/community` | `204` | readiness Bearer | 点赞与分享 | 检查 Applause 配置与 Wiki Upstash Redis；不把 Runtime Cache 当作可用性依赖。 |
-| `[Production] Workshop 浏览` | `https://daoyuan.mayuworld.com/workshop/api/readyz/registry` | `204` | readiness Bearer | Workshop 浏览 | 读取 private current pointer、公开 immutable Registry Index，并完成信任根、签名与内容完整性验证。 |
+| `[Production] Workshop 浏览` | `https://daoyuan.mayuworld.com/workshop/api/readyz/registry` | `204` | readiness Bearer | Workshop 浏览 | 读取 Neon durable Registry head/snapshot/object、private current pointer 与公开 immutable Registry Index，并完成信任根、签名与内容完整性验证。 |
 | `[Production] Workshop 创作` | `https://daoyuan.mayuworld.com/workshop/api/readyz/authoring` | `204` | readiness Bearer | Workshop 创作 | 对 Neon 执行 `SELECT 1`，并对 private Blob current pointer 执行 `HEAD`；不启动发布 Workflow。 |
 | `[Production] Workshop 下载` | `https://daoyuan.mayuworld.com/workshop/api/readyz/downloads` | `204` | readiness Bearer | Workshop 下载 | 检查 Registry、Neon、下载用 Upstash Redis，以及 Auth origin、Session、subject HMAC 和 Blob 环境配置；不签发真实下载能力。 |
 | `[Production] 小组件 CDN` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/manifest.json` | `200` | 无 | 小组件 CDN | Production Widget release 的可变 manifest 指针；正式发布流程继续负责逐文件字节与缓存策略验证。 |
 
-建议的初始公共 Monitor 配置：
+公共 Monitor 配置：
 
 - Monitor 类型：Expected status code。
 - HTTP method：`GET`。
-- Check frequency：`60` 秒；四个 `readyz` 可放宽到 `120` 秒以减少依赖探测。
+- Check frequency：
+  - Workshop `registry`、`authoring`、`downloads` 三个会访问 Neon 的
+    `readyz` 统一为 `1800` 秒；
+  - 其它不访问 Neon 的公共 Monitor 与内部 `healthz` 使用当前 Free 账户可选的
+    `180` 秒。
 - Request timeout：`15` 秒。
 - Follow redirects：默认关闭，以免错误跳转被当成成功；只有
   `[Production] 网站与图鉴` 开启，因为 `/` 会按用户偏好跳转到当前版本页，
@@ -96,6 +100,19 @@ X-Daoyuan-Zone: wiki | workshop
 - Verify SSL：开启。
 - Regions：至少 Asia；只有确实面向对应地区时再增加 US、EU 或 AU。
 - Status Page widget：`history`；公开名称与说明使用上表内容。
+
+当前 Better Stack 账户的 Check frequency 面板可选 `3`、`5`、`10`、`15` 与
+`30` 分钟，最长为 30 分钟；[官方说明](https://betterstack.com/docs/uptime/check-frequency/)
+只声明 Free 最短 3 分钟、付费最短 30 秒，API 文档没有声明全平台最长值。因此
+30 分钟是本账户的当前可配置上限，不写成永久 API 契约。
+
+三个 Workshop `readyz` 应保持在同一分钟附近执行，避免把一次依赖检查拆成三个
+Neon 唤醒窗口。Neon Free 在 5 分钟无活动后休眠；忽略真实用户流量、确认重试与
+探针执行时间时，30 分钟检查周期的理论上限是每轮约 5 分钟 active、25 分钟
+suspended，即最多约 83.3% 的墙钟时间处于休眠。Workshop 三条 Vercel
+maintenance Cron 固定在 `00:10`、`08:10`、`16:10` UTC，尽力与当前约
+`:10`/`:40` UTC 的 Monitor 检查簇共用唤醒窗口；该同相只是成本优化，不参与
+正确性。
 
 Status Page 可以把一个 Monitor 作为资源，并单独设置公开名称、说明和历史
 widget；字段定义见 Better Stack 的

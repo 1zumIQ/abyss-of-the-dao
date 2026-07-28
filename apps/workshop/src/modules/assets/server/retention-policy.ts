@@ -5,9 +5,9 @@ const MINUTE_MS = 60 * 1_000;
 
 export const WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION = 2;
 
-// Production asset maintenance runs every five minutes. The five-hour
-// quarantine window leaves one hour inside the six-hour operational target
-// for scheduling, bounded retries, and backlog draining.
+// Production asset maintenance runs every eight hours. The five-hour
+// quarantine window plus the worst scheduling phase leaves about one hour
+// inside the fourteen-hour operational target for jitter and bounded work.
 export const WORKSHOP_QUARANTINE_TTL_MS = 5 * HOUR_MS;
 
 // Canonical WebP deletion is irreversible. Keep a full day of continuously
