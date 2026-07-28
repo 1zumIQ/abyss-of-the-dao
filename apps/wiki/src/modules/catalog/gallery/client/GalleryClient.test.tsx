@@ -15,7 +15,7 @@ import {
 import { GalleryClient } from './GalleryClient';
 import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
 import { ApplauseStore } from '@/modules/catalog/applause/client';

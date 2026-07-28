@@ -20,6 +20,7 @@
     "test:redis:provider": "tsx tooling/applause/run-redis-provider-tests.ts",
     "validate:runtime-env": "tsx tooling/runtime/validate-runtime-env.ts",
     "validate:agent-friendly": "node tooling/publishing/validate-agent-friendly.mjs",
+    "verify:route-runtime-boundaries": "tsx tooling/performance/verify-route-runtime-boundaries.ts",
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {

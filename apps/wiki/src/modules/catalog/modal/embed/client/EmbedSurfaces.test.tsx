@@ -8,7 +8,7 @@ import {
 import {
   EmbedCloseSurface,
 } from './index';
-import { EmbedWikiLink } from '@/modules/catalog/modal/ui';
+import { EmbedWikiLink } from '@/modules/catalog/modal/ui/EmbedWikiLink';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
