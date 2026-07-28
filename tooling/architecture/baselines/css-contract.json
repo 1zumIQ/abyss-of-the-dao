@@ -5,7 +5,7 @@
         "stylesheets": [
           "6b49da8482fa11619e4709fc998d564226d94a80e1e1107244fd9d97bbcded1b",
           "f742d770829950c94d1abd56a38e8a83b1fd2493467c0f51e609eea9b11baeea",
-          "f65f28bdf31d1bfc87a7cf404534815bbf683866bcbacc469ef1fd50f846bd50"
+          "a6898bb22b27ebac5288dca8b9731233f16c9589f080eb54009ebe16a04b4451"
         ]
       }
     ],
@@ -4205,11 +4205,6 @@
                     "value": "#fb2c36"
                   },
                   {
-                    "property": "--color-neutral-900",
-                    "type": "declaration",
-                    "value": "#171717"
-                  },
-                  {
                     "property": "--color-black",
                     "type": "declaration",
                     "value": "#000"
@@ -4427,11 +4422,6 @@
                         "property": "--color-red-500",
                         "type": "declaration",
                         "value": "lab(55.4814% 75.0732 48.8528)"
-                      },
-                      {
-                        "property": "--color-neutral-900",
-                        "type": "declaration",
-                        "value": "lab(7.78201% -.0000149012 0)"
                       }
                     ],
                     "selector": ":root,:host",
@@ -7050,17 +7040,6 @@
                 ],
                 "params": "(color:color-mix(in lab, red, red))",
                 "type": "at-rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "background-color",
-                    "type": "declaration",
-                    "value": "var(--color-neutral-900)"
-                  }
-                ],
-                "selector": ".bg-neutral-900",
-                "type": "rule"
               },
               {
                 "nodes": [
@@ -28640,89 +28619,6 @@
               {
                 "property": "z-index",
                 "type": "declaration",
-                "value": "calc(var(--z-local-fg) + 3)"
-              },
-              {
-                "property": "opacity",
-                "type": "declaration",
-                "value": "1"
-              },
-              {
-                "property": "pointer-events",
-                "type": "declaration",
-                "value": "none"
-              },
-              {
-                "property": "transition",
-                "type": "declaration",
-                "value": "opacity .22s"
-              },
-              {
-                "property": "position",
-                "type": "declaration",
-                "value": "absolute"
-              },
-              {
-                "property": "inset",
-                "type": "declaration",
-                "value": "0"
-              }
-            ],
-            "selector": ".c-character-modal__portrait-fallback",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "opacity",
-                "type": "declaration",
-                "value": "0"
-              }
-            ],
-            "selector": ".c-character-modal__portrait-fallback.is-releasing",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "z-index",
-                "type": "declaration",
-                "value": "var(--z-local-bg)"
-              },
-              {
-                "property": "filter",
-                "type": "declaration",
-                "value": "blur(1.5rem)brightness(.6)saturate(1.2)"
-              },
-              {
-                "property": "background-position",
-                "type": "declaration",
-                "value": "50%"
-              },
-              {
-                "property": "background-size",
-                "type": "declaration",
-                "value": "cover"
-              },
-              {
-                "property": "position",
-                "type": "declaration",
-                "value": "absolute"
-              },
-              {
-                "property": "inset",
-                "type": "declaration",
-                "value": "-10%"
-              }
-            ],
-            "selector": ".c-character-modal__portrait-fallback-blur",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "z-index",
-                "type": "declaration",
                 "value": "var(--z-local-fg)"
               },
               {
@@ -28751,95 +28647,8 @@
                 "value": "0"
               }
             ],
-            "selector": ".c-character-modal__portrait-fallback-image,.c-character-modal__media img,.c-character-modal__media .c-text-avatar--large",
+            "selector": ".c-character-modal__media img,.c-character-modal__media .c-text-avatar--large",
             "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "z-index",
-                "type": "declaration",
-                "value": "var(--z-local-fg)"
-              },
-              {
-                "property": "transition",
-                "type": "declaration",
-                "value": "opacity .2s"
-              }
-            ],
-            "selector": ".c-character-modal__media .c-character-modal__media-image--thumb",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "opacity",
-                "type": "declaration",
-                "value": "0"
-              },
-              {
-                "property": "pointer-events",
-                "type": "declaration",
-                "value": "none"
-              },
-              {
-                "property": "transition",
-                "type": "declaration",
-                "value": "opacity 0s .18s"
-              }
-            ],
-            "selector": ".c-character-modal__media .c-character-modal__media-image--thumb.is-hidden",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "z-index",
-                "type": "declaration",
-                "value": "calc(var(--z-local-fg) + 1)"
-              },
-              {
-                "property": "opacity",
-                "type": "declaration",
-                "value": "0"
-              },
-              {
-                "property": "transition",
-                "type": "declaration",
-                "value": "opacity .2s"
-              }
-            ],
-            "selector": ".c-character-modal__media .c-character-modal__media-image--large",
-            "type": "rule"
-          },
-          {
-            "nodes": [
-              {
-                "property": "opacity",
-                "type": "declaration",
-                "value": "1"
-              }
-            ],
-            "selector": ".c-character-modal__media .c-character-modal__media-image--large.is-loaded",
-            "type": "rule"
-          },
-          {
-            "name": "media",
-            "nodes": [
-              {
-                "nodes": [
-                  {
-                    "property": "transition",
-                    "type": "declaration",
-                    "value": "none"
-                  }
-                ],
-                "selector": ".c-character-modal__portrait-fallback,.c-character-modal__media .c-character-modal__media-image--thumb,.c-character-modal__media .c-character-modal__media-image--large,.c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media",
-                "type": "rule"
-              }
-            ],
-            "params": "(prefers-reduced-motion:reduce)",
-            "type": "at-rule"
           },
           {
             "nodes": [
@@ -28891,9 +28700,29 @@
           {
             "nodes": [
               {
+                "property": "--portrait-switch-button-size",
+                "type": "declaration",
+                "value": "1.625rem"
+              },
+              {
+                "property": "--portrait-switch-gap",
+                "type": "declaration",
+                "value": ".125rem"
+              },
+              {
                 "property": "z-index",
                 "type": "declaration",
                 "value": "var(--z-modal-absolute)"
+              },
+              {
+                "property": "align-items",
+                "type": "declaration",
+                "value": "center"
+              },
+              {
+                "property": "gap",
+                "type": "declaration",
+                "value": "var(--portrait-switch-gap)"
               },
               {
                 "property": "-webkit-backdrop-filter",
@@ -28911,6 +28740,21 @@
                 "value": "inherit"
               },
               {
+                "property": "white-space",
+                "type": "declaration",
+                "value": "nowrap"
+              },
+              {
+                "property": "-webkit-user-select",
+                "type": "declaration",
+                "value": "none"
+              },
+              {
+                "property": "user-select",
+                "type": "declaration",
+                "value": "none"
+              },
+              {
                 "property": "cursor",
                 "type": "declaration",
                 "value": "pointer"
@@ -28926,6 +28770,11 @@
                 "value": "transparent"
               },
               {
+                "property": "touch-action",
+                "type": "declaration",
+                "value": "pan-y"
+              },
+              {
                 "property": "background",
                 "type": "declaration",
                 "value": "#0a0c09ad"
@@ -28939,16 +28788,6 @@
                 "property": "border-radius",
                 "type": "declaration",
                 "value": "999rem"
-              },
-              {
-                "property": "align-items",
-                "type": "declaration",
-                "value": "center"
-              },
-              {
-                "property": "gap",
-                "type": "declaration",
-                "value": ".125rem"
               },
               {
                 "property": "padding",
@@ -28976,6 +28815,21 @@
           },
           {
             "nodes": [
+              {
+                "property": "z-index",
+                "type": "declaration",
+                "value": "var(--z-local-fg)"
+              },
+              {
+                "property": "width",
+                "type": "declaration",
+                "value": "var(--portrait-switch-button-size)"
+              },
+              {
+                "property": "height",
+                "type": "declaration",
+                "value": "var(--portrait-switch-button-size)"
+              },
               {
                 "property": "color",
                 "type": "declaration",
@@ -29007,16 +28861,6 @@
                 "value": "center"
               },
               {
-                "property": "width",
-                "type": "declaration",
-                "value": "1.625rem"
-              },
-              {
-                "property": "height",
-                "type": "declaration",
-                "value": "1.625rem"
-              },
-              {
                 "property": "font-size",
                 "type": "declaration",
                 "value": "1rem"
@@ -29035,10 +28879,110 @@
                 "property": "display",
                 "type": "declaration",
                 "value": "inline-grid"
+              },
+              {
+                "property": "position",
+                "type": "declaration",
+                "value": "relative"
               }
             ],
             "selector": ".c-portrait-switch__button",
             "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "z-index",
+                "type": "declaration",
+                "value": "var(--z-local-bg)"
+              },
+              {
+                "property": "width",
+                "type": "declaration",
+                "value": "var(--portrait-switch-button-size)"
+              },
+              {
+                "property": "height",
+                "type": "declaration",
+                "value": "var(--portrait-switch-button-size)"
+              },
+              {
+                "property": "will-change",
+                "type": "declaration",
+                "value": "transform"
+              },
+              {
+                "property": "pointer-events",
+                "type": "declaration",
+                "value": "none"
+              },
+              {
+                "property": "background",
+                "type": "declaration",
+                "value": "linear-gradient(#faefcdf0,#dab868e6)"
+              },
+              {
+                "property": "border-radius",
+                "type": "declaration",
+                "value": "999rem"
+              },
+              {
+                "property": "transition",
+                "type": "declaration",
+                "value": "transform .26s cubic-bezier(.2,.8,.26,1)"
+              },
+              {
+                "property": "position",
+                "type": "declaration",
+                "value": "absolute"
+              },
+              {
+                "property": "top",
+                "type": "declaration",
+                "value": ".1875rem"
+              },
+              {
+                "property": "left",
+                "type": "declaration",
+                "value": ".1875rem"
+              },
+              {
+                "property": "box-shadow",
+                "type": "declaration",
+                "value": "inset 0 0 0 .0625rem #ffffff3d,0 .125rem .5rem #00000047"
+              }
+            ],
+            "selector": ".c-portrait-switch__thumb",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "transition",
+                "type": "declaration",
+                "value": "none"
+              }
+            ],
+            "selector": ".c-portrait-switch--dragging .c-portrait-switch__thumb",
+            "type": "rule"
+          },
+          {
+            "name": "media",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "transition",
+                    "type": "declaration",
+                    "value": "none"
+                  }
+                ],
+                "selector": ".c-portrait-switch__thumb",
+                "type": "rule"
+              }
+            ],
+            "params": "(prefers-reduced-motion:reduce)",
+            "type": "at-rule"
           },
           {
             "nodes": [
@@ -29078,16 +29022,6 @@
                 "property": "color",
                 "type": "declaration",
                 "value": "#11140ff5"
-              },
-              {
-                "property": "background",
-                "type": "declaration",
-                "value": "linear-gradient(#faefcdf0,#dab868e6)"
-              },
-              {
-                "property": "box-shadow",
-                "type": "declaration",
-                "value": "inset 0 0 0 .0625rem #ffffff3d,0 .125rem .5rem #00000047"
               }
             ],
             "selector": ".c-portrait-switch__button[data-active=true]",
@@ -29107,6 +29041,153 @@
           {
             "nodes": [
               {
+                "property": "cursor",
+                "type": "declaration",
+                "value": "default"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "font-variant-numeric",
+                "type": "declaration",
+                "value": "tabular-nums"
+              },
+              {
+                "property": "cursor",
+                "type": "declaration",
+                "value": "pointer"
+              },
+              {
+                "property": "pointer-events",
+                "type": "declaration",
+                "value": "auto"
+              },
+              {
+                "property": "margin",
+                "type": "declaration",
+                "value": "0"
+              },
+              {
+                "property": "padding",
+                "type": "declaration",
+                "value": "0"
+              },
+              {
+                "property": "font-size",
+                "type": "declaration",
+                "value": ".8125rem"
+              },
+              {
+                "property": "font-weight",
+                "type": "declaration",
+                "value": "600"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices .c-portrait-switch__button",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "color",
+                "type": "declaration",
+                "value": "#f8edcbd6"
+              },
+              {
+                "property": "background",
+                "type": "declaration",
+                "value": "0 0"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices:hover .c-portrait-switch__button:not([data-active=true]),.c-portrait-switch--indices:focus-visible .c-portrait-switch__button:not([data-active=true])",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "transform",
+                "type": "declaration",
+                "value": "none"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices:active .c-portrait-switch__button:not([data-active=true])",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "color",
+                "type": "declaration",
+                "value": "#f5e7bd"
+              },
+              {
+                "property": "background",
+                "type": "declaration",
+                "value": "#e4c87824"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices .c-portrait-switch__button:hover:not([data-active=true]),.c-portrait-switch--indices .c-portrait-switch__button:focus-visible:not([data-active=true])",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "transform",
+                "type": "declaration",
+                "value": "translateY(.0625rem)"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices .c-portrait-switch__button:active:not([data-active=true])",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "outline",
+                "type": "declaration",
+                "value": ".125rem solid var(--ring)"
+              },
+              {
+                "property": "outline-offset",
+                "type": "declaration",
+                "value": ".0625rem"
+              }
+            ],
+            "selector": ".c-portrait-switch--indices .c-portrait-switch__button:focus-visible",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "z-index",
+                "type": "declaration",
+                "value": "var(--z-modal-absolute)"
+              },
+              {
+                "property": "align-items",
+                "type": "declaration",
+                "value": "center"
+              },
+              {
+                "property": "gap",
+                "type": "declaration",
+                "value": ".375rem"
+              },
+              {
+                "property": "display",
+                "type": "declaration",
+                "value": "flex"
+              },
+              {
+                "property": "position",
+                "type": "declaration",
+                "value": "absolute"
+              },
+              {
                 "property": "bottom",
                 "type": "declaration",
                 "value": ".75rem"
@@ -29117,7 +29198,23 @@
                 "value": ".75rem"
               }
             ],
-            "selector": ".c-character-modal__portrait-switch",
+            "selector": ".c-character-modal__portrait-controls",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "flex",
+                "type": "declaration",
+                "value": "none"
+              },
+              {
+                "property": "position",
+                "type": "declaration",
+                "value": "relative"
+              }
+            ],
+            "selector": ".c-character-modal__portrait-controls .c-portrait-switch",
             "type": "rule"
           },
           {
@@ -29184,11 +29281,22 @@
                 "property": "color",
                 "type": "declaration",
                 "value": "#11140f"
-              },
+              }
+            ],
+            "selector": ".c-character-detail__portrait-switch .c-portrait-switch__button[data-active=true]",
+            "type": "rule"
+          },
+          {
+            "nodes": [
               {
                 "property": "background",
                 "type": "declaration",
                 "value": "linear-gradient(#f6db8b,#caa24a)"
+              },
+              {
+                "property": "border-radius",
+                "type": "declaration",
+                "value": ".125rem"
               },
               {
                 "property": "box-shadow",
@@ -29196,7 +29304,7 @@
                 "value": "inset 0 0 0 .0625rem #ffffff47,0 .125rem .5rem #00000052"
               }
             ],
-            "selector": ".c-character-detail__portrait-switch .c-portrait-switch__button[data-active=true]",
+            "selector": ".c-character-detail__portrait-switch .c-portrait-switch__thumb",
             "type": "rule"
           },
           {
@@ -35932,17 +36040,6 @@
                   }
                 ],
                 "selector": ".c-character-modal:not(.is-collapsed) .c-character-modal__media",
-                "type": "rule"
-              },
-              {
-                "nodes": [
-                  {
-                    "property": "transition",
-                    "type": "declaration",
-                    "value": "height .3s cubic-bezier(.16,1,.3,1),max-height .3s cubic-bezier(.16,1,.3,1)"
-                  }
-                ],
-                "selector": ".c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media",
                 "type": "rule"
               },
               {
@@ -43659,6 +43756,11 @@
                 "value": "4.5rem"
               },
               {
+                "property": "position",
+                "type": "declaration",
+                "value": "relative"
+              },
+              {
                 "property": "overflow",
                 "type": "declaration",
                 "value": "hidden"
@@ -44052,6 +44154,11 @@
                 "property": "transition",
                 "type": "declaration",
                 "value": "all .25s cubic-bezier(.4,0,.2,1)"
+              },
+              {
+                "property": "position",
+                "type": "declaration",
+                "value": "relative"
               },
               {
                 "property": "overflow",
@@ -48836,6 +48943,24 @@
             "type": "rule"
           },
           {
+            "name": "container",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "display",
+                    "type": "declaration",
+                    "value": "none"
+                  }
+                ],
+                "selector": ".c-mobile-tabbar__item-label",
+                "type": "rule"
+              }
+            ],
+            "params": "(max-width:22rem)",
+            "type": "at-rule"
+          },
+          {
             "nodes": [
               {
                 "property": "z-index",
@@ -49930,7 +50055,7 @@
                   {
                     "property": "--wiki-mobile-content-gutter",
                     "type": "declaration",
-                    "value": "1rem"
+                    "value": "1.5rem"
                   }
                 ],
                 "selector": ":root",
@@ -51911,13 +52036,13 @@
           }
         ],
         "counts": {
-          "declarations": 6678,
+          "declarations": 6698,
           "keyframes": 30,
           "layers": 5,
           "media": 71,
-          "rules": 2142
+          "rules": 2145
         },
-        "semanticSha256": "f65f28bdf31d1bfc87a7cf404534815bbf683866bcbacc469ef1fd50f846bd50"
+        "semanticSha256": "a6898bb22b27ebac5288dca8b9731233f16c9589f080eb54009ebe16a04b4451"
       },
       {
         "ast": [

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   characterImageFor,
   characterOgImageFor,
-  characterPrimaryPortraitFor,
   characterPortraitAssetFor,
+  characterPortraitAssetsFor,
+  characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   normalizePortraitVariant,
 } from './index';
 
@@ -39,6 +41,7 @@ describe('character helpers', () => {
     expect(normalizePortraitVariant('male')).toBe('male');
     expect(normalizePortraitVariant('female')).toBe('female');
     expect(normalizePortraitVariant(' FEMALE ')).toBe('female');
+    expect(normalizePortraitVariant('special')).toBe('special');
     expect(normalizePortraitVariant('other')).toBeUndefined();
     expect(normalizePortraitVariant(undefined)).toBeUndefined();
   });
@@ -112,5 +115,41 @@ describe('character helpers', () => {
       portraits: { default: [defaultPortrait], female: [], special: [] },
     }, 'female')).toBe(defaultPortrait);
     expect(characterPrimaryPortraitFor({}, 'female')).toBeUndefined();
+  });
+
+  it('detects special portrait variants and resolves special assets', () => {
+    const defaultPortrait = portrait('default.webp');
+    const specialPortrait = portrait('special.webp');
+    const character = {
+      gender: '女' as const,
+      portraits: {
+        default: [defaultPortrait],
+        female: [],
+        special: [specialPortrait],
+      },
+    };
+
+    expect(hasSpecialPortraitVariant(character)).toBe(true);
+    expect(characterPrimaryPortraitFor(character, 'special')).toBe(specialPortrait);
+    expect(hasSpecialPortraitVariant({ portraits: { default: [defaultPortrait], female: [], special: [] } })).toBe(false);
+    expect(hasSpecialPortraitVariant({})).toBe(false);
+  });
+
+  it('selects default portraits by index and clamps out-of-range indices', () => {
+    const firstPortrait = portrait('default-1.webp');
+    const secondPortrait = portrait('default-2.webp');
+    const character = {
+      portraits: {
+        default: [firstPortrait, secondPortrait],
+        female: [],
+        special: [portrait('special.webp')],
+      },
+    };
+
+    expect(characterPortraitAssetsFor(character)).toEqual([firstPortrait, secondPortrait]);
+    expect(characterPortraitAssetsFor(character, 'special')).toHaveLength(1);
+    expect(characterPortraitAssetsFor({}, 'male')).toEqual([]);
+    expect(characterPrimaryPortraitFor(character, 'male', 1)).toBe(secondPortrait);
+    expect(characterPrimaryPortraitFor(character, 'male', 5)).toBe(firstPortrait);
   });
 });

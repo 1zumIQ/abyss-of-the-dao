@@ -17,7 +17,9 @@ export function sanitizeStoredVersion(value: unknown, fallback: VersionKey = DEF
 }
 
 export function sanitizeStoredPortrait(value: unknown, fallback: PortraitVariant = 'male'): PortraitVariant {
-  return normalizePortraitVariant(value) ?? fallback;
+  const portrait = normalizePortraitVariant(value);
+  // The gallery-wide default only supports the gender variants; per-character specials never persist.
+  return portrait === 'female' ? 'female' : fallback;
 }
 
 export function buildDefaultVersionCookie(version: VersionKey, maxAgeSeconds = 31536000): string {

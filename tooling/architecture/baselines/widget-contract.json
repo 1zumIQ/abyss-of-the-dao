@@ -98,7 +98,8 @@
       "term-index/v49.json",
       "term-index/v50.json",
       "term-index/v51.json",
-      "term-index/v52.json"
+      "term-index/v52.json",
+      "term-index/v53.json"
     ],
     "manifest": {
       "appOrigin": "https://app.architecture-baseline.invalid",
@@ -120,7 +121,8 @@
           "term-index/v49.json",
           "term-index/v50.json",
           "term-index/v51.json",
-          "term-index/v52.json"
+          "term-index/v52.json",
+          "term-index/v53.json"
         ],
         "workshop": "daoyuan-workshop.js",
         "workshopController": "daoyuan-workshop-controller.js",
@@ -128,7 +130,7 @@
         "workshopMin": "daoyuan-workshop.min.js"
       },
       "schemaVersion": 4,
-      "sourceVersion": "v52"
+      "sourceVersion": "v53"
     },
     "supportedChannels": [
       "prod",
@@ -137,38 +139,45 @@
     "termIndexes": [
       {
         "file": "term-index/latest.json",
-        "recordCount": 280,
+        "recordCount": 292,
         "schemaVersion": 3,
-        "sha256": "e40bce7fcd842ec3c5271d8bbafa1d4a86b624d5e52b769ce7f3084d3d17f90c",
-        "sourceVersion": "v52"
+        "sha256": "82fff5db598f93918350ebdb8cc2f2fabf6bcfd92922eccfa17329501aa12d71",
+        "sourceVersion": "v53"
       },
       {
         "file": "term-index/v49.json",
         "recordCount": 248,
         "schemaVersion": 3,
-        "sha256": "63ee71ae2146fa69ee73ee26452b36288b071348daa62ae2d622cb71b0af250d",
+        "sha256": "5bdf9afd14bc773e2303f6d9be49c5ee4d96a4dc609e497edf315c02dae4a51b",
         "sourceVersion": "v49"
       },
       {
         "file": "term-index/v50.json",
         "recordCount": 261,
         "schemaVersion": 3,
-        "sha256": "edae3bf24ddb97ed988a1726ef4d2048115223ae6a0140562a02366fd6441cb2",
+        "sha256": "523ae04d28ad3a673a48826823472eee6fe71a4eb9a7d034d33c1d0184c3e5ff",
         "sourceVersion": "v50"
       },
       {
         "file": "term-index/v51.json",
         "recordCount": 261,
         "schemaVersion": 3,
-        "sha256": "e378ed86384af2123640154e9073ee49b4fe54ea246a50f632c2558e5914f028",
+        "sha256": "98a9c3afd8e2cf4973b39f60868a70161cdc9cf3e4501588175f9c7873d9814e",
         "sourceVersion": "v51"
       },
       {
         "file": "term-index/v52.json",
         "recordCount": 280,
         "schemaVersion": 3,
-        "sha256": "e40bce7fcd842ec3c5271d8bbafa1d4a86b624d5e52b769ce7f3084d3d17f90c",
+        "sha256": "73210f5bdb0dba966fcbfed432bd11856e5a70381b607318cfc47d716c43ffeb",
         "sourceVersion": "v52"
+      },
+      {
+        "file": "term-index/v53.json",
+        "recordCount": 292,
+        "schemaVersion": 3,
+        "sha256": "82fff5db598f93918350ebdb8cc2f2fabf6bcfd92922eccfa17329501aa12d71",
+        "sourceVersion": "v53"
       }
     ]
   },
@@ -1341,7 +1350,8 @@
             "v49",
             "v50",
             "v51",
-            "v52"
+            "v52",
+            "v53"
           ]
         }
       }
