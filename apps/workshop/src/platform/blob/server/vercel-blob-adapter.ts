@@ -521,19 +521,6 @@ async function readBlob<Access extends WorkshopBlobAccess>(
   }
 }
 
-function exactBlobMetadataMatch<Access extends WorkshopBlobAccess>(
-  expected: WorkshopBlobMetadata<Access>,
-  actual: WorkshopBlobMetadata<Access>,
-): boolean {
-  return actual.pathname === expected.pathname
-    && actual.url === expected.url
-    && actual.downloadUrl === expected.downloadUrl
-    && actual.contentType === expected.contentType
-    && actual.contentDisposition === expected.contentDisposition
-    && actual.etag === expected.etag
-    && actual.size === expected.size;
-}
-
 async function rejectProviderBlobRead(
   blob: WorkshopBlobRead,
 ): Promise<never> {
@@ -544,48 +531,6 @@ async function rejectProviderBlobRead(
     // The protocol error remains stable when provider stream cleanup fails.
   }
   throw protocolError;
-}
-
-async function readBlobWithAuthoritativeMetadata<
-  Access extends WorkshopBlobAccess,
->(
-  access: Access,
-  token: string,
-  operations: VercelBlobOperations,
-  pathname: ServerOwnedBlobPathname,
-  options?: WorkshopBlobReadOptions,
-): Promise<WorkshopBlobRead<Access> | null> {
-  const metadata = await headBlob(
-    access,
-    token,
-    operations,
-    pathname,
-    options,
-  );
-  if (metadata === null) return null;
-
-  const blob = await readBlob(
-    access,
-    token,
-    operations,
-    pathname,
-    options,
-    false,
-  );
-  if (
-    blob === null
-    || !exactBlobMetadataMatch(metadata, blob.metadata)
-  ) {
-    if (blob !== null) return rejectProviderBlobRead(blob);
-    throw new WorkshopBlobProtocolError('provider');
-  }
-  return Object.freeze({
-    stream: blob.stream,
-    metadata: Object.freeze({
-      ...blob.metadata,
-      uploadedAt: metadata.uploadedAt,
-    }) as WorkshopBlobMetadata<Access>,
-  });
 }
 
 function createStore<Access extends WorkshopBlobAccess>(
@@ -807,10 +752,9 @@ function createPrivateStore(
 }
 
 /**
- * Production readiness binds control-plane metadata to the bytes read with the
- * same credentials. Vercel Blob `get()` may synthesize `uploadedAt` when an
- * object response omits Last-Modified, so operator chronology must use `head()`
- * while exact metadata equality prevents a head/get race.
+ * Production readiness obtains each object's body and authoritative identity
+ * from one uncached authenticated GET. `uploadedAt` is intentionally not part
+ * of the readiness contract.
  */
 export function createVercelRegistryReadinessBlobPort(
   config: WorkshopRuntimeBlobConfig = resolveWorkshopRuntimeBlobConfig(),
@@ -820,22 +764,24 @@ export function createVercelRegistryReadinessBlobPort(
     environment: config.environment,
     readCurrentPointerFresh: (
       options?: WorkshopBlobReadOptions,
-    ) => readBlobWithAuthoritativeMetadata(
+    ) => readBlob(
       'private',
       config.privateToken,
       operations,
       buildRegistryCurrentBlobPathname(),
       options,
+      false,
     ),
     readPublicIndexFresh: (
       pathname: ServerOwnedBlobPathname,
       options?: WorkshopBlobReadOptions,
-    ) => readBlobWithAuthoritativeMetadata(
+    ) => readBlob(
       'public',
       config.publicToken,
       operations,
       pathname,
       options,
+      false,
     ),
   });
 }

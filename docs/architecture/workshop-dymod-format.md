@@ -1046,12 +1046,12 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 ### DYM31：新草稿资源私有，继承资源复用基线正式对象
 
 - 状态：已确认
-- 原始图片先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务每 8 小时运行，在 Blob/数据库无持续故障且无积压时于上传创建后 14 小时内完成最终对账与回收。
+- 原始图片先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
 - 首版、新增或替换图片引用规范化后的 private WebP；续版未修改图片引用同 package `baseReleaseId` 已有的 public 正式 WebP，不复制回 private Store。
 - 两种来源都由服务端绑定并进入不可变 submission；作者不能提交任意 Store、pathname 或 URL。private 对象通过 Workshop 鉴权接口预览，继承对象保持其既有公开属性。
 - 审核批准后，发布构建器按冻结来源读取并重新验证对象，把相同字节写入新 release 自己的 `packageRecordId/version` 前缀，不再次转码，也不让新 manifest 继续引用旧 release URL。
 - manifest `payload.blobs` 只保存正式 public URL；private pathname、临时访问地址或上传令牌不得进入 `.dymod`。
-- 零引用 private 规范对象连续 24 小时后进入两阶段孤儿资源回收。Production 资产维护任务每 8 小时复验；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 32 小时`。仍被 draft/submission 引用的对象不属于孤儿，已发布 public Blob 永不受草稿回收影响。
+- 零引用 private 规范对象连续 24 小时后进入两阶段孤儿资源回收。Production 资产维护任务每 2 小时复验；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 26 小时`。仍被 draft/submission 引用的对象不属于孤儿，已发布 public Blob 永不受草稿回收影响。
 
 ### DYM32：MOD 使用单一不可变所有者
 
@@ -1114,12 +1114,12 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 状态：已确认
 - 原始客户端上传每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并先进入不可引用的 private quarantine。
-- Workshop 在进入草稿前用 `sharp` 规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP；成功后立即删除原始对象，失败或未完成 quarantine 保留 5 小时观察窗口；资产维护每 8 小时运行，并以 14 小时为无持续故障、无积压时的正常维护完成上限。
+- Workshop 在进入草稿前用 `sharp` 规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP；成功后立即删除原始对象，失败或未完成 quarantine 保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
 - 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 quarantine 与可变 draft 私有对象配额为 128 MiB；从 `baseReleaseId` 继承的 public 正式图片不计入该 private 配额。
 - 每个 profile 的 PostgreSQL 可变 MOD 草稿逻辑配额为 8 MiB，按全部自有 mutable draft 的版本化 payload、条目、README、CSS 和文本资源的规范 UTF-8 字节合计；图片不重复计入。ValidationSnapshot、submission、release、审核和数据库物理开销不计入个人配额，官方 DLC 也不归属某个 admin 的个人配额。
 - 草稿 mutation 必须在 revision CAS 的同一事务中原子检查并更新 PostgreSQL 逻辑用量；超额写入失败且不得部分保存。private Blob 配额继续根据 Neon 中的对象归属、引用和 `byteLength` 原子预留，不能依赖 Blob 列表推算。
 - submission 冻结、审核预览与正式发布使用同一规范字节；批准时按已验证的 public 基线或 private 草稿来源读取，只重新验证并复制到当前 `packageRecordId/version` 前缀的哈希 pathname，不再次编码。
-- private 规范对象最后一个 draft/submission 引用移除并连续保持零引用 24 小时后才算可回收孤儿；资产维护每 8 小时运行，正常首轮回收调度窗口不超过额外 8 小时。仍被任何草稿或审核快照引用的对象不清理。
+- private 规范对象最后一个 draft/submission 引用移除并连续保持零引用 24 小时后才算可回收孤儿；资产维护每 2 小时运行，正常首轮回收不晚于 `unreferencedAt + 26 小时`。仍被任何草稿或审核快照引用的对象不清理。
 - Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public/private 的正式已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
 
 ### DYM40：正式 Blob 按 package/release 分区
@@ -1251,7 +1251,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - 每个 WorkshopPackage 创建时生成内部 UUIDv7 `packageRecordId`，正式 Blob 固定写入 `packages/{packageRecordId}/releases/{version}/`。公开 `packageId` 与 `.dymod` 身份规则不变；内部 UUID 只作为签名 Blob URL 中可见的存储地址，不参与鉴权。
 - Workflow 在任何 public 写入前建立完整 ReleasePublicationObject 账本，记录所有规划 pathname、环境/Store、对象类型、状态及已知内容身份；写入前后中断都能按同一账本重试或清理。
-- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；这些记录不能随 package 外键级联丢失。
+- 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。这些记录不能随 package 外键级联丢失。
 - 重新使用相同 publisher/slug 会获得新的 `packageRecordId`，不会与旧残留对象冲突。已经进入 PackageRelease 的 public 对象永久保留，管理员软删除也不触发该清理流程。
 
 ### DYM53：V1 ZIP 使用唯一 STORE profile

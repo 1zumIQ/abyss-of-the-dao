@@ -6,15 +6,15 @@
   "crons": [
     {
       "path": "/workshop/api/internal/maintenance/assets",
-      "schedule": "10 */8 * * *"
+      "schedule": "10 */2 * * *"
     },
     {
       "path": "/workshop/api/internal/maintenance/publication-cleanup",
-      "schedule": "10 */8 * * *"
+      "schedule": "10 */2 * * *"
     },
     {
       "path": "/workshop/api/internal/maintenance/registry",
-      "schedule": "10 */8 * * *"
+      "schedule": "10 */2 * * *"
     }
   ],
   "git": {

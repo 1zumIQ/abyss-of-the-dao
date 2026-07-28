@@ -151,7 +151,8 @@ function privateBlob(
     stream: new Response(Uint8Array.from(bytes)).body!,
     metadata: {
       pathname: 'workshop-static/registry/v1/current.json',
-      url: 'https://private-provider.example/current.json',
+      url:
+        'https://private-provider.example/workshop-static/registry/v1/current.json',
       contentType: 'application/json',
       contentDisposition: 'inline',
       cacheControl: 'private, no-store',
@@ -287,19 +288,27 @@ describe('Workshop Registry production readiness composition', () => {
       signal: expect.any(AbortSignal),
     });
     expect(blob.readCurrentPointerFresh).toHaveBeenCalledWith({
-      bodyTimeoutMs: 30_000,
+      bodyTimeoutMs: 12_000,
       signal: expect.any(AbortSignal),
     });
     expect(blob.readPublicIndexFresh).toHaveBeenCalledWith(
       chain.descriptor.indexPath,
       {
-        bodyTimeoutMs: 30_000,
+        bodyTimeoutMs: 12_000,
         signal: expect.any(AbortSignal),
       },
     );
+    const databaseSignal = vi.mocked(database.readCurrentState).mock.calls[0]?.[0]
+      .signal;
+    expect(
+      vi.mocked(blob.readCurrentPointerFresh).mock.calls[0]?.[0]?.signal,
+    ).toBe(databaseSignal);
+    expect(
+      vi.mocked(blob.readPublicIndexFresh).mock.calls[0]?.[1]?.signal,
+    ).toBe(databaseSignal);
   });
 
-  it('rejects a stale Blob chain when the durable database has no current head', async () => {
+  it('starts the pointer read in parallel when the durable database has no current head', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain, { current: () => null });
     const blob = readinessBlob(chain);
@@ -308,7 +317,7 @@ describe('Workshop Registry production readiness composition', () => {
       'durable head is unavailable',
     );
 
-    expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
+    expect(blob.readCurrentPointerFresh).toHaveBeenCalledOnce();
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });
 
@@ -632,13 +641,13 @@ describe('Workshop Registry production readiness composition', () => {
         'Workshop Registry readiness deadline exceeded',
       );
 
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(12_000);
 
       await assertion;
       expect(database.readCurrentState).toHaveBeenCalledWith({
         signal: expect.objectContaining({ aborted: true }),
       });
-      expect(blob.readCurrentPointerFresh).not.toHaveBeenCalled();
+      expect(blob.readCurrentPointerFresh).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
