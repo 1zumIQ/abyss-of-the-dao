@@ -276,7 +276,7 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 - `schemaVersion`：只选择解释和迁移规则。
 - `ETag`：只用于 HTTP 表示重新验证，不是领域身份或安全身份。
 
-每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Production Deployment 上的 Vercel Cron 每 15 分钟调用一次同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。因此在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Production Deployment 上的 Vercel Cron 每天 `00:10`、`08:10`、`16:10` UTC 调用同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。8 小时周期在最坏相位下仍保留约剩余 16 小时和 8 小时的两次有效续签机会；在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
 
 #### 发布触发与显式运维
 
