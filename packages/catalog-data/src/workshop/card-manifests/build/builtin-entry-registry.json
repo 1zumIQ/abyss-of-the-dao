@@ -6675,6 +6675,23 @@
           }
         }
       ]
+    },
+    {
+      "entryId": "daoyuan.regex.吃鱼_mvu状态栏_v1_9_3",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core.mvu.statusbar",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v53"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "995584e7-5607-4c3a-b1fb-86389166b1dc",
+            "sourceName": "【吃鱼】MVU状态栏 V1.9.3"
+          }
+        }
+      ]
     }
   ]
 }

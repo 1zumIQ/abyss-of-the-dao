@@ -48,9 +48,9 @@ const EXPECTED_PUBLICATIONS = {
   '5.3.0': {
     catalogVersion: 'v53',
     componentCount: 7,
-    entryCount: 335,
-    cardManifestHash: 'sha256:7cb9cf455009ec9d21ad856d7be24bfe8a52189d43d69f27972bad7dece51574',
-    sourceContentHash: 'sha256:351db53af4898ab254d15bcd652c9e805b54955ac0df1b99b07ca2e03dacf534',
+    entryCount: 336,
+    cardManifestHash: 'sha256:450433caec12c668f47aa2fcccf4ef88838567df2445699351e1a5992b801e1b',
+    sourceContentHash: 'sha256:8fff3e9f6fb8f042df3bed17fa1fb64499a129071a66039f3f1a670468b6de6f',
   },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
   catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];
