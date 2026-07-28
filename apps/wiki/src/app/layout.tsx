@@ -4,7 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { RuntimeChrome } from '@/modules/catalog/preferences/ui';
+import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';

@@ -4,12 +4,19 @@ import path from 'node:path';
 import { z } from 'zod';
 
 const clientReferenceManifestSchema = z.object({
+  clientModules: z.record(z.string(), z.unknown()),
   entryJSFiles: z.record(z.string(), z.array(z.string())),
 }).passthrough();
 
 const REACT_MARKDOWN_RUNTIME_MARKER = Buffer.from(
   'github.com/remarkjs/react-markdown',
 );
+const PREFERENCES_UI_BARREL_CLIENT_MODULE =
+  '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
+const RUNTIME_CHROME_CLIENT_MODULE =
+  '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
+const DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE =
+  '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
 
 const routeRuntimeExpectations = [
   {
@@ -26,6 +33,27 @@ const routeRuntimeExpectations = [
     manifestRoute: '[version]/lore/[category]/[entry]/page',
     pathname: '/[version]/lore/[category]/[entry]',
     includesReactMarkdown: true,
+  },
+] as const;
+
+const preferencesUiClientReferenceExpectations = [
+  {
+    manifestRoute: 'page',
+    pathname: '/',
+    required: [RUNTIME_CHROME_CLIENT_MODULE],
+    forbidden: [
+      PREFERENCES_UI_BARREL_CLIENT_MODULE,
+      DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE,
+    ],
+  },
+  {
+    manifestRoute: 'migrate/page',
+    pathname: '/migrate',
+    required: [
+      RUNTIME_CHROME_CLIENT_MODULE,
+      DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE,
+    ],
+    forbidden: [PREFERENCES_UI_BARREL_CLIENT_MODULE],
   },
 ] as const;
 
@@ -68,7 +96,7 @@ export function verifyWikiRouteRuntimeBoundaries(
   distDir = '.next',
 ): WikiRouteRuntimeBoundaryReport {
   const report = readWikiRouteRuntimeBoundaryReport(appRoot, distDir);
-  const violations = report.routes.flatMap((measurement, index) => {
+  const runtimeViolations = report.routes.flatMap((measurement, index) => {
     const expectation = routeRuntimeExpectations[index];
     if (measurement.includesReactMarkdown === expectation.includesReactMarkdown) {
       return [];
@@ -77,6 +105,10 @@ export function verifyWikiRouteRuntimeBoundaries(
       ? [`${measurement.pathname} must retain the react-markdown runtime`]
       : [`${measurement.pathname} must not include the react-markdown runtime`];
   });
+  const clientReferenceViolations = readPreferencesUiClientReferenceViolations(
+    resolveProjectLocalBuildRoot(appRoot, distDir),
+  );
+  const violations = [...runtimeViolations, ...clientReferenceViolations];
 
   if (violations.length > 0) {
     throw new WikiRouteRuntimeBoundaryError(violations);
@@ -121,6 +153,38 @@ function readRouteRuntimeMeasurement(
     pathname: expectation.pathname,
     initialChunkCount: chunks.length,
     includesReactMarkdown,
+  });
+}
+
+function readPreferencesUiClientReferenceViolations(
+  buildRoot: string,
+): readonly string[] {
+  return preferencesUiClientReferenceExpectations.flatMap((expectation) => {
+    const manifestPath = path.join(
+      buildRoot,
+      'server',
+      'app',
+      `${expectation.manifestRoute}_client-reference-manifest.js`,
+    );
+    const manifest = parseClientReferenceManifest(manifestPath);
+    const clientModules = new Set(
+      Object.keys(manifest.clientModules).map((clientModule) => (
+        clientModule.replace(/ <module evaluation>$/u, '')
+      )),
+    );
+
+    return [
+      ...expectation.required
+        .filter((clientModule) => !clientModules.has(clientModule))
+        .map((clientModule) => (
+          `${expectation.pathname} must reference ${clientModule}`
+        )),
+      ...expectation.forbidden
+        .filter((clientModule) => clientModules.has(clientModule))
+        .map((clientModule) => (
+          `${expectation.pathname} must not reference ${clientModule}`
+        )),
+    ];
   });
 }
 

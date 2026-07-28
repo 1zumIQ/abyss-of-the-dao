@@ -22,6 +22,7 @@ const markdownRuntimePackages = new Set([
 ]);
 
 const rootRouteOwnedRuntimeFiles = [
+  'apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
   'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
   'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
   'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
@@ -43,7 +44,7 @@ describe('Wiki route client boundaries', () => {
     });
   }, 15_000);
 
-  it('keeps route-owned modal views and Markdown out of the root layout', () => {
+  it('keeps route-owned modal, migration, and Markdown views out of the root layout', () => {
     expectStaticClosureToExclude(
       graph,
       [rootLayout],
