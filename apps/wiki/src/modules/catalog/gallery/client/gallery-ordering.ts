@@ -7,6 +7,7 @@ import {
   realmSortWeight,
   selectTopWeeklyCharacters,
 } from '@daoyuan/catalog/character/domain';
+import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,
@@ -175,7 +176,10 @@ export function orderGalleryCharacters(
   candidates: readonly GalleryCharacter[],
   options: GalleryOrderingOptions,
 ): GalleryOrderingResult {
-  const isLegacy = options.mode === 'legacy';
+  const effectiveMode = normalizeSearchQuery(options.query)
+    ? 'legacy'
+    : options.mode;
+  const isLegacy = effectiveMode === 'legacy';
   const searchTextByCharacterId = options.searchTextByCharacterId
     ?? EMPTY_SEARCH_TEXT_BY_CHARACTER_ID;
   const fallbackCharacters = isLegacy
@@ -183,7 +187,7 @@ export function orderGalleryCharacters(
     : stableRandomOrder(candidates, options.shuffleSeed);
   const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
-  if (!options.featureEnabled && options.mode !== 'ranked') {
+  if (!options.featureEnabled && effectiveMode !== 'ranked') {
     return { characters: fallbackCharacters, appliedMode: fallbackMode };
   }
 
@@ -201,7 +205,7 @@ export function orderGalleryCharacters(
   }
 
   if (!options.featureEnabled) {
-    if (options.mode === 'ranked') {
+    if (effectiveMode === 'ranked') {
       return {
         characters: rankedOrder(
           candidates,
@@ -215,7 +219,7 @@ export function orderGalleryCharacters(
     return { characters: fallbackCharacters, appliedMode: fallbackMode };
   }
 
-  const orderedCharacters = options.mode === 'ranked'
+  const orderedCharacters = effectiveMode === 'ranked'
     ? rankedOrder(
       candidates,
       options.query,
@@ -223,7 +227,7 @@ export function orderGalleryCharacters(
       searchTextByCharacterId,
     )
     : fallbackCharacters;
-  const appliedMode = options.mode === 'ranked' ? 'ranked' as const : fallbackMode;
+  const appliedMode = effectiveMode === 'ranked' ? 'ranked' as const : fallbackMode;
   if (options.featuredTop?.state !== 'ready') {
     return {
       characters: orderedCharacters,
