@@ -1,8 +1,10 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import sharp, { type Sharp } from 'sharp';
+import {
+  inspectStaticImage,
+  normalizeStaticWebp,
+} from '@daoyuan/catalog-data/image-normalizer';
 
 import {
   normalizedPrivateImageMetadataSchemaV2,
@@ -10,8 +12,6 @@ import {
   WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS,
   WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
-  WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-  WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -243,12 +243,15 @@ export async function normalizeWorkshopImage(
   try {
     let sourceMetadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
     try {
-      const metadataPipeline = sharp(sourceBytes, SOURCE_DECODE_OPTIONS);
-      sourceMetadata = await runSharpOperation(
-        metadataPipeline,
-        () => metadataPipeline.metadata(),
-        controller.signal,
-        deadlineAt,
+      sourceMetadata = await inspectStaticImage(
+        sourceBytes,
+        SOURCE_DECODE_OPTIONS,
+        (pipeline, operation) => runSharpOperation(
+          pipeline,
+          operation,
+          controller.signal,
+          deadlineAt,
+        ),
       );
     } catch (error) {
       if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
@@ -271,79 +274,36 @@ export async function normalizeWorkshopImage(
     }
     requireSourceDimensions(sourceMetadata.width, sourceMetadata.height);
 
-    // Sharp removes EXIF/XMP/ICC metadata by default. Do not add
-    // keepMetadata/withMetadata here.
-    const oriented = sharp(sourceBytes, {
-      ...SOURCE_DECODE_OPTIONS,
-      animated: false,
-    }).autoOrient();
     const normalizer = parsedPurpose.data === 'cover'
       ? WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS
       : WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS;
-    let normalized: Awaited<ReturnType<ReturnType<typeof sharp>['toBuffer']>>;
+    let normalized: Awaited<ReturnType<typeof normalizeStaticWebp>>;
     try {
-      const normalizedPipeline = oriented.clone()
-        .resize(normalizer.resize)
-        .webp(normalizer.webp);
-      normalized = await runSharpOperation(
-        normalizedPipeline,
-        () => normalizedPipeline.toBuffer({ resolveWithObject: true }),
-        controller.signal,
-        deadlineAt,
+      normalized = await normalizeStaticWebp(
+        sourceBytes,
+        normalizer,
+        SOURCE_DECODE_OPTIONS,
+        (pipeline, operation) => runSharpOperation(
+          pipeline,
+          operation,
+          controller.signal,
+          deadlineAt,
+        ),
       );
     } catch (error) {
       if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
       throw normalizationError(error);
     }
 
-    if (normalized.data.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
+    if (normalized.bytes.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
       throw new WorkshopImageError(
         'NORMALIZED_SIZE_EXCEEDED',
         `Normalized image must not exceed ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES} bytes`,
       );
     }
-    if (
-      normalized.info.format !== 'webp'
-      || normalized.info.width === undefined
-      || normalized.info.height === undefined
-    ) {
-      throw new WorkshopImageError(
-        'NORMALIZATION_FAILED',
-        'Image normalization did not produce a valid static WebP',
-      );
-    }
 
-    let lqip: Awaited<ReturnType<ReturnType<typeof sharp>['toBuffer']>>;
-    try {
-      const lqipPipeline = oriented.clone()
-        .resize(WORKSHOP_IMAGE_LQIP_OPTIONS.resize)
-        .webp(WORKSHOP_IMAGE_LQIP_OPTIONS.webp);
-      lqip = await runSharpOperation(
-        lqipPipeline,
-        () => lqipPipeline.toBuffer({ resolveWithObject: true }),
-        controller.signal,
-        deadlineAt,
-      );
-    } catch (error) {
-      if (controller.signal.aborted) throw normalizationAbortReason(controller.signal);
-      throw normalizationError(error);
-    }
-
-    if (
-      lqip.info.format !== 'webp'
-      || lqip.info.width === undefined
-      || lqip.info.height === undefined
-      || lqip.info.width > WORKSHOP_IMAGE_LQIP_MAX_EDGE
-      || lqip.info.height > WORKSHOP_IMAGE_LQIP_MAX_EDGE
-    ) {
-      throw new WorkshopImageError(
-        'NORMALIZATION_FAILED',
-        'Image normalization did not produce a valid WebP LQIP',
-      );
-    }
-
-    const bytes = Buffer.from(normalized.data);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const bytes = normalized.bytes;
+    const sha256 = normalized.metadata.sha256;
     let metadata: NormalizedPrivateImageMetadata;
     try {
       metadata = normalizedPrivateImageMetadataSchemaV2.parse({
@@ -353,10 +313,10 @@ export async function normalizeWorkshopImage(
         blobId: `sha256:${sha256}`,
         sha256,
         mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        width: normalized.info.width,
-        height: normalized.info.height,
+        width: normalized.metadata.width,
+        height: normalized.metadata.height,
         byteLength: bytes.byteLength,
-        blurDataURL: `data:image/webp;base64,${lqip.data.toString('base64')}`,
+        blurDataURL: normalized.metadata.blurDataURL,
       });
     } catch (error) {
       throw normalizationError(error);

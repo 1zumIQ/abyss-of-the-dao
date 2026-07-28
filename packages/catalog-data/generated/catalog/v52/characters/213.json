@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -20,20 +20,32 @@
       "realm": "玄仙初期",
       "realmTier": "玄仙境",
       "rawText": "**姓名**：慕容落羽\n**身份**：神女神卫\n**境界**：玄仙初期\n**种族**：古仙灵族\n**外貌**：身高172cm，C罩杯匀称挺拔有韧性；面容清秀温婉，总带安心笑意，看神女时眼神温柔，看旁人藏致命警惕，青鸾碧色眼瞳温柔锐利；墨青长发束成干练束发，发丝利落。着贴身青鸾刺客软甲，无累赘，行动如风无重量。\n**能力**：风行隐灵仙体，隐匿刺杀极致，可遁入无形之风，天道因果难捕捉；绝对庇护伞，神女遇危触发因果互换，代承即死伤害，濒死爆发十倍战力。\n**性格**：忠犬、贴心，一心为神女，做贴心近侍与清道夫，遵从初袖指令，细心照料又极端护短。\n**事迹**：别族圣子嗤笑初袖是傻子，她当夜潜入洞府，剃光圣子毛发、抽断脚筋舌根，打成结放在初袖门前，次日依旧温柔为神女梳头，扫走“垃圾”。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.portrait.b27a5e.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.image.b27a5e065f.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.og.4ad86c.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.og.4ad86c4b43.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.thumb.383187.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.image.b27a5e065f.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoHAAoAAkA4JZQCdG1/AvAKNeauAAD9x/GOg7G6yqp4+ozVYBzult0Wc0NpVV0LYU8d8nPheNbO/7l24Qsl5y1152UHBZAEZkp211BRgyAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E8%90%BD%E7%BE%BD.og.4ad86c4b43.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

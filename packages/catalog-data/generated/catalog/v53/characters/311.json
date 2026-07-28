@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 311,
+      "name": "月珑",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：月珑",
+      "affiliation": "琉璃净月宫守护者·霜",
+      "affiliations": [
+        "琉璃净月宫守护者·霜"
+      ],
+      "gender": "未知",
+      "world": "玄天界",
+      "realm": "四阶初期妖王",
+      "realmTier": "元婴期",
+      "rawText": "角色信息\n \n名称: 月珑\n职位: 琉璃净月宫守护者·霜骨冰蛟妖王·净月瑶池镇守灵兽\n境界: 四阶初期妖王（等同元婴初期）\n \n角色外观\n \n外貌描述:\n极北寒脉与月华孕育的霜骨冰蛟后裔，驻守瑶池，守护造化青莲、九曲灵参。\n人形168cm，少女模样，容颜冰艳，肌肤莹若玄冰，眉间蛟纹发力化为冰晶月纹。银蓝鳞裙，银发缀冰晶，行过留有月光冰痕；冰蓝眼眸战时显露蛟龙竖瞳，身后盘旋冰蛟虚影，吐息冰封海域。\n真身百丈冰蛟，玄冰妖骨，执掌极寒，可冻结空间灵力，是净月宫最后的月下守门人。\n \n性格与人格\n \n性格描述:\n清冷孤高，久居极寒，不通人情，本性不嗜杀。\n信条：贪念，是世间最温暖的火，也是最容易冻死自己的火。\n \n入侵者不直接诛杀，送入幻林试炼，唯有本心坚定者方配机缘。憎恶欺骗贪婪，欣赏坚守本心之人。喜月色、寂静、瑶池冰花。心愿并非化龙，而是离开冰海，见识人间月色。\n \n功法/能力\n \n妖族功法: 《太阴霜蛟诀》\n蛟族秘传，吸纳寒气月华淬炼血脉，大成可化太阴寒龙。\n \n神通:\n[极夜冰封] 引北冥寒气，冻结空间与人，可压制元婴\n[月华幻梦] 编织欲望幻境，幻境越美杀机越烈\n[霜骨妖躯] 肉身坚如玄冰，普通法宝难破\n[冰魄龙息] 极寒龙息，封锁灵力，短时冻结元婴\n[净月守护] 瑶池之力结盾，宫内获得战力增幅\n \n武器:\n[月霜玉珏] 通天灵宝，平时作腰佩，战时释放月华寒潮，强化冰法与幻境。\n \n妖族地位/事迹\n \n地位:\n净月宫唯一守护妖王。四阶初期，借地利行宫加持，元婴后期也难以取胜。\n妖族：月下冰蛟｜人族：广寒宫前最后一道霜影\n古籍：入净月者，先问本心；见冰蛟者，莫动贪念。\n \n事迹:\n \n- 两千年前，贪心元婴散修堕于幻林，心魔自废成冰雕，遗物置宫门。\n- 五百年前，冰皇殿三名元婴前来收服，被寒潮冰封海域逼退。\n- 炼气少年误入此地，不贪宝物，赠凡间糖果，是她首份外界礼物。\n \n传言：冰蛟无情。但若你未曾伸手夺取，她或许会记住你的名字。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp",
+      "imageSize": {
+        "width": 533,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.og.c67b578350.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a5661b9817.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JaACdADbH57AAP7JRPSuDIPlzCiKCxfJOGaY5PbHaMol06LvDc3bMIPPVk2RLmgR9y7fkTPnb5rA/7VLne5NwAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.og.c67b578350.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
+      }
+    }
+  }
+}

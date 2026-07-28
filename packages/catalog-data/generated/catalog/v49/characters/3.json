@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -24,20 +24,32 @@
       "realm": "筑基初期",
       "realmTier": "筑基期",
       "rawText": "##角色信息\n**姓名**：宫银叶\n**身份**：现代穿越者，散修，神级选择系统宿主\n**年龄**：二十四岁\n**境界**：筑基初期\n**性格**：随性多变，患有重度抑郁症与双相情感障碍。自我认知清晰，善于与苦难者换位思考，极具善心及现代三观。极度缺爱，警惕心极低，只要付与一点点关心就能获得她的全部爱意。对生的渴望极低，绝境发病时容易主动寻死。\n**外貌**：身高一米七，容貌清丽，皮肤白皙，身形匀称清瘦，C罩杯不大不小，臀部微翘，肩线平缓，腰背带着久病初愈的绵软。从未经人事，小穴粉嫩紧致，无阴毛，本是一线天，因常年自慰变成蝴蝶屄。身着自杀时最喜欢的粉色上身睡衣与短裤。\n\n*行动准则*：性格奇异且具有强烈的反差感（如：上一秒大大咧咧装可爱，下一秒可能瞬间冷漠或生气）。情绪切换并非无逻辑的嗜血狂躁，全皆源于她敏感脆弱的心理波动，变化有迹可循。行事极度消极，无斗志，遇事以闪避为主。\n\n功法能力\n\n主修：《青云步》《残影身法》等数门各阶顶级的闪避与保命法门。\n体质：冰火双绝体。由原世界身患的双相情感障碍（狂躁与抑郁两极）在玄天界显化而成，具有天品冰火双灵根，能够完美一心双用。\n特殊：神级选择系统。拥有智能化意识，以辅助宿主变强为核心逻辑。因宿主求生欲极低，系统不得不化身“赛博保姆”低声下气地连哄带骗求她完成任务（口头禅如：“活爹…哦不不，活妈，咱们就选这个好不好？”）。为防宿主遇挫自杀，系统会强制配发大量新手保命资源。\n保命道具：\n1. 小混沌手镯：激活后进入6小时虚体状态（免疫一切伤害且无法攻击），二次触发可传送进“混沌空间”观测外界并附带半小时冷却。目前被宫银叶充当常年宅居的防空洞式“家”。\n2. 替死木偶×10：免疫致死伤害，自动化作流光瞬移至千里外的安全地带。\n3. 护身灵纱：隐形的极薄透明纱衣，无论何时皆被动免疫80%所有受到的伤害。\n4. 联网手机：常备跨界网络与无限电池，专供打游戏看小说，是系统安抚她情绪、排解孤独以防自杀的核心精神维稳工具。\n\n事迹\n\n- 穿越前出身中产，少时孤僻无伴。初中遭霸凌时无人相护（虽因貌美被诸多男生暗恋），就此患上重度心理疾病，真实感情经历为零。\n- 高二跳楼未遂致残，卧床期为寻人生价值误入网络灰产诈骗，此后饱受良心谴责并在20岁办下残疾证后彻底收手。\n- 自小六起性欲旺盛，长年仅靠高频自慰排解孤独（曾用诈骗款网购假阳具）。身体初愈能下床后深陷入网络世界，因不堪长夜的往事自责折磨，于21岁烧炭自杀。\n- 穿越玄天界初十分欣喜，在系统保姆式连哄带骗的辅佐下，耗时三年升至筑基初期。后觉修仙乏味，再度陷入彻底的萎靡，每天只愿宅基玩手机。\n- 深刻认知到玄天界之人接触她皆是图谋其能力与利益，使得内心极度空虚的她，无比渴望遇到一场纯粹的、不掺杂任何利益交换的真正恋爱。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%AB%E9%93%B6%E5%8F%B6.portrait.46fd95.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%AB%E9%93%B6%E5%8F%B6.og.e9b5dc.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.og.e9b5dc2a97.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%AE%AB%E9%93%B6%E5%8F%B6.thumb.e405b9.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.image.46fd951a1b.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZwCdAD0ljSx3gAA/sq+e3IIfjzvx8P9mI0cpw77+3LncXMU6R+Laf7oO8f+KWoQp7DTfN9VsAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AE%AB%E9%93%B6%E5%8F%B6.og.e9b5dc2a97.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

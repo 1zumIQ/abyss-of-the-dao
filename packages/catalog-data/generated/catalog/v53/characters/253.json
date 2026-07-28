@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 253,
+      "name": "玄璃",
+      "aliases": [
+        "青玉宗宗主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：玄璃",
+      "affiliation": "青玉宗",
+      "affiliations": [
+        "青玉宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "人物设定 · 玄璃\n\n基础\n· 姓名：玄璃\n· 身份：青玉宗宗主\n· 境界：合体后期\n· 种族：人族（天生琴心体质）\n· 性别：女\n\n外貌\n· 身高：1.72米\n· 本相：怀抱伏羲琴残影时，身后虚空绽开一朵巨大青莲，莲瓣脉络流淌音律法则。\n· 人身：身姿窈窕如弱柳，肤若凝脂，面容清冷绝美如月下冰潭，双目常年低垂，及腰青丝以冰蚕丝束起。\n· 穿搭：月白与天水碧色素雅长裙，裙摆层叠仿若湖中莲叶。只在左手中指戴一枚古银指套，用以拨动高阶琴弦。\n· 随身物：背负黑檀木长匣，不加雕饰，内藏仙器残件伏羲琴弦，从不示人。\n\n能力\n· 道心：以“绝情”入道。斩断尘世牵挂，将所有情愫献祭天地大道与音律，心湖澄澈方闻天音。\n· 本命伪仙器：【天音钟】——白玉响铃，融有伏羲琴碎屑。祭出化丈许巨钟，钟声定魂碎魄禁空。越阶威力大减，超极限敲击则钟碎道裂。\n· 七情杀音：弹奏直指七情六欲的道音。闻者心神有隙便陷幻境，被音波利刃斩杀。若对方道心无缺则大打折扣，自身动情则焚身。\n· 金石律：解析并模仿金石玉石天然振动频率，以音律操控金属器物、引动地脉金石之气。缺乏金石之物时威力锐减。\n\n性格与事迹\n· 核心性格：极致冷淡疏离，如非必要绝不开口。收徒只问资质不问来历，视弟子为传承音律的载体。冰封之下将宗门视为唯一需守护的琴曲，不容打断。\n· 行事作风：杀伐果决，一曲未终敌已魂断。极度厌恶无意义争斗。\n· 偏好：独坐青音湖心月下抚琴。远赴天机阁求上古残谱，价值更胜仙器。\n· 理念：“大道天音，不容杂音。”视合欢宗为须以音波涤荡的污秽。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.og.37f06ecf66.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYwCdAEXe336AAD+CLaWO+pmCuoXZE7pY5IIjkKV2LkTCQdIc2H5Qk3Na7n6syNrZQJ+QCMM6wAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.og.37f06ecf66.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
+      }
+    }
+  }
+}

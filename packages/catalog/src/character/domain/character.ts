@@ -78,6 +78,24 @@ export interface CharacterImageSize {
   height: number;
 }
 
+export interface PortraitAsset {
+  url: string;
+  width: number;
+  height: number;
+  blurDataURL: string;
+  og: {
+    url: string;
+    width: number;
+    height: number;
+  };
+}
+
+export interface CharacterPortraits {
+  default: PortraitAsset[];
+  female: PortraitAsset[];
+  special: PortraitAsset[];
+}
+
 export type PortraitVariant = 'male' | 'female';
 
 export interface CharacterPortraitAsset {
@@ -119,6 +137,7 @@ export interface CharacterRecord {
   imageOgSize?: CharacterImageSize;
   imageThumb?: string;
   imageThumbSize?: CharacterImageSize;
+  portraits?: CharacterPortraits;
   portraitVariants?: CharacterPortraitVariants;
 }
 
@@ -127,7 +146,7 @@ export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'al
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
 
 export interface CharacterData {
-  schemaVersion: 2;
+  schemaVersion: 3;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
   stats: {

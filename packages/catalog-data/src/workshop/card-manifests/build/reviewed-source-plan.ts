@@ -1,4 +1,7 @@
-import { getCatalogVersionRegistration } from '@daoyuan/catalog/versioning';
+import {
+  getCatalogVersionRegistration,
+  type PublishedVersionKey,
+} from '@daoyuan/catalog/versioning';
 import {
   cardComponentSchemaV1,
   type CardComponentV1,
@@ -11,7 +14,6 @@ import {
 } from './source-builder';
 import {
   getReviewedBuiltinEntriesForCatalogVersion,
-  type CatalogVersionKey,
   type V1CardComponentId,
 } from './builtin-entry-registry';
 
@@ -109,15 +111,15 @@ const COMPONENT_IDS_BY_CATALOG_VERSION = {
     'daoyuan.聚宝乾坤',
     'daoyuan.桃花灼灼',
   ],
-} as const satisfies Record<CatalogVersionKey, readonly V1CardComponentId[]>;
+} as const satisfies Record<PublishedVersionKey, readonly V1CardComponentId[]>;
 
 const REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION = {
   v49: { catalogVersion: 'v49', formalName: '《道渊》4.9版本', aliases: [] },
   v50: { catalogVersion: 'v50', formalName: '《道渊》v5.0', aliases: [] },
   v51: { catalogVersion: 'v51', formalName: '《道渊》v5.1', aliases: [] },
   v52: { catalogVersion: 'v52', formalName: '《道渊》v5.2', aliases: [] },
-} as const satisfies Record<CatalogVersionKey, Readonly<{
-  catalogVersion: CatalogVersionKey;
+} as const satisfies Record<PublishedVersionKey, Readonly<{
+  catalogVersion: PublishedVersionKey;
   formalName: string;
   aliases: readonly string[];
 }>>;
@@ -142,7 +144,7 @@ function sourceKey(sourceType: 'worldbook' | 'regex', sourceId: number | string)
  */
 export function createReviewedCardManifestSourcePlan(
   sourceInput: unknown,
-  catalogVersion: CatalogVersionKey,
+  catalogVersion: PublishedVersionKey,
 ): CardManifestSourcePlan {
   const source = cardSourceJsonSchema.parse(sourceInput);
   const reviewedEntries = getReviewedBuiltinEntriesForCatalogVersion(catalogVersion);

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -23,20 +23,32 @@
       "realm": "炼虚初期",
       "realmTier": "炼虚期",
       "rawText": "## 角色信息\n  **名称:** 红绡\n  **职位:** 合欢宗圣女\n  **境界:** 炼虚初期\n\n  ## 角色外观\n  **外貌描述:**\n   身高一米六三，身形温婉纤细，朴素衣衫更显干净柔和，是凡尘中纯与暖的极致模样。\n有着清秀动人的邻家容颜，笑容清甜软暖，眼神澄澈真挚，周身尽是亲和温柔气息。\n气质纯净无害，衣着素净低调，任谁也难将这般清甜少女，与合欢宗的妖媚身影相连。\n  ## 功法/能力\n  **主修功法:** 《情天幻海诀》 - 《天魔极乐宝鉴》的进阶功法，更注重精神层面的操控。\n  **神通:** [真情陷阱] - 通过精湛的演技和情感操控，让猎物真心爱上自己，并在对方最幸福的时刻，心甘情愿地献上一切。\n\n  ## 宗门地位/事迹\n  **地位:** 天妤的首徒，被认为是青出于蓝而胜于蓝的下一代宗主。\n  **事迹:**\n    - 她的“炉鼎”质量极高，其中不乏正道大派的核心弟子，甚至有长老级人物。\n    - 她最出名的一句话是：“杀人诛心，采补也是一门艺术。”",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E7%BB%A1.portrait.111303.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
       "imageSize": {
         "width": 1023,
         "height": 1537
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E7%BB%A1.og.550d28.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.550d285c66.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 769
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%BA%A2%E7%BB%A1.thumb.dcbab9.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 769
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
+            "width": 1023,
+            "height": 1537,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdADzdcTzbAD+ikt267WZ/9cQX00qOJkasphEMB0sPmStjewSsAzjcODaJqQM8mKvVpeh6RJL1lbMAAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.og.550d285c66.jpg",
+              "width": 512,
+              "height": 769
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

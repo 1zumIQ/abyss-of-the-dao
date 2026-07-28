@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 39,
+      "name": "阴罗",
+      "aliases": [
+        "尸魔宗大长老",
+        "主管内务",
+        "夺魂炼尸",
+        "抽取神魂注尸身",
+        "炼制魂尸"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：阴罗长老",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "合体后期",
+      "realmTier": "合体期",
+      "rawText": "## 角色信息\n  **名称:** 阴罗\n  **职位:** 尸魔宗大长老 (主管内务)\n  **境界:** 合体后期\n  ## 角色外观\n  **外貌描述:** 一位身形干瘦、驼背，脸上总是挂着阴恻恻笑容的黑袍男性老者，双眼浑浊，却时而闪过精明与怨毒的光。\n  ## 角色性格与事迹\n  **性格:** 老谋深算，阴险狡诈。\n  **事迹:**\n    - 是幽悦的师弟，宗门元老，在宗内根基深厚，党羽众多。\n    - 对宗主选择凌月作为圣女心存不满，认为她血脉不纯，没有资格继承宗主之位。\n    - 一直想扶植自己的亲孙——宗门大师兄“鬼公子”上位。\n    - 在暗中多次针对、试探凌月，但都被凌月巧妙化解。\n  **神通:** 擅长“夺魂炼尸”，能强行抽取修士神魂注入尸身，炼制成保留部分神通的“魂尸”。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.2d0398374e.webp",
+      "imageSize": {
+        "width": 1149,
+        "height": 1369
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.d837954ab5.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 610
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.2d0398374e.webp",
+            "width": 1149,
+            "height": 1369,
+            "blurDataURL": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADwAQCdASoIAAoAAkA4JZwAAxZhSxRaSAQA/vxxWMV09mFMzq+GJl+eMjnkfiNtF91gAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.d837954ab5.jpg",
+              "width": 512,
+              "height": 610
+            }
+          }
+        ],
+        "female": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.f024ae6b92.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBdgB5QSiySAAD++pNsnbG+jneTzngVEGF0sZCAB+k1R4QFIuQN1h1cOHb6b1a9IJvf5rftGEZWx1yAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.234c7e2e7c.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "special": []
+      },
+      "portraitVariants": {
+        "female": {
+          "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.image.f024ae6b92.webp",
+          "imageSize": {
+            "width": 533,
+            "height": 800
+          },
+          "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%98%B4%E7%BD%97.og.234c7e2e7c.jpg",
+          "imageOgSize": {
+            "width": 512,
+            "height": 768
+          }
+        }
+      }
+    }
+  }
+}

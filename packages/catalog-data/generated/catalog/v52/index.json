@@ -2,11 +2,11 @@
   "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
-    "generatedAt": "2026-07-16T12:00:05.000Z",
+    "generatedAt": "2026-07-28T12:00:07.000Z",
     "stats": {
       "sourceEntries": 307,
       "characterCount": 166,
-      "imageCount": 168,
+      "imageCount": 166,
       "excludedEntries": 141,
       "namelessCount": 0,
       "missingGenderCount": 0,
@@ -1395,7 +1395,8 @@
         "id": 290,
         "name": "卡斯蒂利亚·哈布斯堡",
         "aliases": [
-          "卡斯蒂利亚_哈布斯堡"
+          "卡斯蒂利亚_哈布斯堡",
+          "卡斯蒂利亚"
         ],
         "realmTier": "合体期"
       },

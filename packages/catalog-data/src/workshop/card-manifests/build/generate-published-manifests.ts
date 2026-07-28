@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import type { PublishedVersionKey } from '@daoyuan/catalog/versioning';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
   createCardManifestExactNameIndex,
@@ -14,14 +15,13 @@ import { buildCardManifestFromSource } from './source-builder';
 import {
   createReviewedCardManifestSourcePlan,
 } from './reviewed-source-plan';
-import type { CatalogVersionKey } from './builtin-entry-registry';
 
 export const PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS = [
   'v49',
   'v50',
   'v51',
   'v52',
-] as const satisfies readonly CatalogVersionKey[];
+] as const satisfies readonly PublishedVersionKey[];
 
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),
@@ -30,24 +30,24 @@ const PRESENTATION_OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-presentations', import.meta.url),
 );
 
-function sourcePath(catalogVersion: CatalogVersionKey): string {
+function sourcePath(catalogVersion: PublishedVersionKey): string {
   return catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`);
 }
 
-function manifestOutputPath(catalogVersion: CatalogVersionKey): string {
+function manifestOutputPath(catalogVersion: PublishedVersionKey): string {
   return path.join(OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
-function presentationOutputPath(catalogVersion: CatalogVersionKey): string {
+function presentationOutputPath(catalogVersion: PublishedVersionKey): string {
   return path.join(PRESENTATION_OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
-function readSource(catalogVersion: CatalogVersionKey): unknown {
+function readSource(catalogVersion: PublishedVersionKey): unknown {
   return JSON.parse(fs.readFileSync(sourcePath(catalogVersion), 'utf8')) as unknown;
 }
 
 export function buildReviewedCardManifestEnvelope(
-  catalogVersion: CatalogVersionKey,
+  catalogVersion: PublishedVersionKey,
 ): CardManifestEnvelopeV2 {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
@@ -63,7 +63,7 @@ export function buildReviewedCardManifestExactNameIndex(): CardManifestExactName
 }
 
 export function renderPublishedCardManifestModule(
-  catalogVersion: CatalogVersionKey,
+  catalogVersion: PublishedVersionKey,
 ): string {
   const envelope = buildReviewedCardManifestEnvelope(catalogVersion);
   return [
@@ -77,7 +77,7 @@ export function renderPublishedCardManifestModule(
 }
 
 export function renderPublishedCardManifestPresentationModule(
-  catalogVersion: CatalogVersionKey,
+  catalogVersion: PublishedVersionKey,
 ): string {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);

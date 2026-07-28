@@ -7,8 +7,6 @@ import {
   deriveLoreTitle,
   extractAffiliationMap,
   extractKnownFactions,
-  extractImageMapFromDeclaration,
-  applySourceImageOverrides,
   isCharacterEntry,
   mergeCharacterOverlayMaps,
   parseCharacterEntry,
@@ -19,8 +17,9 @@ import { resolveExtractionConfig, type CompiledExtractionConfig } from './extrac
 
 const defaultTestConfig: CompiledExtractionConfig = resolveExtractionConfig(
   {
-    $schema: 1,
+    $schema: 2,
     $all: {
+      imageDiscovery: 'legacy',
       categories: {
         character: { label: '人物' },
         excluded: { label: '系统指令' },
@@ -74,24 +73,16 @@ const imageMaps = (
   v50: Record<string, string> = {},
   v51: Record<string, string> = {},
   v52: Record<string, string> = {},
-) => ({ v49, v50, v51, v52 });
-
-describe('extractImageMapFromDeclaration', () => {
-  it('extracts a string URL map from a const object literal', () => {
-    const source = 'const charPortraits = { "林若悠": "new.png", "乔梦玉": "qiao.png" };';
-    expect(extractImageMapFromDeclaration(source, 'charPortraits')).toEqual({
-      林若悠: 'new.png',
-      乔梦玉: 'qiao.png',
-    });
-  });
-
-  it('normalizes malformed protocol-relative portrait URLs', () => {
-    const source = 'const charPortraits = { "姬昊天:https": "//free-img.example/ji.png" };';
-    expect(extractImageMapFromDeclaration(source, 'charPortraits')).toEqual({
-      姬昊天: 'https://free-img.example/ji.png',
-    });
-  });
-});
+) => {
+  const selected = [v52, v51, v50, v49].find((images) => Object.keys(images).length > 0) ?? {};
+  return {
+    default: Object.fromEntries(
+      Object.entries(selected).map(([name, url]) => [name, [url]]),
+    ),
+    female: {},
+    special: {},
+  };
+};
 
 describe('isCharacterEntry', () => {
   it('keeps character entries and excludes non-character lore', () => {
@@ -111,6 +102,18 @@ describe('isCharacterEntry', () => {
 });
 
 describe('parseCharacterEntry', () => {
+  it('normalizes a named corpse title to its character name', () => {
+    expect(parseCharacterEntry({
+      id: 1,
+      comment: '详细：本命天尸·烬璃',
+      keys: ['烬璃', '本命天尸·烬璃'],
+      content: '本命天尸·烬璃',
+    }, {})).toMatchObject({
+      name: '烬璃',
+      aliases: ['本命天尸·烬璃'],
+    });
+  });
+
   it('parses bold-label character text', () => {
     const character = parseCharacterEntry(
       {
@@ -129,7 +132,7 @@ describe('parseCharacterEntry', () => {
           '**事迹**：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }),
+      imageMaps({ 林若悠: 'old.png' }, { 林若悠: 'new.png' }).default,
     );
 
     expect(character).toMatchObject({
@@ -167,7 +170,7 @@ describe('parseCharacterEntry', () => {
           '· 人身：身形颀长清瘦。',
         ].join('\n'),
       },
-      imageMaps({}, { 乔梦玉: 'qiao.png' }),
+      imageMaps({}, { 乔梦玉: 'qiao.png' }).default,
     );
 
     expect(character.name).toBe('乔梦玉');
@@ -187,7 +190,7 @@ describe('parseCharacterEntry', () => {
         keys: ['宫银叶'],
         content: '姓名：宫银叶 年龄：24岁\n境界：金丹期',
       },
-      imageMaps({}, { 宫银叶: 'gong.png' }),
+      imageMaps({}, { 宫银叶: 'gong.png' }).default,
     );
 
     expect(character.name).toBe('宫银叶');
@@ -203,7 +206,7 @@ describe('parseCharacterEntry', () => {
         keys: ['青衣'],
         content: ['姓名：青衣', '境界：大乘期', '## 角色外观', '青色衣裙。'].join('\n'),
       },
-      imageMaps(),
+      imageMaps().default,
     );
 
     expect(character.realm).toBe('大乘期');
@@ -219,7 +222,7 @@ describe('parseCharacterEntry', () => {
         keys: ['辟易川'],
         content: '姓名：辟易川 身份/称号：北境妖王 实力等级：金丹后期',
       },
-      imageMaps({}, { 辟易川: 'bi.png' }),
+      imageMaps({}, { 辟易川: 'bi.png' }).default,
     );
 
     expect(character.name).toBe('辟易川');
@@ -237,7 +240,7 @@ describe('parseCharacterEntry', () => {
         keys: ['苏媚', '苏贵妃'],
         content: ['## 角色信息', '**名称:** 苏媚 (苏贵妃)', '**职位:** 南梁王贵妃 / 合欢宗暗子', '**境界:** 金丹后期'].join('\n'),
       },
-      imageMaps(),
+      imageMaps().default,
       { 苏媚: ['南梁古国'] },
       ['合欢宗', '南梁古国'],
     );
@@ -255,7 +258,7 @@ describe('parseCharacterEntry', () => {
         keys: ['凌阮阮'],
         content: ['**姓名**：凌阮阮', '**身份**：极乐圣女', '**境界**：玄仙后期'].join('\n'),
       },
-      imageMaps(),
+      imageMaps().default,
       { 凌阮阮: ['极乐宗'] },
       ['极乐宗'],
     );
@@ -275,7 +278,7 @@ describe('parseCharacterEntry', () => {
           '\n',
         ),
       },
-      imageMaps(),
+      imageMaps().default,
     );
 
     expect(character.affiliation).toBe('柳蛇族');
@@ -301,7 +304,7 @@ describe('parseCharacterEntry', () => {
           keys: ['测试'],
           content: `姓名：测试\n境界：${inputRealm}`,
         },
-        imageMaps(),
+        imageMaps().default,
       );
 
       expect(character.realm).toBe(expectedRealm);
@@ -319,7 +322,7 @@ describe('parseCharacterEntry', () => {
         keys: ['测试'],
         content: '姓名：测试\n境界：大乘 初期（DC:169） [闭关中]【临时】',
       },
-      imageMaps(),
+      imageMaps().default,
     );
 
     expect(character.realm).toBe('大乘初期');
@@ -335,7 +338,7 @@ describe('parseCharacterEntry', () => {
         keys: ['灵玥'],
         content: '姓名：灵玥\n境界：炼气 三层（潜力极高)',
       },
-      imageMaps(),
+      imageMaps().default,
     );
 
     expect(character.realm).toBe('炼气三层');
@@ -363,7 +366,7 @@ describe('parseCharacterEntry', () => {
           '地位事迹：误入上古穷奇巢穴。',
         ].join('\n'),
       },
-      imageMaps(),
+      imageMaps().default,
     );
 
     expect(character).toMatchObject({
@@ -422,7 +425,7 @@ describe('buildCharacterData', () => {
       defaultTestConfig,
     );
 
-    expect(result.schemaVersion).toBe(2);
+    expect(result.schemaVersion).toBe(3);
     expect(result.sourceVersion).toBe('v50');
     expect(result.stats.sourceEntries).toBe(2);
     expect(result.stats.characterCount).toBe(1);
@@ -449,12 +452,10 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      {
-        v49: { 林若悠: 'old.png' },
-        v50: { 林若悠: 'new.png' },
-        v51: { 林若悠: 'fresh.png' },
-        v52: {},
-      },
+      imageMaps(
+        { 林若悠: 'old.png' },
+        { 林若悠: 'new.png' },
+      ),
       new Date('2026-06-08T00:00:00.000Z'),
       {},
       'v50',
@@ -528,7 +529,10 @@ describe('buildCharacterData', () => {
 
     const result = buildCharacterData(
       source,
-      imageMaps({}, {}, {}, { 构军: 'male.png' }),
+      {
+        ...imageMaps({}, {}, {}, { 构军: 'male.png' }),
+        female: imageMaps({}, {}, {}, { 构军: 'female.png' }).default,
+      },
       new Date('2026-06-08T00:00:00.000Z'),
       {
         构军: {
@@ -538,9 +542,6 @@ describe('buildCharacterData', () => {
       'v52',
       {},
       defaultTestConfig,
-      {
-        female: imageMaps({}, {}, {}, { 构军: 'female.png' }),
-      },
     );
 
     expect(result.stats.femalePortraitVariantCount).toBe(1);
@@ -555,7 +556,7 @@ describe('buildCharacterData', () => {
     });
   });
 
-  it('allows overlays to repair generated display names and images', () => {
+  it('allows overlays to repair generated display names', () => {
     const source = {
       data: {
         character_book: {
@@ -576,7 +577,6 @@ describe('buildCharacterData', () => {
       候小妹: {
         name: '侯小妹',
         gender: '女',
-        images: { v49: 'hou.png' },
       },
     }, 'v50', {}, defaultTestConfig);
 
@@ -740,15 +740,13 @@ describe('parseVersionedCharacterOverlayMap', () => {
         },
         $sourceImages: {
           v52: {
-            images: {
-              广慧: 'male-source.png',
+            default: {
+              广慧: ['https://example.com/male-source.png'],
               错误名: null,
             },
-            portraitVariants: {
-              female: {
-                广慧: 'female-source.png',
-                错误名: null,
-              },
+            female: {
+              广慧: ['https://example.com/female-source.png'],
+              错误名: null,
             },
           },
         },
@@ -760,34 +758,16 @@ describe('parseVersionedCharacterOverlayMap', () => {
       广慧: { gender: '男' },
     });
     expect(parsed.sourceImages).toEqual({
-      images: {
-        v52: {
-          广慧: 'male-source.png',
+      v52: {
+        default: {
+          广慧: ['https://example.com/male-source.png'],
+          错误名: null,
+        },
+        female: {
+          广慧: ['https://example.com/female-source.png'],
           错误名: null,
         },
       },
-      portraitVariants: {
-        female: {
-          v52: {
-            广慧: 'female-source.png',
-            错误名: null,
-          },
-        },
-      },
-    });
-    expect(applySourceImageOverrides(
-      {
-        v49: {},
-        v50: {},
-        v51: {},
-        v52: {
-          广慧: 'raw-male.png',
-          错误名: 'stale-source.png',
-        },
-      },
-      parsed.sourceImages.images,
-    ).v52).toEqual({
-      广慧: 'male-source.png',
     });
   });
 

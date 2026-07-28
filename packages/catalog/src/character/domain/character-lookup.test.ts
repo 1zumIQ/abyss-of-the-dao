@@ -3,7 +3,7 @@ import type { CharacterData } from './index';
 import { findCharacterByName } from './index';
 
 const data = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   sourceVersion: 'v49',
   generatedAt: '2026-06-11T00:00:00.000Z',
   stats: {
