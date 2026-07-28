@@ -9,11 +9,12 @@ import {
   loadDatasetCharacter,
   loadDatasetIndex,
 } from '@daoyuan/catalog-data/server';
-import type {
-  CharacterData,
-  CharacterLinkEntry,
-  CharacterNavigationEntry,
-  CharacterRecord,
+import {
+  CHARACTER_DATA_SCHEMA_VERSION,
+  type CharacterData,
+  type CharacterLinkEntry,
+  type CharacterNavigationEntry,
+  type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
 import {
   decodeCharacterRouteName,
@@ -52,7 +53,7 @@ export async function getVersionDataset(versionValue: unknown): Promise<Characte
   );
 
   return {
-    schemaVersion: 2,
+    schemaVersion: CHARACTER_DATA_SCHEMA_VERSION,
     sourceVersion: version,
     generatedAt: index.generatedAt,
     stats: index.stats,

@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { PublishedVersionKey } from '@daoyuan/catalog/versioning';
+import {
+  PUBLISHED_VERSION_KEYS,
+  type PublishedVersionKey,
+} from '@daoyuan/catalog/versioning';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
   createCardManifestExactNameIndex,
@@ -16,12 +19,7 @@ import {
   createReviewedCardManifestSourcePlan,
 } from './reviewed-source-plan';
 
-export const PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS = [
-  'v49',
-  'v50',
-  'v51',
-  'v52',
-] as const satisfies readonly PublishedVersionKey[];
+export const PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS = PUBLISHED_VERSION_KEYS;
 
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),

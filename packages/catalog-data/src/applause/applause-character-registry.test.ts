@@ -45,10 +45,9 @@ describe('applause character registry', () => {
     'utf8',
   )) as unknown;
 
-  it('pins the current 166-character union without identity drift', () => {
+  it('validates the current identity union without pinning its size', () => {
     const registry = validateApplauseCharacterRegistry(registryValue, currentDatasets());
     const publishedCharacterIds = new Set(registry.characters.map(({ characterId }) => characterId));
-    expect(registry.characters).toHaveLength(166);
     expect(registry.characters.every((entry) => entry.status === 'active')).toBe(true);
     expect(buildPublicApplauseCharacterRegistry(registry, publishedCharacterIds)).toMatchObject({
       characters: {
