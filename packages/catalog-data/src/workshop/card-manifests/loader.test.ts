@@ -11,6 +11,7 @@ import {
   publishedCardCoreVersions,
 } from './published';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
+import { CARD_MANIFEST_CORE_VERSIONS } from './version-policy';
 
 describe('published CardManifest loader', () => {
   it('loads only an exact, explicitly published core version', async () => {
@@ -160,7 +161,7 @@ describe('published CardManifest loader', () => {
   });
 
   it('publishes complete manifests without exposing the partial testing fixture', async () => {
-    expect(publishedCardCoreVersions).toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
+    expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     const publishedV52 = await loadPublishedCardManifest('5.2.0');
 
     expect(publishedV52.entries).toHaveLength(324);

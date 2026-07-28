@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import ShareError from './error';
 import ShareNotFound from './not-found';
 
@@ -9,7 +10,8 @@ describe('share route error states', () => {
     render(<ShareNotFound />);
 
     expect(screen.getByText('分享链接无效')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回默认版本' })).toHaveAttribute('href', '/v52');
+    expect(screen.getByRole('link', { name: '返回默认版本' }))
+      .toHaveAttribute('href', `/${DEFAULT_VERSION_KEY}`);
   });
 
   it('renders a retry action for transient share landing errors', async () => {

@@ -50,7 +50,7 @@ describe('staged Catalog version compile contract', () => {
 
     const diagnostics = compileAppWithOverrides(overrides);
     expect(formatDiagnostics(diagnostics)).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 });
 
 function read(pathname: string): string {

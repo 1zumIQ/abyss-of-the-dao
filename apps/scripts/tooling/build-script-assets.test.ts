@@ -6,6 +6,10 @@ import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
 } from '@daoyuan/catalog/terms/index';
+import {
+  PUBLISHED_VERSION_KEYS,
+  TERM_INDEX_LATEST_VERSION_KEY,
+} from '@daoyuan/catalog/versioning';
 import { buildScriptAssets, getScriptOutputPaths } from './build-script-assets';
 import {
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
@@ -21,7 +25,6 @@ import {
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
-const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
 const productionPublicKeyRegistry = {
   schemaVersion: 1,
   data: {
@@ -39,7 +42,7 @@ const productionPublicKeyRegistry = {
 
 function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
-  for (const version of concreteVersions) {
+  for (const version of PUBLISHED_VERSION_KEYS) {
     const source = readTermSummaryFile(
       path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
     );
@@ -85,7 +88,7 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'preview');
-      for (const version of ['v49', 'v50', 'v51', 'v52']) {
+      for (const version of PUBLISHED_VERSION_KEYS) {
         expect(fs.existsSync(path.join(paths.termIndexDir, `${version}.json`))).toBe(true);
       }
 
@@ -95,10 +98,10 @@ describe('buildScriptAssets', () => {
       const latest = latestEnvelope.data;
       expect(persistedLatest).toMatchObject({
         schemaVersion: TERM_INDEX_SCHEMA_VERSION,
-        data: { sourceVersion: 'v52' },
+        data: { sourceVersion: TERM_INDEX_LATEST_VERSION_KEY },
       });
       expect(latestEnvelope.schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
-      expect(latest.sourceVersion).toBe('v52');
+      expect(latest.sourceVersion).toBe(TERM_INDEX_LATEST_VERSION_KEY);
       expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
       expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
       expect(latest.records?.length).toBeGreaterThan(0);
@@ -396,7 +399,10 @@ describe('buildScriptAssets', () => {
   it('rejects stale term summaries before writing term-index assets', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const summaryPath = termSummaryOutputPath(summaryRoot, 'v52');
+    const summaryPath = termSummaryOutputPath(
+      summaryRoot,
+      TERM_INDEX_LATEST_VERSION_KEY,
+    );
     const summaryFile = readTermSummaryFile(summaryPath);
     const firstRecordId = Object.keys(summaryFile.records)[0];
     summaryFile.records[firstRecordId].sourceHash = `sha256:${'0'.repeat(64)}`;

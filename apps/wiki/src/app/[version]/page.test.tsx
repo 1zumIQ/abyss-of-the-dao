@@ -7,6 +7,10 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import {
+  DEFAULT_VERSION_KEY,
+  PUBLISHED_VERSION_KEYS,
+} from '@daoyuan/catalog/versioning';
 import RootPage from '../page';
 import VersionPage, { dynamicParams, generateStaticParams } from './(gallery)/page';
 
@@ -53,7 +57,7 @@ describe('version app routes', () => {
   });
 
   it('redirects the root route to the default concrete version', async () => {
-    await expectRootRedirect(undefined, '/v52?fromHome=true');
+    await expectRootRedirect(undefined, `/${DEFAULT_VERSION_KEY}?fromHome=true`);
   });
 
   it('redirects to the preferred version from cookie when present', async () => {
@@ -64,24 +68,21 @@ describe('version app routes', () => {
   it('redirects root share queries to the default gallery version', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'v49', message: 'A+B' }) },
-      '/v52?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fromHome=true',
+      `/${DEFAULT_VERSION_KEY}?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&message=A%2BB&fromHome=true`,
     );
   });
 
   it('falls back to the default version when root query version is invalid', async () => {
     await expectRootRedirect(
       { searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }) },
-      '/v52?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest&fromHome=true',
+      `/${DEFAULT_VERSION_KEY}?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=latest&fromHome=true`,
     );
   });
 
   it('generates static params for concrete versions only', () => {
-    expect(generateStaticParams()).toEqual([
-      { version: 'v49' },
-      { version: 'v50' },
-      { version: 'v51' },
-      { version: 'v52' },
-    ]);
+    expect(generateStaticParams()).toEqual(
+      PUBLISHED_VERSION_KEYS.map((version) => ({ version })),
+    );
     expect(dynamicParams).toBe(false);
   });
 
