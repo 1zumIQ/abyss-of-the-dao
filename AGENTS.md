@@ -27,6 +27,14 @@
 - Mobile layout bounds must scale with the viewport or root font size: use `dvh`/`vh`, `%`/`vw`/`clamp()`, and `rem`/`em`. Do not use hardcoded `px` for mobile layout width, height, or padding.
 - Keep custom CSS selectors semantic and flat, follow the existing BEM vocabulary, avoid Tailwind utility-name collisions, and merge shadcn classes with `cn()`.
 
+## Testing quality
+
+- Do not over-test. Add or retain tests only for observable behavior, public contracts, meaningful boundary cases, security or data-integrity invariants, and regressions that could realistically recur. Do not add tests merely because code changed or to increase test or coverage counts.
+- Test each behavior at the narrowest layer that proves it, using a small representative set of success, failure, and boundary cases. Do not repeat the same assertion across unit, integration, provider, and end-to-end suites unless each layer catches a distinct class of failure.
+- Do not test implementation details such as source-code text, private helper structure, variable or import names, exact internal call order or mock call counts, deep-freeze mechanics, or exact CSS declarations and design values. Exact assertions are appropriate only when the value itself is an external, persisted, security-sensitive, or compatibility contract.
+- Prefer outcomes and externally visible side effects over mock choreography. Use mocks only to isolate real boundaries, and assert that a dependency was or was not called only when that interaction is itself part of the contract.
+- Use typechecking, lint rules, schema validators, dependency checks, build verification, browser tests, or visual inspection for constraints those tools can prove better than unit tests. Keep fixtures and helpers minimal; do not write tests that merely test test fixtures or restate production constants and configuration.
+
 ## Local verification and release
 
 - Use `pnpm dev` for all zones or `pnpm dev:wiki`, `pnpm dev:workshop`, and `pnpm dev:scripts` for ports 3000, 3001, and 3002. Before starting a server, reuse a matching process identified by `X-Daoyuan-Zone` when available.
