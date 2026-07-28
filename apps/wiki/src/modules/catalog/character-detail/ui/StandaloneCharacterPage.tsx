@@ -11,6 +11,7 @@ import {
 import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   type CharacterNavigationEntry,
   type CharacterRecord,
   type PortraitVariant,
@@ -60,7 +61,8 @@ function StandaloneCharacterPageContent({
   const defaultPortraitVariant = userPreferences?.defaultPortraitVariant ?? 'male';
   const isPortraitHydrated = userPreferences?.isPortraitHydrated ?? true;
   const supportsPortraitToggle = hasFemalePortraitVariant(character);
-  const [isPortraitReady, setIsPortraitReady] = useState(!supportsPortraitToggle);
+  const hasAlternatePortrait = supportsPortraitToggle || hasSpecialPortraitVariant(character);
+  const [isPortraitReady, setIsPortraitReady] = useState(!hasAlternatePortrait);
   const [activePortraitVariant, setActivePortraitVariant] = useState<PortraitVariant>('male');
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
   const activePortrait = characterPrimaryPortraitFor(character, activePortraitVariant);
@@ -87,7 +89,7 @@ function StandaloneCharacterPageContent({
     const state = resolvePortraitRouteStateFromLocation({
       character,
       fallbackPortrait: defaultPortraitVariant,
-      fallbackShouldShare: defaultPortraitVariant === 'female',
+      fallbackShouldShare: defaultPortraitVariant !== 'male',
       isPortraitHydrated,
       waitForPreferenceHydration: true,
     });

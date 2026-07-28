@@ -32,6 +32,7 @@ import type {
 } from '@/modules/catalog/gallery/contracts';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -86,7 +87,8 @@ vi.mock('../ui/FilterPanel', () => ({
     resultStatusLabel,
     defaultPortraitVariant,
     onDefaultPortraitVariantChange,
-    hasPortraitVariants,
+    hasFemalePortraits,
+    hasSpecialPortraits,
     orderMode,
     rankingState,
     onOrderModeChange,
@@ -97,9 +99,10 @@ vi.mock('../ui/FilterPanel', () => ({
     resultCount: number;
     totalCount: number;
     resultStatusLabel?: string;
-    defaultPortraitVariant: 'male' | 'female';
-    onDefaultPortraitVariantChange: (value: 'male' | 'female') => void;
-    hasPortraitVariants: boolean;
+    defaultPortraitVariant: PortraitVariant;
+    onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+    hasFemalePortraits: boolean;
+    hasSpecialPortraits: boolean;
     orderMode: GalleryOrderMode;
     rankingState: string;
     onOrderModeChange: (value: GalleryOrderMode) => void;
@@ -123,10 +126,19 @@ vi.mock('../ui/FilterPanel', () => ({
         type="button"
         data-testid="portrait-default-toggle"
         aria-pressed={defaultPortraitVariant === 'female'}
-        disabled={!hasPortraitVariants}
+        disabled={!hasFemalePortraits}
         onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'female' ? 'male' : 'female')}
       >
         ♂
+      </button>
+      <button
+        type="button"
+        data-testid="portrait-special-toggle"
+        aria-pressed={defaultPortraitVariant === 'special'}
+        disabled={!hasSpecialPortraits}
+        onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'special' ? 'male' : 'special')}
+      >
+        特
       </button>
       <div role="group" aria-label="人物排序方式">
         <button
@@ -174,7 +186,7 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     onOpen,
   }: {
     characters: GalleryCharacter[];
-    portraitVariant?: 'male' | 'female';
+    portraitVariant?: PortraitVariant;
     freezeMeasurements?: boolean;
     featuredRow?: GalleryFeaturedRow;
     onColumnCountChange?: (columns: number) => void;
@@ -245,6 +257,12 @@ const qiao = {
     height: 1200,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
   },
+  specialPortrait: {
+    url: 'qiao-special.webp',
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
   cardSummary: '阵天宗宗主',
 } satisfies GalleryCharacter;
 
@@ -263,6 +281,12 @@ const han = {
   },
   femalePortrait: {
     url: 'han-female.webp',
+    width: 900,
+    height: 1300,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
+  specialPortrait: {
+    url: 'han-special.webp',
     width: 900,
     height: 1300,
     blurDataURL: 'data:image/webp;base64,UklGRg==',
@@ -859,6 +883,26 @@ describe('GalleryClient', () => {
     expect(screen.getByTestId('open-韩立')).toHaveAttribute(
       'data-display-path',
       '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
+    );
+    expect(window.location.search).not.toContain('portrait');
+  });
+
+  it('applies special portraits only to characters that provide them', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('special'));
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-portrait-variant', 'special');
+    });
+
+    expect(screen.getByTestId('open-乔梦玉')).toHaveAttribute(
+      'data-display-path',
+      '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?portrait=special',
+    );
+    expect(screen.getByTestId('open-林若悠')).toHaveAttribute(
+      'data-display-path',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
     expect(window.location.search).not.toContain('portrait');
   });

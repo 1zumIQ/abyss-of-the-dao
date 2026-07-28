@@ -16,6 +16,7 @@ import {
 import {
   GALLERY_ORDER_MODES,
   galleryHasFemalePortrait,
+  galleryHasSpecialPortrait,
   type GalleryCharacter,
   type GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
@@ -326,7 +327,8 @@ export function useGalleryFilters({
     searchActive,
   ]);
   const isFilteredView = activeFilterCount > 0;
-  const hasPortraitVariants = useMemo(() => characters.some(galleryHasFemalePortrait), [characters]);
+  const hasFemalePortraits = useMemo(() => characters.some(galleryHasFemalePortrait), [characters]);
+  const hasSpecialPortraits = useMemo(() => characters.some(galleryHasSpecialPortrait), [characters]);
 
   const resetFilters = useCallback(() => {
     onResetModalBackgroundFilters?.(
@@ -372,7 +374,8 @@ export function useGalleryFilters({
     searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
-    hasPortraitVariants,
+    hasFemalePortraits,
+    hasSpecialPortraits,
     galleryBackgroundSearch,
     resetFilters,
   };

@@ -10,6 +10,7 @@ import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versionin
 import { sanitizeFavoriteList } from './preferences';
 
 export const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
+export const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 2 as const;
 
 function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
   return createUnversionedLegacySchema(z.unknown())
@@ -25,7 +26,8 @@ function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
 
 const favoriteListSchema = z.array(z.string());
 const versionSchema = z.custom<VersionKey>((value) => normalizeVersionKey(value) === value);
-const portraitSchema = z.enum(['male', 'female']);
+const portraitV1Schema = z.enum(['male', 'female']);
+const portraitSchema = z.enum(['male', 'female', 'special']);
 
 export const favoriteListStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: PREFERENCE_STORAGE_SCHEMA_VERSION,
@@ -48,11 +50,12 @@ export const versionStorageCodec = createVersionedEnvelopeCodec({
 });
 
 export const portraitStorageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PREFERENCE_STORAGE_SCHEMA_VERSION,
+  schemaVersion: PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION,
   dataSchema: portraitSchema,
   persistedSchema: z.union([
     legacySchema((value) => normalizePortraitVariant(value)),
-    createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
+    createEnvelopeSchema(PREFERENCE_STORAGE_SCHEMA_VERSION, portraitV1Schema),
+    createEnvelopeSchema(PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION, portraitSchema),
   ]),
   migrate: (persisted) => persisted.data,
 });

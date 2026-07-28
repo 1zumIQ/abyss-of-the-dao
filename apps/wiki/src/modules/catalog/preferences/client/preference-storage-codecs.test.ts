@@ -12,11 +12,26 @@ describe('preference storage codecs', () => {
       data: ['林若悠', '乔梦玉'],
     });
     expect(versionStorageCodec.decode(' V50 ')).toEqual({ schemaVersion: 1, data: 'v50' });
-    expect(portraitStorageCodec.decode(' FEMALE ')).toEqual({ schemaVersion: 1, data: 'female' });
+    expect(portraitStorageCodec.decode(' FEMALE ')).toEqual({ schemaVersion: 2, data: 'female' });
     expect(versionStorageCodec.encode('v51')).toEqual({ schemaVersion: 1, data: 'v51' });
   });
 
-  it('strips additive current fields and rejects future versions', () => {
+  it('migrates portrait v1, writes v2 special values, and rejects future versions', () => {
+    expect(portraitStorageCodec.decode({
+      schemaVersion: 1,
+      data: 'female',
+    })).toEqual({ schemaVersion: 2, data: 'female' });
+    expect(portraitStorageCodec.encode('special')).toEqual({
+      schemaVersion: 2,
+      data: 'special',
+    });
+    expect(portraitStorageCodec.safeDecode({
+      schemaVersion: 3,
+      data: 'special',
+    }).success).toBe(false);
+  });
+
+  it('strips additive current fields and rejects future versions for other preferences', () => {
     expect(favoriteListStorageCodec.decode({
       schemaVersion: 1,
       futureRoot: true,

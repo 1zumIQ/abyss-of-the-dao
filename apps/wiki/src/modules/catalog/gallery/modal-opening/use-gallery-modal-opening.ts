@@ -12,6 +12,7 @@ import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import {
   galleryHasFemalePortrait,
+  galleryHasSpecialPortrait,
   galleryPortraitFor,
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
@@ -32,7 +33,9 @@ export function galleryPortraitVariantForCharacter(
   defaultPortraitVariant: PortraitVariant,
 ): PortraitVariant | undefined {
   if (!character) return undefined;
-  return defaultPortraitVariant === 'female' && galleryHasFemalePortrait(character) ? 'female' : undefined;
+  if (defaultPortraitVariant === 'female' && galleryHasFemalePortrait(character)) return 'female';
+  if (defaultPortraitVariant === 'special' && galleryHasSpecialPortrait(character)) return 'special';
+  return undefined;
 }
 
 export function characterPathWithPortrait(

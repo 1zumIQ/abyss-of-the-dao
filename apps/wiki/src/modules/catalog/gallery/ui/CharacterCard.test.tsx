@@ -212,6 +212,42 @@ describe('CharacterCard', () => {
     expectOptimizedPortrait('林若悠', character.portrait.url);
   });
 
+  it('uses a special portrait when requested and falls back when unavailable', () => {
+    const characterWithSpecialPortrait = {
+      ...character,
+      specialPortrait: {
+        url: '/portraits/lin-special.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies GalleryCharacter;
+    const { rerender } = render(
+      <CharacterCard
+        character={characterWithSpecialPortrait}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitVariant="special"
+      />,
+    );
+
+    expectOptimizedPortrait('林若悠', characterWithSpecialPortrait.specialPortrait.url);
+
+    rerender(
+      <CharacterCard
+        character={character}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitVariant="special"
+      />,
+    );
+    expectOptimizedPortrait('林若悠', character.portrait.url);
+  });
+
   it('falls back to the text avatar when the canonical portrait fails', () => {
     render(
       <CharacterCard

@@ -5,6 +5,7 @@ import {
   characterPrimaryPortraitFor,
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   normalizePortraitVariant,
 } from './index';
 
@@ -39,6 +40,7 @@ describe('character helpers', () => {
     expect(normalizePortraitVariant('male')).toBe('male');
     expect(normalizePortraitVariant('female')).toBe('female');
     expect(normalizePortraitVariant(' FEMALE ')).toBe('female');
+    expect(normalizePortraitVariant(' SPECIAL ')).toBe('special');
     expect(normalizePortraitVariant('other')).toBeUndefined();
     expect(normalizePortraitVariant(undefined)).toBeUndefined();
   });
@@ -86,31 +88,40 @@ describe('character helpers', () => {
     expect(characterImageFor(femaleCharacter, 'v52', 'female')).toBe('female-default.webp');
   });
 
-  it('selects the first canonical default or female portrait', () => {
+  it('selects the first canonical default, female, or special portrait', () => {
     const defaultPortrait = portrait('default.webp');
     const secondDefaultPortrait = portrait('default-2.webp');
     const femalePortrait = portrait('female.webp');
+    const specialPortrait = portrait('special.webp');
     const character = {
       gender: '男' as const,
       portraits: {
         default: [defaultPortrait, secondDefaultPortrait],
         female: [femalePortrait],
-        special: [portrait('special.webp')],
+        special: [specialPortrait],
       },
     };
 
     expect(characterPrimaryPortraitFor(character)).toBe(defaultPortrait);
     expect(characterPrimaryPortraitFor(character, 'male')).toBe(defaultPortrait);
     expect(characterPrimaryPortraitFor(character, 'female')).toBe(femalePortrait);
+    expect(characterPrimaryPortraitFor(character, 'special')).toBe(specialPortrait);
     expect(hasFemalePortraitVariant(character)).toBe(true);
+    expect(hasSpecialPortraitVariant(character)).toBe(true);
   });
 
-  it('falls back to the canonical default when a female or any portrait is missing', () => {
+  it('falls back to the canonical default when an alternate or any portrait is missing', () => {
     const defaultPortrait = portrait('default.webp');
 
     expect(characterPrimaryPortraitFor({
       portraits: { default: [defaultPortrait], female: [], special: [] },
     }, 'female')).toBe(defaultPortrait);
+    expect(characterPrimaryPortraitFor({
+      portraits: { default: [defaultPortrait], female: [], special: [] },
+    }, 'special')).toBe(defaultPortrait);
+    expect(hasSpecialPortraitVariant({
+      portraits: { default: [defaultPortrait], female: [], special: [] },
+    })).toBe(false);
     expect(characterPrimaryPortraitFor({}, 'female')).toBeUndefined();
   });
 });

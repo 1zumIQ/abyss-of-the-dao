@@ -110,7 +110,7 @@ describe('UserPreferencesProvider', () => {
     await user.click(screen.getByRole('button', { name: 'set portrait' }));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: 'female',
       });
     });
@@ -164,7 +164,7 @@ describe('UserPreferencesProvider', () => {
     await waitFor(() => expect(screen.getByTestId('portrait')).toHaveTextContent('male'));
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? 'null')).toEqual({
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: 'male',
       });
     });

@@ -22,6 +22,7 @@ function portrait(url: string) {
 
 const malePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp');
 const femalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-female.webp');
+const specialPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-special.webp');
 const han = {
   id: 1,
   name: '韩立',
@@ -37,7 +38,7 @@ const han = {
   portraits: {
     default: [malePortrait],
     female: [femalePortrait],
-    special: [],
+    special: [specialPortrait],
   },
 } satisfies CharacterRecord;
 
@@ -87,6 +88,19 @@ describe('StandaloneCharacterPage', () => {
       expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
     expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
+  });
+
+  it('uses the global special portrait default when no portrait query is present', async () => {
+    window.localStorage.setItem(PORTRAIT_STORAGE_KEY, JSON.stringify('special'));
+    window.history.replaceState(null, '', '/v52/characters/%E9%9F%A9%E7%AB%8B');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', specialPortrait.url);
+    });
+    expect(screen.getByRole('switch', { name: '使用女版立绘' }))
+      .toHaveAttribute('aria-checked', 'false');
   });
 
   it('keeps the hero actions ordered as rank badge, applause, then share', async () => {
