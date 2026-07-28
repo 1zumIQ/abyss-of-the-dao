@@ -3,7 +3,6 @@
 import { Sparkles, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 
@@ -72,32 +71,29 @@ function PortraitPreferenceButton({
 
 export function PortraitVariantButton({
   id,
-  defaultPortraitVariant,
-  onDefaultPortraitVariantChange,
+  active,
+  onActiveChange,
   disabled,
 }: {
   id: string;
-  defaultPortraitVariant: PortraitVariant;
-  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+  active: boolean;
+  onActiveChange: (value: boolean) => void;
   disabled: boolean;
 }) {
-  const prefersFemale = defaultPortraitVariant === 'female';
   const label = disabled
     ? '当前版本暂无女版立绘'
-    : prefersFemale
+    : active
       ? '立绘默认显示女版'
-      : defaultPortraitVariant === 'special'
-        ? '切换到女版立绘'
-        : '立绘默认显示男版';
+      : '切换到女版立绘';
 
   return (
     <PortraitPreferenceButton
       id={id}
       className="c-filter-panel__portrait-default"
-      active={prefersFemale}
+      active={active}
       disabled={disabled}
       label={label}
-      onClick={() => onDefaultPortraitVariantChange(prefersFemale ? 'male' : 'female')}
+      onClick={() => onActiveChange(!active)}
     >
       <span className="c-filter-panel__portrait-default-flip" aria-hidden="true">
         <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--male">
@@ -113,19 +109,18 @@ export function PortraitVariantButton({
 
 export function SpecialPortraitButton({
   id,
-  defaultPortraitVariant,
-  onDefaultPortraitVariantChange,
+  active,
+  onActiveChange,
   disabled,
 }: {
   id: string;
-  defaultPortraitVariant: PortraitVariant;
-  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+  active: boolean;
+  onActiveChange: (value: boolean) => void;
   disabled: boolean;
 }) {
-  const prefersSpecial = defaultPortraitVariant === 'special';
   const label = disabled
     ? '当前版本暂无特殊立绘'
-    : prefersSpecial
+    : active
       ? '立绘默认显示特殊版'
       : '切换到特殊版立绘';
 
@@ -133,10 +128,10 @@ export function SpecialPortraitButton({
     <PortraitPreferenceButton
       id={id}
       className="c-filter-panel__portrait-special"
-      active={prefersSpecial}
+      active={active}
       disabled={disabled}
       label={label}
-      onClick={() => onDefaultPortraitVariantChange(prefersSpecial ? 'male' : 'special')}
+      onClick={() => onActiveChange(!active)}
     >
       <Sparkles aria-hidden="true" />
     </PortraitPreferenceButton>

@@ -36,8 +36,8 @@ describe('FilterPanel', () => {
         orderMode="discovery"
         rankingState="ready"
         onOrderModeChange={onOrderModeChange}
-        defaultPortraitVariant="male"
-        onDefaultPortraitVariantChange={vi.fn()}
+        portraitPreferences={{ female: false, special: false }}
+        onPortraitPreferenceChange={vi.fn()}
         hasFemalePortraits
         hasSpecialPortraits
         version="v52"
@@ -54,7 +54,7 @@ describe('FilterPanel', () => {
     const discovery = within(sortControl).getByRole('radio', { name: '随机排序' });
     const ranked = within(sortControl).getByRole('radio', { name: '热度周榜排序' });
     const scrollTop = screen.getByRole('button', { name: '返回顶部' });
-    const portraitToggle = screen.getByRole('button', { name: '立绘默认显示男版' });
+    const portraitToggle = screen.getByRole('button', { name: '切换到女版立绘' });
     const specialToggle = screen.getByRole('button', { name: '切换到特殊版立绘' });
 
     expect(portraitToggle).toHaveTextContent('♂');
@@ -103,8 +103,8 @@ describe('FilterPanel', () => {
         orderMode="ranked"
         rankingState="failed"
         onOrderModeChange={onOrderModeChange}
-        defaultPortraitVariant="male"
-        onDefaultPortraitVariantChange={vi.fn()}
+        portraitPreferences={{ female: false, special: false }}
+        onPortraitPreferenceChange={vi.fn()}
         hasFemalePortraits
         hasSpecialPortraits
         version="v52"
@@ -150,8 +150,8 @@ describe('FilterPanel', () => {
       orderMode: 'discovery',
       rankingState: 'ready',
       onOrderModeChange: vi.fn(),
-      defaultPortraitVariant: 'male',
-      onDefaultPortraitVariantChange: vi.fn(),
+      portraitPreferences: { female: false, special: false },
+      onPortraitPreferenceChange: vi.fn(),
       hasFemalePortraits: true,
       hasSpecialPortraits: true,
       version: 'v52',

@@ -4,6 +4,10 @@ import type {
 } from '@daoyuan/catalog/character/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import {
+  resolvePreferredPortraitVariant,
+  type PortraitPreferences,
+} from '@/modules/catalog/preferences/domain';
 
 export type GalleryCharacter = Pick<
   CharacterRecord,
@@ -29,6 +33,16 @@ export function galleryHasFemalePortrait(character: GalleryCharacter): boolean {
 
 export function galleryHasSpecialPortrait(character: GalleryCharacter): boolean {
   return character.specialPortrait !== undefined;
+}
+
+export function galleryPreferredPortraitVariant(
+  character: GalleryCharacter,
+  preferences: PortraitPreferences,
+): PortraitVariant {
+  return resolvePreferredPortraitVariant(preferences, {
+    female: galleryHasFemalePortrait(character),
+    special: galleryHasSpecialPortrait(character),
+  });
 }
 
 export function galleryPortraitFor(

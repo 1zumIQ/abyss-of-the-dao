@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { PreferenceStorageCodec } from '@/modules/catalog/preferences/domain';
 
 export function useLocalStorageState<T>(
   key: string,
   initialValue: T,
   codec: PreferenceStorageCodec<T>,
-): [T, (nextValue: T) => void, boolean] {
+): [T, Dispatch<SetStateAction<T>>, boolean] {
   const initialValueRef = useRef(initialValue);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [value, setValue] = useState<T>(initialValue);

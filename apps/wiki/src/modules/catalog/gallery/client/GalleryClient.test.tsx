@@ -30,9 +30,12 @@ import type {
   GalleryFeaturedRow,
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
+import type {
+  AlternatePortraitVariant,
+  PortraitPreferences,
+} from '@/modules/catalog/preferences/domain';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
-import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -85,8 +88,8 @@ vi.mock('../ui/FilterPanel', () => ({
     resultCount,
     totalCount,
     resultStatusLabel,
-    defaultPortraitVariant,
-    onDefaultPortraitVariantChange,
+    portraitPreferences,
+    onPortraitPreferenceChange,
     hasFemalePortraits,
     hasSpecialPortraits,
     orderMode,
@@ -99,8 +102,8 @@ vi.mock('../ui/FilterPanel', () => ({
     resultCount: number;
     totalCount: number;
     resultStatusLabel?: string;
-    defaultPortraitVariant: PortraitVariant;
-    onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+    portraitPreferences: PortraitPreferences;
+    onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
     hasFemalePortraits: boolean;
     hasSpecialPortraits: boolean;
     orderMode: GalleryOrderMode;
@@ -125,18 +128,18 @@ vi.mock('../ui/FilterPanel', () => ({
       <button
         type="button"
         data-testid="portrait-default-toggle"
-        aria-pressed={defaultPortraitVariant === 'female'}
+        aria-pressed={portraitPreferences.female}
         disabled={!hasFemalePortraits}
-        onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'female' ? 'male' : 'female')}
+        onClick={() => onPortraitPreferenceChange('female', !portraitPreferences.female)}
       >
         ♂
       </button>
       <button
         type="button"
         data-testid="portrait-special-toggle"
-        aria-pressed={defaultPortraitVariant === 'special'}
+        aria-pressed={portraitPreferences.special}
         disabled={!hasSpecialPortraits}
-        onClick={() => onDefaultPortraitVariantChange(defaultPortraitVariant === 'special' ? 'male' : 'special')}
+        onClick={() => onPortraitPreferenceChange('special', !portraitPreferences.special)}
       >
         特
       </button>
@@ -178,7 +181,7 @@ vi.mock('../ui/FilterPanel', () => ({
 vi.mock('../ui/VirtualizedCharacterGrid', () => ({
   VirtualizedCharacterGrid: ({
     characters,
-    portraitVariant,
+    portraitPreferences,
     freezeMeasurements,
     featuredRow,
     onColumnCountChange,
@@ -186,7 +189,7 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     onOpen,
   }: {
     characters: GalleryCharacter[];
-    portraitVariant?: PortraitVariant;
+    portraitPreferences: PortraitPreferences;
     freezeMeasurements?: boolean;
     featuredRow?: GalleryFeaturedRow;
     onColumnCountChange?: (columns: number) => void;
@@ -195,7 +198,10 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
   }) => (
     <ul
       data-testid="character-grid"
-      data-portrait-variant={portraitVariant}
+      data-portrait-variant={[
+        portraitPreferences.female ? 'female' : '',
+        portraitPreferences.special ? 'special' : '',
+      ].filter(Boolean).join('+') || 'male'}
       data-freeze-measurements={freezeMeasurements ? 'true' : 'false'}
       data-featured-state={featuredRow?.state ?? 'hidden'}
       data-featured-count={featuredRow?.state === 'ready' ? featuredRow.count : undefined}
@@ -1026,7 +1032,7 @@ describe('GalleryClient', () => {
     });
   });
 
-  it('keeps portrait default outside reset filters', async () => {
+  it('keeps independent portrait preferences outside reset filters', async () => {
     const user = userEvent.setup();
 
     renderGallery();
@@ -1040,13 +1046,18 @@ describe('GalleryClient', () => {
     await waitFor(() => {
       expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
     });
+    await user.click(screen.getByTestId('portrait-special-toggle'));
+    await waitFor(() => {
+      expect(screen.getByTestId('portrait-special-toggle')).toHaveAttribute('aria-pressed', 'true');
+    });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
     expect(screen.getByTestId('portrait-default-toggle')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('portrait-special-toggle')).toHaveAttribute('aria-pressed', 'true');
     expect(portraitStorageCodec.decodeJson(
       window.localStorage.getItem(PORTRAIT_STORAGE_KEY) ?? '',
-    ).data).toBe('female');
+    ).data).toEqual({ female: true, special: true });
     expect(window.location.search).not.toContain('portrait');
   });
 

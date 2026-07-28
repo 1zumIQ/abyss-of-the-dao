@@ -2,7 +2,6 @@ import { memo, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   displayRealmLabel,
-  type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
@@ -14,9 +13,14 @@ import {
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
 import {
   galleryHasFemalePortrait,
+  galleryPreferredPortraitVariant,
   galleryPortraitFor,
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
+import {
+  DEFAULT_PORTRAIT_PREFERENCES,
+  type PortraitPreferences,
+} from '@/modules/catalog/preferences/domain';
 import { IntentPrefetchLink } from '@/shared/ui';
 
 interface CharacterCardProps {
@@ -29,7 +33,7 @@ interface CharacterCardProps {
     href: import('next').Route;
     displayPath?: import('next').Route;
   };
-  portraitVariant?: PortraitVariant;
+  portraitPreferences?: PortraitPreferences;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
 }
@@ -44,7 +48,18 @@ const GALLERY_PORTRAIT_SIZES = [
   '11.5rem',
 ].join(', ');
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+function CharacterCardComponent({
+  character,
+  version,
+  favorite,
+  onToggleFavorite,
+  onOpen,
+  routeTarget,
+  portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
+  deferImage = false,
+  imageLoading = 'lazy',
+}: CharacterCardProps) {
+  const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);
   const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
   const affiliation = character.affiliation || '宗门/势力未载';
   const summary = character.cardSummary;

@@ -36,10 +36,13 @@ import {
   XUANTIAN_REALM_TIERS,
   type Affiliation,
   type Gender,
-  type PortraitVariant,
   type RealmTier,
   type World,
 } from '@daoyuan/catalog/character/domain';
+import type {
+  AlternatePortraitVariant,
+  PortraitPreferences,
+} from '@/modules/catalog/preferences/domain';
 import {
   FavoritesOnlyButton,
   PortraitVariantButton,
@@ -63,8 +66,8 @@ export interface FilterPanelProps {
   orderMode: GalleryOrderMode;
   rankingState: 'idle' | 'loading' | 'ready' | 'failed';
   onOrderModeChange: (value: GalleryOrderMode) => void;
-  defaultPortraitVariant: PortraitVariant;
-  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
+  portraitPreferences: PortraitPreferences;
+  onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
   hasFemalePortraits: boolean;
   hasSpecialPortraits: boolean;
   version: VersionKey;
@@ -192,14 +195,14 @@ export function FilterPanel(props: FilterPanelProps) {
             />
             <PortraitVariantButton
               id="toolbar-portrait-default"
-              defaultPortraitVariant={props.defaultPortraitVariant}
-              onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
+              active={props.portraitPreferences.female}
+              onActiveChange={(enabled) => props.onPortraitPreferenceChange('female', enabled)}
               disabled={!props.hasFemalePortraits}
             />
             <SpecialPortraitButton
               id="toolbar-portrait-special"
-              defaultPortraitVariant={props.defaultPortraitVariant}
-              onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
+              active={props.portraitPreferences.special}
+              onActiveChange={(enabled) => props.onPortraitPreferenceChange('special', enabled)}
               disabled={!props.hasSpecialPortraits}
             />
             <FavoritesOnlyButton

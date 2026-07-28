@@ -31,56 +31,74 @@ describe('GalleryQuickToggles', () => {
     expect(onFavoritesOnlyChange).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the portrait action icon-only and flips the requested default variant', async () => {
+  it('keeps the female portrait action icon-only and toggles its own preference', async () => {
     const user = userEvent.setup();
-    const onDefaultPortraitVariantChange = vi.fn();
+    const onActiveChange = vi.fn();
 
     render(
       <PortraitVariantButton
         id="portrait"
-        defaultPortraitVariant="male"
-        onDefaultPortraitVariantChange={onDefaultPortraitVariantChange}
+        active={false}
+        onActiveChange={onActiveChange}
         disabled={false}
       />,
     );
 
-    const button = screen.getByRole('button', { name: '立绘默认显示男版' });
+    const button = screen.getByRole('button', { name: '切换到女版立绘' });
     expect(button).toHaveAttribute('id', 'portrait');
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveTextContent(/立绘|男版|女版/);
 
     await user.click(button);
-    expect(onDefaultPortraitVariantChange).toHaveBeenCalledWith('female');
+    expect(onActiveChange).toHaveBeenCalledWith(true);
   });
 
-  it('uses the shared portrait action to enter and leave the special variant', async () => {
+  it('toggles the special preference without changing the female preference', async () => {
     const user = userEvent.setup();
-    const onDefaultPortraitVariantChange = vi.fn();
+    const onSpecialChange = vi.fn();
     const { rerender } = render(
-      <SpecialPortraitButton
-        id="special-portrait"
-        defaultPortraitVariant="female"
-        onDefaultPortraitVariantChange={onDefaultPortraitVariantChange}
-        disabled={false}
-      />,
+      <>
+        <PortraitVariantButton
+          id="female-portrait"
+          active
+          onActiveChange={vi.fn()}
+          disabled={false}
+        />
+        <SpecialPortraitButton
+          id="special-portrait"
+          active={false}
+          onActiveChange={onSpecialChange}
+          disabled={false}
+        />
+      </>,
     );
 
+    expect(screen.getByRole('button', { name: '立绘默认显示女版' })).toHaveAttribute('aria-pressed', 'true');
     const button = screen.getByRole('button', { name: '切换到特殊版立绘' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveTextContent(/特殊|立绘/);
 
     await user.click(button);
-    expect(onDefaultPortraitVariantChange).toHaveBeenLastCalledWith('special');
+    expect(onSpecialChange).toHaveBeenLastCalledWith(true);
 
     rerender(
-      <SpecialPortraitButton
-        id="special-portrait"
-        defaultPortraitVariant="special"
-        onDefaultPortraitVariantChange={onDefaultPortraitVariantChange}
-        disabled={false}
-      />,
+      <>
+        <PortraitVariantButton
+          id="female-portrait"
+          active
+          onActiveChange={vi.fn()}
+          disabled={false}
+        />
+        <SpecialPortraitButton
+          id="special-portrait"
+          active
+          onActiveChange={onSpecialChange}
+          disabled={false}
+        />
+      </>,
     );
+    expect(screen.getByRole('button', { name: '立绘默认显示女版' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: '立绘默认显示特殊版' }));
-    expect(onDefaultPortraitVariantChange).toHaveBeenLastCalledWith('male');
+    expect(onSpecialChange).toHaveBeenLastCalledWith(false);
   });
 });

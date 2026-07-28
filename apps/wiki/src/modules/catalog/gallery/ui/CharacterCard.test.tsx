@@ -159,7 +159,7 @@ describe('CharacterCard', () => {
     expect(symbol).toHaveClass('c-character-gender-symbol--portrait-variant');
   });
 
-  it('uses female portrait assets when requested by the gallery default', () => {
+  it('uses female portrait assets when the female preference is enabled', () => {
     const maleWithFemalePortrait = {
       ...character,
       name: '韩立',
@@ -186,7 +186,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitVariant="female"
+        portraitPreferences={{ female: true, special: false }}
       />,
     );
 
@@ -205,7 +205,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitVariant="female"
+        portraitPreferences={{ female: true, special: false }}
       />,
     );
 
@@ -229,7 +229,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitVariant="special"
+        portraitPreferences={{ female: false, special: true }}
       />,
     );
 
@@ -242,10 +242,43 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        portraitVariant="special"
+        portraitPreferences={{ female: false, special: true }}
       />,
     );
     expectOptimizedPortrait('林若悠', character.portrait.url);
+  });
+
+  it('uses special before female for a character that supports both variants', () => {
+    const characterWithBothPortraits = {
+      ...character,
+      name: '双立绘角色',
+      gender: '男',
+      femalePortrait: {
+        url: '/portraits/both-female.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      specialPortrait: {
+        url: '/portraits/both-special.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies GalleryCharacter;
+
+    render(
+      <CharacterCard
+        character={characterWithBothPortraits}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitPreferences={{ female: true, special: true }}
+      />,
+    );
+
+    expectOptimizedPortrait('双立绘角色', characterWithBothPortraits.specialPortrait.url);
   });
 
   it('falls back to the text avatar when the canonical portrait fails', () => {
