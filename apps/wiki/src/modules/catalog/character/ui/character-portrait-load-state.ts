@@ -86,6 +86,10 @@ export function markOriginalCharacterPortraitLoaded(url: string) {
   ));
 }
 
+export function isOriginalCharacterPortraitLoaded(url: string) {
+  return portraitLoadStateFor(url).originalLoaded;
+}
+
 export function forgetOriginalCharacterPortraitLoaded(url: string) {
   updatePortraitLoadState(url, (current) => (
     current.originalLoaded

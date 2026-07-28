@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
@@ -78,6 +78,85 @@ const han = {
 } satisfies CharacterRecord;
 
 describe('CharacterDetailContent', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('prefetches every remaining original after the modal portrait finishes loading', async () => {
+    const primaryPortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/prefetch-primary.webp',
+    );
+    const secondaryPortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/prefetch-secondary.webp',
+    );
+    const femalePortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/prefetch-female.webp',
+    );
+    const specialPortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/prefetch-special.webp',
+    );
+    const prefetchedImages: Array<{
+      decoding: string;
+      fetchPriority: string;
+      src: string;
+    }> = [];
+
+    class PrefetchImage {
+      decoding = 'auto';
+      fetchPriority = 'auto';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      src = '';
+
+      constructor() {
+        prefetchedImages.push(this);
+      }
+    }
+
+    vi.spyOn(window, 'Image').mockImplementation(function MockImage() {
+      return new PrefetchImage() as unknown as HTMLImageElement;
+    });
+
+    const character = {
+      ...han,
+      id: 102,
+      name: '预取测试',
+      portraits: {
+        default: [primaryPortrait, secondaryPortrait],
+        female: [femalePortrait],
+        special: [specialPortrait, secondaryPortrait],
+      },
+    } satisfies CharacterRecord;
+
+    render(
+      <CharacterDetailContent
+        character={character}
+        version="v53"
+        favorite={false}
+        showDesktopActions={false}
+      />,
+    );
+
+    expect(prefetchedImages).toHaveLength(0);
+
+    await act(async () => {
+      fireEvent.load(screen.getByRole('img', { name: character.name }));
+    });
+
+    expect(prefetchedImages.map((image) => image.src)).toEqual([
+      secondaryPortrait.url,
+      femalePortrait.url,
+      specialPortrait.url,
+    ]);
+    expect(prefetchedImages).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        decoding: 'async',
+        fetchPriority: 'low',
+      }),
+    ]));
+  });
+
   it('hands a decoded thumbnail to the original without replaying the transition', async () => {
     const handoffPortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/modal-handoff.webp',
