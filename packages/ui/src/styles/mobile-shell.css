@@ -369,6 +369,12 @@
   white-space: nowrap;
 }
 
+@container (max-width: 22rem) {
+  .c-mobile-tabbar__item-label {
+    display: none;
+  }
+}
+
 /* ---- 折叠菜单(iOS 局部 popover 菜单) ---- */
 
 .c-mobile-menu {
