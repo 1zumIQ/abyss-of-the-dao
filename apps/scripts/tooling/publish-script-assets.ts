@@ -41,6 +41,7 @@ const execFileAsync = promisify(execFile);
 const scriptsAppRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = path.resolve(scriptsAppRoot, '../..');
 const DEFAULT_BUCKET = 'daoyuan';
+const WRANGLER_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
 export type ScriptUpload = {
   key: string;
@@ -618,19 +619,22 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promis
   const tmpPath = path.join(tmpDir, path.basename(upload.key));
   try {
     fs.writeFileSync(tmpPath, upload.bytes);
-    await execWrangler([
-      'r2',
-      'object',
-      'put',
-      `${bucket}/${upload.key}`,
-      '--file',
-      tmpPath,
-      '--content-type',
-      upload.contentType,
-      '--cache-control',
-      upload.cacheControl,
-      '--remote',
-    ]);
+    await retryWranglerOperation(
+      () => execWrangler([
+        'r2',
+        'object',
+        'put',
+        `${bucket}/${upload.key}`,
+        '--file',
+        tmpPath,
+        '--content-type',
+        upload.contentType,
+        '--cache-control',
+        upload.cacheControl,
+        '--remote',
+      ]),
+      `upload ${upload.key}`,
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -640,19 +644,58 @@ async function defaultDownloadObject(bucket: string, key: string): Promise<Buffe
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(key));
   try {
-    await execWrangler([
-      'r2',
-      'object',
-      'get',
-      `${bucket}/${key}`,
-      '--file',
-      tmpPath,
-      '--remote',
-    ]);
+    await retryWranglerOperation(
+      () => {
+        fs.rmSync(tmpPath, { force: true });
+        return execWrangler([
+          'r2',
+          'object',
+          'get',
+          `${bucket}/${key}`,
+          '--file',
+          tmpPath,
+          '--remote',
+        ]);
+      },
+      `download ${key}`,
+    );
     return fs.readFileSync(tmpPath);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+}
+
+async function retryWranglerOperation<T>(
+  operation: () => Promise<T>,
+  description: string,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= WRANGLER_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      const delayMs = WRANGLER_RETRY_DELAYS_MS[attempt];
+      if (delayMs === undefined || !isTransientWranglerError(error)) break;
+      console.warn(pc.yellow(
+        `[publish:script] Wrangler failed to ${description}; `
+        + `retrying in ${delayMs}ms (${attempt + 1}/${WRANGLER_RETRY_DELAYS_MS.length})`,
+      ));
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+function isTransientWranglerError(error: unknown): boolean {
+  const output = error as { stdout?: unknown; stderr?: unknown };
+  const details = [
+    error instanceof Error ? error.message : String(error),
+    typeof output?.stdout === 'string' ? output.stdout : '',
+    typeof output?.stderr === 'string' ? output.stderr : '',
+  ].join('\n');
+  return /fetch failed|connectivity issue|network error|socket hang up|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENETUNREACH/iu
+    .test(details);
 }
 
 async function defaultPurgeLatestPrefix(
