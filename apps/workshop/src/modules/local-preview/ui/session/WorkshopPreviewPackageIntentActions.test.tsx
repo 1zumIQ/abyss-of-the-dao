@@ -462,9 +462,9 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '目录快照已过期，请刷新页面后再调整本地方案。',
-    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('目录快照已过期');
+    expect(status).toHaveTextContent('请刷新页面后再调整本地方案。');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(onRetry).not.toHaveBeenCalled();
   });
@@ -478,11 +478,13 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      '当前目录内容可浏览；启用 JavaScript 后可检查并调整本地方案。',
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('当前目录内容可以浏览');
+    expect(status).toHaveTextContent(
+      '启用 JavaScript 后可检查并调整本地方案。',
     );
-    expect(screen.getByRole('status')).not.toHaveTextContent('正在');
-    expect(screen.getByRole('status')).not.toHaveTextContent('稍后');
+    expect(status).not.toHaveTextContent('正在');
+    expect(status).not.toHaveTextContent('稍后');
   });
 
   it('describes actual and proposed sides without inventing a solver verdict', () => {

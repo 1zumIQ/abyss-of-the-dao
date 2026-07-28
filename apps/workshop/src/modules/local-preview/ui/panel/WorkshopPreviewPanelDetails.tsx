@@ -4,9 +4,9 @@ import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
-import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelDetailsProps {
@@ -21,9 +21,9 @@ export function WorkshopPreviewPanelDetails({
   return (
     <>
       {preview.error ? (
-        <WorkshopPreviewNotice role="alert" tone="warning">
+        <WorkshopNotice role="alert" tone="warning">
           {preview.error.message}
-        </WorkshopPreviewNotice>
+        </WorkshopNotice>
       ) : null}
       <WorkshopPreviewGraphExplorer
         compact

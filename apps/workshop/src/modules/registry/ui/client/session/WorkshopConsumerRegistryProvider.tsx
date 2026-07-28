@@ -23,6 +23,7 @@ import {
 import {
   createBrowserWorkshopConsumerRegistrySession,
 } from '@/modules/registry/client/consumer-session';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 type DeferredWorkshopConsumerRegistrySessionSnapshot =
   WorkshopConsumerRegistrySessionSnapshot & Readonly<{
@@ -225,14 +226,14 @@ export function WorkshopConsumerRegistrySessionBoundary({
     <WorkshopConsumerRegistryContext.Provider value={value}>
       <Fragment key={snapshot.sessionRevision}>
         {snapshot.registrySnapshotSource === 'last-known-good' ? (
-          <div
-            className="l-container c-pub-registry-notice"
-            role="status"
-          >
-            <span className="c-status c-status--warning">
-              <span className="c-status__dot" aria-hidden="true" />
-              暂时无法检查更新，正在使用上次成功读取的内容
-            </span>
+          <div className="l-container">
+            <WorkshopNotice
+              role="status"
+              title="正在使用上次成功读取的内容"
+              tone="warning"
+            >
+              暂时无法检查公开目录更新。
+            </WorkshopNotice>
           </div>
         ) : null}
         {children}

@@ -320,6 +320,11 @@ describe('module boundary verification', () => {
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopNotice.tsx',
+        importPath: '@/modules/shell/ui/WorkshopNotice',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/useWorkshopEmbedMode.tsx',
         importPath: '@/modules/shell/ui/useWorkshopEmbedMode',
       },
@@ -502,6 +507,7 @@ describe('module boundary verification', () => {
       'workshop.registry.ui -> workshop.registry.domain',
       'workshop.registry.ui -> workshop.shell.static-ui',
       'workshop.registry.session -> workshop.registry.client',
+      'workshop.registry.session -> workshop.shell.ui',
       'workshop.registry.ui.client -> workshop.registry.session',
       'workshop.registry.ui.client -> workshop.shell.ui',
       'workshop.registry.server-ui -> workshop.registry.domain',

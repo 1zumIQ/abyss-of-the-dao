@@ -88,22 +88,6 @@
   font-size: var(--text-xs);
 }
 
-.notice {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid color-mix(in srgb, var(--info) 42%, var(--line));
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  background: var(--info-soft);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.notice[data-tone="warning"] {
-  border-color: color-mix(in srgb, var(--warning) 42%, var(--line));
-  background: var(--warning-soft);
-}
-
 .filePanel {
   min-width: 0;
   border: 0.0625rem solid var(--line);

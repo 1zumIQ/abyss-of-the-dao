@@ -17,6 +17,7 @@ import {
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];
 type PackageIntentCommandStatus = 'idle' | 'pending' | 'failed';
@@ -159,34 +160,35 @@ export function PackageIntentRegistryStatus({
   }
   if (status === 'failed') {
     return (
-      <div
-        className="c-pub-registry-notice"
+      <WorkshopNotice
+        action={(
+          <button
+            className="c-button c-button--outline c-button--sm"
+            type="button"
+            onClick={onRetry}
+          >
+            重试公开目录
+          </button>
+        )}
         role="alert"
-        aria-atomic="true"
+        title="公开目录暂时无法加载"
+        tone="error"
       >
-        <span>公开目录暂时无法加载，本地方案调整已暂停。</span>
-        {' '}
-        <button
-          className="c-button c-button--ghost c-button--sm"
-          type="button"
-          onClick={onRetry}
-        >
-          重试公开目录
-        </button>
-      </div>
+        本地方案调整已暂停。
+      </WorkshopNotice>
     );
   }
+  const loading = status === 'loading';
   return (
-    <div
-      className="c-pub-registry-notice"
+    <WorkshopNotice
       role="status"
-      aria-atomic="true"
-      aria-live="polite"
+      title={loading ? '当前目录内容可以浏览' : '目录快照已过期'}
+      tone={loading ? 'info' : 'warning'}
     >
-      {status === 'loading'
-        ? '当前目录内容可浏览；启用 JavaScript 后可检查并调整本地方案。'
-        : '目录快照已过期，请刷新页面后再调整本地方案。'}
-    </div>
+      {loading
+        ? '启用 JavaScript 后可检查并调整本地方案。'
+        : '请刷新页面后再调整本地方案。'}
+    </WorkshopNotice>
   );
 }
 
