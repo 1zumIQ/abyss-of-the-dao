@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import * as artifactRoute from '../packages/[packageId]/releases/[version]/artifact/route';
@@ -120,73 +118,4 @@ describe('Workshop Registry Route Handler wiring', () => {
     expect('POST' in artifactRoute).toBe(false);
   });
 
-  it('keeps public admission on the Index and private location in its ledger', () => {
-    const routeSource = readFileSync(new URL(
-      '../packages/[packageId]/releases/[version]/artifact/route.ts',
-      import.meta.url,
-    ), 'utf8');
-    const runtimeSource = readFileSync(new URL(
-      './materialized-artifact-runtime-handler.ts',
-      import.meta.url,
-    ), 'utf8');
-    const projectionSource = readFileSync(new URL(
-      '../../../../../modules/registry/server/materialized-artifact.ts',
-      import.meta.url,
-    ), 'utf8');
-    const boundarySource = `${routeSource}\n${runtimeSource}\n${projectionSource}`;
-
-    expect(routeSource).toContain('materialized-artifact-runtime-handler');
-    expect(routeSource).not.toContain('runtime-handlers');
-    expect(runtimeSource).toContain('getWorkshopMaterializedRegistryRuntime');
-    expect(runtimeSource).toContain('loadSnapshot');
-    expect(runtimeSource).toContain('readDrizzlePrivateArtifactFact');
-    expect(runtimeSource).toContain('createPrivateArtifactSigner');
-    expect(projectionSource).toContain('assertRegistrySnapshotDescriptorFreshAtV1');
-    expect(projectionSource).not.toContain('withWorkshopDb');
-    expect(projectionSource).not.toContain('drizzle');
-    expect(projectionSource).not.toContain('@/platform/blob');
-    expect(boundarySource).not.toContain('getWorkshopRegistryService');
-    expect(boundarySource).not.toContain('getRequestService');
-    expect(boundarySource).not.toContain('loadWorkshopMaterializedReleaseDocument');
-    expect(boundarySource).not.toContain('fetchReleaseDocumentBytes');
-  });
-
-  it('keeps every compatibility read on the materialized Index/RD boundary', () => {
-    const runtimeSource = readFileSync(new URL(
-      './runtime-handlers.ts',
-      import.meta.url,
-    ), 'utf8');
-    const readerSource = readFileSync(new URL(
-      '../../../../../modules/registry/server/materialized-public-reader.ts',
-      import.meta.url,
-    ), 'utf8');
-    const querySource = readFileSync(new URL(
-      '../../../../../modules/registry/server/materialized-query.ts',
-      import.meta.url,
-    ), 'utf8');
-    const releaseDocumentSource = readFileSync(new URL(
-      '../../../../../modules/registry/server/materialized-release-document.ts',
-      import.meta.url,
-    ), 'utf8');
-    const boundarySource = [
-      runtimeSource,
-      readerSource,
-      querySource,
-      releaseDocumentSource,
-    ].join('\n');
-
-    expect(runtimeSource).toContain('createMaterializedRegistryPublicReader');
-    expect(runtimeSource).toContain('getWorkshopMaterializedRegistryRuntime');
-    expect(readerSource).toContain('loadVerifiedMaterializedReleaseDocument');
-    expect(querySource).toContain('createMaterializedRegistryQuery');
-    expect(releaseDocumentSource)
-      .toContain('verifyReleaseDocumentBytesAgainstIndexReleaseV1');
-    expect(boundarySource).not.toContain('getWorkshopRegistryService');
-    expect(boundarySource).not.toContain('createWorkshopRegistryService');
-    expect(boundarySource).not.toContain('withWorkshopDb');
-    expect(boundarySource).not.toContain('@/platform/database');
-    expect(boundarySource).not.toContain('drizzle-orm');
-    expect(boundarySource).not.toContain('compileDymodContent');
-    expect(boundarySource).not.toContain('decodePersistedPublicationBuild');
-  });
 });

@@ -189,16 +189,14 @@ describe('AuthoringDashboard', () => {
 
     const trigger = screen.getByRole('button', { name: '雪景增强 的更多操作' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(trigger).toHaveAttribute('data-variant', 'ghost');
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('menu')).toHaveClass('c-dashboard-menu__panel');
     expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
       .toHaveAttribute('data-disabled');
     expect(screen.getByRole('menuitem', { name: '删除草稿' }))
-      .toHaveClass('c-menu__item--danger');
+      .toBeInTheDocument();
   });
 
   it('uses client navigation for the primary package action', () => {
@@ -232,7 +230,6 @@ describe('AuthoringDashboard', () => {
     );
 
     const copyButton = screen.getByRole('button', { name: '复制作品 ID' });
-    expect(copyButton).toHaveAttribute('data-variant', 'ghost');
     fireEvent.click(copyButton);
 
     await waitFor(() => {

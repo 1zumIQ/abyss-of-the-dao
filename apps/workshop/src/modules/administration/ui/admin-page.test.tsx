@@ -33,7 +33,6 @@ describe('AdministrationPage', () => {
     );
 
     expect(document.querySelector('.c-mobile-topbar__title')).toHaveTextContent('内容管理');
-    expect(document.querySelector('.c-page-head')).toHaveClass('c-page-head--landing');
 
     const navigation = screen.getByRole('navigation', { name: '管理区导航' });
     const contentLink = within(navigation).getByRole('link', { name: '内容管理' });

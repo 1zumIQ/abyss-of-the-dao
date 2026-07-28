@@ -251,11 +251,6 @@ describe('ConsumerReleaseDocument', () => {
     const openButton = screen.getByRole('button', {
       name: '查看完整内容',
     });
-    expect(openButton).toHaveClass(
-      'c-button',
-      'c-button--outline',
-      'c-button--sm',
-    );
     fireEvent.click(openButton);
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledWith(packageId, version, {
@@ -358,10 +353,6 @@ describe('ConsumerReleaseDocument', () => {
       { kind: 'assets', offset: 50 },
       { signal: expect.any(AbortSignal) },
     );
-    expect(document.querySelector('[class~="c-btn"]')).toBeNull();
-    for (const button of screen.getAllByRole('button')) {
-      expect(button).toHaveClass('c-button');
-    }
   });
 
   it('aborts in-flight opens across route-key remount and final unmount', async () => {

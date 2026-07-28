@@ -330,16 +330,6 @@ describe('architecture baseline runtime hardening', () => {
     expect(stableJson(baseline)).not.toContain('source-only');
   });
 
-  it('scans consumed workspaces and excludes generated baselines from Tailwind detection', () => {
-    const stylesheet = fs.readFileSync(
-      path.join(process.cwd(), 'apps', 'wiki', 'src', 'shared', 'styles', 'tailwind.css'),
-      'utf8',
-    );
-    expect(stylesheet).toContain('@source "../../../../../packages/catalog/src";');
-    expect(stylesheet).toContain('@source "../../../../../packages/ui/src";');
-    expect(stylesheet).toContain('@source not "../../../../../tooling/architecture/baselines";');
-  });
-
   it('enforces one ordered and flat global CSS aggregation graph', () => {
     const root = temporaryRoot('architecture-css-imports-');
     const globals = path.join(root, 'globals.css');

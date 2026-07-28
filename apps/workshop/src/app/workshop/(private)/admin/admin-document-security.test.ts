@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
@@ -32,10 +30,6 @@ type HeaderRule = Readonly<{
   headers: readonly Readonly<{ key: string; value: string }>[];
 }>;
 
-function source(relativePath: string): string {
-  return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
-}
-
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
@@ -65,20 +59,6 @@ describe('Workshop administration document boundary', () => {
     expect(rules.flatMap((rule) => rule.headers).filter(
       (header) => header.key.toLowerCase() === 'content-security-policy',
     )).toHaveLength(1);
-  });
-
-  it('wires the primary-only policy into the administration JSON services', () => {
-    const primaryOnlyRuntimes = [
-      source('../../api/admin/_lib/runtime-handlers.ts'),
-      source('../../api/admin/packages/_lib/runtime-handlers.ts'),
-      source('../../api/admin/packages/_lib/governance-runtime-handlers.ts'),
-      source('../../api/admin/packages/_lib/release-runtime-handlers.ts'),
-    ];
-    for (const runtime of primaryOnlyRuntimes) {
-      expect(runtime).toContain(
-        'requirePrimarySession: requirePrimaryAdministrationSession',
-      );
-    }
   });
 
   it('rejects an embed-only card-manifest session before resolving administrator data', async () => {

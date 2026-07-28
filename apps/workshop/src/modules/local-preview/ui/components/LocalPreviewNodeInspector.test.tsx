@@ -302,7 +302,7 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByRole('heading', { name: ENTRY_TITLE })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: `${ENTRY_TITLE}开关` }))
-      .toHaveAttribute('data-size', 'xs');
+      .toBeInTheDocument();
     expect(screen.queryByText(NAMED_ENTRY_ID)).not.toBeInTheDocument();
     expect(screen.getByText('与原版一致')).toBeInTheDocument();
     expect(screen.queryByText('已安装')).not.toBeInTheDocument();

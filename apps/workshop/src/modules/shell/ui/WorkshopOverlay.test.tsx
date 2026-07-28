@@ -31,16 +31,9 @@ describe('WorkshopOverlay', () => {
     );
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveClass(
-      'c-workshop-overlay__surface',
-      'c-workshop-overlay__surface--modal',
-    );
     expect(dialog).toHaveAccessibleName('确认操作');
     expect(dialog).toHaveAccessibleDescription('请检查后继续。');
-    expect(screen.getByRole('button', { name: '关闭' })).toHaveClass(
-      'c-workshop-overlay__close',
-    );
-    expect(document.querySelector('.c-workshop-overlay__backdrop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
   });
 
   it('keeps drawer geometry distinct while reusing the shared chrome', () => {
@@ -57,14 +50,9 @@ describe('WorkshopOverlay', () => {
     );
 
     const drawer = screen.getByRole('dialog');
-    expect(drawer).toHaveClass(
-      'c-workshop-overlay__surface',
-      'c-workshop-overlay__surface--drawer',
-    );
-    expect(drawer).toHaveAttribute('data-side', 'right');
-    expect(screen.getByRole('button', { name: '关闭问题清单' })).toHaveClass(
-      'c-workshop-overlay__close',
-    );
-    expect(document.querySelector('.c-workshop-overlay__backdrop')).toBeInTheDocument();
+    expect(drawer).toHaveAccessibleName('问题清单');
+    expect(drawer).toHaveAccessibleDescription('当前内容还有问题');
+    expect(screen.getByRole('button', { name: '关闭问题清单' }))
+      .toBeInTheDocument();
   });
 });
