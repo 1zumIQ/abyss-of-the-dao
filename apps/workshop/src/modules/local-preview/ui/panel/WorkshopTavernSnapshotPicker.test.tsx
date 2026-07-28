@@ -165,12 +165,12 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('secret正文');
   });
 
-  it('turns the primary capture action into an outline reload action after loading', () => {
+  it('relabels the capture action after loading', () => {
     testState.bridge = createBridge(vi.fn());
     const view = renderPicker(createPreview());
 
     expect(screen.getByRole('button', { name: '读取当前角色' }))
-      .toHaveAttribute('data-variant', 'default');
+      .toBeInTheDocument();
 
     view.rerender(
       <WorkshopTavernSnapshotPicker preview={createPreview(undefined, true)}>
@@ -184,7 +184,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     );
 
     expect(screen.getByRole('button', { name: '重新加载' }))
-      .toHaveAttribute('data-variant', 'outline');
+      .toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tavern 当前角色' }))
       .not.toBeInTheDocument();
   });

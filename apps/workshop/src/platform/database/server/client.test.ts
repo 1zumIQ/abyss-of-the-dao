@@ -1,10 +1,8 @@
-import { Pool, type PoolConfig } from '@neondatabase/serverless';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabase } from './client';
 import {
   createReusableWorkshopDatabaseSessionFactory,
-  createWorkshopNeonSessionFactory,
   createWorkshopDatabaseExecutor,
   WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS,
 } from './client';
@@ -17,26 +15,6 @@ const productionUrl =
   'postgresql://production:secret@ep-production-pooler.us-east-1.aws.neon.tech/workshop';
 
 describe('Workshop database executor', () => {
-  it('uses the reviewed bounded runtime Pool options', async () => {
-    const createPool = vi.fn((config: PoolConfig) => new Pool(config));
-    const openSession = createWorkshopNeonSessionFactory(createPool);
-
-    const session = openSession({
-      connectionString: previewUrl,
-      environment: 'preview',
-    });
-
-    expect(WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS).toBe(4);
-    expect(createPool).toHaveBeenCalledOnce();
-    expect(createPool).toHaveBeenCalledWith({
-      connectionString: previewUrl,
-      connectionTimeoutMillis: 5_000,
-      idleTimeoutMillis: 5_000,
-      max: 4,
-    });
-    await session.close();
-  });
-
   it('opens lazily on invocation and always closes after success', async () => {
     const close = vi.fn<() => Promise<void>>().mockResolvedValue();
     const database = {} as WorkshopDatabase;

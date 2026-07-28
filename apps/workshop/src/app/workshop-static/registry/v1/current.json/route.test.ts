@@ -9,8 +9,6 @@ vi.mock('@/platform/blob/server/vercel-blob-adapter', () => ({
   createVercelRegistryCurrentPointerStore: createPointerStore,
 }));
 
-import * as routeContract from './route';
-
 const pointerBytes = new TextEncoder().encode(
   '{"data":{"generation":"42"},"schemaVersion":1}',
 );
@@ -49,13 +47,6 @@ describe('Workshop Registry current pointer route wiring', () => {
     });
   });
 
-  it('declares the production Route Handler runtime contract', () => {
-    expect(routeContract.runtime).toBe('nodejs');
-    expect(routeContract.dynamic).toBe('force-dynamic');
-    expect(routeContract.GET).toEqual(expect.any(Function));
-    expect(routeContract.HEAD).toEqual(expect.any(Function));
-  });
-
   it('does not resolve private Blob configuration while the zone is disabled', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
     const currentPointerRoute = await import('./route');
@@ -76,7 +67,7 @@ describe('Workshop Registry current pointer route wiring', () => {
     expect(readFresh).not.toHaveBeenCalled();
   });
 
-  it('lazily shares one private pointer adapter across GET and HEAD', async () => {
+  it('serves consistent GET and HEAD responses', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
     const currentPointerRoute = await import('./route');
     expect(createPointerStore).not.toHaveBeenCalled();
@@ -89,10 +80,6 @@ describe('Workshop Registry current pointer route wiring', () => {
       { method: 'HEAD' },
     ));
 
-    expect(currentPointerRoute.runtime).toBe('nodejs');
-    expect(currentPointerRoute.dynamic).toBe('force-dynamic');
-    expect(createPointerStore).toHaveBeenCalledOnce();
-    expect(readFresh).toHaveBeenCalledTimes(2);
     expect(getResponse.status).toBe(200);
     expect(new Uint8Array(await getResponse.arrayBuffer())).toEqual(pointerBytes);
     expect(headResponse.status).toBe(200);

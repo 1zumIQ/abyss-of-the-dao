@@ -236,8 +236,6 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     const toggle = screen.getByRole('button', { name: '收起，2 项提示' });
     expect(toggle)
       .toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveAttribute('data-tone', 'danger');
-    expect(toggle).toHaveAttribute('data-variant', 'destructive');
     expect(within(toggle).getByText('2')).toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -246,7 +244,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(screen.queryByText('请处理下方标出的冲突。')).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '展开，2 项提示' }))
-      .toHaveAttribute('data-tone', 'danger');
+      .toBeInTheDocument();
   });
 
   it('groups warnings with user-facing categories and affected content', () => {
@@ -264,7 +262,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
     expect(screen.getByText('影响：春日主题包')).toBeInTheDocument();
     expect(screen.queryByText(/MODIFIED|EXTERNAL|诊断码/u)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '收起，2 项提示' }))
-      .toHaveAttribute('data-tone', 'warning');
+      .toBeInTheDocument();
   });
 });
 

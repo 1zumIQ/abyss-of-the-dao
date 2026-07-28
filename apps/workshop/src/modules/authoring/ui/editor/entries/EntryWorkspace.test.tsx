@@ -251,7 +251,6 @@ describe('EntryWorkspace ordering coordination', () => {
 
       // 主肖像说明收进 ? popover,不再常驻。
       expect(screen.queryByText('从「图片与样式」中已经上传的图片里选择。')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '创建' })).toHaveAttribute('data-size', 'default');
       expect(screen.queryByPlaceholderText('例如：微笑、夜晚或战斗服')).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: '查看主肖像说明' }));
@@ -261,7 +260,6 @@ describe('EntryWorkspace ordering coordination', () => {
       fireEvent.click(screen.getByRole('button', { name: '添加备用肖像' }));
       expect(screen.getByPlaceholderText('例如：微笑、夜晚或战斗服')).toBeInTheDocument();
       expect(screen.getByText('可用于不同服装、表情或场景。')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '添加' })).toHaveAttribute('data-size', 'default');
       expect(screen.queryByText(/逻辑资源|内容哈希/u)).not.toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();

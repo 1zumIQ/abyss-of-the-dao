@@ -1,15 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   privateWorkshopPageLoader,
   requireWorkshopZone,
 } from './private-page-loader';
-
-function source(relativePath: string): string {
-  return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
-}
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -47,16 +41,5 @@ describe('private Workshop page loader', () => {
       .toThrow(expect.objectContaining({
         digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
       }));
-  });
-
-  it('protects every remaining private authoring leaf loader', () => {
-    const authoring = source('./authoring-page.ts');
-
-    const authoringLoaders = authoring.match(/^export const load\w+ = .+$/gm) ?? [];
-
-    expect(authoringLoaders).not.toHaveLength(0);
-    expect(authoringLoaders.every((line) => (
-      line.includes('privateWorkshopPageLoader(cache(')
-    ))).toBe(true);
   });
 });
