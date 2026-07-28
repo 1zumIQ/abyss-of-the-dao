@@ -97,6 +97,10 @@
   pointer-events: none;
 }
 
+.c-gallery-loading--stage-only .c-gallery-loading__stage {
+  background: var(--bg);
+}
+
 .c-gallery-loading__focus {
   display: grid;
   justify-items: center;

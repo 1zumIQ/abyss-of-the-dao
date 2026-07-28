@@ -265,7 +265,11 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     || searchIndexState.status === 'error'
     || candidates.length === 0;
 
-  if (!hydrated || (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version))) {
+  if (!hydrated) {
+    return <GalleryLoadingState stageOnly />;
+  }
+
+  if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
   }
 

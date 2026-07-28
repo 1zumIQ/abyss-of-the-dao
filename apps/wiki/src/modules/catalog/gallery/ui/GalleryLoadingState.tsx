@@ -65,34 +65,41 @@ function GalleryFilterLoading() {
   );
 }
 
-export function GalleryLoadingState() {
+export function GalleryLoadingState({ stageOnly = false }: { stageOnly?: boolean } = {}) {
   return (
-    <main className="l-app-shell c-gallery-loading" aria-busy="true">
-      <div className="c-gallery-loading__page" aria-hidden="true">
-        <header className="c-page-header">
-          <div className="c-page-header__copy">
-            <h1>《道渊》人物小全</h1>
-          </div>
-          <div className="c-page-header__version-control">
-            <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
-            <div className="c-page-header__version-select-wrapper">
-              <VersionControlLoading />
+    <main
+      className={stageOnly
+        ? 'c-gallery-loading c-gallery-loading--stage-only'
+        : 'l-app-shell c-gallery-loading'}
+      aria-busy="true"
+    >
+      {!stageOnly ? (
+        <div className="c-gallery-loading__page" aria-hidden="true">
+          <header className="c-page-header">
+            <div className="c-page-header__copy">
+              <h1>《道渊》人物小全</h1>
+            </div>
+            <div className="c-page-header__version-control">
+              <LoadingSkeleton className="c-loading-skeleton--changelog-btn" />
+              <div className="c-page-header__version-select-wrapper">
+                <VersionControlLoading />
+              </div>
+            </div>
+          </header>
+
+          <div className="l-content-layout">
+            <GalleryFilterLoading />
+
+            <div className="l-results-panel">
+              <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
+                {galleryLoadingCards.map((index) => (
+                  <CharacterCardSkeleton key={index} index={index} />
+                ))}
+              </section>
             </div>
           </div>
-        </header>
-
-        <div className="l-content-layout">
-          <GalleryFilterLoading />
-
-          <div className="l-results-panel">
-            <section className="l-character-grid c-gallery-loading__grid" aria-label="人物列表加载中">
-              {galleryLoadingCards.map((index) => (
-                <CharacterCardSkeleton key={index} index={index} />
-              ))}
-            </section>
-          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="c-gallery-loading__stage" role="status" aria-live="polite">
         <div className="c-gallery-loading__focus">
