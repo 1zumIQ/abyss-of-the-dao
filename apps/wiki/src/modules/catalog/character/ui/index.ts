@@ -9,5 +9,6 @@ export {
   type CharacterPortraitImageProps,
 } from './CharacterPortraitImage';
 export { CharacterPortraitHandoff } from './CharacterPortraitHandoff';
+export { prefetchCharacterPortraitOriginals } from './character-portrait-prefetch';
 export { InfoGrid } from './InfoGrid';
 export { PortraitVariantToggle } from './PortraitVariantToggle';
