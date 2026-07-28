@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
-import { LoreEntryPage } from '@/app/composition/lore/LorePages';
+import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { markdownPlainTextSummary } from '@daoyuan/catalog/terms/index';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { getCharacterNavigationEntries } from '@/modules/catalog/character/query';

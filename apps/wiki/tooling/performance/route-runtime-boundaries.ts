@@ -18,6 +18,11 @@ const routeRuntimeExpectations = [
     includesReactMarkdown: false,
   },
   {
+    manifestRoute: '[version]/lore/page',
+    pathname: '/[version]/lore',
+    includesReactMarkdown: false,
+  },
+  {
     manifestRoute: '[version]/lore/[category]/[entry]/page',
     pathname: '/[version]/lore/[category]/[entry]',
     includesReactMarkdown: true,

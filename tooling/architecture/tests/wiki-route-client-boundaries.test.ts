@@ -11,19 +11,28 @@ import {
 
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const rootLayout = 'apps/wiki/src/app/layout.tsx';
+const loreIndexRouteEntries = [
+  'apps/wiki/src/app/[version]/lore/layout.tsx',
+  'apps/wiki/src/app/[version]/lore/page.tsx',
+] as const;
 
-const forbiddenRuntimePackages = new Set([
+const markdownRuntimePackages = new Set([
   '@daoyuan/catalog/terms/popover/markdown',
   'react-markdown',
 ]);
 
-const routeOwnedRuntimeFiles = [
+const rootRouteOwnedRuntimeFiles = [
   'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
   'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
   'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
 ] as const;
 
-describe('Wiki root client boundary', () => {
+const loreIndexRouteOwnedRuntimeFiles = [
+  'apps/wiki/src/app/composition/lore/LoreEntryPage.tsx',
+  'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
+] as const;
+
+describe('Wiki route client boundaries', () => {
   let graph: ImportGraph;
 
   beforeAll(() => {
@@ -35,34 +44,54 @@ describe('Wiki root client boundary', () => {
   }, 15_000);
 
   it('keeps route-owned modal views and Markdown out of the root layout', () => {
-    const closure = collectStaticRuntimeClosure(graph, rootLayout);
-    const runtimeImportViolations = closure.edges
-      .filter(({ specifier }) => forbiddenRuntimePackages.has(specifier))
-      .map((edge) => (
-        `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
-      ));
-    const runtimeFileViolations = [...closure.files]
-      .map((file) => projectRelativePath(graph, file))
-      .filter((file) => routeOwnedRuntimeFiles.includes(
-        file as (typeof routeOwnedRuntimeFiles)[number],
-      ))
-      .sort();
+    expectStaticClosureToExclude(
+      graph,
+      [rootLayout],
+      rootRouteOwnedRuntimeFiles,
+    );
+  });
 
-    expect(runtimeImportViolations).toEqual([]);
-    expect(runtimeFileViolations).toEqual([]);
+  it('keeps the Lore entry view and Markdown out of the Lore index route', () => {
+    expectStaticClosureToExclude(
+      graph,
+      loreIndexRouteEntries,
+      loreIndexRouteOwnedRuntimeFiles,
+    );
   });
 });
 
+function expectStaticClosureToExclude(
+  graph: ImportGraph,
+  entryFiles: readonly string[],
+  forbiddenFiles: readonly string[],
+): void {
+  const closure = collectStaticRuntimeClosure(graph, entryFiles);
+  const runtimeImportViolations = closure.edges
+    .filter(({ specifier }) => markdownRuntimePackages.has(specifier))
+    .map((edge) => (
+      `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
+    ));
+  const runtimeFileViolations = [...closure.files]
+    .map((file) => projectRelativePath(graph, file))
+    .filter((file) => forbiddenFiles.includes(file))
+    .sort();
+
+  expect(runtimeImportViolations).toEqual([]);
+  expect(runtimeFileViolations).toEqual([]);
+}
+
 function collectStaticRuntimeClosure(
   graph: ImportGraph,
-  entryFile: string,
+  entryFiles: readonly string[],
 ): Readonly<{
   edges: readonly ImportEdge[];
   files: ReadonlySet<string>;
 }> {
   const files = new Set<string>();
   const edges: ImportEdge[] = [];
-  const pending = [path.resolve(repositoryRoot, entryFile)];
+  const pending = entryFiles.map((entryFile) => (
+    path.resolve(repositoryRoot, entryFile)
+  ));
 
   while (pending.length > 0) {
     const file = pending.pop();
