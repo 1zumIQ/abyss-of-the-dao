@@ -209,43 +209,50 @@ describe('gallery legacy ordering', () => {
   });
 });
 
+describe('gallery search ordering', () => {
+  it.each(['discovery', 'ranked'] as const)(
+    'uses legacy relevance ordering instead of %s ordering while searching',
+    (mode) => {
+      const searchCandidates = [
+        character(1, '宗门乙', '金丹期'),
+        character(2, '宗门甲', '元婴期'),
+        character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
+        character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
+        character(5, '正文人物', '凡人'),
+        character(6, '低境界', '炼气期', { affiliation: '宗门' }),
+      ];
+      const searchTextByCharacterId = new Map(
+        searchCandidates.map((item) => [
+          item.id,
+          item.id === 5 ? '正文人物 曾加入宗门' : item.name,
+        ]),
+      );
+      const result = orderGalleryCharacters(searchCandidates, options({
+        mode,
+        query: '宗门',
+        weeklyRanking: {
+          state: 'ready',
+          counts: new Map([[1, 10], [2, 20], [3, 30], [4, 30], [5, 10_000], [6, 30]]),
+        },
+        featureEnabled: false,
+        searchTextByCharacterId,
+      }));
+
+      expect(result.characters.map((item) => item.name)).toEqual([
+        '宗门乙',
+        '宗门甲',
+        '低境界',
+        '同级甲',
+        '同级乙',
+        '正文人物',
+      ]);
+      expect(result.appliedMode).toBe('legacy');
+      expect(result.featuredRow).toBeUndefined();
+    },
+  );
+});
+
 describe('gallery ranked ordering', () => {
-  it('orders by relevance, weekly count, realm, Chinese name, then id', () => {
-    const rankedCandidates = [
-      character(1, '宗门乙', '金丹期'),
-      character(2, '宗门甲', '元婴期'),
-      character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
-      character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
-      character(5, '正文人物', '凡人'),
-      character(6, '低境界', '炼气期', { affiliation: '宗门' }),
-    ];
-    const searchTextByCharacterId = new Map(
-      rankedCandidates.map((item) => [
-        item.id,
-        item.id === 5 ? '正文人物 曾加入宗门' : item.name,
-      ]),
-    );
-    const counts = new Map([[1, 10], [2, 20], [3, 30], [4, 30], [5, 10_000], [6, 30]]);
-    const result = orderGalleryCharacters(rankedCandidates, options({
-      mode: 'ranked',
-      query: '宗门',
-      weeklyRanking: { state: 'ready', counts },
-      featureEnabled: false,
-      searchTextByCharacterId,
-    }));
-
-    expect(result.characters.map((item) => item.name)).toEqual([
-      '宗门甲',
-      '宗门乙',
-      '低境界',
-      '同级甲',
-      '同级乙',
-      '正文人物',
-    ]);
-    expect(result.appliedMode).toBe('ranked');
-    expect(result.featuredRow).toBeUndefined();
-  });
-
   it('keeps the current-week featured row when ranking an unfiltered gallery', () => {
     const result = orderGalleryCharacters(candidates, options({ mode: 'ranked' }));
     expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'current' });
