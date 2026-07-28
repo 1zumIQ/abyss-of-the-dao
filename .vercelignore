@@ -1,0 +1,11 @@
+# Local-only dependency, build, test, and deployment state
+.git/
+.vercel/
+**/node_modules/
+**/.next/
+**/.turbo/
+**/.swc/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/blob-report/
