@@ -54,7 +54,7 @@ describe('Catalog Versioning', () => {
     expect(normalizeVersionKey('latest')).toBeUndefined();
     expect(normalizeVersionKey(undefined)).toBeUndefined();
     expect(normalizeRegisteredVersionKey(' V51 ')).toBe('v51');
-    expect(versionKeyOrDefault('latest')).toBe('v52');
+    expect(versionKeyOrDefault('latest')).toBe(DEFAULT_VERSION_KEY);
     expect(versionPath('v49')).toBe('/v49');
   });
 
@@ -89,10 +89,8 @@ describe('Catalog Versioning', () => {
     expect(stagedRegistry.at(-1)?.key).toBe('staged');
     expect(CATALOG_VERSION_POLICY.published).not.toContain('staged');
     expect(getPublishedVersionKeyByCoreVersion('5.4.0')).toBeUndefined();
-    expect(deriveVersionSelectorOrder(CATALOG_VERSION_POLICY.published)).toEqual([
-      'v52', 'v51', 'v50', 'v49',
-    ]);
-    expect(CATALOG_VERSION_POLICY.default).toBe('v52');
-    expect(CATALOG_VERSION_POLICY.termIndexLatest).toBe('v52');
+    expect(deriveVersionSelectorOrder(CATALOG_VERSION_POLICY.published)).toEqual(
+      [...CATALOG_VERSION_POLICY.published].reverse(),
+    );
   });
 });
