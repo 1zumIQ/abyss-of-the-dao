@@ -64,7 +64,7 @@ describe('CharacterPortraitImage', () => {
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('unoptimized');
   });
 
-  it('serves the original URL unoptimized without replaying blur after it loads', () => {
+  it('serves the original URL unoptimized without a placeholder', () => {
     const ref = createRef<HTMLImageElement>();
     const onLoad = vi.fn();
     const originalPortrait = {
@@ -86,12 +86,13 @@ describe('CharacterPortraitImage', () => {
     expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
       src: originalPortrait.url,
       unoptimized: true,
-      placeholder: 'blur',
       loading: 'eager',
       fetchPriority: 'high',
     }));
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('quality');
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('sizes');
+    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
+    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
     expect(ref.current).toBe(screen.getByRole('img', { name: '林若悠' }));
 
     fireEvent.load(ref.current!);

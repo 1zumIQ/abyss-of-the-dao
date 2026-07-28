@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import {
   ModalInteractionProvider,
   resetPrefetchedRoutes,
@@ -67,7 +68,14 @@ function ModalInteractionSnapshot() {
   );
 }
 
-function renderChangelogLink() {
+const changelogPortrait = {
+  url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/changelog-link.webp',
+  width: 720,
+  height: 1080,
+  blurDataURL: 'data:image/webp;base64,UklGRg==',
+};
+
+function renderChangelogLink(children: ReactNode = '林若悠') {
   render(
     <ModalInteractionProvider
       initialState={{
@@ -80,15 +88,10 @@ function renderChangelogLink() {
         <ChangelogCharacterLink
           href="/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
-          portrait={{
-            url: 'https://cdn.example.com/lin.webp',
-            width: 720,
-            height: 1080,
-            blurDataURL: 'data:image/webp;base64,UklGRg==',
-          }}
+          portrait={changelogPortrait}
           label="正在打开 林若悠 详情"
         >
-          林若悠
+          {children}
         </ChangelogCharacterLink>
       </RouteModalCoordinatorProvider>
     </ModalInteractionProvider>,
@@ -151,10 +154,37 @@ describe('ChangelogCharacterLink', () => {
     });
     expect(document.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
-      'https://cdn.example.com/lin.webp',
+      changelogPortrait.url,
     );
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
-      backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
+  });
+
+  it('reuses a decoded changelog thumbnail while the original opens', async () => {
+    const thumbnailUrl = '/_next/image?url=changelog-link.webp&w=256&q=75';
+    renderChangelogLink(
+      <CharacterPortraitImage
+        portrait={changelogPortrait}
+        delivery="thumbnail"
+        sizes="3.5rem"
+        alt="林若悠"
+      />,
+    );
+    const thumbnail = screen.getByRole('img', { name: '林若悠' });
+    Object.defineProperty(thumbnail, 'currentSrc', {
+      configurable: true,
+      value: new URL(thumbnailUrl, window.location.href).href,
     });
+    await act(async () => {
+      fireEvent.load(thumbnail);
+    });
+
+    fireEvent.click(screen.getByRole('link', { name: '林若悠' }));
+
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
+      'src',
+      thumbnailUrl,
+    );
+    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
   });
 });

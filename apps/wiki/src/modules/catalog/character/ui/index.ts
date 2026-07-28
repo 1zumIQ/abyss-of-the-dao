@@ -8,9 +8,6 @@ export {
   CharacterPortraitImage,
   type CharacterPortraitImageProps,
 } from './CharacterPortraitImage';
-export {
-  characterPortraitBlurDataURLFor,
-  useOriginalCharacterPortraitBlurDataURL,
-} from './character-portrait-load-state';
+export { CharacterPortraitHandoff } from './CharacterPortraitHandoff';
 export { InfoGrid } from './InfoGrid';
 export { PortraitVariantToggle } from './PortraitVariantToggle';

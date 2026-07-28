@@ -6,6 +6,7 @@ import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
 import FortuneLoading from './[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
 describe('route loading states', () => {
@@ -39,15 +40,35 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__mobile-scroll-arrow-container--loading')).not.toBeNull();
   });
 
-  it('renders the canonical original and removes its inline blur after loading', async () => {
+  it('hands an already-loaded thumbnail to the canonical opening image', async () => {
+    const portrait = {
+      url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/loading-handoff.webp',
+      width: 900,
+      height: 1200,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    };
+    const thumbnailUrl = '/_next/image?url=loading-handoff.webp&w=640&q=75';
+    const thumbnailRender = render(
+      <CharacterPortraitImage
+        portrait={portrait}
+        delivery="thumbnail"
+        sizes="12rem"
+        alt="林若悠"
+      />,
+    );
+    const thumbnail = screen.getByRole('img', { name: '林若悠' });
+    Object.defineProperty(thumbnail, 'currentSrc', {
+      configurable: true,
+      value: new URL(thumbnailUrl, window.location.href).href,
+    });
+    await act(async () => {
+      fireEvent.load(thumbnail);
+    });
+    thumbnailRender.unmount();
+
     const { container } = render(
       <CharacterModalLoadingState
-        portrait={{
-          url: 'https://cdn.example.com/lin.webp',
-          width: 900,
-          height: 1200,
-          blurDataURL: 'data:image/webp;base64,UklGRg==',
-        }}
+        portrait={portrait}
       />,
     );
     const dialog = screen.getByRole('dialog', { name: '人物详情' });
@@ -66,17 +87,19 @@ describe('route loading states', () => {
     expect(media).toHaveClass('c-character-modal__media--opening');
     expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
-      'https://cdn.example.com/lin.webp',
+      portrait.url,
     );
-    expect(container.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
-      backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
-    });
+    expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
+      'src',
+      thumbnailUrl,
+    );
+    expect(container.querySelector('.c-character-modal__media-blur-bg')).toBeNull();
     expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();
 
     await act(async () => {
       fireEvent.load(container.querySelector('.c-character-modal__media-image--opening')!);
     });
-    expect(container.querySelector('.c-character-modal__media-blur-bg')).toBeNull();
+    expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toBeNull();
   });
 
   it('cancels an optimistic modal only after a complete backdrop press', () => {

@@ -624,7 +624,7 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
   });
 
-  it('renders one original portrait with blur and no custom decode lifecycle', async () => {
+  it('renders one original portrait without blur or a custom decode lifecycle', async () => {
     const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
     const decodeMock = vi.fn();
     Object.defineProperty(HTMLImageElement.prototype, 'decode', {
@@ -637,9 +637,8 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
-      expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
-        backgroundImage: `url(${linPortrait.blurDataURL})`,
-      });
+      expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+      expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
       expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
       expect(document.querySelector('.c-character-modal__media-image--large')).not.toBeInTheDocument();
       expect(decodeMock).not.toHaveBeenCalled();
@@ -740,7 +739,7 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.333');
   });
 
-  it('switches directly to the keyed canonical portrait and its blur', async () => {
+  it('switches directly to the keyed canonical portrait without stale media', async () => {
     const user = userEvent.setup();
     renderShell({
       character: han,
@@ -753,10 +752,9 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
-      backgroundImage: `url(${hanFemalePortrait.blurDataURL})`,
-    });
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__portrait-fallback-image')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
   });
 

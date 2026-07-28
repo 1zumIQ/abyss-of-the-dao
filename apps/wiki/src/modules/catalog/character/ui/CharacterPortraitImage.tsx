@@ -7,9 +7,9 @@ import {
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
 import {
-  characterPortraitBlurDataURLFor,
   forgetOriginalCharacterPortraitLoaded,
   markOriginalCharacterPortraitLoaded,
+  rememberCharacterPortraitThumbnail,
 } from './character-portrait-load-state';
 
 type ControlledImageProp =
@@ -46,6 +46,16 @@ export type CharacterPortraitImageProps = CharacterPortraitImageBaseProps & (
   }
 );
 
+function reusableThumbnailUrl(image: HTMLImageElement) {
+  const currentSrc = image.currentSrc || image.src;
+  if (!currentSrc) return '';
+
+  const url = new URL(currentSrc, window.location.href);
+  return url.origin === window.location.origin
+    ? `${url.pathname}${url.search}${url.hash}`
+    : url.href;
+}
+
 export const CharacterPortraitImage = forwardRef<
   HTMLImageElement,
   CharacterPortraitImageProps
@@ -78,7 +88,9 @@ export const CharacterPortraitImage = forwardRef<
     );
   }
 
-  const blurDataURL = characterPortraitBlurDataURLFor(portrait, delivery);
+  const blurDataURL = delivery === 'thumbnail'
+    ? portrait.blurDataURL?.trim() || undefined
+    : undefined;
   const sizingProps = hasWikiPortraitDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : { fill: true as const };
@@ -100,7 +112,11 @@ export const CharacterPortraitImage = forwardRef<
       alt={alt}
       className={className}
       onLoad={(event) => {
-        if (delivery === 'original') markOriginalCharacterPortraitLoaded(portrait.url);
+        if (delivery === 'thumbnail') {
+          rememberCharacterPortraitThumbnail(portrait.url, reusableThumbnailUrl(event.currentTarget));
+        } else {
+          markOriginalCharacterPortraitLoaded(portrait.url);
+        }
         onLoad?.(event);
       }}
       onError={(event) => {

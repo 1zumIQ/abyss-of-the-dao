@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
 function portrait(url: string) {
@@ -77,10 +78,11 @@ const han = {
 } satisfies CharacterRecord;
 
 describe('CharacterDetailContent', () => {
-  it('does not replay portrait blur when a loaded original is mounted again', async () => {
+  it('hands a decoded thumbnail to the original without replaying the transition', async () => {
     const handoffPortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/modal-handoff.webp',
     );
+    const thumbnailUrl = '/_next/image?url=modal-handoff.webp&w=640&q=75';
     const handoffCharacter = {
       ...lin,
       id: 101,
@@ -91,6 +93,25 @@ describe('CharacterDetailContent', () => {
         special: [],
       },
     } satisfies CharacterRecord;
+
+    const thumbnailRender = render(
+      <CharacterPortraitImage
+        portrait={handoffPortrait}
+        delivery="thumbnail"
+        sizes="12rem"
+        alt={handoffCharacter.name}
+      />,
+    );
+    const thumbnail = screen.getByRole('img', { name: handoffCharacter.name });
+    Object.defineProperty(thumbnail, 'currentSrc', {
+      configurable: true,
+      value: new URL(thumbnailUrl, window.location.href).href,
+    });
+    await act(async () => {
+      fireEvent.load(thumbnail);
+    });
+    thumbnailRender.unmount();
+
     const { unmount } = render(
       <CharacterDetailContent
         character={handoffCharacter}
@@ -100,11 +121,15 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).toBeInTheDocument();
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
+      'src',
+      thumbnailUrl,
+    );
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.load(screen.getByRole('img', { name: handoffCharacter.name }));
     });
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
     unmount();
 
     render(
@@ -120,7 +145,7 @@ describe('CharacterDetailContent', () => {
       'src',
       handoffPortrait.url,
     );
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
   });
 
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
