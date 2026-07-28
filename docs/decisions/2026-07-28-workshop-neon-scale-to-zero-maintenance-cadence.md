@@ -1,6 +1,8 @@
 # ADR：让 Workshop 维护调度适配 Neon Scale to Zero
 
-> 状态：Accepted（本地实施完成；远端 Registry Monitor 待同步）
+> 状态：Accepted（其中“三条 Vercel Cron 每 8 小时”的决定已由
+> [`2026-07-28-workshop-monitoring-layering.md`](./2026-07-28-workshop-monitoring-layering.md)
+> 取代；其它安全时限与容量规则继续有效）
 >
 > 日期：2026-07-28
 >
