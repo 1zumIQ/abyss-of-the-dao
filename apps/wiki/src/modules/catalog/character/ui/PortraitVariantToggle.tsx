@@ -1,32 +1,68 @@
+'use client';
+
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
+import { portraitSwitchThumbTransform, usePortraitSwitchDrag } from './usePortraitSwitchDrag';
 
 type PortraitVariantToggleProps = {
   activeVariant: PortraitVariant;
   onChange?: (variant: PortraitVariant) => void;
   className?: string;
+  alternateVariant?: 'female' | 'special';
 };
 
-const PORTRAIT_OPTIONS: Array<{ variant: PortraitVariant; symbol: string }> = [
-  { variant: 'male', symbol: '♂' },
-  { variant: 'female', symbol: '♀' },
-];
+const ALTERNATE_OPTIONS = {
+  female: {
+    defaultSymbol: '♂',
+    symbol: '♀',
+    switchTitle: '切换到女版立绘',
+    activeTitle: '切换到男版立绘',
+    ariaLabel: '使用女版立绘',
+  },
+  special: {
+    defaultSymbol: '♀',
+    symbol: '♥',
+    switchTitle: '切换到特殊立绘',
+    activeTitle: '切换到默认立绘',
+    ariaLabel: '使用特殊立绘',
+  },
+} as const;
 
 export function PortraitVariantToggle({
   activeVariant,
   onChange,
   className,
+  alternateVariant = 'female',
 }: PortraitVariantToggleProps) {
-  const isFemaleActive = activeVariant === 'female';
-  const nextVariant: PortraitVariant = isFemaleActive ? 'male' : 'female';
-  const title = isFemaleActive ? '切换到男版立绘' : '切换到女版立绘';
+  const alternate = ALTERNATE_OPTIONS[alternateVariant];
+  const isAlternateActive = activeVariant === alternateVariant;
+  const nextVariant: PortraitVariant = isAlternateActive ? 'male' : alternateVariant;
+  const title = isAlternateActive ? alternate.activeTitle : alternate.switchTitle;
+  const options: Array<{ variant: PortraitVariant; symbol: string }> = [
+    { variant: 'male', symbol: alternate.defaultSymbol },
+    { variant: alternateVariant, symbol: alternate.symbol },
+  ];
+  const activeIndex = isAlternateActive ? 1 : 0;
+  const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
+    count: options.length,
+    activeIndex,
+    onIndexChange: (index) => {
+      const target = options[index];
+      if (target && target.variant !== activeVariant) onChange?.(target.variant);
+    },
+  });
 
   return (
     <button
+      ref={rootRef as React.RefObject<HTMLButtonElement>}
       type="button"
-      className={['c-portrait-switch', className].filter(Boolean).join(' ')}
+      className={[
+        'c-portrait-switch',
+        isDragging ? 'c-portrait-switch--dragging' : undefined,
+        className,
+      ].filter(Boolean).join(' ')}
       role="switch"
-      aria-label="使用女版立绘"
-      aria-checked={isFemaleActive}
+      aria-label={alternate.ariaLabel}
+      aria-checked={isAlternateActive}
       title={title}
       onMouseDown={(event) => {
         event.preventDefault();
@@ -37,11 +73,16 @@ export function PortraitVariantToggle({
         onChange?.(nextVariant);
       }}
     >
-      {PORTRAIT_OPTIONS.map((option) => (
+      <span
+        className="c-portrait-switch__thumb"
+        aria-hidden="true"
+        style={{ transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
+      />
+      {options.map((option, index) => (
         <span
           key={option.variant}
           className="c-portrait-switch__button"
-          data-active={(isFemaleActive ? 'female' : 'male') === option.variant ? 'true' : undefined}
+          data-active={index === activeIndex ? 'true' : undefined}
           aria-hidden="true"
         >
           {option.symbol}

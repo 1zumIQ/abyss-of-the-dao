@@ -205,7 +205,12 @@ async function runDatasetBuild(projectRoot: string, outputRoot: string): Promise
   await new Promise<void>((resolve, reject) => {
     const child = spawn(tsx, [script], {
       cwd: projectRoot,
-      env: { ...process.env, DATASET_OUTPUT_ROOT: outputRoot },
+      env: {
+        ...process.env,
+        DATASET_OUTPUT_ROOT: outputRoot,
+        // build-data.ts imports 'server-only' modules; mirror pnpm build:data's react-server condition.
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, '--conditions=react-server'].filter(Boolean).join(' '),
+      },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     child.stderr?.resume();

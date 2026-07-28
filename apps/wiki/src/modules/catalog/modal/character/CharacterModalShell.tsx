@@ -273,7 +273,8 @@ function CharacterModalShellContent({
       fallbackShouldShare: fallbackPortraitShouldShare,
     })
   ));
-  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant);
+  const [portraitIndex, setPortraitIndex] = useState(0);
+  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, portraitIndex);
   const sharePortraitVariant = portraitState.explicitVariant;
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
@@ -352,6 +353,7 @@ function CharacterModalShellContent({
 
   if (characterFrameStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterFrameStateKey);
+    setPortraitIndex(0);
     setIsCollapsed(false);
     setIsExpanding(false);
     setIsCollapsing(false);
@@ -435,7 +437,12 @@ function CharacterModalShellContent({
       currentUrlPortrait: variant,
       normalizedUrlPortrait: variant,
     });
+    setPortraitIndex(0);
     replacePortraitSearchParam(variant);
+  }, []);
+
+  const changePortraitIndex = useCallback((index: number) => {
+    setPortraitIndex(index);
   }, []);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
@@ -1248,6 +1255,8 @@ function CharacterModalShellContent({
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}
+            activePortraitIndex={portraitIndex}
+            onPortraitIndexChange={changePortraitIndex}
           />
         </section>
         {surfacePolicy.supportsSequentialCharacterNavigation ? (

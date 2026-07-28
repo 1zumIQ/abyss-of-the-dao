@@ -41,6 +41,7 @@ describe('preferences domain helpers', () => {
     expect(sanitizeStoredPortrait('female')).toBe('female');
     expect(sanitizeStoredPortrait(' FEMALE ')).toBe('female');
     expect(sanitizeStoredPortrait('male')).toBe('male');
+    expect(sanitizeStoredPortrait('special')).toBe('special');
     expect(sanitizeStoredPortrait('bad')).toBe('male');
     expect(sanitizeStoredPortrait(null)).toBe('male');
   });

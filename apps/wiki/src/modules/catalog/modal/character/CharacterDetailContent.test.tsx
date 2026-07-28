@@ -77,6 +77,24 @@ const han = {
   },
 } satisfies CharacterRecord;
 
+const suDefaultPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default.webp');
+const suSecondDefaultPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default-2.webp');
+const suSpecialPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-special.webp');
+const su = {
+  ...lin,
+  id: 4,
+  name: '苏千媚',
+  aliases: [],
+  affiliation: '九尾天狐族',
+  gender: '女',
+  rawText: '苏千媚 九尾天狐族',
+  portraits: {
+    default: [suDefaultPortrait, suSecondDefaultPortrait],
+    female: [],
+    special: [suSpecialPortrait],
+  },
+} satisfies CharacterRecord;
+
 describe('CharacterDetailContent', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -409,6 +427,91 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
+  });
+
+  it('renders a default/special switch for characters with special portraits', async () => {
+    const user = userEvent.setup();
+    const onPortraitVariantChange = vi.fn();
+
+    render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="special"
+        sharePortraitVariant="special"
+        onPortraitVariantChange={onPortraitVariantChange}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSpecialPortrait.url);
+    expect(screen.queryByRole('switch', { name: '使用女版立绘' })).not.toBeInTheDocument();
+    const specialSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
+    expect(specialSwitch).toHaveTextContent('♀');
+    expect(specialSwitch).toHaveTextContent('♥');
+    expect(specialSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(specialSwitch);
+
+    expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
+  });
+
+  it('renders numbered illustration buttons for characters with multiple default portraits', async () => {
+    const user = userEvent.setup();
+    const onPortraitIndexChange = vi.fn();
+
+    render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="male"
+        activePortraitIndex={0}
+        onPortraitIndexChange={onPortraitIndexChange}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suDefaultPortrait.url);
+    const buttons = screen.getAllByRole('button', { name: /第 \d 张立绘/ });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(buttons[1]);
+
+    expect(onPortraitIndexChange).toHaveBeenCalledWith(1);
+  });
+
+  it('shows the indexed default portrait when an illustration is selected', () => {
+    render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="male"
+        activePortraitIndex={1}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
+  });
+
+  it('hides the index group while a single-asset variant is active', () => {
+    render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="special"
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSpecialPortrait.url);
+    expect(screen.queryByRole('group', { name: '切换立绘' })).not.toBeInTheDocument();
   });
 
   it('renders shared fragment highlights and comments', async () => {
