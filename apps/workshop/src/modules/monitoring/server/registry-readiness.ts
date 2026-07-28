@@ -47,7 +47,7 @@ import {
   type WorkshopRegistryReadinessDurableState,
 } from './registry-readiness-database';
 
-const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 30_000;
+const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 12_000;
 
 export type WorkshopRegistryReadinessProbeOptions = Readonly<{
   blob?: WorkshopRegistryReadinessBlobPort;
@@ -124,6 +124,24 @@ function downloadUrlMatchesExpectedObject(
   }
 }
 
+function privateObjectUrlMatchesPathname(
+  objectUrl: string,
+  pathname: string,
+): boolean {
+  try {
+    const parsed = new URL(objectUrl);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.pathname === `/${pathname}`
+      && parsed.search === ''
+      && parsed.hash === ''
+      && parsed.toString() === objectUrl;
+  } catch {
+    return false;
+  }
+}
+
 type VerifiedCurrentRegistryPointer = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorHash: string;
@@ -147,6 +165,10 @@ async function readCurrentRegistryDescriptor(
   if (
     current.metadata.pathname !== buildRegistryCurrentBlobPathname()
     || current.metadata.contentType !== 'application/json'
+    || !privateObjectUrlMatchesPathname(
+      current.metadata.url,
+      current.metadata.pathname,
+    )
   ) {
     return rejectRegistryBlob(current);
   }
@@ -312,14 +334,10 @@ export async function probeWorkshopRegistryReadiness(
       throw readinessError('Workshop Registry readiness environment is invalid');
     }
 
-    const durable = await readDurableRegistryState(
-      databasePort,
-      controller.signal,
-    );
-    const pointer = await readCurrentRegistryDescriptor(
-      blobPort,
-      controller.signal,
-    );
+    const [durable, pointer] = await Promise.all([
+      readDurableRegistryState(databasePort, controller.signal),
+      readCurrentRegistryDescriptor(blobPort, controller.signal),
+    ]);
     const { descriptor } = pointer;
     const expectedContentBaseUrl = `${publication.publicOrigin}/`;
     const trustedKey = publicKeys.keys[descriptor.signature.keyId];
@@ -378,5 +396,6 @@ export async function probeWorkshopRegistryReadiness(
     throw readinessError('Workshop Registry readiness verification failed');
   } finally {
     clearTimeout(timeout);
+    controller.abort();
   }
 }

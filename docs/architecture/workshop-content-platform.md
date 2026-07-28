@@ -666,13 +666,13 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
 - 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端使用 `sharp` 完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
-- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务每天 `00:10`、`08:10`、`16:10` UTC 运行；在 Blob/数据库无持续故障且无积压时，上传创建后 14 小时是最终对账与回收的正常完成上限。数据库新写入只接受 `retentionPolicyVersion = 2` 且 eligibility 期限不超过 6 小时；历史 V1 行继续按原 24 小时上限读取，不允许新建或降级为旧策略。
+- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。数据库新写入只接受 `retentionPolicyVersion = 2` 且 eligibility 期限不超过 6 小时；历史 V1 行继续按原 24 小时上限读取，不允许新建或降级为旧策略。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
 - 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；Patch 1 目标把正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
 - 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
-- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 24 小时保持零引用才进入垃圾回收。Production 资产维护任务每 8 小时复验并回收；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 32 小时`。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
+- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 24 小时保持零引用才进入垃圾回收。Production 资产维护任务每 2 小时复验并回收；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 26 小时`。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
 - 垃圾回收以 Neon 引用关系为事实源，使用 `active -> pending_delete -> deleted` 两阶段状态；标记后禁止建立新引用，删除前再次确认零引用，Blob 删除失败则保留 `pending_delete` 并重试。不得只根据 Blob `list()` 结果推断孤儿。
 - release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到该 `packageRecordId/version` 前缀下的哈希 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
@@ -814,7 +814,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 浏览器首次进入 Workshop 消费者界面时读取 signed RegistrySnapshot descriptor，以 Workshop 应用构建产物内置的 Production/Preview 公钥集合验签，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。运行时下载的 key registry 不能扩大浏览器信任根。
 - 目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享该浏览器会话固定的 `trustDomain + generation + indexSha256`。公开 SSR 可以独立读取当时的当前 Registry，但水合后的公共文案和交互必须重新投影到浏览器固定 Index；不通过 URL、Cookie、服务端 session 或页面 Lease 与 SSR 强制共享 generation。
 - 浏览器会话不追踪 `current.json`，Workshop 内部导航不换代；完整刷新才创建新会话。公开 publisher/作者页面仍属于消费者界面；authoring、review 和 admin 工作台不加入该会话。
-- descriptor 有效期固定 7 天。Production Deployment 上的 Vercel Cron 每天 `00:10`、`08:10`、`16:10` UTC 调用同一幂等维护入口；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。8 小时周期在最坏相位下仍提供约剩余 16 小时和 8 小时的两次有效续签机会。Production 请求同时 relay 稳定 Preview，Preview Deployment 不单独承担 Cron。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
+- descriptor 有效期固定 7 天。Production Deployment 上的 Vercel Cron 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一幂等维护入口；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。2 小时周期在最坏相位下提供约 11 次有效续签机会。Production 请求同时 relay 稳定 Preview，Preview Deployment 不单独承担 Cron。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
 - 每个 trust domain 的专用公共 Cache Storage 最多保存一个已验证 descriptor+Index last-known-good，并在每次会话重新验证；它不保存 LocalSnapshot、actual/proposed、正文、内容 hash 或其它用户派生状态。ReleaseDocument 只使用普通 HTTP cache。
 - Index 包含全部受支持 CardManifest、每个公开 package/release 的求解事实和 ReleaseDocument/artifact 身份，不包含 PackageRelease entries/default/order/正文。版本求解得到精确 closure 后才按 hash 加载完整 ReleaseDocument。
 - Workshop 消费者 client layout 只拥有一个按需启动的 Worker，在共享会话中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
@@ -920,7 +920,7 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wi
 - public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一套物化 Index schema 和发布事实。公开 SSR 可按请求读取当时的当前 generation；浏览器消费者会话则在目录、package/release 详情、预览和配置详情之间统一固定另一代。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影；浏览器会话不通过 Lease、URL、Cookie 或 session 与 SSR 强制共用 generation。
 - descriptor、Index 和 ReleaseDocument 都使用独立 strict 版本化 schema、确定性编码、hash/signature 链与固定资源预算；未知未来版本失败关闭。
 
-Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。`pnpm publish:registry:preview` 与 `pnpm publish:registry:prod` 只是这个入口的显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/Blob，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
+Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm publish:registry:preview` 与 `pnpm publish:registry:prod` 只是这个入口的显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/Blob，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
 
 ### 12.2 Neon PostgreSQL
 
@@ -1080,11 +1080,11 @@ Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私�
 
 草稿区与正式发布区使用不同访问边界：
 
-- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口；资产维护每 8 小时运行，并以 14 小时为无持续故障、无积压时的正常维护完成上限。
+- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
 - 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
 - 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
 - 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入 private Store 的同一逻辑前缀 `artifact.dymod`，再生成只引用这些新 public 图片 URL 的签名 manifest。
-- 零引用 private 规范草稿对象连续保留 24 小时后按 Neon 两阶段状态回收；资产维护每 8 小时运行，正常首轮回收调度窗口不超过额外 8 小时。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
+- 零引用 private 规范草稿对象连续保留 24 小时后按 Neon 两阶段状态回收；资产维护每 2 小时运行，正常首轮回收不晚于 `unreferencedAt + 26 小时`。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
 ### 12.4 Redis
@@ -1129,7 +1129,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - 删除整个未发布 package 不新增 withdrawn 状态，也不保留审核墓碑或空 package shell；删除完成后释放该 owner 名下的 `slug`。
 - 数据库级联只删除 Neon 记录和 Blob 引用。private Blob 二进制仍由既有零引用标记与延迟垃圾回收处理，HTTP 删除请求不得同步遍历和删除对象存储。
 - 若首发 ReleasePublication 已经规划或写入 public 对象，硬删除事务必须先把其完整 ReleasePublicationObject 清单复制为独立 BlobCleanupBatch/BlobCleanupItem；cleanup 记录不以 package 为级联父记录，并保存环境/Store、pathname、已知哈希/长度及关联 `workflowRunId`，随后才能级联删除 package 领域记录并释放 slug。
-- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
+- 硬删除会原子使未完成首发失效。后续发布步骤必须把“package/publication 已删除”视为不可重试终止；cleanup 等待关联 Workflow 结束后再按完整清单删除并确认对象不存在。无积压、无持续故障时，publication cleanup 的额外调度延迟不超过约 2 小时。内部 `packageRecordId` 永不复用，因此清理延迟不会阻塞同一 owner 重新使用 slug，也不会误删新 package 对象。
 - 硬删除与最终 PackageRelease 事务使用同一数据库互斥条件：正式 release 先创建则删除失败；删除先提交则旧 Workflow 永远不能再创建 release。已正式发布 public 对象不进入 cleanup，管理员软删除也不会触发 Blob 清理。
 
 ### 13.2 已发布 MOD/DLC 软删除

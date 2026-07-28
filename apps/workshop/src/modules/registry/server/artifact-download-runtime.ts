@@ -28,6 +28,7 @@ export {
 } from './materialized-runtime';
 export type {
   MaterializedRegistryReader,
+  MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
 export {
   readDrizzlePrivateArtifactFact,
