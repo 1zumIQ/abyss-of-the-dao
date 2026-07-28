@@ -7,6 +7,7 @@ import VersionLoading from './[version]/(gallery)/loading';
 import FortuneLoading from './[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
 describe('route loading states', () => {
@@ -143,6 +144,16 @@ describe('route loading states', () => {
     expect(container.querySelectorAll('.c-character-card--loading .c-character-card__open-btn')).toHaveLength(8);
     expect(container.querySelectorAll('.c-loading-skeleton--favorite-bookmark')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
+  });
+
+  it('keeps the hydration loading stage independent from responsive page skeletons', () => {
+    const { container } = render(<GalleryLoadingState stageOnly />);
+
+    expect(container.querySelector('.c-gallery-loading--stage-only')).not.toBeNull();
+    expect(container.querySelector('.l-app-shell')).toBeNull();
+    expect(container.querySelector('.c-gallery-loading__page')).toBeNull();
+    expect(container.querySelector('.c-character-card--loading')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
   });
 
