@@ -73,6 +73,7 @@ const nextConfig = {
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
   images: {
+    dangerouslyAllowLocalIP: process.env.NODE_ENV === 'development',
     remotePatterns: [
       {
         protocol: 'https',
