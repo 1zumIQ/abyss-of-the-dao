@@ -831,6 +831,56 @@
       "characterId": 306,
       "name": "顾清清",
       "status": "active"
+    },
+    {
+      "characterId": 309,
+      "name": "烬璃",
+      "status": "active"
+    },
+    {
+      "characterId": 310,
+      "name": "绯萝",
+      "status": "active"
+    },
+    {
+      "characterId": 311,
+      "name": "月珑",
+      "status": "active"
+    },
+    {
+      "characterId": 312,
+      "name": "辛绫",
+      "status": "active"
+    },
+    {
+      "characterId": 313,
+      "name": "幽姬",
+      "status": "active"
+    },
+    {
+      "characterId": 314,
+      "name": "玄曦",
+      "status": "active"
+    },
+    {
+      "characterId": 315,
+      "name": "霜甄",
+      "status": "active"
+    },
+    {
+      "characterId": 316,
+      "name": "蜃娆",
+      "status": "active"
+    },
+    {
+      "characterId": 317,
+      "name": "袁战天",
+      "status": "active"
+    },
+    {
+      "characterId": 318,
+      "name": "虚渊",
+      "status": "active"
     }
     ]
   }

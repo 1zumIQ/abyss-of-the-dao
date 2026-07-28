@@ -1,6 +1,11 @@
-import { getCatalogVersionRegistration } from '@daoyuan/catalog/versioning';
 import {
+  getCatalogVersionRegistration,
+} from '@daoyuan/catalog/versioning';
+import {
+  CARD_MANIFEST_CATALOG_VERSIONS,
   cardComponentSchemaV1,
+  getCardManifestCatalogVersionLineage,
+  type CardManifestCatalogVersion,
   type CardComponentV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
@@ -11,7 +16,6 @@ import {
 } from './source-builder';
 import {
   getReviewedBuiltinEntriesForCatalogVersion,
-  type CatalogVersionKey,
   type V1CardComponentId,
 } from './builtin-entry-registry';
 
@@ -76,51 +80,24 @@ const COMPONENT_DEFINITIONS = {
   },
 } as const satisfies Record<V1CardComponentId, CardComponentDefinition>;
 
-const COMPONENT_IDS_BY_CATALOG_VERSION = {
-  v49: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-  ],
-  v50: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-  ],
-  v51: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-  ],
-  v52: [
-    'daoyuan.core',
-    'daoyuan.worldbook.core',
-    'daoyuan.worldbook.core.mvu',
-    'daoyuan.regex.core',
-    'daoyuan.regex.core.mvu.statusbar',
-    'daoyuan.聚宝乾坤',
-    'daoyuan.桃花灼灼',
-  ],
-} as const satisfies Record<CatalogVersionKey, readonly V1CardComponentId[]>;
+const BASE_COMPONENT_IDS = [
+  'daoyuan.core',
+  'daoyuan.worldbook.core',
+  'daoyuan.worldbook.core.mvu',
+  'daoyuan.regex.core',
+  'daoyuan.regex.core.mvu.statusbar',
+] as const satisfies readonly V1CardComponentId[];
 
-const REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION = {
-  v49: { catalogVersion: 'v49', formalName: '《道渊》4.9版本', aliases: [] },
-  v50: { catalogVersion: 'v50', formalName: '《道渊》v5.0', aliases: [] },
-  v51: { catalogVersion: 'v51', formalName: '《道渊》v5.1', aliases: [] },
-  v52: { catalogVersion: 'v52', formalName: '《道渊》v5.2', aliases: [] },
-} as const satisfies Record<CatalogVersionKey, Readonly<{
-  catalogVersion: CatalogVersionKey;
-  formalName: string;
-  aliases: readonly string[];
-}>>;
+const COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION:
+Partial<Record<CardManifestCatalogVersion, readonly V1CardComponentId[]>> = {
+  v50: ['daoyuan.聚宝乾坤'],
+  v52: ['daoyuan.桃花灼灼'],
+};
+
+const REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES:
+Partial<Record<CardManifestCatalogVersion, string>> = {
+  v49: '《道渊》4.9版本',
+};
 
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
@@ -131,8 +108,39 @@ export class ReviewedBuiltinEntrySourceError extends Error {
   }
 }
 
-function sourceKey(sourceType: 'worldbook' | 'regex', sourceId: number | string): string {
-  return `${sourceType}:${sourceId}`;
+function sourceLocatorKey(
+  sourceType: 'worldbook' | 'regex',
+  sourceId: number | string,
+  sourceName: string,
+): string {
+  return `${sourceType}:${sourceId}:${sourceName}`;
+}
+
+function componentIdsForCatalogVersion(
+  catalogVersion: CardManifestCatalogVersion,
+): readonly V1CardComponentId[] {
+  const versionIndex = CARD_MANIFEST_CATALOG_VERSIONS.indexOf(catalogVersion);
+  if (versionIndex < 0) {
+    throw new ReviewedBuiltinEntrySourceError(
+      `Unsupported CardManifest Catalog version: ${catalogVersion}`,
+    );
+  }
+  return [
+    ...BASE_COMPONENT_IDS,
+    ...CARD_MANIFEST_CATALOG_VERSIONS
+      .slice(0, versionIndex + 1)
+      .flatMap((version) => COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION[version] ?? []),
+  ];
+}
+
+function reviewedCardSource(catalogVersion: CardManifestCatalogVersion) {
+  const registration = getCatalogVersionRegistration(catalogVersion);
+  return {
+    catalogVersion,
+    formalName: REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES[catalogVersion]
+      ?? `《道渊》v${registration.label}`,
+    aliases: [],
+  };
 }
 
 /**
@@ -142,10 +150,9 @@ function sourceKey(sourceType: 'worldbook' | 'regex', sourceId: number | string)
  */
 export function createReviewedCardManifestSourcePlan(
   sourceInput: unknown,
-  catalogVersion: CatalogVersionKey,
+  catalogVersion: CardManifestCatalogVersion,
 ): CardManifestSourcePlan {
   const source = cardSourceJsonSchema.parse(sourceInput);
-  const reviewedEntries = getReviewedBuiltinEntriesForCatalogVersion(catalogVersion);
   const sourcePositions = new Map<string, Readonly<{
     sourceIndex: number;
     sourceName: string;
@@ -153,39 +160,74 @@ export function createReviewedCardManifestSourcePlan(
   }>>();
 
   source.data.character_book.entries.forEach((entry, sourceIndex) => {
-    sourcePositions.set(sourceKey('worldbook', entry.id), {
+    sourcePositions.set(sourceLocatorKey('worldbook', entry.id, entry.comment), {
       sourceIndex,
       sourceName: entry.comment,
       sourceType: 'worldbook',
     });
   });
   source.data.extensions.regex_scripts.forEach((entry, sourceIndex) => {
-    sourcePositions.set(sourceKey('regex', entry.id), {
+    sourcePositions.set(sourceLocatorKey('regex', entry.id, entry.scriptName), {
       sourceIndex,
       sourceName: entry.scriptName,
       sourceType: 'regex',
     });
   });
 
-  const orderedMappings = reviewedEntries.map((entry) => {
-    const position = sourcePositions.get(sourceKey(
-      entry.sourceLocator.sourceType,
-      entry.sourceLocator.sourceId,
-    ));
-    if (!position || position.sourceName !== entry.sourceLocator.sourceName) {
+  type ReviewedEntry = ReturnType<
+    typeof getReviewedBuiltinEntriesForCatalogVersion
+  >[number];
+  const mappingsBySourceLocator = new Map<string, Readonly<{
+    entry: ReviewedEntry;
+    position: Readonly<{
+      sourceIndex: number;
+      sourceName: string;
+      sourceType: 'worldbook' | 'regex';
+    }>;
+  }>>();
+
+  for (const lineageVersion of getCardManifestCatalogVersionLineage(catalogVersion)) {
+    const requiresExactMatch = lineageVersion === catalogVersion;
+    for (const entry of getReviewedBuiltinEntriesForCatalogVersion(lineageVersion)) {
+      const locatorKey = sourceLocatorKey(
+        entry.sourceLocator.sourceType,
+        entry.sourceLocator.sourceId,
+        entry.sourceLocator.sourceName,
+      );
+      const position = sourcePositions.get(locatorKey);
+      if (!position) {
+        if (requiresExactMatch) {
+          throw new ReviewedBuiltinEntrySourceError(
+            `Reviewed locator does not exactly match ${catalogVersion}: ${entry.entryId}`,
+          );
+        }
+        continue;
+      }
+      if (!mappingsBySourceLocator.has(locatorKey)) {
+        mappingsBySourceLocator.set(locatorKey, { entry, position });
+      }
+    }
+  }
+
+  const locatorByEntryId = new Map<string, string>();
+  for (const [locatorKey, { entry }] of mappingsBySourceLocator) {
+    const existingLocator = locatorByEntryId.get(entry.entryId);
+    if (existingLocator && existingLocator !== locatorKey) {
       throw new ReviewedBuiltinEntrySourceError(
-        `Reviewed locator does not exactly match ${catalogVersion}: ${entry.entryId}`,
+        `${entry.entryId} resolves to more than one source locator in ${catalogVersion}`,
       );
     }
-    return { entry, position };
-  }).sort((left, right) => {
+    locatorByEntryId.set(entry.entryId, locatorKey);
+  }
+
+  const orderedMappings = [...mappingsBySourceLocator.values()].sort((left, right) => {
     if (left.position.sourceType !== right.position.sourceType) {
       return left.position.sourceType === 'worldbook' ? -1 : 1;
     }
     return left.position.sourceIndex - right.position.sourceIndex;
   });
 
-  const componentIds = COMPONENT_IDS_BY_CATALOG_VERSION[catalogVersion];
+  const componentIds = componentIdsForCatalogVersion(catalogVersion);
   const activeComponentIds = new Set<V1CardComponentId>(componentIds);
   const membersByComponent = new Map<V1CardComponentId, string[]>(
     componentIds.map((componentId) => [componentId, []]),
@@ -207,7 +249,7 @@ export function createReviewedCardManifestSourcePlan(
 
   return cardManifestSourcePlanSchema.parse({
     coreVersion: getCatalogVersionRegistration(catalogVersion).coreVersion,
-    source: REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION[catalogVersion],
+    source: reviewedCardSource(catalogVersion),
     components,
     entries: orderedMappings.map(({ entry }) => ({
       entryId: entry.entryId,

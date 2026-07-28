@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 84,
+      "name": "姬昊天",
+      "aliases": [
+        "神武大帝",
+        "大周仙朝皇帝",
+        "黑金九龙袍",
+        "平天冠",
+        "十二旒冕",
+        "紫金皇气",
+        "言出法随",
+        "《皇极经世书》",
+        "普天之下",
+        "传国玉玺",
+        "禁武令"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：姬昊天",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "## 角色信息\n  **名称:** 姬昊天 (神武大帝)\n  **职位:** 大周仙朝皇帝 / 人族守护者\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 身高九尺，身着黑金九龙袍，头戴平天冠，垂下的十二旒冕遮住了他那双如深渊般不可测的眼睛。\n    - 举手投足间带着令天地颤抖的威压，周身常年缭绕着肉眼可见的紫金皇气，仿佛他站立的地方，就是世界的中心。\n    - 不怒自威，声音低沉如雷鸣，每一次开口都伴随着天地法则的共鸣（言出法随）。\n\n  ## 功法/能力\n  **主修功法:** 《皇极经世书》 - 汇聚亿万子民信仰与国运修行的帝道功法。在国土之内，他便是天道。\n  **神通:** [普天之下] - 展开皇道领域，领域内所有宗门修士的境界将被强行压制一个大境界（合体除外），并封禁一切五行遁术。\n \n  ## 宗门地位/事迹\n  **地位:** 中州最有权势的男人，也是各大顶尖宗门最为忌惮的存在。\n  **事迹:**\n    - 登基之日，曾斩杀三位试图干涉皇权更替的合体后期大修士，将他们的头颅悬挂于神都城门之上，以此震慑天下宗门。\n    - 推行“禁武令”，要求境内所有化神以上修士必须在朝廷报备，否则视为邪修予以镇杀。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+      "imageSize": {
+        "width": 1254,
+        "height": 1254
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.46ef3bad47.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 512
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+            "width": 1254,
+            "height": 1254,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAoAAkA4JZQCdAEfUOGHLVAA/vt9v2Oli9ZkWutOsZ+eC99SA7VwbNZPGfg5x2UCq1kJpLA+JZBQeHdDbAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.46ef3bad47.jpg",
+              "width": 512,
+              "height": 512
+            }
+          }
+        ],
+        "female": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b5bcb9bbaa.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZwCdAD0jwXorAAA/vp3hb9cU4+HeGsrkLRNPrOdcMhOwpmMqIxxdZ9AB2Mu2oIAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.19d03c6f33.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "special": []
+      },
+      "portraitVariants": {
+        "female": {
+          "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b5bcb9bbaa.webp",
+          "imageSize": {
+            "width": 533,
+            "height": 800
+          },
+          "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.19d03c6f33.jpg",
+          "imageOgSize": {
+            "width": 512,
+            "height": 768
+          }
+        }
+      }
+    }
+  }
+}

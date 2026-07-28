@@ -27,7 +27,7 @@ import {
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui';
+import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   focusWithoutPageScroll,
   ModalBackdrop,

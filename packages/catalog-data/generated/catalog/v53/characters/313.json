@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 313,
+      "name": "幽姬",
+      "aliases": [
+        "陨圣乱墟守墓者·怨念"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：幽姬",
+      "affiliation": "守护者",
+      "affiliations": [
+        "守护者"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "七阶初期",
+      "realmTier": "合体期",
+      "rawText": "角色信息\n \n名称: 幽姬\n \n职位: 陨圣乱墟守墓者·怨念尸魔异种·仙孽骨岭镇守魔灵\n \n境界: 七阶初期不死生物（等同合体初期）\n \n角色外观\n \n外貌描述:\n原为远古诸神战场陨落圣境女修，葬于仙孽骨岭，百万年吸纳逝者怨念战意，化为怨念尸魔异种。\n \n常态身高一米七五，容貌定格二十七岁，面容绝美妖异，肤色惨白如寒玉，黑纹尸魔纹路自脖颈蔓延四肢。身着残破远古圣朝战裙，银黑长发垂腰，发丝飘着亡魂光点，衣甲残存圣器气息。双目一黑一红，黑眸藏死寂孤寂，红眸燃怨火战意，身后萦绕远古强者亡灵虚影。\n \n真身化为百丈尸魔，覆黑色尸甲、背生六臂，各持一件远古残兵，力量来源于乱墟百万年死亡怨念，不靠灵力。\n \n性格与人格\n \n性格描述:\n被死亡禁锢的古老存在，前世是护世圣者，如今为死地守墓者。性格沉默孤傲、冷漠寡言。不会主动袭杀闯入修士，但严禁带走陨墟遗物。\n \n信条：“陨落者的东西，应当陪葬。”\n \n厌恶贪婪掠夺者，对身负执念逆天抗争之人心态复杂。早已遗忘本名，只记得守护骨岭的使命。唯有被唤前世真名，才会短暂恢复圣者心性。\n \n功法/能力\n \n尸魔本源: 《万古葬圣诀》\n \n乱墟死亡法则衍生禁法，吞噬逝者精气神淬炼不死尸躯。\n \n神通:\n \n[万骨葬天]\n唤远古骸骨化作骨海，铺开死亡领域，骸骨法则侵蚀敌人。\n \n[怨海回魂]\n释放怨念魂潮，以亡者哀嚎瓦解对手神魂。\n \n[不灭尸躯]\n肉身极速自愈，陨圣乱墟不灭，她便不死。\n \n[圣陨重击]\n凝聚死亡本源一击，可击碎合体法相、震裂通天灵宝。\n \n[诸神残响]\n接引古强者残念，获取部分战斗经验。\n \n武器:\n \n[葬神骨镰]\n圣人脊骨所铸魔兵，不斩肉身，专断生机寿元；斩杀强者可吸收大道碎片。\n \n宗门地位/事迹\n \n地位:\n \n陨圣乱墟唯一守墓者，无归属势力，东极青木域最高禁忌存在。合体修士称“乱墟女尸皇”，大乘视其为圣战残魂。\n \n古籍记载：\n“入陨墟者，九死一生；遇幽姬者，魂归圣陨。”\n \n事迹:\n \n- 三十万年前，合体魔修携七宗修士抢夺三元归一果，幽姬肉身破魔域，镇杀八百修士。\n- 合体后期修士欲将她炼作尸奴，幽姬展露真身硬撼雷劫，将敌人连同天劫拖入大道裂痕。\n- 一名少年寻父亲碎玉遗物闯入，幽姬见物件无价值，放其生还，百万年间仅此一例。\n- 世间传言：\n“怨念尸魔无情无心。”\n“但若她仍记得你的名字，你便还有一线生机。”",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp",
+      "imageSize": {
+        "width": 533,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.og.d4fae507c4.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwC7AD0Zi9Xl8AA/olJPfjwCE8j5xzh2N6WO4I469hWrnNbAlovTknvKFMSGwKQJPeFe2eQAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.og.d4fae507c4.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
+      }
+    }
+  }
+}

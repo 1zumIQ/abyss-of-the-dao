@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -20,20 +20,32 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "## 角色信息\n  **名称:** 玄虚掌教\n  **职位:** 昆仑道门掌教\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位鹤发童颜，仙风道骨的老者。身穿绣着太极八卦的宽大道袍，手持一柄拂尘。\n    - 面容慈祥，双目开合间仿佛有星辰流转，蕴含着看透世事变迁的智慧。\n    - 总是盘坐于蒲团之上，周身道韵流转，与天地自然融为一体。\n\n  ## 功法/能力\n  **主修功法:** 《昆仑玉虚经》 - 道门无上心法，讲究顺天而行，与道合真。\n  **神通:** [乾坤八卦阵] - 以身为阵眼，布下笼罩天地的巨型阵法，可困可杀，威力无穷。\n  **其他:** 极擅推演之道，能窥见未来一角，但因果缠身，从不轻易为人推算。\n\n  ## 宗门地位/事迹\n  **地位:** 昆仑道门的最高象征，正道联盟中辈分最高的老前辈之一。\n  **事迹:**\n    - 据说他已活了十万多年，见证了数个时代的更迭，是修仙界的“活化石”。\n    - 几万年前曾与尸魔宗宗主遥遥对弈一局，虽未能取胜，但也成功阻止了尸潮蔓延至中央神州。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.portrait.10c008.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.10c00816fe.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.og.d79ec1.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.og.d79ec10a0a.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%8E%84%E8%99%9A.thumb.202ab8.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.image.10c00816fe.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAACwAQCdASoHAAoAAkA4JZwAAp2paMIAAP76B+ou319NaeirX4jo/M5Nd7Z9e37UQVhUnqXvjmnklIQA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E8%99%9A.og.d79ec10a0a.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

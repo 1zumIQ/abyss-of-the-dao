@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CARD_MANIFEST_CATALOG_VERSIONS,
+  CARD_MANIFEST_CORE_VERSIONS,
   isPublishedCardCoreVersion,
   loadPublishedCardManifestPresentationSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
+  type CardManifestCoreVersion,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
@@ -42,32 +45,46 @@ const EXPECTED_PUBLICATIONS = {
     cardManifestHash: 'sha256:e5b098fceae813206c06fc5a62738013b8a0d439d90c29f42de8eecedaa675c5',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
-} as const;
+  '5.3.0': {
+    catalogVersion: 'v53',
+    componentCount: 7,
+    entryCount: 335,
+    cardManifestHash: 'sha256:7cb9cf455009ec9d21ad856d7be24bfe8a52189d43d69f27972bad7dece51574',
+    sourceContentHash: 'sha256:351db53af4898ab254d15bcd652c9e805b54955ac0df1b99b07ca2e03dacf534',
+  },
+} as const satisfies Record<CardManifestCoreVersion, Readonly<{
+  catalogVersion: (typeof CARD_MANIFEST_CATALOG_VERSIONS)[number];
+  componentCount: number;
+  entryCount: number;
+  cardManifestHash: `sha256:${string}`;
+  sourceContentHash: `sha256:${string}`;
+}>>;
 
 describe('published built-in CardManifests', () => {
   it('keeps every checked-in projection synchronized with reviewed facts and source.json', () => {
     expect(assertPublishedCardManifestModulesCurrent).not.toThrow();
   });
 
-  it('publishes all and only the four exact registered core versions', () => {
-    expect(publishedCardCoreVersions).toEqual(Object.keys(EXPECTED_PUBLICATIONS));
+  it('publishes all and only the configured exact core versions', () => {
+    expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     for (const coreVersion of publishedCardCoreVersions) {
       expect(isPublishedCardCoreVersion(coreVersion)).toBe(true);
     }
-    expect(isPublishedCardCoreVersion('5.2')).toBe(false);
-    expect(isPublishedCardCoreVersion('v52')).toBe(false);
-    expect(isPublishedCardCoreVersion('5.3.0')).toBe(false);
+    const latestCatalogVersion = CARD_MANIFEST_CATALOG_VERSIONS.at(-1);
+    const latestCoreVersion = CARD_MANIFEST_CORE_VERSIONS.at(-1);
+    expect(isPublishedCardCoreVersion(latestCatalogVersion)).toBe(false);
+    expect(isPublishedCardCoreVersion(latestCoreVersion?.replace(/\.0$/u, ''))).toBe(false);
+    expect(isPublishedCardCoreVersion('999.0.0')).toBe(false);
   });
 
   it('publishes one conflict-free exact formal name per reviewed core', () => {
     const index = buildReviewedCardManifestExactNameIndex();
 
-    expect(index.entries).toEqual([
-      { coreVersion: '4.9.0', kind: 'formal', name: '《道渊》4.9版本' },
-      { coreVersion: '5.0.0', kind: 'formal', name: '《道渊》v5.0' },
-      { coreVersion: '5.1.0', kind: 'formal', name: '《道渊》v5.1' },
-      { coreVersion: '5.2.0', kind: 'formal', name: '《道渊》v5.2' },
-    ]);
+    expect(index.entries.map(({ coreVersion }) => coreVersion))
+      .toEqual(CARD_MANIFEST_CORE_VERSIONS);
+    expect(index.entries.every(({ kind }) => kind === 'formal')).toBe(true);
+    expect(new Set(index.entries.map(({ name }) => name)).size)
+      .toBe(index.entries.length);
   });
 
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(

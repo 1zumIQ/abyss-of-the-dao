@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { publishedCardCoreVersions } from '@daoyuan/catalog-data/workshop-card-manifests';
+
 import type { TrustedPackageV2 } from '@/modules/resolution/domain';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
@@ -32,7 +34,7 @@ describe('published Workshop validation catalog', () => {
       .readCurrent(undefined);
 
     expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))
-      .toEqual(['4.9.0', '5.0.0', '5.1.0', '5.2.0']);
+      .toEqual(publishedCardCoreVersions);
     for (const manifest of catalog.envelope.data.cardManifests) {
       const entryIds = manifest.components.flatMap(({ entries }) => (
         entries.map(({ entryId }) => entryId)

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,13 +11,13 @@ import {
   extractDaoYuanCoreVersion,
 } from '@daoyuan/catalog/versioning';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
+import { decodePortraitsJson } from '../images/portrait-sources';
 
 export type CatalogVersionRegistryEntry = {
   key: string;
   label: string;
   coreVersion: string;
   sourceFile: string;
-  capabilities: { portraitVariants?: unknown };
 };
 
 export type CatalogVersionPolicyInput = {
@@ -50,6 +51,15 @@ const catalogSourceNameSchema = z.object({
     name: z.string(),
   }),
 });
+const imageDiscoverySchema = z.enum(['legacy', 'portraits-json']);
+const imageDiscoveryBucketSchema = z.object({
+  imageDiscovery: imageDiscoverySchema.optional(),
+});
+const imageDiscoverySettingsSchema = z.object({
+  $all: z.object({
+    imageDiscovery: imageDiscoverySchema,
+  }),
+}).catchall(z.unknown());
 
 export function validateCatalogVersions(
   options: CatalogVersionValidationOptions = {},
@@ -62,6 +72,7 @@ export function validateCatalogVersions(
   const policy = options.policy ?? CATALOG_VERSION_POLICY;
   const errors = [
     ...validateRegistryAndPolicy(projectRoot, registry, policy),
+    ...validateImageDiscoveryInputs(projectRoot, registry),
     ...validateGeneratedCoverage(projectRoot, registry),
   ];
   if (options.scanProductionSources !== false) {
@@ -70,6 +81,74 @@ export function validateCatalogVersions(
       registry.map(({ key }) => key),
       policy.published,
     ));
+  }
+  return errors;
+}
+
+export function validateImageDiscoveryInputs(
+  projectRoot: string,
+  registry: readonly Pick<CatalogVersionRegistryEntry, 'key'>[],
+): string[] {
+  const settingsPath = path.resolve(
+    projectRoot,
+    'data',
+    'catalog',
+    'extraction-settings.json',
+  );
+  if (!isFile(settingsPath)) {
+    return [`Missing Catalog extraction settings: ${slash(settingsPath)}`];
+  }
+
+  let settings: unknown;
+  try {
+    settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as unknown;
+  } catch {
+    return [`Catalog extraction settings are not valid JSON: ${slash(settingsPath)}`];
+  }
+  const parsedSettings = imageDiscoverySettingsSchema.safeParse(settings);
+  if (!parsedSettings.success) {
+    return [`Catalog extraction settings must define $all: ${slash(settingsPath)}`];
+  }
+
+  const errors: string[] = [];
+  const defaultDiscovery = parsedSettings.data.$all.imageDiscovery;
+  for (const { key } of registry) {
+    const versionBucket = parsedSettings.data[key];
+    const parsedBucket = versionBucket === undefined
+      ? undefined
+      : imageDiscoveryBucketSchema.safeParse(versionBucket);
+    if (parsedBucket && !parsedBucket.success) {
+      errors.push(
+        `Catalog image discovery for ${key} must be legacy or portraits-json`,
+      );
+      continue;
+    }
+    const imageDiscovery = parsedBucket?.data.imageDiscovery ?? defaultDiscovery;
+    if (imageDiscovery === 'legacy') continue;
+
+    const portraitsPath = path.resolve(
+      projectRoot,
+      'data',
+      'catalog',
+      'versions',
+      key,
+      'portraits.json',
+    );
+    if (!isFile(portraitsPath)) {
+      errors.push(`Missing Catalog portraits snapshot: ${slash(portraitsPath)}`);
+      continue;
+    }
+    if (isInsideGitWorkTree(projectRoot) && !isGitTracked(projectRoot, portraitsPath)) {
+      errors.push(`Catalog portraits snapshot is not tracked: ${slash(portraitsPath)}`);
+    }
+    try {
+      decodePortraitsJson(
+        JSON.parse(fs.readFileSync(portraitsPath, 'utf8')) as unknown,
+        slash(path.relative(projectRoot, portraitsPath)),
+      );
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : `Invalid portraits snapshot: ${key}`);
+    }
   }
   return errors;
 }
@@ -151,15 +230,6 @@ export function validateRegistryAndPolicy(
   }
 
   for (const registration of registry) {
-    const capabilityKeys = Object.keys(registration.capabilities ?? {});
-    if (
-      capabilityKeys.length !== 1
-      || capabilityKeys[0] !== 'portraitVariants'
-      || typeof registration.capabilities?.portraitVariants !== 'boolean'
-    ) {
-      errors.push(`Registry capabilities are incomplete for ${registration.key}`);
-    }
-
     const sourcePath = path.resolve(
       projectRoot,
       'data',
@@ -446,6 +516,31 @@ function isPathInside(root: string, candidate: string): boolean {
 
 function isFile(pathname: string): boolean {
   return fs.existsSync(pathname) && fs.statSync(pathname).isFile();
+}
+
+function isInsideGitWorkTree(projectRoot: string): boolean {
+  try {
+    return execFileSync(
+      'git',
+      ['-C', projectRoot, 'rev-parse', '--is-inside-work-tree'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    ).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function isGitTracked(projectRoot: string, pathname: string): boolean {
+  try {
+    execFileSync(
+      'git',
+      ['-C', projectRoot, 'ls-files', '--error-unmatch', path.relative(projectRoot, pathname)],
+      { stdio: ['ignore', 'ignore', 'ignore'] },
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function main(): void {

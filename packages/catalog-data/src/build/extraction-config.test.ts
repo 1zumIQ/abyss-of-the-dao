@@ -8,7 +8,7 @@ import {
 } from './extraction-config';
 
 const baseRaw = {
-  $schema: 1,
+  $schema: 2,
   $all: {
     categories: {
       character: { label: '人物' },
@@ -32,6 +32,7 @@ const baseRaw = {
       lore: ['^势力详情[:：]\\s*', '^详细[:：]\\s*'],
     },
     characterExtraction: {},
+    imageDiscovery: 'legacy',
   },
 };
 
@@ -107,19 +108,19 @@ describe('resolveExtractionConfig', () => {
   });
 
   it('rejects wrong $schema', () => {
-    expect(() => resolveExtractionConfig({ $schema: 2, $all: {} } as unknown, 'v51', 'test')).toThrow('$schema must be 1');
+    expect(() => resolveExtractionConfig({ $schema: 1, $all: {} } as unknown, 'v51', 'test')).toThrow('$schema must be 2');
   });
 
   it('rejects missing $all', () => {
-    expect(() => resolveExtractionConfig({ $schema: 1 } as unknown, 'v51', 'test')).toThrow('$all must be an object');
+    expect(() => resolveExtractionConfig({ $schema: 2 } as unknown, 'v51', 'test')).toThrow('$all must be an object');
   });
 
   it('rejects "latest" version bucket', () => {
-    expect(() => resolveExtractionConfig({ $schema: 1, $all: {}, latest: {} } as unknown, 'v51', 'test')).toThrow('latest is not supported');
+    expect(() => resolveExtractionConfig({ $schema: 2, $all: {}, latest: {} } as unknown, 'v51', 'test')).toThrow('latest is not supported');
   });
 
   it('rejects invalid version bucket key', () => {
-    expect(() => resolveExtractionConfig({ $schema: 1, $all: {}, v99: {} } as unknown, 'v51', 'test')).toThrow('not a valid version bucket');
+    expect(() => resolveExtractionConfig({ $schema: 2, $all: {}, v99: {} } as unknown, 'v51', 'test')).toThrow('not a valid version bucket');
   });
 
   it('rejects rule missing both any and none', () => {
@@ -193,7 +194,7 @@ describe('classifyEntry', () => {
   it('respects rule order (first match wins)', () => {
     const orderedConfig = resolveExtractionConfig(
       {
-        $schema: 1,
+        $schema: 2,
         $all: {
           categories: { character: true, excluded: true, lore: ['种族'] },
           classification: [
@@ -202,6 +203,7 @@ describe('classifyEntry', () => {
           ],
           titleDerivation: { lore: [] },
           characterExtraction: {},
+          imageDiscovery: 'legacy',
         },
       } as unknown,
       'v51',
@@ -237,12 +239,13 @@ describe('deriveLoreTitleFromConfig', () => {
   it('falls back to normalized comment when all prefixes stripped to empty', () => {
     const config2 = resolveExtractionConfig(
       {
-        $schema: 1,
+        $schema: 2,
         $all: {
           categories: { character: true, excluded: true, lore: ['势力'] },
           classification: [],
           titleDerivation: { lore: ['^.+$'] },
           characterExtraction: {},
+          imageDiscovery: 'legacy',
         },
       } as unknown,
       'v51',

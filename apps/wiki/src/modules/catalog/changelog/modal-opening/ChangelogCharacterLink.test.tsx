@@ -6,7 +6,7 @@ import {
   resetPrefetchedRoutes,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
 
 const pushMock = vi.hoisted(() => vi.fn());

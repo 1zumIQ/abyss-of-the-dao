@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -20,20 +20,32 @@
       "realm": "凡人",
       "realmTier": "凡人",
       "rawText": "石昊人物设定\n \n名称:石昊（石村人称：小不点）\n职位:石村小孩，（未来荒天帝，天生至尊）\n境界:凡人\n \n 角色外观\n \n- 身形：精瘦结实，筋骨如龙，爆发力极强。\n\n- 气质：肌肤莹白却带血气光泽，眉眼清俊，平日澄澈，战时含煞。\n\n- 细节：发系兽皮，衣着朴素，藏着一股山村稚童的干净与天生的霸道。\n \n \n \n功法/能力\n \n主修能力\n \n- 以凶兽精血淬炼肉身，血气贯通全身，力大无穷，恢复力恐怖\n- 无固定招式，全凭本能与实战厮杀，狠辣直接，专克凶兽与敌人\n- 至尊本源：虽被挖去至尊骨，天生至尊道基仍在，同境几乎无敌\n- 吞噬进化：吞食凶兽精血、宝骨、灵萃，快速变强，肉身不断蜕变\n \n能力特点\n \n- 肉身强横，同境界无人可破其防，可徒手搏杀纯血凶兽\n- 战斗直觉逆天，临阵悟性极高，越阶杀敌如家常便饭\n- 性格霸道护短，对石村亲人极重情义，对敌狠辣无情\n- 意志坚不可摧，重伤濒死仍能死战翻盘\n \n \n \n物品/法宝/依附\n \n物品\n \n- 兽皮甲、石刀石斧（石村自制）\n- 狻猊宝骨、青鳞鹰宝骨\n- 兽奶、凶兽肉（日常修炼资源）\n \n特殊依仗\n \n- 柳神：石村祭灵，亦是恩师，为其指路、护道、赐造化\n- 石村：最坚实的后盾与心灵归宿\n \n \n \n身份地位/事迹\n \n地位\n \n- 石村所有人宠护的“小不点”\n \n事迹\n \n- 幼年被挖至尊骨，濒死之际被送入石村，侥幸活下\n- 自幼喝兽奶、猎凶兽\n- 守护石村，战狈村、杀凶兽\n\n（注意:石村位置在玄天界中央神洲-南梁古国一处极其偏避的小地方）",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.portrait.651658.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.image.6516589c77.webp",
       "imageSize": {
         "width": 1122,
         "height": 1402
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.og.1a0242.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.og.1a02428d5b.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 640
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%9F%B3%E6%98%8A.thumb.2af9ea.webp",
-      "imageThumbSize": {
-        "width": 615,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.image.6516589c77.webp",
+            "width": 1122,
+            "height": 1402,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoIAAoAAkA4JZQCdBOAA0QNSuAA/vQPktcVkGT8k6JdGXfkAeTPPC3/NaukwtHiC75VsRBmbX6XaqorOlZ6Pb1rwRF96U4Rz1gAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%9F%B3%E6%98%8A.og.1a02428d5b.jpg",
+              "width": 512,
+              "height": 640
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

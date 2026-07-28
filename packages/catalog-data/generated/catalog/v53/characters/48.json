@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 48,
+      "name": "曦和",
+      "aliases": [
+        "太阳神宫神女",
+        "神女"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：曦和",
+      "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "## 角色信息\n  **名称:** 曦和\n  **职位:** 太阳神宫神女 (秘密培养)\n  **境界:** 炼虚初期\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米八二，身姿高挑健美，流畅利落的肌肉线条藏着无尽爆发力，是太阳神宫力与美的极致化身。\n有着健康耀眼的小麦色肌肤，一头金红色长发如燎原烈火，热烈张扬，熠熠生辉。\n五官深邃立体，眼眸明亮炽热，野性不羁又生机蓬勃，每一寸都透着骄阳般滚烫鲜活的气息。\n\n  ## 功法/能力\n  **特殊体质:** 太阳神体 - 比“太阳圣体”更高一阶的传说体质，能完美吸收太阳真火之力，肉身万劫不磨。\n  **主修功法:** 《大日不灭身》 - 太阳神宫最强的根本法，据说修炼到极致，可身化大日，焚尽万物。\n  **其他:** 天赋之高甚至超越了当代的炎帝，被视为太阳神宫压过广寒宫的终极底牌。\n\n  ## 宗门地位/事迹\n  **地位:** 炎帝指定的唯一继承人，被宗门以最顶级的资源秘密培养，极少在外露面。\n  **事迹:**\n    - 十岁时便能徒手撕裂一阶妖兽，展现出无与伦比的肉身天赋。\n    - 性格骄傲而纯粹，信奉力量至上，对炎帝让她隐藏实力的做法颇有微词。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+      "imageSize": {
+        "width": 1086,
+        "height": 1448
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.f7128dde55.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 683
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+            "width": 1086,
+            "height": 1448,
+            "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.f7128dde55.jpg",
+              "width": 512,
+              "height": 683
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.8bac4ed0df.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAwAgCdASoHAAoAAkA4JbACdLoAArrSmvX2oAD+9f3tTg5ZSpr4pfHMKeF543oh3f1TcCkJSSzRCO4L2reY3ucVv91f8HM+2WF2+c6/+NM5Me5O+5g6O9LAAAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.1db2df4db2.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.c930f4b79c.webp",
+            "width": 640,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoIAAoAAkA4JbACdLoAAslIc/W0AAD+7RCUJnE0x34LP135HwlrQvOuGstwyTs63ln4KUfo1BdAK6NJ6lU/7NTLbqRXxX8O/WZS8efucYAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.5a2c93c6df.jpg",
+              "width": 512,
+              "height": 640
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.920dc4fcbe.webp",
+            "width": 640,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAwAgCdASoIAAoAAkA4JbACdLoAArrlpr0AAAD++1nUUZ5FF/GG46++N7QTNOlKvO2LByrk7aRMh++aLeiLbKjfjPzlptFwHC4/xxsUM0i0Zostf7Q0oVOLMEySHAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.f39fa1a631.jpg",
+              "width": 512,
+              "height": 640
+            }
+          }
+        ]
+      }
+    }
+  }
+}

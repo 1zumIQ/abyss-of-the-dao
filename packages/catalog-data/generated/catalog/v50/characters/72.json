@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -23,20 +23,32 @@
       "realm": "合体中期",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 噬魂\n  **职位:** 万魂殿长老\n  **境界:** 合体中期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位身形干瘦如柴，鹰钩鼻，双眼闪烁着贪婪绿光的老者。\n    - 他的手指干枯细长，如同鬼爪，身上总是散发着一股神魂腐朽的气味。\n\n  ## 功法/能力\n  **主修功法:** 《噬魂大法》 - 一种简单粗暴的魔功，通过直接吞噬他人神魂来壮大自己，但根基不稳，副作用极大。\n  **先天灵宝:** [聚魂瓶] - 一个能短暂困住他人神魂的恶毒先天灵宝，是他偷袭和捕猎的利器。\n\n  ## 宗门地位/事迹\n  **地位:** 万魂殿中实力较弱但最令人厌恶的长老，因其贪婪的性格，连同门都对他抱有戒心。\n  **事迹:**\n    - 是正道修士的噩梦，尤其喜欢对那些神魂尚未稳固的低阶修士下手。\n    - 一直在暗中觊觎圣魂女幽梦的“先天通灵之体”，认为那是能让他突破瓶颈的“无上大药”。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.portrait.afdbf9.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
       "imageSize": {
         "width": 1086,
         "height": 1448
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.og.e65fee.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.e65feea568.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 683
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%99%AC%E9%AD%82.thumb.b2cadf.webp",
-      "imageThumbSize": {
-        "width": 576,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.image.afdbf9d838.webp",
+            "width": 1086,
+            "height": 1448,
+            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AEfbpvbNFgA/verjfkOeF+7d5i7iATrUb11M3frt0ksB7BEeAggIAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%99%AC%E9%AD%82.og.e65feea568.jpg",
+              "width": 512,
+              "height": 683
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

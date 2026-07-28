@@ -17,7 +17,7 @@ import { createResourceDestinationRewrite } from './rewrite-destination';
 
 function parseCss(source: string): postcss.Root {
   try {
-    const root = postcss.parse(source, { from: undefined });
+    const root = postcss.parse(source, { from: undefined, map: false });
     root.walkAtRules((rule) => {
       if (rule.name.includes('\\') || rule.params.includes('\\')) {
         throw new Error('Escaped CSS at-rule identifiers are not supported');

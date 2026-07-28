@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@/modules/catalog/modal/ui';
+import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
 import {
   getAllModalCharacterRouteParams,
   resolveModalCharacterPage,

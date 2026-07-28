@@ -20,6 +20,7 @@ import {
   WORKSHOP_HEALTHZ_PATH,
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
+  WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
   WORKSHOP_WORKFLOW_ROOT_PATH,
   type WorkshopProductionAccessResult,
 } from '@/modules/access/server';
@@ -96,6 +97,10 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH}/extra`, 'POST', 'user'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
     ['/workshop/api/registry/dymod-keys', 'GET', 'user'],
+    [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET', 'registry-public-read'],
+    [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD', 'registry-public-read'],
+    [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'POST', 'user'],
+    [`${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`, 'GET', 'user'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
@@ -127,6 +132,8 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/internal/maintenance/assets', 'POST'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
+    [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
+    [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
@@ -321,12 +328,12 @@ describe('Workshop access Proxy coverage', () => {
     const gate = accessProxy({ kind: 'denied' });
 
     const wiki = await gate.proxy(workshopRequest(
-      '/workshop/api/registry/packages',
+      `${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`,
       {},
       'daoyuan.example',
     ));
     const direct = await gate.proxy(workshopRequest(
-      '/workshop/api/registry/packages',
+      `${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`,
       {},
       'workshop.example',
     ));

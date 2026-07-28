@@ -1,6 +1,7 @@
 {
-  "$schema": 1,
+  "$schema": 2,
   "$all": {
+    "imageDiscovery": "portraits-json",
     "categories": {
       "character": { "label": "人物" },
       "excluded": { "label": "系统指令" },
@@ -26,7 +27,7 @@
     "classification": [
       {
         "bucket": "character",
-        "match": { "any": ["(苏千媚|长孙镜华|孔灵月)"] }
+        "match": { "any": ["(苏千媚|长孙镜华|孔灵月|本命天尸·烬璃)"] }
       },
       {
         "bucket": "character",
@@ -60,5 +61,16 @@
     },
     "characterExtraction": {}
   },
-  "v51": {}
+  "v49": {
+    "imageDiscovery": "legacy"
+  },
+  "v50": {
+    "imageDiscovery": "legacy"
+  },
+  "v51": {
+    "imageDiscovery": "legacy"
+  },
+  "v52": {
+    "imageDiscovery": "legacy"
+  }
 }

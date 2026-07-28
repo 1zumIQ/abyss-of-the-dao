@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 50,
+      "name": "天妤",
+      "aliases": [
+        "天妤夫人",
+        "合欢宗宗主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：天妤夫人",
+      "affiliation": "合欢宗",
+      "affiliations": [
+        "合欢宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘中期",
+      "realmTier": "大乘期",
+      "rawText": "## 角色信息\n  **名称:** 天妤\n  **职位:** 合欢宗宗主\n  **境界:** 大乘中期\n\n  ## 角色外观\n  **外貌描述:**\n身高一米七四，身姿曼妙绰约，玲珑起伏的曲线藏着入骨风情，是红尘中媚与艳的极致化身。\n有着莹润如玉的白皙肌肤，一头青丝如瀑垂落，柔媚婉转，风华绝代。\n五官秾艳勾人，眼眸似水含春，妩媚天成又魅惑天成，每一寸都透着蚀骨销魂的撩人气息。\n\n  ## 功法/能力\n  **主修功法:** 《天魔极乐宝鉴》 - 合欢宗的至高秘典，通过采补强者的元阳/元阴来壮大自身。\n  **神通:** [欲望囚笼] - 勾动目标内心最深处的欲望，使其产生幻觉，在极乐中被榨干一切。\n  **其他:** 极擅伪装与魅惑之术，能轻易博取任何人的好感。\n\n  ## 宗门地位/事迹\n  **地位:** 合欢宗当之无愧的女王，所有弟子都以能得到她的“恩宠”为荣。\n  **事迹:**\n    - 传闻其“炉鼎”遍布正魔两道，甚至有大乘大能也曾拜倒在她的石榴裙下。\n    - 将合欢宗从一个不入流的邪派，发展成了连顶尖大派都感到棘手的存在。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp",
+      "imageSize": {
+        "width": 1086,
+        "height": 1448
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.7115785b2f.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 683
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp",
+            "width": 1086,
+            "height": 1448,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYwCdADzc2dmgAD+0roNrel3cfJegwoZlKuvPMRNtmusJOWa/ZzQhbNiNmecRZ1Lx/ofY/mg7jMGjDKHNlA1xIAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.7115785b2f.jpg",
+              "width": 512,
+              "height": 683
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.6b38b4b61b.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JYwAAxZhVB/SoAD++qJacQ80QlHQaETkMgkE7haRRfZzU+3mw+y+t4IDFJUf+eCMYoE5iS0AAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.7c1e84265c.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.a6ce99b008.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoHAAoAAkA4JYgAAueGWKQwAP74p7OSEsjBKS6jujiEryJ4uxYgzmCJd4TRDusU0okpuYVPD84b23VUAY3z/9oj45lKUQAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.og.2b4242a79f.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
+      }
+    }
+  }
+}

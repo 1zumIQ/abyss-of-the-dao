@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 214,
+      "name": "萌梦",
+      "aliases": [
+        "纯净仙元体",
+        "流萤光珠"
+      ],
+      "enabled": true,
+      "sourceComment": "详细人物:萌梦",
+      "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
+      "gender": "女",
+      "world": "仙界",
+      "realm": "真仙初期",
+      "realmTier": "真仙境",
+      "rawText": "**姓名**：萌梦\n**身份**：先天仙族小仙娥\n**境界**：真仙初期\n**种族**：古仙灵族\n**外貌**：身高154cm，B罩杯小巧温婉轻灵可人；银白软发泛月华微光，柔顺披散，碎发贴颊，眼神澄澈如灵泉，月白浅银色眼瞳纯净无暇，周身绕细碎莹亮光粒。着素净浅白仙裙，简约轻灵，尽显纯净空灵。\n**能力**：纯净仙元体，吐纳至纯仙气，净化小范围浊气邪异，心性通透，能听懂慕容初袖的童言大道；本命仙器流萤光珠，身侧细小光珠，稳定仙气，辅助映照神女之言。\n**性格**：乖巧呆萌、忠诚安静，沉默乖巧不多言，单纯呆萌，对初袖与落羽极为忠诚。\n**事迹**：专职照料初袖起居，细心妥帖，是落羽的小助手，唯一能顺畅理解神女奇言的小仙娥，安分守己伴于左右。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.b8a4c341fe.webp",
+      "imageSize": {
+        "width": 1023,
+        "height": 1537
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.og.5c21d952ec.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 769
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.b8a4c341fe.webp",
+            "width": 1023,
+            "height": 1537,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JQAAU6qbBEQAAP7xv7m1Ya6DfC/N+Wr88gLBYvFRgZqCnXOnuSvRFkFiHsy12Mtn/1sufO0dVQAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.og.5c21d952ec.jpg",
+              "width": 512,
+              "height": 769
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.bc438dbd81.webp",
+            "width": 739,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoJAAoAAkA4JagAAp3NM71q2+AA/vG6Rx9AhyFbjJ/F9x6pgSwwFjGA/dEwTOLCoSuSr252LYlbwAzJtxXBX/+LVc5j/UL5C4AAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.og.3ba34354e1.jpg",
+              "width": 512,
+              "height": 554
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.5ccb1b6661.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JZQAAxPDMKSvAAD+uF2yymavvTwqsnk/GMmM3gevADGNn7traqfmC9lER10/L453m9NzT2JbvBvvpy/wdy1NBXAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.og.7918faf8d0.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.image.ebc4ab976c.webp",
+            "width": 463,
+            "height": 695,
+            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JQBOgB6VfJBoAP6t+2QoZzkguqbsPq0M38NzGqQhJUtTEOTQU1/1oq20rZ2iqh32acLQNAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%90%8C%E6%A2%A6.og.35fb2a7499.jpg",
+              "width": 512,
+              "height": 769
+            }
+          }
+        ]
+      }
+    }
+  }
+}

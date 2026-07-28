@@ -1,6 +1,6 @@
-import vm from 'node:vm';
 import { z } from 'zod';
 import {
+  CHARACTER_DATA_SCHEMA_VERSION,
   GENDERS,
   REALM_TIERS,
   WORLDS,
@@ -15,8 +15,6 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import {
   REGISTERED_VERSION_KEYS,
-  getCatalogVersionCapabilities,
-  resolveConcreteVersionKey,
   type ConcreteVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
@@ -30,31 +28,28 @@ import {
   loreCategoryFromBucket,
   type CompiledExtractionConfig,
 } from './extraction-config';
+import {
+  PORTRAIT_TYPES,
+  parsePortraitUrlArray,
+  type SourcePortraitOverrideMap,
+  type SourcePortraitOverrides,
+  type SourcePortraits,
+} from '../images/portrait-sources';
 import { decodeSourceBookEntries, type SourceBookEntry } from '../source/source-json';
 
-type CharacterImages = Record<ConcreteVersionKey, string>;
 type RawEntry = SourceBookEntry;
 
-const imageMapDeclarationSchema = z.record(z.string(), z.string());
-
-export type ImageMap = Record<string, string>;
-export type ImageMapsByVersion = Record<ConcreteVersionKey, ImageMap>;
-export type PortraitVariantImageMapsByVersion = Partial<Record<'female', ImageMapsByVersion>>;
-export type SourceImageOverrideMap = Record<string, string | null>;
-export type SourceImageOverrideMapsByVersion = Record<ConcreteVersionKey, SourceImageOverrideMap>;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
 
-export interface SourceImageOverrides {
-  images: Partial<SourceImageOverrideMapsByVersion>;
-  portraitVariants: Partial<Record<'female', Partial<SourceImageOverrideMapsByVersion>>>;
-}
+export type VersionedSourceImageOverrides =
+  Partial<Record<ConcreteVersionKey, SourcePortraitOverrides>>;
 
 export interface VersionedCharacterOverlayMap {
   all: CharacterOverlayMap;
   versions: Partial<Record<ConcreteVersionKey, CharacterOverlayMap>>;
-  sourceImages: SourceImageOverrides;
+  sourceImages: VersionedSourceImageOverrides;
   textReplacements: TextReplacementMap;
 }
 
@@ -69,10 +64,6 @@ export interface CharacterOverlay {
   world?: World;
   realm?: string;
   realmTier?: RealmTier;
-  images?: Partial<CharacterImages>;
-  portraitVariants?: {
-    female?: Partial<CharacterImages>;
-  };
 }
 
 export type CharacterOverlayMap = Record<string, CharacterOverlay>;
@@ -209,130 +200,48 @@ const inlineBoundaryPattern = new RegExp(
   `[ \\t]+(?:${labelPatternSource}|${genericBoundaryLabelPatternSource})\\s*[:：].*$`,
 );
 
-export function extractImageMapFromDeclaration(source: string, declarationName: string): ImageMap {
-  const startToken = `const ${declarationName} =`;
-  const declarationStart = source.indexOf(startToken);
-  if (declarationStart === -1) {
-    throw new Error(`Cannot find const ${declarationName}`);
-  }
-
-  const objectStart = source.indexOf('{', declarationStart);
-  if (objectStart === -1) {
-    throw new Error(`Cannot find object literal for ${declarationName}`);
-  }
-
-  const objectLiteral = sliceBalancedObject(source, objectStart);
-  const value = vm.runInNewContext(`(${objectLiteral})`, {}, { timeout: 1000 }) as unknown;
-
-  const parsed = imageMapDeclarationSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error(`${declarationName} did not evaluate to an object`);
-  }
-
-  return Object.fromEntries(
-    Object.entries(parsed.data)
-      .map(([name, url]) => normalizeImageMapEntry(name, url)),
-  );
-}
-
-export function extractOptionalImageMapFromDeclaration(source: string, declarationName: string): ImageMap {
-  try {
-    return extractImageMapFromDeclaration(source, declarationName);
-  } catch (error) {
-    if (error instanceof Error && error.message === `Cannot find const ${declarationName}`) {
-      return {};
-    }
-    throw error;
-  }
-}
-
-function normalizeImageMapEntry(name: string, url: string): [string, string] {
-  let normalizedName = normalizeInlineText(name);
-  let normalizedUrl = url.trim();
-  const protocolSuffix = normalizedName.match(/:(https?)$/i);
-
-  if (protocolSuffix && normalizedUrl.startsWith('//')) {
-    normalizedName = normalizedName.slice(0, -protocolSuffix[0].length);
-    normalizedUrl = `${protocolSuffix[1].toLowerCase()}:${normalizedUrl}`;
-  } else if (normalizedUrl.startsWith('//')) {
-    normalizedUrl = `https:${normalizedUrl}`;
-  }
-
-  return [normalizedName, normalizedUrl];
-}
-
-function sliceBalancedObject(source: string, objectStart: number): string {
-  let depth = 0;
-  let quote: '"' | "'" | '`' | '' = '';
-  let escaped = false;
-
-  for (let index = objectStart; index < source.length; index += 1) {
-    const char = source[index];
-
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (char === '\\') {
-        escaped = true;
-      } else if (char === quote) {
-        quote = '';
-      }
-      continue;
-    }
-
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char;
-      continue;
-    }
-
-    if (char === '{') depth += 1;
-    if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(objectStart, index + 1);
-    }
-  }
-
-  throw new Error('Unterminated object literal');
-}
-
 export function isCharacterEntry(entry: Pick<RawEntry, 'comment'>, config: CompiledExtractionConfig): boolean {
   return classifyEntry(entry.comment ?? '', config) === 'character';
 }
 
 export function buildCharacterData(
   source: unknown,
-  imagesByVersion: ImageMapsByVersion,
+  sourcePortraits: SourcePortraits,
   now = new Date(),
   overlays: CharacterOverlayMap = {},
   sourceVersion: ConcreteVersionKey = 'v50',
   textReplacements: TextReplacementMap = {},
   config: CompiledExtractionConfig,
-  portraitVariantImagesByVersion: PortraitVariantImageMapsByVersion = {},
 ): CharacterData {
   const entries = decodeSourceBookEntries(source).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
   );
-  const concreteVersion = resolveConcreteVersionKey(sourceVersion);
   const affiliationMap = extractAffiliationMap(entries);
   const genderMap = extractGenderMap(entries);
   const knownFactions = extractKnownFactions(entries);
   const characterEntries = entries.filter((entry) => isCharacterEntry(entry, config));
   const characters = characterEntries
-    .map((entry) => parseCharacterEntry(entry, imagesByVersion, affiliationMap, knownFactions, genderMap, concreteVersion))
-    .map((character) => applyCharacterOverlay(character, overlays, concreteVersion))
-    .map((character) => applyPortraitVariantImages(character, portraitVariantImagesByVersion, concreteVersion))
+    .map((entry) => parseCharacterEntry(
+      entry,
+      sourcePortraits.default,
+      affiliationMap,
+      knownFactions,
+      genderMap,
+    ))
+    .map((character) => applyCharacterOverlay(character, overlays))
+    .map((character) => applyFemalePortraitSource(character, sourcePortraits.female))
     .map((character) => applyCharacterTextReplacements(character, textReplacements))
     .filter((character) => character.name)
     .sort((a, b) => a.id - b.id);
 
   return {
-    schemaVersion: 2,
+    schemaVersion: CHARACTER_DATA_SCHEMA_VERSION,
     sourceVersion,
     generatedAt: now.toISOString(),
     stats: {
       sourceEntries: entries.length,
       characterCount: characters.length,
-      imageCount: Object.keys(imagesByVersion[concreteVersion]).length,
+      imageCount: Object.keys(sourcePortraits.default).length,
       femalePortraitVariantCount: characters.filter((character) => character.portraitVariants?.female?.image).length,
       excludedEntries: entries.length - characters.length,
       namelessCount: characterEntries.length - characters.length,
@@ -446,11 +355,8 @@ const TEXT_REPLACEMENTS_BUCKET = '$textReplacements';
 const SOURCE_IMAGES_BUCKET = '$sourceImages';
 const overlayBucketKeys = new Set(['$all', TEXT_REPLACEMENTS_BUCKET, SOURCE_IMAGES_BUCKET, ...REGISTERED_VERSION_KEYS]);
 
-export function emptySourceImageOverrides(): SourceImageOverrides {
-  return {
-    images: {},
-    portraitVariants: {},
-  };
+export function emptySourceImageOverrides(): VersionedSourceImageOverrides {
+  return {};
 }
 
 function parseVersionedCharacterOverlayMapUnchecked(value: unknown, label: string): VersionedCharacterOverlayMap {
@@ -537,7 +443,10 @@ export function parseVersionedCharacterOverlayMap(
   throw parsed.error;
 }
 
-function parseSourceImageOverrides(value: unknown, label: string): SourceImageOverrides {
+function parseSourceImageOverrides(
+  value: unknown,
+  label: string,
+): VersionedSourceImageOverrides {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by version`);
   }
@@ -546,114 +455,105 @@ function parseSourceImageOverrides(value: unknown, label: string): SourceImageOv
     throw new Error(`${label}.latest is not supported; use ${REGISTERED_VERSION_KEYS.join(', ')} or $all`);
   }
 
-  const sourceImages = emptySourceImageOverrides();
+  const sourceImages: VersionedSourceImageOverrides = {};
 
   for (const [key, bucket] of Object.entries(value)) {
     if (!REGISTERED_VERSION_KEYS.includes(key as ConcreteVersionKey)) {
       throw new Error(`${label}.${key} must be one of: ${REGISTERED_VERSION_KEYS.join(', ')}`);
     }
     const version = key as ConcreteVersionKey;
-    const parsed = parseSourceImageOverrideBucket(bucket, `${label}.${version}`);
-    if (parsed.images) {
-      sourceImages.images[version] = mergeSourceImageMaps(sourceImages.images[version], parsed.images);
-    }
-    const female = parsed.portraitVariants?.female;
-    if (female) {
-      sourceImages.portraitVariants.female = {
-        ...sourceImages.portraitVariants.female,
-        [version]: mergeSourceImageMaps(sourceImages.portraitVariants.female?.[version], female),
-      };
-    }
+    sourceImages[version] = mergeSourcePortraitOverrideBuckets(
+      sourceImages[version],
+      parseSourceImageOverrideBucket(bucket, `${label}.${version}`),
+    );
   }
 
   return sourceImages;
-}
-
-interface SourceImageOverrideBucket {
-  images?: SourceImageOverrideMap;
-  portraitVariants?: {
-    female?: SourceImageOverrideMap;
-  };
 }
 
 function parseSourceImageOverrideBucket(
   value: unknown,
   label: string,
-): SourceImageOverrideBucket {
+): SourcePortraitOverrides {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object`);
   }
 
-  const sourceImages: SourceImageOverrideBucket = {
-    portraitVariants: {},
-  };
-  if ('images' in value) {
-    sourceImages.images = parseSourceImageMap(value.images, `${label}.images`);
+  for (const key of Object.keys(value)) {
+    if (!PORTRAIT_TYPES.includes(key as (typeof PORTRAIT_TYPES)[number])) {
+      throw new Error(`${label}.${key} must be one of: ${PORTRAIT_TYPES.join(', ')}`);
+    }
   }
-  if ('portraitVariants' in value) {
-    sourceImages.portraitVariants = parseSourcePortraitVariantImages(value.portraitVariants, `${label}.portraitVariants`);
+
+  const overrides: SourcePortraitOverrides = {};
+  for (const portraitType of PORTRAIT_TYPES) {
+    if (portraitType in value) {
+      overrides[portraitType] = parseSourceImageMap(
+        value[portraitType],
+        `${label}.${portraitType}`,
+      );
+    }
   }
-  return sourceImages;
+  return overrides;
 }
 
-function parseSourcePortraitVariantImages(value: unknown, label: string): SourceImageOverrideBucket['portraitVariants'] {
-  if (!isPlainObject(value)) {
-    throw new Error(`${label} must be an object`);
-  }
-
-  const portraitVariants: SourceImageOverrideBucket['portraitVariants'] = {};
-  if ('female' in value) {
-    portraitVariants.female = parseSourceImageMap(value.female, `${label}.female`);
-  }
-  return portraitVariants;
-}
-
-function parseSourceImageMap(value: unknown, label: string): SourceImageOverrideMap {
+function parseSourceImageMap(value: unknown, label: string): SourcePortraitOverrideMap {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by character name`);
   }
 
-  const images: SourceImageOverrideMap = {};
+  const images: SourcePortraitOverrideMap = {};
   for (const [rawName, rawImage] of Object.entries(value)) {
     const name = normalizeInlineText(rawName);
     if (!name) {
       throw new Error(`${label} contains an empty character name`);
     }
-    images[name] = rawImage === null ? null : readOverlayString(rawImage, `${label}.${name}`);
+    if (Object.hasOwn(images, name)) {
+      throw new Error(`${label} contains duplicate normalized character name: ${name}`);
+    }
+    images[name] = rawImage === null
+      ? null
+      : parsePortraitUrlArray(rawImage, `${label}.${name}`);
   }
   return images;
 }
 
 function mergeSourceImageMaps(
-  left: SourceImageOverrideMap | undefined,
-  right: SourceImageOverrideMap,
-): SourceImageOverrideMap {
+  left: SourcePortraitOverrideMap | undefined,
+  right: SourcePortraitOverrideMap,
+): SourcePortraitOverrideMap {
   return {
     ...(left ?? {}),
     ...right,
   };
 }
 
-function mergeSourceImageOverrides(left: SourceImageOverrides, right: SourceImageOverrides): SourceImageOverrides {
-  const images: Partial<SourceImageOverrideMapsByVersion> = { ...left.images };
-  const female: Partial<SourceImageOverrideMapsByVersion> = { ...(left.portraitVariants.female ?? {}) };
-
-  for (const version of REGISTERED_VERSION_KEYS) {
-    if (right.images[version]) {
-      images[version] = mergeSourceImageMaps(images[version], right.images[version]);
-    }
-    const rightFemale = right.portraitVariants.female?.[version];
-    if (rightFemale) {
-      female[version] = mergeSourceImageMaps(female[version], rightFemale);
+function mergeSourcePortraitOverrideBuckets(
+  left: SourcePortraitOverrides | undefined,
+  right: SourcePortraitOverrides,
+): SourcePortraitOverrides {
+  const merged: SourcePortraitOverrides = { ...left };
+  for (const portraitType of PORTRAIT_TYPES) {
+    const rightMap = right[portraitType];
+    if (rightMap) {
+      merged[portraitType] = mergeSourceImageMaps(left?.[portraitType], rightMap);
     }
   }
+  return merged;
+}
 
-  return {
-    images,
-    portraitVariants: {
-      ...(Object.keys(female).length > 0 ? { female } : {}),
-    },
-  };
+function mergeSourceImageOverrides(
+  left: VersionedSourceImageOverrides,
+  right: VersionedSourceImageOverrides,
+): VersionedSourceImageOverrides {
+  const merged: VersionedSourceImageOverrides = { ...left };
+  for (const version of REGISTERED_VERSION_KEYS) {
+    const rightBucket = right[version];
+    if (rightBucket) {
+      merged[version] = mergeSourcePortraitOverrideBuckets(left[version], rightBucket);
+    }
+  }
+  return merged;
 }
 
 function parseTextReplacementMap(value: unknown, label: string): TextReplacementMap {
@@ -685,53 +585,6 @@ export function resolveCharacterOverlaysForVersion(
   );
 }
 
-function emptyImageMapsByVersion(): ImageMapsByVersion {
-  return Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [version, {}])) as ImageMapsByVersion;
-}
-
-export function applySourceImageOverrides(
-  imagesByVersion: ImageMapsByVersion,
-  overridesByVersion: Partial<SourceImageOverrideMapsByVersion> = {},
-): ImageMapsByVersion {
-  const next = emptyImageMapsByVersion();
-  for (const version of REGISTERED_VERSION_KEYS) {
-    next[version] = applySourceImageMapOverrides(imagesByVersion[version], overridesByVersion[version]);
-  }
-  return next;
-}
-
-export function applySourceImageMapOverrides(
-  imageMap: ImageMap,
-  overrides: SourceImageOverrideMap | undefined = {},
-): ImageMap {
-  const next = { ...imageMap };
-  for (const [name, sourceUrl] of Object.entries(overrides)) {
-    if (sourceUrl === null) {
-      delete next[name];
-    } else {
-      next[name] = sourceUrl;
-    }
-  }
-  return next;
-}
-
-export function applyPortraitVariantSourceImageOverrides(
-  imagesByVariant: PortraitVariantImageMapsByVersion,
-  sourceImageOverrides: SourceImageOverrides,
-): PortraitVariantImageMapsByVersion {
-  return {
-    ...imagesByVariant,
-    ...(imagesByVariant.female || sourceImageOverrides.portraitVariants.female
-      ? {
-          female: applySourceImageOverrides(
-            imagesByVariant.female ?? emptyImageMapsByVersion(),
-            sourceImageOverrides.portraitVariants.female,
-          ),
-        }
-      : {}),
-  };
-}
-
 export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): CharacterOverlayMap {
   const merged: CharacterOverlayMap = {};
 
@@ -749,7 +602,6 @@ export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): Chara
 export function applyCharacterOverlay(
   character: CharacterRecord,
   overlays: CharacterOverlayMap,
-  selectedVersion: ConcreteVersionKey = 'v50',
 ): CharacterRecord {
   const overlay = overlays[character.name];
   if (!overlay) return character;
@@ -759,12 +611,6 @@ export function applyCharacterOverlay(
   const overlayAffiliations = overlay.affiliations ?? (overlay.affiliation === undefined ? undefined : splitAffiliationList(overlay.affiliation));
   const affiliations = overlayAffiliations ?? character.affiliations ?? splitAffiliationList(character.affiliation);
   const affiliation = overlay.affiliation ?? (overlayAffiliations ? formatAffiliations(affiliations) : character.affiliation);
-  const overlayFemaleImage = overlay.portraitVariants?.female && selectedVersion in overlay.portraitVariants.female
-    ? (overlay.portraitVariants.female[selectedVersion] ?? '')
-    : undefined;
-  const portraitVariants = overlayFemaleImage === undefined
-    ? character.portraitVariants
-    : mergeFemalePortraitVariant(character.portraitVariants, overlayFemaleImage);
 
   return {
     ...character,
@@ -777,18 +623,14 @@ export function applyCharacterOverlay(
     world: overlay.world ?? character.world,
     realm,
     realmTier,
-    image: overlay.images && selectedVersion in overlay.images ? (overlay.images[selectedVersion] ?? '') : character.image,
-    ...(portraitVariants ? { portraitVariants } : {}),
   };
 }
 
-function applyPortraitVariantImages(
+function applyFemalePortraitSource(
   character: CharacterRecord,
-  imagesByVariant: PortraitVariantImageMapsByVersion,
-  selectedVersion: ConcreteVersionKey,
+  femalePortraits: SourcePortraits['female'],
 ): CharacterRecord {
-  if (!supportsPortraitVariantsForVersion(selectedVersion) || character.gender !== '男') return character;
-  const femaleImage = imagesByVariant.female?.[selectedVersion]?.[character.name]?.trim();
+  const femaleImage = femalePortraits[character.name]?.[0]?.trim();
   if (!femaleImage) return character;
   return {
     ...character,
@@ -810,10 +652,6 @@ function mergeFemalePortraitVariant(
       image,
     },
   };
-}
-
-function supportsPortraitVariantsForVersion(version: ConcreteVersionKey): boolean {
-  return getCatalogVersionCapabilities(version).portraitVariants;
 }
 
 export function applyCharacterTextReplacements(
@@ -855,18 +693,15 @@ function replaceText(value: string, replacements: TextReplacementMap): string {
 
 export function parseCharacterEntry(
   entry: RawEntry,
-  imagesByVersion: ImageMapsByVersion,
+  defaultPortraits: SourcePortraits['default'],
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
-  genderMapOrSelectedVersion: GenderMap | ConcreteVersionKey = {},
-  selectedVersion: ConcreteVersionKey = 'v50',
+  genderMap: GenderMap = {},
 ): CharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
   const comment = normalizeInlineText(entry.comment ?? '');
   const keys = (entry.keys ?? []).map(normalizeInlineText).filter(Boolean);
-  const genderMap = typeof genderMapOrSelectedVersion === 'string' ? {} : genderMapOrSelectedVersion;
-  const version = typeof genderMapOrSelectedVersion === 'string' ? genderMapOrSelectedVersion : selectedVersion;
   const name = pickName(fields, comment, keys, content);
   const aliases = uniqueStrings([
     ...keys.filter((key) => key !== name),
@@ -882,7 +717,7 @@ export function parseCharacterEntry(
     ...mappedAffiliations,
   ]);
   const affiliation = formatAffiliations(affiliations);
-  const image = imagesByVersion[version][name] ?? '';
+  const image = defaultPortraits[name]?.[0] ?? '';
 
   return {
     id: entry.id ?? -1,
@@ -898,6 +733,11 @@ export function parseCharacterEntry(
     realmTier: normalizeRealmTier(realm),
     rawText: content,
     image,
+    portraits: {
+      default: [],
+      female: [],
+      special: [],
+    },
   };
 }
 
@@ -937,41 +777,11 @@ function parseCharacterOverlay(value: Record<string, unknown>, label: string): C
     overlay.realmTier = normalizeOverlayRealmTier(readOverlayString(value.realmTier, `${label}.realmTier`), `${label}.realmTier`);
   }
 
-  if ('images' in value) {
-    overlay.images = parseOverlayImages(value.images, `${label}.images`);
-  }
-
-  if ('portraitVariants' in value) {
-    overlay.portraitVariants = parseOverlayPortraitVariants(value.portraitVariants, `${label}.portraitVariants`);
+  if ('images' in value || 'portraitVariants' in value) {
+    throw new Error(`${label} image overrides must use $sourceImages`);
   }
 
   return overlay;
-}
-
-function parseOverlayImages(value: unknown, label: string): Partial<CharacterImages> {
-  if (!isPlainObject(value)) {
-    throw new Error(`${label} must be an object`);
-  }
-
-  const images: Partial<CharacterImages> = {};
-  for (const version of REGISTERED_VERSION_KEYS) {
-    if (version in value) {
-      images[version] = readOverlayString(value[version], `${label}.${version}`);
-    }
-  }
-  return images;
-}
-
-function parseOverlayPortraitVariants(value: unknown, label: string): CharacterOverlay['portraitVariants'] {
-  if (!isPlainObject(value)) {
-    throw new Error(`${label} must be an object`);
-  }
-
-  const portraitVariants: CharacterOverlay['portraitVariants'] = {};
-  if ('female' in value) {
-    portraitVariants.female = parseOverlayImages(value.female, `${label}.female`);
-  }
-  return portraitVariants;
 }
 
 function mergeCharacterOverlay(base: CharacterOverlay | undefined, overlay: CharacterOverlay): CharacterOverlay {
@@ -981,16 +791,6 @@ function mergeCharacterOverlay(base: CharacterOverlay | undefined, overlay: Char
     ...base,
     ...overlay,
     aliases: overlay.aliases ?? base.aliases,
-    images: overlay.images ? { ...base.images, ...overlay.images } : base.images,
-    portraitVariants: overlay.portraitVariants
-      ? {
-          ...base.portraitVariants,
-          ...overlay.portraitVariants,
-          female: overlay.portraitVariants.female
-            ? { ...base.portraitVariants?.female, ...overlay.portraitVariants.female }
-            : base.portraitVariants?.female,
-        }
-      : base.portraitVariants,
   };
 }
 
@@ -1071,7 +871,7 @@ function cleanupName(value: string): string {
     .replace(inlineBoundaryPattern, '')
     .replace(/\(.+\)$/, '')
     .replace(/（.+）$/, '')
-    .replace(/^(血神·)/, '')
+    .replace(/^(?:血神|本命天尸)·/, '')
     .replace(/(宫主|掌教|长老)$/, '')
     .trim();
 }

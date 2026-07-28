@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 212,
+      "name": "慕容初袖",
+      "aliases": [
+        "七窍玲珑心",
+        "初袖"
+      ],
+      "enabled": true,
+      "sourceComment": "详细人物:慕容初袖",
+      "affiliation": "先天仙族",
+      "affiliations": [
+        "先天仙族"
+      ],
+      "gender": "女",
+      "world": "仙界",
+      "realm": "玄仙后期",
+      "realmTier": "玄仙境",
+      "rawText": "**姓名**：慕容初袖\n**身份**：族中神女\n**境界**：玄仙后期\n**种族**：古仙灵族\n**外貌**：身高155cm，B罩杯青涩少女感；长相空灵梦幻，眼神清澈常发呆，歪头聆听虚空声响，七彩琉璃色眼瞳澄澈通透；彩光渐变长发如星光织就，赤足漂浮时发丝随仙气浮动。着流彩星光羽衣，周身飘闪闪发光的奇异小光球。\n**能力**：七窍玲珑心，听闻大道之音，免疫精神控制、夺舍、幻象与谎言，万法溯源看穿术法本质；理之具象化，以童言童语扭曲天道法则，将灾难化为无害具象物。\n**性格**：电波、天然呆，脑回路清奇，将血腥事物视作玩具零食。\n**事迹**：仙族遭遇灭星域天谴雷劫，慕容无尘严阵以待，她却指着劫云说“好大一团云絮糖”，灭世劫云瞬间化作数十万里粉色糖山，飘下糖霜雨。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.9c6f3ba9b0.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.876aed5a03.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZgCdAD0XapQ0ADieeEych8mV5nWH4F164L/WLnzeH8ydoxj4biSNqLOJ7FYt4op8DXi8JMypLsHTAAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.9c6f3ba9b0.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.d8723a3377.webp",
+            "width": 532,
+            "height": 799,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JbACdAEWTxnm6uwA/qN9dLfBoPHH/IllsKqIEUUeGdEzqzNU3jS6QdvK8lw69pW6/QrjgwvzrbylDhgAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.6bfae21b43.jpg",
+              "width": 512,
+              "height": 769
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.38fc860b64.webp",
+            "width": 463,
+            "height": 695,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAD0rAR1YwAA/opxuhZkteejQrT+4trO8wR6f12PhR542AXF8TT+tG3E/5aKTfz1Zu1Tf51UKQAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.ddd688d30b.jpg",
+              "width": 512,
+              "height": 769
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.image.fee304090e.webp",
+            "width": 463,
+            "height": 695,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JQBOgCHfF2uXAAD+8b4lIODkBwUCwsd0yS24rz4DeR+zVmMyO4LuYSMLr0WMU/4wnC6sLAAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%95%E5%AE%B9%E5%88%9D%E8%A2%96.og.7f2b948964.jpg",
+              "width": 512,
+              "height": 769
+            }
+          }
+        ]
+      }
+    }
+  }
+}

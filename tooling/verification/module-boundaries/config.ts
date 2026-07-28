@@ -264,8 +264,8 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.lore.ui',
       sourceRoot: 'src/modules/catalog/lore/ui',
-      entryFile: 'src/modules/catalog/lore/ui/index.ts',
-      importPath: '@/modules/catalog/lore/ui',
+      entryFile: 'src/modules/catalog/lore/ui/LoreSearchNavigation.tsx',
+      importPath: '@/modules/catalog/lore/ui/LoreSearchNavigation',
       runtimeKind: 'client',
     },
     {
@@ -453,8 +453,26 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.preferences.ui',
       sourceRoot: 'src/modules/catalog/preferences/ui',
-      entryFile: 'src/modules/catalog/preferences/ui/index.ts',
-      importPath: '@/modules/catalog/preferences/ui',
+      entryFile: 'src/modules/catalog/preferences/ui/RuntimeChrome.tsx',
+      importPath: '@/modules/catalog/preferences/ui/RuntimeChrome',
+      additionalEntries: [
+        {
+          entryFile:
+            'src/modules/catalog/preferences/ui/CharacterActionButton.tsx',
+          importPath:
+            '@/modules/catalog/preferences/ui/CharacterActionButton',
+        },
+        {
+          entryFile:
+            'src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
+          importPath:
+            '@/modules/catalog/preferences/ui/DomainMigrationImport',
+        },
+        {
+          entryFile: 'src/modules/catalog/preferences/ui/FavoriteButton.tsx',
+          importPath: '@/modules/catalog/preferences/ui/FavoriteButton',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -565,8 +583,30 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.modal.ui',
       sourceRoot: 'src/modules/catalog/modal',
-      entryFile: 'src/modules/catalog/modal/ui/index.ts',
-      importPath: '@/modules/catalog/modal/ui',
+      entryFile: 'src/modules/catalog/modal/ui/RouteModalCoordinatorProvider.tsx',
+      importPath: '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/modal/character/CharacterModalShell.tsx',
+          importPath: '@/modules/catalog/modal/character/CharacterModalShell',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/character/ModalCharacterRouteView.tsx',
+          importPath: '@/modules/catalog/modal/character/ModalCharacterRouteView',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/lore/LoreModalShell.tsx',
+          importPath: '@/modules/catalog/modal/lore/LoreModalShell',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/lore/ModalLoreRouteView.tsx',
+          importPath: '@/modules/catalog/modal/lore/ModalLoreRouteView',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/ui/EmbedWikiLink.tsx',
+          importPath: '@/modules/catalog/modal/ui/EmbedWikiLink',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -2468,6 +2508,10 @@ const migratedPublicEntries = legacyModuleBoundaryConfig.publicEntries
       ...entry,
       sourceRoot: wikiPath(entry.sourceRoot),
       entryFile: wikiPath(entry.entryFile),
+      additionalEntries: entry.additionalEntries?.map((additionalEntry) => ({
+        ...additionalEntry,
+        entryFile: wikiPath(additionalEntry.entryFile),
+      })),
     };
   });
 
@@ -2562,6 +2606,13 @@ migratedPublicEntries.push(
     entryFile: 'packages/catalog-data/src/paths.ts',
     importPath: '@daoyuan/catalog-data/paths',
     runtimeKind: 'build',
+  },
+  {
+    id: 'catalog-data.image-normalizer',
+    sourceRoot: 'packages/catalog-data/src/images/image-normalizer.ts',
+    entryFile: 'packages/catalog-data/src/images/image-normalizer.ts',
+    importPath: '@daoyuan/catalog-data/image-normalizer',
+    runtimeKind: 'server',
   },
   {
     id: 'catalog-data.term-summaries',
@@ -2688,6 +2739,7 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.applause-registry', to: 'catalog.applause.domain' },
   { from: 'catalog-data.applause-registry', to: 'catalog.versioning' },
   { from: 'catalog-data.applause-registry', to: 'catalog.character.domain' },
+  { from: 'workshop.assets.server', to: 'catalog-data.image-normalizer' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.artifacts' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.paths' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.term-summary-prompt' },

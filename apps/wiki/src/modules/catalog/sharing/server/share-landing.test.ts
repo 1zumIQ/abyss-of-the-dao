@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import {
   resolveDirectShareLanding,
   resolveShortShareLanding,
@@ -36,10 +37,10 @@ describe('share landing resolution', () => {
     expect(result).toMatchObject({
       kind: 'ready',
       source: 'short',
-      backgroundVersion: 'v52',
+      backgroundVersion: DEFAULT_VERSION_KEY,
       version: 'v49',
       shareId: 'frag123xyz',
-      modalClosePath: '/v52',
+      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       title: '林若悠 的角色设定片段 - 《道渊》人物小全',
       ogImagePath: '/api/og?share=frag123xyz',
       shareLanding: {
@@ -61,8 +62,8 @@ describe('share landing resolution', () => {
 
     expect(result).toEqual({
       kind: 'expired',
-      backgroundVersion: 'v52',
-      modalClosePath: '/v52',
+      backgroundVersion: DEFAULT_VERSION_KEY,
+      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       toastMessage: SHARE_LANDING_EXPIRED_TOAST,
       title: '分享已过期 - 《道渊》人物小全',
       description: '这条分享链接已过期，点击进入《道渊》人物小全首页。',
@@ -105,9 +106,9 @@ describe('share landing resolution', () => {
     expect(result).toMatchObject({
       kind: 'ready',
       source: 'direct',
-      backgroundVersion: 'v52',
+      backgroundVersion: DEFAULT_VERSION_KEY,
       version: 'v49',
-      modalClosePath: '/v52',
+      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       title: '林若悠 的角色设定片段 - 《道渊》人物小全',
       shareLanding: {
         name: '林若悠',
