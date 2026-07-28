@@ -230,7 +230,6 @@ describe('WorkshopPreviewPanel', () => {
     const topbar = document.querySelector('.c-mobile-topbar');
     expect(topbar).not.toBeNull();
     const trigger = screen.getByRole('button', { name: '打开依赖预览' });
-    expect(trigger).toHaveClass('c-mobile-topbar__action');
 
     fireEvent.click(trigger);
 

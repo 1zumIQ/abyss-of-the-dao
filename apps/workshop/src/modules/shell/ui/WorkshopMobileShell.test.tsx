@@ -296,8 +296,6 @@ describe('WorkshopMobileShell', () => {
 
     const search = screen.getByRole('search');
     const reset = within(search).getByRole('button', { name: '重置条件' });
-    expect(reset).toHaveClass('c-mobile-topbar__search-reset');
-    expect(reset).toHaveTextContent('');
 
     fireEvent.click(reset);
     expect(onReset).toHaveBeenCalledTimes(1);

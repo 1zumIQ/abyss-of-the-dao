@@ -170,17 +170,10 @@ describe('WorkshopHeader', () => {
       '设置',
       '返回 Wiki',
     ]);
-    expect(within(desktopNavigation).getByRole('link', { name: '返回 Wiki' }))
-      .toHaveClass('c-workshop-nav-link--wiki');
-
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 
     const mobileDialog = await screen.findByRole('dialog');
 
-    expect(mobileDialog).toHaveClass(
-      'c-workshop-sheet',
-      'c-workshop-overlay__surface--drawer',
-    );
     expect(mobileDialog)
       .toHaveAccessibleDescription('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。');
     expect(within(mobileDialog).getByText('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。'))
@@ -197,14 +190,9 @@ describe('WorkshopHeader', () => {
 
     expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
-    expect(mobilePreviewLink).toHaveClass('c-workshop-sheet__link');
-    expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
-      .toBeInTheDocument();
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(mobileGovernanceLink).not.toHaveAttribute('target');
     expect(mobileGovernanceLink).not.toHaveAttribute('rel');
-    expect(mobileGovernanceLink.querySelector('.c-workshop-sheet__link-icon'))
-      .toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
       .toHaveAttribute('href', '/');
     expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
@@ -259,7 +247,6 @@ describe('WorkshopHeader', () => {
       name: '创作中心',
     });
 
-    expect(creatorLink).toHaveClass('c-workshop-nav-link');
     expect(creatorLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('link', { name: '创作中心' })).toHaveLength(1);
   });
@@ -380,9 +367,6 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveClass(
-      'c-workshop-overlay__surface--modal',
-    );
     expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));

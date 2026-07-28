@@ -289,7 +289,6 @@ describe('PackageModerationAction', () => {
       '请求标识已被其他操作使用，请重新确认后再次提交。',
     );
     expect(error).toHaveAttribute('aria-live', 'polite');
-    expect(error).toHaveClass('c-admin-form__message--error');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
   });

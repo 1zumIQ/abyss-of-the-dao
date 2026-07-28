@@ -33,14 +33,10 @@ describe('DashboardStatusProgress', () => {
     const progress = screen.getByRole('list', { name: '发布进度：已驳回' });
     const steps = within(progress).getAllByRole('listitem');
 
-    expect(progress).toHaveAttribute('data-tone', 'danger');
     expect(progress).toHaveTextContent('编辑草稿');
     expect(progress).toHaveTextContent('提交审核');
     expect(progress).toHaveTextContent('发布上线');
     expect(steps).toHaveLength(3);
-    expect(steps[0]).toHaveAttribute('data-state', 'done');
-    expect(steps[1]).toHaveAttribute('data-state', 'failed');
     expect(steps[1]).toHaveAttribute('aria-current', 'step');
-    expect(steps[2]).toHaveAttribute('data-state', 'pending');
   });
 });

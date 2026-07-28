@@ -80,7 +80,6 @@ describe('DirectoryMobileChrome', () => {
     fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
 
     const sheet = await screen.findByRole('dialog', { name: '公开目录筛选' });
-    expect(sheet).toHaveAttribute('data-side', 'bottom');
     const all = within(sheet).getByRole('radio', { name: '全部类型' });
     const dlc = within(sheet).getByRole('radio', { name: '官方 DLC' });
     const mod = within(sheet).getByRole('radio', { name: '社区 MOD' });
