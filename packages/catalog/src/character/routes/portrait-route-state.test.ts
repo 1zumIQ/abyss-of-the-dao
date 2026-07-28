@@ -66,6 +66,17 @@ const femaleCharacter = {
   },
 } satisfies CharacterRecord;
 
+const specialCharacter = {
+  ...han,
+  name: '苏千媚',
+  gender: '女',
+  portraits: {
+    default: [portrait('su-default.webp'), portrait('su-default-2.webp')],
+    female: [],
+    special: [portrait('su-special.webp')],
+  },
+} satisfies CharacterRecord;
+
 describe('portraitRouteState', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
@@ -171,6 +182,70 @@ describe('portraitRouteState', () => {
       activeVariant: 'male',
       currentUrlPortrait: 'side',
       normalizedUrlPortrait: undefined,
+    });
+  });
+
+  it('honors explicit special portrait queries for characters with special portraits', () => {
+    expect(resolvePortraitRouteState({
+      character: specialCharacter,
+      currentUrlPortrait: 'special',
+      fallbackPortrait: 'male',
+      fallbackShouldShare: false,
+      isPortraitHydrated: true,
+      waitForPreferenceHydration: true,
+    })).toEqual({
+      activeVariant: 'special',
+      explicitVariant: 'special',
+      currentUrlPortrait: 'special',
+      normalizedUrlPortrait: 'special',
+    });
+  });
+
+  it('drops unsupported variant requests on special-portrait female characters', () => {
+    expect(resolvePortraitRouteState({
+      character: specialCharacter,
+      currentUrlPortrait: 'female',
+      fallbackPortrait: 'female',
+      fallbackShouldShare: true,
+      isPortraitHydrated: true,
+      waitForPreferenceHydration: true,
+    })).toEqual({
+      activeVariant: 'male',
+      explicitVariant: undefined,
+      currentUrlPortrait: 'female',
+      normalizedUrlPortrait: undefined,
+    });
+  });
+
+  it('ignores the female portrait preference for special-portrait characters', () => {
+    expect(resolvePortraitRouteState({
+      character: specialCharacter,
+      currentUrlPortrait: undefined,
+      fallbackPortrait: 'female',
+      fallbackShouldShare: true,
+      isPortraitHydrated: true,
+      waitForPreferenceHydration: true,
+    })).toEqual({
+      activeVariant: 'male',
+      explicitVariant: undefined,
+      currentUrlPortrait: undefined,
+      normalizedUrlPortrait: undefined,
+    });
+  });
+
+  it('coerces special requests on female-variant characters back to male', () => {
+    expect(resolvePortraitRouteState({
+      character: han,
+      currentUrlPortrait: 'special',
+      fallbackPortrait: 'male',
+      fallbackShouldShare: false,
+      isPortraitHydrated: true,
+      waitForPreferenceHydration: true,
+    })).toEqual({
+      activeVariant: 'male',
+      explicitVariant: 'male',
+      currentUrlPortrait: 'special',
+      normalizedUrlPortrait: 'male',
     });
   });
 

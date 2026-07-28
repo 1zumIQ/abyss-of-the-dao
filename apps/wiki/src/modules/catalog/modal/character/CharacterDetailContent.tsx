@@ -2,8 +2,10 @@
 
 import { type CSSProperties, type ReactNode, type Ref, type UIEvent, useCallback, useMemo, useState } from 'react';
 import {
+  characterPortraitAssetsFor,
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
@@ -14,6 +16,7 @@ import {
   CharacterGenderSymbol,
   CharacterPortraitHandoff,
   InfoGrid,
+  PortraitIndexToggle,
   PortraitVariantToggle,
   prefetchCharacterPortraitOriginals,
 } from '@/modules/catalog/character/ui';
@@ -58,6 +61,8 @@ export interface CharacterDetailContentProps {
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
+  activePortraitIndex?: number;
+  onPortraitIndexChange?: (index: number) => void;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -98,6 +103,8 @@ export function CharacterDetailContent({
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
+  activePortraitIndex,
+  onPortraitIndexChange,
 }: CharacterDetailContentProps) {
   const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
   const allMatchableNames = useMemo(() => {
@@ -131,10 +138,16 @@ export function CharacterDetailContent({
     ? shareLanding
     : undefined;
   const effectivePortraitVariant = activePortraitVariant ?? activeShareLanding?.portrait ?? 'male';
-  const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant);
+  const effectivePortraitIndex = activePortraitIndex ?? 0;
+  const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant, effectivePortraitIndex);
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
   const portraitFailed = portrait?.url === failedPortraitUrl;
-  const showPortraitToggle = hasFemalePortraitVariant(character);
+  const showFemalePortraitToggle = hasFemalePortraitVariant(character);
+  const alternatePortraitVariant: 'female' | 'special' | undefined = showFemalePortraitToggle
+    ? 'female'
+    : hasSpecialPortraitVariant(character) ? 'special' : undefined;
+  const portraitAssetCount = characterPortraitAssetsFor(character, effectivePortraitVariant).length;
+  const showPortraitControls = alternatePortraitVariant !== undefined || portraitAssetCount > 1;
   const prefetchRemainingPortraits = useCallback(() => {
     prefetchCharacterPortraitOriginals(character.portraits);
   }, [character.portraits]);
@@ -183,12 +196,23 @@ export function CharacterDetailContent({
         ) : (
           modalImage
         )}
-        {showPortraitToggle ? (
-          <PortraitVariantToggle
-            activeVariant={effectivePortraitVariant}
-            onChange={onPortraitVariantChange}
-            className="c-character-modal__portrait-switch"
-          />
+        {showPortraitControls ? (
+          <div className="c-character-modal__portrait-controls">
+            {alternatePortraitVariant ? (
+              <PortraitVariantToggle
+                activeVariant={effectivePortraitVariant}
+                alternateVariant={alternatePortraitVariant}
+                onChange={onPortraitVariantChange}
+              />
+            ) : null}
+            {portraitAssetCount > 1 ? (
+              <PortraitIndexToggle
+                count={portraitAssetCount}
+                activeIndex={effectivePortraitIndex}
+                onChange={onPortraitIndexChange}
+              />
+            ) : null}
+          </div>
         ) : null}
         {mediaAction}
       </div>
@@ -207,7 +231,7 @@ export function CharacterDetailContent({
                 <h2>{character.name}</h2>
                 <CharacterGenderSymbol
                   gender={character.gender}
-                  supportsFemalePortrait={showPortraitToggle}
+                  supportsFemalePortrait={showFemalePortraitToggle}
                 />
                 {showVersionSelect ? (
                   <ModalVersionSelect

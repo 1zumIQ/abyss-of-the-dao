@@ -310,6 +310,13 @@
       "urlPath": "/scripts/prod/latest/term-index/v52.json"
     },
     {
+      "contentType": "application/json",
+      "sources": [
+        "temporary-widget-build"
+      ],
+      "urlPath": "/scripts/prod/latest/term-index/v53.json"
+    },
+    {
       "contentType": "text/html",
       "sources": [
         "scripts-public"
