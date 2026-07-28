@@ -7,6 +7,7 @@ export * from './HighRiskConfirmDialog';
 export * from './StatePanel';
 export * from './WorkshopHeader';
 export * from './WorkshopMobileShell';
+export * from './WorkshopNotice';
 export * from './WorkshopDataScopeBridge';
 export * from './WorkshopLoginAction';
 export * from './WorkshopLandingPageIntro';

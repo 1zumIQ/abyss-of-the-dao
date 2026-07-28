@@ -9,7 +9,6 @@ import {
   useEphemeralWorkshopPreviewFile,
   WorkshopPreviewFilePicker,
   WorkshopPreviewGraphExplorer,
-  WorkshopPreviewNotice,
   WorkshopTavernSnapshotPicker,
   type EphemeralWorkshopPreviewFileSelection,
 } from '@/modules/local-preview/ui/panel';
@@ -21,6 +20,7 @@ import {
   useWorkshopEmbedMode,
   type WorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
+import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import styles from './local-preview-workspace.module.css';
 
@@ -98,9 +98,9 @@ function LocalPreviewWorkspaceLayout({
         {setup ? <div className={styles.setupBar}>{setup}</div> : null}
         <div className={styles.projections}>
           {preview.error ? (
-            <WorkshopPreviewNotice role="alert" tone="warning">
+            <WorkshopNotice role="alert" tone="warning">
               {preview.error.message}
-            </WorkshopPreviewNotice>
+            </WorkshopNotice>
           ) : null}
           <WorkshopPreviewGraphExplorer busy={selection.importing} preview={preview} />
           <LocalPreviewUnifiedDiff diff={preview.state.projection.diff} />
