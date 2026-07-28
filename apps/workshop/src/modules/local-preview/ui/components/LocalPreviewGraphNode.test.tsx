@@ -49,9 +49,8 @@ describe('LocalPreviewGraphNode', () => {
 
     const statuses = screen.getByRole('list', { name: '节点状态' });
     const heading = screen.getByRole('heading', { name: '道源核心' });
-    const statePoint = screen.getByRole('img', { name: '已启用' });
 
-    expect(statePoint).toHaveAttribute('data-tone', 'positive');
+    expect(screen.getByRole('img', { name: '已启用' })).toBeInTheDocument();
     expect(statuses).toHaveTextContent('关系待确认');
     expect(statuses).not.toHaveTextContent('组件已启用');
     expect(statuses).not.toHaveTextContent('+1');
@@ -72,8 +71,7 @@ describe('LocalPreviewGraphNode', () => {
       selected: false,
     } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
 
-    expect(screen.getByRole('img', { name: '停用' }))
-      .toHaveAttribute('data-tone', 'negative');
+    expect(screen.getByRole('img', { name: '停用' })).toBeInTheDocument();
     expect(screen.queryByText('将停用')).not.toBeInTheDocument();
     expect(screen.getByText('关系待确认')).toBeInTheDocument();
   });

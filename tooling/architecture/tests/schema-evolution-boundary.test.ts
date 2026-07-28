@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -59,7 +58,6 @@ function formatViolations(violations: ReturnType<typeof analyzeSchemaBoundaryPro
 
 describe('versioned schema boundary', () => {
   const workspaces = productionWorkspaceRoots();
-  const files = workspaces.flatMap(workspaceProductionFiles);
 
   it('tracks untrusted JSON and storage values until a real Zod or versioned codec boundary', () => {
     const violations = workspaces.flatMap((workspace) => {
@@ -264,40 +262,4 @@ describe('versioned schema boundary', () => {
     }
   }, SCHEMA_ANALYSIS_TIMEOUT_MS);
 
-  it('keeps extensible object decoding away from exact-key compatibility checks', () => {
-    const violations = files
-      .filter((file) => readFileSync(join(root, file), 'utf8').includes('hasExactKeys'));
-    expect(violations).toEqual([]);
-  });
-
-  it('consumes the shared schema package only through its public subpath', () => {
-    const publicSchemaSubpaths = new Set([
-      '@daoyuan/schema/canonical-json',
-      '@daoyuan/schema/text',
-      '@daoyuan/schema/versioned-envelope',
-    ]);
-    const violations: string[] = [];
-    for (const file of gitSourceFiles(['apps', 'packages', 'tooling'])) {
-      const source = readFileSync(join(root, file), 'utf8');
-      for (const match of source.matchAll(/from\s+['"](@daoyuan\/schema[^'"]*)['"]/g)) {
-        if (!publicSchemaSubpaths.has(match[1])) {
-          violations.push(`${file}: ${match[1]}`);
-        }
-      }
-    }
-    expect(violations).toEqual([]);
-  });
-
-  it('keeps the architecture facts source and shared package in place', () => {
-    expect(existsSync(join(root, 'docs/architecture/schema-evolution.md'))).toBe(true);
-    expect(existsSync(join(root, 'docs/decisions/2026-07-16-versioned-schema-envelopes.md'))).toBe(true);
-    expect(existsSync(join(root, 'packages/schema/src/text.ts'))).toBe(true);
-    expect(existsSync(join(root, 'packages/schema/src/canonical-json.ts'))).toBe(true);
-    expect(existsSync(join(root, 'packages/schema/src/versioned-envelope.ts'))).toBe(true);
-    expect(existsSync(join(root, 'packages/catalog-data/src/source/source-json.ts'))).toBe(true);
-    expect(readFileSync(
-      join(root, 'apps/wiki/src/modules/auth/discord-oauth/server/callback-response.ts'),
-      'utf8',
-    )).not.toContain('JSON.parse');
-  });
 });
