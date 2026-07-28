@@ -23,8 +23,7 @@
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {
-    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.cjs",
-    "#test/global-css": "./src/shared/testing/global-css.ts"
+    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.cjs"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",

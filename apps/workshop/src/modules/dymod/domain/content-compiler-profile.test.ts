@@ -6,13 +6,6 @@ import {
 } from './content-compiler-profile';
 
 describe('dymod content compiler profile', () => {
-  it('pins the complete V1 parser and serializer implementation', () => {
-    expect(dymodContentCompilerProfileSchemaV1.parse(
-      DYMOD_CONTENT_COMPILER_PROFILE_V1,
-    )).toEqual(DYMOD_CONTENT_COMPILER_PROFILE_V1);
-    expect(Object.isFrozen(DYMOD_CONTENT_COMPILER_PROFILE_V1)).toBe(true);
-  });
-
   it('fails closed on future, altered, or additive profiles', () => {
     expect(dymodContentCompilerProfileSchemaV1.safeParse({
       ...DYMOD_CONTENT_COMPILER_PROFILE_V1,

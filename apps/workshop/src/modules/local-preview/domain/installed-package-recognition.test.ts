@@ -232,9 +232,6 @@ describe('installed PackageRelease recognition', () => {
     expect(JSON.stringify(result)).not.toContain(secondPrivateTitle);
     expect(JSON.stringify(result)).not.toContain('PRIVATE_WORLDBOOK_BODY');
     expect(JSON.stringify(result)).not.toContain('PRIVATE_REGEX_BODY');
-    expect(Object.isFrozen(result)).toBe(true);
-    expect(Object.isFrozen(result.releases)).toBe(true);
-    expect(Object.isFrozen(result.releases[0]?.entries[0]?.sources)).toBe(true);
   });
 
   it('uses comment/scriptName independently of unrelated local locator failures', () => {

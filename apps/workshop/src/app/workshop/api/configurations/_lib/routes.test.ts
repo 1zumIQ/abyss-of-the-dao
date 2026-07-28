@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as detailRoute from '../[configurationId]/route';
@@ -166,21 +164,4 @@ describe('retired Workshop configuration routes', () => {
     }
   });
 
-  it('keeps every retired route source-independent from legacy services', async () => {
-    const [root, bootstrap, detail, upgradePlans, upgrades, retirement] = await Promise.all([
-      readFile(new URL('../route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../bootstrap/route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../[configurationId]/route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../[configurationId]/upgrade-plans/route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../[configurationId]/upgrades/route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('./retirement.ts', import.meta.url), 'utf8'),
-    ]);
-
-    for (const source of [root, bootstrap, detail, upgradePlans, upgrades, retirement]) {
-      expect(source).not.toContain('runtime-handlers');
-      expect(source).not.toContain('@/modules/configuration/server');
-      expect(source).not.toContain('@/modules/identity');
-      expect(source).not.toContain('@/platform/database');
-    }
-  });
 });

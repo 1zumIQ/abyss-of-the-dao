@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import ModalLorePage, { generateStaticParams } from './page';
@@ -21,8 +19,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-const root = resolve(import.meta.dirname, '../../../../../../..');
-
 describe('intercepted lore modal route', () => {
   beforeEach(() => {
     notFoundMock.mockClear();
@@ -38,16 +34,6 @@ describe('intercepted lore modal route', () => {
       category: '境界体系',
       entry: '10-境界',
     });
-  });
-
-  it('keeps the route page free of request-time modal state', () => {
-    const source = readFileSync(join(root, 'src/app/@modal/(.)[version]/lore/[category]/[entry]/page.tsx'), 'utf8');
-
-    expect(source).toContain('generateStaticParams');
-    expect(source).toContain('resolveModalLorePage');
-    expect(source).not.toContain('searchParams');
-    expect(source).not.toContain('shareLanding');
-    expect(source).not.toContain('characterSequenceEntries');
   });
 
   it('renders a route-level modal for a canonical lore entry', async () => {

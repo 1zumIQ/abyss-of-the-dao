@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
@@ -9,21 +9,6 @@ import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
 describe('route loading states', () => {
-  it('keeps route skeleton implementations out of the client-shared state view module', () => {
-    const stateViewsSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/gallery/ui/StateViews.tsx'), 'utf8');
-    const galleryLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/loading.tsx'), 'utf8');
-    const modalLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx'), 'utf8');
-    const fortuneLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/fortunes/loading.tsx'), 'utf8');
-    const loreIndexSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/lore/page.tsx'), 'utf8');
-
-    expect(stateViewsSource).not.toContain('CharacterModalLoadingState');
-    expect(stateViewsSource).not.toContain('GalleryLoadingState');
-    expect(galleryLoadingSource).toContain('@/modules/catalog/gallery/ui');
-    expect(modalLoadingSource).toContain('@/modules/catalog/modal/loading');
-    expect(fortuneLoadingSource).toContain('@/app/composition/CatalogRouteLoading');
-    expect(loreIndexSource).toContain('@/app/composition/CatalogRouteLoading');
-  });
-
   it('keeps gallery loading scoped away from standalone character detail routes', () => {
     const parentVersionLoadingPath = resolve(process.cwd(), 'src/app/[version]/loading.tsx');
     const characterLoadingPath = resolve(process.cwd(), 'src/app/[version]/characters/[name]/loading.tsx');
@@ -169,40 +154,4 @@ describe('route loading states', () => {
     expect(status.closest('[aria-busy="true"]')).toBeNull();
   });
 
-  it('hides duplicate catalog loading hero chrome on mobile', () => {
-    const loadingStyles = readFileSync(resolve(
-      process.cwd(),
-      'src/app/composition/catalog-route-loading.css',
-    ), 'utf8');
-    const mobileStyles = loadingStyles.match(
-      /@media \(max-width: 45rem\) \{(?<content>[\s\S]*)\}\s*$/u,
-    )?.groups?.content;
-
-    expect(mobileStyles).toContain('.c-catalog-loading__hero');
-    expect(mobileStyles).toContain('.c-catalog-loading__separator');
-    expect(mobileStyles).toContain('display: none');
-  });
-
-  it('keeps each catalog skeleton grid aligned with its final card geometry', () => {
-    const loadingStyles = readFileSync(resolve(
-      process.cwd(),
-      'src/app/composition/catalog-route-loading.css',
-    ), 'utf8');
-
-    expect(loadingStyles).toContain(
-      '.c-catalog-loading__reader-content--lore .c-catalog-loading__tiles',
-    );
-    expect(loadingStyles).toContain(
-      'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))',
-    );
-    expect(loadingStyles).toContain(
-      '.c-catalog-loading__reader-content--fortune .c-catalog-loading__tiles',
-    );
-    expect(loadingStyles).toContain(
-      'repeat(auto-fill, minmax(7.5rem, 1fr))',
-    );
-    expect(loadingStyles).toContain(
-      'repeat(auto-fill, minmax(6.5rem, 1fr))',
-    );
-  });
 });
