@@ -53,6 +53,9 @@ export function WikiScrollbarCompatibility() {
       const instance = existing ?? OverlayScrollbars(
         {
           target,
+          elements: {
+            viewport: isBody ? null : target,
+          },
           cancel: {
             nativeScrollbarsOverlaid: true,
             body: isBody ? false : null,
