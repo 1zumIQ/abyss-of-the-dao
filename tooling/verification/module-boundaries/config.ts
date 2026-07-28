@@ -2326,6 +2326,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopNotice.tsx',
+        importPath: '@/modules/shell/ui/WorkshopNotice',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
       },
@@ -2494,6 +2499,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/platform/browser-json/index.ts',
     importPath: '@/platform/browser-json',
     runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.browser-timers',
+    sourceRoot: 'apps/workshop/src/platform/browser',
+    entryFile: 'apps/workshop/src/platform/browser/timers.ts',
+    importPath: '@/platform/browser/timers',
+    runtimeKind: 'browser-safe',
   },
   {
     id: 'workshop.maintenance',
@@ -2921,6 +2933,7 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.domain' },
+  { from: 'workshop.local-preview.client', to: 'workshop.browser-timers' },
   { from: 'workshop.local-preview.client', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.local-preview.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.worker' },
@@ -3065,6 +3078,7 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.registry.client', to: 'schema.versioned-envelope' },
+  { from: 'workshop.registry.client', to: 'workshop.browser-timers' },
   { from: 'workshop.registry.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.client', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.server', to: 'workshop.blob' },
@@ -3104,6 +3118,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui.client', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.ui.client', to: 'workshop.shell.static-ui' },
   { from: 'workshop.registry.session', to: 'workshop.registry.client' },
+  { from: 'workshop.registry.session', to: 'workshop.shell.ui' },
   { from: 'workshop.registry.server-ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.server-ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.server-ui', to: 'workshop.shell.static-ui' },

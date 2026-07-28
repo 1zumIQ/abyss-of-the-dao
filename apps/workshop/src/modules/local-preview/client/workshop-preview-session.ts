@@ -4,6 +4,12 @@ import { z } from 'zod';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import {
+  cancelGlobalTimeout,
+  scheduleGlobalTimeout,
+  type TimeoutCanceller,
+  type TimeoutScheduler,
+} from '@/platform/browser/timers';
 
 import {
   decodeWorkshopLocalPreviewDetailResponse,
@@ -105,11 +111,8 @@ export type WorkshopPreviewSessionOptions = Readonly<{
   registryResources: WorkshopPreviewRegistryResourceBytesPort;
   lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
   createActionId?: () => string;
-  scheduleTimeout?: (
-    callback: () => void,
-    delayMilliseconds: number,
-  ) => ReturnType<typeof setTimeout>;
-  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+  scheduleTimeout?: TimeoutScheduler;
+  cancelTimeout?: TimeoutCanceller;
 }>;
 
 export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
@@ -354,12 +357,8 @@ export class WorkshopPreviewSession {
   readonly #registryResources: WorkshopPreviewRegistryResourceBytesPort;
   readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #createActionId: () => string;
-  readonly #scheduleTimeout: NonNullable<
-    WorkshopPreviewSessionOptions['scheduleTimeout']
-  >;
-  readonly #cancelTimeout: NonNullable<
-    WorkshopPreviewSessionOptions['cancelTimeout']
-  >;
+  readonly #scheduleTimeout: TimeoutScheduler;
+  readonly #cancelTimeout: TimeoutCanceller;
   readonly #listeners = new Set<() => void>();
   readonly #pendingLocalPreviewDetails = new Map<
     string,
@@ -408,8 +407,8 @@ export class WorkshopPreviewSession {
       ? defaultLifecycleTarget()
       : options.lifecycleTarget;
     this.#createActionId = options.createActionId ?? defaultActionId;
-    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
+    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
   }
 
   getSnapshot = (): WorkshopPreviewWorkerViewStateV4 => this.#state;

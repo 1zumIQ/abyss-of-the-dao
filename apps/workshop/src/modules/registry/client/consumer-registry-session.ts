@@ -7,6 +7,12 @@ import {
   type PublicIndexQuery,
 } from '@/modules/registry/domain';
 import { WorkshopRegistryError } from '@/modules/registry/domain';
+import {
+  cancelGlobalTimeout,
+  scheduleGlobalTimeout,
+  type TimeoutCanceller,
+  type TimeoutScheduler,
+} from '@/platform/browser/timers';
 
 import {
   WorkshopConsumerRegistryQueryError,
@@ -57,11 +63,8 @@ export type WorkshopConsumerRegistrySessionOptions = Readonly<{
   now?: () => number;
   fetchReleaseDocument?: WorkshopConsumerReleaseDocumentFetch;
   loadReleaseContentModule?: () => Promise<ReleaseContentModule>;
-  scheduleTimeout?: (
-    callback: () => void,
-    delayMilliseconds: number,
-  ) => ReturnType<typeof setTimeout>;
-  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+  scheduleTimeout?: TimeoutScheduler;
+  cancelTimeout?: TimeoutCanceller;
 }>;
 
 function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
@@ -92,12 +95,8 @@ implements WorkshopConsumerRegistrySessionPort {
   readonly #now: () => number;
   readonly #fetchReleaseDocument: WorkshopConsumerReleaseDocumentFetch | undefined;
   readonly #loadReleaseContentModule: () => Promise<ReleaseContentModule>;
-  readonly #scheduleTimeout: NonNullable<
-    WorkshopConsumerRegistrySessionOptions['scheduleTimeout']
-  >;
-  readonly #cancelTimeout: NonNullable<
-    WorkshopConsumerRegistrySessionOptions['cancelTimeout']
-  >;
+  readonly #scheduleTimeout: TimeoutScheduler;
+  readonly #cancelTimeout: TimeoutCanceller;
   readonly #listeners = new Set<() => void>();
   #snapshotClient: WorkshopRegistrySnapshotClient | null = null;
   #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
@@ -130,8 +129,8 @@ implements WorkshopConsumerRegistrySessionPort {
     this.#fetchReleaseDocument = options.fetchReleaseDocument;
     this.#loadReleaseContentModule = options.loadReleaseContentModule
       ?? defaultLoadReleaseContentModule;
-    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
-    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
+    this.#scheduleTimeout = options.scheduleTimeout ?? scheduleGlobalTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? cancelGlobalTimeout;
   }
 
   readonly getSnapshot = (): WorkshopConsumerRegistrySessionSnapshot => (

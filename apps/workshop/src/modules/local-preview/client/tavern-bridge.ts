@@ -10,6 +10,13 @@ import {
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol';
 
+import {
+  cancelGlobalTimeout,
+  scheduleGlobalTimeout,
+  type TimeoutCanceller,
+  type TimeoutScheduler,
+} from '@/platform/browser/timers';
+
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
 
 export type WorkshopTavernBridgeState =
@@ -148,12 +155,12 @@ function isExactHttpOrigin(value: string): boolean {
 export function createWorkshopTavernBridgeClient(options: Readonly<{
   targetWindow: WorkshopTavernWindowPort;
   createActionId?: () => string;
-  setTimer?: typeof setTimeout;
-  clearTimer?: typeof clearTimeout;
+  setTimer?: TimeoutScheduler;
+  clearTimer?: TimeoutCanceller;
 }>): WorkshopTavernBridgeClient {
   const createActionId = options.createActionId ?? randomActionId;
-  const setTimer = options.setTimer ?? setTimeout;
-  const clearTimer = options.clearTimer ?? clearTimeout;
+  const setTimer = options.setTimer ?? scheduleGlobalTimeout;
+  const clearTimer = options.clearTimer ?? cancelGlobalTimeout;
   const listeners = new Set<() => void>();
   const pendingActions = new Map<string, PendingAction>();
   let leases = 0;

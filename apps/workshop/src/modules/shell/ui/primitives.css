@@ -5,6 +5,84 @@
    命名:.c-<原语>__<元素>--<变体>;布局辅助 .l-*
    ========================================================================== */
 
+/* ---- 跨模块提示条 ---- */
+.c-workshop-notice {
+  --workshop-notice-accent: var(--info);
+  --workshop-notice-surface: var(--info-soft);
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid color-mix(
+    in srgb,
+    var(--workshop-notice-accent) 34%,
+    var(--line)
+  );
+  border-inline-start-width: 0.1875rem;
+  border-inline-start-color: var(--workshop-notice-accent);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--workshop-notice-surface);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-workshop-notice[data-tone="warning"] {
+  --workshop-notice-accent: var(--warning);
+  --workshop-notice-surface: var(--warning-soft);
+}
+
+.c-workshop-notice[data-tone="error"] {
+  --workshop-notice-accent: var(--error);
+  --workshop-notice-surface: var(--error-soft);
+}
+
+.c-workshop-notice__icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.125rem;
+  color: var(--workshop-notice-accent);
+  stroke-width: 1.9;
+}
+
+.c-workshop-notice__body {
+  min-width: 0;
+}
+
+.c-workshop-notice__title {
+  display: block;
+  color: var(--text);
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.c-workshop-notice__description {
+  overflow-wrap: anywhere;
+}
+
+.c-workshop-notice__title + .c-workshop-notice__description {
+  margin-top: var(--space-1);
+}
+
+.c-workshop-notice__action {
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 40rem) {
+  .c-workshop-notice {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-3);
+  }
+
+  .c-workshop-notice__action {
+    grid-column: 2;
+  }
+}
+
 /* ---- 布局容器 ---- */
 .l-container {
   width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));

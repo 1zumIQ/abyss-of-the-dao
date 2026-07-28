@@ -383,11 +383,6 @@ a.c-pub-byline:hover strong {
   text-underline-offset: 0.2em;
 }
 
-.c-pub-registry-notice {
-  padding-block: var(--space-2);
-  color: var(--text-muted);
-}
-
 .c-pub-missing {
   margin-block: var(--space-8);
 }
