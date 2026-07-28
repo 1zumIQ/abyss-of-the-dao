@@ -6833,7 +6833,7 @@
             "version": "v53",
             "name": "黑姬结灯",
             "portraitType": "default",
-            "index": 1
+            "index": 0
           }
         ],
         "variants": {
@@ -10653,7 +10653,7 @@
           },
           {
             "version": "v53",
-            "name": "慧空",
+            "name": "广慧",
             "portraitType": "female",
             "index": 0
           }
@@ -11601,7 +11601,7 @@
             "version": "v53",
             "name": "黑姬结灯",
             "portraitType": "default",
-            "index": 4
+            "index": 3
           }
         ],
         "variants": {
@@ -12743,7 +12743,7 @@
             "version": "v53",
             "name": "黑姬结灯",
             "portraitType": "default",
-            "index": 2
+            "index": 1
           }
         ],
         "variants": {
@@ -13087,7 +13087,7 @@
             "version": "v53",
             "name": "黑姬结灯",
             "portraitType": "default",
-            "index": 5
+            "index": 4
           }
         ],
         "variants": {
@@ -13561,38 +13561,6 @@
             "width": 512,
             "height": 768,
             "bytes": 109575
-          }
-        }
-      },
-      "https://i.postimg.cc/nrpJG5H3/45666136-d45e-42a0-8b59-e32005771453.png": {
-        "sourceUrl": "https://i.postimg.cc/nrpJG5H3/45666136-d45e-42a0-8b59-e32005771453.png",
-        "sourceHash": "3d6b280f14ee858a61bc96f6d4667318208baf67c91f4ea1f0c5fb177c1e337e",
-        "profileFingerprint": "529e93aa87cbfbc440e880e22abcf8ac6a8c860cac004396b6fdd21511833b03",
-        "usages": [
-          {
-            "version": "v53",
-            "name": "黑姬结灯",
-            "portraitType": "default",
-            "index": 0
-          }
-        ],
-        "variants": {
-          "image": {
-            "key": "characters/images/v1/黑姬结灯.image.c337031d90.webp",
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.image.c337031d90.webp",
-            "outputHash": "c337031d907309ab07d6f3a022904c2bb3d628f2985e3f0c14829b57d45812c5",
-            "width": 533,
-            "height": 800,
-            "bytes": 538004,
-            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYgCdAD0kBoGqYAA/vqb/L+CABIjfQ7cQWitQ9MQBllBY0EpQ4Yd3mpOzH/RO6cfI+2S4g1gdpZm6ri+WpyyAAA="
-          },
-          "og": {
-            "key": "characters/images/v1/黑姬结灯.og.02c017e469.jpg",
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BB%91%E5%A7%AC%E7%BB%93%E7%81%AF.og.02c017e469.jpg",
-            "outputHash": "02c017e46926d18ff2b93e52cad823ee320d31eef5b94310cadc5225a5aec36a",
-            "width": 512,
-            "height": 768,
-            "bytes": 95597
           }
         }
       },
@@ -15179,7 +15147,7 @@
           },
           {
             "version": "v53",
-            "name": "广慧",
+            "name": "慧空",
             "portraitType": "female",
             "index": 0
           }
@@ -17105,7 +17073,7 @@
             "version": "v53",
             "name": "黑姬结灯",
             "portraitType": "default",
-            "index": 3
+            "index": 2
           }
         ],
         "variants": {
