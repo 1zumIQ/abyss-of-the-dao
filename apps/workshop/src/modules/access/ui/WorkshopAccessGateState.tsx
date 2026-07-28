@@ -12,7 +12,7 @@ export function WorkshopAccessGateState({
   const content = state === 'preparing'
     ? {
       title: '创意工坊正在准备',
-      description: '测试期间仅向受邀账户开放。你可以从右上角的设置登录 Discord。',
+      description: '测试期间仅向测试账户开放。你可以从右上角的设置登录 Discord。',
     }
     : {
       title: '当前账户暂无访问权限',
