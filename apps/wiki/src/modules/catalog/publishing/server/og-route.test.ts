@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
-import { characterOgImageFor } from '@daoyuan/catalog/character/domain';
+import { characterPrimaryPortraitFor } from '@daoyuan/catalog/character/domain';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type { ShareReader } from '@/modules/catalog/sharing/server';
 
@@ -57,7 +57,10 @@ describe('OG route', () => {
     if (!character) throw new Error('Expected 韩立 in v52 dataset');
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=%E9%9F%A9%E7%AB%8B&version=v52&portrait=female'));
-    const expectedImageUrl = new URL(characterOgImageFor(character, 'female'), 'https://example.test').toString();
+    const expectedImageUrl = new URL(
+      characterPrimaryPortraitFor(character, 'female')?.og.url ?? '',
+      'https://example.test',
+    ).toString();
 
     expect(response.status).toBe(200);
     expect(collectImageSources(rendered[0])).toContain(expectedImageUrl);
@@ -80,7 +83,10 @@ describe('OG route', () => {
     if (!character) throw new Error('Expected 韩立 in v52 dataset');
 
     const response = await handler.GET(new Request('https://example.test/api/og?share=portrait123'));
-    const expectedImageUrl = new URL(characterOgImageFor(character, 'female'), 'https://example.test').toString();
+    const expectedImageUrl = new URL(
+      characterPrimaryPortraitFor(character, 'female')?.og.url ?? '',
+      'https://example.test',
+    ).toString();
 
     expect(response.status).toBe(200);
     expect(collectImageSources(rendered[0])).toContain(expectedImageUrl);

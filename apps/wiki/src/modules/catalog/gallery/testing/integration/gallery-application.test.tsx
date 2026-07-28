@@ -59,10 +59,12 @@ const mockData: GalleryData = {
       world: '仙界',
       realm: '玄仙初期',
       realmTier: '玄仙境',
-      image: 'fresh-lin.png',
-      imageSize: { width: 900, height: 1200 },
-      imageThumb: 'fresh-lin.thumb.png',
-      imageThumbSize: { width: 450, height: 600 },
+      portrait: {
+        url: '/fresh-lin.webp',
+        width: 900,
+        height: 1200,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
       cardSummary: '玉灵宫圣女 · 天然呆 · 空明幻体',
     },
     {
@@ -74,7 +76,6 @@ const mockData: GalleryData = {
       world: '玄天界',
       realm: '合体后期',
       realmTier: '合体期',
-      image: '',
       cardSummary: '阵天宗宗主',
     },
   ],
@@ -198,14 +199,14 @@ function makeMockCharacter(index: number): GalleryCharacter {
     world,
     realm: realmTier,
     realmTier,
-    image: `mock-${index}.png`,
-    imageThumb: `mock-${index}.thumb.png`,
+    portrait: {
+      url: `/mock-${index}.webp`,
+      width: 720,
+      height: 1080,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    },
     cardSummary: `${affiliation}弟子`,
   };
-}
-
-function getPreloadedImageHref(href: string): HTMLLinkElement | null {
-  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
 function makeLargeMockData(count: number): GalleryData {
@@ -300,7 +301,13 @@ describe('Gallery application integration', () => {
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
     const openingMedia = document.querySelector<HTMLElement>('.c-character-modal__media--opening');
     expect(openingMedia).not.toBeNull();
-    expect(openingMedia?.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute('src', 'fresh-lin.thumb.png');
+    expect(openingMedia?.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
+      'src',
+      new URL('/fresh-lin.webp', window.location.origin).href,
+    );
+    expect(openingMedia?.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
+      backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
+    });
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
 
@@ -348,20 +355,21 @@ describe('Gallery application integration', () => {
     expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
 
-  it('delegates card route prefetching to the intent link and reuses visible thumbnails', async () => {
+  it('delegates card route prefetching to the intent link without manual image preloads', async () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
-    expect(within(linCard).getByRole('img', { name: '林若悠' })).toHaveAttribute('src', 'fresh-lin.thumb.png');
+    const imageSrc = within(linCard).getByRole('img', { name: '林若悠' }).getAttribute('src') ?? '';
+    expect(new URL(imageSrc, window.location.origin).searchParams.get('url')).toBe('/fresh-lin.webp');
+    expect(new URL(imageSrc, window.location.origin).searchParams.get('q')).toBe('75');
 
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(getPreloadedImageHref('fresh-lin.thumb.png')).toBeNull();
-    expect(getPreloadedImageHref('fresh-lin.png')).toBeNull();
+    expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {

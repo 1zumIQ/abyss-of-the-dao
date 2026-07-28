@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -19,16 +19,6 @@
       "realm": "合体大圆满",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 大衍\n  **职位:** 天机阁长老\n  **境界:** 合体大圆满\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位双目失明，脸上布满皱纹的老妪。手中总是拄着一根由因果线缠绕而成的奇特木杖。\n    - 眼睛虽然看不见，但她“看”得比任何人都要清楚。\n\n  ## 功法/能力\n  **神通:** [洞悉因果] - 以双目为代价，获得了直接看透世间因果线的能力。每一次强行推演都会进一步消耗她的寿元。\n  **其他:** 是天机阁推演能力最强的长老，也是紫薇最为倚重的智囊。\n\n  ## 宗门地位/事迹\n  **地位:** 天机阁的底蕴之一，是负责校准和修正“天机盘”的关键人物。\n  **事迹:**\n    - 在紫薇还未成为代行者时，正是她从万千因果中预见到了紫薇的未来，并力排众议将其收为弟子。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E8%A1%8D.image.71a6245781.webp",
-      "imageSize": {
-        "width": 1024,
-        "height": 1536
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E8%A1%8D.og.47777da153.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 768
-      },
       "portraits": {
         "default": [
           {

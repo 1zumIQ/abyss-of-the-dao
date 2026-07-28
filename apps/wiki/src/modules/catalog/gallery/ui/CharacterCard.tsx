@@ -1,19 +1,22 @@
-/* eslint-disable @next/next/no-img-element -- Data-driven portraits need native load failure handling. */
-import { memo, useState, type MouseEvent } from 'react';
+import { memo, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
-  characterImageFor,
-  characterPortraitAssetFor,
   displayRealmLabel,
-  hasFemalePortraitVariant,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
-import { CharacterGenderSymbol } from '@/modules/catalog/character/ui';
+import {
+  CharacterGenderSymbol,
+  CharacterPortraitImage,
+} from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
-import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
+import {
+  galleryHasFemalePortrait,
+  galleryPortraitFor,
+  type GalleryCharacter,
+} from '@/modules/catalog/gallery/contracts';
 import { IntentPrefetchLink } from '@/shared/ui';
 
 interface CharacterCardProps {
@@ -22,7 +25,6 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onIntentPrefetch?: (character: GalleryCharacter) => void;
   routeTarget?: {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -32,22 +34,20 @@ interface CharacterCardProps {
   imageLoading?: 'eager' | 'lazy';
 }
 
-function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, onIntentPrefetch, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
-  const portraitAsset = characterPortraitAssetFor(character, portraitVariant);
-  const imageCandidates = [
-    portraitAsset.imageThumb,
-    portraitAsset.image,
-    character.imageThumb,
-    characterImageFor(character, version),
-  ]
-    .filter((candidate): candidate is string => Boolean(candidate))
-    .filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
+const GALLERY_PORTRAIT_SIZES = [
+  '(max-width: 24.25rem) calc(100vw - 1.25rem)',
+  '(max-width: 36.625rem) calc((100vw - 2.25rem) / 2)',
+  '(max-width: 50.5rem) calc((100vw - 3.25rem) / 3)',
+  '(max-width: 62.625rem) calc((100vw - 5rem) / 4)',
+  '(max-width: 74.75rem) calc((100vw - 6rem) / 5)',
+  '(max-width: 86.875rem) calc((100vw - 7rem) / 6)',
+  '11.5rem',
+].join(', ');
+
+function CharacterCardComponent({ character, version, favorite, onToggleFavorite, onOpen, routeTarget, portraitVariant, deferImage = false, imageLoading = 'lazy' }: CharacterCardProps) {
+  const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
   const affiliation = character.affiliation || '宗门/势力未载';
   const summary = character.cardSummary;
-  const imageSetKey = `${character.id}:${imageCandidates.join('|')}`;
-  const [imageFailureState, setImageFailureState] = useState({ imageSetKey, failedCount: 0 });
-  const failedCount = imageFailureState.imageSetKey === imageSetKey ? imageFailureState.failedCount : 0;
-  const image = !deferImage ? imageCandidates[failedCount] : undefined;
   const canonicalHref = characterPath(version, character.name) as import('next').Route;
   const href = routeTarget?.href ?? canonicalHref;
   const displayHref = routeTarget?.displayPath ?? canonicalHref;
@@ -59,7 +59,6 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
         as={displayHref}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
-        onIntentPrefetch={() => onIntentPrefetch?.(character)}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
@@ -67,14 +66,23 @@ function CharacterCardComponent({ character, version, favorite, onToggleFavorite
           onOpen(character);
         }}
       >
-        {image ? <img src={image} alt={character.name} loading={imageLoading} decoding="async" onError={() => setImageFailureState((state) => ({ imageSetKey, failedCount: state.imageSetKey === imageSetKey ? state.failedCount + 1 : 1 }))} /> : <div className="c-text-avatar">{character.name.slice(0, 2)}</div>}
+        <CharacterPortraitImage
+          key={portrait?.url ?? `deferred:${character.id}`}
+          portrait={portrait}
+          delivery="thumbnail"
+          sizes={GALLERY_PORTRAIT_SIZES}
+          alt={character.name}
+          fallbackText={character.name.slice(0, 2)}
+          loading={imageLoading}
+          decoding="async"
+        />
         <div className="c-character-card__body">
           <div className="c-character-card__heading">
             <div className="c-character-card__title-line">
               <h2>{character.name}</h2>
               <CharacterGenderSymbol
                 gender={character.gender}
-                supportsFemalePortrait={hasFemalePortraitVariant(character)}
+                supportsFemalePortrait={galleryHasFemalePortrait(character)}
               />
             </div>
             <span className="c-character-card__affiliation" title={affiliation}>

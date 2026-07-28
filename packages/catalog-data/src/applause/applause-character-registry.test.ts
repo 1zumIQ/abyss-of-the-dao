@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterData } from '@daoyuan/catalog/character/domain';
+import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   buildPublicApplauseCharacterRegistry,
   parseApplauseCharacterRegistry,
@@ -13,27 +13,19 @@ import {
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
 import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 
-function currentDatasets(): Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>> {
-  const datasets = {} as Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>>;
+type CharacterIdentityDataset = {
+  characters: readonly Pick<CharacterRecord, 'id' | 'name'>[];
+};
+
+function currentDatasets(): Record<ConcreteVersionKey, CharacterIdentityDataset> {
+  const datasets = {} as Record<ConcreteVersionKey, CharacterIdentityDataset>;
   for (const version of REGISTERED_VERSION_KEYS) {
     const index = datasetIndexCodec.decode(JSON.parse(fs.readFileSync(
       path.join(catalogDataPackageRoot, `generated/catalog/${version}/index.json`),
       'utf8',
     )) as unknown).data;
     datasets[version] = {
-      characters: index.characters.map((character) => ({
-        ...character,
-        aliases: [],
-        enabled: true,
-        sourceComment: '',
-        affiliation: '',
-        gender: '未知' as const,
-        world: '未知' as const,
-        realm: '',
-        realmTier: '未知' as const,
-        rawText: '',
-        image: '',
-      })),
+      characters: index.characters,
     };
   }
   return datasets;

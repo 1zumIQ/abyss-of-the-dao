@@ -78,26 +78,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
       <StandaloneCharacterPage
         character={routeData.character}
         version={version}
-        navigationCharacters={routeData.charactersForNavigation.map((entry) => ({
-          id: entry.id,
-          name: entry.name,
-          aliases: entry.aliases,
-          enabled: true,
-          sourceComment: '',
-          affiliation: '',
-          identity: '',
-          position: '',
-          gender: '未知',
-          world: '未知',
-          realm: '未知',
-          realmTier: '未知',
-          appearance: '',
-          personality: '',
-          ability: '',
-          deeds: '',
-          rawText: '',
-          image: '',
-        }))}
+        navigationCharacters={routeData.charactersForNavigation}
         loreEntriesForLinks={routeData.loreEntriesForLinks}
       />
     </>

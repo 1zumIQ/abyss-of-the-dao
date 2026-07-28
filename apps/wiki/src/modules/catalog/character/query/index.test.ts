@@ -28,7 +28,9 @@ describe('character query', () => {
 
     expect(dataset.sourceVersion).toBe('v51');
     expect(dataset.characters).toHaveLength(dataset.stats.characterCount);
-    expect(dataset.characters.find((character) => character.name === '林若悠')?.imageSize).toEqual({
+    expect(dataset.characters.find(
+      (character) => character.name === '林若悠',
+    )?.portraits.default[0]).toMatchObject({
       width: expect.any(Number),
       height: expect.any(Number),
     });

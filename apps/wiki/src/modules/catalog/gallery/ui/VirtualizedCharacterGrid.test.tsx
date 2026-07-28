@@ -45,8 +45,12 @@ function makeCharacter(index: number): GalleryCharacter {
     world: '玄天界',
     realm: '筑基初期',
     realmTier: '筑基期',
-    image: `${name}.png`,
-    imageThumb: `${name}.thumb.png`,
+    portrait: {
+      url: `/portraits/${name}.webp`,
+      width: 720,
+      height: 1080,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    },
     cardSummary: '测试身份',
   };
 }

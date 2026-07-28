@@ -172,7 +172,6 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     onColumnCountChange,
     getRouteTarget,
     onOpen,
-    onIntentPrefetch,
   }: {
     characters: GalleryCharacter[];
     portraitVariant?: 'male' | 'female';
@@ -181,7 +180,6 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     onColumnCountChange?: (columns: number) => void;
     getRouteTarget?: (character: GalleryCharacter) => { href: string; displayPath?: string };
     onOpen: (character: GalleryCharacter) => void;
-    onIntentPrefetch?: (character: GalleryCharacter) => void;
   }) => (
     <ul
       data-testid="character-grid"
@@ -207,13 +205,6 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
           >
             {character.name}
           </button>
-          <button
-            type="button"
-            data-testid={`prefetch-intent-${character.name}`}
-            onClick={() => onIntentPrefetch?.(character)}
-          >
-            intent prefetch {character.name}
-          </button>
         </li>
       ))}
     </ul>
@@ -229,7 +220,12 @@ const lin = {
   world: '仙界',
   realm: '玄仙初期',
   realmTier: '玄仙境',
-  image: 'lin.png',
+  portrait: {
+    url: 'lin.webp',
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
   cardSummary: '玉灵宫圣女 · 空明幻体',
 } satisfies GalleryCharacter;
 
@@ -243,7 +239,12 @@ const qiao = {
   world: '玄天界',
   realm: '化神期',
   realmTier: '化神期',
-  image: 'qiao.png',
+  portrait: {
+    url: 'qiao.webp',
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
   cardSummary: '阵天宗宗主',
 } satisfies GalleryCharacter;
 
@@ -254,15 +255,17 @@ const han = {
   aliases: [],
   gender: '男',
   affiliation: '阵天宗',
-  image: 'han-male.webp',
-  imageThumb: 'han-male-thumb.webp',
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-      imageThumb: 'han-female-thumb.webp',
-      imageSize: { width: 900, height: 1300 },
-      imageThumbSize: { width: 180, height: 260 },
-    },
+  portrait: {
+    url: 'han-male.webp',
+    width: 900,
+    height: 1300,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
+  femalePortrait: {
+    url: 'han-female.webp',
+    width: 900,
+    height: 1300,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
   },
   cardSummary: '',
 } satisfies GalleryCharacter;
@@ -714,7 +717,12 @@ describe('GalleryClient', () => {
         id: entry.characterId,
         name: entry.name,
         aliases: [],
-        image: `stable-${index}.png`,
+        portrait: {
+          url: `stable-${index}.webp`,
+          width: 720,
+          height: 1080,
+          blurDataURL: 'data:image/webp;base64,UklGRg==',
+        },
         cardSummary: '',
       } satisfies GalleryCharacter));
     const stableData = {
@@ -853,20 +861,6 @@ describe('GalleryClient', () => {
       '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
     );
     expect(window.location.search).not.toContain('portrait');
-  });
-
-  it('preloads the gallery thumbnail on intent without manually prefetching the route', async () => {
-    const user = userEvent.setup();
-
-    renderGallery();
-
-    await user.click(screen.getByTestId('prefetch-intent-韩立'));
-
-    expect(prefetchMock).not.toHaveBeenCalled();
-    expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toHaveAttribute(
-      'href',
-      'han-male-thumb.webp',
-    );
   });
 
   it('prefetches the exact gallery modal href before opening from a filtered background', async () => {

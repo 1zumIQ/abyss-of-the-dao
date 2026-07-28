@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -24,16 +24,6 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 烈阳\n  **职位:** 太阳神宫刑罚长老\n  **境界:** 合体后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 与炎帝一样身材高大魁梧的男性体修，但气息更为内敛和危险。\n    - 脸上有一道从眼角延伸至嘴角的狰狞伤疤，是他早年挑战炎帝时留下的“荣耀”。\n\n  ## 功法/能力\n  **主修功法:** 《烈阳焚天功》 - 太阳神宫功法中主掌惩戒的一脉，火焰更具毁灭性和痛苦性。\n  **其他:** 对炎帝绝对忠诚，是炎帝最信任的师弟和臂膀。\n\n  ## 宗门地位/事迹\n  **地位:** 太阳神宫的执法者，所有弟子都对他敬畏有加。\n  **事迹:**\n    - 亲手将一位试图偷学《大日不灭身》的真传弟子废除修为，扔进了地火熔岩之中。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.image.2bc225f738.webp",
-      "imageSize": {
-        "width": 1024,
-        "height": 1536
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%83%88%E9%98%B3.og.091eced509.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 768
-      },
       "portraits": {
         "default": [
           {

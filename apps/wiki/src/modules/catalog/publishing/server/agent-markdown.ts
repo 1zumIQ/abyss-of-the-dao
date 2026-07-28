@@ -10,7 +10,7 @@ import { stringify as stringifyYaml } from 'yaml';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
 import {
   characterAffiliations,
-  defaultCharacterPortraitAsset,
+  characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   type CharacterLinkEntry,
   type CharacterNavigationEntry,
@@ -116,9 +116,9 @@ export function createLlmsTxtResponse(text: string): Response {
 export async function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<string> {
   const { version, character, canonicalName } = data;
   const canonicalUrl = absoluteAgentUrl(characterPath(version, canonicalName));
-  const portrait = normalizeUrl(defaultCharacterPortraitAsset(character).image);
+  const portrait = normalizeUrl(characterPrimaryPortraitFor(character)?.url);
   const femalePortrait = hasFemalePortraitVariant(character)
-    ? normalizeUrl(character.portraitVariants?.female?.image)
+    ? normalizeUrl(characterPrimaryPortraitFor(character, 'female')?.url)
     : undefined;
   const affiliations = nonEmptyArray(characterAffiliations(character));
   const frontmatter = frontmatterRecord({

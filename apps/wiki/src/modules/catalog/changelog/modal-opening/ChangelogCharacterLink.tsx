@@ -1,8 +1,8 @@
 'use client';
 
 import type { ComponentProps, MouseEvent } from 'react';
-import { prefetchModalThumbnail, useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
+import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import { IntentPrefetchLink } from '@/shared/ui';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 
@@ -12,16 +12,14 @@ type ChangelogCharacterLinkProps = Omit<
 > & {
   href: import('next').Route;
   as: import('next').Route;
-  imageThumb?: string;
-  imageThumbSize?: ModalImageSize;
+  portrait?: WikiPortraitSource;
   label?: string;
 };
 
 export function ChangelogCharacterLink({
   href: modalHref,
   as: canonicalHref,
-  imageThumb,
-  imageThumbSize,
+  portrait,
   label,
   scroll = false,
   onClick,
@@ -35,7 +33,6 @@ export function ChangelogCharacterLink({
       href={modalHref}
       as={canonicalHref}
       scroll={scroll}
-      onIntentPrefetch={() => prefetchModalThumbnail(imageThumb)}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -55,8 +52,7 @@ export function ChangelogCharacterLink({
             shareLanding: undefined,
             resolveRoute: resolveChangelogModalRoute,
           },
-          imageThumb,
-          imageSize: imageThumbSize,
+          portrait,
           label,
         });
       }}

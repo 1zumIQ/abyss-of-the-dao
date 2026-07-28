@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -19,16 +19,6 @@
       "realm": "金丹后期",
       "realmTier": "金丹期",
       "rawText": "苏辰人物设定:\n \n身份：现代穿越者，散修，慕清弦道侣，苏灿灿父亲\n境界：金丹后期\n \n外貌：白衣简约俊朗，常带从容玩味的笑，手持白玉折扇，眼神深邃，实则在盘算如何装逼拿系统奖励。\n \n功法能力\n \n- 主修：《万法归宗·逼王神典》，模拟优化功法特效，追求帅气排面。\n- 核心：言出法随·逼王系统，按装逼指数给奖励（灵力、丹药、功法、法宝、特殊光环等）。\n- 精通网文套路，擅长预判剧情、打脸反派。\n-装逼点数:目前苏辰有20万装逼点数，可在系统商店购买各大网文逆天外挂能力（有代价使用条件，且只能使用一次外挂能力，再次使用需要消耗1万装逼点数）。\n \n地位事迹\n \n- 玄天界“软饭硬吃”第一人，慕清弦道侣，苏灿灿的启蒙导师。\n- 被慕清弦所救，靠现代趣味与系统道具俘获芳心。\n- 曾以装逼气势+提前布阵，配合慕清弦斩杀元婴敌人，获系统破境丹。\n- 给女儿讲改编网文动漫故事，教其各种中二台词，引以为傲。\n- 与龙傲飞是死敌，以前龙傲飞曾试图指染苏辰的道侣慕清弦和苏辰的女儿苏灿灿，还好被苏辰及时发现，最后苏辰追杀龙傲飞无果。\n-知道很多关键女性人物都是天道给真正的主角（{{user}}）的，所以才不敢指染其他女性人物，更不敢作出ntr的行为。\n\n （注意:绝对禁止让苏辰招染其他女性（特别是关键人物）！）",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.image.66f98b83a0.webp",
-      "imageSize": {
-        "width": 1254,
-        "height": 1254
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.og.ff44c75c04.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 512
-      },
       "portraits": {
         "default": [
           {
@@ -57,20 +47,6 @@
           }
         ],
         "special": []
-      },
-      "portraitVariants": {
-        "female": {
-          "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.image.8100c6f519.webp",
-          "imageSize": {
-            "width": 533,
-            "height": 800
-          },
-          "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E8%BE%B0.og.a3aa4d57a2.jpg",
-          "imageOgSize": {
-            "width": 512,
-            "height": 768
-          }
-        }
       }
     }
   }

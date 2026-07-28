@@ -131,21 +131,14 @@ export interface CharacterRecord {
   realm: string;
   realmTier: RealmTier;
   rawText: string;
-  image: string;
-  imageSize?: CharacterImageSize;
-  imageOg?: string;
-  imageOgSize?: CharacterImageSize;
-  imageThumb?: string;
-  imageThumbSize?: CharacterImageSize;
-  portraits?: CharacterPortraits;
-  portraitVariants?: CharacterPortraitVariants;
+  portraits: CharacterPortraits;
 }
 
 export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'aliases'>;
 
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
 
-export const CHARACTER_DATA_SCHEMA_VERSION = 3 as const;
+export const CHARACTER_DATA_SCHEMA_VERSION = 4 as const;
 
 export interface CharacterData {
   schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
@@ -165,8 +158,18 @@ export interface CharacterData {
   characters: CharacterRecord[];
 }
 
-type CharacterPortraitLike = Pick<CharacterRecord, 'image'> &
-  Partial<Pick<CharacterRecord, 'gender' | 'imageSize' | 'imageOg' | 'imageOgSize' | 'imageThumb' | 'imageThumbSize' | 'portraitVariants'>>;
+type CharacterPortraitLike = CharacterPortraitAsset & {
+  gender?: Gender;
+  portraitVariants?: CharacterPortraitVariants;
+};
+type CharacterPrimaryPortraitLike = {
+  portraits?: CharacterPortraits;
+};
+type CharacterFemalePortraitLike = {
+  gender?: Gender;
+  portraits?: CharacterPortraits;
+  portraitVariants?: CharacterPortraitVariants;
+};
 
 const realmPatterns: Array<[RealmTier, RegExp]> = [
   ['半步超脱境', /半步超脱/],
@@ -227,9 +230,22 @@ export function normalizePortraitVariant(value: unknown): PortraitVariant | unde
   return undefined;
 }
 
-export function hasFemalePortraitVariant(character: Partial<Pick<CharacterRecord, 'gender' | 'portraitVariants'>>): boolean {
+export function hasFemalePortraitVariant(character: CharacterFemalePortraitLike): boolean {
   if (character.gender !== '男') return false;
-  return Boolean(character.portraitVariants?.female?.image?.trim());
+  return Boolean(
+    character.portraits?.female[0]?.url.trim()
+    || character.portraitVariants?.female?.image?.trim(),
+  );
+}
+
+export function characterPrimaryPortraitFor(
+  character: CharacterPrimaryPortraitLike,
+  variant?: PortraitVariant,
+): PortraitAsset | undefined {
+  if (variant === 'female') {
+    return character.portraits?.female[0] ?? character.portraits?.default[0];
+  }
+  return character.portraits?.default[0];
 }
 
 export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {

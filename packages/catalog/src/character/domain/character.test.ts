@@ -2,10 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   characterImageFor,
   characterOgImageFor,
+  characterPrimaryPortraitFor,
   characterPortraitAssetFor,
   hasFemalePortraitVariant,
   normalizePortraitVariant,
 } from './index';
+
+function portrait(url: string) {
+  return {
+    url,
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 512,
+      height: 768,
+    },
+  };
+}
 
 describe('character helpers', () => {
   it('reads the version-scoped image stored on the character record', () => {
@@ -69,5 +84,33 @@ describe('character helpers', () => {
     expect(characterImageFor(maleWithoutFemale, 'v52', 'female')).toBe('male.webp');
     expect(hasFemalePortraitVariant(femaleCharacter)).toBe(false);
     expect(characterImageFor(femaleCharacter, 'v52', 'female')).toBe('female-default.webp');
+  });
+
+  it('selects the first canonical default or female portrait', () => {
+    const defaultPortrait = portrait('default.webp');
+    const secondDefaultPortrait = portrait('default-2.webp');
+    const femalePortrait = portrait('female.webp');
+    const character = {
+      gender: '男' as const,
+      portraits: {
+        default: [defaultPortrait, secondDefaultPortrait],
+        female: [femalePortrait],
+        special: [portrait('special.webp')],
+      },
+    };
+
+    expect(characterPrimaryPortraitFor(character)).toBe(defaultPortrait);
+    expect(characterPrimaryPortraitFor(character, 'male')).toBe(defaultPortrait);
+    expect(characterPrimaryPortraitFor(character, 'female')).toBe(femalePortrait);
+    expect(hasFemalePortraitVariant(character)).toBe(true);
+  });
+
+  it('falls back to the canonical default when a female or any portrait is missing', () => {
+    const defaultPortrait = portrait('default.webp');
+
+    expect(characterPrimaryPortraitFor({
+      portraits: { default: [defaultPortrait], female: [], special: [] },
+    }, 'female')).toBe(defaultPortrait);
+    expect(characterPrimaryPortraitFor({}, 'female')).toBeUndefined();
   });
 });

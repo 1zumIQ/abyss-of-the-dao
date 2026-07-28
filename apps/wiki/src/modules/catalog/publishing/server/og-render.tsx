@@ -3,7 +3,7 @@ import 'server-only';
 
 import React from 'react';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { characterOgImageFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
+import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import { getQueryParam, getRequestOrigin } from '@/platform/http/server';
@@ -694,7 +694,7 @@ export function createOgHandler(options: OgHandlerOptions) {
           return new Response('Character not found', { status: 404 });
         }
 
-        const imageUrl = characterOgImageFor(character, portrait);
+        const imageUrl = characterPrimaryPortraitFor(character, portrait)?.og.url ?? '';
         const fullImageUrl = resolveImageUrl(origin, imageUrl);
         const customMessage = messageParam || DEFAULT_SHARE_MESSAGE;
         const fonts = await loadFonts();

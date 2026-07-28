@@ -4,7 +4,7 @@ import {
   type ApplauseCharacterIdentity,
 } from '@daoyuan/catalog/applause/domain';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterData } from '@daoyuan/catalog/character/domain';
+import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { z } from 'zod';
 
 export const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
@@ -118,7 +118,10 @@ export function buildPublicApplauseCharacterRegistry(
 
 export function validateApplauseCharacterRegistry(
   registryValue: unknown,
-  datasets: Record<ConcreteVersionKey, Pick<CharacterData, 'characters'>>,
+  datasets: Record<
+    ConcreteVersionKey,
+    { characters: readonly Pick<CharacterRecord, 'id' | 'name'>[] }
+  >,
 ): ApplauseRegistry {
   const registry = parseApplauseCharacterRegistry(registryValue);
   const byId = new Map(registry.characters.map((entry) => [entry.characterId, entry]));

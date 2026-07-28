@@ -1,9 +1,8 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Interactive modal images use native load, selection, and data-provided URLs. */
-import { type CSSProperties, type ReactNode, type Ref, type SyntheticEvent, type UIEvent, useCallback, useMemo } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, type UIEvent, useCallback, useMemo, useState } from 'react';
 import {
-  characterPortraitAssetFor,
+  characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
@@ -13,6 +12,7 @@ import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
+  CharacterPortraitImage,
   InfoGrid,
   PortraitVariantToggle,
 } from '@/modules/catalog/character/ui';
@@ -46,11 +46,7 @@ export interface CharacterDetailContentProps {
   showVersionSelect?: boolean;
   linkCharacters?: boolean;
   mediaStyle?: CSSProperties;
-  imageFailed?: boolean;
-  imageRef?: Ref<HTMLImageElement>;
   imagePreviewButtonRef?: Ref<HTMLButtonElement>;
-  onImageLoad?: (event: SyntheticEvent<HTMLImageElement>) => void;
-  onImageError?: () => void;
   onOpenImagePreview?: () => void;
   contentRef?: Ref<HTMLDivElement>;
   contentClassName?: string;
@@ -58,15 +54,9 @@ export interface CharacterDetailContentProps {
   summaryRef?: Ref<HTMLDivElement>;
   mobileActionMenu?: ReactNode;
   mediaAction?: ReactNode;
-  isLargeImageLoaded?: boolean;
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
-  portraitFallbackLayer?: {
-    image: string;
-    blurImage?: string;
-    isReleasing: boolean;
-  } | null;
 }
 
 const noopToggleFavorite: NonNullable<CharacterDetailContentProps['onToggleFavorite']> = () => {};
@@ -96,11 +86,7 @@ export function CharacterDetailContent({
   showVersionSelect = true,
   linkCharacters = true,
   mediaStyle,
-  imageFailed = false,
-  imageRef,
   imagePreviewButtonRef,
-  onImageLoad,
-  onImageError,
   onOpenImagePreview,
   contentRef,
   contentClassName,
@@ -108,11 +94,9 @@ export function CharacterDetailContent({
   summaryRef,
   mobileActionMenu,
   mediaAction,
-  isLargeImageLoaded = true,
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
-  portraitFallbackLayer,
 }: CharacterDetailContentProps) {
   const effectiveLinkableCharacters = linkableCharacters ?? navigationCharacters ?? EMPTY_LINKABLE_CHARACTERS;
   const allMatchableNames = useMemo(() => {
@@ -146,35 +130,36 @@ export function CharacterDetailContent({
     ? shareLanding
     : undefined;
   const effectivePortraitVariant = activePortraitVariant ?? activeShareLanding?.portrait ?? 'male';
-  const portraitAsset = characterPortraitAssetFor(character, effectivePortraitVariant);
+  const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant);
+  const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
+  const portraitFailed = portrait?.url === failedPortraitUrl;
   const showPortraitToggle = hasFemalePortraitVariant(character);
-  const charImage = portraitAsset.image;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
-  const modalImage = charImage && !imageFailed ? (
+  const modalImage = (
     <>
-      <div
-        className="c-character-modal__media-blur-bg"
-        style={{ backgroundImage: `url(${portraitAsset.imageThumb || charImage})` }}
-      />
-      {portraitAsset.imageThumb ? (
-        <img
-          src={portraitAsset.imageThumb}
-          alt=""
-          className={`c-character-modal__media-image--thumb ${isLargeImageLoaded ? 'is-hidden' : ''}`}
-          aria-hidden="true"
+      {portrait?.blurDataURL ? (
+        <div
+          className="c-character-modal__media-blur-bg"
+          style={{ backgroundImage: `url(${portrait.blurDataURL})` }}
         />
       ) : null}
-      <img
-        ref={imageRef}
-        src={charImage}
+      <CharacterPortraitImage
+        key={portrait?.url ?? `missing:${character.id}`}
+        portrait={portrait}
+        delivery="original"
         alt={character.name}
-        className={`c-character-modal__media-image--large ${isLargeImageLoaded ? 'is-loaded' : ''}`}
-        onLoad={onImageLoad}
-        onError={onImageError}
+        fallbackText={character.name.slice(0, 2)}
+        fallbackClassName="c-text-avatar--large"
+        className="c-character-modal__media-image"
+        loading="eager"
+        fetchPriority="high"
+        onError={() => {
+          if (portrait) setFailedPortraitUrl(portrait.url);
+        }}
       />
     </>
-  ) : null;
+  );
 
   return (
     <div className={['c-character-detail-content', className].filter(Boolean).join(' ')}>
@@ -191,40 +176,19 @@ export function CharacterDetailContent({
       ) : null}
 
       <div className="c-character-modal__media" style={mediaStyle}>
-        {portraitFallbackLayer ? (
-          <div
-            className={`c-character-modal__portrait-fallback${portraitFallbackLayer.isReleasing ? ' is-releasing' : ''}`}
-            aria-hidden="true"
-          >
-            {portraitFallbackLayer.blurImage ? (
-              <div
-                className="c-character-modal__portrait-fallback-blur"
-                style={{ backgroundImage: `url(${portraitFallbackLayer.blurImage})` }}
-              />
-            ) : null}
-            <img
-              src={portraitFallbackLayer.image}
-              alt=""
-              className="c-character-modal__portrait-fallback-image"
-            />
-          </div>
-        ) : null}
-        {modalImage ? (
-          onOpenImagePreview ? (
+        {portrait && onOpenImagePreview ? (
             <button
               ref={imagePreviewButtonRef}
               type="button"
               className="c-character-modal__media-preview-trigger"
               aria-label={`预览 ${character.name} 大图`}
+              disabled={portraitFailed}
               onClick={onOpenImagePreview}
             >
               {modalImage}
             </button>
-          ) : (
-            modalImage
-          )
         ) : (
-          <div className="c-text-avatar c-text-avatar--large">{character.name.slice(0, 2)}</div>
+          modalImage
         )}
         {showPortraitToggle ? (
           <PortraitVariantToggle

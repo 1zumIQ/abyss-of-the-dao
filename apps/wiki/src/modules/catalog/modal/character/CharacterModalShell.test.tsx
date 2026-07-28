@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, type ComponentProps } from 'react';
+import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
@@ -47,6 +47,30 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+function portrait(
+  url: string,
+  width: number,
+  height: number,
+  blurDataURL = 'data:image/webp;base64,UklGRg==',
+) {
+  return {
+    url,
+    width,
+    height,
+    blurDataURL,
+    og: {
+      url: `${url}.jpg`,
+      width,
+      height,
+    },
+  };
+}
+
+const linPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp',
+  1000,
+  1250,
+);
 const lin = {
   id: 1,
   name: '林若悠',
@@ -65,27 +89,61 @@ const lin = {
   ability: '空明幻体',
   deeds: '',
   rawText: '相关人物：乔梦玉\n- 功法/能力：空明幻体',
-  image: 'fresh-lin.png',
+  portraits: {
+    default: [linPortrait],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
+const qiaoPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/qiao.webp',
+  900,
+  1200,
+);
 const qiao = {
   ...lin,
   id: 2,
   name: '乔梦玉',
   aliases: ['阵天宗宗主'],
   rawText: '乔梦玉',
-  image: '',
+  portraits: {
+    default: [qiaoPortrait],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
+const huoPortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/huo.webp',
+  900,
+  1200,
+);
 const huo = {
   ...lin,
   id: 3,
   name: '璃宫花火',
   aliases: [],
   rawText: '璃宫花火',
-  image: '',
+  portraits: {
+    default: [huoPortrait],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
+const hanMalePortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp',
+  800,
+  1200,
+  'data:image/webp;base64,bWFsZQ==',
+);
+const hanFemalePortrait = portrait(
+  'https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-female.webp',
+  900,
+  1200,
+  'data:image/webp;base64,ZmVtYWxl',
+);
 const han = {
   ...lin,
   id: 4,
@@ -94,27 +152,10 @@ const han = {
   affiliation: '散修',
   gender: '男',
   rawText: '韩立 散修',
-  image: 'han-male.webp',
-  imageThumb: 'han-male-thumb.webp',
-  imageSize: { width: 800, height: 1200 },
-  imageThumbSize: { width: 320, height: 480 },
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-      imageThumb: 'han-female-thumb.webp',
-      imageSize: { width: 900, height: 1200 },
-      imageThumbSize: { width: 360, height: 480 },
-    },
-  },
-} satisfies CharacterRecord;
-
-const hanWithoutFemaleThumb = {
-  ...han,
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-      imageSize: { width: 900, height: 1200 },
-    },
+  portraits: {
+    default: [hanMalePortrait],
+    female: [hanFemalePortrait],
+    special: [],
   },
 } satisfies CharacterRecord;
 
@@ -180,10 +221,6 @@ function getCharacterMarkdownLink(name: string): HTMLAnchorElement {
   const link = screen.getByRole('link', { name });
   expect(link).toHaveClass('c-character-link');
   return link as HTMLAnchorElement;
-}
-
-function getPreloadedImageHref(href: string): HTMLLinkElement | null {
-  return document.head.querySelector<HTMLLinkElement>(`link[rel="preload"][as="image"][href="${href}"]`);
 }
 
 function setModalNavigationSession(depth: number, currentPath: string) {
@@ -270,165 +307,6 @@ function setViewportWidth(width: number) {
   window.dispatchEvent(new Event('resize'));
 }
 
-function mockCompletedImageSize(width: number, height: number): () => void {
-  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
-  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
-  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
-
-  Object.defineProperties(HTMLImageElement.prototype, {
-    complete: {
-      configurable: true,
-      get: () => true,
-    },
-    naturalWidth: {
-      configurable: true,
-      get: () => width,
-    },
-    naturalHeight: {
-      configurable: true,
-      get: () => height,
-    },
-  });
-
-  return () => {
-    if (completeDescriptor) {
-      Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
-    } else {
-      Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
-    }
-    if (naturalWidthDescriptor) {
-      Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
-    } else {
-      Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
-    }
-    if (naturalHeightDescriptor) {
-      Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
-    } else {
-      Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
-    }
-  };
-}
-
-function mockCompletedImageDecode(width: number, height: number) {
-  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
-  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
-  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
-  const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
-  let resolveDecode: (() => void) | undefined;
-  const decodePromise = new Promise<void>((resolve) => {
-    resolveDecode = resolve;
-  });
-  const decodeMock = vi.fn(() => decodePromise);
-
-  Object.defineProperties(HTMLImageElement.prototype, {
-    complete: {
-      configurable: true,
-      get: () => true,
-    },
-    naturalWidth: {
-      configurable: true,
-      get: () => width,
-    },
-    naturalHeight: {
-      configurable: true,
-      get: () => height,
-    },
-    decode: {
-      configurable: true,
-      value: decodeMock,
-    },
-  });
-
-  return {
-    decodeMock,
-    resolveDecode: resolveDecode as () => void,
-    restore: () => {
-      if (completeDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
-      }
-      if (naturalWidthDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
-      }
-      if (naturalHeightDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
-      }
-      if (decodeDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
-      }
-    },
-  };
-}
-
-function mockSequentialImageDecode(width: number, height: number, resolvedDecodeCount: number) {
-  const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
-  const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
-  const naturalHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight');
-  const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
-  let callCount = 0;
-  let resolvePendingDecode: (() => void) | undefined;
-  const pendingDecode = new Promise<void>((resolve) => {
-    resolvePendingDecode = resolve;
-  });
-  const decodeMock = vi.fn(() => {
-    callCount += 1;
-    return callCount <= resolvedDecodeCount ? Promise.resolve() : pendingDecode;
-  });
-
-  Object.defineProperties(HTMLImageElement.prototype, {
-    complete: {
-      configurable: true,
-      get: () => true,
-    },
-    naturalWidth: {
-      configurable: true,
-      get: () => width,
-    },
-    naturalHeight: {
-      configurable: true,
-      get: () => height,
-    },
-    decode: {
-      configurable: true,
-      value: decodeMock,
-    },
-  });
-
-  return {
-    decodeMock,
-    resolvePendingDecode: resolvePendingDecode as () => void,
-    restore: () => {
-      if (completeDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'complete', completeDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'complete');
-      }
-      if (naturalWidthDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', naturalWidthDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalWidth');
-      }
-      if (naturalHeightDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', naturalHeightDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'naturalHeight');
-      }
-      if (decodeDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
-      }
-    },
-  };
-}
-
 function renderShellElement({
   character = lin,
   navigationCharacters = [lin, qiao],
@@ -440,7 +318,6 @@ function renderShellElement({
   closeToPath,
   modalRouteScope,
   backgroundSearch,
-  initialImageSize,
   surface = 'default',
   loreEntriesForLinks,
 }: {
@@ -454,7 +331,6 @@ function renderShellElement({
   closeToPath?: import('next').Route;
   modalRouteScope?: 'changelog';
   backgroundSearch?: string;
-  initialImageSize?: { width: number; height: number };
   surface?: 'default' | 'embed';
   loreEntriesForLinks?: LoreTermLinkSource[];
 } = {}) {
@@ -462,7 +338,6 @@ function renderShellElement({
   const characterSequenceEntries = navigationCharacters.map((item) => ({
     version: sequenceVersion,
     name: item.name,
-    imageThumb: item.imageThumb,
   }));
   const resolveRoute = modalRouteScope === 'changelog'
     ? resolveChangelogModalRoute
@@ -476,7 +351,6 @@ function renderShellElement({
       linkableCharacters={navigationCharacters}
       loreEntriesForLinks={loreEntriesForLinks}
       availableVersions={availableVersions}
-      initialImageSize={initialImageSize}
       surface={surface}
       routeAdapter={surface === 'embed' ? EMBED_MODAL_ROUTE_ADAPTER : undefined}
     />
@@ -515,39 +389,6 @@ function renderShellElement({
 function renderShell(options: Parameters<typeof renderShellElement>[0] = {}) {
   return render(
     renderShellElement(options),
-  );
-}
-
-function renderShellWithInitialImageSize(initialImageSize: { width: number; height: number }) {
-  const ModalShellWithInitialImageSize = CharacterModalShell as React.ComponentType<
-    ComponentProps<typeof CharacterModalShell> & {
-      initialImageSize: { width: number; height: number };
-    }
-  >;
-
-  return render(
-    <NuqsAdapter>
-      <UserPreferencesProvider initialVersion="v51">
-        <ModalInteractionProvider
-          initialState={{
-            variant: 'gallery',
-            characterSequenceVersion: 'v51',
-            characterSequenceEntries: [
-              { version: 'v51', name: lin.name },
-              { version: 'v51', name: qiao.name },
-            ],
-          }}
-        >
-          <ModalShellWithInitialImageSize
-            character={lin}
-            version="v51"
-            linkableCharacters={[lin, qiao]}
-            initialImageSize={initialImageSize}
-            surface="default"
-          />
-        </ModalInteractionProvider>
-      </UserPreferencesProvider>
-    </NuqsAdapter>,
   );
 }
 
@@ -773,56 +614,41 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('button', { name: '展开详情' })).toBeInTheDocument();
   });
 
-  it('hydrates completed route images into the mobile image aspect', async () => {
+  it('uses canonical portrait dimensions for the mobile image aspect', async () => {
     setViewportWidth(390);
-    const restoreImageSize = mockCompletedImageSize(1000, 1250);
+    renderShell();
+    await waitForPreferenceHydration();
+
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.8');
+    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
+  });
+
+  it('renders one original portrait with blur and no custom decode lifecycle', async () => {
+    const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
+    const decodeMock = vi.fn();
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+      configurable: true,
+      value: decodeMock,
+    });
 
     try {
       renderShell();
       await waitForPreferenceHydration();
 
-      const dialog = screen.getByRole('dialog', { name: '林若悠' });
-      await waitFor(() => {
-        expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.8');
+      expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
+      expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
+        backgroundImage: `url(${linPortrait.blurDataURL})`,
       });
-      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
+      expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
+      expect(document.querySelector('.c-character-modal__media-image--large')).not.toBeInTheDocument();
+      expect(decodeMock).not.toHaveBeenCalled();
     } finally {
-      restoreImageSize();
-    }
-  });
-
-  it('keeps the thumbnail visible until the full modal image decodes', async () => {
-    const imageDecode = mockCompletedImageDecode(1000, 1250);
-    const characterWithThumb = {
-      ...lin,
-      imageThumb: 'fresh-lin.thumb.png',
-    } satisfies CharacterRecord;
-
-    try {
-      renderShell({ character: characterWithThumb });
-      await waitForPreferenceHydration();
-
-      const largeImage = screen.getByRole('img', { name: '林若悠' });
-      const thumbImage = document.querySelector<HTMLImageElement>('.c-character-modal__media-image--thumb');
-      if (!thumbImage) throw new Error('Expected thumbnail image');
-
-      await waitFor(() => {
-        expect(imageDecode.decodeMock).toHaveBeenCalled();
-      });
-      expect(largeImage).not.toHaveClass('is-loaded');
-      expect(thumbImage).not.toHaveClass('is-hidden');
-
-      await act(async () => {
-        imageDecode.resolveDecode();
-        await Promise.resolve();
-      });
-
-      await waitFor(() => {
-        expect(largeImage).toHaveClass('is-loaded');
-      });
-      expect(thumbImage).toHaveClass('is-hidden');
-    } finally {
-      imageDecode.restore();
+      if (decodeDescriptor) {
+        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
+      }
     }
   });
 
@@ -838,12 +664,11 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration('v52');
 
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
-    expect(document.querySelector('.c-character-modal__media-image--thumb')).toHaveAttribute('src', 'han-female-thumb.webp');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
 
     await user.click(screen.getByRole('img', { name: '韩立' }));
     const preview = screen.getByRole('dialog', { name: '韩立 图片预览' });
-    expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
 
     await user.click(screen.getByRole('button', { name: '关闭预览' }));
     await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
@@ -851,7 +676,7 @@ describe('CharacterModalShell', () => {
     await waitFor(() => {
       expect(window.location.search).toBe('?portrait=male');
     });
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-male.webp');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanMalePortrait.url);
   });
 
   it('uses the active female portrait size for the initial modal frame', async () => {
@@ -862,7 +687,6 @@ describe('CharacterModalShell', () => {
       navigationCharacters: [han],
       version: 'v52',
       initialVersion: 'v52',
-      initialImageSize: han.imageSize,
     });
 
     const dialog = screen.getByRole('dialog', { name: '韩立' });
@@ -872,7 +696,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
   });
 
-  it('preloads the current character female portrait thumbnail after opening the modal', async () => {
+  it('does not preload alternate portrait images after opening the modal', async () => {
     renderShell({
       character: han,
       navigationCharacters: [han],
@@ -881,8 +705,7 @@ describe('CharacterModalShell', () => {
     });
     await waitForPreferenceHydration('v52');
 
-    expect(getPreloadedImageHref('han-female-thumb.webp')).not.toBeNull();
-    expect(getPreloadedImageHref('han-female.webp')).toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
 
   it('keeps the compact mobile details anchor when switching portrait variants', async () => {
@@ -912,51 +735,29 @@ describe('CharacterModalShell', () => {
     expect(dialog).not.toHaveClass('is-expanding');
     expect(content.scrollTop).toBe(28);
     expect(window.location.search).toBe('?portrait=female');
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
     expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.75');
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.333');
   });
 
-  it('keeps the current visible portrait as a fallback while the target portrait catches up', async () => {
+  it('switches directly to the keyed canonical portrait and its blur', async () => {
     const user = userEvent.setup();
-    const imageDecode = mockSequentialImageDecode(900, 1200, 1);
+    renderShell({
+      character: han,
+      navigationCharacters: [han],
+      version: 'v52',
+      initialVersion: 'v52',
+    });
+    await waitForPreferenceHydration('v52');
 
-    try {
-      renderShell({
-        character: hanWithoutFemaleThumb,
-        navigationCharacters: [hanWithoutFemaleThumb],
-        version: 'v52',
-        initialVersion: 'v52',
-      });
-      await waitForPreferenceHydration('v52');
+    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
-      await waitFor(() => {
-        expect(imageDecode.decodeMock).toHaveBeenCalled();
-      });
-      await waitFor(() => {
-        expect(screen.getByRole('img', { name: '韩立' })).toHaveClass('is-loaded');
-      });
-
-      await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
-
-      const fallback = document.querySelector<HTMLImageElement>('.c-character-modal__portrait-fallback-image');
-      expect(fallback).toHaveAttribute('src', 'han-male.webp');
-      expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
-      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
-      expect(screen.getByRole('img', { name: '韩立' })).not.toHaveClass('is-loaded');
-    } finally {
-      imageDecode.restore();
-    }
-  });
-
-  it('uses a server-provided image size for the initial route modal aspect', async () => {
-    setViewportWidth(390);
-    renderShellWithInitialImageSize({ width: 1049, height: 1500 });
-    await waitForPreferenceHydration();
-
-    const dialog = screen.getByRole('dialog', { name: '林若悠' });
-    expect(dialog.style.getPropertyValue('--modal-image-aspect')).toBe('0.699');
-    expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.43');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
+      backgroundImage: `url(${hanFemalePortrait.blurDataURL})`,
+    });
+    expect(document.querySelector('.c-character-modal__portrait-fallback-image')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
   });
 
   it('opens the fullscreen preview when clicking the modal large image', async () => {
@@ -1352,11 +1153,8 @@ describe('CharacterModalShell', () => {
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
   });
 
-  it('prefetches the previous and next modal routes and preloads thumbnails without preloading full portraits', async () => {
-    const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
-    const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
-
-    renderShell({ character: lin, navigationCharacters: [huoPreview, lin, qiaoPreview] });
+  it('prefetches only the previous and next modal routes without preloading portraits', async () => {
+    renderShell({ character: lin, navigationCharacters: [huo, lin, qiao] });
     await waitForPreferenceHydration();
 
     await waitFor(() => {
@@ -1364,26 +1162,19 @@ describe('CharacterModalShell', () => {
       expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
     });
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinModalPath(), expect.anything());
-    expect(getPreloadedImageHref('huo-thumb.png')).not.toBeNull();
-    expect(getPreloadedImageHref('qiao-thumb.png')).not.toBeNull();
-    expect(getPreloadedImageHref('huo-full.png')).toBeNull();
-    expect(getPreloadedImageHref('qiao-full.png')).toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
 
   it('does not enable sequential character navigation or adjacent prefetch in embed mode even with a sequence context', async () => {
-    const huoPreview = { ...huo, image: 'huo-full.png', imageThumb: 'huo-thumb.png' } satisfies CharacterRecord;
-    const qiaoPreview = { ...qiao, image: 'qiao-full.png', imageThumb: 'qiao-thumb.png' } satisfies CharacterRecord;
-
     renderShell({
       character: lin,
-      navigationCharacters: [huoPreview, lin, qiaoPreview],
+      navigationCharacters: [huo, lin, qiao],
       surface: 'embed',
     });
     await waitForPreferenceHydration();
 
     expect(prefetchMock).not.toHaveBeenCalled();
-    expect(getPreloadedImageHref('huo-thumb.png')).toBeNull();
-    expect(getPreloadedImageHref('qiao-thumb.png')).toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
     expect(screen.queryByRole('button', { name: '上一个角色' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '下一个角色' })).not.toBeInTheDocument();
   });

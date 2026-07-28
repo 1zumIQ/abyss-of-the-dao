@@ -59,7 +59,12 @@ function makeAddedCharacter(index: number): ChangelogItem['added'][number] {
     realm: '筑基期',
     realmTier: '筑基期',
     affiliation: '玉灵宫',
-    imageThumb: `https://cdn.example.com/added-${index}.thumb.webp`,
+    portrait: {
+      url: `https://cdn.example.com/added-${index}.webp`,
+      width: 240,
+      height: 360,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    },
   };
 }
 
@@ -72,7 +77,12 @@ function makeUpdatedCharacter(index: number): ChangelogItem['updated'][number] {
     realm: '金丹期',
     realmTier: '金丹期',
     affiliation: '青云门',
-    imageThumb: `https://cdn.example.com/updated-${index}.thumb.webp`,
+    portrait: {
+      url: `https://cdn.example.com/updated-${index}.webp`,
+      width: 240,
+      height: 360,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    },
   };
 }
 

@@ -1,48 +1,14 @@
-import type { CharacterImageSize } from '@daoyuan/catalog/character/domain';
+import type { CatalogChangelogArtifactEntry } from '@daoyuan/catalog-data/artifacts';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 
-export type ChangelogItem = {
-  version: string;
-  label: string;
-  added: Array<{
-    name: string;
-    gender: string;
-    realm: string;
-    realmTier: string;
-    affiliation: string;
-    imageThumb: string;
-    imageThumbSize?: CharacterImageSize;
-  }>;
-  removed: Array<{
-    name: string;
-  }>;
-  updated: Array<{
-    name: string;
-    image?: {
-      oldThumb: string;
-      oldThumbSize?: CharacterImageSize;
-      newThumb: string;
-      newThumbSize?: CharacterImageSize;
-    };
-    settings: Array<{
-      field: string;
-      oldValue: string;
-      newValue: string;
-    }>;
-    textUpdatedFields: string[];
-    gender: string;
-    realm: string;
-    realmTier: string;
-    affiliation: string;
-    imageThumb: string;
-    imageThumbSize?: CharacterImageSize;
-  }>;
+export type ChangelogItem = Omit<CatalogChangelogArtifactEntry, 'version'> & {
+  version: VersionKey;
 };
 
-export function getPreviousChangelogVersion(version: string): VersionKey | undefined {
-  const currentIndex = PUBLISHED_VERSION_KEYS.indexOf(version as VersionKey);
+export function getPreviousChangelogVersion(version: VersionKey): VersionKey | undefined {
+  const currentIndex = PUBLISHED_VERSION_KEYS.indexOf(version);
   return currentIndex > 0 ? PUBLISHED_VERSION_KEYS[currentIndex - 1] : undefined;
 }

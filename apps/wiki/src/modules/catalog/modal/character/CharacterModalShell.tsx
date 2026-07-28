@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { type CSSProperties, type MouseEvent, type SyntheticEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from '@/shared/ui';
@@ -11,8 +11,7 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
-  characterPortraitAssetFor,
-  hasFemalePortraitVariant,
+  characterPrimaryPortraitFor,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
@@ -25,6 +24,7 @@ import {
   type PortraitRouteState,
 } from '@daoyuan/catalog/character/routes';
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
@@ -39,13 +39,9 @@ import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import {
-  clampModalMediaAspect,
   formatModalMediaAspect,
   getInitialModalImageAspect,
   getInitialModalMediaAspect,
-  getModalImageAspect,
-  isValidModalImageSize,
-  type ModalImageSize,
   type ModalMediaStyle,
 } from '@/modules/catalog/modal/client';
 import {
@@ -56,7 +52,7 @@ import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
 } from '@daoyuan/catalog/terms/popover';
-import { prefetchFullModalRoute, prefetchModalThumbnail } from '@/modules/catalog/modal/client';
+import { prefetchFullModalRoute } from '@/modules/catalog/modal/client';
 import { resolveModalCharacterSequence } from '@/modules/catalog/modal/contracts';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
@@ -67,13 +63,6 @@ const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
-const PORTRAIT_FALLBACK_RELEASE_MS = 220;
-const PORTRAIT_FRAME_TRANSITION_MS = 320;
-type PortraitFallbackLayer = {
-  image: string;
-  blurImage?: string;
-  isReleasing: boolean;
-};
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
@@ -94,7 +83,6 @@ type CharacterModalShellProps = {
   linkableCharacters: readonly LinkableCharacter[];
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
   availableVersions?: readonly VersionKey[];
-  initialImageSize?: ModalImageSize;
   surface: ModalSurfaceName;
   routeAdapter?: ModalSurfaceRouteAdapter;
 };
@@ -249,7 +237,6 @@ function CharacterModalShellContent({
   linkableCharacters,
   loreEntriesForLinks = [],
   availableVersions,
-  initialImageSize,
   surface,
   routeAdapter: routeAdapterOverride,
 }: CharacterModalShellProps) {
@@ -264,8 +251,6 @@ function CharacterModalShellContent({
   const summaryRef = useRef<HTMLDivElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
   const statsTriggerRef = useRef<HTMLButtonElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const imageDecodeTokenRef = useRef(0);
   const [animState, setAnimState] = useState<ModalAnimationState>('is-idle');
   const [dragX, setDragX] = useState(0);
   const [isDraggingCard, setIsDraggingCard] = useState(false);
@@ -288,11 +273,7 @@ function CharacterModalShellContent({
       fallbackShouldShare: fallbackPortraitShouldShare,
     })
   ));
-  const portraitAsset = characterPortraitAssetFor(character, portraitState.activeVariant);
-  const femalePortraitThumb = hasFemalePortraitVariant(character)
-    ? characterPortraitAssetFor(character, 'female').imageThumb
-    : undefined;
-  const image = portraitAsset.image;
+  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant);
   const sharePortraitVariant = portraitState.explicitVariant;
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
@@ -310,16 +291,10 @@ function CharacterModalShellContent({
     availableVersions ? new Set(availableVersions) : null
   ), [availableVersions]);
   const characterFrameStateKey = `${version}:${character.id}:${character.name}`;
-  const portraitImageKey = `${characterFrameStateKey}:${image ?? ''}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterFrameStateKey);
-  const [previousPortraitImageKey, setPreviousPortraitImageKey] = useState(portraitImageKey);
-  const [imageFailed, setImageFailed] = useState(false);
-  const initialSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
-  const [mediaAspect, setMediaAspect] = useState(() => getInitialModalMediaAspect(initialSize));
-  const [imageAspect, setImageAspect] = useState(() => getInitialModalImageAspect(initialSize));
-  const [isLargeImageLoaded, setIsLargeImageLoaded] = useState(false);
-  const [portraitFallbackLayer, setPortraitFallbackLayer] = useState<PortraitFallbackLayer | null>(null);
-  const [isPortraitSwitching, setIsPortraitSwitching] = useState(false);
+  const portraitSize = portrait
+    ? { width: portrait.width, height: portrait.height }
+    : undefined;
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [isCollapsing, setIsCollapsing] = useState(false);
@@ -336,9 +311,6 @@ function CharacterModalShellContent({
   const { routeAdapter: surfaceRouteAdapter, policy: surfacePolicy } = modalSurface;
   const routeAdapter = routeAdapterOverride ?? surfaceRouteAdapter;
   const routeNavigationTimeoutRef = useRef<number | null>(null);
-  const portraitFallbackReleaseFrameRef = useRef<number | null>(null);
-  const portraitFallbackClearTimeoutRef = useRef<number | null>(null);
-  const portraitFrameTransitionTimeoutRef = useRef<number | null>(null);
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const expandTransitionTimeout = useRef<number | null>(null);
@@ -357,10 +329,6 @@ function CharacterModalShellContent({
   useEffect(() => {
     routerRef.current = router;
   }, [router]);
-
-  useEffect(() => {
-    prefetchModalThumbnail(femalePortraitThumb);
-  }, [femalePortraitThumb]);
 
   useEffect(() => {
     let cancelled = false;
@@ -384,14 +352,6 @@ function CharacterModalShellContent({
 
   if (characterFrameStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterFrameStateKey);
-    setPreviousPortraitImageKey(portraitImageKey);
-    setImageFailed(false);
-    setIsLargeImageLoaded(false);
-    setPortraitFallbackLayer(null);
-    setIsPortraitSwitching(false);
-    const nextSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
-    setMediaAspect(getInitialModalMediaAspect(nextSize));
-    setImageAspect(getInitialModalImageAspect(nextSize));
     setIsCollapsed(false);
     setIsExpanding(false);
     setIsCollapsing(false);
@@ -408,15 +368,6 @@ function CharacterModalShellContent({
     setAnimState('is-idle');
     setDragX(0);
     setIsDraggingCard(false);
-  } else if (portraitImageKey !== previousPortraitImageKey) {
-    setPreviousPortraitImageKey(portraitImageKey);
-    setImageFailed(false);
-    setIsLargeImageLoaded(false);
-    const nextSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize;
-    if (isValidModalImageSize(nextSize)) {
-      setMediaAspect(getInitialModalMediaAspect(nextSize));
-      setImageAspect(getInitialModalImageAspect(nextSize));
-    }
   }
 
   useEffect(() => {
@@ -443,58 +394,13 @@ function CharacterModalShellContent({
     collapseTransitionTimeout.current = null;
   }, []);
 
-  const clearPortraitFallbackRelease = useCallback(() => {
-    if (portraitFallbackReleaseFrameRef.current != null) {
-      window.cancelAnimationFrame(portraitFallbackReleaseFrameRef.current);
-      portraitFallbackReleaseFrameRef.current = null;
-    }
-    if (portraitFallbackClearTimeoutRef.current != null) {
-      window.clearTimeout(portraitFallbackClearTimeoutRef.current);
-      portraitFallbackClearTimeoutRef.current = null;
-    }
-  }, []);
-
-  const clearPortraitFrameTransition = useCallback(() => {
-    if (portraitFrameTransitionTimeoutRef.current == null) return;
-    window.clearTimeout(portraitFrameTransitionTimeoutRef.current);
-    portraitFrameTransitionTimeoutRef.current = null;
-  }, []);
-
-  const markPortraitFrameSwitching = useCallback(() => {
-    clearPortraitFrameTransition();
-    setIsPortraitSwitching(true);
-    portraitFrameTransitionTimeoutRef.current = window.setTimeout(() => {
-      portraitFrameTransitionTimeoutRef.current = null;
-      setIsPortraitSwitching(false);
-    }, PORTRAIT_FRAME_TRANSITION_MS);
-  }, [clearPortraitFrameTransition, setIsPortraitSwitching]);
-
-  const releasePortraitFallback = useCallback(() => {
-    clearPortraitFallbackRelease();
-    setPortraitFallbackLayer((layer) => (layer ? { ...layer, isReleasing: true } : layer));
-    portraitFallbackClearTimeoutRef.current = window.setTimeout(() => {
-      portraitFallbackClearTimeoutRef.current = null;
-      setPortraitFallbackLayer(null);
-    }, PORTRAIT_FALLBACK_RELEASE_MS);
-  }, [clearPortraitFallbackRelease, setPortraitFallbackLayer]);
-
-  const releasePortraitFallbackAfterPaint = useCallback(() => {
-    clearPortraitFallbackRelease();
-    portraitFallbackReleaseFrameRef.current = window.requestAnimationFrame(() => {
-      portraitFallbackReleaseFrameRef.current = null;
-      releasePortraitFallback();
-    });
-  }, [clearPortraitFallbackRelease, releasePortraitFallback]);
-
   useEffect(() => {
     return () => {
       clearRouteNavigationTimeout();
       clearExpandTransition();
       clearCollapseTransition();
-      clearPortraitFallbackRelease();
-      clearPortraitFrameTransition();
     };
-  }, [clearCollapseTransition, clearExpandTransition, clearPortraitFallbackRelease, clearPortraitFrameTransition, clearRouteNavigationTimeout]);
+  }, [clearCollapseTransition, clearExpandTransition, clearRouteNavigationTimeout]);
 
   const resetRouteTransitionState = useCallback(() => {
     clearRouteNavigationTimeout();
@@ -522,47 +428,7 @@ function CharacterModalShellContent({
     onBeforeReplace: clearRouteNavigationTimeout,
   });
 
-  const currentVisiblePortraitImage = useCallback(() => {
-    if (portraitFallbackLayer && !portraitFallbackLayer.isReleasing) {
-      return portraitFallbackLayer.image;
-    }
-    if (isLargeImageLoaded) return portraitAsset.image;
-    return portraitAsset.imageThumb || portraitAsset.image;
-  }, [
-    isLargeImageLoaded,
-    portraitAsset.image,
-    portraitAsset.imageThumb,
-    portraitFallbackLayer,
-  ]);
-
   const changePortraitVariant = useCallback((variant: PortraitVariant) => {
-    const nextAsset = characterPortraitAssetFor(character, variant);
-    const fallbackImage = currentVisiblePortraitImage();
-    const fallbackBlurImage = portraitFallbackLayer?.blurImage ?? portraitAsset.imageThumb ?? portraitAsset.image;
-
-    clearPortraitFallbackRelease();
-    if (fallbackImage && fallbackImage !== nextAsset.image && fallbackImage !== nextAsset.imageThumb) {
-      setPortraitFallbackLayer({
-        image: fallbackImage,
-        blurImage: fallbackBlurImage,
-        isReleasing: false,
-      });
-      if (nextAsset.imageThumb) {
-        releasePortraitFallbackAfterPaint();
-      }
-    } else {
-      setPortraitFallbackLayer(null);
-    }
-
-    imageDecodeTokenRef.current += 1;
-    setImageFailed(false);
-    setIsLargeImageLoaded(false);
-    markPortraitFrameSwitching();
-    const nextSize = nextAsset.imageSize ?? nextAsset.imageThumbSize;
-    if (isValidModalImageSize(nextSize)) {
-      setMediaAspect(getInitialModalMediaAspect(nextSize));
-      setImageAspect(getInitialModalImageAspect(nextSize));
-    }
     setPortraitState({
       activeVariant: variant,
       explicitVariant: variant,
@@ -570,21 +436,7 @@ function CharacterModalShellContent({
       normalizedUrlPortrait: variant,
     });
     replacePortraitSearchParam(variant);
-  }, [
-    character,
-    clearPortraitFallbackRelease,
-    currentVisiblePortraitImage,
-    portraitAsset.image,
-    portraitAsset.imageThumb,
-    portraitFallbackLayer?.blurImage,
-    markPortraitFrameSwitching,
-    releasePortraitFallbackAfterPaint,
-    setImageAspect,
-    setImageFailed,
-    setIsLargeImageLoaded,
-    setMediaAspect,
-    setPortraitFallbackLayer,
-  ]);
+  }, []);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
     if (animState !== 'is-idle') return;
@@ -648,7 +500,6 @@ function CharacterModalShellContent({
 
     for (const target of [previousCharacter, nextCharacter]) {
       if (!target || (target.name === character.name && target.version === version)) continue;
-      prefetchModalThumbnail(target.imageThumb);
       const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
       const targetHref = routeAdapter
         ? routeAdapter.resolveHref(targetPath)
@@ -1013,39 +864,6 @@ function CharacterModalShellContent({
     }
   }, [collapseToDetailsAnchor, expandToFirstAnchor, hasReachedDetailsAnchor, isCollapsed, isCollapsing, isExpanding]);
 
-  const syncModalImageSize = useCallback((imageElement: HTMLImageElement | null) => {
-    if (!imageElement || !imageElement.complete || imageElement.naturalWidth <= 0 || imageElement.naturalHeight <= 0) {
-      return;
-    }
-
-    const decodeToken = imageDecodeTokenRef.current + 1;
-    const decodedSource = imageElement.currentSrc || imageElement.src;
-    imageDecodeTokenRef.current = decodeToken;
-
-    const commitDecodedImage = () => {
-      if (imageDecodeTokenRef.current !== decodeToken || imgRef.current !== imageElement) return;
-      if ((imageElement.currentSrc || imageElement.src) !== decodedSource) return;
-      if (!imageElement.complete || imageElement.naturalWidth <= 0 || imageElement.naturalHeight <= 0) return;
-
-      const { naturalWidth, naturalHeight } = imageElement;
-      setMediaAspect(clampModalMediaAspect(naturalWidth, naturalHeight));
-      setImageAspect(getModalImageAspect(naturalWidth, naturalHeight));
-      setIsLargeImageLoaded(true);
-      releasePortraitFallback();
-    };
-
-    if (typeof imageElement.decode === 'function') {
-      void imageElement.decode().then(commitDecodedImage, commitDecodedImage);
-      return;
-    }
-
-    commitDecodedImage();
-  }, [releasePortraitFallback, setImageAspect, setIsLargeImageLoaded, setMediaAspect]);
-
-  useEffect(() => {
-    syncModalImageSize(imgRef.current);
-  }, [portraitImageKey, image, imageFailed, syncModalImageSize]);
-
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -1062,18 +880,6 @@ function CharacterModalShellContent({
       dialog.removeEventListener('wheel', handleMobileWheel);
     };
   }, [handleMobileTouchEnd, handleMobileTouchMove, handleMobileTouchStart, handleMobileWheel]);
-
-  function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
-    syncModalImageSize(event.currentTarget);
-  }
-
-  function handleImageError() {
-    imageDecodeTokenRef.current += 1;
-    setImageFailed(true);
-    const fallbackSize = portraitAsset.imageSize ?? portraitAsset.imageThumbSize ?? initialImageSize;
-    setMediaAspect(getInitialModalMediaAspect(fallbackSize));
-    setImageAspect(getInitialModalImageAspect(fallbackSize));
-  }
 
   const closePreview = useCallback(() => {
     setIsPreviewOpen(false);
@@ -1246,6 +1052,8 @@ function CharacterModalShellContent({
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
   const isFragmentShare = Boolean(shareFragment);
+  const mediaAspect = getInitialModalMediaAspect(portraitSize);
+  const imageAspect = getInitialModalImageAspect(portraitSize);
   const mediaStyle: ModalMediaStyle = {
     '--modal-media-aspect': formatModalMediaAspect(mediaAspect),
     '--modal-image-aspect': formatModalMediaAspect(imageAspect),
@@ -1273,7 +1081,6 @@ function CharacterModalShellContent({
     'c-character-modal--route',
     isCollapsed && 'is-collapsed',
     isExpanding && 'is-expanding',
-    isPortraitSwitching && 'is-portrait-switching',
     animState !== 'is-resetting'
       && animState !== 'is-exit-left-swipe'
       && animState !== 'is-exit-right-swipe'
@@ -1421,13 +1228,8 @@ function CharacterModalShellContent({
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
             mediaStyle={mediaStyle}
-            imageFailed={imageFailed}
-            imageRef={imgRef}
             imagePreviewButtonRef={previewTriggerRef}
-            onImageLoad={handleImageLoad}
-            onImageError={handleImageError}
             onOpenImagePreview={openImagePreview}
-            isLargeImageLoaded={isLargeImageLoaded}
             contentRef={contentRef}
             contentClassName={(isCollapsing || isExpanding) ? 'is-transitioning' : undefined}
             onContentScroll={handleMobileScroll}
@@ -1446,7 +1248,6 @@ function CharacterModalShellContent({
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}
-            portraitFallbackLayer={portraitFallbackLayer}
           />
         </section>
         {surfacePolicy.supportsSequentialCharacterNavigation ? (
@@ -1491,7 +1292,7 @@ function CharacterModalShellContent({
           <ChevronUp aria-hidden="true" className="c-character-modal__mobile-scroll-arrow" />
         </button>
       ) : null}
-      {isPreviewOpen && image && !imageFailed ? (
+      {isPreviewOpen && portrait ? (
         <div
           ref={previewRef}
           className="c-image-preview-overlay"
@@ -1526,10 +1327,13 @@ function CharacterModalShellContent({
               }
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={image}
+            <CharacterPortraitImage
+              key={portrait.url}
+              portrait={portrait}
+              delivery="original"
               alt={character.name}
+              fallbackText={character.name.slice(0, 2)}
+              fallbackClassName="c-text-avatar--large"
               className={`c-image-preview-overlay__img ${isZoomed ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
               style={{
                 transform: isZoomed ? `translate(${pan.x}px, ${pan.y}px) scale(2)` : undefined,
@@ -1541,6 +1345,8 @@ function CharacterModalShellContent({
               onTouchMove={handlePreviewImageTouchMove}
               onTouchEnd={handlePreviewImageTouchEnd}
               draggable={false}
+              loading="eager"
+              fetchPriority="high"
             />
           </div>
 

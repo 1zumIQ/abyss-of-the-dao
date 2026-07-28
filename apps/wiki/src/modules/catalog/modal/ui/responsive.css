@@ -255,11 +255,6 @@
     border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.18);
   }
 
-  .c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media {
-    transition: height 300ms cubic-bezier(0.16, 1, 0.3, 1),
-      max-height 300ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
   .c-character-modal.is-expanding .c-character-modal__media {
     transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
       max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1);
