@@ -76,6 +76,7 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 ]);
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
+  'daoyuan.worldbook.详细人物设定_商心慈',
   'daoyuan.regex.mvu_statusbar',
   'daoyuan.regex.开局创造人物2',
 ]);
@@ -180,7 +181,7 @@ export const builtinEntryRegistrySchemaV1 = z.strictObject({
       context.addIssue({
         code: 'custom',
         path: ['entries', entryIndex, 'bindings'],
-        message: 'Only explicitly approved Regex UUID rotations may reuse an entryId',
+        message: 'Only explicitly reviewed identity evolutions may reuse an entryId',
       });
     }
   });

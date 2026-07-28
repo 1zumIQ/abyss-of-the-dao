@@ -131,7 +131,7 @@ describe('deterministic build helpers', () => {
     expect(getDatasetFortuneOutputPathForVersion('v53')).toMatch(/v53\/fortunes\/index\.json$/u);
   });
 
-  it('fingerprints only stable published Top fields', () => {
+  it('fingerprints only configured published versions', () => {
     const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version, index) => [
       version,
       { characters: [{ id: 1, name: `角色${index}`, realmTier: '炼气期' as const }] },
@@ -140,12 +140,14 @@ describe('deterministic build helpers', () => {
       name: string;
       realmTier: '炼气期';
     }> }>;
-    const changedStaged = {
+    const withUnpublishedDataset = {
       ...datasets,
-      v53: { characters: [{ id: 999, name: '未发布人物', realmTier: '炼气期' as const }] },
+      unpublished: {
+        characters: [{ id: 999, name: '未发布人物', realmTier: '炼气期' as const }],
+      },
     };
 
-    expect(buildApplauseFeaturedTopDatasetFingerprint(changedStaged))
+    expect(buildApplauseFeaturedTopDatasetFingerprint(withUnpublishedDataset))
       .toBe(buildApplauseFeaturedTopDatasetFingerprint(datasets));
   });
 });

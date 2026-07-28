@@ -2,13 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import {
-  PUBLISHED_VERSION_KEYS,
-  type PublishedVersionKey,
-} from '@daoyuan/catalog/versioning';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
+  CARD_MANIFEST_CATALOG_VERSIONS,
   createCardManifestExactNameIndex,
+  type CardManifestCatalogVersion,
   type CardManifestEnvelopeV2,
   type CardManifestExactNameIndex,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -19,8 +17,6 @@ import {
   createReviewedCardManifestSourcePlan,
 } from './reviewed-source-plan';
 
-export const PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS = PUBLISHED_VERSION_KEYS;
-
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),
 );
@@ -28,24 +24,24 @@ const PRESENTATION_OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-presentations', import.meta.url),
 );
 
-function sourcePath(catalogVersion: PublishedVersionKey): string {
+function sourcePath(catalogVersion: CardManifestCatalogVersion): string {
   return catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`);
 }
 
-function manifestOutputPath(catalogVersion: PublishedVersionKey): string {
+function manifestOutputPath(catalogVersion: CardManifestCatalogVersion): string {
   return path.join(OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
-function presentationOutputPath(catalogVersion: PublishedVersionKey): string {
+function presentationOutputPath(catalogVersion: CardManifestCatalogVersion): string {
   return path.join(PRESENTATION_OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
-function readSource(catalogVersion: PublishedVersionKey): unknown {
+function readSource(catalogVersion: CardManifestCatalogVersion): unknown {
   return JSON.parse(fs.readFileSync(sourcePath(catalogVersion), 'utf8')) as unknown;
 }
 
 export function buildReviewedCardManifestEnvelope(
-  catalogVersion: PublishedVersionKey,
+  catalogVersion: CardManifestCatalogVersion,
 ): CardManifestEnvelopeV2 {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
@@ -54,14 +50,14 @@ export function buildReviewedCardManifestEnvelope(
 
 export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
   return createCardManifestExactNameIndex(
-    PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.map(
+    CARD_MANIFEST_CATALOG_VERSIONS.map(
       (catalogVersion) => buildReviewedCardManifestEnvelope(catalogVersion).data,
     ),
   );
 }
 
 export function renderPublishedCardManifestModule(
-  catalogVersion: PublishedVersionKey,
+  catalogVersion: CardManifestCatalogVersion,
 ): string {
   const envelope = buildReviewedCardManifestEnvelope(catalogVersion);
   return [
@@ -75,7 +71,7 @@ export function renderPublishedCardManifestModule(
 }
 
 export function renderPublishedCardManifestPresentationModule(
-  catalogVersion: PublishedVersionKey,
+  catalogVersion: CardManifestCatalogVersion,
 ): string {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
@@ -95,7 +91,7 @@ export function writePublishedCardManifestModules(): void {
   buildReviewedCardManifestExactNameIndex();
   fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
   fs.mkdirSync(PRESENTATION_OUTPUT_DIRECTORY, { recursive: true });
-  for (const catalogVersion of PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS) {
+  for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
     fs.writeFileSync(
       manifestOutputPath(catalogVersion),
       renderPublishedCardManifestModule(catalogVersion),
@@ -111,7 +107,7 @@ export function writePublishedCardManifestModules(): void {
 
 export function assertPublishedCardManifestModulesCurrent(): void {
   buildReviewedCardManifestExactNameIndex();
-  const staleArtifacts = PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.flatMap(
+  const staleArtifacts = CARD_MANIFEST_CATALOG_VERSIONS.flatMap(
     (catalogVersion) => {
       const expectedArtifacts = [
         [

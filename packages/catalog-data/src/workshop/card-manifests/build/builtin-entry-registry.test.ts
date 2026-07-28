@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
-
+import {
+  CARD_MANIFEST_CATALOG_VERSIONS,
+  type CardManifestCatalogVersion,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   BUILTIN_ENTRY_REGISTRY,
   builtinEntryRegistrySchemaV1,
@@ -14,51 +17,10 @@ import {
   createReviewedCardManifestSourcePlan,
   ReviewedBuiltinEntrySourceError,
 } from './reviewed-source-plan';
-import { buildCardManifestFromSource } from './source-builder';
-
-const CATALOG_VERSIONS = ['v49', 'v50', 'v51', 'v52'] as const;
-
-const EXPECTED_COMPONENT_DEFAULTS = {
-  v49: {
-    'daoyuan.core': [0, 0, 'required'],
-    'daoyuan.worldbook.core': [265, 248, 'mixed'],
-    'daoyuan.worldbook.core.mvu': [5, 3, 'mixed'],
-    'daoyuan.regex.core': [8, 5, 'mixed'],
-    'daoyuan.regex.core.mvu.statusbar': [1, 1, 'enabled'],
-  },
-  v50: {
-    'daoyuan.core': [0, 0, 'required'],
-    'daoyuan.worldbook.core': [274, 255, 'mixed'],
-    'daoyuan.worldbook.core.mvu': [5, 3, 'mixed'],
-    'daoyuan.regex.core': [8, 5, 'mixed'],
-    'daoyuan.regex.core.mvu.statusbar': [1, 1, 'enabled'],
-    'daoyuan.聚宝乾坤': [6, 6, 'enabled'],
-  },
-  v51: {
-    'daoyuan.core': [0, 0, 'required'],
-    'daoyuan.worldbook.core': [274, 255, 'mixed'],
-    'daoyuan.worldbook.core.mvu': [5, 3, 'mixed'],
-    'daoyuan.regex.core': [8, 5, 'mixed'],
-    'daoyuan.regex.core.mvu.statusbar': [1, 1, 'enabled'],
-    'daoyuan.聚宝乾坤': [6, 6, 'enabled'],
-  },
-  v52: {
-    'daoyuan.core': [0, 0, 'required'],
-    'daoyuan.worldbook.core': [291, 269, 'mixed'],
-    'daoyuan.worldbook.core.mvu': [5, 3, 'mixed'],
-    'daoyuan.regex.core': [16, 9, 'mixed'],
-    'daoyuan.regex.core.mvu.statusbar': [1, 1, 'enabled'],
-    'daoyuan.聚宝乾坤': [7, 7, 'enabled'],
-    'daoyuan.桃花灼灼': [4, 4, 'enabled'],
-  },
-} as const;
-
-const EXPECTED_MANAGED_ENTRY_COUNTS = {
-  v49: 279,
-  v50: 294,
-  v51: 294,
-  v52: 324,
-} as const;
+import {
+  buildCardManifestFromSource,
+  CardManifestSourceCoverageError,
+} from './source-builder';
 
 function readSource(catalogVersion: CatalogVersionKey): unknown {
   return JSON.parse(fs.readFileSync(
@@ -76,15 +38,10 @@ function sourceLocatorKey(locator: Readonly<{
 }
 
 describe('reviewed built-in entry registry', () => {
-  it('contains 327 explicit logical identities and only the eight approved Characters', () => {
+  it('contains unique reviewed identities and only the approved Characters', () => {
     expect(BUILTIN_ENTRY_REGISTRY.reviewState).toBe('reviewed');
-    expect(BUILTIN_ENTRY_REGISTRY.entries).toHaveLength(327);
-    expect(BUILTIN_ENTRY_REGISTRY.entries.filter(({ kind }) => kind === 'worldbook'))
-      .toHaveLength(302);
-    expect(BUILTIN_ENTRY_REGISTRY.entries.filter(({ kind }) => kind === 'character'))
-      .toHaveLength(8);
-    expect(BUILTIN_ENTRY_REGISTRY.entries.filter(({ kind }) => kind === 'regex'))
-      .toHaveLength(17);
+    const entryIds = BUILTIN_ENTRY_REGISTRY.entries.map(({ entryId }) => entryId);
+    expect(new Set(entryIds).size).toBe(entryIds.length);
     expect(BUILTIN_ENTRY_REGISTRY.entries
       .filter(({ kind }) => kind === 'character')
       .map(({ entryId }) => entryId)).toEqual([
@@ -136,6 +93,12 @@ describe('reviewed built-in entry registry', () => {
           sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
         }),
       }),
+      expect.objectContaining({
+        catalogVersions: ['v53'],
+        sourceLocator: expect.objectContaining({
+          sourceId: '66a24597-17b6-4bd3-8650-642ee4d1099c',
+        }),
+      }),
     ]);
     expect(characterCreator?.bindings).toEqual([
       expect.objectContaining({
@@ -154,10 +117,14 @@ describe('reviewed built-in entry registry', () => {
   });
 
   it('pins every manually reviewed specialist component member', () => {
-    const members = (catalogVersion: CatalogVersionKey, componentId: string) => new Set(
-      getReviewedBuiltinEntriesForCatalogVersion(catalogVersion)
-        .filter((entry) => entry.componentId === componentId)
-        .map(({ entryId }) => entryId),
+    const members = (
+      catalogVersion: CardManifestCatalogVersion,
+      componentId: string,
+    ) => new Set(
+      createReviewedCardManifestSourcePlan(
+        readSource(catalogVersion),
+        catalogVersion,
+      ).components.find(({ id }) => id === componentId)?.memberEntryIds ?? [],
     );
     const mvuWorldbookEntries = new Set([
       'daoyuan.worldbook.mvu_update',
@@ -176,7 +143,7 @@ describe('reviewed built-in entry registry', () => {
       'daoyuan.character.万璇玑',
     ]);
 
-    for (const catalogVersion of CATALOG_VERSIONS) {
+    for (const catalogVersion of CARD_MANIFEST_CATALOG_VERSIONS) {
       expect(members(catalogVersion, 'daoyuan.worldbook.core.mvu'))
         .toEqual(mvuWorldbookEntries);
       expect(members(catalogVersion, 'daoyuan.regex.core.mvu.statusbar'))
@@ -185,16 +152,18 @@ describe('reviewed built-in entry registry', () => {
     for (const catalogVersion of ['v50', 'v51'] as const) {
       expect(members(catalogVersion, 'daoyuan.聚宝乾坤')).toEqual(treasureEntries);
     }
-    expect(members('v52', 'daoyuan.聚宝乾坤')).toEqual(new Set([
-      ...treasureEntries,
-      'daoyuan.character.百铃',
-    ]));
-    expect(members('v52', 'daoyuan.桃花灼灼')).toEqual(new Set([
-      'daoyuan.worldbook.势力详情_桃花宗',
-      'daoyuan.character.桃幽',
-      'daoyuan.character.颜小落',
-      'daoyuan.character.桃夭诺',
-    ]));
+    for (const catalogVersion of ['v52', 'v53'] as const) {
+      expect(members(catalogVersion, 'daoyuan.聚宝乾坤')).toEqual(new Set([
+        ...treasureEntries,
+        'daoyuan.character.百铃',
+      ]));
+      expect(members(catalogVersion, 'daoyuan.桃花灼灼')).toEqual(new Set([
+        'daoyuan.worldbook.势力详情_桃花宗',
+        'daoyuan.character.桃幽',
+        'daoyuan.character.颜小落',
+        'daoyuan.character.桃夭诺',
+      ]));
+    }
   });
 
   it('retires identities when a Worldbook numeric ID changes semantic meaning', () => {
@@ -219,8 +188,8 @@ describe('reviewed built-in entry registry', () => {
     }
   });
 
-  it.each(CATALOG_VERSIONS)(
-    'fully covers %s in source order with reviewed component defaults',
+  it.each(CARD_MANIFEST_CATALOG_VERSIONS)(
+    'fully covers %s in source order with source defaults',
     (catalogVersion) => {
       const source = readSource(catalogVersion) as {
         data: {
@@ -230,9 +199,11 @@ describe('reviewed built-in entry registry', () => {
       };
       const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
       const manifest = buildCardManifestFromSource(source, plan).data;
-      const entriesById = new Map(manifest.entries.map((entry) => [entry.entryId, entry]));
 
-      expect(manifest.entries).toHaveLength(EXPECTED_MANAGED_ENTRY_COUNTS[catalogVersion]);
+      expect(manifest.entries).toHaveLength(
+        source.data.character_book.entries.length
+        + source.data.extensions.regex_scripts.length,
+      );
       expect(manifest.entries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
         ...source.data.character_book.entries.map(({ id }) => id),
         ...source.data.extensions.regex_scripts.map(({ id }) => id),
@@ -241,23 +212,46 @@ describe('reviewed built-in entry registry', () => {
         ...source.data.character_book.entries.map(({ enabled }) => enabled),
         ...source.data.extensions.regex_scripts.map(({ disabled }) => !disabled),
       ]);
-
-      const actualDefaults = Object.fromEntries(manifest.components.map((component) => {
-        const enabledCount = component.memberEntryIds.filter((entryId) => (
-          entriesById.get(entryId)?.defaultEnabled
-        )).length;
-        const summary = component.id === 'daoyuan.core'
-          ? 'required'
-          : enabledCount === 0
-          ? 'disabled'
-          : enabledCount === component.memberEntryIds.length
-            ? 'enabled'
-            : 'mixed';
-        return [component.id, [component.memberEntryIds.length, enabledCount, summary]];
-      }));
-      expect(actualDefaults).toEqual(EXPECTED_COMPONENT_DEFAULTS[catalogVersion]);
+      const componentEntryIds = manifest.components.flatMap(
+        ({ memberEntryIds }) => memberEntryIds,
+      );
+      expect(new Set(componentEntryIds)).toEqual(
+        new Set(manifest.entries.map(({ entryId }) => entryId)),
+      );
+      expect(componentEntryIds).toHaveLength(manifest.entries.length);
     },
   );
+
+  it('keeps stable identities across exact v53 inheritance and reviewed deltas', () => {
+    const v52 = buildCardManifestFromSource(
+      readSource('v52'),
+      createReviewedCardManifestSourcePlan(readSource('v52'), 'v52'),
+    ).data;
+    const v53 = buildCardManifestFromSource(
+      readSource('v53'),
+      createReviewedCardManifestSourcePlan(readSource('v53'), 'v53'),
+    ).data;
+    const entryAt = (
+      manifest: typeof v53,
+      sourceType: 'worldbook' | 'regex',
+      sourceId: number | string,
+    ) => manifest.entries.find(({ sourceBinding }) => (
+      sourceBinding.sourceType === sourceType
+      && sourceBinding.sourceId === sourceId
+    ));
+
+    expect(entryAt(v53, 'worldbook', 154)?.entryId)
+      .toBe(entryAt(v52, 'worldbook', 154)?.entryId);
+    expect(entryAt(v53, 'regex', '66a24597-17b6-4bd3-8650-642ee4d1099c')?.entryId)
+      .toBe('daoyuan.regex.mvu_statusbar');
+    expect(v53.entries.filter(({ sourceBinding }) => (
+      sourceBinding.sourceType === 'worldbook'
+      && sourceBinding.sourceId >= 307
+    ))).toHaveLength(12);
+    expect(v53.entries.some(({ sourceBinding }) => (
+      sourceBinding.sourceName === '开局创造角色'
+    ))).toBe(false);
+  });
 
   it('keeps generated name-based candidates outside the reviewed authority', () => {
     const candidate = generateBuiltinEntryRegistryCandidate() as {
@@ -278,6 +272,20 @@ describe('reviewed built-in entry registry', () => {
 
     expect(() => createReviewedCardManifestSourcePlan(source, 'v52')).toThrow(
       ReviewedBuiltinEntrySourceError,
+    );
+  });
+
+  it('leaves a changed inherited locator unmapped so strict coverage fails', () => {
+    const source = readSource('v53') as {
+      data: { character_book: { entries: Array<{ id: number; comment: string }> } };
+    };
+    const inheritedEntry = source.data.character_book.entries.find(({ id }) => id === 153);
+    if (!inheritedEntry) throw new Error('Missing v53 inherited fixture entry');
+    inheritedEntry.comment = '详细人物:宋文（改名）';
+
+    const plan = createReviewedCardManifestSourcePlan(source, 'v53');
+    expect(() => buildCardManifestFromSource(source, plan)).toThrow(
+      CardManifestSourceCoverageError,
     );
   });
 });

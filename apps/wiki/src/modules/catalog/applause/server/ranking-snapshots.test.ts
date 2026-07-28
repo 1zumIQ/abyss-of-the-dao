@@ -195,7 +195,7 @@ describe('ApplauseRankingSnapshotService', () => {
 
     expect(weekly.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
     expect(Object.values(weekly.featuredTopByVersion)).toEqual(
-      Array.from({ length: 4 }, () => expect.objectContaining({
+      Array.from({ length: PUBLISHED_VERSION_KEYS.length }, () => expect.objectContaining({
         state: 'ready', source: 'current', weekId: '2026-W28',
       })),
     );
