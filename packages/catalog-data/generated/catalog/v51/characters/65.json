@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -24,16 +24,6 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "## 角色信息\n  **名称:** 慧空\n  **职位:** 大雷音寺之主\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位宝相庄严的老僧，身披金色袈裟，眉心一点金印。\n    - 面容慈悲，但双目开合间有金光流转，威严自生，令人不敢直视。\n\n  ## 功法/能力\n  **神通:** [丈六金身] - 佛门至高护法神通，施展时可化身万丈金身佛陀，万法不侵，力可降魔。\n  **伪仙器:** [紫金钵盂] - 佛门传承之宝，可镇压世间一切妖魔。\n\n  ## 宗门地位/事迹\n  **地位:** 西漠佛国公认的领袖，天下佛修的最高信仰。\n  **事迹:**\n    - 常年坐镇大雷音寺，以自身佛法镇压着寺下封印的无数上古大魔。\n    - 曾言：“魔高一尺，佛高一丈。贫僧在此，魔便永无出头之日。”",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp",
-      "imageSize": {
-        "width": 1024,
-        "height": 1536
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.0075c28cda.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 768
-      },
       "portraits": {
         "default": [
           {

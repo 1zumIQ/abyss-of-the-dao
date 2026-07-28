@@ -6,6 +6,20 @@ import {
   renderLoreMarkdown,
 } from './agent-markdown';
 
+function portrait(url: string) {
+  return {
+    url,
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 450,
+      height: 600,
+    },
+  };
+}
+
 const baseCharacter: CharacterRecord = {
   id: 1,
   name: '林若悠',
@@ -22,9 +36,11 @@ const baseCharacter: CharacterRecord = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '顾长枫提到境界，已有 [顾长枫](https://author.example/link) 和 `境界`。',
-  image: 'https://img.example.com/lin.webp',
-  imageThumb: 'https://img.example.com/lin-thumb.webp',
-  imageOg: 'https://img.example.com/lin-og.jpg',
+  portraits: {
+    default: [portrait('https://img.example.com/lin.webp')],
+    female: [],
+    special: [],
+  },
 };
 
 const maleCharacterWithFemalePortrait: CharacterRecord = {
@@ -33,11 +49,10 @@ const maleCharacterWithFemalePortrait: CharacterRecord = {
   name: '苏辰',
   aliases: ['万法圣子'],
   gender: '男',
-  image: 'https://img.example.com/su-main.webp',
-  portraitVariants: {
-    female: {
-      image: 'https://img.example.com/su-female.webp',
-    },
+  portraits: {
+    default: [portrait('https://img.example.com/su-main.webp')],
+    female: [portrait('https://img.example.com/su-female.webp')],
+    special: [],
   },
 };
 
@@ -88,8 +103,6 @@ describe('agent Markdown rendering', () => {
     expect(markdown).toContain('femalePortrait: "https://img.example.com/su-female.webp"');
     expect(markdown).not.toContain('id:');
     expect(markdown).not.toContain('description:');
-    expect(markdown).not.toContain('imageThumb');
-    expect(markdown).not.toContain('imageOg');
   });
 
   it('links character and lore terms with absolute URLs while preserving links and code', async () => {

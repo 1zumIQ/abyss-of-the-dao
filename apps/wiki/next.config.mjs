@@ -72,6 +72,19 @@ const nextConfig = {
   ],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'cdn.daoyuan.mayuworld.com',
+        port: '',
+        pathname: '/characters/images/v1/**',
+        search: '',
+      },
+    ],
+    formats: ['image/webp'],
+    qualities: [75],
+  },
   async rewrites() {
     const markdownAcceptHeader = {
       type: 'header',

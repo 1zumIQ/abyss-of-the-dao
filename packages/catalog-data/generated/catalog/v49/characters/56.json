@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -19,16 +19,6 @@
       "realm": "化神大圆满",
       "realmTier": "化神期",
       "rawText": "## 角色信息\n  **名称:** 秦心\n  **职位:** 血神宫圣女\n  **境界:** 化神大圆满\n\n  ## 角色外观\n  **外貌描述:**\n身高一米五六，身形纤细柔弱，一袭玫瑰红裙衬得身姿楚楚，是人间娇与痴的极致化身。\n有着精致如人偶的容颜，肌肤苍白似玉，神情慵懒倦怠，百无聊赖。\n眉眼温顺无害，眼底却藏着偏执暗涌，平日淡漠疏离，一见鲜血便绽出兴奋而妖异的笑意。\n  ## 功法/能力\n  **主修功法:** 《血偶咒杀术》 - 一种极其诡异的法术，通过获取目标的血液，可以制作出诅咒人偶，千里之外取人性命。\n  **爱好:** 喜欢收集正道天才的血液，并将他们制作成自己的人偶收藏品。\n\n  ## 宗门地位/事迹\n  **地位:** 血神·绯月最宠爱的弟子，在血神宫内可以横着走。\n  **事迹:**\n    - 以折磨和玩弄猎物为乐，她杀人从不一击致命，而是要让对方在绝望和痛苦中慢慢死去。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9b1f468bf9.webp",
-      "imageSize": {
-        "width": 1199,
-        "height": 1312
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.og.d947596c30.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 560
-      },
       "portraits": {
         "default": [
           {

@@ -59,13 +59,6 @@ function buildCharacterTermRecord(
     priority: 10,
   };
 
-  if (character.imageThumb?.trim()) {
-    record.imageThumb = character.imageThumb.trim();
-  }
-  if (character.imageThumbSize) {
-    record.imageThumbSize = character.imageThumbSize;
-  }
-
   return record;
 }
 

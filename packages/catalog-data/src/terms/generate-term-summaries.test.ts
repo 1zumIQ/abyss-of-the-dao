@@ -69,7 +69,7 @@ describe('loadDaoyuanToolingEnv', () => {
   });
 });
 
-type ArtifactCharacter = CharacterRecord & Required<Pick<CharacterRecord, 'portraits'>>;
+type ArtifactCharacter = CharacterRecord;
 
 const baseCharacter: ArtifactCharacter = {
   id: 1,
@@ -90,7 +90,6 @@ const baseCharacter: ArtifactCharacter = {
   realm: '筑基期',
   realmTier: '筑基期',
   rawText: '苏灿灿，自称天命所归的中二病少女。',
-  image: '',
   portraits: {
     default: [],
     female: [],
@@ -146,12 +145,17 @@ function writeDataset(
     stats: {
       sourceEntries: characters.length,
       characterCount: characters.length,
-      imageCount: characters.filter((character) => Boolean(character.image)).length,
+      imageCount: characters.reduce(
+        (count, character) => count + character.portraits.default.length,
+        0,
+      ),
       excludedEntries: 0,
       namelessCount: 0,
       missingGenderCount: 0,
       missingRealmCount: 0,
-      missingImageCount: characters.filter((character) => !character.image).length,
+      missingImageCount: characters.filter(
+        (character) => character.portraits.default.length === 0,
+      ).length,
     },
     characters: characters.map((character) => ({
       id: character.id,

@@ -1,6 +1,5 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- Portraits use direct R2 CDN URLs and need standard loading. */
 import {
   useEffect,
   useLayoutEffect,
@@ -23,6 +22,7 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import { characterPath } from '@daoyuan/catalog/character/routes';
+import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import {
   getPreviousChangelogVersion,
   type ChangelogItem,
@@ -292,33 +292,29 @@ function AddedCharacterCard({
   return (
     <div className="c-changelog__card" key={character.name}>
       <div className="c-changelog__card-media">
-        {character.imageThumb ? (
-          <ChangelogCharacterLink
-            {...route}
-            scroll={false}
-            imageThumb={character.imageThumb}
-            imageThumbSize={character.imageThumbSize}
-            label={`正在打开 ${character.name} 详情`}
-            className="block w-full h-full"
-          >
-            <img
-              src={character.imageThumb}
-              alt={character.name}
-              className="c-changelog__card-img transition-opacity hover:opacity-85"
-              loading="lazy"
-            />
-          </ChangelogCharacterLink>
-        ) : (
-          <div className="w-full h-full bg-neutral-900" />
-        )}
+        <ChangelogCharacterLink
+          {...route}
+          scroll={false}
+          portrait={character.portrait}
+          label={`正在打开 ${character.name} 详情`}
+          className="block w-full h-full"
+        >
+          <CharacterPortraitImage
+            portrait={character.portrait}
+            delivery="thumbnail"
+            sizes="3.5rem"
+            alt={character.name}
+            className="c-changelog__card-img transition-opacity hover:opacity-85"
+            loading="lazy"
+          />
+        </ChangelogCharacterLink>
       </div>
       <div className="c-changelog__card-body">
         <div className="c-changelog__card-name">
           <ChangelogCharacterLink
             {...route}
             scroll={false}
-            imageThumb={character.imageThumb}
-            imageThumbSize={character.imageThumbSize}
+            portrait={character.portrait}
             label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
@@ -418,8 +414,8 @@ function UpdatedCharacterCard({
 }) {
   const oldVersionLink = previousVersion ? characterPathWithModal(previousVersion, character.name) : undefined;
   const newVersionLink = characterPathWithModal(version, character.name);
-  const oldComparisonImage = character.image?.oldThumb;
-  const newComparisonImage = character.image?.newThumb;
+  const oldComparisonPortrait = character.image?.oldPortrait;
+  const newComparisonPortrait = character.image?.newPortrait;
   const className = virtualized
     ? 'c-changelog__update-item c-changelog__update-item--virtual'
     : 'c-changelog__update-item';
@@ -427,33 +423,29 @@ function UpdatedCharacterCard({
   return (
     <div className={className} key={character.name}>
       <div className="c-changelog__update-media">
-        {character.imageThumb ? (
-          <ChangelogCharacterLink
-            {...newVersionLink}
-            scroll={false}
-            imageThumb={character.imageThumb}
-            imageThumbSize={character.imageThumbSize}
-            label={`正在打开 ${character.name} 详情`}
-            className="block w-full h-full"
-          >
-            <img
-              src={character.imageThumb}
-              alt={character.name}
-              className="c-changelog__update-img transition-opacity hover:opacity-85"
-              loading="lazy"
-            />
-          </ChangelogCharacterLink>
-        ) : (
-          <div className="w-full h-full bg-neutral-900" />
-        )}
+        <ChangelogCharacterLink
+          {...newVersionLink}
+          scroll={false}
+          portrait={character.portrait}
+          label={`正在打开 ${character.name} 详情`}
+          className="block w-full h-full"
+        >
+          <CharacterPortraitImage
+            portrait={character.portrait}
+            delivery="thumbnail"
+            sizes="3.5rem"
+            alt={character.name}
+            className="c-changelog__update-img transition-opacity hover:opacity-85"
+            loading="lazy"
+          />
+        </ChangelogCharacterLink>
       </div>
       <div className="c-changelog__update-content">
         <div className="c-changelog__update-name">
           <ChangelogCharacterLink
             {...newVersionLink}
             scroll={false}
-            imageThumb={character.imageThumb}
-            imageThumbSize={character.imageThumbSize}
+            portrait={character.portrait}
             label={`正在打开 ${character.name} 详情`}
             className="hover:text-primary transition-colors"
           >
@@ -493,7 +485,7 @@ function UpdatedCharacterCard({
             )}
           </div>
 
-          {character.image && oldComparisonImage && newComparisonImage && (
+          {character.image && oldComparisonPortrait && newComparisonPortrait && (
             <div className="c-changelog__img-change">
               <span className="c-changelog__img-label">人物原画更新:</span>
               <div className="c-changelog__img-comparison">
@@ -502,22 +494,25 @@ function UpdatedCharacterCard({
                     <ChangelogCharacterLink
                       {...oldVersionLink}
                       scroll={false}
-                      imageThumb={oldComparisonImage}
-                      imageThumbSize={character.image?.oldThumbSize}
+                      portrait={oldComparisonPortrait}
                       label={`正在打开 ${character.name} 详情`}
                       title={`在 ${previousVersion ? VERSION_LABELS[previousVersion] : ''} 版本中查看`}
                       className="block w-full h-full"
                     >
-                      <img
-                        src={oldComparisonImage}
+                      <CharacterPortraitImage
+                        portrait={oldComparisonPortrait}
+                        delivery="thumbnail"
+                        sizes="2.5rem"
                         alt="旧版原画"
                         className="c-changelog__compare-img"
                         loading="lazy"
                       />
                     </ChangelogCharacterLink>
                   ) : (
-                    <img
-                      src={oldComparisonImage}
+                    <CharacterPortraitImage
+                      portrait={oldComparisonPortrait}
+                      delivery="thumbnail"
+                      sizes="2.5rem"
                       alt="旧版原画"
                       className="c-changelog__compare-img"
                       loading="lazy"
@@ -529,14 +524,15 @@ function UpdatedCharacterCard({
                   <ChangelogCharacterLink
                     {...newVersionLink}
                     scroll={false}
-                    imageThumb={newComparisonImage}
-                    imageThumbSize={character.image?.newThumbSize ?? character.imageThumbSize}
+                    portrait={newComparisonPortrait}
                     label={`正在打开 ${character.name} 详情`}
                     title={`在 ${VERSION_LABELS[version]} 版本中查看`}
                     className="block w-full h-full"
                   >
-                    <img
-                      src={newComparisonImage}
+                    <CharacterPortraitImage
+                      portrait={newComparisonPortrait}
+                      delivery="thumbnail"
+                      sizes="2.5rem"
                       alt="新版原画"
                       className="c-changelog__compare-img"
                       loading="lazy"
@@ -669,8 +665,8 @@ export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
         const addedCount = item.added.length;
         const removedCount = item.removed.length;
         const updatedCount = item.updated.length;
-        const version = item.version as VersionKey;
-        const previousVersion = getPreviousChangelogVersion(item.version);
+        const version = item.version;
+        const previousVersion = getPreviousChangelogVersion(version);
 
         return (
           <div className="c-changelog__item" id={`version-${item.version}`} key={item.version}>

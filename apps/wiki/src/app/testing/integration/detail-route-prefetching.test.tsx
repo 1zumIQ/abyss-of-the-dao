@@ -427,7 +427,11 @@ const baseCharacter = {
   realm: '元婴期',
   realmTier: '元婴期',
   rawText: '林若悠',
-  image: 'lin.png',
+  portraits: {
+    default: [],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage detail route navigation', () => {
@@ -465,8 +469,8 @@ describe('StandaloneCharacterPage detail route navigation', () => {
   });
 
   it('uses document navigation for neighboring character detail links', () => {
-    const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
-    const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月', image: 'su.png' } satisfies CharacterRecord;
+    const previousCharacter = { ...baseCharacter, id: 2, name: '乔梦玉' } satisfies CharacterRecord;
+    const nextCharacter = { ...baseCharacter, id: 3, name: '苏明月' } satisfies CharacterRecord;
 
     render(
       <StandaloneCharacterPage
@@ -483,7 +487,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
   });
 
   it('uses document navigation for generated markdown character links', () => {
-    const linkedCharacter = { ...baseCharacter, id: 2, name: '乔梦玉', image: 'qiao.png' } satisfies CharacterRecord;
+    const linkedCharacter = { ...baseCharacter, id: 2, name: '乔梦玉' } satisfies CharacterRecord;
 
     render(
       <StandaloneCharacterPage
@@ -510,7 +514,6 @@ describe('StandaloneCharacterPage detail route navigation', () => {
       id: 4,
       name: '苏琉璃',
       aliases: ['东极青木域'],
-      image: 'su.png',
     } satisfies CharacterRecord;
     const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();

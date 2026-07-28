@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { loadCatalogChangelog } from '@daoyuan/catalog-data/server';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import type { ChangelogItem } from '../internal/changelog-item';
 
 export type PublishedChangelogItem = ChangelogItem;
@@ -9,11 +9,10 @@ export type PublishedChangelogItem = ChangelogItem;
 export type ChangelogNavigationItem = Pick<PublishedChangelogItem, 'version' | 'label'>;
 
 export function getPublishedChangelog(): PublishedChangelogItem[] {
-  const publishedEntries = loadCatalogChangelog().filter(({ version }) => (
-    PUBLISHED_VERSION_KEYS.some((publishedVersion) => publishedVersion === version)
-  ));
-
-  return [...publishedEntries] as unknown as PublishedChangelogItem[];
+  return loadCatalogChangelog().flatMap((entry) => {
+    const version = normalizeVersionKey(entry.version);
+    return version ? [{ ...entry, version }] : [];
+  });
 }
 
 export function getChangelogNavigationItems(): ChangelogNavigationItem[] {

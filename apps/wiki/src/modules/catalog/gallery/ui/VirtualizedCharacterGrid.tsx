@@ -23,7 +23,6 @@ interface VirtualizedCharacterGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onIntentPrefetch?: (character: GalleryCharacter) => void;
   freezeMeasurements?: boolean;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
@@ -67,7 +66,6 @@ interface CharacterRowGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onIntentPrefetch?: (character: GalleryCharacter) => void;
   portraitVariant?: PortraitVariant;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
 }
@@ -219,7 +217,6 @@ function CharacterRowGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onIntentPrefetch,
   portraitVariant,
   getRouteTarget,
 }: CharacterRowGridProps) {
@@ -264,7 +261,6 @@ function CharacterRowGrid({
               favorite={favoriteNames.has(character.name)}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onIntentPrefetch={onIntentPrefetch}
               portraitVariant={portraitVariant}
               routeTarget={getRouteTarget?.(character)}
               imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
@@ -314,7 +310,6 @@ export function VirtualizedCharacterGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onIntentPrefetch,
   freezeMeasurements = false,
   portraitVariant,
   getRouteTarget,
@@ -465,7 +460,6 @@ export function VirtualizedCharacterGrid({
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onIntentPrefetch={onIntentPrefetch}
               portraitVariant={portraitVariant}
               getRouteTarget={getRouteTarget}
             />
@@ -510,7 +504,6 @@ export function VirtualizedCharacterGrid({
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen}
-                onIntentPrefetch={onIntentPrefetch}
                 portraitVariant={portraitVariant}
                 getRouteTarget={getRouteTarget}
               />

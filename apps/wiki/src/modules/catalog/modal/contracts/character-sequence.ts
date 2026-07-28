@@ -3,7 +3,6 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 export type ModalCharacterSequenceEntry = {
   version: VersionKey;
   name: string;
-  imageThumb?: string;
 };
 
 export type ResolvedModalCharacterSequence = {

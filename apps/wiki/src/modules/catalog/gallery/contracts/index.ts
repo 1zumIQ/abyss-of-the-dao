@@ -1,13 +1,9 @@
 import type {
-  CharacterPortraitAsset,
   CharacterRecord,
+  PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-
-type GalleryPortraitAsset = Pick<
-  CharacterPortraitAsset,
-  'image' | 'imageSize' | 'imageThumb' | 'imageThumbSize'
->;
+import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 export type GalleryCharacter = Pick<
   CharacterRecord,
@@ -20,16 +16,25 @@ export type GalleryCharacter = Pick<
   | 'world'
   | 'realm'
   | 'realmTier'
-  | 'image'
-  | 'imageSize'
-  | 'imageThumb'
-  | 'imageThumbSize'
 > & {
   cardSummary: string;
-  portraitVariants?: {
-    female?: GalleryPortraitAsset;
-  };
+  portrait?: WikiPortraitSource;
+  femalePortrait?: WikiPortraitSource;
 };
+
+export function galleryHasFemalePortrait(character: GalleryCharacter): boolean {
+  return character.gender === '男' && character.femalePortrait !== undefined;
+}
+
+export function galleryPortraitFor(
+  character: GalleryCharacter,
+  variant?: PortraitVariant,
+): WikiPortraitSource | undefined {
+  if (variant === 'female' && galleryHasFemalePortrait(character)) {
+    return character.femalePortrait;
+  }
+  return character.portrait;
+}
 
 export type GalleryData = {
   sourceVersion: VersionKey;

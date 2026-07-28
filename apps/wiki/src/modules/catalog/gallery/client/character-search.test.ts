@@ -13,7 +13,6 @@ function character(overrides: Partial<GalleryCharacter> = {}): GalleryCharacter 
     world: '玄天界',
     realm: '合体后期',
     realmTier: '合体期',
-    image: '',
     cardSummary: '曾在天南游历',
     ...overrides,
   };

@@ -425,7 +425,7 @@ describe('buildCharacterData', () => {
       defaultTestConfig,
     );
 
-    expect(result.schemaVersion).toBe(3);
+    expect(result.schemaVersion).toBe(4);
     expect(result.sourceVersion).toBe('v50');
     expect(result.stats.sourceEntries).toBe(2);
     expect(result.stats.characterCount).toBe(1);

@@ -39,11 +39,15 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__mobile-scroll-arrow-container--loading')).not.toBeNull();
   });
 
-  it('applies image-size-derived modal variables to optimistic loading shells', () => {
+  it('renders the canonical original and inline blur in optimistic loading shells', () => {
     const { container } = render(
       <CharacterModalLoadingState
-        imageThumb="https://cdn.example.com/lin.thumb.webp"
-        imageSize={{ width: 900, height: 1200 }}
+        portrait={{
+          url: 'https://cdn.example.com/lin.webp',
+          width: 900,
+          height: 1200,
+          blurDataURL: 'data:image/webp;base64,UklGRg==',
+        }}
       />,
     );
     const dialog = screen.getByRole('dialog', { name: '人物详情' });
@@ -62,8 +66,12 @@ describe('route loading states', () => {
     expect(media).toHaveClass('c-character-modal__media--opening');
     expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
-      'https://cdn.example.com/lin.thumb.webp',
+      'https://cdn.example.com/lin.webp',
     );
+    expect(container.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
+      backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
+    });
+    expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();
   });
 
   it('cancels an optimistic modal only after a complete backdrop press', () => {

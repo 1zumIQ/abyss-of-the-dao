@@ -1,4 +1,8 @@
-import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import {
+  createEnvelopeSchema,
+  createUnversionedLegacySchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import {
   GENDERS,
   REALM_TIERS,
@@ -9,11 +13,11 @@ import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
-export const DATASET_CHARACTER_SCHEMA_VERSION = 3 as const;
+export const DATASET_CHARACTER_SCHEMA_VERSION = 4 as const;
 export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 2 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 2 as const;
-export const CATALOG_CHANGELOG_SCHEMA_VERSION = 2 as const;
+export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
 const nonNegativeSafeIntegerSchema = z.number().int().safe().nonnegative();
@@ -26,13 +30,6 @@ const canonicalIsoTimestampSchema = z.string().refine((value) => {
 const characterImageSizeSchema = z.object({
   width: positiveSafeIntegerSchema,
   height: positiveSafeIntegerSchema,
-});
-
-const characterPortraitAssetSchema = z.strictObject({
-  image: z.string(),
-  imageSize: characterImageSizeSchema.optional(),
-  imageOg: z.string().optional(),
-  imageOgSize: characterImageSizeSchema.optional(),
 });
 
 const portraitAssetSchema = z.strictObject({
@@ -67,70 +64,14 @@ const characterRecordBaseSchema = z.strictObject({
   realm: z.string(),
   realmTier: z.enum(REALM_TIERS),
   rawText: z.string(),
-  image: z.string(),
-  imageSize: characterImageSizeSchema.optional(),
-  imageOg: z.string().optional(),
-  imageOgSize: characterImageSizeSchema.optional(),
   portraits: z.strictObject({
     default: z.array(portraitAssetSchema),
     female: z.array(portraitAssetSchema),
     special: z.array(portraitAssetSchema),
   }),
-  portraitVariants: z.object({
-    female: characterPortraitAssetSchema.optional(),
-  }).optional(),
 });
 
-const characterRecordSchema = characterRecordBaseSchema.superRefine((character, context) => {
-  const defaultPortrait = character.portraits.default[0];
-  if (defaultPortrait) {
-    if (
-      character.image !== defaultPortrait.url
-      || character.imageSize?.width !== defaultPortrait.width
-      || character.imageSize?.height !== defaultPortrait.height
-      || character.imageOg !== defaultPortrait.og.url
-      || character.imageOgSize?.width !== defaultPortrait.og.width
-      || character.imageOgSize?.height !== defaultPortrait.og.height
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['portraits', 'default', 0],
-        message: 'Default portrait compatibility fields must match portraits.default[0]',
-      });
-    }
-  } else if (character.image !== '') {
-    context.addIssue({
-      code: 'custom',
-      path: ['image'],
-      message: 'Characters without a default portrait must have an empty image',
-    });
-  }
-
-  const femalePortrait = character.portraits.female[0];
-  const femaleCompatibility = character.portraitVariants?.female;
-  if (femalePortrait) {
-    if (
-      femaleCompatibility?.image !== femalePortrait.url
-      || femaleCompatibility.imageSize?.width !== femalePortrait.width
-      || femaleCompatibility.imageSize?.height !== femalePortrait.height
-      || femaleCompatibility.imageOg !== femalePortrait.og.url
-      || femaleCompatibility.imageOgSize?.width !== femalePortrait.og.width
-      || femaleCompatibility.imageOgSize?.height !== femalePortrait.og.height
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['portraits', 'female', 0],
-        message: 'Female portrait compatibility fields must match portraits.female[0]',
-      });
-    }
-  } else if (femaleCompatibility !== undefined) {
-    context.addIssue({
-      code: 'custom',
-      path: ['portraitVariants', 'female'],
-      message: 'Female portrait compatibility fields require portraits.female[0]',
-    });
-  }
-});
+const characterRecordSchema = characterRecordBaseSchema;
 
 const datasetIndexStatsSchema = z.object({
   sourceEntries: nonNegativeSafeIntegerSchema,
@@ -397,7 +338,21 @@ export const datasetFortuneIndexCodec = createVersionedEnvelopeCodec({
     : persisted.data,
 });
 
-const changelogAddedItemSchema = z.object({
+const changelogPortraitSchema = z.object({
+  url: z.string().min(1),
+  width: positiveSafeIntegerSchema.optional(),
+  height: positiveSafeIntegerSchema.optional(),
+  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u).optional(),
+}).superRefine((portrait, context) => {
+  if ((portrait.width === undefined) !== (portrait.height === undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: portrait.width === undefined ? ['width'] : ['height'],
+      message: 'Portrait width and height must be provided together',
+    });
+  }
+});
+const legacyChangelogAddedItemSchema = z.object({
   name: z.string(),
   gender: z.string(),
   realm: z.string(),
@@ -412,7 +367,7 @@ const changelogSettingChangeSchema = z.object({
   oldValue: z.string(),
   newValue: z.string(),
 });
-const changelogUpdatedItemSchema = z.object({
+const legacyChangelogUpdatedItemSchema = z.object({
   name: z.string(),
   image: z.object({
     oldThumb: z.string(),
@@ -429,6 +384,33 @@ const changelogUpdatedItemSchema = z.object({
   imageThumb: z.string(),
   imageThumbSize: characterImageSizeSchema.optional(),
 });
+const legacyCatalogChangelogEntrySchema = z.object({
+  version: concreteVersionSchema,
+  label: z.string(),
+  added: z.array(legacyChangelogAddedItemSchema),
+  removed: z.array(changelogRemovedItemSchema),
+  updated: z.array(legacyChangelogUpdatedItemSchema),
+});
+const legacyCatalogChangelogDataSchema = z.object({
+  entries: z.array(legacyCatalogChangelogEntrySchema),
+});
+const changelogAddedItemSchema = legacyChangelogAddedItemSchema.omit({
+  imageThumb: true,
+  imageThumbSize: true,
+}).extend({
+  portrait: changelogPortraitSchema,
+});
+const changelogUpdatedItemSchema = legacyChangelogUpdatedItemSchema.omit({
+  image: true,
+  imageThumb: true,
+  imageThumbSize: true,
+}).extend({
+  image: z.object({
+    oldPortrait: changelogPortraitSchema,
+    newPortrait: changelogPortraitSchema,
+  }).optional(),
+  portrait: changelogPortraitSchema,
+});
 const catalogChangelogEntrySchema = z.object({
   version: concreteVersionSchema,
   label: z.string(),
@@ -439,22 +421,95 @@ const catalogChangelogEntrySchema = z.object({
 const catalogChangelogDataSchema = z.object({
   entries: z.array(catalogChangelogEntrySchema),
 });
-const legacyCatalogChangelogSchema = z.array(catalogChangelogEntrySchema);
+const legacyCatalogChangelogV1Schema = createUnversionedLegacySchema(
+  z.array(legacyCatalogChangelogEntrySchema),
+);
+const legacyCatalogChangelogV2Schema = createEnvelopeSchema(
+  2,
+  legacyCatalogChangelogDataSchema,
+);
 const currentCatalogChangelogSchema = createEnvelopeSchema(
   CATALOG_CHANGELOG_SCHEMA_VERSION,
   catalogChangelogDataSchema,
 );
 
+function migrateLegacyChangelogPortrait(
+  url: string,
+  size: z.infer<typeof characterImageSizeSchema> | undefined,
+): z.infer<typeof changelogPortraitSchema> {
+  return {
+    url,
+    ...(size ? { width: size.width, height: size.height } : {}),
+  };
+}
+
+function migrateLegacyCatalogChangelogEntry(
+  entry: z.infer<typeof legacyCatalogChangelogEntrySchema>,
+): z.infer<typeof catalogChangelogEntrySchema> {
+  return {
+    version: entry.version,
+    label: entry.label,
+    added: entry.added.map((character) => ({
+      name: character.name,
+      gender: character.gender,
+      realm: character.realm,
+      realmTier: character.realmTier,
+      affiliation: character.affiliation,
+      portrait: migrateLegacyChangelogPortrait(
+        character.imageThumb,
+        character.imageThumbSize,
+      ),
+    })),
+    removed: entry.removed,
+    updated: entry.updated.map((character) => ({
+      name: character.name,
+      ...(character.image
+        ? {
+            image: {
+              oldPortrait: migrateLegacyChangelogPortrait(
+                character.image.oldThumb,
+                character.image.oldThumbSize,
+              ),
+              newPortrait: migrateLegacyChangelogPortrait(
+                character.image.newThumb,
+                character.image.newThumbSize,
+              ),
+            },
+          }
+        : {}),
+      settings: character.settings,
+      textUpdatedFields: character.textUpdatedFields,
+      gender: character.gender,
+      realm: character.realm,
+      realmTier: character.realmTier,
+      affiliation: character.affiliation,
+      portrait: migrateLegacyChangelogPortrait(
+        character.imageThumb,
+        character.imageThumbSize,
+      ),
+    })),
+  };
+}
+
 export const catalogChangelogCodec = createVersionedEnvelopeCodec({
   schemaVersion: CATALOG_CHANGELOG_SCHEMA_VERSION,
   dataSchema: catalogChangelogDataSchema,
   persistedSchema: z.union([
-    legacyCatalogChangelogSchema,
+    legacyCatalogChangelogV1Schema,
+    legacyCatalogChangelogV2Schema,
     currentCatalogChangelogSchema,
   ]),
-  migrate: (persisted) => Array.isArray(persisted)
-    ? { entries: persisted }
-    : persisted.data,
+  migrate: (persisted) => {
+    if (Array.isArray(persisted)) {
+      return { entries: persisted.map(migrateLegacyCatalogChangelogEntry) };
+    }
+    if (persisted.schemaVersion === 2) {
+      return {
+        entries: persisted.data.entries.map(migrateLegacyCatalogChangelogEntry),
+      };
+    }
+    return persisted.data;
+  },
 });
 
 export type DatasetIndex = z.infer<typeof datasetIndexDataSchema>;
@@ -462,6 +517,7 @@ export type DatasetCharacterFile = z.infer<typeof datasetCharacterDataSchema>;
 export type DatasetLoreIndex = z.infer<typeof datasetLoreIndexDataSchema>;
 export type DatasetLoreFile = z.infer<typeof datasetLoreFileDataSchema>;
 export type DatasetFortuneIndex = z.infer<typeof datasetFortuneIndexDataSchema>;
+export type CatalogChangelogPortrait = z.infer<typeof changelogPortraitSchema>;
 export type CatalogChangelogArtifactEntry = z.infer<typeof catalogChangelogEntrySchema>;
 export type CatalogChangelogUpdatedItem = z.infer<typeof changelogUpdatedItemSchema>;
 export type CatalogChangelogSettingChange = z.infer<typeof changelogSettingChangeSchema>;
