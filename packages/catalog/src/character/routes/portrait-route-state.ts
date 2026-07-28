@@ -1,6 +1,7 @@
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import {
   hasFemalePortraitVariant,
+  hasSpecialPortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
   type PortraitVariant,
@@ -38,8 +39,10 @@ export function resolvePortraitRouteState({
   waitForPreferenceHydration = false,
 }: ResolvePortraitRouteStateInput): PortraitRouteState {
   const normalizedUrlPortrait = normalizePortraitVariant(currentUrlPortrait);
+  const supportsFemale = hasFemalePortraitVariant(character);
+  const supportsSpecial = !supportsFemale && hasSpecialPortraitVariant(character);
 
-  if (hasFemalePortraitVariant(character)) {
+  if (supportsFemale || supportsSpecial) {
     if (!normalizedUrlPortrait && waitForPreferenceHydration && !isPortraitHydrated) {
       return {
         activeVariant: 'male',
@@ -49,18 +52,26 @@ export function resolvePortraitRouteState({
       };
     }
 
-    const activeVariant = normalizedUrlPortrait ?? fallbackPortrait ?? 'male';
+    const isSupported = (variant: PortraitVariant | undefined): variant is PortraitVariant => (
+      variant === 'male'
+      || (variant === 'female' && supportsFemale)
+      || (variant === 'special' && supportsSpecial)
+    );
+    const urlVariant = normalizedUrlPortrait
+      ? (isSupported(normalizedUrlPortrait) ? normalizedUrlPortrait : 'male')
+      : undefined;
+    const fallbackVariant = isSupported(fallbackPortrait) ? fallbackPortrait : undefined;
     return {
-      activeVariant,
-      explicitVariant: normalizedUrlPortrait ?? (fallbackShouldShare ? fallbackPortrait : undefined),
+      activeVariant: urlVariant ?? fallbackVariant ?? 'male',
+      explicitVariant: urlVariant ?? (fallbackShouldShare ? fallbackVariant : undefined),
       currentUrlPortrait,
-      normalizedUrlPortrait,
+      normalizedUrlPortrait: urlVariant,
     };
   }
 
   if (character.gender === '男') {
     const requested = normalizedUrlPortrait ?? (fallbackShouldShare ? fallbackPortrait : undefined);
-    const nextPortrait = requested === 'female' ? 'male' : requested;
+    const nextPortrait = requested ? 'male' : requested;
     return {
       activeVariant: 'male',
       explicitVariant: nextPortrait,

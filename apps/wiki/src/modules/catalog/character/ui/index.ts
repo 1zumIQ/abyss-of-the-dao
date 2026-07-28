@@ -9,4 +9,5 @@ export {
   type CharacterPortraitImageProps,
 } from './CharacterPortraitImage';
 export { InfoGrid } from './InfoGrid';
+export { PortraitIndexToggle } from './PortraitIndexToggle';
 export { PortraitVariantToggle } from './PortraitVariantToggle';

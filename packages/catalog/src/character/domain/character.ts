@@ -96,7 +96,7 @@ export interface CharacterPortraits {
   special: PortraitAsset[];
 }
 
-export type PortraitVariant = 'male' | 'female';
+export type PortraitVariant = 'male' | 'female' | 'special';
 
 export interface CharacterPortraitAsset {
   image: string;
@@ -226,7 +226,7 @@ export function realmSortWeight(realm: RealmTier): number {
 export function normalizePortraitVariant(value: unknown): PortraitVariant | undefined {
   if (typeof value !== 'string') return undefined;
   const variant = value.trim().toLowerCase();
-  if (variant === 'male' || variant === 'female') return variant;
+  if (variant === 'male' || variant === 'female' || variant === 'special') return variant;
   return undefined;
 }
 
@@ -238,14 +238,28 @@ export function hasFemalePortraitVariant(character: CharacterFemalePortraitLike)
   );
 }
 
+export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLike): boolean {
+  return Boolean(character.portraits?.special[0]?.url.trim());
+}
+
+export function characterPortraitAssetsFor(
+  character: CharacterPrimaryPortraitLike,
+  variant?: PortraitVariant,
+): PortraitAsset[] {
+  const portraits = character.portraits;
+  if (!portraits) return [];
+  if (variant === 'female') return portraits.female;
+  if (variant === 'special') return portraits.special;
+  return portraits.default;
+}
+
 export function characterPrimaryPortraitFor(
   character: CharacterPrimaryPortraitLike,
   variant?: PortraitVariant,
+  index = 0,
 ): PortraitAsset | undefined {
-  if (variant === 'female') {
-    return character.portraits?.female[0] ?? character.portraits?.default[0];
-  }
-  return character.portraits?.default[0];
+  const assets = characterPortraitAssetsFor(character, variant);
+  return assets[index] ?? assets[0] ?? character.portraits?.default[0];
 }
 
 export function defaultCharacterPortraitAsset(character: CharacterPortraitLike): CharacterPortraitAsset {
