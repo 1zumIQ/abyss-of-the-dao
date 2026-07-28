@@ -2564,6 +2564,13 @@ migratedPublicEntries.push(
     runtimeKind: 'build',
   },
   {
+    id: 'catalog-data.image-normalizer',
+    sourceRoot: 'packages/catalog-data/src/images/image-normalizer.ts',
+    entryFile: 'packages/catalog-data/src/images/image-normalizer.ts',
+    importPath: '@daoyuan/catalog-data/image-normalizer',
+    runtimeKind: 'server',
+  },
+  {
     id: 'catalog-data.term-summaries',
     sourceRoot: 'packages/catalog-data/src/terms/generate-term-summaries.ts',
     entryFile: 'packages/catalog-data/src/terms/generate-term-summaries.ts',
@@ -2688,6 +2695,7 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.applause-registry', to: 'catalog.applause.domain' },
   { from: 'catalog-data.applause-registry', to: 'catalog.versioning' },
   { from: 'catalog-data.applause-registry', to: 'catalog.character.domain' },
+  { from: 'workshop.assets.server', to: 'catalog-data.image-normalizer' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.artifacts' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.paths' },
   { from: 'catalog-data.term-summaries', to: 'catalog-data.term-summary-prompt' },

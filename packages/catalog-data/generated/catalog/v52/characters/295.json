@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -19,20 +19,32 @@
       "realm": "化神中期",
       "realmTier": "化神期",
       "rawText": "桃夭诺:\n    基本信息:\n      姓名: 桃夭诺\n      职位: 桃花宗圣女\n      境界: 化神中期\n    外貌:\n      体态: 身高165cm，身姿窈窕柔美如初绽春桃。肌肤白皙细腻透粉晕，眼似含露秋水眸光温柔。\n      特征: 黑发以桃花木簪挽起，着粉白渐变轻纱长裙绣落英。气质恬静悲悯如避风港。\n    核心能力:\n      主修: 《护心凝缘诀》，守护真情净化心魔治愈神魂，防御治愈力极强。\n      神通: 桃花结界（隔绝恶意攻击探查，恢复生机）；问心落英（附带情缘花瓣直击道心，破心魔或灼烧神魂警告）。\n    地位与事迹:\n      地位: 宗主亲传弟子，下任宗主接班人。\n      事迹: 曾不顾危险涉入散修混战张开结界平息战火并耗本源疗伤，被尊“桃源仙子”。面对合欢宗挑衅保持道心，以问心落英唤醒合欢宗底层女修良知。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A1%83%E5%A4%AD%E8%AF%BA.portrait.2d4adb.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.2d4adbc5d0.webp",
       "imageSize": {
         "width": 533,
         "height": 800
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A1%83%E5%A4%AD%E8%AF%BA.og.e18fc2.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.og.e18fc218b8.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%A1%83%E5%A4%AD%E8%AF%BA.thumb.00a29b.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.2d4adbc5d0.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoHAAoAAkA4JYgCdADzVKYAAP7YSk/n5CnAak3pNC1g8ryJVKlwCm2WiRCu397RGpTRxKYaHYNISkls3tkjwv2VJbDUgAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.og.e18fc218b8.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

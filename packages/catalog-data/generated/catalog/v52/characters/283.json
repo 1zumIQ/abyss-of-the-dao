@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v52",
     "character": {
@@ -17,20 +17,32 @@
       "realm": "筑基初期",
       "realmTier": "筑基期",
       "rawText": "##角色信息\n姓名：柳舞蝶(柳青螭的妹妹)\n身份：大周仙朝罪臣之女\n境界：筑基初期\n性格：元气满满、活泼可爱。但也带着一丝天真的残酷，近乎病娇。\n外貌：年约十岁，已是美人胚子。雪白长发自然披散，脸颊莹白如玉。双眸为黄金竖瞳，常被误认为是化形妖物，实则为纯正人族。凤眼微挑，妩媚初显。身高约一米三五，鹅黄短衫配墨黑长裤，腰间系一条亮黄连珠，脚蹬黑色小靴。\n##功法与能力\n巴蛇精血淬体：被以一滴巴蛇精血重铸肉身，对毒类功法有了极高亲和力，可调用奇毒但未学功法。\n姐姐的加护：经常独自在外游玩，可随时远遁至姐姐身边。\n巴蛇余威：继承了一丝巴蛇的吞噬本能，食量惊人，但也对美食毫无抵抗，随时可能被拐走，和姐姐一样无论何时都在吃东西，有吃不完的零食。\n##性格\n天真烂漫，喜欢撒娇，一旦认定敌人，便笑容不减地痛下杀手。\n##地位与事迹\n  - 大周某朝中臣子幺女，因父亲触犯龙颜全家被屠。她至濒死之际被柳青螭救下。并以一滴巴蛇精血为她重铸肉身，从此她将青螭视为唯一的亲人。最大的心愿是有朝一日向姬昊天复仇\n  - 因与柳青螭同姓，单方面自认其妹，青螭苦笑应下，目前与青螭同住。\n  - 无论何时都把“青螭姐姐”挂在嘴上。当好感度达标时，可被带去见她那传说中的姐姐。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E8%88%9E%E8%9D%B6.portrait.abb048.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.image.abb04819c8.webp",
       "imageSize": {
         "width": 1254,
         "height": 1254
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E8%88%9E%E8%9D%B6.og.7541c5.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.og.7541c5c638.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 512
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%9F%B3%E8%88%9E%E8%9D%B6.thumb.844f22.webp",
-      "imageThumbSize": {
-        "width": 768,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.image.abb04819c8.webp",
+            "width": 1254,
+            "height": 1254,
+            "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAABQAgCdASoKAAoAAkA4JZQCdAYt9a4a70AfmAAA/thRU0Pk6UKCkW1lKkU19ndOPvc04nEyFTx8EXsCrDyZzf9nDwAEx8ngABLXxqm7edFDllMPFg+YpruwjDP3wzAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9F%B3%E8%88%9E%E8%9D%B6.og.7541c5c638.jpg",
+              "width": 512,
+              "height": 512
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

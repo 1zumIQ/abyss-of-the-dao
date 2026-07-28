@@ -5,12 +5,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildCharacterData,
-  extractImageMapFromDeclaration,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
 } from './data-cleaner';
 import { loadExtractionConfig } from './extraction-config';
-import { scopeOverlayImagesToVersion } from './build-data';
+import {
+  applySourcePortraitOverrides,
+  decodeLegacySourcePortraits,
+} from '../images/portrait-sources';
 import {
   PUBLISHED_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
@@ -39,7 +41,6 @@ import {
   publicApplauseCharacterRegistryCodec,
 } from '@daoyuan/catalog-data/applause-registry';
 import { monorepoRoot } from '@daoyuan/catalog-data/paths';
-import { decodeSourceRegexScripts } from '../source/source-json';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/catalog/versions/v49/source.json');
@@ -51,16 +52,6 @@ const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.
 
 function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
-}
-
-function getMvuStatusReplaceString(source: unknown): string {
-  const script = decodeSourceRegexScripts(source)
-    .find((item) => item.scriptName === 'MVU状态栏');
-  if (typeof script?.replaceString !== 'string') {
-    throw new Error('Missing MVU状态栏 replaceString');
-  }
-
-  return script.replaceString;
 }
 
 function expectSingleImageField(data: ReturnType<typeof buildCharacterData>) {
@@ -75,46 +66,54 @@ describe('real data build', () => {
     const source50 = JSON.parse(fs.readFileSync(source50JsonPath, 'utf8')) as unknown;
     const source51 = JSON.parse(fs.readFileSync(source51JsonPath, 'utf8')) as unknown;
     const source52 = JSON.parse(fs.readFileSync(source52JsonPath, 'utf8')) as unknown;
-    const images49Json = extractImageMapFromDeclaration(getMvuStatusReplaceString(source49), 'charPortraits');
-    const images50 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source50), 'charPortraits');
-    const images51 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source51), 'charPortraits');
-    const images52 = extractImageMapFromDeclaration(getMvuStatusReplaceString(source52), 'charPortraits');
     const manualOverlays = parseVersionedCharacterOverlayMap(
       JSON.parse(fs.readFileSync(manualOverlayPath, 'utf8')) as unknown,
       'data/catalog/character-overrides.json',
     );
     const data49 = buildCharacterData(
       source49,
-      { v49: images49Json, v50: {}, v51: {}, v52: {} },
+      applySourcePortraitOverrides(
+        decodeLegacySourcePortraits(source49),
+        manualOverlays.sourceImages.v49,
+      ),
       new Date('2026-06-08T00:00:00.000Z'),
-      scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'), 'v49'),
+      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v49'),
       'v49',
       manualOverlays.textReplacements,
       loadExtractionConfig('v49', extractionSettingPath),
     );
     const data50 = buildCharacterData(
       source50,
-      { v49: {}, v50: images50, v51: {}, v52: {} },
+      applySourcePortraitOverrides(
+        decodeLegacySourcePortraits(source50),
+        manualOverlays.sourceImages.v50,
+      ),
       new Date('2026-06-08T00:00:00.000Z'),
-      scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'), 'v50'),
+      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v50'),
       'v50',
       manualOverlays.textReplacements,
       loadExtractionConfig('v50', extractionSettingPath),
     );
     const data51 = buildCharacterData(
       source51,
-      { v49: {}, v50: {}, v51: images51, v52: {} },
+      applySourcePortraitOverrides(
+        decodeLegacySourcePortraits(source51),
+        manualOverlays.sourceImages.v51,
+      ),
       new Date('2026-06-08T00:00:00.000Z'),
-      scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'), 'v51'),
+      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v51'),
       'v51',
       manualOverlays.textReplacements,
       loadExtractionConfig('v51', extractionSettingPath),
     );
     const data52 = buildCharacterData(
       source52,
-      { v49: {}, v50: {}, v51: {}, v52: images52 },
+      applySourcePortraitOverrides(
+        decodeLegacySourcePortraits(source52),
+        manualOverlays.sourceImages.v52,
+      ),
       new Date('2026-06-08T00:00:00.000Z'),
-      scopeOverlayImagesToVersion(resolveCharacterOverlaysForVersion({}, manualOverlays, 'v52'), 'v52'),
+      resolveCharacterOverlaysForVersion({}, manualOverlays, 'v52'),
       'v52',
       manualOverlays.textReplacements,
       loadExtractionConfig('v52', extractionSettingPath),
@@ -319,7 +318,7 @@ describe('real data build', () => {
           name: '林若悠',
           aliases: ['玉灵宫圣女', '空明幻体'],
           image: expect.stringContaining('https://'),
-          imageOg: expect.stringMatching(/\.og\.[a-f0-9]{6}\.jpg$/),
+          imageOg: expect.stringMatching(/\.og\.[a-f0-9]{10}\.jpg$/),
           imageSize: {
             width: expect.any(Number),
             height: expect.any(Number),
@@ -330,13 +329,7 @@ describe('real data build', () => {
           },
         },
       });
-      if (linCharacterFile.character.imageThumb) {
-        expect(linCharacterFile.character.imageThumb).toContain('https://cdn.daoyuan.mayuworld.com/');
-        expect(linCharacterFile.character.imageThumbSize).toEqual({
-          width: expect.any(Number),
-          height: expect.any(Number),
-        });
-      }
+      expect(linCharacterFile.character).not.toHaveProperty('imageThumb');
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
       expect(linCharacterFile.character.imageSize?.width).toBeGreaterThan(0);
       expect(linCharacterFile.character.imageSize?.height).toBeGreaterThan(0);

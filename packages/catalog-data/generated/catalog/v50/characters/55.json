@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -19,20 +19,32 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "## 角色信息\n  **名称:** 炎帝\n  **职位:** 太阳神宫之主\n  **境界:** 大乘后期\n\n  ## 角色外观\n  **外貌描述:**\n    - 一位身材魁梧如山岳的霸道男子，赤裸着上身，古铜色的皮肤上布满了玄奥的火焰图腾。\n    - 面容粗犷，眼神充满了侵略性与战斗的欲望。\n    - 全身气血旺盛如烘炉，仅仅站在那里，周围的空气都会被点燃。\n\n  ## 功法/能力\n  **主修功法:** 《太阳圣典》 - 太阳神宫的根本大法，将肉身淬炼到极致，可化身万丈巨人。\n  **神通:** [大日熔炉] - 将自身气血与太阳真火融合，创造一个能熔炼万物的恐怖领域。\n\n  ## 宗门地位/事迹\n  **地位:** 太阳神宫绝对的皇，他的意志不容违逆。\n  **事迹:**\n    - 一生都在追求极致的力量，毕生目标就是击败广寒宫的瑶汐，以证明体修才是最强大道。\n    - 性格暴烈，曾因一点小事就将一个前来挑衅的宗门夷为平地。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.portrait.9ea494.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.9ea4943c9b.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.og.856c3c.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.og.856c3cdc68.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E7%82%8E%E5%B8%9D.thumb.8620c6.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.image.9ea4943c9b.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQAgCdASoHAAoAAkA4JZgCdAD0uRxaCSAAAP72fr2FVGXDKJXyd6Kv+KXtvjlRzcAKJSFYFAxisgrUJui2kWhTcHFsaETGDZXSPt3cEu97hEq4If8H5eHy0e5HyFFjcQAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%82%8E%E5%B8%9D.og.856c3cdc68.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

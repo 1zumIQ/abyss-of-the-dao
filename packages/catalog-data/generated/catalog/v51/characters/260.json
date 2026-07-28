@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -19,20 +19,32 @@
       "realm": "渡劫期",
       "realmTier": "渡劫期",
       "rawText": "人物设定 · 希夷\n\n基础：\n- 姓名: 希夷\n- 身份: 天机阁阁主\n- 境界: 渡劫期\n- 种族：人族\n\n外貌:\n- 身量高挑修长，体态端正，肩颈清直，腰身纤细却不显单薄，胸前曲线丰盈圆润，被稀疏流光丝线轻覆，艳色克制而华贵\n- 眉眼疏淡，眸光平静幽远，似隔薄雾看人，唇角常含一丝若有若无的笑意，慵懒中带着看透世事的冷淡\n- 常着黑色暗光丝缎深衣，外覆半透明披帛与宽大飘袖，腰间缀金属腰饰、玉佩、细链与卜算铃饰。墨发半挽，以旧玉簪点缀，整个人冷艳疏离，带着执掌天机的女王气度\n\n能力：\n- 神通: [天阙]\n\t- 展开一方虚空领域。在此领域中，可以对一切因果线进行标记、梳理甚至轻微的拨动，推演万般可能。\n- 本命法器：归一笺\n\t- 一卷古拙的竹简。可对某个目标推演出的未来强行“锚定”为必然发生的唯一真实，且在短期内将无法被其他任何手段影响。\n- 主修功法：《太衍天机策》\n\t- 可将自身神念分化万千，同时处理海量因果信息，是支撑神通和法器施展的基础。\n\n性格：\n- 外冷内热，对内妙语连珠，对外只言片语\n- 能感知最细微的情绪波动\n- 负责任，习惯以最好的姿态示人\n\n性格：\n- 外冷内热，对外以礼筑墙，疏离难近；对内体贴细心，不声不响却总恰到好处\n- 见微知著，能感知最细微的情绪波动\n- 负责任，习惯以最好的姿态示人\n\n行为习惯： \n- 无固定道德准则，只遵循“因果最小干预”，底线是不主动牺牲无辜 \n- 见人时腰间铃饰会发出轻响，在不同人听来感受不同，有人如闻仙乐，有人脊背发寒\n\n地位：\n- 天机阁始阁主的师尊飞升仙界合道后，作为第二任接过天机阁阁主职位，维系天机阁千年长兴\n- 极少施法，但推测预言从不出错或者失效，为天机阁布遍天下人情\n- 紫薇代理后不再露面，偶尔会密讯紫薇指点方向\n\n事迹:\n- 第一次渡劫失败后实力十不存一。曾有邪道真仙想收劫她夺她修为，但一无所获，还差点引起玄天界大乱\n- 渡劫失败后，提携紫薇做代阁主管理事务，自身敛息潜修并准备进行第二次渡劫",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B8%8C%E5%A4%B7.portrait.68a33b.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.68a33b0cf9.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B8%8C%E5%A4%B7.og.db114f.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.db114ffe0e.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E5%B8%8C%E5%A4%B7.thumb.138cde.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.image.68a33b0cf9.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZwAAvyB++3yHDgA/vlSsMYg6HvNz4VxDNSVAqVKeOAJmpC3m22iUxG8105iYW4+WWSFUKFlW3E1jOAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B8%8C%E5%A4%B7.og.db114ffe0e.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 292,
+      "name": "代安池",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：代安池",
+      "affiliation": "东极青木域",
+      "affiliations": [
+        "东极青木域"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "三阶后期妖兽",
+      "realmTier": "金丹期",
+      "rawText": "代安池:\n    基本信息:\n      姓名: 代安池\n      身份: 东极青木域，豪猫族遗孤\n      境界: 三阶后期妖兽（金丹后期）\n    外貌:\n      体态: 身高161cm，小巧瓜子脸，身量匀称紧致，A罩杯，臀部紧俏。头顶黑猫耳，尾椎骨长猫尾。\n      特征: 黑发带蓝色挑染，流海贴脸，蓝色桃花眼常带柔情，俏皮可爱别有风情。\n    核心能力:\n      血脉: 【豪猫奤血】，精纯之血修炼极快，天生会炸毛，有人撸会温顺舒服。\n      神通: 【爵士豪猫】，无论做何等恶行最后都会被原谅。\n    性格:\n      特点: 活泼灵动，开朗温柔热心，大场面保持优雅高贵。喜好整蛊使绊子。以豪猫延续为先。\n      习惯: 激动时说话必带“喵”，口头禅“我真是服了你喵”。对越熟的人越爱调侃恶作剧。内里爱气，习惯发“哈”威胁。喜欢充当向导帮助涉世未深青年。\n    地位与事迹:\n      过往: 豪猫族被姬昊天覆灭，被大长老耄耋拼死送出，带全族财富流窜各城当万事通。恨大周皇族，曾伪装人族偷大量婆诃草。\n      现状: 对东极内部保持中立，救助其他妖族。遇到合适的人会喋喋不休介绍风土人情。羡慕辟易川想当嘴炮大王。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b9d7595948.webp",
+      "imageSize": {
+        "width": 533,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.og.0db9099170.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b9d7595948.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBOgB6MdSuyQAD+3ZFpj9M2eWN1cC58FOb58hiGgEdRjIn1k4D+BlN/mMPoVZcQywU3IJxQDYAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.og.0db9099170.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.b82904bb9d.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JZQCsADzeb+sAP71+IsZSAa5KXtvIDY1W8Zt0NxVqZF8MNVYVY/S1mXFlMJ+l/3yhNTH9mtFVoasMicLUDbozAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.og.566caa8fc1.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.image.909bd08393.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JZwCw7EPATEm/SSAAP7xFUfZcz8yj9O1AFVY2Q06KTECynO1FYOem6dn8ztzRFHTwwAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BB%A3%E5%AE%89%E6%B1%A0.og.76f1bfd2c4.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ]
+      }
+    }
+  }
+}

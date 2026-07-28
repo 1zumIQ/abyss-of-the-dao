@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 46,
+      "name": "陆雪琪",
+      "aliases": [
+        "昆仑道门圣女",
+        "气运之女"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：陆雪琪",
+      "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "## 角色信息\n  **名称:** 陆雪琪\n  **职位:** 昆仑道门·圣女\n  **境界:** 化神后期\n\n  ## 角色外观\n  **外貌描述:**\n    -身高175cm\n 容貌秀丽端庄，气质温婉大气，一袭淡蓝色道裙衬得身姿空灵出尘，宛若山间灵秀所化。\n额间一点朱砂明艳动人，肌肤白皙通透，眉眼温柔似水，一笑便如春风拂过万花盛开，暖意融融，让人不自觉心生亲近。\n一身名门仙子的端庄气度，言行举止皆合礼数，清雅又亲和，是正道之中无数修士心向往之的皎洁模样。\n\n  ## 功法/能力\n  **特殊体质:** 气运之女 - 天生受天地气运眷顾，常能逢凶化吉，并寻得各种天材地宝。\n  **主修功法:** 《瑶池仙法》 - 昆仑道门专为女性弟子准备的上乘功法，中正平和，法度森严。\n  **通天灵宝:** [七彩绫] - 一条能随心意变幻的彩绫，可攻可守，是玄虚掌教亲手为她炼制。\n\n  ## 宗门地位/事迹\n  **地位:** 昆仑道门捧在手心的明珠，被认为是能为昆仑带来下一个千年气运的关键人物。\n  **事迹:**\n    - 出生时天降祥瑞，七彩云霞环绕其屋三日不散。\n    - 曾在外历练时，误入一处上古洞府，不仅安然返回，还带回了失传已久的丹方，为宗门立下大功。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp",
+      "imageSize": {
+        "width": 1024,
+        "height": 1536
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.1916103099.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwAAvxO0ZnhoAD+uFAqMh+otf4z8LIvuD0INOw4Azk4e3mRoUaAEXz6HYaUiqibYInmgAvtBQAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.1916103099.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.71b79bff79.webp",
+            "width": 640,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAwAgCdASoIAAoAAkA4JQBOgMVuyaOU7g9TIAD+9q2BnBD+nNABp17HPLQlCjBwvznWp/YVkxxpHm/v2zrQb63fE1wY1BgSWJStHV5N4iAAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.6ec7ee6a80.jpg",
+              "width": 512,
+              "height": 640
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.026591e93a.webp",
+            "width": 549,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAACwAQCdASoHAAoAAkA4JZwCdADzbycAAP7ru83nyyuKmH+oHG5xI23xRraCSmh/XRGps4IzDCPUhtxlIr6MnQIOdM5agAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.8b0459213f.jpg",
+              "width": 512,
+              "height": 746
+            }
+          }
+        ]
+      }
+    }
+  }
+}

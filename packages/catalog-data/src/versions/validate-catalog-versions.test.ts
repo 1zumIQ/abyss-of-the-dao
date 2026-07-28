@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   validateCatalogVersions,
   validateGeneratedCoverage,
+  validateImageDiscoveryInputs,
   validateProductionVersionFacts,
   validateRegistryAndPolicy,
   type CatalogVersionPolicyInput,
@@ -13,8 +14,8 @@ import {
 
 const roots: string[] = [];
 const registry: CatalogVersionRegistryEntry[] = [
-  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
-  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json', capabilities: { portraitVariants: false } },
+  { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'source.json' },
+  { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'source.json' },
 ];
 const policy: CatalogVersionPolicyInput = {
   published: ['v49', 'v50'],
@@ -38,6 +39,10 @@ function createProject(): string {
     fs.writeFileSync(path.join(versionRoot, 'term-summaries.json'), '{}\n');
     fs.mkdirSync(path.join(root, 'generated', 'catalog', key), { recursive: true });
   }
+  fs.writeFileSync(
+    path.join(root, 'data/catalog/extraction-settings.json'),
+    `${JSON.stringify({ $schema: 2, $all: { imageDiscovery: 'legacy' } })}\n`,
+  );
   writeManifests(root, registry.map(({ key }) => key));
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   return root;
@@ -189,18 +194,39 @@ describe('Catalog version validator', () => {
     ]));
   });
 
-  it('requires source, term summaries, and a complete capability declaration', () => {
+  it('requires source and term summaries', () => {
     const root = createProject();
     fs.rmSync(path.join(root, 'data/catalog/versions/v49/source.json'));
     fs.rmSync(path.join(root, 'data/catalog/versions/v50/term-summaries.json'));
-    const incomplete = registry.map((entry) => (
-      entry.key === 'v50' ? { ...entry, capabilities: {} } : entry
-    ));
-    expect(validateRegistryAndPolicy(root, incomplete, policy)).toEqual(expect.arrayContaining([
+    expect(validateRegistryAndPolicy(root, registry, policy)).toEqual(expect.arrayContaining([
       expect.stringContaining('Missing Catalog source'),
       expect.stringContaining('Missing Catalog term summaries'),
-      expect.stringContaining('capabilities are incomplete for v50'),
     ]));
+  });
+
+  it('requires a valid tracked portraits snapshot for portraits-json discovery', () => {
+    const root = createProject();
+    fs.writeFileSync(
+      path.join(root, 'data/catalog/extraction-settings.json'),
+      `${JSON.stringify({
+        $schema: 2,
+        $all: { imageDiscovery: 'legacy' },
+        v50: { imageDiscovery: 'portraits-json' },
+      })}\n`,
+    );
+    expect(validateImageDiscoveryInputs(root, registry)).toEqual(expect.arrayContaining([
+      expect.stringContaining('Missing Catalog portraits snapshot'),
+    ]));
+
+    fs.writeFileSync(
+      path.join(root, 'data/catalog/versions/v50/portraits.json'),
+      `${JSON.stringify({
+        charPortraits: { 林若悠: 'https://example.com/lin.png' },
+        charPortraitsFemale: {},
+        specialPortraits: {},
+      })}\n`,
+    );
+    expect(validateImageDiscoveryInputs(root, registry)).toEqual([]);
   });
 
   it('requires every generated loader manifest to cover Registry exactly', () => {

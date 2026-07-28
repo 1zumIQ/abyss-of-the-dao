@@ -4,19 +4,40 @@
   },
   "$sourceImages": {
     "v52": {
-      "images": {
+      "default": {
         "璃宫火花": null,
-        "璃宫花火": "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png"
+        "璃宫花火": [
+          "https://free-img.400040.xyz/4/2026/05/25/6a1457853b3c2.png"
+        ],
+        "顾清清": [
+          "https://cdn.daoyuan.mayuworld.com/others/%E9%A1%BE%E6%B8%85%E6%B8%85_v5.2_b.png"
+        ]
       },
-      "portraitVariants": {
-        "female": {
-          "慧空": "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png",
-          "广慧": "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png"
-        }
+      "female": {
+        "慧空": [
+          "https://i.postimg.cc/V6nJr1rZ/96dc295b-fc7e-4209-a0e0-8535d26d008e.png"
+        ],
+        "广慧": [
+          "https://i.postimg.cc/BQyq2kTg/1e139b23-3e03-422f-9d92-522c73b0031a.png"
+        ]
+      }
+    },
+    "v53": {
+      "default": {
+        "青渝": [
+          "https://free-img.400040.xyz/4/2026/05/19/6a0c06419fa4b.png",
+          "https://i.postimg.cc/0yXNNm8h/6d9b6977-4217-4cee-bf61-3847d75538f6.webp"
+        ]
       }
     }
   },
   "$all": {
+    "卡斯蒂利亚·哈布斯堡": {
+      "aliases": [
+        "卡斯蒂利亚_哈布斯堡",
+        "卡斯蒂利亚"
+      ]
+    },
     "侯小妹": {
       "realm": "筑基初期"
     },
@@ -279,11 +300,6 @@
     }
   },
   "v52": {
-    "顾清清": {
-      "images": {
-        "v52": "https://cdn.daoyuan.mayuworld.com/others/%E9%A1%BE%E6%B8%85%E6%B8%85_v5.2_b.png"
-      }
-    },
     "卡斯蒂利亚·哈布斯堡": {
       "gender": "女"
     },

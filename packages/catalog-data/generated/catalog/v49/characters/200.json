@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v49",
     "character": {
@@ -21,20 +21,32 @@
       "realm": "玄仙后期",
       "realmTier": "玄仙境",
       "rawText": "**姓名**：汐怡\n**身份**：极乐宗大师姐\n**境界**：玄仙后期\n**种族**：人族\n**外貌**：身高169cm，D罩杯妖娆挺拔曲线撩人；眉眼妩媚凌厉，兼具风情与干练，艳红色眼瞳妩媚凌厉；墨黑顺滑长发梳端庄堕马髻，无多余赘饰。常年着艳红劲装纱裙，腰系红纱带，裙摆利落便于行动，风情与锐气并存。\n**能力**：柔骨魅体，身姿柔韧无双，借魅意扰敌心神，近身缠斗身形莫测；本命仙器相思红绸，艳红绵长绸带，可柔可刚，缠锁禁锢、凝劲抽打，攻防一体。\n**性格**：干练妩媚、护短，是苏绾影左膀右臂，沉稳打理宗门杂事，对外狠辣，对内极护短，见不得人欺辱凌阮阮。\n**事迹**：外界修士讥讽凌阮阮不配为圣女，她当即带人截杀，以红绸碎对方法器，冷声警告仙界，自此无人敢轻辱圣女。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B1%90%E6%80%A1.portrait.f590e8.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.image.f590e8bf3e.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B1%90%E6%80%A1.og.d7f6b2.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.og.d7f6b2e2fb.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E6%B1%90%E6%80%A1.thumb.658fa2.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.image.f590e8bf3e.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYwCdAEWTxrANlgAAP7in0TV+QZV8f4kbDtUNHhxs75ZRv8vLQIi0bxvGeUSqcldkDPkCaFspowA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%90%E6%80%A1.og.d7f6b2e2fb.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

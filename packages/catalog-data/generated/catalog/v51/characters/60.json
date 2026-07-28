@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v51",
     "character": {
@@ -19,20 +19,32 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n  **名称:** 云舒窈\n  **职位:** 昆仑道门外交长老\n  **境界:** 合体后期\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米七二，身姿挺拔利落，劲装道袍干练飒爽，是宗门中智与谋的绝佳化身。\n有着三十岁左右的成熟容颜，气质精明果决，行事雷厉风行，从容有度。\n面上常带温和笑意，眼底却藏着疏离与算计，心思深沉难测，周身尽是深不可测的气场。\n\n  ## 功法/能力\n  **主修功法:** 《玲珑心经》 - 一种能洞察人心的奇特功法，让她在谈判和交涉中无往不利。\n  **其他:** 手段圆滑，长袖善舞，是修仙界著名的“铁算盘”，为昆仑道门争取了无数资源与利益。\n\n  ## 宗门地位/事迹\n  **地位:** 昆仑道门的“钱袋子”与“传声筒”，掌管着宗门几乎所有的对外事务。\n  **事迹:**\n    - 曾以三寸不烂之舌，说服一个对立宗门割让出一条中品灵石矿脉，兵不血刃地解决了争端。\n    - 是她一手促成了昆仑与蜀山等正道大派的稳固联盟。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E8%88%92%E7%AA%88.portrait.ed4cc4.webp",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
       "imageSize": {
         "width": 1024,
         "height": 1536
       },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E8%88%92%E7%AA%88.og.1c87f8.jpg",
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.1c87f87c20.jpg",
       "imageOgSize": {
         "width": 512,
         "height": 768
       },
-      "imageThumb": "https://cdn.daoyuan.mayuworld.com/characters/images/%E4%BA%91%E8%88%92%E7%AA%88.thumb.3040bb.webp",
-      "imageThumbSize": {
-        "width": 512,
-        "height": 768
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0Zj8/yAAA/uKc7I/+g8J35C/tdgDnjSkZiCbNUTkQ9IJ+4RuU6GB1ULbu8e18iA8ILsZyD4ytdj2uAAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.1c87f87c20.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ],
+        "female": [],
+        "special": []
       }
     }
   }

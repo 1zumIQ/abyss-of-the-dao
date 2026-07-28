@@ -65,11 +65,10 @@ function stageRegistry(source: string): string {
 
   return source.replace(marker, [
     '  {',
-    "    key: 'v53',",
-    "    label: '5.3',",
-    "    coreVersion: '5.3.0',",
+    "    key: 'v54',",
+    "    label: '5.4',",
+    "    coreVersion: '5.4.0',",
     "    sourceFile: 'source.json',",
-    '    capabilities: { portraitVariants: true },',
     '  },',
     marker,
   ].join('\n'));
@@ -99,14 +98,14 @@ function cloneGeneratedVersionEntries(
         throw new Error(`${declaration.name.text} must be an object literal in ${pathname}.`);
       }
 
-      const v52 = declaration.initializer.properties.find((property) => (
-        propertyName(property.name) === 'v52'
+      const v53 = declaration.initializer.properties.find((property) => (
+        propertyName(property.name) === 'v53'
       ));
-      if (!v52) {
-        throw new Error(`${declaration.name.text} has no v52 projection to stage.`);
+      if (!v53) {
+        throw new Error(`${declaration.name.text} has no v53 projection to stage.`);
       }
 
-      const stagedProperty = v52.getText(sourceFile).replace(/^v52(?=\s*:)/, 'v53');
+      const stagedProperty = v53.getText(sourceFile).replace(/^v53(?=\s*:)/, 'v54');
       insertions.push({
         index: declaration.initializer.end - 1,
         text: `  ${stagedProperty},\n`,

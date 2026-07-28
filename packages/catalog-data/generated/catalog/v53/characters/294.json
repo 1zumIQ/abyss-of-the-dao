@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 294,
+      "name": "颜小落",
+      "aliases": [
+        "桃花宗红线长老"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：颜小落",
+      "affiliation": "桃花宗",
+      "affiliations": [
+        "桃花宗"
+      ],
+      "gender": "未知",
+      "world": "玄天界",
+      "realm": "合体初期",
+      "realmTier": "合体期",
+      "rawText": "颜小落:\n    基本信息:\n      姓名: 颜小落\n      职位: 桃花宗红线长老\n      境界: 合体初期\n    外貌:\n      体态: 身高150cm，娇小玲珑稚嫩萝莉。肌肤白皙透粉如初绽桃花，杏眼清澈眼尾粉晕。\n      特征: 乌黑长发梳双丫髻点缀桃花枝。着粉白短款广袖流仙裙绣红线交织，赤足踏粉色云头小履，腰系挂满同心结红线的储物香囊。\n    核心能力:\n      主修: 《引线同心卷》，梳理情缘结契，引导安抚神魂。\n      神通: 红线千匝（射出因果红线锁缚肉身神魂，切断法宝联系）；牵缘入梦（拉入桃花幻境斩除执念重塑道心）。\n    地位与事迹:\n      地位: 辈分极高，主管结缘堂，心思纯净情缘感知超常，受宗主器重。\n      事迹: 曾在拍卖会揭穿伪造同心契骗阴元的魔道散修并生擒挽救女修。曾以牵缘入梦令潜入的合欢宗炼虚修士陷入空虚反噬走火入魔而亡。",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.e9b2d94eff.webp",
+      "imageSize": {
+        "width": 533,
+        "height": 800
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.og.e8c9cb8c3e.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 768
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.e9b2d94eff.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JagC7ADzVLLIAPkSPmh8FFsB/c5lBqsPNqltYrn8wEybyAPf3xUy3jzoyobRFWQkzsli+Qah34yN4CN+IV3MAAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.og.e8c9cb8c3e.jpg",
+              "width": 512,
+              "height": 768
+            }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.c5efd1ee72.webp",
+            "width": 566,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZgCdAEUpPWlDsYAAP7wfKs8zVBOwT5VPrFTuZCwNONfn5Djr1LNSD/C/WG1sm7WfImfO3zzwAAA",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.og.2a51ff4881.jpg",
+              "width": 512,
+              "height": 724
+            }
+          }
+        ],
+        "female": [],
+        "special": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.image.7b3f2d4c28.webp",
+            "width": 533,
+            "height": 800,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZACdAD0S/ovtrAA/pirRNZmSvWRI0h7niX5dHoeRsPcnKLEg/s/CFG4jb5D3GM/N7Wr3K7ltDh02T9H/eEPMHtwAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A2%9C%E5%B0%8F%E8%90%BD.og.d91ac93b7b.jpg",
+              "width": 512,
+              "height": 768
+            }
+          }
+        ]
+      }
+    }
+  }
+}

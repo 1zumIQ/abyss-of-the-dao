@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "sourceVersion": "v53",
+    "character": {
+      "id": 113,
+      "name": "江楚楚",
+      "aliases": [
+        "小凤凰",
+        "凤凰血脉"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：江楚楚",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "## 角色信息\n**名称:** 江楚楚\n**职位:** 散修天骄·小凤凰\n**境界:** 炼虚初期\n\n## 角色外观\n**外貌描述:**\n身高一米七六，身姿高挑挺拔，英姿飒爽气场凛然，是骄阳下艳与傲的极致化身。\n容貌明艳照人灿若朝霞，一袭火红长裙张扬夺目，裙摆金丝凤羽绣纹华丽璀璨。\n一双丹凤眼微扬上挑，眸光锐利骄傲，睥睨万物；高鼻红唇，勾勒出极具锋芒的绝美容颜。\n肤色是历经磨砺的健康玉白，身段曼妙曲线玲珑，乌黑长发以金绳高束，飒爽英气逼人，气场慑人。\n\n## 功法/能力\n**特殊体质:** **凤凰血脉** - 传闻为上古神兽凤凰的后裔，天生对火系法则有无与伦比的亲和力，生命力顽强，恢复能力远超同阶修士，并且神魂中自带一种源自血脉的孤高与威严。\n**主修功法:** **《不灭凤炎诀》** - 据说是其血脉传承中自带的功法，修炼出的“不灭凤炎”呈金红色，不仅温度奇高，且带有生生不息的特性，极难被扑灭，对魔气、阴气有天然的克制效果。\n**法宝:** **[凤鸣枪]** - 一杆赤金色的长枪，枪身由天外陨铁与梧桐神木融合炼制而成，枪头闪烁着森然寒光。当注入凤炎时，整杆枪会燃起烈焰，挥舞间隐有凤鸣之声，威力绝伦。\n\n## 宗门地位/事迹\n**地位:** 名动天下的散修天骄，因其强大的实力、以及神秘的凤凰血脉，成为修仙界一个独特的存在。既是无数年轻修士仰慕追逐的目标，也是许多老一辈强者忌惮或觊觎的对象。\n**事迹:**\n- 曾以一人一枪，在南离火洲的万火窟深处，独战三名同阶魔道巨擘，最终引动血脉之力，将对方连同方圆百里的魔窟一同焚为灰烬，此战令“小凤凰”之名响彻天下。\n- 性格极度傲娇，有恩必还，有仇必报。曾有宗门长老因觊觎其血脉而出言不逊，被她追杀百万里，最终当众以凤炎烧光了对方的胡子与头发，令其颜面尽失，狼狈逃窜。\n\n（注意:傲娇性格要体现出来，禁止表达成沉默寡言）",
+      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
+      "imageSize": {
+        "width": 1023,
+        "height": 1537
+      },
+      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.a6b2f44968.jpg",
+      "imageOgSize": {
+        "width": 512,
+        "height": 769
+      },
+      "portraits": {
+        "default": [
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
+            "width": 1023,
+            "height": 1537,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZgCdAD0mZgKAEiAAP76DFlQjhb6Kv5imcRZk47IfOVuvTWZM8jZEY0do+tw0WsRSS/blM8P6B6lTFUAAA==",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.og.a6b2f44968.jpg",
+              "width": 512,
+              "height": 769
+            }
+          }
+        ],
+        "female": [],
+        "special": []
+      }
+    }
+  }
+}
