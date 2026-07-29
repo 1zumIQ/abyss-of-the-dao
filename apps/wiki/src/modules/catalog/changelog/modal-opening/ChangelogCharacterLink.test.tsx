@@ -162,6 +162,7 @@ describe('ChangelogCharacterLink', () => {
 
   it('reuses a decoded changelog thumbnail while the original opens', async () => {
     const thumbnailUrl = '/_next/image?url=changelog-link.webp&w=256&q=75';
+    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     renderChangelogLink(
       <CharacterPortraitImage
         portrait={changelogPortrait}
@@ -173,7 +174,7 @@ describe('ChangelogCharacterLink', () => {
     const thumbnail = screen.getByRole('img', { name: '林若悠' });
     Object.defineProperty(thumbnail, 'currentSrc', {
       configurable: true,
-      value: new URL(thumbnailUrl, window.location.href).href,
+      value: resolvedThumbnailUrl,
     });
     await act(async () => {
       fireEvent.load(thumbnail);
@@ -183,7 +184,7 @@ describe('ChangelogCharacterLink', () => {
 
     expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
       'src',
-      thumbnailUrl,
+      resolvedThumbnailUrl,
     );
     expect(document.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
   });

@@ -52,12 +52,9 @@ export type CharacterPortraitImageProps = CharacterPortraitImageBaseProps & (
 
 function reusableThumbnailUrl(image: HTMLImageElement) {
   const currentSrc = image.currentSrc || image.src;
-  if (!currentSrc) return '';
-
-  const url = new URL(currentSrc, window.location.href);
-  return url.origin === window.location.origin
-    ? `${url.pathname}${url.search}${url.hash}`
-    : url.href;
+  // Preserve the browser-selected request URL so the modal reuses the same
+  // decoded resource instead of letting Next.js version a relative URL again.
+  return currentSrc ? new URL(currentSrc, window.location.href).href : '';
 }
 
 export const CharacterPortraitImage = forwardRef<

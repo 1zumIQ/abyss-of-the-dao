@@ -1,6 +1,7 @@
 import { createRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CharacterPortraitHandoff } from './CharacterPortraitHandoff';
 import { CharacterPortraitImage } from './CharacterPortraitImage';
 
 const nextImageMock = vi.hoisted(() => vi.fn());
@@ -13,14 +14,20 @@ vi.mock('next/image', async () => {
     default: React.forwardRef<HTMLImageElement, {
       src: string;
       alt: string;
+      className?: string;
+      unoptimized?: boolean;
       onError?: React.ReactEventHandler<HTMLImageElement>;
       onLoad?: React.ReactEventHandler<HTMLImageElement>;
-    } & Record<string, unknown>>(function MockNextImage(props, ref) {
+    }>(function MockNextImage(props, ref) {
       nextImageMock(props);
+      const src = props.unoptimized && props.src.startsWith('/')
+        ? `${props.src}${props.src.includes('?') ? '&' : '?'}dpl=production`
+        : props.src;
       return React.createElement('img', {
         ref,
-        src: props.src,
+        src,
         alt: props.alt,
+        className: props.className,
         onError: props.onError,
         onLoad: props.onLoad,
       });
@@ -135,6 +142,46 @@ describe('CharacterPortraitImage', () => {
     }));
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
+  });
+
+  it('preserves the browser-resolved thumbnail URL during the modal handoff', async () => {
+    const handoffPortrait = {
+      ...portrait,
+      url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/deployment-handoff.webp',
+    };
+    const optimizedUrl = new URL(
+      '/_next/image?url=deployment-handoff.webp&w=640&q=75',
+      window.location.href,
+    ).href;
+    const thumbnailRender = render(
+      <CharacterPortraitImage
+        portrait={handoffPortrait}
+        delivery="thumbnail"
+        sizes="12rem"
+        alt="林若悠"
+      />,
+    );
+    const thumbnail = screen.getByRole('img', { name: '林若悠' });
+    Object.defineProperty(thumbnail, 'currentSrc', {
+      configurable: true,
+      value: optimizedUrl,
+    });
+    await act(async () => {
+      fireEvent.load(thumbnail);
+    });
+    thumbnailRender.unmount();
+
+    const { container } = render(
+      <CharacterPortraitHandoff
+        portrait={handoffPortrait}
+        alt="林若悠"
+      />,
+    );
+
+    expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
+      'src',
+      optimizedUrl,
+    );
   });
 
   it('uses fill without inventing a blur placeholder for migrated history', () => {
