@@ -18,6 +18,7 @@
     "sync:applause:waf": "pnpm --filter @daoyuan/wiki sync:applause:waf",
     "migrate:applause:global-limiter": "pnpm --filter @daoyuan/wiki migrate:applause:global-limiter",
     "publish:script": "pnpm --filter @daoyuan/scripts publish:script",
+    "sync:script:cdn-cache": "pnpm --filter @daoyuan/scripts sync:script:cdn-cache",
     "release:script:prod": "pnpm --filter @daoyuan/scripts release:script:prod",
     "release:script:preview": "pnpm --filter @daoyuan/scripts release:script:preview",
     "publish:registry:preview": "pnpm --filter @daoyuan/workshop publish:registry:preview",

@@ -6,7 +6,6 @@ type ScriptReleaseUiArgs = {
   releaseId: string;
   appOrigin: string;
   assetOrigin: string;
-  purge: boolean;
 };
 
 type SummaryRow = readonly [label: string, value: string];
@@ -40,7 +39,6 @@ export function formatReleaseSummary({
   releaseId,
   appOrigin,
   assetOrigin,
-  purge,
 }: ScriptReleaseUiArgs): string {
   const normalizedAssetOrigin = normalizeOrigin(assetOrigin);
   const releasePrefix = `${normalizedAssetOrigin}/scripts/${channel}/releases/${releaseId}`;
@@ -78,7 +76,7 @@ export function formatReleaseSummary({
     ]),
     '',
     formatSection('CDN', [
-      ['Latest purge', purge ? 'completed' : 'skipped'],
+      ['Latest purge', 'completed and verified'],
     ]),
   ].join('\n');
 }

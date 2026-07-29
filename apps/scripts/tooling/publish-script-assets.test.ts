@@ -142,20 +142,23 @@ describe('parsePublishScriptArgs', () => {
     );
   });
 
-  it('parses production promote and purge escape hatch flags', () => {
+  it('parses production promotion while refusing purge bypasses', () => {
     expect(parsePublishScriptArgs([
       '--channel',
       'prod',
       '--promote',
       '20260707153022-a1b2c3d',
-      '--no-purge',
       '--allow-dirty',
     ])).toMatchObject({
       channel: 'prod',
       promote: '20260707153022-a1b2c3d',
-      purge: false,
       allowDirty: true,
     });
+    expect(() => parsePublishScriptArgs([
+      '--channel',
+      'prod',
+      '--no-purge',
+    ])).toThrow('Unknown argument: --no-purge');
   });
 });
 
@@ -177,7 +180,6 @@ describe('publishScriptAssets', () => {
         channel: 'prod',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
-        purge: true,
         getGitStatus: async () => '',
         uploadObject: async (upload) => {
           uploads.push({
@@ -261,7 +263,6 @@ describe('publishScriptAssets', () => {
         channel: 'prod',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
-        purge: false,
         getGitStatus: async () => '',
         uploadObject,
       })).rejects.toThrow();
@@ -272,7 +273,7 @@ describe('publishScriptAssets', () => {
     expect(uploadObject).not.toHaveBeenCalled();
   });
 
-  it('updates only the preview channel and can skip purge', async () => {
+  it('updates only the preview channel, then purges and verifies it', async () => {
     const outputRoot = makePackageRoot('preview');
     const uploads: Array<{ key: string; cacheControl: string }> = [];
     const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
@@ -284,7 +285,6 @@ describe('publishScriptAssets', () => {
         appOrigin: 'https://daoyuan-git-dev.example.vercel.app',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
-        purge: false,
         uploadObject: async (upload) => {
           uploads.push({
             key: upload.key,
@@ -293,6 +293,7 @@ describe('publishScriptAssets', () => {
         },
         objectExists: async (key) => uploads.some((upload) => upload.key === key),
         purgeLatestPrefix: purge,
+        verifyLatestPackage: async () => undefined,
       });
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
@@ -301,7 +302,7 @@ describe('publishScriptAssets', () => {
     expect(uploads).toHaveLength(14);
     expect(uploads.every((upload) => upload.key.startsWith('scripts/preview/'))).toBe(true);
     expect(uploads.some((upload) => upload.key.startsWith('scripts/prod/'))).toBe(false);
-    expect(purge).not.toHaveBeenCalled();
+    expect(purge).toHaveBeenCalledWith('preview');
   });
 
   it('rejects a preview package that does not contain the diagnostic loader variant', async () => {
@@ -315,7 +316,6 @@ describe('publishScriptAssets', () => {
         outputRoot,
         channel: 'preview',
         appOrigin: 'https://preview.example.com',
-        purge: false,
         uploadObject,
       })).rejects.toThrow('Preview Term Widget loader is missing diagnostics');
       expect(uploadObject).not.toHaveBeenCalled();
@@ -336,12 +336,13 @@ describe('publishScriptAssets', () => {
         assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
         releaseId: '20260707153022-a1b2c3d',
         gitSha: 'a1b2c3d4',
-        purge: false,
         getGitStatus: async () => '',
         uploadObject: async (upload) => {
           uploads.set(upload.key, upload.bytes.toString('utf8'));
         },
         objectExists: async (key) => uploads.has(key),
+        purgeLatestPrefix: async () => undefined,
+        verifyLatestPackage: async () => undefined,
       });
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });

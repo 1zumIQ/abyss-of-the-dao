@@ -25,7 +25,6 @@ type ReleaseScriptArgs = {
   appOrigin: string;
   assetOrigin: string;
   allowDirty: boolean;
-  noPurge: boolean;
 };
 
 type PendingReleaseScriptArgs = Omit<
@@ -55,7 +54,6 @@ function parseArgs(argv: string[]): ReleaseScriptArgs {
   const args: PendingReleaseScriptArgs = {
     assetOrigin: DEFAULT_SCRIPT_CDN_ORIGIN,
     allowDirty: false,
-    noPurge: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -78,8 +76,6 @@ function parseArgs(argv: string[]): ReleaseScriptArgs {
       args.assetOrigin = arg.slice('--asset-origin='.length);
     } else if (arg === '--allow-dirty') {
       args.allowDirty = true;
-    } else if (arg === '--no-purge') {
-      args.noPurge = true;
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       process.exit(0);
@@ -165,9 +161,6 @@ export async function releaseScriptAssets({
   if (args.channel === 'prod' || args.allowDirty) {
     publishArgs.push('--allow-dirty');
   }
-  if (args.noPurge) {
-    publishArgs.push('--no-purge');
-  }
   await runPnpmStep(runPnpm, publishArgs);
   log(formatReleaseStep(2));
   log('');
@@ -176,7 +169,6 @@ export async function releaseScriptAssets({
     releaseId,
     appOrigin: args.appOrigin,
     assetOrigin: args.assetOrigin,
-    purge: !args.noPurge,
   }));
 }
 

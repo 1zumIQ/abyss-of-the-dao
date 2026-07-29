@@ -1,0 +1,210 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  DEFAULT_SCRIPT_CDN_ORIGIN,
+} from './build-script-assets';
+import { loadScriptsToolingEnv } from './load-env';
+import {
+  assertCloudflareCacheRulesResponse,
+  createScriptCdnCacheRules,
+  decodeCloudflareCacheRulesResponse,
+  decodeCloudflareCacheRulesetResponse,
+  planScriptCdnCacheRules,
+  scriptCdnCacheRuleInput,
+  type ScriptCdnCacheRule,
+  type ScriptCdnCacheRuleset,
+  type CloudflareCacheRulesResponse,
+} from './script-cdn-cache-rules';
+import { readWranglerAuthToken } from './script-cloudflare-auth';
+
+const CACHE_RULES_PHASE = 'http_request_cache_settings';
+const CLOUDFLARE_API_ORIGIN = 'https://api.cloudflare.com/client/v4';
+
+type ScriptCdnCacheSyncDependencies = Readonly<{
+  readRuleset(): Promise<ScriptCdnCacheRuleset | null>;
+  createRuleset(rules: readonly ScriptCdnCacheRule[]): Promise<void>;
+  addRule(rulesetId: string, rule: ScriptCdnCacheRule): Promise<void>;
+  updateRule(rulesetId: string, ruleId: string, rule: ScriptCdnCacheRule): Promise<void>;
+  log(message: string): void;
+}>;
+
+type SyncArgs = Readonly<{
+  apply: boolean;
+  assetOrigin: string;
+  zoneId: string;
+}>;
+
+export async function syncScriptCdnCacheRules(
+  apply: boolean,
+  assetOrigin: string,
+  dependencies: ScriptCdnCacheSyncDependencies,
+): Promise<void> {
+  const desiredRules = createScriptCdnCacheRules(assetOrigin);
+  const initial = await dependencies.readRuleset();
+  const plan = planScriptCdnCacheRules(initial?.rules ?? [], desiredRules);
+  dependencies.log(
+    `Scripts CDN Cache Rules: ${plan.reuse.length} reusable, `
+      + `${plan.update.length} to update, ${plan.add.length} to add`,
+  );
+  for (const item of plan.update) dependencies.log(`  ~ ${item.desired.ref}`);
+  for (const rule of plan.add) dependencies.log(`  + ${rule.ref}`);
+
+  if (!apply) {
+    dependencies.log('Dry run only. --apply requires separate remote-write authorization.');
+    return;
+  }
+  if (plan.add.length === 0 && plan.update.length === 0) {
+    dependencies.log('Cloudflare Cache Rules already match the repository contract.');
+    return;
+  }
+
+  if (!initial) {
+    await dependencies.createRuleset(desiredRules);
+  } else {
+    for (const item of plan.update) {
+      await dependencies.updateRule(initial.id, item.id, item.desired);
+    }
+    for (const rule of plan.add) {
+      await dependencies.addRule(initial.id, rule);
+    }
+  }
+
+  const readback = await dependencies.readRuleset();
+  if (!readback) {
+    throw new Error('Cloudflare Cache Rules readback is missing after synchronization');
+  }
+  const readbackPlan = planScriptCdnCacheRules(readback.rules, desiredRules);
+  if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
+    throw new Error('Cloudflare Cache Rules readback does not match the repository contract');
+  }
+  dependencies.log('Applied and verified both Scripts CDN Cache Rules.');
+}
+
+function parseArgs(argv: readonly string[]): SyncArgs {
+  let apply = false;
+  let assetOrigin = DEFAULT_SCRIPT_CDN_ORIGIN;
+  let zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (argument === '--apply') {
+      apply = true;
+    } else if (argument === '--asset-origin') {
+      assetOrigin = requireValue(argument, argv[++index]);
+    } else if (argument?.startsWith('--asset-origin=')) {
+      assetOrigin = argument.slice('--asset-origin='.length);
+    } else if (argument === '--zone-id') {
+      zoneId = requireValue(argument, argv[++index]);
+    } else if (argument?.startsWith('--zone-id=')) {
+      zoneId = argument.slice('--zone-id='.length);
+    } else {
+      throw new Error(
+        'Usage: pnpm sync:script:cdn-cache [--apply] '
+          + '[--asset-origin <origin>] [--zone-id <zone-id>]',
+      );
+    }
+  }
+  if (!zoneId.trim()) {
+    throw new Error('CDN Cache Rule sync requires --zone-id or CLOUDFLARE_ZONE_ID');
+  }
+  return { apply, assetOrigin, zoneId: zoneId.trim() };
+}
+
+function requireValue(flag: string, value: string | undefined): string {
+  if (!value) throw new Error(`Missing value for ${flag}`);
+  return value;
+}
+
+function createCloudflareDependencies(
+  zoneId: string,
+): ScriptCdnCacheSyncDependencies {
+  const token = readWranglerAuthToken();
+  const entrypointPath = `/zones/${zoneId}/rulesets/phases/${CACHE_RULES_PHASE}/entrypoint`;
+
+  return {
+    async readRuleset() {
+      const response = await cloudflareRequest(token, entrypointPath, { method: 'GET' });
+      if (response.status === 404) return null;
+      return decodeCloudflareCacheRulesetResponse(response.body);
+    },
+    async createRuleset(rules) {
+      const response = await cloudflareRequest(token, entrypointPath, {
+        method: 'PUT',
+        body: JSON.stringify({
+          rules: rules.map(scriptCdnCacheRuleInput),
+        }),
+      });
+      assertCloudflareCacheRulesResponse(response.body);
+    },
+    async addRule(rulesetId, rule) {
+      const response = await cloudflareRequest(
+        token,
+        `/zones/${zoneId}/rulesets/${rulesetId}/rules`,
+        {
+          method: 'POST',
+          body: JSON.stringify(scriptCdnCacheRuleInput(rule)),
+        },
+      );
+      assertCloudflareCacheRulesResponse(response.body);
+    },
+    async updateRule(rulesetId, ruleId, rule) {
+      const response = await cloudflareRequest(
+        token,
+        `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(scriptCdnCacheRuleInput(rule)),
+        },
+      );
+      assertCloudflareCacheRulesResponse(response.body);
+    },
+    log: (message) => console.log(message),
+  };
+}
+
+async function cloudflareRequest(
+  token: Promise<string>,
+  pathname: string,
+  init: RequestInit,
+): Promise<{ status: number; body: CloudflareCacheRulesResponse }> {
+  const response = await fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${await token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const source = await response.text();
+  let body: CloudflareCacheRulesResponse;
+  try {
+    body = decodeCloudflareCacheRulesResponse(JSON.parse(source) as unknown);
+  } catch (error) {
+    throw new Error(
+      `Cloudflare Cache Rules returned unreadable JSON (${response.status})`,
+      { cause: error },
+    );
+  }
+  if (!response.ok && response.status !== 404) {
+    assertCloudflareCacheRulesResponse(body);
+    throw new Error(`Cloudflare Cache Rules request failed (${response.status})`);
+  }
+  return { status: response.status, body };
+}
+
+async function main(): Promise<void> {
+  loadScriptsToolingEnv();
+  const args = parseArgs(process.argv.slice(2));
+  await syncScriptCdnCacheRules(
+    args.apply,
+    args.assetOrigin,
+    createCloudflareDependencies(args.zoneId),
+  );
+}
+
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

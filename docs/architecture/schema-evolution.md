@@ -48,7 +48,11 @@
 
 `.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
-当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope v2，writer 只输出 Envelope v3；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，历史 reader 归一化到当前策略。本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
+当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope
+v2-v4，writer 只输出 Envelope v5；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，
+v5 在保留该浏览器策略的同时把共享 Edge TTL 从 5 分钟提高到 1 天。历史 reader 统一归一化到
+当前策略。本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，
+禁止直接转发未经验证的 manifest bytes。
 
 Modal route history 保持既有 `sessionStorage` key；session reader 支持 legacy raw path、无版本 flat 对象、flat v1 与 Envelope v2，并在读取 legacy 时惰性重写为 v2。depth、pending timestamp、pending path、close path 与 share handoff reader 支持旧 scalar，读取后统一归一化并惰性重写为 Envelope v1；不能使用 `parseInt` 宽松截断、字符串真值判断或路径类型断言。
 
@@ -94,7 +98,7 @@ Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fort
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
-| Script release manifest / public applause registry | Envelope v3 / Envelope v2 | flat v1、Envelope v2 / flat v1 | 各自公开 codec |
+| Script release manifest / public applause registry | Envelope v5 / Envelope v2 | flat v1、Envelope v2-v4 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
 | Workshop Authoring Draft persistence | Draft Envelope v1 + owning slice Envelope v1；writer 只发当前版本，读取时先验 base/slice canonical bytes 与 SHA-256，再物化并校验完整 Draft | 迁移前整包 Draft 作为 immutable base；slice 首版无历史版本，未知未来版本失败关闭 | `apps/workshop/src/modules/content/server/draft-storage.ts` / `draft-slice-storage.ts` |
 | Workshop Submission 审核队列摘要 | Envelope v1；新 submission 与当前 writer 只写当前版本 | projection 引入前的 submission 只在显式数据库 backfill 中执行一次 `NULL -> deterministic v1` 初始物化，来源 content/hash/lineage 不改写；后续历史版本必须由 codec 读取，未知未来版本失败关闭 | `apps/workshop/src/modules/validation/domain/submission-content.ts` |

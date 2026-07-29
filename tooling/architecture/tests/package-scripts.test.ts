@@ -55,6 +55,7 @@ describe('monorepo operational safety', () => {
       'generate:redis-scripts',
       'validate:catalog-versions',
       'publish:script',
+      'sync:script:cdn-cache',
       'release:script:preview',
       'release:script:prod',
       'publish:registry:preview',
@@ -76,6 +77,7 @@ describe('monorepo operational safety', () => {
       .filter(([, command]) => (
         command.includes('publish-script-assets')
         || command.includes('release-script-assets')
+        || command.includes('sync-script-cdn-cache')
       ))
       .map(([name]) => name)
       .sort();
@@ -84,6 +86,7 @@ describe('monorepo operational safety', () => {
       'publish:script',
       'release:script:preview',
       'release:script:prod',
+      'sync:script:cdn-cache',
     ]);
     for (const name of ['build', 'build:script', 'build:test-assets', 'dev', 'preview']) {
       expect(scriptsPackage.scripts?.[name] ?? '').not.toMatch(
