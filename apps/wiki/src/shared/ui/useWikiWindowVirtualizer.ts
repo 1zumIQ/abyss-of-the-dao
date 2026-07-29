@@ -87,13 +87,17 @@ export function useWikiWindowVirtualizer<TItemElement extends Element>(
     };
   }, []);
 
-  const isActive = requestedEnabled && navigationScrollSettled;
+  const isEnabled = requestedEnabled && navigationScrollSettled;
   const virtualizer = useWindowVirtualizer<TItemElement>({
     ...options,
-    enabled: isActive,
+    enabled: isEnabled,
     observeElementOffset: observeCurrentWindowOffset,
     scrollToFn: scrollWindowWithoutInheritedBehavior,
   });
+  // Keep consumers on their static first-screen fallback until TanStack has
+  // measured the viewport and can publish at least one visible row. The
+  // virtualizer stays enabled so its observers can finish initialization.
+  const isActive = isEnabled && virtualizer.getVirtualItems().length > 0;
 
   return { isActive, virtualizer };
 }
