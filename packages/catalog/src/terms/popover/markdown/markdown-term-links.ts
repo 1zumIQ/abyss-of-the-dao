@@ -211,10 +211,9 @@ type ShareHighlightParent = {
   children: PhrasingContent[];
 };
 
-type MarkdownHighlightMatch = {
+type MarkdownHighlightRange = {
   start: number;
   end: number;
-  source: 'search' | 'share';
 };
 
 type SearchHighlightNode = PhrasingContent & {
@@ -225,11 +224,18 @@ type SearchHighlightNode = PhrasingContent & {
 };
 
 const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
+const SEARCH_HIGHLIGHT_ROOT_TYPES = new Set(['paragraph', 'heading']);
 
 function isShareHighlightParent(node: unknown): node is ShareHighlightParent {
   if (!node || typeof node !== 'object') return false;
   const candidate = node as { type?: unknown; children?: unknown };
   return typeof candidate.type === 'string' && SHARE_HIGHLIGHT_PARENT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
+}
+
+function isSearchHighlightRoot(node: unknown): node is ShareHighlightParent {
+  if (!node || typeof node !== 'object') return false;
+  const candidate = node as { type?: unknown; children?: unknown };
+  return typeof candidate.type === 'string' && SEARCH_HIGHLIGHT_ROOT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
 }
 
 function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
@@ -317,8 +323,8 @@ function hasDirectLinkChild(children: PhrasingContent[]): boolean {
   return children.some((child) => child.type === 'link');
 }
 
-function findCandidateMatches(text: string, candidates: string[]): MarkdownHighlightMatch[] {
-  const matches: MarkdownHighlightMatch[] = [];
+function findCandidateMatches(text: string, candidates: string[]): MarkdownHighlightRange[] {
+  const matches: MarkdownHighlightRange[] = [];
   let cursor = 0;
 
   while (cursor < text.length) {
@@ -338,16 +344,11 @@ function findCandidateMatches(text: string, candidates: string[]): MarkdownHighl
     matches.push({
       start: matchedIndex,
       end: matchedIndex + matchedCandidate.length,
-      source: 'share',
     });
     cursor = matchedIndex + matchedCandidate.length;
   }
 
   return matches;
-}
-
-function rangesOverlap(left: MarkdownHighlightMatch, right: MarkdownHighlightMatch): boolean {
-  return left.start < right.end && right.start < left.end;
 }
 
 function createSearchHighlightNode(children: PhrasingContent[]): PhrasingContent {
@@ -363,15 +364,82 @@ function createSearchHighlightNode(children: PhrasingContent[]): PhrasingContent
   } as SearchHighlightNode;
 }
 
-type MarkdownHighlightOptions = {
-  shareCandidateGroups: ShareHighlightCandidateGroups;
-  searchQuery: string;
-};
+function highlightSearchSegment(
+  children: PhrasingContent[],
+  searchQuery: string,
+): PhrasingContent[] {
+  const text = children.map(phrasingText).join('');
+  const matches = findSearchHighlightRanges(text, searchQuery);
+  if (matches.length === 0) return children;
 
-export function remarkMarkdownHighlights({
-  shareCandidateGroups,
-  searchQuery,
-}: MarkdownHighlightOptions): Plugin<[], Root, Root> {
+  const parts: PhrasingContent[] = [];
+  let rangeStart = 0;
+
+  for (const match of matches) {
+    appendPhrasingRange(parts, children, rangeStart, match.start);
+    const highlightedChildren: PhrasingContent[] = [];
+    appendPhrasingRange(highlightedChildren, children, match.start, match.end);
+    parts.push(createSearchHighlightNode(
+      highlightedChildren.length > 0
+        ? highlightedChildren
+        : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text],
+    ));
+    rangeStart = match.end;
+  }
+
+  appendPhrasingRange(parts, children, rangeStart, text.length);
+  return parts;
+}
+
+function hasLinkDescendant(node: PhrasingContent): boolean {
+  if (node.type === 'link') return true;
+  if (!('children' in node) || !Array.isArray(node.children)) return false;
+  return node.children.some((child) => hasLinkDescendant(child as PhrasingContent));
+}
+
+function highlightSearchNode(node: PhrasingContent, searchQuery: string): PhrasingContent {
+  if (node.type === 'link' && node.url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
+    return node;
+  }
+  if (!('children' in node) || !Array.isArray(node.children)) {
+    return node;
+  }
+
+  return {
+    ...node,
+    children: highlightSearchChildren(node.children as PhrasingContent[], searchQuery),
+  } as PhrasingContent;
+}
+
+function highlightSearchChildren(
+  children: PhrasingContent[],
+  searchQuery: string,
+): PhrasingContent[] {
+  const output: PhrasingContent[] = [];
+  let segment: PhrasingContent[] = [];
+
+  const appendSegment = () => {
+    output.push(...highlightSearchSegment(segment, searchQuery));
+    segment = [];
+  };
+
+  for (const child of children) {
+    if (!hasLinkDescendant(child)) {
+      segment.push(child);
+      continue;
+    }
+
+    appendSegment();
+    output.push(highlightSearchNode(child, searchQuery));
+  }
+
+  appendSegment();
+  return output;
+}
+
+export function remarkShareHighlight(
+  shareCandidateGroups: ShareHighlightCandidateGroups,
+): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     let insertedCommentButton = false;
     let selectedShareCandidates: string[] = [];
@@ -394,21 +462,13 @@ export function remarkMarkdownHighlights({
       }
     }
 
-    if (selectedShareCandidates.length === 0 && !searchQuery) return;
+    if (selectedShareCandidates.length === 0) return;
 
     visit(tree, (node) => {
       if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
 
       const text = node.children.map(phrasingText).join('');
-      const shareMatches = findCandidateMatches(text, selectedShareCandidates);
-      const searchMatches: MarkdownHighlightMatch[] = findSearchHighlightRanges(text, searchQuery)
-        .map((range) => ({ ...range, source: 'search' }));
-      const matches = [
-        ...shareMatches,
-        ...searchMatches.filter((searchMatch) => (
-          !shareMatches.some((shareMatch) => rangesOverlap(searchMatch, shareMatch))
-        )),
-      ].sort((left, right) => left.start - right.start || right.end - left.end);
+      const matches = findCandidateMatches(text, selectedShareCandidates);
 
       if (matches.length === 0) return;
 
@@ -422,18 +482,14 @@ export function remarkMarkdownHighlights({
         const children = highlightedChildren.length > 0
           ? highlightedChildren
           : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text];
-        if (match.source === 'search') {
-          parts.push(createSearchHighlightNode(children));
-        } else {
-          parts.push({
-            type: 'link',
-            url: insertedCommentButton
-              ? `${SHARE_HIGHLIGHT_PROTOCOL}text`
-              : `${SHARE_HIGHLIGHT_PROTOCOL}comment`,
-            children,
-          });
-          insertedCommentButton = true;
-        }
+        parts.push({
+          type: 'link',
+          url: insertedCommentButton
+            ? `${SHARE_HIGHLIGHT_PROTOCOL}text`
+            : `${SHARE_HIGHLIGHT_PROTOCOL}comment`,
+          children,
+        });
+        insertedCommentButton = true;
         rangeStart = match.end;
       }
 
@@ -444,11 +500,16 @@ export function remarkMarkdownHighlights({
   };
 }
 
-export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
-  return remarkMarkdownHighlights({
-    shareCandidateGroups: candidateGroups,
-    searchQuery: '',
-  });
+export function remarkSearchHighlights(searchQuery: string): Plugin<[], Root, Root> {
+  return () => (tree: Root) => {
+    if (!searchQuery.trim()) return;
+
+    visit(tree, (node) => {
+      if (!isSearchHighlightRoot(node)) return;
+      node.children = highlightSearchChildren(node.children, searchQuery);
+      return SKIP;
+    });
+  };
 }
 
 export function normalizeMarkdown(text: string): string {

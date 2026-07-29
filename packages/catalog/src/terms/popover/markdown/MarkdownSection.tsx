@@ -16,8 +16,9 @@ import {
   normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
-  remarkMarkdownHighlights,
   remarkResolvedTermLinks,
+  remarkSearchHighlights,
+  remarkShareHighlight,
   type MarkdownTermCandidate,
   type MarkdownTermLink,
 } from './markdown-term-links';
@@ -265,14 +266,14 @@ export function MarkdownSection({
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
-    if (shareHighlightCandidates.length > 0 || searchQuery.trim()) {
-      plugins.push(remarkMarkdownHighlights({
-        shareCandidateGroups: shareHighlightCandidates,
-        searchQuery,
-      }));
+    if (shareHighlightCandidates.length > 0) {
+      plugins.push(remarkShareHighlight(shareHighlightCandidates));
     }
     if (markdownTermMatcher) {
       plugins.push(remarkResolvedTermLinks(markdownTermMatcher));
+    }
+    if (searchQuery.trim()) {
+      plugins.push(remarkSearchHighlights(searchQuery));
     }
     plugins.push(markdownCopyState.plugin);
     return plugins;
