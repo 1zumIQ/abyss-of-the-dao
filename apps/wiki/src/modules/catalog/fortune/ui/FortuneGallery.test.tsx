@@ -113,7 +113,9 @@ function descriptionResponse(
 
 async function renderFortunePage(
   fetchImpl: typeof fetch = vi.fn(async () => descriptionResponse()),
+  initialSearch = '',
 ) {
+  window.history.replaceState(null, '', `/v52/fortunes${initialSearch}`);
   vi.stubGlobal('fetch', fetchImpl);
   const result = render(
     <WikiCatalogDataProvider>
@@ -126,7 +128,8 @@ async function renderFortunePage(
     </WikiCatalogDataProvider>,
   );
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0])
+      .toHaveValue(new URLSearchParams(initialSearch).get('q') ?? '');
   });
   return result;
 }
@@ -164,6 +167,7 @@ describe('FortuneGallery', () => {
 
     const searchBoxes = screen.getAllByRole('searchbox', { name: '搜索气运' });
     fireEvent.change(searchBoxes[0], { target: { value: '稳定' } });
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('稳定');
 
     expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     await waitFor(() => {
@@ -175,6 +179,22 @@ describe('FortuneGallery', () => {
     const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
     fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
+  });
+
+  it('restores fortune search and highlights from q on hydration', async () => {
+    const { container } = await renderFortunePage(
+      vi.fn(async () => descriptionResponse()),
+      '?q=%E7%A8%B3%E5%AE%9A',
+    );
+
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('稳定');
+    expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '稳扎稳打' }));
+
+    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
+    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
+      .toHaveTextContent('稳定');
   });
 
   it('filters by category via the sidebar directory', async () => {
@@ -259,6 +279,19 @@ describe('FortuneGallery', () => {
     expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('highlights matching search text in the selected fortune details', async () => {
+    const { container } = await renderFortunePage();
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+      target: { value: '稳定' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '稳扎稳打' }));
+
+    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
+    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
+      .toHaveTextContent('稳定');
   });
 
   it('shows a clear retry action when description loading fails', async () => {

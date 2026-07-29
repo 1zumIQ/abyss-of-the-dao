@@ -24,8 +24,11 @@ import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSear
 import {
   rankCatalogSearchItems,
 } from '@/modules/catalog/search/client';
-
-const LORE_SEARCH_LOCATION_EVENT = 'daoyuan:lore-search-location-change';
+import {
+  CATALOG_SEARCH_LOCATION_EVENT,
+  replaceCatalogSearchQuery,
+  SearchHighlightProvider,
+} from '@/shared/ui';
 
 type LoreCatalogShellProps = {
   version: VersionKey;
@@ -49,20 +52,8 @@ export function LoreCatalogShell({
     [locationSearch],
   );
   const setQuery = useCallback((value: string) => {
-    if (typeof window === 'undefined') return;
-
-    const params = new URLSearchParams(window.location.search);
-    if (value.trim()) {
-      params.set(LORE_SEARCH_QUERY_PARAM, value);
-    } else {
-      params.delete(LORE_SEARCH_QUERY_PARAM);
-    }
-
-    const nextSearch = params.toString();
-    const nextHref = `${pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
-    window.history.replaceState(null, '', nextHref);
-    window.dispatchEvent(new Event(LORE_SEARCH_LOCATION_EVENT));
-  }, [pathname]);
+    replaceCatalogSearchQuery(value);
+  }, []);
 
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
@@ -124,64 +115,66 @@ export function LoreCatalogShell({
   const retrySearchIndex = searchIndex.retry;
 
   return (
-    <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
-      <LoreDirectory
-        version={version}
-        groups={groups}
-        query={query}
-        onQueryChange={setQuery}
-        onSearchIntent={searchIndex.preload}
-        normalizedQuery={normalizedQuery}
-        filteredGroups={filteredGroups}
-        resultCount={filteredEntries.length}
-        totalCount={totalCount}
-        searchStatusLabel={directoryStatusLabel}
-      />
-      <LoreSearchNavigationProvider
-        isActive={searchState === 'ready'}
-        entries={filteredEntries}
-        query={deferredQuery}
-      >
-        <section
-          className="c-character-detail__reader-panel c-lore-page__reader"
-          aria-label="设定正文"
+    <SearchHighlightProvider query={isSearching ? deferredQuery : ''}>
+      <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
+        <LoreDirectory
+          version={version}
+          groups={groups}
+          query={query}
+          onQueryChange={setQuery}
+          onSearchIntent={searchIndex.preload}
+          normalizedQuery={normalizedQuery}
+          filteredGroups={filteredGroups}
+          resultCount={filteredEntries.length}
+          totalCount={totalCount}
+          searchStatusLabel={directoryStatusLabel}
+        />
+        <LoreSearchNavigationProvider
+          isActive={searchState === 'ready'}
+          entries={filteredEntries}
+          query={deferredQuery}
         >
-          {inlineSearchState ? (
-            <LoreSearchInlineState
-              state={inlineSearchState}
-              isRetrying={searchIndex.state.status === 'loading'}
-              recoverable={searchErrorRecoverable}
-              onRetry={retrySearchIndex}
-              onReload={() => window.location.reload()}
-            />
-          ) : null}
-          {showSearchPage ? (
-            <LoreSearchResultsPage
+          <section
+            className="c-character-detail__reader-panel c-lore-page__reader"
+            aria-label="设定正文"
+          >
+            {inlineSearchState ? (
+              <LoreSearchInlineState
+                state={inlineSearchState}
+                isRetrying={searchIndex.state.status === 'loading'}
+                recoverable={searchErrorRecoverable}
+                onRetry={retrySearchIndex}
+                onReload={() => window.location.reload()}
+              />
+            ) : null}
+            {showSearchPage ? (
+              <LoreSearchResultsPage
+                version={version}
+                entries={filteredEntries}
+                totalCount={totalCount}
+                query={deferredQuery}
+                state={searchState === 'idle' ? 'loading' : searchState}
+                errorRecoverable={searchErrorRecoverable}
+                isRetrying={searchIndex.state.status === 'loading'}
+                onRetry={retrySearchIndex}
+                onReload={() => window.location.reload()}
+              />
+            ) : (!isSearching || isEntryRoute) ? children : null}
+            <LoreMobileControls
               version={version}
-              entries={filteredEntries}
+              query={query}
+              onQueryChange={setQuery}
+              onSearchIntent={searchIndex.preload}
+              normalizedQuery={normalizedQuery}
+              filteredGroups={filteredGroups}
+              resultCount={filteredEntries.length}
               totalCount={totalCount}
-              query={deferredQuery}
-              state={searchState === 'idle' ? 'loading' : searchState}
-              errorRecoverable={searchErrorRecoverable}
-              isRetrying={searchIndex.state.status === 'loading'}
-              onRetry={retrySearchIndex}
-              onReload={() => window.location.reload()}
+              searchStatusLabel={directoryStatusLabel}
             />
-          ) : (!isSearching || isEntryRoute) ? children : null}
-          <LoreMobileControls
-            version={version}
-            query={query}
-            onQueryChange={setQuery}
-            onSearchIntent={searchIndex.preload}
-            normalizedQuery={normalizedQuery}
-            filteredGroups={filteredGroups}
-            resultCount={filteredEntries.length}
-            totalCount={totalCount}
-            searchStatusLabel={directoryStatusLabel}
-          />
-        </section>
-      </LoreSearchNavigationProvider>
-    </article>
+          </section>
+        </LoreSearchNavigationProvider>
+      </article>
+    </SearchHighlightProvider>
   );
 }
 
@@ -239,11 +232,11 @@ function subscribeToLocationSearch(onStoreChange: () => void) {
   if (typeof window === 'undefined') return () => {};
 
   window.addEventListener('popstate', onStoreChange);
-  window.addEventListener(LORE_SEARCH_LOCATION_EVENT, onStoreChange);
+  window.addEventListener(CATALOG_SEARCH_LOCATION_EVENT, onStoreChange);
 
   return () => {
     window.removeEventListener('popstate', onStoreChange);
-    window.removeEventListener(LORE_SEARCH_LOCATION_EVENT, onStoreChange);
+    window.removeEventListener(CATALOG_SEARCH_LOCATION_EVENT, onStoreChange);
   };
 }
 

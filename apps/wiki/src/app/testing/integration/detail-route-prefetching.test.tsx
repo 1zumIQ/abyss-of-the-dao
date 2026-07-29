@@ -816,6 +816,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(reader.querySelector('.c-search-highlight')).toHaveTextContent('淬体');
   });
 
   it('uses the filtered search result order for neighboring lore entry links', async () => {

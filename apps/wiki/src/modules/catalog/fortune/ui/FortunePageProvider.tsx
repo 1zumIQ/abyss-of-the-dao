@@ -20,6 +20,11 @@ import {
   type CatalogSearchState,
 } from '@/modules/catalog/search/client';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
+import {
+  replaceCatalogSearchQuery,
+  SearchHighlightProvider,
+  useCatalogLocationSearch,
+} from '@/shared/ui';
 
 type FortunePageContextValue = {
   version: VersionKey;
@@ -49,7 +54,11 @@ type FortunePageProviderProps = {
 export function FortunePageProvider({ version, initialData, children }: FortunePageProviderProps) {
   const [selectedCategory, setSelectedCategory] = useState<FortuneCategoryId | 'all'>('all');
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
-  const [query, setQueryValue] = useState('');
+  const locationSearch = useCatalogLocationSearch();
+  const query = useMemo(
+    () => new URLSearchParams(locationSearch).get('q') ?? '',
+    [locationSearch],
+  );
   const [descriptionsEnabled, setDescriptionsEnabled] = useState(false);
   const fortuneIds = useMemo(
     () => initialData.fortunes.map((fortune) => fortune.id),
@@ -92,7 +101,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
   }, []);
 
   const setQuery = useCallback((value: string) => {
-    setQueryValue(value);
+    replaceCatalogSearchQuery(value);
   }, []);
 
   const value = useMemo<FortunePageContextValue>(
@@ -129,7 +138,13 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
     ],
   );
 
-  return <FortunePageContext.Provider value={value}>{children}</FortunePageContext.Provider>;
+  return (
+    <FortunePageContext.Provider value={value}>
+      <SearchHighlightProvider query={query}>
+        {children}
+      </SearchHighlightProvider>
+    </FortunePageContext.Provider>
+  );
 }
 
 export function useFortunePage(): FortunePageContextValue {
