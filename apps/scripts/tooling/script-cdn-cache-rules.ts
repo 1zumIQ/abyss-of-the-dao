@@ -20,6 +20,11 @@ const cacheRuleSchema = z.object({
   ref: z.string().min(1),
 }).loose();
 
+const cloudflareCacheRuleSchema = z.object({
+  id: z.string().min(1).optional(),
+  ref: z.string().min(1).optional(),
+}).loose();
+
 const cloudflareErrorSchema = z.object({
   code: z.union([z.number(), z.string()]).optional(),
   message: z.string().optional(),
@@ -27,7 +32,7 @@ const cloudflareErrorSchema = z.object({
 
 const cacheRulesetSchema = z.object({
   id: z.string().min(1),
-  rules: z.array(cacheRuleSchema),
+  rules: z.array(cloudflareCacheRuleSchema),
 }).loose();
 
 const cacheRulesetResponseSchema = z.object({
@@ -43,6 +48,7 @@ const cloudflareResponseSchema = z.object({
 }).loose();
 
 export type ScriptCdnCacheRule = z.infer<typeof cacheRuleSchema>;
+export type CloudflareCacheRule = z.infer<typeof cloudflareCacheRuleSchema>;
 export type ScriptCdnCacheRuleset = z.infer<typeof cacheRulesetSchema>;
 export type CloudflareCacheRulesResponse = z.infer<typeof cloudflareResponseSchema>;
 
@@ -122,7 +128,7 @@ export function decodeCloudflareCacheRulesResponse(
 }
 
 export function planScriptCdnCacheRules(
-  currentRules: readonly ScriptCdnCacheRule[],
+  currentRules: readonly CloudflareCacheRule[],
   desiredRules = createScriptCdnCacheRules(),
 ): ScriptCdnCacheRulePlan {
   const add: ScriptCdnCacheRule[] = [];
@@ -138,11 +144,12 @@ export function planScriptCdnCacheRules(
     if (matches.length > 1) {
       throw new Error(`Duplicate Cloudflare Cache Rule ref: ${desired.ref}`);
     }
-    const current = matches[0];
-    if (!current) {
+    const providerRule = matches[0];
+    if (!providerRule) {
       add.push(desired);
       continue;
     }
+    const current = decodeManagedCacheRule(providerRule, desired.ref);
     if (cacheRuleFingerprint(current) === cacheRuleFingerprint(desired)) {
       reuse.push(current);
       continue;
@@ -154,6 +161,17 @@ export function planScriptCdnCacheRules(
   }
 
   return Object.freeze({ add, reuse, update });
+}
+
+function decodeManagedCacheRule(
+  rule: CloudflareCacheRule,
+  ref: string,
+): ScriptCdnCacheRule {
+  const decoded = cacheRuleSchema.safeParse(rule);
+  if (decoded.success) return decoded.data;
+  throw new Error(`Invalid managed Cloudflare Cache Rule: ${ref}`, {
+    cause: decoded.error,
+  });
 }
 
 export function scriptCdnCacheRuleInput(

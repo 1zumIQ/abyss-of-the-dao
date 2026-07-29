@@ -40,17 +40,56 @@ describe('Scripts CDN Cache Rule contract', () => {
     expect(plan.update).toEqual([]);
   });
 
-  it('decodes provider JSON from unknown and rejects unsuccessful responses', () => {
+  it('decodes unrelated provider rules before planning managed rules', () => {
     const desired = createScriptCdnCacheRules();
-    expect(decodeCloudflareCacheRulesetResponse({
+    const ruleset = decodeCloudflareCacheRulesetResponse({
       success: true,
       errors: [],
       result: {
         id: 'ruleset-id',
-        rules: [{ ...desired[0], id: 'latest-rule-id' }],
+        rules: [
+          {
+            id: 'bypass-rule-id',
+            action: 'set_cache_settings',
+            action_parameters: { cache: false },
+            description: 'Bypass cache for authenticated requests',
+            enabled: true,
+            expression: 'http.cookie contains "session="',
+            ref: 'unmanaged_cache_bypass',
+          },
+          { ...desired[0], id: 'latest-rule-id' },
+        ],
       },
-    }).id).toBe('ruleset-id');
+    });
 
+    expect(ruleset.rules).toHaveLength(2);
+    expect(planScriptCdnCacheRules(ruleset.rules, desired)).toMatchObject({
+      add: [desired[1]],
+      reuse: [{ id: 'latest-rule-id', ref: desired[0]?.ref }],
+      update: [],
+    });
+  });
+
+  it('rejects an invalid rule only when its ref is managed', () => {
+    const desired = createScriptCdnCacheRules();
+    const ruleset = decodeCloudflareCacheRulesetResponse({
+      success: true,
+      errors: [],
+      result: {
+        id: 'ruleset-id',
+        rules: [{
+          ...desired[0],
+          id: 'latest-rule-id',
+          action_parameters: { cache: true },
+        }],
+      },
+    });
+
+    expect(() => planScriptCdnCacheRules(ruleset.rules, desired))
+      .toThrow(`Invalid managed Cloudflare Cache Rule: ${desired[0]?.ref}`);
+  });
+
+  it('rejects unsuccessful provider responses', () => {
     expect(() => decodeCloudflareCacheRulesetResponse({
       success: false,
       errors: [{ code: 1000, message: 'invalid rule' }],
