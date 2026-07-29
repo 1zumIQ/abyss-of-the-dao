@@ -17,6 +17,10 @@ const GENERATED_MANIFEST_PATH = path.join(
   PROJECT_ROOT,
   'packages/catalog-data/generated/catalog/manifest.ts',
 );
+const GENERATED_SEARCH_REVISIONS_PATH = path.join(
+  PROJECT_ROOT,
+  'packages/catalog-data/generated/catalog/search-revisions.ts',
+);
 
 const GENERATED_INDEX_MAPS = ['datasetIndexLoaders'] as const;
 const GENERATED_DATASET_MAPS = [
@@ -44,6 +48,14 @@ describe('staged Catalog version compile contract', () => {
           read(GENERATED_MANIFEST_PATH),
           GENERATED_MANIFEST_PATH,
           GENERATED_DATASET_MAPS,
+        ),
+      ],
+      [
+        GENERATED_SEARCH_REVISIONS_PATH,
+        cloneGeneratedVersionEntries(
+          read(GENERATED_SEARCH_REVISIONS_PATH),
+          GENERATED_SEARCH_REVISIONS_PATH,
+          ['catalogSearchRevisions'],
         ),
       ],
     ]);
