@@ -721,6 +721,8 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.preferences.ui', to: 'shared.lib' },
     { from: 'catalog.preferences.ui', to: 'shared.ui' },
 
+    { from: 'catalog.character.ui', to: 'shared.ui' },
+
     { from: 'catalog.gallery.server', to: 'catalog.versioning' },
     { from: 'catalog.gallery.server', to: 'catalog.character.query' },
     { from: 'catalog.gallery.server', to: 'catalog.character.domain' },
@@ -3262,6 +3264,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },
 ];
 const searchAllowedEdges = [
+  { from: 'shared.ui', to: 'search.query' },
+  { from: 'catalog.terms.popover.markdown', to: 'search.query' },
   { from: 'search.provider', to: 'search.ranking' },
   { from: 'search.query-pinyin', to: 'search.query' },
   { from: 'search.orama', to: 'search.provider' },

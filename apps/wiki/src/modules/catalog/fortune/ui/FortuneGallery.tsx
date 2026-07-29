@@ -19,6 +19,7 @@ import {
   CatalogResultsState,
   CatalogStickyPanel,
   LoadingSkeleton,
+  SearchHighlightedText,
 } from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
@@ -182,7 +183,9 @@ export function FortuneGallery() {
             >
               {selectedCategory === 'all' && (
                 <div className="c-fortune-group__header">
-                  <h2 id={`fortune-category-title-${group.id}`}>{group.label}</h2>
+                  <h2 id={`fortune-category-title-${group.id}`}>
+                    <SearchHighlightedText text={group.label} />
+                  </h2>
                   <span>{group.fortunes.length} 条</span>
                 </div>
               )}
@@ -198,16 +201,22 @@ export function FortuneGallery() {
         {selectedFortune ? (
           <div className="c-fortune-detail-panel__content">
             <div className="c-fortune-detail-panel__header">
-              <h3 className="c-fortune-detail-panel__title">{displayFortuneName(selectedFortune.name)}</h3>
+              <h3 className="c-fortune-detail-panel__title">
+                <SearchHighlightedText text={displayFortuneName(selectedFortune.name)} />
+              </h3>
               <div className="c-fortune-detail-panel__badges">
-                <Badge variant="secondary">{selectedFortune.categoryLabel}</Badge>
+                <Badge variant="secondary">
+                  <SearchHighlightedText text={selectedFortune.categoryLabel} />
+                </Badge>
                 <Badge variant="outline">#{selectedFortune.id}</Badge>
               </div>
             </div>
             {descriptions.status === 'ready' ? (
               descriptions.byFortuneId.has(selectedFortune.id) ? (
                 <p className="c-fortune-detail-panel__description">
-                  {descriptions.byFortuneId.get(selectedFortune.id)}
+                  <SearchHighlightedText
+                    text={descriptions.byFortuneId.get(selectedFortune.id) ?? ''}
+                  />
                 </p>
               ) : (
                 <p className="c-fortune-detail-panel__description-error" role="alert">

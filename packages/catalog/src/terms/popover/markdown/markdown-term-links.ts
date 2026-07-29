@@ -6,6 +6,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/catalog/terms/domain';
+import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
 export const LORE_LINK_PROTOCOL = 'lore://';
@@ -210,10 +211,17 @@ type ShareHighlightParent = {
   children: PhrasingContent[];
 };
 
-type ShareHighlightMatch = {
+type MarkdownHighlightMatch = {
   start: number;
   end: number;
-  href: string;
+  source: 'search' | 'share';
+};
+
+type SearchHighlightNode = PhrasingContent & {
+  data?: {
+    hName?: string;
+    hProperties?: Record<string, unknown>;
+  };
 };
 
 const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
@@ -309,11 +317,8 @@ function hasDirectLinkChild(children: PhrasingContent[]): boolean {
   return children.some((child) => child.type === 'link');
 }
 
-function findShareHighlightMatches(text: string, candidates: string[], insertedCommentButton: boolean): {
-  matches: ShareHighlightMatch[];
-  insertedCommentButton: boolean;
-} {
-  const matches: ShareHighlightMatch[] = [];
+function findCandidateMatches(text: string, candidates: string[]): MarkdownHighlightMatch[] {
+  const matches: MarkdownHighlightMatch[] = [];
   let cursor = 0;
 
   while (cursor < text.length) {
@@ -330,21 +335,48 @@ function findShareHighlightMatches(text: string, candidates: string[], insertedC
 
     if (matchedIndex === -1) break;
 
-    const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
-    matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
-    insertedCommentButton = true;
+    matches.push({
+      start: matchedIndex,
+      end: matchedIndex + matchedCandidate.length,
+      source: 'share',
+    });
     cursor = matchedIndex + matchedCandidate.length;
   }
 
-  return { matches, insertedCommentButton };
+  return matches;
 }
 
-export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
+function rangesOverlap(left: MarkdownHighlightMatch, right: MarkdownHighlightMatch): boolean {
+  return left.start < right.end && right.start < left.end;
+}
+
+function createSearchHighlightNode(children: PhrasingContent[]): PhrasingContent {
+  return {
+    type: 'emphasis',
+    data: {
+      hName: 'mark',
+      hProperties: {
+        className: ['c-catalog-highlight', 'c-search-highlight'],
+      },
+    },
+    children,
+  } as SearchHighlightNode;
+}
+
+type MarkdownHighlightOptions = {
+  shareCandidateGroups: ShareHighlightCandidateGroups;
+  searchQuery: string;
+};
+
+export function remarkMarkdownHighlights({
+  shareCandidateGroups,
+  searchQuery,
+}: MarkdownHighlightOptions): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     let insertedCommentButton = false;
-    let selectedCandidates: string[] = [];
+    let selectedShareCandidates: string[] = [];
 
-    for (const candidates of candidateGroups) {
+    for (const candidates of shareCandidateGroups) {
       let hasMatch = false;
 
       visit(tree, (node) => {
@@ -357,20 +389,26 @@ export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGro
       });
 
       if (hasMatch) {
-        selectedCandidates = candidates;
+        selectedShareCandidates = candidates;
         break;
       }
     }
 
-    if (selectedCandidates.length === 0) return;
+    if (selectedShareCandidates.length === 0 && !searchQuery) return;
 
     visit(tree, (node) => {
       if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
 
       const text = node.children.map(phrasingText).join('');
-      const result = findShareHighlightMatches(text, selectedCandidates, insertedCommentButton);
-      const { matches } = result;
-      insertedCommentButton = result.insertedCommentButton;
+      const shareMatches = findCandidateMatches(text, selectedShareCandidates);
+      const searchMatches: MarkdownHighlightMatch[] = findSearchHighlightRanges(text, searchQuery)
+        .map((range) => ({ ...range, source: 'search' }));
+      const matches = [
+        ...shareMatches,
+        ...searchMatches.filter((searchMatch) => (
+          !shareMatches.some((shareMatch) => rangesOverlap(searchMatch, shareMatch))
+        )),
+      ].sort((left, right) => left.start - right.start || right.end - left.end);
 
       if (matches.length === 0) return;
 
@@ -381,11 +419,21 @@ export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGro
         appendPhrasingRange(parts, node.children, rangeStart, match.start);
         const highlightedChildren: PhrasingContent[] = [];
         appendPhrasingRange(highlightedChildren, node.children, match.start, match.end);
-        parts.push({
-          type: 'link',
-          url: match.href,
-          children: highlightedChildren.length > 0 ? highlightedChildren : [{ type: 'text', value: text.slice(match.start, match.end) }],
-        });
+        const children = highlightedChildren.length > 0
+          ? highlightedChildren
+          : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text];
+        if (match.source === 'search') {
+          parts.push(createSearchHighlightNode(children));
+        } else {
+          parts.push({
+            type: 'link',
+            url: insertedCommentButton
+              ? `${SHARE_HIGHLIGHT_PROTOCOL}text`
+              : `${SHARE_HIGHLIGHT_PROTOCOL}comment`,
+            children,
+          });
+          insertedCommentButton = true;
+        }
         rangeStart = match.end;
       }
 
@@ -394,6 +442,13 @@ export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGro
       return SKIP;
     });
   };
+}
+
+export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
+  return remarkMarkdownHighlights({
+    shareCandidateGroups: candidateGroups,
+    searchQuery: '',
+  });
 }
 
 export function normalizeMarkdown(text: string): string {
