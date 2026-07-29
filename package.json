@@ -59,7 +59,7 @@
     "verify:local": "pnpm audit:prod && pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop db:verify:pg17 && pnpm validate:architecture-baselines && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries && pnpm --filter @daoyuan/workshop verify:next-build-budgets && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
-    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm exec tsx tooling/dev/rotate-next-dev-cache.ts && pnpm dev"
+    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev && pnpm dev"
   },
   "devDependencies": {
     "@daoyuan/auth": "workspace:*",
