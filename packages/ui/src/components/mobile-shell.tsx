@@ -597,8 +597,12 @@ export function MobileShellFilterMenuActions({
   const dispatch = useMobileShellDispatch();
 
   function openFilters(): void {
+    const restoreMenuTriggerFocus = dispatch?.restoreMenuTriggerFocus ?? (() => undefined);
     dispatch?.setMenuOpen(false);
-    onOpenFilters(dispatch?.restoreMenuTriggerFocus ?? (() => undefined));
+    // Let Radix release the menu's modal layer before the filter overlay acquires it.
+    window.requestAnimationFrame(() => {
+      onOpenFilters(restoreMenuTriggerFocus);
+    });
   }
 
   function resetFilters(): void {

@@ -72,6 +72,25 @@ Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fort
 
 这三个投影的 writer 与 reader 共享 2 MiB 的序列化 Envelope UTF-8 上限。writer 不得发送超过上限的当前 Envelope；reader 同时检查可信的 `Content-Length` 提示与实际读取后的 UTF-8 byte length，超限时拒绝整份响应，不截断或部分解码。reader 始终从 `unknown` 进入各 lineage 的 Zod decoder；损坏 JSON、错误 lineage 与未知未来 `schemaVersion` 全部 fail closed。
 
+目标中的 Catalog Search Index 演进由
+[`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
+[`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
+定义，当前为 Proposed/Draft，尚未取代上述已实施事实。目标将 Gallery、Lore 与
+Fortune 搜索统一为 `@daoyuan/catalog` 拥有的版本化文档/索引 contract，以
+`kind + sourceId` 形成跨 scope identity，并让预构建 Orama 与 substring fallback
+消费同一份已验证投影。每个 Catalog 版本使用一份统一 manifest，并按
+`characters | lore | fortunes` 生成三份同格式 scope 索引；三者拥有独立内容
+identity、缓存与闭包验证，不生成第四份聚合 snapshot。每个 scope 使用
+`xxx.orama.json` 主 snapshot 与按需 `xxx.legacy.json` substring fallback 文档，
+manifest 以共同的文档集合 identity 和各自的 hash/length 将两者原子绑定；`legacy`
+不表示接受历史 schema。在迁移完成前，不删除或重新解释现有三个 HTTP lineage。
+
+Workshop Registry Search 只复用同一泛型 provider runtime，不加入 Catalog Search
+Index schema 或 manifest。它是按固定 Registry generation 与 Index identity 绑定的
+独立 lineage，由 Workshop publication 生成和发布；reader 必须把命中交叉验证回同一
+pinned Index，并继续执行 withdrawn/yanked 与 locator 资格规则。Catalog
+`sourceVersion` 和 Workshop Registry generation 不能互相替代。
+
 ## 3. 当前边界登记
 
 | 边界 | 当前写入 | 历史读取 | 格式事实源 |

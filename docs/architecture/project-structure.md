@@ -348,6 +348,17 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.4 `@daoyuan/catalog`
 
+目标中的共享 Catalog 搜索能力由
+[`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
+[`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
+定义，当前仍处于设计访谈阶段、尚未实施。目标将 provider-neutral contract、现有
+substring fallback 与 Orama browser adapter 放入 `packages/catalog`，并要求 Wiki
+与 Workshop 各有真实生产 consumer；Wiki/Workshop 的 fetch、cache、route、筛选和
+UI 状态仍由各 app 拥有。在该 ADR Accepted 并实施前，现有 Wiki 三条搜索链路继续
+是当前事实。Workshop 只复用泛型 provider runtime，Registry Search 继续拥有按固定
+generation 物化和验证的独立 contract/index lineage，不读取 Catalog version 搜索
+manifest。
+
 公开入口：
 
 ```text
@@ -360,6 +371,8 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 @daoyuan/catalog/embed/protocol
 @daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
+@daoyuan/catalog/search/provider (Proposed)
+@daoyuan/catalog/search/orama (Proposed)
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
 @daoyuan/catalog/terms/popover

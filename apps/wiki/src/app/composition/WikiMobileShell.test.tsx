@@ -190,7 +190,8 @@ describe('WikiMobileShell', () => {
     scrollTo.mockRestore();
   });
 
-  it('renders the shared Gallery-style filter and reset actions', () => {
+  it('closes the shared menu before handing off to a filter overlay', async () => {
+    const menuWasOpenWhenFiltersOpened = vi.fn();
     const onReset = vi.fn();
     render(
       <WikiMobileShell>
@@ -202,7 +203,11 @@ describe('WikiMobileShell', () => {
               key: 'filter-actions',
               content: (
                 <MobileShellFilterMenuActions
-                  onOpenFilters={vi.fn()}
+                  onOpenFilters={() => {
+                    menuWasOpenWhenFiltersOpened(
+                      screen.queryByRole('menu') !== null,
+                    );
+                  }}
                   onResetFilters={onReset}
                 />
               ),
@@ -222,7 +227,19 @@ describe('WikiMobileShell', () => {
     expect(within(filterActions).getByRole('button', { name: '重置筛选' }))
       .toHaveClass('c-mobile-menu__filter-reset');
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    await waitFor(() => {
+      expect(menuWasOpenWhenFiltersOpened).toHaveBeenCalledWith(false);
+    });
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    const reopenedFilterActions = screen.getByRole('group', { name: '筛选操作' });
+    fireEvent.click(
+      within(reopenedFilterActions).getByRole('button', { name: '重置筛选' }),
+    );
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
