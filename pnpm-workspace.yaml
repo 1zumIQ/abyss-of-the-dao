@@ -17,6 +17,9 @@ catalog:
   '@flags-sdk/vercel': 1.4.5
   '@neondatabase/serverless': ^1.1.0
   canonicalize: ^2.1.0
+  '@orama/orama': 3.1.18
+  '@orama/stopwords': 3.1.18
+  '@orama/tokenizers': 3.1.18
   '@eslint/compat': ^2.1.0
   '@eslint/eslintrc': ^3.3.5
   '@next/env': 16.2.12
@@ -78,6 +81,7 @@ catalog:
   p-map: ^7.0.5
   parse5: 8.0.1
   picocolors: ^1.1.1
+  pinyin-pro: 3.28.2
   postcss: 8.5.23
   postcss-value-parser: ^4.2.0
   radix-ui: ^1.5.0
