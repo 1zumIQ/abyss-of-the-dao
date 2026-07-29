@@ -289,7 +289,9 @@ hash，同步整批失败；不覆盖对象，也不动态延长 URL。
 同步必须保持以下不变量：
 
 - 新对象 key 不与既有 `characters/images/*.{portrait,thumb,og}.*` key 重叠；
-- 不调用 R2 delete，不覆盖既有 key，不修改旧对象的 metadata 或 Cache-Control；
+- 图片同步本身不调用 R2 delete、不覆盖既有 key，也不修改旧对象的 metadata 或
+  Cache-Control；独立的显式 `sync:image:clean --apply` 运维命令只删除所选目录
+  当前层级中未被 Image Manifest 引用的对象；
 - 首次 v1 构建从每个 source 重新生成主 WebP 与 OG，不复制、改名或复用旧 R2
   对象；
 - 新 key 是不可变内容身份；源内容或规范化 profile 改变时写入新 key；
@@ -318,8 +320,13 @@ metadata、OG 与完整多图 usage。人物 artifact 从该 Manifest 投影主�
 locator、宽高及 `blurDataURL`。
 
 新 reader 只接受当前 schema；旧 Manifest 和旧 Dataset artifact 不属于受支持输入。
-所有已注册版本都由 `build:data` 在同一次代码版本下重建。旧 R2 对象无限期保留，
-但不进入新 Manifest，也不增加 legacy object inventory、双写字段或旧对象 GC。
+所有已注册版本都由 `build:data` 在同一次代码版本下重建。旧 R2 对象默认保留，
+但不进入新 Manifest，也不增加 legacy object inventory 或双写字段。需要回收时
+使用独立的 `sync:image:clean`：默认只读取 `characters/images/v1/` 当前层级并
+输出 dry-run，只有 `--apply` 才执行删除并重新列举验真。`--directory` 可选择
+`characters/images` 或其后代目录，但始终不递归；例如选择
+`characters/images` 时不会进入 `v1/`。清理只能在由当前 Manifest 生成的 Catalog
+artifacts 已部署后 apply。
 
 `build:data` 对发现到的每个 source usage 做完整闭包校验：必须在当前 Manifest 中
 找到相同 source URL 和精确 usage，并同时具有完整的 `variants.image`、
@@ -373,8 +380,9 @@ locator、宽高及 `blurDataURL`。
   第三方 URL 写入人物 artifact。
 - Catalog 版本校验能拒绝 discovery 配置错误及缺失、越界或未跟踪的
   `portraits.json`。
-- 同步不删除、覆盖或修改任何旧 R2 key；旧 Manifest 不作为输入 fixture 或兼容
-  合同。
+- 图片同步不删除、覆盖或修改任何旧 R2 key；独立清理命令只处理所选目录的直接子
+  对象，并保留当前 Image Manifest 引用的 key。旧 Manifest 不作为输入 fixture 或
+  兼容合同。
 - Wiki UI 文件不在本次变更中修改。
 
 ## 11. 待决策

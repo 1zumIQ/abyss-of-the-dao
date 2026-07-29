@@ -187,8 +187,9 @@ R2 只承载主图与 OG 二进制及既有必要的内容类型和缓存控制�
 
 新主图和 OG 都写入 R2 bucket `daoyuan` 的 `characters/images/v1/` 前缀。
 v49-v52 与 v53 全部通过 Manifest 增量处理；历史版本的主图和 OG 都从 source
-重新生成，不复制或复用旧对象。旧 `characters/images/` 对象不删除、不覆盖、不改
-metadata。新批次完整成功前不切换 Manifest 或生产引用。
+重新生成，不复制或复用旧对象。图片同步不删除、不覆盖或修改旧
+`characters/images/` 对象；对象回收由独立显式的非递归清理命令负责。新批次完整
+成功前不切换 Manifest 或生产引用。
 
 key 使用
 `characters/images/v1/{角色名}.image.{outputHash前10位}.webp` 与
@@ -205,8 +206,11 @@ Manifest 只在整批成功后原子写入。若中断批次已经留下同名 v
 
 现有旧格式 `image-assets.json` 不作为迁移输入。新 Manifest 直接从每个注册版本的
 source 重建，只接受当前 schema。旧 Dataset artifact 同样由 `build:data` 全量重建，
-不提供旧 schema decoder。旧 R2 对象保持原样，但不进入新 Manifest，也不设计
-legacy inventory、双写或旧对象 GC。
+不提供旧 schema decoder。旧 R2 对象默认保持原样，但不进入新 Manifest，也不设计
+legacy inventory 或双写。独立的 `sync:image:clean` 以当前 Manifest 为保留集合，
+默认对 `characters/images/v1/` 当前层级生成 dry-run；`--apply` 才删除差集并重新
+列举验真。自定义 `--directory` 仍只处理目录的直接子对象；apply 必须晚于当前
+Manifest 对应 Catalog artifacts 的部署。
 
 `build:data` 要求每个发现到的 source usage 在当前 Manifest 中具有精确 usage、
 完整 `variants.image`、`blurDataURL` 与 `variants.og`。缺失、不一致或 profile
@@ -217,8 +221,8 @@ legacy inventory、双写或旧对象 GC。
 - Dataset 与现有 `image-assets.json` 直接切换到新 schema，只读写当前格式并重建
   所有注册版本，不创建第二份 Manifest 或历史迁移层；
 - R2 usage 需要增加列表位置，避免同角色同类型的多张图相互覆盖；
-- 当前 224 组 `portrait + thumb + og` 历史对象继续保留，新 writer 改为单主图
-  + blur metadata + OG；
+- 当前 224 组 `portrait + thumb + og` 历史对象默认继续保留，新 writer 改为单主图
+  + blur metadata + OG；显式清理父目录当前层级时可按 Manifest 差集回收；
 - Dataset 当前 writer 同时输出 `portraits` 和首图兼容投影，但不再输出
   `imageThumb*`；现有 Wiki 自动回退到主图；
 - 共享规范化代码进入现有 `@daoyuan/catalog-data` 的显式 server-only export，

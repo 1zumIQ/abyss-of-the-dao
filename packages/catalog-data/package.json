@@ -23,6 +23,7 @@
     "validate:workshop-card-manifests": "tsx src/workshop/card-manifests/build/generate-published-manifests.ts --check",
     "generate:term-summaries": "tsx src/terms/generate-term-summaries.ts",
     "sync:images:r2": "NODE_OPTIONS=--conditions=react-server tsx src/images/sync-r2-images.ts",
+    "sync:image:clean": "NODE_OPTIONS=--conditions=react-server tsx src/images/clean-r2-images.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
     "test": "vitest run",

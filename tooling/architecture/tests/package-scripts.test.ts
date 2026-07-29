@@ -55,6 +55,7 @@ describe('monorepo operational safety', () => {
       'generate:redis-scripts',
       'validate:catalog-versions',
       'publish:script',
+      'sync:image:clean',
       'sync:script:cdn-cache',
       'release:script:preview',
       'release:script:prod',
