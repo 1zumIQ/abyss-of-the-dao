@@ -44,7 +44,7 @@ export function WikiScrollbarCompatibility() {
       synchronizationFrame = requestAnimationFrame(synchronizeRegions);
     };
 
-    const initialize = (target: HTMLElement, isBody = false) => {
+    const initialize = (target: HTMLElement) => {
       if (instances.has(target)) {
         return;
       }
@@ -54,11 +54,11 @@ export function WikiScrollbarCompatibility() {
         {
           target,
           elements: {
-            viewport: isBody ? null : target,
+            viewport: target,
           },
           cancel: {
             nativeScrollbarsOverlaid: true,
-            body: isBody ? false : null,
+            body: null,
           },
         },
         SCROLLBAR_OPTIONS,
@@ -70,7 +70,6 @@ export function WikiScrollbarCompatibility() {
     };
 
     const synchronizeRegions = () => {
-      initialize(document.body, true);
       document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
         if (isVerticalScrollRegion(target)) {
           initialize(target);
@@ -78,7 +77,7 @@ export function WikiScrollbarCompatibility() {
       });
 
       for (const [target, instance] of instances) {
-        if (target !== document.body && !target.isConnected) {
+        if (!target.isConnected) {
           instance.destroy();
           instances.delete(target);
         }
@@ -87,10 +86,8 @@ export function WikiScrollbarCompatibility() {
 
     const handleResize = () => {
       for (const [target, instance] of instances) {
-        if (target !== document.body) {
-          instance.destroy();
-          instances.delete(target);
-        }
+        instance.destroy();
+        instances.delete(target);
       }
       scheduleSynchronization();
     };
