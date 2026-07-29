@@ -20,6 +20,8 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type CompositionEvent,
+  type ChangeEvent,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -319,7 +321,7 @@ export function MobileShellChrome({
   useEffect(() => {
     if (!registerChrome) return;
     registerChrome(idRef.current, { title, leadingActions, search, menu });
-  });
+  }, [leadingActions, menu, registerChrome, search, title]);
 
   const unregisterChrome = dispatch?.unregisterChrome;
   useEffect(() => {
@@ -411,42 +413,11 @@ function MobileTopBar({
   return (
     <header className="c-mobile-topbar">
       {searchOpen && search ? (
-        <div className="c-mobile-topbar__search" role="search">
-          <div className="c-mobile-topbar__search-field">
-            <Search aria-hidden="true" className="c-mobile-topbar__search-icon" />
-            <input
-              ref={searchInputRef}
-              autoFocus
-              className="c-mobile-topbar__search-input"
-              type="search"
-              aria-label={search.label}
-              placeholder={search.placeholder}
-              value={search.value}
-              onFocus={search.onIntent}
-              onChange={(event) => search.onValueChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape') return;
-                event.preventDefault();
-                closeSearch();
-              }}
-            />
-            {search.value.trim() ? (
-              <button
-                type="button"
-                className="c-mobile-topbar__search-reset"
-                aria-label={search.resetLabel ?? '清除搜索'}
-                title={search.resetLabel ?? '清除搜索'}
-                onClick={() => {
-                  if (search.onReset) search.onReset();
-                  else search.onValueChange('');
-                  searchInputRef.current?.focus({ preventScroll: true });
-                }}
-              >
-                <RotateCcw aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </div>
+        <MobileSearchField
+          ref={searchInputRef}
+          search={search}
+          onCancel={closeSearch}
+        />
       ) : (
         <div className="c-mobile-topbar__heading">
           <h1 className="c-mobile-topbar__title">
@@ -503,6 +474,108 @@ function MobileTopBar({
         ) : null}
       </div>
     </header>
+  );
+}
+
+function MobileSearchField({
+  ref,
+  search,
+  onCancel,
+}: {
+  ref: Ref<HTMLInputElement>;
+  search: MobileShellSearchRegistration;
+  onCancel: () => void;
+}) {
+  const [draftValue, setDraftValue] = useState(search.value);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isComposingRef = useRef(false);
+  const lastCommittedValueRef = useRef(search.value);
+
+  useEffect(() => {
+    lastCommittedValueRef.current = search.value;
+    if (!isComposingRef.current) setDraftValue(search.value);
+  }, [search.value]);
+
+  const setInputRef = useCallback((node: HTMLInputElement | null) => {
+    inputRef.current = node;
+    if (typeof ref === 'function') {
+      ref(node);
+    } else if (ref) {
+      ref.current = node;
+    }
+  }, [ref]);
+
+  function commitValue(value: string): void {
+    if (lastCommittedValueRef.current === value) return;
+    lastCommittedValueRef.current = value;
+    search.onValueChange(value);
+  }
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>): void {
+    const value = event.currentTarget.value;
+    const nativeIsComposing = 'isComposing' in event.nativeEvent
+      && event.nativeEvent.isComposing === true;
+    setDraftValue(value);
+    if (!isComposingRef.current && !nativeIsComposing) {
+      commitValue(value);
+    }
+  }
+
+  function handleCompositionStart(): void {
+    isComposingRef.current = true;
+  }
+
+  function handleCompositionEnd(event: CompositionEvent<HTMLInputElement>): void {
+    isComposingRef.current = false;
+    const value = event.currentTarget.value;
+    setDraftValue(value);
+    commitValue(value);
+  }
+
+  function resetSearch(): void {
+    isComposingRef.current = false;
+    lastCommittedValueRef.current = '';
+    setDraftValue('');
+    if (search.onReset) search.onReset();
+    else search.onValueChange('');
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div className="c-mobile-topbar__search" role="search">
+      <div className="c-mobile-topbar__search-field">
+        <Search aria-hidden="true" className="c-mobile-topbar__search-icon" />
+        <input
+          ref={setInputRef}
+          autoFocus
+          className="c-mobile-topbar__search-input"
+          type="search"
+          aria-label={search.label}
+          placeholder={search.placeholder}
+          value={draftValue}
+          onFocus={search.onIntent}
+          onChange={handleChange}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            onCancel();
+          }}
+        />
+        {draftValue.trim() ? (
+          <button
+            type="button"
+            className="c-mobile-topbar__search-reset"
+            aria-label={search.resetLabel ?? '清除搜索'}
+            title={search.resetLabel ?? '清除搜索'}
+            onClick={resetSearch}
+          >
+            <RotateCcw aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

@@ -173,7 +173,27 @@ Orama 索引在确定性数据构建阶段生成。运行时只获取、验证�
 artifact，并防止普通正文词的拼音偶然命中稀释名称相关性。
 
 专有名词和人名读音使用仓库维护的显式自定义词典；词典、生成参数和 Orama schema
-共同进入构建 fingerprint。浏览器 provider 不导入 `pinyin-pro`。
+共同进入构建 fingerprint。每个词只生成一个确定性的规范读音，不自动展开全部多音字
+候选；额外读音必须通过自定义词典、`aliases` 或 `keywords` 显式声明。浏览器
+provider 不导入 `pinyin-pro`。
+
+查询规范化保留原始 query 用于汉字和普通全文检索，并额外生成拼音查询形态。ASCII
+单引号 `'` 在两个拉丁字母之间时视为可选拼音音节分隔符；拼音查询形态会移除该
+分隔符。ASCII 空格采用相同规则，但只有整个 query 均由拼音兼容拉丁字符、空格和
+`'` 构成时才生成移除分隔符的紧凑拼音形态。因此 `xi an`、`xi'an` 和 `xian`
+可以命中同一拼音字段。分隔符不写入索引，也不改变原始 query 的搜索语义。
+
+拼音 artifact 使用小写 ASCII `v` 作为 `ü` 的唯一规范编码。派生拼音 query 将
+`ü`、`v` 和 `u:` 统一为 `v`，因此 `lü`、`lv`、`lu:` 等价；普通 `u` 不转换，
+避免混淆 `lu` 与 `lü`。
+
+派生拼音 query 还接受带调字符和每音节尾部的 `1`–`5` 声调数字，例如 `lǜ`、
+`lv4`、`lu:4` 都规范化为 `lv`。只有完整 query 符合拼音输入形态时才生成去声调
+变体，且原始 query 始终保留；不得对普通混合文本任意删除数字。
+
+生成派生拼音 query 前先执行 Unicode `NFKC` 和小写化，以兼容全角拉丁输入。
+弯引号 `’` 与 ASCII `'` 等价，但仍只有位于两个拉丁字母之间时才作为音节分隔符。
+例如 `ＸＩ’ＡＮ`、`xi'an`、`xi an` 和 `xian` 可以命中同一拼音字段。
 
 ### 5. Contract 与 artifact
 
@@ -281,3 +301,9 @@ provider 增强查询。authoring relation target 搜索仍保留当前数据库
 | D-005 | Accepted | 每个 scope 使用 `xxx.orama.json` 主 snapshot 与按需 `xxx.legacy.json` fallback 文档，并由 manifest 的共同文档集合 identity 原子绑定 |
 | D-006 | Accepted | provider runtime 使用泛型；Catalog Search 与 Workshop Registry Search 各自拥有 contract/index lineage，首个 Workshop consumer 是公开目录 |
 | D-007 | Accepted | 拼音只覆盖 `title`、`aliases`、`keywords`；完整 `content` 不转写拼音 |
+| D-008 | Accepted | 每个词只生成一个规范读音；专有读音由仓库词典、aliases 或 keywords 显式补充，不自动展开全部多音字 |
+| D-009 | Accepted | ASCII `'` 在拉丁拼音音节之间是可选查询分隔符，只从派生拼音 query 中移除 |
+| D-010 | Accepted | 纯拼音形态中的 ASCII 空格与 `'` 等价；保留原始 query 并派生紧凑拼音 query |
+| D-011 | Accepted | artifact 使用 `v` 编码 `ü`；派生拼音 query 兼容 `ü`、`v`、`u:`，不转换普通 `u` |
+| D-012 | Accepted | 派生拼音 query 兼容带调字符和每音节尾部的 `1`–`5` 声调数字，仅对完整拼音形态去调 |
+| D-013 | Accepted | 派生拼音 query 执行 Unicode NFKC 和小写化，并将字母间的 `’` 作为 `'` 的等价分隔符 |

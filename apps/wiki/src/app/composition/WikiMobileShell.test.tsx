@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -165,6 +165,50 @@ describe('WikiMobileShell', () => {
       .toBe(searchActionSlot);
     expect(search.closest('.c-mobile-topbar__search')?.nextElementSibling).toBe(actions);
     expect(within(actions as HTMLElement).getAllByRole('button')[0]).toHaveAccessibleName('返回顶部');
+  });
+
+  it('keeps IME composition local and commits the completed value once', () => {
+    const onValueChange = vi.fn();
+
+    function SearchHarness() {
+      const [value, setValue] = useState('');
+
+      return (
+        <WikiMobileShell>
+          <MobileShellChrome
+            search={{
+              label: '搜索设定',
+              value,
+              onValueChange: (nextValue) => {
+                onValueChange(nextValue);
+                setValue(nextValue);
+              },
+            }}
+          />
+        </WikiMobileShell>
+      );
+    }
+
+    render(<SearchHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '搜索设定' }));
+
+    const searchInput = screen.getByRole('searchbox', { name: '搜索设定' });
+    fireEvent.compositionStart(searchInput);
+    fireEvent.change(searchInput, { target: { value: 'l' } });
+    fireEvent.change(searchInput, { target: { value: 'lin' } });
+    fireEvent.change(searchInput, { target: { value: '林' } });
+
+    expect(searchInput).toHaveValue('林');
+    expect(searchInput).toHaveFocus();
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('searchbox', { name: '搜索设定' })).toBe(searchInput);
+
+    fireEvent.compositionEnd(searchInput);
+    fireEvent.change(searchInput, { target: { value: '林' } });
+
+    expect(onValueChange).toHaveBeenCalledOnce();
+    expect(onValueChange).toHaveBeenLastCalledWith('林');
+    expect(screen.getByRole('searchbox', { name: '搜索设定' })).toBe(searchInput);
   });
 
   it('shows the shared scroll action only after leaving the page top', async () => {
