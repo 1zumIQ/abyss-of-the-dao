@@ -1,6 +1,6 @@
 # Catalog 共享搜索 Provider 与 Orama 索引规格
 
-> 状态：Frozen（架构基线已冻结，尚未实施）
+> 状态：Implemented（冻结架构已实施并作为当前生产基线）
 >
 > 日期：2026-07-29
 >
@@ -823,5 +823,7 @@ Fortune descriptions endpoint 当前同时服务详情展示，因此保留；�
 
 ## 14. 冻结状态
 
-当前没有未决 P0/P1。实现阶段必须遵守本规格与关联 ADR；非阻断的命名、局部代码
-组织和实测性能门槛按既有仓库最佳实践处理，不继续扩张架构 contract。
+当前没有未决 P0/P1。冻结架构已在共享 package、Catalog Data 生成器、Wiki
+revisioned routes 与三个 owning surface、Workshop Registry substring consumer
+中完整实施。后续变更必须遵守本规格与关联 ADR；非阻断的命名、局部代码组织和
+实测性能门槛按既有仓库最佳实践处理，不继续扩张架构 contract。
