@@ -38,9 +38,14 @@ type LoreSearchResultsPageProps = {
   errorRecoverable: boolean;
   isRetrying: boolean;
   onRetry: () => void;
+  onReload: () => void;
 };
 
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
+
+function visibleLoreKeys(keys: readonly string[]): string[] {
+  return keys.length > 0 ? [...new Set(keys)] : ['未载'];
+}
 
 function LoreEntryCardList({
   version,
@@ -73,7 +78,7 @@ function LoreEntryCardList({
           </div>
           <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : `${entry.category} 设定词条`}</p>
           <div className="c-lore-entry-card__keys" aria-label={`${entry.title} 关键词`}>
-            {(entry.keys.length ? entry.keys : ['未载']).map((key) => (
+            {visibleLoreKeys(entry.keys).map((key) => (
               <span key={key}>{key}</span>
             ))}
           </div>
@@ -162,6 +167,7 @@ export function LoreSearchResultsPage({
   errorRecoverable,
   isRetrying,
   onRetry,
+  onReload,
 }: LoreSearchResultsPageProps) {
   const trimmedQuery = query.trim();
   const resultCountLabel = state === 'loading'
@@ -206,17 +212,19 @@ export function LoreSearchResultsPage({
           description={errorRecoverable
             ? '设定目录仍可浏览，请重新加载搜索数据。'
             : '搜索数据与当前页面不一致，请刷新页面后再试。'}
-          action={errorRecoverable ? (
+          action={(
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={isRetrying}
-              onClick={onRetry}
+              onClick={errorRecoverable ? onRetry : onReload}
             >
-              {isRetrying ? '正在重试…' : '重新加载'}
+              {errorRecoverable
+                ? isRetrying ? '正在重试…' : '重新加载'
+                : '刷新页面'}
             </Button>
-          ) : null}
+          )}
         />
       ) : entries.length > 0 ? (
         <LoreEntryCardList

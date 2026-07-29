@@ -24,6 +24,7 @@ import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
+import { SearchHighlightedText } from '@/shared/ui';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -228,7 +229,7 @@ export function CharacterDetailContent({
           <div className="c-character-modal__header">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
-                <h2>{character.name}</h2>
+                <h2><SearchHighlightedText text={character.name} /></h2>
                 <CharacterGenderSymbol
                   gender={character.gender}
                   supportsFemalePortrait={showFemalePortraitToggle}

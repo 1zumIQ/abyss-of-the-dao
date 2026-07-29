@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   buildCharacterData,
@@ -49,6 +50,14 @@ const source51JsonPath = path.join(root, 'data/catalog/versions/v51/source.json'
 const source52JsonPath = path.join(root, 'data/catalog/versions/v52/source.json');
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
+
+type GeneratedSearchModule = Readonly<{
+  catalogSearchManifestLoaders: Record<string, () => Promise<Uint8Array>>;
+  catalogSearchArtifactLoaders: Record<
+    string,
+    Record<string, Record<string, () => Promise<Uint8Array>>>
+  >;
+}>;
 
 function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
@@ -247,7 +256,7 @@ describe('real data build', () => {
     expect(data52.characters.filter((item) => item.affiliations?.includes('妖族')).map((item) => item.name)).toEqual([]);
   });
 
-  it('writes dataset module artifacts and removes stale dataset character files', () => {
+  it('writes dataset module artifacts and removes stale dataset character files', async () => {
     const testOutputRoot = path.join(root, '.next/tmp-datasets-test');
     // Ensure clean start
     fs.rmSync(testOutputRoot, { recursive: true, force: true });
@@ -288,6 +297,13 @@ describe('real data build', () => {
         path.join(testOutputRoot, 'generated/catalog/index-manifest.ts'),
         'utf8',
       );
+      const searchModulePath = path.join(
+        testOutputRoot,
+        'generated/catalog/search-manifest.mjs',
+      );
+      const searchModule = await import(
+        pathToFileURL(searchModulePath).href
+      ) as unknown as GeneratedSearchModule;
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
       expect(output).toContain(
@@ -428,6 +444,16 @@ describe('real data build', () => {
       expect(loreFile.entry.rawText.length).toBeGreaterThan(0);
       expect(manifest).toContain("v52: () => import('./v52/lore/index.json')");
       expect(manifest).toContain(`${realmEntry?.id}: () => import('./v52/lore/${realmEntry?.id}.json')`);
+      const [searchManifestBytes, characterSearchBytes] = await Promise.all([
+        searchModule.catalogSearchManifestLoaders.v52!(),
+        searchModule.catalogSearchArtifactLoaders.v52!.characters!.orama!(),
+      ]);
+      expect(Buffer.from(searchManifestBytes)).toEqual(fs.readFileSync(
+        path.join(testOutputRoot, 'generated/catalog/v52/search/manifest.json'),
+      ));
+      expect(Buffer.from(characterSearchBytes)).toEqual(fs.readFileSync(
+        path.join(testOutputRoot, 'generated/catalog/v52/search/characters.orama.json'),
+      ));
 
       const fortuneEnvelope = datasetFortuneIndexCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/v52/fortunes/index.json'),
@@ -444,5 +470,5 @@ describe('real data build', () => {
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 60_000);
 });

@@ -1,0 +1,30 @@
+{
+  "name": "@daoyuan/search",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@orama/orama": "catalog:",
+    "@orama/stopwords": "catalog:",
+    "@orama/tokenizers": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "exports": {
+    "./provider": "./src/provider.ts",
+    "./ranking": "./src/ranking.ts",
+    "./query": "./src/query.ts",
+    "./query/pinyin": "./src/query/pinyin.ts",
+    "./orama": "./src/orama.ts",
+    "./substring": "./src/substring.ts"
+  }
+}

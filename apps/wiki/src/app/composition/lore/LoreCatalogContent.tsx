@@ -10,16 +10,13 @@ export function LoreCatalogView({
   version,
 }: {
   children: ReactNode;
-  data: Pick<LoreIndexData, 'generatedAt' | 'groups'> & Readonly<{
-    searchIndexRevision: string;
-  }>;
+  data: Pick<LoreIndexData, 'generatedAt' | 'groups'>;
   version: VersionKey;
 }) {
   return (
     <LoreCatalogShell
       version={version}
       generatedAt={data.generatedAt}
-      searchIndexRevision={data.searchIndexRevision}
       groups={data.groups}
     >
       {children}

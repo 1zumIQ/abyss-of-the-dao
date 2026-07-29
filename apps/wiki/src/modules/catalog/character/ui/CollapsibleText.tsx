@@ -1,6 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from 'react';
+import { SearchHighlightedText } from '@/shared/ui';
 
 const OVERFLOW_TOLERANCE_PX = 1;
 
@@ -79,7 +80,7 @@ export function CollapsibleText({
         className="c-collapsible-text__value"
         data-expanded={isExpanded ? 'true' : 'false'}
       >
-        {text}
+        <SearchHighlightedText text={text} />
       </span>
       <span
         ref={measurementRef}

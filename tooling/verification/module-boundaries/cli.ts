@@ -21,6 +21,7 @@ export function validateModuleBoundaries(projectRoot = monorepoRoot): number {
       'packages/auth/src',
       'packages/monitoring/src',
       'packages/schema/src',
+      'packages/search/src',
       'packages/ui/src',
       'packages/config/testing',
     ],

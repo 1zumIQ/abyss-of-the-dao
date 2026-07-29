@@ -4,7 +4,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
-import { useWikiWindowVirtualizer } from '@/shared/ui';
+import {
+  SearchHighlightedText,
+  useWikiWindowVirtualizer,
+} from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {
@@ -91,7 +94,9 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
       onMouseEnter={() => onHover(fortune.id)}
       onFocus={() => onSelect(fortune.id)}
     >
-      <span className="c-fortune-list__name">{displayFortuneName(fortune.name)}</span>
+      <span className="c-fortune-list__name">
+        <SearchHighlightedText text={displayFortuneName(fortune.name)} />
+      </span>
     </button>
   );
 }
