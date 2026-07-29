@@ -27,11 +27,38 @@ type MockWindowVirtualizer = {
   ) => boolean;
 };
 
+type MockVirtualItem = {
+  index: number;
+  key: string | number;
+  start: number;
+  size: number;
+};
+
 vi.mock('@tanstack/react-virtual', () => ({
   useWindowVirtualizer: (options: MockWindowVirtualizerOptions) => (
     mockUseWindowVirtualizer(options)
   ),
 }));
+
+function createMockWindowVirtualizer(
+  options: MockWindowVirtualizerOptions,
+  virtualItems: MockVirtualItem[] = [{
+    index: 0,
+    key: options.getItemKey(0),
+    start: options.scrollMargin ?? 0,
+    size: options.estimateSize(0),
+  }],
+) {
+  return {
+    getTotalSize: () => options.count * options.estimateSize(0),
+    getVirtualItems: () => virtualItems,
+    measure: mockMeasure,
+    measureElement: mockMeasureElement,
+    options: {
+      scrollMargin: options.scrollMargin ?? 0,
+    },
+  };
+}
 
 function makeCharacter(index: number): GalleryCharacter {
   const name = `测试角色${String(index).padStart(2, '0')}`;
@@ -132,20 +159,7 @@ function installLayoutMocks(initialGridWidth = 1248) {
 
 describe('VirtualizedCharacterGrid', () => {
   beforeEach(() => {
-    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => ({
-      getTotalSize: () => options.count * options.estimateSize(0),
-      getVirtualItems: () => [{
-        index: 0,
-        key: options.getItemKey(0),
-        start: options.scrollMargin ?? 0,
-        size: options.estimateSize(0),
-      }],
-      measure: mockMeasure,
-      measureElement: mockMeasureElement,
-      options: {
-        scrollMargin: options.scrollMargin ?? 0,
-      },
-    }));
+    mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
   });
 
   afterEach(() => {
@@ -325,6 +339,31 @@ describe('VirtualizedCharacterGrid', () => {
     });
     const featuredGroup = await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
     expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveTextContent('上周 Top 6');
+  });
+
+  it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {
+    installLayoutMocks();
+    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
+      createMockWindowVirtualizer(options, [])
+    ));
+
+    const { container } = render(
+      <VirtualizedCharacterGrid
+        characters={makeCharacters(24)}
+        version="v52"
+        favoriteNames={new Set()}
+        onToggleFavorite={() => undefined}
+        onOpen={() => undefined}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.c-character-card')).toHaveLength(12);
+    });
+    expect(container.querySelector('.c-character-virtual-grid')).toHaveClass(
+      'c-character-virtual-grid--static',
+    );
+    expect(container.querySelectorAll('.c-character-virtual-grid__row')).toHaveLength(0);
   });
 
   it('remeasures virtual rows when featured chrome is removed without changing row count', async () => {

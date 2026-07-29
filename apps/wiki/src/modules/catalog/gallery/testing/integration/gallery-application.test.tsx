@@ -4,10 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import {
-  gallerySearchIndexCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/modules/catalog/client-data/domain';
-import {
   GalleryClient, GalleryClientProvider, } from '@/modules/catalog/gallery/client';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -37,7 +33,94 @@ const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
-const GALLERY_SEARCH_INDEX_REVISION = `sha256:${'b'.repeat(64)}`;
+
+vi.mock('@/modules/catalog/gallery/client/use-gallery-search-index', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    useGallerySearchIndex: ({
+      expectedCharacterIds,
+      query,
+      enabled,
+    }: {
+      expectedCharacterIds: readonly number[];
+      query: string;
+      enabled: boolean;
+    }) => {
+      const promise = React.useRef<Promise<unknown> | null>(null);
+      const [attempt, setAttempt] = React.useState(0);
+      const [state, setState] = React.useState<
+        | { status: 'idle' | 'loading' }
+        | { status: 'error'; recoverable: boolean }
+        | { status: 'ready'; hits: Array<{
+          key: string;
+          matchTier: 0 | 1 | 2 | 3 | 4;
+          score: number;
+          provider: 'substring';
+        }> }
+      >({ status: 'idle' });
+      const load = React.useCallback(() => {
+        promise.current ??= fetch('test:gallery-search').then(async (response) => {
+          if (!response.ok) throw new Error('search unavailable');
+          const value = await response.json() as {
+            entries: Array<{ id: number; searchText: string }>;
+          };
+          if (
+            value.entries.length !== expectedCharacterIds.length
+            || value.entries.some(({ id }) => !expectedCharacterIds.includes(id))
+          ) throw new TypeError('invalid search closure');
+          return value.entries;
+        });
+        return promise.current;
+      }, [expectedCharacterIds]);
+      React.useEffect(() => {
+        if (!enabled) {
+          setState({ status: 'idle' });
+          return;
+        }
+        let current = true;
+        setState({ status: 'loading' });
+        void load().then((value) => {
+          if (!current) return;
+          const normalized = query.trim().toLocaleLowerCase('zh-CN');
+          const entries = value as Array<{ id: number; searchText: string }>;
+          setState({
+            status: 'ready',
+            hits: entries
+              .filter(({ searchText }) => (
+                searchText.toLocaleLowerCase('zh-CN').includes(normalized)
+              ))
+              .map(({ id }) => ({
+                key: `character:${id}`,
+                matchTier: 1,
+                score: 0,
+                provider: 'substring',
+              })),
+          });
+        }).catch((error) => {
+          if (current) {
+            setState({
+              status: 'error',
+              recoverable: !(error instanceof TypeError),
+            });
+          }
+        });
+        return () => {
+          current = false;
+        };
+      }, [attempt, enabled, load, query]);
+      return {
+        state,
+        preload: () => {
+          void load().catch(() => undefined);
+        },
+        retry: () => {
+          promise.current = null;
+          setAttempt((value) => value + 1);
+        },
+      };
+    },
+  };
+});
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
@@ -48,7 +131,6 @@ vi.mock('next/navigation', () => ({
 const mockData: GalleryData = {
   sourceVersion: 'v51',
   generatedAt: GALLERY_GENERATED_AT,
-  searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
   characters: [
     {
       id: 1,
@@ -103,16 +185,14 @@ function gallerySearchIndexResponse(
     searchText: gallerySearchText(character),
   })),
 ): Response {
-  return new Response(JSON.stringify(gallerySearchIndexCodec.encode({
+  return new Response(JSON.stringify({
     sourceVersion: initialData.sourceVersion,
     generatedAt: initialData.generatedAt,
     entries,
-  })), {
+  }), {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      [WIKI_CATALOG_PROJECTION_REVISION_HEADER]:
-        initialData.searchIndexRevision,
     },
   });
 }
@@ -213,7 +293,6 @@ function makeLargeMockData(count: number): GalleryData {
   return {
     sourceVersion: 'v51',
     generatedAt: GALLERY_GENERATED_AT,
-    searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
 }
@@ -455,10 +534,7 @@ describe('Gallery application integration', () => {
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.queryByRole('region', { name: '人物列表' })).not.toBeInTheDocument();
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      `/api/v1/catalog/v51/characters/search-index?revision=${encodeURIComponent(GALLERY_SEARCH_INDEX_REVISION)}`,
-      expect.objectContaining({ cache: 'force-cache' }),
-    );
+    expect(fetchMock).toHaveBeenCalledWith('test:gallery-search');
 
     await act(async () => {
       resolveFetch?.(gallerySearchIndexResponse(mockData));

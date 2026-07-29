@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { SearchHighlightProvider } from '@/shared/ui';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {
   encodeFavoriteListPreference,
@@ -39,17 +40,19 @@ async function waitForPreferenceHydration() {
   });
 }
 
-function renderLoreShell() {
+function renderLoreShell(query = '') {
   return render(
     <UserPreferencesProvider initialVersion="v51">
       <ModalInteractionProvider>
-        <LoreModalShell
-          version="v51"
-          entry={entry}
-          loreEntries={[entry]}
-          characterLinks={[]}
-          surface="default"
-        />
+        <SearchHighlightProvider query={query}>
+          <LoreModalShell
+            version="v51"
+            entry={entry}
+            loreEntries={[entry]}
+            characterLinks={[]}
+            surface="default"
+          />
+        </SearchHighlightProvider>
       </ModalInteractionProvider>
     </UserPreferencesProvider>,
   );
@@ -110,6 +113,14 @@ describe('LoreModalShell Escape hardening', () => {
     expect(screen.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
 
     openPopover.remove();
+  });
+
+  it('highlights matching title, keyword, and markdown text from the search state', async () => {
+    const { container } = renderLoreShell('青木');
+    await waitForPreferenceHydration();
+
+    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+      .toEqual(['青木', '青木', '青木']);
   });
 });
 

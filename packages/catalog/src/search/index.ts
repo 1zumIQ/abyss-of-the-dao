@@ -1,49 +1,36 @@
-export function normalizeSearchQuery(value: string): string {
-  return value.trim().toLocaleLowerCase('zh-CN');
-}
-
-export function buildSearchText(parts: readonly (string | null | undefined)[]): string {
-  return parts
-    .filter((part): part is string => Boolean(part))
-    .join('\n')
-    .toLocaleLowerCase('zh-CN');
-}
-
-export function matchesSearchText(searchText: string, normalizedQuery: string): boolean {
-  return !normalizedQuery || searchText.includes(normalizedQuery);
-}
-
-export function searchMatchPriority(
-  normalizedQuery: string,
-  {
-    primaryText,
-    importantParts = [],
-    fullText,
-  }: {
-    primaryText: string;
-    importantParts?: readonly (string | null | undefined)[];
-    fullText?: string;
-  },
-): number {
-  if (!normalizedQuery) return 0;
-
-  const normalizedPrimary = primaryText.toLocaleLowerCase('zh-CN');
-  if (normalizedPrimary === normalizedQuery) return 1;
-  if (normalizedPrimary.includes(normalizedQuery)) return 2;
-
-  const importantText = buildSearchText(importantParts);
-  if (importantText.includes(normalizedQuery)) return 3;
-
-  if (fullText && matchesSearchText(fullText, normalizedQuery)) return 4;
-  return 5;
-}
-
-export function filterBySearchText<T>(
-  items: readonly T[],
-  normalizedQuery: string,
-  getSearchText: (item: T) => string,
-): T[] {
-  if (!normalizedQuery) return [...items];
-
-  return items.filter((item) => matchesSearchText(getSearchText(item), normalizedQuery));
-}
+export {
+  CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
+  CATALOG_SEARCH_FORMAT,
+  CATALOG_SEARCH_LIMITS,
+  CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
+  CATALOG_SEARCH_MATCH_TIER,
+  CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256,
+  CATALOG_SEARCH_SCOPES,
+  catalogSearchDocumentSchema,
+  catalogSearchDocumentsCodec,
+  catalogSearchManifestCodec,
+  catalogSearchOramaSnapshotSchema,
+  catalogSearchRevisionDescriptorSchema,
+  canonicalizeCatalogSearchDocuments,
+  createCatalogSearchRevisionDescriptor,
+  expectedCatalogSearchKeyPrefix,
+  validateCatalogSearchDocumentClosure,
+  type CatalogSearchArtifactIdentity,
+  type CatalogSearchDocument,
+  type CatalogSearchDocuments,
+  type CatalogSearchFormat,
+  type CatalogSearchManifest,
+  type CatalogSearchManifestData,
+  type CatalogSearchOutcome,
+  type CatalogSearchScope,
+  type CatalogSearchScopeDescriptor,
+  type SearchRevisionDescriptor,
+} from './search-contract';
+export {
+  buildSearchText,
+  filterBySearchText,
+  matchCatalogSearchDocumentsSubstring,
+  matchesSearchText,
+  normalizeSearchQuery,
+  searchMatchPriority,
+} from './substring-search';

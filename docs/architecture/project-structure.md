@@ -358,10 +358,10 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.4 `@daoyuan/search`
 
-目标中的共享搜索能力由
+已实施的共享搜索能力由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
 [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
-定义，当前架构基线已冻结、尚未实施。目标新增 browser-safe 的
+定义，冻结架构现已成为生产基线。browser-safe 的
 `packages/search`，承载 provider-neutral contract、fallback 编排、排名比较器、
 拼音 query 规范化以及通用 substring/Orama adapter，并要求 Wiki 与 Workshop 各有
 真实生产 consumer。Orama 与 artifact fallback chain 只用于 Catalog；Workshop
@@ -372,12 +372,12 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 公开入口：
 
 ```text
-@daoyuan/search/provider (Target)
-@daoyuan/search/ranking (Target)
-@daoyuan/search/query (Target)
-@daoyuan/search/query/pinyin (Target)
-@daoyuan/search/orama (Target)
-@daoyuan/search/substring (Target)
+@daoyuan/search/provider
+@daoyuan/search/ranking
+@daoyuan/search/query
+@daoyuan/search/query/pinyin
+@daoyuan/search/orama
+@daoyuan/search/substring
 ```
 
 公开入口必须显式注册；不提供 `@daoyuan/search` 根入口。所有入口不读取 env，不导入
@@ -390,8 +390,9 @@ Catalog 专用搜索文档、scope、manifest 与 artifact Zod codec 位于
 `@daoyuan/catalog/search`，并依赖 `@daoyuan/search` 的通用 runtime。Gallery、
 Lore 与 Fortune 共享该 Catalog contract；Workshop Registry Search 不依赖
 `@daoyuan/catalog`，也不新增搜索 artifact lineage；它只对固定 generation 的现有
-Registry Index substring 查询做 provider 形状适配。在上述 ADR 实施前，现有 Wiki
-三条搜索链路继续是当前事实。
+Registry Index substring 查询做 provider 形状适配。Wiki 的 Gallery、Lore 与
+Fortune 已使用 Orama primary 与同一文档闭包的 deterministic substring fallback；
+Workshop 不读取 Catalog 搜索资源。
 
 公开入口：
 

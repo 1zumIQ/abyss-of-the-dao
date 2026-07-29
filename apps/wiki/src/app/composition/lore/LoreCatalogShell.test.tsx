@@ -18,15 +18,10 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
-import {
-  loreSearchIndexCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import { LoreCatalogShell } from './LoreCatalogShell';
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';
-const SEARCH_INDEX_REVISION = 'test-search-index-revision';
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
 const routerReplace = vi.hoisted(() => vi.fn());
 
@@ -34,6 +29,92 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathname(),
   useRouter: () => ({ replace: routerReplace }),
 }));
+
+vi.mock('@/modules/catalog/lore/client', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    useLoreSearchIndex: (
+      _version: string,
+      _generatedAt: string,
+      expectedEntryIds: readonly number[],
+      query: string,
+      enabled: boolean,
+    ) => {
+      const promise = React.useRef<Promise<unknown> | null>(null);
+      const [attempt, setAttempt] = React.useState(0);
+      const [state, setState] = React.useState<
+        | { status: 'idle' | 'loading' }
+        | { status: 'error'; recoverable: boolean }
+        | { status: 'ready'; hits: Array<{
+          key: string;
+          matchTier: 0 | 1 | 2 | 3 | 4;
+          score: number;
+          provider: 'substring';
+        }> }
+      >({ status: 'idle' });
+      const load = React.useCallback(() => {
+        promise.current ??= fetch('test:lore-search').then(async (response) => {
+          if (!response.ok) throw new Error('search unavailable');
+          const value = await response.json() as {
+            entries: Array<{ id: number; searchText: string }>;
+          };
+          if (
+            value.entries.length !== expectedEntryIds.length
+            || value.entries.some(({ id }) => !expectedEntryIds.includes(id))
+          ) throw new TypeError('invalid search closure');
+          return value.entries;
+        });
+        return promise.current;
+      }, [expectedEntryIds]);
+      React.useEffect(() => {
+        if (!enabled) {
+          setState({ status: 'idle' });
+          return;
+        }
+        let current = true;
+        setState({ status: 'loading' });
+        void load().then((value) => {
+          if (!current) return;
+          const normalized = query.trim().toLocaleLowerCase('zh-CN');
+          const entries = value as Array<{ id: number; searchText: string }>;
+          setState({
+            status: 'ready',
+            hits: entries
+              .filter(({ searchText }) => (
+                searchText.toLocaleLowerCase('zh-CN').includes(normalized)
+              ))
+              .map(({ id }) => ({
+                key: `lore:${id}`,
+                matchTier: 1,
+                score: 0,
+                provider: 'substring',
+              })),
+          });
+        }).catch((error) => {
+          if (current) {
+            setState({
+              status: 'error',
+              recoverable: !(error instanceof TypeError),
+            });
+          }
+        });
+        return () => {
+          current = false;
+        };
+      }, [attempt, enabled, load, query]);
+      return {
+        state,
+        preload: () => {
+          void load().catch(() => undefined);
+        },
+        retry: () => {
+          promise.current = null;
+          setAttempt((value) => value + 1);
+        },
+      };
+    },
+  };
+});
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -84,7 +165,6 @@ function renderShell() {
         <LoreCatalogShell
           version="v51"
           generatedAt={GENERATED_AT}
-          searchIndexRevision={SEARCH_INDEX_REVISION}
           groups={groups}
         >
           <div>原始设定内容</div>
@@ -105,15 +185,12 @@ function searchIndexResponse(
   entries: Array<{ id: number; searchText: string }>,
   init?: ResponseInit,
 ) {
-  return new Response(JSON.stringify(loreSearchIndexCodec.encode({
-    sourceVersion: 'v51',
-    generatedAt: GENERATED_AT,
+  return new Response(JSON.stringify({
     entries,
-  })), {
+  }), {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      [WIKI_CATALOG_PROJECTION_REVISION_HEADER]: SEARCH_INDEX_REVISION,
     },
     ...init,
   });
@@ -176,10 +253,7 @@ describe('LoreCatalogShell full-text data', () => {
     expect(await within(reader).findByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      `/api/v1/catalog/v51/lore/search-index?revision=${encodeURIComponent(SEARCH_INDEX_REVISION)}`,
-      expect.objectContaining({ cache: 'force-cache' }),
-    );
+    expect(fetchMock).toHaveBeenCalledWith('test:lore-search');
 
     searchFor('');
     expect(await screen.findByText('原始设定内容')).toBeInTheDocument();

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
@@ -19,19 +19,14 @@ import {
   CatalogResultsState,
   CatalogStickyPanel,
   LoadingSkeleton,
+  SearchHighlightedText,
 } from '@/shared/ui';
-import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/client';
 
-export type FortuneSearchAdapter = (
-  fortunes: readonly FortuneSummaryRecord[],
-  query: string,
-  descriptions: ReadonlyMap<number, string>,
-) => FortuneSummaryRecord[];
-
-export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSearchAdapter }) {
+export function FortuneGallery() {
   const {
     data,
     selectedCategory,
@@ -40,28 +35,33 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
     query,
     setQuery,
     descriptions,
-    preloadDescriptions,
     retryDescriptions,
+    search,
+    preloadSearch,
+    retrySearch,
   } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
 
-  const deferredQuery = useDeferredValue(query);
-  const effectiveQuery = query.trim() ? deferredQuery : '';
-  const searchActive = Boolean(effectiveQuery.trim());
+  const searchActive = Boolean(query.trim());
   const filtered = useMemo(() => {
-    const categoryFortunes = selectedCategory === 'all'
+    const searchedFortunes = !searchActive
       ? data.fortunes
-      : data.fortunes.filter((fortune) => fortune.category === selectedCategory);
-
-    if (!searchActive) return categoryFortunes;
-    if (descriptions.status !== 'ready') return [];
-    return searchFortunes(categoryFortunes, effectiveQuery, descriptions.byFortuneId);
+      : search.status === 'ready'
+        ? rankCatalogSearchItems(
+          data.fortunes,
+          search.hits,
+          (fortune) => `fortune:${fortune.id}`,
+        )
+        : [];
+    return selectedCategory === 'all'
+      ? searchedFortunes
+      : searchedFortunes.filter(
+        (fortune) => fortune.category === selectedCategory,
+      );
   }, [
     data.fortunes,
-    descriptions,
-    effectiveQuery,
     searchActive,
-    searchFortunes,
+    search,
     selectedCategory,
   ]);
 
@@ -82,8 +82,8 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
   const searchPending = searchActive
-    && descriptions.status !== 'ready'
-    && descriptions.status !== 'error';
+    && search.status !== 'ready'
+    && search.status !== 'error';
 
   function resetFilters() {
     setQuery('');
@@ -98,7 +98,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           label: '搜索气运',
           value: query,
           onValueChange: setQuery,
-          onIntent: preloadDescriptions,
+          onIntent: preloadSearch,
           placeholder: '搜索名称或效果',
         }}
         menu={{
@@ -131,8 +131,8 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           <SheetHeader>
             <SheetTitle>气运分类</SheetTitle>
             <SheetDescription>
-              {searchActive && descriptions.status === 'error'
-                ? '效果描述加载失败，搜索暂不可用'
+              {searchActive && search.status === 'error'
+                ? '搜索索引加载失败，搜索暂不可用'
                 : searchPending
                 ? '正在准备搜索结果…'
                 : `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
@@ -166,11 +166,12 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
       <div className="c-fortune-gallery__groups">
         {searchPending ? (
           <FortuneSearchResultsState state="loading" />
-        ) : searchActive && descriptions.status === 'error' ? (
+        ) : searchActive && search.status === 'error' ? (
           <FortuneSearchResultsState
             state="error"
-            recoverable={descriptions.recoverable}
-            onRetry={retryDescriptions}
+            recoverable={search.recoverable}
+            onRetry={retrySearch}
+            onReload={() => window.location.reload()}
           />
         ) : groupedFortunes.length > 0 ? (
           groupedFortunes.map((group) => (
@@ -182,7 +183,9 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
             >
               {selectedCategory === 'all' && (
                 <div className="c-fortune-group__header">
-                  <h2 id={`fortune-category-title-${group.id}`}>{group.label}</h2>
+                  <h2 id={`fortune-category-title-${group.id}`}>
+                    <SearchHighlightedText text={group.label} />
+                  </h2>
                   <span>{group.fortunes.length} 条</span>
                 </div>
               )}
@@ -198,16 +201,22 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
         {selectedFortune ? (
           <div className="c-fortune-detail-panel__content">
             <div className="c-fortune-detail-panel__header">
-              <h3 className="c-fortune-detail-panel__title">{displayFortuneName(selectedFortune.name)}</h3>
+              <h3 className="c-fortune-detail-panel__title">
+                <SearchHighlightedText text={displayFortuneName(selectedFortune.name)} />
+              </h3>
               <div className="c-fortune-detail-panel__badges">
-                <Badge variant="secondary">{selectedFortune.categoryLabel}</Badge>
+                <Badge variant="secondary">
+                  <SearchHighlightedText text={selectedFortune.categoryLabel} />
+                </Badge>
                 <Badge variant="outline">#{selectedFortune.id}</Badge>
               </div>
             </div>
             {descriptions.status === 'ready' ? (
               descriptions.byFortuneId.has(selectedFortune.id) ? (
                 <p className="c-fortune-detail-panel__description">
-                  {descriptions.byFortuneId.get(selectedFortune.id)}
+                  <SearchHighlightedText
+                    text={descriptions.byFortuneId.get(selectedFortune.id) ?? ''}
+                  />
                 </p>
               ) : (
                 <p className="c-fortune-detail-panel__description-error" role="alert">
@@ -215,21 +224,15 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
                 </p>
               )
             ) : descriptions.status === 'error' ? (
-              searchActive ? (
-                <p className="c-fortune-detail-panel__description-error">
-                  效果描述加载失败，请先在搜索区域恢复数据。
-                </p>
-              ) : (
-                <FortuneDetailError
-                  message={descriptions.recoverable
-                    ? '效果描述加载失败。'
-                    : '效果描述与当前页面不一致，请刷新页面后再试。'}
-                  onRetry={descriptions.recoverable
-                    ? retryDescriptions
-                    : undefined}
-                  retryLabel="重新加载气运详情"
-                />
-              )
+              <FortuneDetailError
+                message={descriptions.recoverable
+                  ? '效果描述加载失败。'
+                  : '效果描述与当前页面不一致，请刷新页面后再试。'}
+                onRetry={descriptions.recoverable
+                  ? retryDescriptions
+                  : undefined}
+                retryLabel="重新加载气运详情"
+              />
             ) : (
               <FortuneDetailLoading message="正在加载效果描述…" />
             )}
@@ -251,21 +254,22 @@ type FortuneSearchResultsStateProps =
       state: 'error';
       recoverable: boolean;
       onRetry: () => void;
+      onReload: () => void;
     };
 
 function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
   const isError = props.state === 'error';
   const title = props.state === 'loading'
-    ? '正在载入效果描述，以完成搜索…'
+    ? '正在载入搜索索引…'
     : isError
       ? '气运搜索暂不可用'
       : '没有匹配的气运';
   const description = props.state === 'loading'
-    ? '搜索结果会在效果描述加载完成后一次显示。'
+    ? '搜索结果会在索引校验完成后一次显示。'
     : isError
       ? props.recoverable
-        ? '效果描述加载失败，暂时无法完成搜索。'
-        : '效果描述与当前页面不一致，请刷新页面后再试。'
+        ? '搜索索引加载失败，暂时无法完成搜索。'
+        : '搜索索引与当前页面不一致，请刷新页面后再试。'
       : '换一个关键词或选择其他分类。';
 
   return (
@@ -276,14 +280,14 @@ function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
       titleId={`fortune-search-${props.state}-title`}
       title={title}
       description={description}
-      action={isError && props.recoverable ? (
+      action={isError ? (
         <Button
           type="button"
           variant="outline"
           size="sm"
-          onClick={props.onRetry}
+          onClick={props.recoverable ? props.onRetry : props.onReload}
         >
-          重新加载搜索数据
+          {props.recoverable ? '重新加载搜索数据' : '刷新页面'}
         </Button>
       ) : null}
     />

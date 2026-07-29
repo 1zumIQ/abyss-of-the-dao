@@ -11,6 +11,7 @@ import {
   MissingCharacterModalShell,
 } from './CharacterModalShell';
 import type { ModalSurfaceName } from '../ui/modal-surface';
+import { SearchHighlightLocationProvider } from '@/shared/ui';
 
 type ModalCharacterRouteViewData =
   | {
@@ -37,23 +38,27 @@ export function ModalCharacterRouteView({
 }) {
   if (data.kind === 'missing-in-version') {
     return (
-      <MissingCharacterModalShell
-        name={data.canonicalName}
-        version={version}
-        availableVersions={data.versionsWithCharacter}
-        surface={surface}
-      />
+      <SearchHighlightLocationProvider>
+        <MissingCharacterModalShell
+          name={data.canonicalName}
+          version={version}
+          availableVersions={data.versionsWithCharacter}
+          surface={surface}
+        />
+      </SearchHighlightLocationProvider>
     );
   }
 
   return (
-    <CharacterModalShell
-      character={data.character}
-      version={version}
-      linkableCharacters={data.charactersForNavigation}
-      loreEntriesForLinks={data.loreEntriesForLinks}
-      availableVersions={data.versionsWithCharacter}
-      surface={surface}
-    />
+    <SearchHighlightLocationProvider>
+      <CharacterModalShell
+        character={data.character}
+        version={version}
+        linkableCharacters={data.charactersForNavigation}
+        loreEntriesForLinks={data.loreEntriesForLinks}
+        availableVersions={data.versionsWithCharacter}
+        surface={surface}
+      />
+    </SearchHighlightLocationProvider>
   );
 }

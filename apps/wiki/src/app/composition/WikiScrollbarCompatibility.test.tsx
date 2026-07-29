@@ -58,7 +58,7 @@ describe('WikiScrollbarCompatibility', () => {
     expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalled();
   });
 
-  it('defers initialization and only enhances active vertical scroll regions', async () => {
+  it('keeps the React root native and only enhances active vertical scroll regions', async () => {
     scrollbarMock.overlayScrollbars.env.mockReturnValue({
       scrollbarsOverlaid: { x: false, y: false },
     });
@@ -84,20 +84,20 @@ describe('WikiScrollbarCompatibility', () => {
       vi.runAllTimers();
     });
 
-    expect(scrollbarMock.overlayScrollbars).toHaveBeenCalledWith(
-      expect.objectContaining({
-        target: document.body,
-        cancel: expect.objectContaining({ nativeScrollbarsOverlaid: true, body: false }),
-      }),
-      expect.objectContaining({
-        scrollbars: expect.objectContaining({ theme: 'os-theme-daoyuan' }),
-      }),
+    expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalledWith(
+      expect.objectContaining({ target: document.body }),
+      expect.anything(),
     );
     expect(scrollbarMock.overlayScrollbars).toHaveBeenCalledWith(
       expect.objectContaining({
         target: screen.getByTestId('active-scroll-region'),
+        elements: expect.objectContaining({
+          viewport: screen.getByTestId('active-scroll-region'),
+        }),
       }),
-      expect.any(Object),
+      expect.objectContaining({
+        scrollbars: expect.objectContaining({ theme: 'os-theme-daoyuan' }),
+      }),
     );
     expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalledWith(
       expect.objectContaining({

@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  createFallbackSearchProvider,
+  type SearchProvider,
+} from '@daoyuan/search/provider';
+
+function successfulProvider(
+  provider: 'orama' | 'substring',
+): SearchProvider<string, typeof provider> {
+  return {
+    preload() {},
+    async search() {
+      return {
+        status: 'success',
+        provider,
+        hits: [{ key: 'item:1', matchTier: 1, score: 1, provider }],
+      };
+    },
+  };
+}
+
+describe('fallback search provider', () => {
+  it('keeps a provider instance sticky-degraded after a primary failure', async () => {
+    const primarySearch = vi.fn(async () => ({
+      status: 'unavailable' as const,
+      reason: 'provider-failed' as const,
+    }));
+    const fallback = successfulProvider('substring');
+    const fallbackSearch = vi.spyOn(fallback, 'search');
+    const provider = createFallbackSearchProvider({
+      primary: { preload() {}, search: primarySearch },
+      fallback,
+    });
+
+    const signal = new AbortController().signal;
+    expect((await provider.search('first', signal)).status).toBe('success');
+    expect((await provider.search('second', signal)).status).toBe('success');
+    expect(primarySearch).toHaveBeenCalledTimes(1);
+    expect(fallbackSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fall back for stale resources or successful empty results', async () => {
+    const fallback = successfulProvider('substring');
+    const fallbackSearch = vi.spyOn(fallback, 'search');
+    const stale = createFallbackSearchProvider({
+      primary: {
+        preload() {},
+        async search() {
+          return { status: 'unavailable', reason: 'stale-resource' };
+        },
+      },
+      fallback,
+    });
+    const empty = createFallbackSearchProvider({
+      primary: {
+        preload() {},
+        async search() {
+          return { status: 'success', provider: 'orama', hits: [] };
+        },
+      },
+      fallback,
+    });
+    const signal = new AbortController().signal;
+
+    expect(await stale.search('query', signal)).toEqual({
+      status: 'unavailable',
+      reason: 'stale-resource',
+    });
+    expect(await empty.search('query', signal)).toEqual({
+      status: 'success',
+      provider: 'orama',
+      hits: [],
+    });
+    expect(fallbackSearch).not.toHaveBeenCalled();
+  });
+
+  it('propagates cancellation without invoking fallback', async () => {
+    const controller = new AbortController();
+    const reason = new Error('superseded');
+    const fallback = successfulProvider('substring');
+    const fallbackSearch = vi.spyOn(fallback, 'search');
+    const provider = createFallbackSearchProvider({
+      primary: {
+        preload() {},
+        async search(_query, signal) {
+          await new Promise<void>((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          });
+          return { status: 'success', provider: 'orama', hits: [] };
+        },
+      },
+      fallback,
+    });
+
+    const pending = provider.search('query', controller.signal);
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    expect(fallbackSearch).not.toHaveBeenCalled();
+  });
+});

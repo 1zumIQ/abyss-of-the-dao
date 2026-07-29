@@ -61,7 +61,6 @@ export function galleryPortraitFor(
 export type GalleryData = {
   sourceVersion: VersionKey;
   generatedAt: string;
-  searchIndexRevision: string;
   characters: GalleryCharacter[];
 };
 

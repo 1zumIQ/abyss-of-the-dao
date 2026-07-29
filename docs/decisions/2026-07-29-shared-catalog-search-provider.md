@@ -1,6 +1,6 @@
 # ADR：Catalog 共享搜索 Provider 与预构建 Orama 索引
 
-> 状态：Accepted（架构基线已冻结，尚未实施）
+> 状态：Accepted / Implemented（冻结架构已实施）
 >
 > 日期：2026-07-29
 >

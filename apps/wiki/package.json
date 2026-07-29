@@ -41,6 +41,7 @@
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",

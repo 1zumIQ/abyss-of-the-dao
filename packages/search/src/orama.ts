@@ -1,0 +1,271 @@
+import {
+  create,
+  insertMultiple,
+  load,
+  save,
+  search,
+  type AnyOrama,
+  type RawData,
+  type Tokenizer,
+} from '@orama/orama';
+import { stopwords as mandarinStopwords } from '@orama/stopwords/mandarin';
+import { createTokenizer as createMandarinTokenizer } from '@orama/tokenizers/mandarin';
+
+import {
+  searchUnavailableReason,
+  throwIfSearchAborted,
+  waitForSearchResource,
+  type SearchOutcome,
+  type SearchProvider,
+} from '@daoyuan/search/provider';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
+import type { SearchMatchTier } from '@daoyuan/search/ranking';
+
+export const ORAMA_SEARCH_SCHEMA = Object.freeze({
+  id: 'string',
+  title: 'string',
+  aliases: 'string[]',
+  keywords: 'string[]',
+  content: 'string',
+  pinyin: 'string[]',
+  pinyinInitials: 'string',
+} as const);
+
+export type OramaSearchDocument<TKey extends string> = Readonly<{
+  key: TKey;
+  title: string;
+  aliases: readonly string[];
+  keywords: readonly string[];
+  content: string;
+  pinyin: readonly string[];
+  pinyinInitials: string;
+}>;
+
+export type NativeOramaSearchDocument = Readonly<{
+  id: string;
+  title: string;
+  aliases: readonly string[];
+  keywords: readonly string[];
+  content: string;
+  pinyin: readonly string[];
+  pinyinInitials: string;
+}>;
+
+export type OramaCatalogMatchTiers = Readonly<{
+  titleExact: SearchMatchTier;
+  important: SearchMatchTier;
+  pinyin: SearchMatchTier;
+  content: SearchMatchTier;
+  pinyinInitials: SearchMatchTier;
+}>;
+
+export function createCatalogSearchTokenizer(): Tokenizer {
+  const importantTokenizer = createMandarinTokenizer({
+    language: 'mandarin',
+    stopWords: false,
+  });
+  const contentTokenizer = createMandarinTokenizer({
+    language: 'mandarin',
+    stopWords: mandarinStopwords,
+  });
+
+  return {
+    language: 'mandarin',
+    normalizationCache: new Map(),
+    tokenize(raw, language, property, withCache) {
+      return (property === 'content' ? contentTokenizer : importantTokenizer)
+        .tokenize(raw, language, property, withCache);
+    },
+  };
+}
+
+function createSearchDatabase(): AnyOrama {
+  return create({
+    schema: ORAMA_SEARCH_SCHEMA,
+    components: { tokenizer: createCatalogSearchTokenizer() },
+  });
+}
+
+function toNativeDocument<TKey extends string>(
+  document: OramaSearchDocument<TKey>,
+): NativeOramaSearchDocument {
+  const { key, ...fields } = document;
+  return { id: key, ...fields };
+}
+
+export async function buildOramaSnapshot<TKey extends string>(
+  documents: readonly OramaSearchDocument<TKey>[],
+): Promise<string> {
+  const database = createSearchDatabase();
+  await insertMultiple(database, documents.map(toNativeDocument));
+  return JSON.stringify(save(database));
+}
+
+export type RestoredOramaSearchIndex<TKey extends string> = Readonly<{
+  database: AnyOrama;
+  documents: readonly OramaSearchDocument<TKey>[];
+}>;
+
+export async function restoreOramaSnapshot<TKey extends string>({
+  snapshot,
+  documentCount,
+  decodeDocument,
+  validateDocuments,
+}: Readonly<{
+  snapshot: unknown;
+  documentCount: number;
+  decodeDocument(value: unknown): OramaSearchDocument<TKey>;
+  validateDocuments(documents: readonly OramaSearchDocument<TKey>[]): void;
+}>): Promise<RestoredOramaSearchIndex<TKey>> {
+  const database = createSearchDatabase();
+  load(database, snapshot as RawData);
+  const result = await search<AnyOrama, NativeOramaSearchDocument>(database, {
+    term: '',
+    limit: documentCount,
+  });
+  if (result.count !== documentCount || result.hits.length !== documentCount) {
+    throw new TypeError('Orama snapshot document count mismatch');
+  }
+
+  const keys = new Set<string>();
+  const documents = result.hits.map((hit) => {
+    if (hit.id !== hit.document.id || keys.has(hit.id)) {
+      throw new TypeError('Orama snapshot document identity mismatch');
+    }
+    keys.add(hit.id);
+    return decodeDocument({
+      key: hit.id,
+      title: hit.document.title,
+      aliases: hit.document.aliases,
+      keywords: hit.document.keywords,
+      content: hit.document.content,
+      pinyin: hit.document.pinyin,
+      pinyinInitials: hit.document.pinyinInitials,
+    });
+  });
+  validateDocuments(documents);
+  return Object.freeze({
+    database,
+    documents: Object.freeze(documents),
+  });
+}
+
+type OramaTierQuery = Readonly<{
+  term: string;
+  properties: readonly string[];
+  matchTier: SearchMatchTier;
+  boost?: Readonly<Record<string, number>>;
+}>;
+
+export function createOramaSearchProvider<
+  TKey extends string,
+  TProvider extends string,
+>({
+  provider,
+  documentCount,
+  loadIndex,
+  tiers,
+}: Readonly<{
+  provider: TProvider;
+  documentCount: number;
+  loadIndex(): Promise<RestoredOramaSearchIndex<TKey>>;
+  tiers: OramaCatalogMatchTiers;
+}>): SearchProvider<TKey, TProvider> {
+  let loadPromise: Promise<RestoredOramaSearchIndex<TKey>> | null = null;
+  const ensureLoaded = () => {
+    loadPromise ??= loadIndex();
+    return loadPromise;
+  };
+
+  return Object.freeze({
+    preload(): void {
+      void ensureLoaded().catch(() => undefined);
+    },
+
+    async search(
+      query: string,
+      signal: AbortSignal,
+    ): Promise<SearchOutcome<TKey, TProvider>> {
+      try {
+        const index = await waitForSearchResource(ensureLoaded(), signal);
+        const raw = normalizeSearchQuery(query);
+        const pinyin = derivePinyinQuery(query);
+        const queries: OramaTierQuery[] = [
+          {
+            term: raw,
+            properties: ['title', 'aliases', 'keywords'],
+            matchTier: tiers.important,
+            boost: { title: 3, aliases: 2, keywords: 1 },
+          },
+          ...(pinyin === null ? [] : [{
+            term: pinyin.compact,
+            properties: ['pinyin'],
+            matchTier: tiers.pinyin,
+          }]),
+          {
+            term: raw,
+            properties: ['content'],
+            matchTier: tiers.content,
+          },
+          ...(pinyin?.useInitials ? [{
+            term: pinyin.compact,
+            properties: ['pinyinInitials'],
+            matchTier: tiers.pinyinInitials,
+          }] : []),
+        ];
+        const bestByKey = new Map<TKey, {
+          key: TKey;
+          matchTier: SearchMatchTier;
+          score: number;
+          provider: TProvider;
+        }>();
+
+        for (const tierQuery of queries) {
+          throwIfSearchAborted(signal);
+          const result = await search<AnyOrama, NativeOramaSearchDocument>(
+            index.database,
+            {
+            term: tierQuery.term,
+            properties: [...tierQuery.properties],
+            limit: documentCount,
+            tolerance: 0,
+            ...(tierQuery.boost ? { boost: tierQuery.boost } : {}),
+            },
+          );
+          throwIfSearchAborted(signal);
+          for (const hit of result.hits) {
+            const key = hit.id as TKey;
+            const title = hit.document.title;
+            const matchTier = tierQuery.matchTier === tiers.important
+              && normalizeSearchQuery(title) === raw
+              ? tiers.titleExact
+              : tierQuery.matchTier;
+            const existing = bestByKey.get(key);
+            if (
+              !existing
+              || matchTier < existing.matchTier
+              || (matchTier === existing.matchTier && hit.score > existing.score)
+            ) {
+              bestByKey.set(key, {
+                key,
+                matchTier,
+                score: hit.score,
+                provider,
+              });
+            }
+          }
+        }
+
+        return {
+          status: 'success',
+          provider,
+          hits: [...bestByKey.values()],
+        };
+      } catch (error) {
+        if (signal.aborted) throw signal.reason ?? error;
+        return { status: 'unavailable', reason: searchUnavailableReason(error) };
+      }
+    },
+  });
+}

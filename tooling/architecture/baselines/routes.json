@@ -34,15 +34,7 @@
     },
     {
       "fallback": false,
-      "route": "/api/v1/catalog/[version]/characters/search-index"
-    },
-    {
-      "fallback": false,
       "route": "/api/v1/catalog/[version]/fortunes/descriptions"
-    },
-    {
-      "fallback": false,
-      "route": "/api/v1/catalog/[version]/lore/search-index"
     },
     {
       "fallback": null,
@@ -161,6 +153,15 @@
     "source": "fresh-next-build-manifests"
   },
   "routeHandlers": [
+    {
+      "config": {
+        "dynamic": "force-dynamic"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/v1/catalog/[version]/search/[resource]"
+    },
     {
       "config": {
         "dynamic": "force-dynamic",
@@ -438,27 +439,7 @@
       "methods": [
         "GET"
       ],
-      "routePath": "/api/v1/catalog/[version]/characters/search-index"
-    },
-    {
-      "config": {
-        "dynamic": "force-static",
-        "dynamicParams": false
-      },
-      "methods": [
-        "GET"
-      ],
       "routePath": "/api/v1/catalog/[version]/fortunes/descriptions"
-    },
-    {
-      "config": {
-        "dynamic": "force-static",
-        "dynamicParams": false
-      },
-      "methods": [
-        "GET"
-      ],
-      "routePath": "/api/v1/catalog/[version]/lore/search-index"
     },
     {
       "config": {
@@ -634,19 +615,14 @@
       "routePath": "/api/readyz/community"
     },
     {
-      "appPath": "/api/v1/catalog/[version]/characters/search-index/route",
-      "kind": "route-handler",
-      "routePath": "/api/v1/catalog/[version]/characters/search-index"
-    },
-    {
       "appPath": "/api/v1/catalog/[version]/fortunes/descriptions/route",
       "kind": "route-handler",
       "routePath": "/api/v1/catalog/[version]/fortunes/descriptions"
     },
     {
-      "appPath": "/api/v1/catalog/[version]/lore/search-index/route",
+      "appPath": "/api/v1/catalog/[version]/search/[resource]/route",
       "kind": "route-handler",
-      "routePath": "/api/v1/catalog/[version]/lore/search-index"
+      "routePath": "/api/v1/catalog/[version]/search/[resource]"
     },
     {
       "appPath": "/api/v1/characters/applause/quota/route",
@@ -861,33 +837,11 @@
     },
     {
       "count": 5,
-      "pathsSha256": "2f8f94e2d14cb4b2708a7b559914e89b96e2f5490738a776c4d9979707f561ea",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/api/v1/catalog/[version]/characters/search-index",
-      "statuses": [
-        200
-      ]
-    },
-    {
-      "count": 5,
       "pathsSha256": "fe279113404ed858543b3be7315b1bc001372008b164a055dd25dbf9df1cfb44",
       "revalidate": [
         false
       ],
       "sourceRoute": "/api/v1/catalog/[version]/fortunes/descriptions",
-      "statuses": [
-        200
-      ]
-    },
-    {
-      "count": 5,
-      "pathsSha256": "4f3010ecfda143b0a789b3309e0c739ddd4ee1b5e70905ca7b2b5ce8776a7949",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/api/v1/catalog/[version]/lore/search-index",
       "statuses": [
         200
       ]

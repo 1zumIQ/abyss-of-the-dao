@@ -7,11 +7,6 @@ export {
   type GalleryClientDependencies,
 } from './gallery-client-context';
 export {
-  characterSearchRelevance,
-  characterSearchText,
-  type GallerySearchTextByCharacterId,
-} from './character-search';
-export {
   filterCharacters,
   type CharacterFilters,
 } from './filter-characters';

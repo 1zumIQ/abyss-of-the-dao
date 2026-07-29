@@ -7,6 +7,7 @@ import { VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { LorePageSeparator } from './LorePageSeparator';
+import { SearchHighlightedText } from '@/shared/ui';
 
 type LoreEntryPageProps = {
   version: VersionKey;
@@ -34,10 +35,12 @@ export function LoreEntryPage({
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label="词条属性">
             <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{entry.category}</Badge>
+            <Badge variant="outline">
+              <SearchHighlightedText text={entry.category} />
+            </Badge>
           </div>
           <div className="c-character-detail__title-row">
-            <h1 id="lore-entry-title">{entry.title}</h1>
+            <h1 id="lore-entry-title"><SearchHighlightedText text={entry.title} /></h1>
           </div>
           <p>《道渊》设定词条</p>
         </div>
@@ -50,7 +53,9 @@ export function LoreEntryPage({
         </div>
         <div className="c-info-grid__alias">
           <dt>关键词</dt>
-          <dd>{entry.keys.length ? entry.keys.join('、') : '未载'}</dd>
+          <dd>
+            <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '未载'} />
+          </dd>
         </div>
       </dl>
 

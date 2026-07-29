@@ -6,6 +6,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/catalog/terms/domain';
+import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
 export const CHARACTER_LINK_PROTOCOL = 'character://';
 export const LORE_LINK_PROTOCOL = 'lore://';
@@ -210,18 +211,31 @@ type ShareHighlightParent = {
   children: PhrasingContent[];
 };
 
-type ShareHighlightMatch = {
+type MarkdownHighlightRange = {
   start: number;
   end: number;
-  href: string;
+};
+
+type SearchHighlightNode = PhrasingContent & {
+  data?: {
+    hName?: string;
+    hProperties?: Record<string, unknown>;
+  };
 };
 
 const SHARE_HIGHLIGHT_PARENT_TYPES = new Set(['paragraph', 'heading', 'strong', 'emphasis', 'delete']);
+const SEARCH_HIGHLIGHT_ROOT_TYPES = new Set(['paragraph', 'heading']);
 
 function isShareHighlightParent(node: unknown): node is ShareHighlightParent {
   if (!node || typeof node !== 'object') return false;
   const candidate = node as { type?: unknown; children?: unknown };
   return typeof candidate.type === 'string' && SHARE_HIGHLIGHT_PARENT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
+}
+
+function isSearchHighlightRoot(node: unknown): node is ShareHighlightParent {
+  if (!node || typeof node !== 'object') return false;
+  const candidate = node as { type?: unknown; children?: unknown };
+  return typeof candidate.type === 'string' && SEARCH_HIGHLIGHT_ROOT_TYPES.has(candidate.type) && Array.isArray(candidate.children);
 }
 
 function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
@@ -309,11 +323,8 @@ function hasDirectLinkChild(children: PhrasingContent[]): boolean {
   return children.some((child) => child.type === 'link');
 }
 
-function findShareHighlightMatches(text: string, candidates: string[], insertedCommentButton: boolean): {
-  matches: ShareHighlightMatch[];
-  insertedCommentButton: boolean;
-} {
-  const matches: ShareHighlightMatch[] = [];
+function findCandidateMatches(text: string, candidates: string[]): MarkdownHighlightRange[] {
+  const matches: MarkdownHighlightRange[] = [];
   let cursor = 0;
 
   while (cursor < text.length) {
@@ -330,21 +341,110 @@ function findShareHighlightMatches(text: string, candidates: string[], insertedC
 
     if (matchedIndex === -1) break;
 
-    const href = insertedCommentButton ? `${SHARE_HIGHLIGHT_PROTOCOL}text` : `${SHARE_HIGHLIGHT_PROTOCOL}comment`;
-    matches.push({ start: matchedIndex, end: matchedIndex + matchedCandidate.length, href });
-    insertedCommentButton = true;
+    matches.push({
+      start: matchedIndex,
+      end: matchedIndex + matchedCandidate.length,
+    });
     cursor = matchedIndex + matchedCandidate.length;
   }
 
-  return { matches, insertedCommentButton };
+  return matches;
 }
 
-export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGroups): Plugin<[], Root, Root> {
+function createSearchHighlightNode(children: PhrasingContent[]): PhrasingContent {
+  return {
+    type: 'emphasis',
+    data: {
+      hName: 'mark',
+      hProperties: {
+        className: ['c-catalog-highlight', 'c-search-highlight'],
+      },
+    },
+    children,
+  } as SearchHighlightNode;
+}
+
+function highlightSearchSegment(
+  children: PhrasingContent[],
+  searchQuery: string,
+): PhrasingContent[] {
+  const text = children.map(phrasingText).join('');
+  const matches = findSearchHighlightRanges(text, searchQuery);
+  if (matches.length === 0) return children;
+
+  const parts: PhrasingContent[] = [];
+  let rangeStart = 0;
+
+  for (const match of matches) {
+    appendPhrasingRange(parts, children, rangeStart, match.start);
+    const highlightedChildren: PhrasingContent[] = [];
+    appendPhrasingRange(highlightedChildren, children, match.start, match.end);
+    parts.push(createSearchHighlightNode(
+      highlightedChildren.length > 0
+        ? highlightedChildren
+        : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text],
+    ));
+    rangeStart = match.end;
+  }
+
+  appendPhrasingRange(parts, children, rangeStart, text.length);
+  return parts;
+}
+
+function hasLinkDescendant(node: PhrasingContent): boolean {
+  if (node.type === 'link') return true;
+  if (!('children' in node) || !Array.isArray(node.children)) return false;
+  return node.children.some((child) => hasLinkDescendant(child as PhrasingContent));
+}
+
+function highlightSearchNode(node: PhrasingContent, searchQuery: string): PhrasingContent {
+  if (node.type === 'link' && node.url.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
+    return node;
+  }
+  if (!('children' in node) || !Array.isArray(node.children)) {
+    return node;
+  }
+
+  return {
+    ...node,
+    children: highlightSearchChildren(node.children as PhrasingContent[], searchQuery),
+  } as PhrasingContent;
+}
+
+function highlightSearchChildren(
+  children: PhrasingContent[],
+  searchQuery: string,
+): PhrasingContent[] {
+  const output: PhrasingContent[] = [];
+  let segment: PhrasingContent[] = [];
+
+  const appendSegment = () => {
+    output.push(...highlightSearchSegment(segment, searchQuery));
+    segment = [];
+  };
+
+  for (const child of children) {
+    if (!hasLinkDescendant(child)) {
+      segment.push(child);
+      continue;
+    }
+
+    appendSegment();
+    output.push(highlightSearchNode(child, searchQuery));
+  }
+
+  appendSegment();
+  return output;
+}
+
+export function remarkShareHighlight(
+  shareCandidateGroups: ShareHighlightCandidateGroups,
+): Plugin<[], Root, Root> {
   return () => (tree: Root) => {
     let insertedCommentButton = false;
-    let selectedCandidates: string[] = [];
+    let selectedShareCandidates: string[] = [];
 
-    for (const candidates of candidateGroups) {
+    for (const candidates of shareCandidateGroups) {
       let hasMatch = false;
 
       visit(tree, (node) => {
@@ -357,20 +457,18 @@ export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGro
       });
 
       if (hasMatch) {
-        selectedCandidates = candidates;
+        selectedShareCandidates = candidates;
         break;
       }
     }
 
-    if (selectedCandidates.length === 0) return;
+    if (selectedShareCandidates.length === 0) return;
 
     visit(tree, (node) => {
       if (!isShareHighlightParent(node) || hasDirectLinkChild(node.children)) return;
 
       const text = node.children.map(phrasingText).join('');
-      const result = findShareHighlightMatches(text, selectedCandidates, insertedCommentButton);
-      const { matches } = result;
-      insertedCommentButton = result.insertedCommentButton;
+      const matches = findCandidateMatches(text, selectedShareCandidates);
 
       if (matches.length === 0) return;
 
@@ -381,16 +479,34 @@ export function remarkShareHighlight(candidateGroups: ShareHighlightCandidateGro
         appendPhrasingRange(parts, node.children, rangeStart, match.start);
         const highlightedChildren: PhrasingContent[] = [];
         appendPhrasingRange(highlightedChildren, node.children, match.start, match.end);
+        const children = highlightedChildren.length > 0
+          ? highlightedChildren
+          : [{ type: 'text', value: text.slice(match.start, match.end) } satisfies Text];
         parts.push({
           type: 'link',
-          url: match.href,
-          children: highlightedChildren.length > 0 ? highlightedChildren : [{ type: 'text', value: text.slice(match.start, match.end) }],
+          url: insertedCommentButton
+            ? `${SHARE_HIGHLIGHT_PROTOCOL}text`
+            : `${SHARE_HIGHLIGHT_PROTOCOL}comment`,
+          children,
         });
+        insertedCommentButton = true;
         rangeStart = match.end;
       }
 
       appendPhrasingRange(parts, node.children, rangeStart, text.length);
       node.children = parts;
+      return SKIP;
+    });
+  };
+}
+
+export function remarkSearchHighlights(searchQuery: string): Plugin<[], Root, Root> {
+  return () => (tree: Root) => {
+    if (!searchQuery.trim()) return;
+
+    visit(tree, (node) => {
+      if (!isSearchHighlightRoot(node)) return;
+      node.children = highlightSearchChildren(node.children, searchQuery);
       return SKIP;
     });
   };

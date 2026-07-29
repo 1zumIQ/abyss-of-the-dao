@@ -2,7 +2,6 @@ import 'server-only';
 
 import { getVersionDataset } from '@/modules/catalog/character/query';
 import {
-  characterAffiliations,
   characterCardSummary,
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
@@ -10,20 +9,10 @@ import {
   type CharacterData,
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
-import { buildSearchText } from '@daoyuan/catalog/search';
 import {
   normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
-import {
-  gallerySearchIndexCodec,
-  type GallerySearchIndexData,
-  type GallerySearchIndexEntry,
-} from '@/modules/catalog/client-data/domain';
-import {
-  createWikiCatalogProjectionResource,
-  type WikiCatalogProjectionResource,
-} from '@/modules/catalog/client-data/server';
 import type {
   GalleryCharacter,
   GalleryData,
@@ -31,10 +20,6 @@ import type {
 import { toWikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
-const gallerySearchIndexResources = new Map<
-  VersionKey,
-  Promise<WikiCatalogProjectionResource<GallerySearchIndexData>>
->();
 
 export function projectGalleryCharacter(character: CharacterRecord): GalleryCharacter {
   const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
@@ -62,68 +47,17 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
   };
 }
 
-export function projectGallerySearchIndexEntry(
-  character: CharacterRecord,
-): GallerySearchIndexEntry {
-  return {
-    id: character.id,
-    searchText: buildSearchText([
-      character.name,
-      ...character.aliases,
-      character.affiliation,
-      ...characterAffiliations(character),
-      character.realm,
-      character.realmTier,
-      character.rawText,
-    ]),
-  };
-}
-
 export async function loadVersionGalleryData(
   versionValue: unknown,
 ): Promise<GalleryData> {
   const version = requireServerVersion(versionValue);
-  const [dataset, searchIndexResource] = await Promise.all([
-    getGalleryDataset(version),
-    getGallerySearchIndexResource(version),
-  ]);
+  const dataset = await getGalleryDataset(version);
 
   return {
     sourceVersion: version,
     generatedAt: dataset.generatedAt,
-    searchIndexRevision: searchIndexResource.revision,
     characters: dataset.characters.map(projectGalleryCharacter),
   };
-}
-
-export async function getGallerySearchIndexData(
-  versionValue: unknown,
-): Promise<GallerySearchIndexData> {
-  return (await getGallerySearchIndexResource(versionValue)).data;
-}
-
-export async function getGallerySearchIndexResource(
-  versionValue: unknown,
-): Promise<WikiCatalogProjectionResource<GallerySearchIndexData>> {
-  const version = requireServerVersion(versionValue);
-  const cached = gallerySearchIndexResources.get(version);
-  if (cached) return cached;
-
-  const resource = getGalleryDataset(version).then((dataset) => (
-    createWikiCatalogProjectionResource(gallerySearchIndexCodec, {
-      sourceVersion: version,
-      generatedAt: dataset.generatedAt,
-      entries: dataset.characters.map(projectGallerySearchIndexEntry),
-    })
-  ));
-  gallerySearchIndexResources.set(version, resource);
-  void resource.catch(() => {
-    if (gallerySearchIndexResources.get(version) === resource) {
-      gallerySearchIndexResources.delete(version);
-    }
-  });
-
-  return resource;
 }
 
 function getGalleryDataset(version: VersionKey): Promise<CharacterData> {

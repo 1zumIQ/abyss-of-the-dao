@@ -1120,7 +1120,10 @@ export class ApplauseStore implements ApplauseStorePort {
     announceApplauseAuthRequired();
   }
 
-  private enterServiceCooldown(retryAfterSeconds = SERVICE_COOLDOWN_SECONDS): void {
+  private enterServiceCooldown(
+    noticeMessage: ApplauseNotice['message'],
+    retryAfterSeconds = SERVICE_COOLDOWN_SECONDS,
+  ): void {
     const seconds = Math.min(
       SERVICE_COOLDOWN_SECONDS,
       Math.max(1, retryAfterSeconds),
@@ -1133,7 +1136,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.setWriteCooldown(seconds);
     this.markWeeklyReadFailed();
     this.markRankingReadFailed();
-    this.emitNotice('点赞失败');
+    this.emitNotice(noticeMessage);
   }
 
   private serviceCooldownSeconds(response: Response): number {
@@ -1893,7 +1896,10 @@ export class ApplauseStore implements ApplauseStorePort {
           MAX_READ_RETRY_AFTER_SECONDS,
         ));
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
+        this.enterServiceCooldown(
+          '周榜加载失败，请稍后再试',
+          this.serviceCooldownSeconds(response),
+        );
         return;
       }
       this.markWeeklyReadFailed();
@@ -2229,7 +2235,10 @@ export class ApplauseStore implements ApplauseStorePort {
           MAX_READ_RETRY_AFTER_SECONDS,
         ));
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
+        this.enterServiceCooldown(
+          '热度榜加载失败，请稍后再试',
+          this.serviceCooldownSeconds(response),
+        );
         return;
       }
       this.markRankingReadFailed();
@@ -2809,7 +2818,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
         this.emitNotice('点赞太快了，请稍后再试');
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown(this.serviceCooldownSeconds(response));
+        this.enterServiceCooldown('点赞失败', this.serviceCooldownSeconds(response));
       } else {
         this.clearAllOptimistic(false);
         this.emitNotice('点赞失败');
