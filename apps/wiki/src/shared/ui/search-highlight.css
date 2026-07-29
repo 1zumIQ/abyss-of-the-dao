@@ -1,10 +1,10 @@
 .c-catalog-highlight {
   display: inline;
-  padding: 0.06rem 0.2rem;
-  border-radius: 0.25rem;
+  padding: var(--catalog-highlight-padding, 0.06rem 0.2rem);
+  border-radius: var(--catalog-highlight-radius, 0.25rem);
   color: inherit;
-  background: rgba(200, 164, 90, 0.18);
-  box-shadow: 0 0 0 0.0625rem rgba(211, 177, 99, 0.18);
+  background: var(--catalog-highlight-background, rgba(200, 164, 90, 0.18));
+  box-shadow: var(--catalog-highlight-shadow, 0 0 0 0.0625rem rgba(211, 177, 99, 0.18));
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
