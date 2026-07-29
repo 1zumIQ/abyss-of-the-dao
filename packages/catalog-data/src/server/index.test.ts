@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
   DATASET_INDEX_SCHEMA_VERSION,
   isDatasetIndex,
@@ -105,6 +106,9 @@ describe('dataset lookup', () => {
       ]);
       const decoded = catalogSearchDocumentsCodec.decode(legacy.value);
       expect(orama.sha256).toBe(manifest.data.scopes[scope].artifacts.orama.sha256);
+      expect(orama.sha256).toBe(
+        `sha256:${createHash('sha256').update(orama.bytes).digest('hex')}`,
+      );
       expect(decoded.data.documentSetHash).toBe(
         manifest.data.scopes[scope].documentSetHash,
       );

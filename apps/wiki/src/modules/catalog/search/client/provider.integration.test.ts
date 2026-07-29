@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { webcrypto } from 'node:crypto';
 import { loadDatasetIndex } from '@daoyuan/catalog-data/server';
 import {
