@@ -24,6 +24,9 @@ export const CATALOG_SEARCH_MATCH_TIER = Object.freeze({
   pinyinInitials: 4,
 } as const satisfies Record<string, SearchMatchTier>);
 
+export const CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256 =
+  'sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f' as const;
+
 export const CATALOG_SEARCH_FORMAT = Object.freeze({
   documentSchemaVersion: CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   engineVersion: '3.1.18',
@@ -31,7 +34,7 @@ export const CATALOG_SEARCH_FORMAT = Object.freeze({
   oramaSchemaFingerprint:
     'orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials',
   tokenizerFingerprint:
-    'orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved',
+    `orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=${CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256}`,
   rankingFingerprint:
     'catalog-ranking:v1:exact,important,pinyin,content,initials:boost=3,2,1:bm25',
 } as const);

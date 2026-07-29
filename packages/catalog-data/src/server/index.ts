@@ -12,6 +12,11 @@ import {
   datasetLoreLoaders,
 } from '../../generated/catalog/manifest';
 import {
+  catalogSearchArtifactLoaders,
+  catalogSearchManifestLoaders,
+} from '../../generated/catalog/search-manifest.mjs';
+import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import {
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
@@ -29,6 +34,14 @@ import {
   normalizeRegisteredVersionKey,
   type ConcreteVersionKey,
 } from '@daoyuan/catalog/versioning';
+import {
+  catalogSearchDocumentsCodec,
+  catalogSearchManifestCodec,
+  type CatalogSearchManifest,
+  type CatalogSearchScope,
+} from '@daoyuan/catalog/search';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { createHash } from 'node:crypto';
 
 export {
   CATALOG_CHANGELOG_SCHEMA_VERSION,
@@ -133,4 +146,72 @@ export async function loadFortuneIndex(version: ConcreteVersionKey): Promise<Dat
     throw new Error(`Invalid fortune index for ${version}`);
   }
   return decoded.data.data;
+}
+
+export type CatalogSearchArtifactKind = 'orama' | 'legacy';
+
+export type CatalogSearchResource = Readonly<{
+  value: unknown;
+  bytes: string;
+  sha256: `sha256:${string}`;
+}>;
+
+function searchResource(value: unknown): CatalogSearchResource {
+  const bytes = canonicalizeJson(value);
+  return Object.freeze({
+    value,
+    bytes,
+    sha256: `sha256:${createHash('sha256').update(bytes, 'utf8').digest('hex')}`,
+  });
+}
+
+export async function loadCatalogSearchManifest(
+  version: ConcreteVersionKey,
+): Promise<Readonly<{
+  manifest: CatalogSearchManifest;
+  resource: CatalogSearchResource;
+}>> {
+  const value: unknown = await catalogSearchManifestLoaders[version]();
+  const decoded = catalogSearchManifestCodec.safeDecode(value);
+  if (
+    !decoded.success
+    || decoded.data.data.sourceVersion !== version
+    || decoded.data.data.searchRevision !== catalogSearchRevisions[version]
+  ) {
+    throw new Error(`Invalid Catalog search manifest for ${version}`);
+  }
+  return Object.freeze({
+    manifest: decoded.data,
+    resource: searchResource(value),
+  });
+}
+
+export async function loadCatalogSearchArtifact(
+  version: ConcreteVersionKey,
+  scope: CatalogSearchScope,
+  kind: CatalogSearchArtifactKind,
+): Promise<CatalogSearchResource> {
+  const [{ manifest }, value] = await Promise.all([
+    loadCatalogSearchManifest(version),
+    catalogSearchArtifactLoaders[version][scope][kind](),
+  ]);
+  const resource = searchResource(value);
+  const expected = manifest.data.scopes[scope].artifacts[kind].sha256;
+  if (resource.sha256 !== expected) {
+    throw new Error(`Invalid Catalog search ${scope}.${kind} hash for ${version}`);
+  }
+  if (kind === 'legacy') {
+    const decoded = catalogSearchDocumentsCodec.safeDecode(value);
+    if (
+      !decoded.success
+      || decoded.data.data.sourceVersion !== version
+      || decoded.data.data.generatedAt !== manifest.data.generatedAt
+      || decoded.data.data.scope !== scope
+      || decoded.data.data.documentSetHash
+        !== manifest.data.scopes[scope].documentSetHash
+    ) {
+      throw new Error(`Invalid Catalog search ${scope}.legacy payload for ${version}`);
+    }
+  }
+  return resource;
 }

@@ -1,13 +1,12 @@
-import { normalizeSearchQuery } from '@daoyuan/search/query';
-
-export { normalizeSearchQuery };
+export function normalizeSearchQuery(value: string): string {
+  return value.trim().toLocaleLowerCase('zh-CN');
+}
 
 export function buildSearchText(parts: readonly (string | null | undefined)[]): string {
-  return normalizeSearchQuery(
-    parts
-      .filter((part): part is string => Boolean(part))
-      .join('\n'),
-  );
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .join('\n')
+    .toLocaleLowerCase('zh-CN');
 }
 
 export function matchesSearchText(searchText: string, normalizedQuery: string): boolean {
@@ -28,7 +27,7 @@ export function searchMatchPriority(
 ): number {
   if (!normalizedQuery) return 0;
 
-  const normalizedPrimary = normalizeSearchQuery(primaryText);
+  const normalizedPrimary = primaryText.toLocaleLowerCase('zh-CN');
   if (normalizedPrimary === normalizedQuery) return 1;
   if (normalizedPrimary.includes(normalizedQuery)) return 2;
 
