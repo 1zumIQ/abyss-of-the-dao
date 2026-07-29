@@ -96,20 +96,12 @@ export function useGalleryOrdering({
         }
         : undefined;
 
-    if (shuffleSeed === undefined && mode !== 'legacy') {
-      return {
-        characters: [],
-        featuredRow: featureEnabled && orderingWeeklyRanking.state !== 'failed'
-          ? { state: 'loading' as const }
-          : undefined,
-        appliedMode: 'random' as const,
-      };
-    }
-
     return orderGalleryCharacters(candidates, {
       mode,
       query,
       searchTextByCharacterId,
+      // Preserve visible content during hydration; the document-scoped seed
+      // replaces this deterministic fallback before discovery ordering settles.
       shuffleSeed: shuffleSeed ?? 0,
       weeklyRanking: orderingWeeklyRanking,
       featuredTop: galleryFeaturedTop,
