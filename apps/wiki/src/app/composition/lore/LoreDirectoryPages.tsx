@@ -38,6 +38,7 @@ type LoreSearchResultsPageProps = {
   errorRecoverable: boolean;
   isRetrying: boolean;
   onRetry: () => void;
+  onReload: () => void;
 };
 
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
@@ -162,6 +163,7 @@ export function LoreSearchResultsPage({
   errorRecoverable,
   isRetrying,
   onRetry,
+  onReload,
 }: LoreSearchResultsPageProps) {
   const trimmedQuery = query.trim();
   const resultCountLabel = state === 'loading'
@@ -206,17 +208,19 @@ export function LoreSearchResultsPage({
           description={errorRecoverable
             ? '设定目录仍可浏览，请重新加载搜索数据。'
             : '搜索数据与当前页面不一致，请刷新页面后再试。'}
-          action={errorRecoverable ? (
+          action={(
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={isRetrying}
-              onClick={onRetry}
+              onClick={errorRecoverable ? onRetry : onReload}
             >
-              {isRetrying ? '正在重试…' : '重新加载'}
+              {errorRecoverable
+                ? isRetrying ? '正在重试…' : '重新加载'
+                : '刷新页面'}
             </Button>
-          ) : null}
+          )}
         />
       ) : entries.length > 0 ? (
         <LoreEntryCardList

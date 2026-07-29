@@ -46,3 +46,39 @@ export function filterBySearchText<T>(
   if (!normalizedQuery) return [...items];
   return items.filter((item) => matchesSearchText(getSearchText(item), normalizedQuery));
 }
+
+export function matchCatalogSearchDocumentsSubstring(
+  documents: readonly CatalogSearchDocument[],
+  query: string,
+): readonly SubstringSearchMatch<string>[] {
+  const normalizedQuery = normalizeSearchQuery(query);
+  if (!normalizedQuery) return [];
+
+  const matches: SubstringSearchMatch<string>[] = [];
+  for (const document of documents) {
+    const priority = searchMatchPriority(normalizedQuery, {
+      primaryText: document.title,
+      importantParts: [...document.aliases, ...document.keywords],
+      fullText: document.content,
+    });
+    switch (priority) {
+      case 1:
+        matches.push({ key: document.key, matchTier: 0, score: 0 });
+        break;
+      case 2:
+        matches.push({ key: document.key, matchTier: 1, score: 2 });
+        break;
+      case 3:
+        matches.push({ key: document.key, matchTier: 1, score: 1 });
+        break;
+      case 4:
+        matches.push({ key: document.key, matchTier: 3, score: 0 });
+        break;
+      default:
+        break;
+    }
+  }
+  return matches;
+}
+import type { CatalogSearchDocument } from './search-contract';
+import type { SubstringSearchMatch } from '@daoyuan/search/substring';

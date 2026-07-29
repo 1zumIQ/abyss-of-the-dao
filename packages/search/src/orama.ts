@@ -12,6 +12,7 @@ import { stopwords as mandarinStopwords } from '@orama/stopwords/mandarin';
 import { createTokenizer as createMandarinTokenizer } from '@orama/tokenizers/mandarin';
 
 import {
+  searchUnavailableReason,
   throwIfSearchAborted,
   waitForSearchResource,
   type SearchOutcome,
@@ -263,7 +264,7 @@ export function createOramaSearchProvider<
         };
       } catch (error) {
         if (signal.aborted) throw signal.reason ?? error;
-        return { status: 'unavailable', reason: 'provider-failed' };
+        return { status: 'unavailable', reason: searchUnavailableReason(error) };
       }
     },
   });

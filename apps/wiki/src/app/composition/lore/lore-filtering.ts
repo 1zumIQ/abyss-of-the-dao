@@ -7,7 +7,6 @@ export type SearchableLoreEntry = {
   title: string;
   keys: string[];
   rawText?: string;
-  searchText?: string;
 };
 
 export type SearchableLoreGroup<TEntry extends SearchableLoreEntry> = {
@@ -16,58 +15,24 @@ export type SearchableLoreGroup<TEntry extends SearchableLoreEntry> = {
   entries: TEntry[];
 };
 
-export type LoreSearchTextEntry = {
-  id: number;
-  searchText: string;
-};
-
-export function hasCompleteLoreSearchIndex(
-  entries: readonly Pick<SearchableLoreEntry, 'id'>[],
-  searchEntries: readonly LoreSearchTextEntry[],
-): boolean {
-  if (entries.length !== searchEntries.length) return false;
-
-  const entryIds = new Set(entries.map((entry) => entry.id));
-  return searchEntries.every((entry) => entryIds.has(entry.id));
-}
-
-export function mergeLoreSearchText<TEntry extends SearchableLoreEntry>(
-  entries: readonly TEntry[],
-  searchEntries: readonly LoreSearchTextEntry[],
-): TEntry[] {
-  const searchTextById = new Map(
-    searchEntries.map((entry) => [entry.id, entry.searchText]),
-  );
-
-  return mergeLoreSearchTextFromMap(entries, searchTextById);
-}
-
-function mergeLoreSearchTextFromMap<TEntry extends SearchableLoreEntry>(
-  entries: readonly TEntry[],
-  searchTextById: ReadonlyMap<number, string>,
-): TEntry[] {
-  return entries.map((entry) => {
-    const searchText = searchTextById.get(entry.id);
-    return searchText === undefined ? entry : { ...entry, searchText };
-  });
-}
-
-export function mergeLoreGroupSearchText<TEntry extends SearchableLoreEntry>(
+export function groupRankedLoreEntries<TEntry extends SearchableLoreEntry>(
   groups: readonly SearchableLoreGroup<TEntry>[],
-  searchEntries: readonly LoreSearchTextEntry[],
+  rankedEntries: readonly TEntry[],
 ): Array<SearchableLoreGroup<TEntry>> {
-  const searchTextById = new Map(
-    searchEntries.map((entry) => [entry.id, entry.searchText]),
-  );
+  const rank = new Map(rankedEntries.map((entry, index) => [entry.id, index]));
 
-  return groups.map((group) => ({
-    ...group,
-    entries: mergeLoreSearchTextFromMap(group.entries, searchTextById),
-  }));
+  return groups
+    .map((group) => {
+      const entries = group.entries
+        .filter((entry) => rank.has(entry.id))
+        .sort((left, right) => rank.get(left.id)! - rank.get(right.id)!);
+      return { ...group, count: entries.length, entries };
+    })
+    .filter((group) => group.count > 0);
 }
 
 export function loreEntrySearchText(entry: SearchableLoreEntry): string {
-  return buildSearchText([entry.category, entry.title, ...entry.keys, entry.searchText, entry.rawText]);
+  return buildSearchText([entry.category, entry.title, ...entry.keys, entry.rawText]);
 }
 
 export function loreEntrySearchMatchPriority(

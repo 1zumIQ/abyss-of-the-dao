@@ -9,6 +9,7 @@ export {
   catalogSearchDocumentSchema,
   catalogSearchDocumentsCodec,
   catalogSearchManifestCodec,
+  catalogSearchOramaSnapshotSchema,
   catalogSearchRevisionDescriptorSchema,
   canonicalizeCatalogSearchDocuments,
   createCatalogSearchRevisionDescriptor,
@@ -28,6 +29,7 @@ export {
 export {
   buildSearchText,
   filterBySearchText,
+  matchCatalogSearchDocumentsSubstring,
   matchesSearchText,
   normalizeSearchQuery,
   searchMatchPriority,

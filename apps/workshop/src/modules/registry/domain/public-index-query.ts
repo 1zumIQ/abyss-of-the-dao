@@ -4,6 +4,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
+import { compareSearchRank } from '@daoyuan/search/ranking';
+import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 
 import {
   packageVersionSchema,
@@ -1123,6 +1125,10 @@ function directoryCandidateMatchesQuery(
   ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
 }
 
+const WORKSHOP_REGISTRY_SEARCH_MATCH_TIER = Object.freeze({
+  legacySubstring: 0,
+} as const);
+
 function candidateIsAfterCursor(
   candidate: DirectoryCandidate,
   cursor: Readonly<{ latestPublishedAt: string; packageId: string }> | null,
@@ -1308,6 +1314,19 @@ export function createPublicIndexQuery(
     });
   }
   directoryCandidates.sort(compareDirectoryCandidates);
+  // This provider is scoped to this already verified, pinned Registry Index
+  // closure. Replacing the Registry generation replaces the entire query and
+  // therefore its provider identity without adding a second wire contract.
+  const directorySearchProvider = createSubstringSearchProvider({
+    provider: 'substring',
+    search: (query: string) => directoryCandidates
+      .filter((candidate) => directoryCandidateMatchesQuery(candidate, query))
+      .map((candidate) => ({
+        key: candidate.package.packageId,
+        matchTier: WORKSHOP_REGISTRY_SEARCH_MATCH_TIER.legacySubstring,
+        score: 0,
+      })),
+  });
 
   const packageTargetCandidates = directoryCandidates.map((candidate) => {
     const availableVersions = candidate.package.releases
@@ -1447,13 +1466,34 @@ export function createPublicIndexQuery(
     const after = input.cursor === null
       ? null
       : await decodePackageListCursor(input.cursor, cursorScope);
+    const searchKeys = input.query === null
+      ? null
+      : await directorySearchProvider.search(
+        input.query,
+        new AbortController().signal,
+      ).then((outcome) => {
+        if (outcome.status !== 'success') {
+          throw new WorkshopRegistryError(
+            'REGISTRY_UNAVAILABLE',
+            'public Registry search is unavailable',
+          );
+        }
+        return new Set(
+          [...outcome.hits]
+            .sort(compareSearchRank)
+            .map((hit) => hit.key),
+        );
+      });
     const selected = directoryCandidates.filter((candidate) => (
       (input.type === 'all' || candidate.package.type === input.type)
       && (
         input.publisherId === null
         || candidate.package.publisher?.publisherId === input.publisherId
       )
-      && directoryCandidateMatchesQuery(candidate, input.query)
+      && (
+        searchKeys === null
+        || searchKeys.has(candidate.package.packageId)
+      )
       && candidateIsAfterCursor(candidate, after)
     ));
     const page = selected.slice(0, input.limit);

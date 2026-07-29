@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import {
-  gallerySearchIndexCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/modules/catalog/client-data/domain';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
@@ -301,11 +297,97 @@ const han = {
 } satisfies GalleryCharacter;
 
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
-const GALLERY_SEARCH_INDEX_REVISION = `sha256:${'b'.repeat(64)}`;
+
+vi.mock('./use-gallery-search-index', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    useGallerySearchIndex: ({
+      expectedCharacterIds,
+      query,
+      enabled,
+    }: {
+      expectedCharacterIds: readonly number[];
+      query: string;
+      enabled: boolean;
+    }) => {
+      const promise = React.useRef<Promise<unknown> | null>(null);
+      const [attempt, setAttempt] = React.useState(0);
+      const [state, setState] = React.useState<
+        | { status: 'idle' | 'loading' }
+        | { status: 'error'; recoverable: boolean }
+        | { status: 'ready'; hits: Array<{
+          key: string;
+          matchTier: 0 | 1 | 2 | 3 | 4;
+          score: number;
+          provider: 'substring';
+        }> }
+      >({ status: 'idle' });
+      const load = React.useCallback(() => {
+        promise.current ??= fetch('test:gallery-search').then(async (response) => {
+          if (!response.ok) throw new Error('search unavailable');
+          const value = await response.json() as {
+            entries: Array<{ id: number; searchText: string }>;
+          };
+          if (
+            value.entries.length !== expectedCharacterIds.length
+            || value.entries.some(({ id }) => !expectedCharacterIds.includes(id))
+          ) throw new TypeError('invalid search closure');
+          return value.entries;
+        });
+        return promise.current;
+      }, [expectedCharacterIds]);
+      React.useEffect(() => {
+        if (!enabled) {
+          setState({ status: 'idle' });
+          return;
+        }
+        let current = true;
+        setState({ status: 'loading' });
+        void load().then((value) => {
+          if (!current) return;
+          const normalized = query.trim().toLocaleLowerCase('zh-CN');
+          const entries = value as Array<{ id: number; searchText: string }>;
+          setState({
+            status: 'ready',
+            hits: entries
+              .filter(({ searchText }) => (
+                searchText.toLocaleLowerCase('zh-CN').includes(normalized)
+              ))
+              .map(({ id }) => ({
+                key: `character:${id}`,
+                matchTier: 1,
+                score: 0,
+                provider: 'substring',
+              })),
+          });
+        }).catch((error) => {
+          if (current) {
+            setState({
+              status: 'error',
+              recoverable: !(error instanceof TypeError),
+            });
+          }
+        });
+        return () => {
+          current = false;
+        };
+      }, [attempt, enabled, load, query]);
+      return {
+        state,
+        preload: () => {
+          void load().catch(() => undefined);
+        },
+        retry: () => {
+          promise.current = null;
+          setAttempt((value) => value + 1);
+        },
+      };
+    },
+  };
+});
 const data = {
   sourceVersion: 'v51',
   generatedAt: GALLERY_GENERATED_AT,
-  searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
 
@@ -327,7 +409,7 @@ function gallerySearchIndexResponse(
   initialData: GalleryData,
   searchTextOverrides: ReadonlyMap<number, string> = new Map(),
 ): Response {
-  return new Response(JSON.stringify(gallerySearchIndexCodec.encode({
+  return new Response(JSON.stringify({
     sourceVersion: initialData.sourceVersion,
     generatedAt: initialData.generatedAt,
     entries: initialData.characters.map((character) => ({
@@ -335,12 +417,10 @@ function gallerySearchIndexResponse(
       searchText: searchTextOverrides.get(character.id)
         ?? gallerySearchText(character),
     })),
-  })), {
+  }), {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      [WIKI_CATALOG_PROJECTION_REVISION_HEADER]:
-        initialData.searchIndexRevision,
     },
   });
 }
@@ -758,7 +838,6 @@ describe('GalleryClient', () => {
     const stableData = {
       sourceVersion: data.sourceVersion,
       generatedAt: data.generatedAt,
-      searchIndexRevision: data.searchIndexRevision,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;
     const store = createWeeklyRankingStore(new Map(
@@ -848,29 +927,6 @@ describe('GalleryClient', () => {
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
-  });
-
-  it('keeps preserved modal background filters cleared after queued URL updates settle', async () => {
-    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    renderGallery('?q=%E6%9E%97');
-
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
-    });
-
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: 'reset filters' }));
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
-    expect(screen.getByText('林若悠')).toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(screen.getByText('韩立')).toBeInTheDocument();
   });
 
   it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {

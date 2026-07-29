@@ -1,4 +1,5 @@
 import {
+  searchUnavailableReason,
   throwIfSearchAborted,
   type SearchOutcome,
   type SearchProvider,
@@ -59,7 +60,7 @@ export function createSubstringSearchProvider<
         });
       } catch (error) {
         if (signal.aborted) throw signal.reason ?? error;
-        return { status: 'unavailable', reason: 'provider-failed' };
+        return { status: 'unavailable', reason: searchUnavailableReason(error) };
       }
     },
   });

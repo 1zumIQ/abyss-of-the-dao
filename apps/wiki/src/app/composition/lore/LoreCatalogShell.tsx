@@ -12,10 +12,7 @@ import { usePathname } from 'next/navigation';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { Button } from '@daoyuan/ui/button';
 import {
-  filterLoreEntries,
-  filterLoreGroups,
-  hasCompleteLoreSearchIndex,
-  mergeLoreGroupSearchText,
+  groupRankedLoreEntries,
 } from './lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/catalog/lore/routes';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
@@ -23,15 +20,16 @@ import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
-import { isRetryableWikiCatalogDataError } from '@/modules/catalog/client-data/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
+import {
+  rankCatalogSearchItems,
+} from '@/modules/catalog/search/client';
 
 const LORE_SEARCH_LOCATION_EVENT = 'daoyuan:lore-search-location-change';
 
 type LoreCatalogShellProps = {
   version: VersionKey;
   generatedAt: string;
-  searchIndexRevision: string;
   groups: LoreCategoryGroup[];
   children: ReactNode;
 };
@@ -41,7 +39,6 @@ type LoreSearchState = 'idle' | 'loading' | 'error' | 'ready';
 export function LoreCatalogShell({
   version,
   generatedAt,
-  searchIndexRevision,
   groups,
   children,
 }: LoreCatalogShellProps) {
@@ -70,12 +67,6 @@ export function LoreCatalogShell({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
-  const searchIndex = useLoreSearchIndex(
-    version,
-    generatedAt,
-    searchIndexRevision,
-    isSearching,
-  );
   const isEntryRoute = useMemo(
     () => isLoreEntryPath(pathname ?? ''),
     [pathname],
@@ -84,40 +75,35 @@ export function LoreCatalogShell({
     () => groups.flatMap((group) => group.entries),
     [groups],
   );
-  const hasCompleteSearchIndex = useMemo(
-    () => searchIndex.data
-      ? hasCompleteLoreSearchIndex(baseEntries, searchIndex.data.entries)
-      : false,
-    [baseEntries, searchIndex.data],
+  const expectedEntryIds = useMemo(
+    () => baseEntries.map((entry) => entry.id),
+    [baseEntries],
+  );
+  const searchIndex = useLoreSearchIndex(
+    version,
+    generatedAt,
+    expectedEntryIds,
+    deferredQuery,
+    isSearching,
   );
   const searchState: LoreSearchState = !isSearching
     ? 'idle'
-    : searchIndex.data && hasCompleteSearchIndex
-      ? 'ready'
-      : searchIndex.error || searchIndex.data
-        ? 'error'
-        : 'loading';
-  const searchableGroups = useMemo(
-    () => searchIndex.data
-      ? mergeLoreGroupSearchText(groups, searchIndex.data.entries)
-      : groups,
-    [groups, searchIndex.data],
-  );
-  const searchableEntries = useMemo(
-    () => searchableGroups.flatMap((group) => group.entries),
-    [searchableGroups],
-  );
+    : searchIndex.state.status;
   const filteredEntries = useMemo(
-    () => searchState === 'ready'
-      ? filterLoreEntries(searchableEntries, normalizedQuery)
+    () => searchIndex.state.status === 'ready'
+      ? rankCatalogSearchItems(
+        baseEntries,
+        searchIndex.state.hits,
+        (entry) => `lore:${entry.id}`,
+      )
       : baseEntries,
-    [baseEntries, normalizedQuery, searchableEntries, searchState],
+    [baseEntries, searchIndex.state],
   );
   const filteredGroups = useMemo(
     () => searchState === 'ready'
-      ? filterLoreGroups(searchableGroups, normalizedQuery)
+      ? groupRankedLoreEntries(groups, filteredEntries)
       : groups,
-    [groups, normalizedQuery, searchableGroups, searchState],
+    [filteredEntries, groups, searchState],
   );
   const totalCount = baseEntries.length;
   const showSearchPage = isSearching && !isEntryRoute;
@@ -130,16 +116,12 @@ export function LoreCatalogShell({
     && (searchState === 'loading' || searchState === 'error')
     ? searchState
     : null;
-  const searchErrorRecoverable = isRetryableWikiCatalogDataError(
-    searchIndex.error,
-  );
-  const mutateSearchIndex = searchIndex.mutate;
+  const searchErrorRecoverable = searchIndex.state.status === 'error'
+    && searchIndex.state.recoverable;
   const handleLoreLinkClick = useCallback((event: MouseEvent<HTMLElement>) => {
     preserveLoreSearchOnAnchorClick(event, query, version);
   }, [query, version]);
-  const retrySearchIndex = useCallback(() => {
-    void mutateSearchIndex();
-  }, [mutateSearchIndex]);
+  const retrySearchIndex = searchIndex.retry;
 
   return (
     <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
@@ -167,9 +149,10 @@ export function LoreCatalogShell({
           {inlineSearchState ? (
             <LoreSearchInlineState
               state={inlineSearchState}
-              isRetrying={searchIndex.isValidating}
+              isRetrying={searchIndex.state.status === 'loading'}
               recoverable={searchErrorRecoverable}
               onRetry={retrySearchIndex}
+              onReload={() => window.location.reload()}
             />
           ) : null}
           {showSearchPage ? (
@@ -180,8 +163,9 @@ export function LoreCatalogShell({
               query={deferredQuery}
               state={searchState === 'idle' ? 'loading' : searchState}
               errorRecoverable={searchErrorRecoverable}
-              isRetrying={searchIndex.isValidating}
+              isRetrying={searchIndex.state.status === 'loading'}
               onRetry={retrySearchIndex}
+              onReload={() => window.location.reload()}
             />
           ) : (!isSearching || isEntryRoute) ? children : null}
           <LoreMobileControls
@@ -206,11 +190,13 @@ function LoreSearchInlineState({
   isRetrying,
   recoverable,
   onRetry,
+  onReload,
 }: {
   state: Exclude<LoreSearchState, 'idle' | 'ready'>;
   isRetrying: boolean;
   recoverable: boolean;
   onRetry: () => void;
+  onReload: () => void;
 }) {
   const isError = state === 'error';
 
@@ -228,15 +214,17 @@ function LoreSearchInlineState({
             : '搜索数据与当前页面不一致，请刷新页面后再试。'
           : '设定目录已经可用，搜索结果会在加载完成后一次显示。'}
       </p>
-      {isError && recoverable ? (
+      {isError ? (
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={isRetrying}
-          onClick={onRetry}
+          onClick={recoverable ? onRetry : onReload}
         >
-          {isRetrying ? '正在重试…' : '重新加载'}
+          {recoverable
+            ? isRetrying ? '正在重试…' : '重新加载'
+            : '刷新页面'}
         </Button>
       ) : null}
     </div>

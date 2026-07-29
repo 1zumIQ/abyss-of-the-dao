@@ -8,8 +8,6 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const LORE_SEARCH_INDEX_SCHEMA_VERSION = 1 as const;
-export const GALLERY_SEARCH_INDEX_SCHEMA_VERSION = 1 as const;
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
@@ -61,48 +59,6 @@ function addTotalTextLengthIssue(
   }
 }
 
-const catalogSearchIndexEntrySchema = z.object({
-  id: catalogRecordIdSchema,
-  searchText: z.string().max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-});
-const catalogSearchIndexDataSchema = z.object({
-  sourceVersion: publishedVersionSchema,
-  generatedAt: canonicalIsoTimestampSchema,
-  entries: z.array(catalogSearchIndexEntrySchema).max(
-    CATALOG_PROJECTION_MAX_RECORDS,
-  ),
-}).superRefine((value, context) => {
-  addUniqueIdIssues(value.entries, 'entries', context);
-  addTotalTextLengthIssue(
-    value.entries.map((entry) => entry.searchText),
-    'entries',
-    context,
-  );
-});
-const loreSearchIndexEnvelopeSchema = createEnvelopeSchema(
-  LORE_SEARCH_INDEX_SCHEMA_VERSION,
-  catalogSearchIndexDataSchema,
-);
-
-export const loreSearchIndexCodec = createVersionedEnvelopeCodec({
-  schemaVersion: LORE_SEARCH_INDEX_SCHEMA_VERSION,
-  dataSchema: catalogSearchIndexDataSchema,
-  persistedSchema: loreSearchIndexEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
-});
-
-const gallerySearchIndexEnvelopeSchema = createEnvelopeSchema(
-  GALLERY_SEARCH_INDEX_SCHEMA_VERSION,
-  catalogSearchIndexDataSchema,
-);
-
-export const gallerySearchIndexCodec = createVersionedEnvelopeCodec({
-  schemaVersion: GALLERY_SEARCH_INDEX_SCHEMA_VERSION,
-  dataSchema: catalogSearchIndexDataSchema,
-  persistedSchema: gallerySearchIndexEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
-});
-
 const fortuneDescriptionEntrySchema = z.object({
   id: catalogRecordIdSchema,
   description: z.string().max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
@@ -133,29 +89,11 @@ export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export type LoreSearchIndexEntry = z.infer<typeof catalogSearchIndexEntrySchema>;
-export type LoreSearchIndexData = z.infer<typeof catalogSearchIndexDataSchema>;
-export type GallerySearchIndexEntry = z.infer<typeof catalogSearchIndexEntrySchema>;
-export type GallerySearchIndexData = z.infer<typeof catalogSearchIndexDataSchema>;
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
 function revisionQuery(revision: string): string {
   return `revision=${encodeURIComponent(revision)}`;
-}
-
-export function loreSearchIndexPath(
-  version: VersionKey,
-  revision: string,
-): string {
-  return `/api/v1/catalog/${version}/lore/search-index?${revisionQuery(revision)}`;
-}
-
-export function gallerySearchIndexPath(
-  version: VersionKey,
-  revision: string,
-): string {
-  return `/api/v1/catalog/${version}/characters/search-index?${revisionQuery(revision)}`;
 }
 
 export function fortuneDescriptionsPath(

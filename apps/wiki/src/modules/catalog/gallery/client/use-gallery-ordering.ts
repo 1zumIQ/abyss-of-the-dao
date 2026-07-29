@@ -4,7 +4,6 @@ import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
-import type { GallerySearchTextByCharacterId } from './character-search';
 import {
   orderGalleryCharacters,
   type GalleryFeaturedTop,
@@ -17,7 +16,6 @@ type UseGalleryOrderingInput = {
   candidates: readonly GalleryCharacter[];
   version: VersionKey;
   query: string;
-  searchTextByCharacterId?: GallerySearchTextByCharacterId;
   mode: GalleryOrderMode;
   weeklyRanking: ApplauseWeeklyRankingSnapshot;
   featuredColumnCount?: number;
@@ -60,7 +58,6 @@ export function useGalleryOrdering({
   candidates,
   version,
   query,
-  searchTextByCharacterId,
   mode,
   weeklyRanking,
   featuredColumnCount,
@@ -109,7 +106,6 @@ export function useGalleryOrdering({
     return orderGalleryCharacters(candidates, {
       mode,
       query,
-      searchTextByCharacterId,
       shuffleSeed: shuffleSeed ?? 0,
       weeklyRanking: orderingWeeklyRanking,
       featuredTop: galleryFeaturedTop,
@@ -122,7 +118,6 @@ export function useGalleryOrdering({
     featuredColumnCount,
     mode,
     query,
-    searchTextByCharacterId,
     shuffleSeed,
     orderingWeeklyRanking,
     version,
