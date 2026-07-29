@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
 import { describe, expect, it } from 'vitest';
 

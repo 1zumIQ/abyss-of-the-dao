@@ -35,12 +35,13 @@ import {
   type ConcreteVersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  CATALOG_SEARCH_LIMITS,
   catalogSearchDocumentsCodec,
   catalogSearchManifestCodec,
+  catalogSearchOramaSnapshotSchema,
   type CatalogSearchManifest,
   type CatalogSearchScope,
 } from '@daoyuan/catalog/search';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
 
 export {
@@ -152,17 +153,47 @@ export type CatalogSearchArtifactKind = 'orama' | 'legacy';
 
 export type CatalogSearchResource = Readonly<{
   value: unknown;
-  bytes: string;
+  bytes: Uint8Array<ArrayBuffer>;
   sha256: `sha256:${string}`;
 }>;
 
-function searchResource(value: unknown): CatalogSearchResource {
-  const bytes = canonicalizeJson(value);
+type CatalogSearchResourceBytes = Omit<CatalogSearchResource, 'value'>;
+
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
+function readSearchResourceBytes(
+  input: unknown,
+  maxBytes: number,
+): CatalogSearchResourceBytes {
+  if (!(input instanceof Uint8Array)) {
+    throw new TypeError('Catalog search resource loader must return bytes');
+  }
+  if (input.byteLength > maxBytes) {
+    throw new Error('Catalog search resource exceeds its server budget');
+  }
+  const bytes = input.buffer instanceof ArrayBuffer
+    ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+    : Uint8Array.from(input);
+
   return Object.freeze({
-    value,
     bytes,
-    sha256: `sha256:${createHash('sha256').update(bytes, 'utf8').digest('hex')}`,
+    sha256: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
   });
+}
+
+function decodeSearchResource(
+  resource: CatalogSearchResourceBytes,
+): CatalogSearchResource {
+  let value: unknown;
+  try {
+    value = JSON.parse(utf8Decoder.decode(resource.bytes)) as unknown;
+  } catch (error) {
+    throw new Error('Catalog search resource is not valid UTF-8 JSON', {
+      cause: error,
+    });
+  }
+
+  return Object.freeze({ ...resource, value });
 }
 
 export async function loadCatalogSearchManifest(
@@ -171,8 +202,12 @@ export async function loadCatalogSearchManifest(
   manifest: CatalogSearchManifest;
   resource: CatalogSearchResource;
 }>> {
-  const value: unknown = await catalogSearchManifestLoaders[version]();
-  const decoded = catalogSearchManifestCodec.safeDecode(value);
+  const loaded: unknown = await catalogSearchManifestLoaders[version]();
+  const resource = decodeSearchResource(readSearchResourceBytes(
+    loaded,
+    CATALOG_SEARCH_LIMITS.manifestBytes,
+  ));
+  const decoded = catalogSearchManifestCodec.safeDecode(resource.value);
   if (
     !decoded.success
     || decoded.data.data.sourceVersion !== version
@@ -182,7 +217,7 @@ export async function loadCatalogSearchManifest(
   }
   return Object.freeze({
     manifest: decoded.data,
-    resource: searchResource(value),
+    resource,
   });
 }
 
@@ -191,17 +226,23 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
 ): Promise<CatalogSearchResource> {
-  const [{ manifest }, value] = await Promise.all([
+  const [{ manifest }, loaded] = await Promise.all([
     loadCatalogSearchManifest(version),
     catalogSearchArtifactLoaders[version][scope][kind](),
   ]);
-  const resource = searchResource(value);
+  const rawResource = readSearchResourceBytes(
+    loaded,
+    kind === 'orama'
+      ? CATALOG_SEARCH_LIMITS.oramaBytes
+      : CATALOG_SEARCH_LIMITS.legacyBytes,
+  );
   const expected = manifest.data.scopes[scope].artifacts[kind].sha256;
-  if (resource.sha256 !== expected) {
+  if (rawResource.sha256 !== expected) {
     throw new Error(`Invalid Catalog search ${scope}.${kind} hash for ${version}`);
   }
+  const resource = decodeSearchResource(rawResource);
   if (kind === 'legacy') {
-    const decoded = catalogSearchDocumentsCodec.safeDecode(value);
+    const decoded = catalogSearchDocumentsCodec.safeDecode(resource.value);
     if (
       !decoded.success
       || decoded.data.data.sourceVersion !== version
@@ -212,6 +253,8 @@ export async function loadCatalogSearchArtifact(
     ) {
       throw new Error(`Invalid Catalog search ${scope}.legacy payload for ${version}`);
     }
+  } else if (!catalogSearchOramaSnapshotSchema.safeParse(resource.value).success) {
+    throw new Error(`Invalid Catalog search ${scope}.orama payload for ${version}`);
   }
   return resource;
 }
