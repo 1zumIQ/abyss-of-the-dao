@@ -181,6 +181,7 @@ describe('CharacterDetailContent', () => {
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/modal-handoff.webp',
     );
     const thumbnailUrl = '/_next/image?url=modal-handoff.webp&w=640&q=75';
+    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     const handoffCharacter = {
       ...lin,
       id: 101,
@@ -203,7 +204,7 @@ describe('CharacterDetailContent', () => {
     const thumbnail = screen.getByRole('img', { name: handoffCharacter.name });
     Object.defineProperty(thumbnail, 'currentSrc', {
       configurable: true,
-      value: new URL(thumbnailUrl, window.location.href).href,
+      value: resolvedThumbnailUrl,
     });
     await act(async () => {
       fireEvent.load(thumbnail);
@@ -221,7 +222,7 @@ describe('CharacterDetailContent', () => {
 
     expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
       'src',
-      thumbnailUrl,
+      resolvedThumbnailUrl,
     );
     expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     await act(async () => {

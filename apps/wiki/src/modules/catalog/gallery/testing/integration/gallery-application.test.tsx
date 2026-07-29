@@ -376,10 +376,11 @@ describe('Gallery application integration', () => {
 
     const linCard = await screen.findByTestId('character-card-林若悠');
     const thumbnailUrl = '/_next/image?url=%2Ffresh-lin.webp&w=640&q=75';
+    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     const thumbnail = within(linCard).getByRole('img', { name: '林若悠' });
     Object.defineProperty(thumbnail, 'currentSrc', {
       configurable: true,
-      value: new URL(thumbnailUrl, window.location.href).href,
+      value: resolvedThumbnailUrl,
     });
     await act(async () => {
       fireEvent.load(thumbnail);
@@ -395,7 +396,7 @@ describe('Gallery application integration', () => {
     );
     expect(openingMedia?.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
       'src',
-      thumbnailUrl,
+      resolvedThumbnailUrl,
     );
     expect(openingMedia?.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     expect(openingMedia?.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
