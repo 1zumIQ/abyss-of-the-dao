@@ -130,7 +130,7 @@ Scripts    https://scripts.daoyuan.mayuworld.com
 ```text
 packages/config
 packages/ui
-packages/search (Proposed)
+packages/search (Target; not implemented)
 packages/catalog
 packages/catalog-data
 ```
