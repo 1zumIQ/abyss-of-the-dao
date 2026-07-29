@@ -1,16 +1,8 @@
+import type { ImageProvider, ImageProviderContext } from './image-provider-contract';
 import { freeImgImageProvider } from './image-providers/free-img';
 import { postimgImageProvider } from './image-providers/postimg';
 
-export interface ImageProviderContext {
-  readText(url: URL): Promise<string>;
-}
-
-export interface ImageProvider {
-  matches(sourceUrl: URL): boolean;
-  resolveSourceUrl(sourceUrl: URL, context: ImageProviderContext): Promise<URL>;
-}
-
-const IMAGE_PROVIDERS = Object.freeze([
+const IMAGE_PROVIDERS: readonly ImageProvider[] = Object.freeze([
   postimgImageProvider,
   freeImgImageProvider,
 ]);

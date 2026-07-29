@@ -37,12 +37,12 @@
         ],
         "female": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.image.1c7c480f98.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAACwAQCdASoHAAoAAkA4JZwAAp27IQIAAP6bls9C6y+zFKbsqoGUvCC5VLsHkOZc0FSYXeaeG105rdjfNdFQblcKtsAAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.image.7566ade8a6.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwAAvxWR0exYAAA/puWz0LrL7MUpuySx6LXlUuwekJD/uWWcMGULg8jzUOX9BbK2odqIAA=",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.og.9371102fc8.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E7%AB%8B.og.1adb28641e.jpg",
               "width": 512,
               "height": 768
             }

@@ -1,6 +1,9 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
 
-import type { ImageProvider, ImageProviderContext } from '../image-provider';
+import type {
+  ImageProvider,
+  ImageProviderContext,
+} from '../image-provider-contract';
 
 const POSTIMG_IMAGE_HOSTNAME = 'i.postimg.cc';
 const POSTIMG_PAGE_BASE_URL = 'https://postimg.cc/';

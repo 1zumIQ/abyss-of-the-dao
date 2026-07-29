@@ -27,23 +27,23 @@
       "portraits": {
         "default": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp",
-            "width": 600,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoIAAoAAkA4JQAAXOljZdeYgAD++ptY1vCIA1O/vKiwlnTHAahB9wxVYACiF/X8fn7biF/gzD03vuuAAAA=",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.181b6ee669.webp",
+            "width": 1086,
+            "height": 1448,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JQAAXOl9dqSGwAD++fob85JmuGRs6dXkkl62xmxOGLH+nfMRV1dE7mbv6tL0ivLMAAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.379cd4abfe.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.d0f8bf6eae.jpg",
               "width": 512,
               "height": 683
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.a4dff83ff0.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0lj9ZB7AA/vp0L1aG/EzU96sYYcZSeyoJMY+rWJZs8Vqtqwk/zcUX2zgAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.3d3f7cf154.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZQCdAD0lj9ZB7AA/vp0L1aG/EzU96sYYcZSeyoJMY+rWK3GH/visi7ewLA+KL7ZwAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.a6747f8e4a.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.8d1eb3958c.jpg",
               "width": 512,
               "height": 768
             }

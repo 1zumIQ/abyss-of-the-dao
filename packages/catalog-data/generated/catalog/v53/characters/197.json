@@ -35,12 +35,12 @@
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.1711626deb.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JQBOgB6W1jWAAP76BxbHw5PtOwYzXEieiTOxVdZc0gZ6Sw/iPkwZsTNnf1VSPtwAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.b28b42ff3b.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JQBOgB6W1kTgAP76BxbHw5PtOwYzXEieiTOxVdZdeFyqKVzq+ulmGaxluTqqkfbgAA==",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.c800929b89.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.102a63751a.jpg",
               "width": 512,
               "height": 768
             }
@@ -49,12 +49,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.afeacd8b2a.webp",
-            "width": 640,
-            "height": 800,
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.image.e5c55df706.webp",
+            "width": 1122,
+            "height": 1402,
             "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoIAAoAAkA4JYgCdAD0mjs0TrAA/vsg97H++UfbjKZg09BK6F35hLQKdmlXHTzFHptgcORAksub+Wz6k+3ikAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.b03d95fdf6.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%BB%BE%E5%BD%B1.og.e03764bcd8.jpg",
               "width": 512,
               "height": 640
             }

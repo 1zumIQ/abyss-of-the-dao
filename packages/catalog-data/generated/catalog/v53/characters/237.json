@@ -31,12 +31,12 @@
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.324f4bdd0f.webp",
-            "width": 532,
-            "height": 799,
-            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACwAQCdASoHAAoAAkA4JQBOgB5vuDgAAP7rxGZ/uav3N3gdo3ixd4hFe6nCmtCwkd2skHcClzfkQ822zp4HjYVTdqwTA7IdMbQAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.63830dcf9a.webp",
+            "width": 1023,
+            "height": 1537,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAACQAQCdASoHAAoAAkA4JQBOgB5qmDAA/uvEZn+5q/c3exF3e/LnyQdQvgl3yNpvwwrqH2XvffrP0bAvjW8Nmdbw00lnvkahE1oAAA==",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.d25f9c8591.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.bce8703715.jpg",
               "width": 512,
               "height": 769
             }
@@ -45,12 +45,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.9fa6c319e7.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JQBOgCPQTkM6nQAA/nWYTRzQYJfERSkYmEi6Jn1/1RyPrxNvoASRcnE0IAYJlbNfYchN53QAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.646b4afca1.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBOgCPQTkRzU0AA/nWYTRzQL1C5FGKJXEOiZ9f7EPrxNvmvazkWm8rgEllaK6ay/FHwAAA=",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.98e69d67b3.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.f178ee5bd4.jpg",
               "width": 512,
               "height": 768
             }
