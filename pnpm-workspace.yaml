@@ -76,6 +76,7 @@ catalog:
   nuqs: ^2.8.9
   overlayscrollbars: ^2.16.0
   p-map: ^7.0.5
+  parse5: 8.0.1
   picocolors: ^1.1.1
   postcss: 8.5.23
   postcss-value-parser: ^4.2.0

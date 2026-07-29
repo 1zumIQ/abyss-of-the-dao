@@ -36,6 +36,7 @@ import {
   inspectStaticImage,
   normalizeStaticWebp,
 } from '@daoyuan/catalog-data/image-normalizer';
+import { resolveImageProviderUrl } from './image-provider';
 import {
   applySourcePortraitOverrides,
   discoverSourcePortraits,
@@ -463,17 +464,37 @@ async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
       }, SOURCE_FETCH_IDLE_TIMEOUT_MS);
     };
     resetIdleTimer();
-    const response = await fetch(sourceUrl, {
+    const fetchWithTimeout = (url: URL | string) => fetch(url, {
       signal: controller.signal,
     });
     try {
+      const resolvedUrl = await resolveImageProviderUrl(sourceUrl, {
+        readText: async (url) => {
+          const response = await fetchWithTimeout(url);
+          if (!response.ok) {
+            throw new Error(
+              `Failed to resolve ${sourceUrl} through ${url.href}: ${
+                response.status
+              } ${response.statusText}`,
+            );
+          }
+          const html = await response.text();
+          resetIdleTimer();
+          return html;
+        },
+      });
+      const response = await fetchWithTimeout(resolvedUrl);
       if (!response.ok) {
         throw new Error(
-          `Failed to download ${sourceUrl}: ${response.status} ${response.statusText}`,
+          `Failed to download ${sourceUrl} from ${resolvedUrl.href}: ${
+            response.status
+          } ${response.statusText}`,
         );
       }
       if (!response.body) {
-        throw new Error(`Failed to download ${sourceUrl}: empty response body`);
+        throw new Error(
+          `Failed to download ${sourceUrl} from ${resolvedUrl.href}: empty response body`,
+        );
       }
 
       const reader = response.body.getReader();
