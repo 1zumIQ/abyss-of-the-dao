@@ -11,12 +11,14 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
-export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 4 as const;
+export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 5 as const;
 export const SCRIPT_CHANNELS = ['prod', 'preview'] as const;
-export const LATEST_CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=300';
+export const LATEST_CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=86400';
 export const RELEASE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
+const REVALIDATING_FIVE_MINUTE_LATEST_CACHE_CONTROL =
+  'public, max-age=0, must-revalidate, s-maxage=300';
 
 export type ScriptChannel = (typeof SCRIPT_CHANNELS)[number];
 
@@ -86,6 +88,14 @@ const legacyScriptReleaseManifestFields = {
   }),
 } as const;
 
+const fiveMinuteScriptReleaseManifestFields = {
+  ...scriptReleaseManifestBaseFields,
+  cache: z.object({
+    latest: z.literal(REVALIDATING_FIVE_MINUTE_LATEST_CACHE_CONTROL),
+    release: z.literal(RELEASE_CACHE_CONTROL),
+  }),
+} as const;
+
 export const scriptReleaseManifestDataSchema = z.object(scriptReleaseManifestFields)
   .superRefine(validateScriptReleaseManifest);
 
@@ -104,10 +114,17 @@ const scriptReleaseManifestV2Schema = createEnvelopeSchema(
 
 const scriptReleaseManifestV3Schema = createEnvelopeSchema(
   3,
-  scriptReleaseManifestDataSchema,
+  z.object(fiveMinuteScriptReleaseManifestFields)
+    .superRefine(validateScriptReleaseManifest),
 );
 
 const scriptReleaseManifestV4Schema = createEnvelopeSchema(
+  4,
+  z.object(fiveMinuteScriptReleaseManifestFields)
+    .superRefine(validateScriptReleaseManifest),
+);
+
+const scriptReleaseManifestV5Schema = createEnvelopeSchema(
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   scriptReleaseManifestDataSchema,
 );
@@ -117,6 +134,7 @@ const persistedScriptReleaseManifestSchema = z.discriminatedUnion('schemaVersion
   scriptReleaseManifestV2Schema,
   scriptReleaseManifestV3Schema,
   scriptReleaseManifestV4Schema,
+  scriptReleaseManifestV5Schema,
 ]);
 
 export type ScriptReleaseManifest = z.infer<typeof scriptReleaseManifestDataSchema>;

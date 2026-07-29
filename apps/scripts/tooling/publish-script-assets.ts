@@ -5,7 +5,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import pc from 'picocolors';
-import { z } from 'zod';
 import {
   decodeTermIndexJson,
   encodeTermIndex,
@@ -33,6 +32,7 @@ import {
   verifyPublishedLatestPackage,
   type VerifyPublishedLatestPackage,
 } from './script-cdn-delivery';
+import { readWranglerAuthToken } from './script-cloudflare-auth';
 import { assertTermWidgetLoaderVariant } from './script-loader-variant';
 
 export { LATEST_CACHE_CONTROL, RELEASE_CACHE_CONTROL };
@@ -59,7 +59,6 @@ export type PublishScriptArgs = {
   releaseId?: string;
   gitSha?: string;
   allowDirty: boolean;
-  purge: boolean;
   promote?: string;
   dryRun: boolean;
 };
@@ -90,7 +89,6 @@ export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
     bucket: DEFAULT_BUCKET,
     zoneId: process.env.CLOUDFLARE_ZONE_ID,
     allowDirty: false,
-    purge: true,
     dryRun: false,
   };
 
@@ -130,8 +128,6 @@ export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
       args.promote = arg.slice('--promote='.length);
     } else if (arg === '--allow-dirty') {
       args.allowDirty = true;
-    } else if (arg === '--no-purge') {
-      args.purge = false;
     } else if (arg === '--dry-run') {
       args.dryRun = true;
     } else if (arg === '--help' || arg === '-h') {
@@ -180,7 +176,6 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   const verifyLatestPackage = options.verifyLatestPackage ?? verifyPublishedLatestPackage;
   const log = options.log ?? ((message) => console.log(message));
   const dryRun = options.dryRun ?? false;
-  const purge = options.purge ?? true;
 
   if (options.promote) {
     await promoteRelease({
@@ -191,7 +186,6 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
       objectExists,
       purgeLatestPrefix,
       verifyLatestPackage,
-      purge,
       dryRun,
       log,
     });
@@ -253,15 +247,13 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     log,
   });
 
-  if (purge) {
-    if (dryRun) {
-      log(`[publish:script] dry run: would purge ${channel} latest prefix`);
-      log(`[publish:script] dry run: would verify ${channel} latest from ${assetOrigin}`);
-    } else {
-      await purgeLatestPrefix(channel);
-      await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
-      log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
-    }
+  if (dryRun) {
+    log(`[publish:script] dry run: would purge ${channel} latest prefix`);
+    log(`[publish:script] dry run: would verify ${channel} latest from ${assetOrigin}`);
+  } else {
+    await purgeLatestPrefix(channel);
+    await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
+    log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
   }
 
   log(`[publish:script] ${channel} latest -> ${assetOrigin}/scripts/${channel}/latest/daoyuan-term-widget.min.js`);
@@ -275,7 +267,6 @@ async function promoteRelease({
   objectExists,
   purgeLatestPrefix,
   verifyLatestPackage,
-  purge,
   dryRun,
   log,
 }: {
@@ -286,7 +277,6 @@ async function promoteRelease({
   objectExists: (key: string) => Promise<boolean>;
   purgeLatestPrefix: (channel: ScriptChannel) => Promise<void>;
   verifyLatestPackage: VerifyPublishedLatestPackage;
-  purge: boolean;
   dryRun: boolean;
   log: (message: string) => void;
 }): Promise<void> {
@@ -335,19 +325,17 @@ async function promoteRelease({
     }
   }
 
-  if (purge) {
-    if (dryRun) {
-      log(`[publish:script] dry run: would purge ${channel} latest prefix`);
-      log(`[publish:script] dry run: would verify ${channel} latest from ${manifest.assetOrigin}`);
-    } else {
-      await purgeLatestPrefix(channel);
-      await verifyLatestPackage({
-        assetOrigin: manifest.assetOrigin,
-        channel,
-        files: promotedFiles,
-      });
-      log(`[publish:script] verified ${manifest.assetOrigin}/scripts/${channel}/latest/`);
-    }
+  if (dryRun) {
+    log(`[publish:script] dry run: would purge ${channel} latest prefix`);
+    log(`[publish:script] dry run: would verify ${channel} latest from ${manifest.assetOrigin}`);
+  } else {
+    await purgeLatestPrefix(channel);
+    await verifyLatestPackage({
+      assetOrigin: manifest.assetOrigin,
+      channel,
+      files: promotedFiles,
+    });
+    log(`[publish:script] verified ${manifest.assetOrigin}/scripts/${channel}/latest/`);
   }
 
   log(`[publish:script] promoted ${releaseId} to scripts/${channel}/latest`);
@@ -707,7 +695,7 @@ async function defaultPurgeLatestPrefix(
     throw new Error('CDN purge requires --zone-id or CLOUDFLARE_ZONE_ID');
   }
 
-  const token = await wranglerAuthToken();
+  const token = await readWranglerAuthToken();
   const prefix = createCloudflarePurgePrefix(assetOrigin, channel);
   const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
     method: 'POST',
@@ -726,20 +714,6 @@ async function defaultPurgeLatestPrefix(
     statusText: response.statusText,
     body: await response.text(),
   });
-}
-
-async function wranglerAuthToken(): Promise<string> {
-  const { stdout } = await execWrangler(['auth', 'token', '--json']);
-  const value: unknown = JSON.parse(stdout);
-  const parsed = z.object({
-    token: z.string().min(1).optional(),
-    value: z.string().min(1).optional(),
-  }).parse(value);
-  const token = parsed.token ?? parsed.value;
-  if (!token) {
-    throw new Error('Unable to read Wrangler auth token');
-  }
-  return token;
 }
 
 function execWrangler(args: string[]) {
@@ -770,7 +744,7 @@ function normalizeOrigin(origin: string): string {
 
 function printHelp(): void {
   console.log(`${pc.bold('Usage:')}
-  pnpm publish:script --channel prod [--allow-dirty] [--no-purge]
+  pnpm publish:script --channel prod [--allow-dirty]
   pnpm publish:script --channel preview --app-origin <preview-url>
   pnpm publish:script --channel prod --promote <release-id>
 `);

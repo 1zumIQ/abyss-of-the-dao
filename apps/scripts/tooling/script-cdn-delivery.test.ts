@@ -32,7 +32,7 @@ describe('verifyPublishedLatestPackage', () => {
     const fetchAsset = vi.fn(async () => new Response(expectedFile.bytes, {
       status: 200,
       headers: {
-        'Cache-Control': 's-maxage=300, PUBLIC, must-revalidate, max-age="0"',
+        'Cache-Control': 's-maxage=86400, PUBLIC, must-revalidate, max-age="0"',
         'Content-Type': 'application/javascript; charset=UTF-8',
       },
     }));
@@ -78,14 +78,14 @@ describe('verifyPublishedLatestPackage', () => {
       .mockResolvedValueOnce(new Response('stale bundle', {
         status: 200,
         headers: {
-          'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=300',
+          'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=86400',
           'Content-Type': expectedFile.contentType,
         },
       }))
       .mockResolvedValueOnce(new Response(expectedFile.bytes, {
         status: 200,
         headers: {
-          'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=300',
+          'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=86400',
           'Content-Type': expectedFile.contentType,
         },
       }));

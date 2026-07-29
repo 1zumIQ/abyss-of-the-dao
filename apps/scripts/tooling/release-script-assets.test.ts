@@ -22,7 +22,6 @@ describe('releaseScriptAssets', () => {
         'https://daoyuan-git-dev.example.vercel.app',
         '--asset-origin',
         'https://cdn.example.com',
-        '--no-purge',
       ],
       runPnpm,
       getGitSha: async () => 'a1b2c3d4e5f6',
@@ -59,7 +58,6 @@ describe('releaseScriptAssets', () => {
         '20260707153022-a1b2c3d',
         '--git-sha',
         'a1b2c3d4e5f6',
-        '--no-purge',
       ],
     ]);
     const output = stripVTControlCharacters(logs.join('\n'));
@@ -75,7 +73,7 @@ describe('releaseScriptAssets', () => {
     expect(output).toContain('https://cdn.example.com/scripts/preview/releases/20260707153022-a1b2c3d/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/daoyuan-applause.min.js');
     expect(output).toContain('https://cdn.example.com/scripts/preview/latest/term-index/latest.json');
-    expect(output).toContain('Latest purge  skipped');
+    expect(output).toContain('Latest purge  completed and verified');
     expect(output).not.toContain('noisy child output');
   });
 
@@ -127,7 +125,6 @@ describe('releaseScriptAssets', () => {
         'https://daoyuan-git-dev.example.vercel.app',
         '--canonical-origin',
         'https://canonical-preview.example.com',
-        '--no-purge',
       ],
       runPnpm: async (args) => {
         calls.push(args);

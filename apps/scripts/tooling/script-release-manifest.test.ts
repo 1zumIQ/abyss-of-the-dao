@@ -10,6 +10,8 @@ import {
 } from './script-release-manifest';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
+const FIVE_MINUTE_LATEST_CACHE_CONTROL =
+  'public, max-age=0, must-revalidate, s-maxage=300';
 
 describe('script release manifest codec', () => {
   const currentManifest = createScriptReleaseManifest({
@@ -62,7 +64,23 @@ describe('script release manifest codec', () => {
     });
   });
 
-  it('encodes only v3 Envelope and strips additive current fields when decoding', () => {
+  it('migrates the previous revalidating v4 policy to the one-day Edge TTL', () => {
+    expect(decodeScriptReleaseManifest({
+      schemaVersion: 4,
+      data: {
+        ...currentManifest,
+        cache: {
+          latest: FIVE_MINUTE_LATEST_CACHE_CONTROL,
+          release: RELEASE_CACHE_CONTROL,
+        },
+      },
+    })).toEqual({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: currentManifest,
+    });
+  });
+
+  it('encodes only the current Envelope and strips additive current fields when decoding', () => {
     const encoded = encodeScriptReleaseManifest(currentManifest);
 
     expect(encoded).toEqual({
@@ -85,9 +103,9 @@ describe('script release manifest codec', () => {
 
   it('rejects future versions, malformed JSON, incomplete pairs, and unsafe paths', () => {
     expect(() => decodeScriptReleaseManifest({
-      schemaVersion: 5,
+      schemaVersion: 6,
       data: currentManifest,
-    })).toThrow('Failed to decode script release manifest (schemaVersion: 5).');
+    })).toThrow('Failed to decode script release manifest (schemaVersion: 6).');
     expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
       'Failed to decode script release manifest (schemaVersion: unreadable).',
     );

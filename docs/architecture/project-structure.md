@@ -182,10 +182,13 @@ CLI/API 管理，不放入 `vercel.json`、Wiki 或共享 Auth package；任何�
 
 正式 CDN 将 `/scripts/{channel}/releases/{releaseId}/**` 作为不可变事实，使用一年
 `immutable` 缓存；`/scripts/{channel}/latest/**` 只是可变指针，浏览器必须每次重新验证，
-Cloudflare edge 最多缓存 5 分钟。CDN zone 必须用限定在该 `latest` 路径的 Cache Rule 将
-Browser TTL 设为 `respect_origin`，不得让 zone 级 4 小时默认值覆盖源站响应。正常 publish 在
-purge 后必须从无 query 的公网 URL 验证全部 latest 文件的字节、Content-Type 与 Cache-Control；
-验证失败即发布失败。`--no-purge` 只作为显式运维逃生口，不承诺 latest 立即收敛。
+Cloudflare edge 最多缓存 1 天。CDN zone 必须用仓库托管的两条 Cache Rule 将 `latest` 与
+`releases` 路径的所有文件类型显式设为 cache eligible，并将 Edge TTL 与 Browser TTL 设为
+`respect_origin`；不得让 Cloudflare 默认文件扩展名资格排除 JSON，也不得让 zone 级 Browser
+TTL 覆盖源站响应。`sync:script:cdn-cache` 默认只生成 dry-run 计划，只有显式 `--apply` 才更新
+规则并执行 readback 验证。每次 publish 都必须在写完 latest 后成功 purge 对应 channel 的
+`latest/**`，再从无 query 的公网 URL 验证全部 latest 文件的字节、Content-Type 与
+Cache-Control；purge 或验证失败即发布失败，不提供跳过入口。
 
 Term Widget 的 Preview 诊断能力属于 loader 变体，不复制或分叉 runtime。`preview` 的可读与压缩
 loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod` 的两个 loader 必须不含诊断代码。

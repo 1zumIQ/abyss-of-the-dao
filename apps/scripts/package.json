@@ -13,6 +13,7 @@
     "build:script": "tsx tooling/build-script-assets.ts",
     "build:test-assets": "tsx tooling/build-zone-assets.ts",
     "publish:script": "tsx tooling/publish-script-assets.ts",
+    "sync:script:cdn-cache": "tsx tooling/sync-script-cdn-cache.ts",
     "release:script:prod": "tsx tooling/release-script-assets.ts --channel prod",
     "release:script:preview": "tsx tooling/release-script-assets.ts --channel preview",
     "perf:streaming-compare": "tsx tooling/run-streaming-perf-compare.ts",
