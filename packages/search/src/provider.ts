@@ -25,6 +25,28 @@ export interface SearchProvider<
   ): Promise<SearchOutcome<TKey, TProvider>>;
 }
 
+export class SearchResourceUnavailableError extends Error {
+  readonly reason: 'stale-resource' | 'provider-failed';
+
+  constructor(
+    reason: 'stale-resource' | 'provider-failed',
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'SearchResourceUnavailableError';
+    this.reason = reason;
+  }
+}
+
+export function searchUnavailableReason(
+  error: unknown,
+): 'stale-resource' | 'provider-failed' {
+  return error instanceof SearchResourceUnavailableError
+    ? error.reason
+    : 'provider-failed';
+}
+
 export function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted', 'AbortError');
 }
