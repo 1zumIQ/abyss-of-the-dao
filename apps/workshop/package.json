@@ -62,6 +62,7 @@
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@dnd-kit/core": "catalog:",
     "@dnd-kit/sortable": "catalog:",

@@ -1255,6 +1255,51 @@ const schemaEntries: PublicEntryDefinition[] = [
   },
 ];
 
+const searchEntries: PublicEntryDefinition[] = [
+  {
+    id: 'search.provider',
+    sourceRoot: 'packages/search/src/provider.ts',
+    entryFile: 'packages/search/src/provider.ts',
+    importPath: '@daoyuan/search/provider',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'search.ranking',
+    sourceRoot: 'packages/search/src/ranking.ts',
+    entryFile: 'packages/search/src/ranking.ts',
+    importPath: '@daoyuan/search/ranking',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'search.query',
+    sourceRoot: 'packages/search/src/query.ts',
+    entryFile: 'packages/search/src/query.ts',
+    importPath: '@daoyuan/search/query',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'search.query-pinyin',
+    sourceRoot: 'packages/search/src/query/pinyin.ts',
+    entryFile: 'packages/search/src/query/pinyin.ts',
+    importPath: '@daoyuan/search/query/pinyin',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'search.orama',
+    sourceRoot: 'packages/search/src/orama.ts',
+    entryFile: 'packages/search/src/orama.ts',
+    importPath: '@daoyuan/search/orama',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'search.substring',
+    sourceRoot: 'packages/search/src/substring.ts',
+    entryFile: 'packages/search/src/substring.ts',
+    importPath: '@daoyuan/search/substring',
+    runtimeKind: 'browser-safe',
+  },
+];
+
 const monitoringEntries: PublicEntryDefinition[] = [
   {
     id: 'monitoring.server',
@@ -2713,6 +2758,7 @@ const knownIds = new Set([
   ...uiEntries.map(({ id }) => id),
   ...schemaEntries.map(({ id }) => id),
   ...monitoringEntries.map(({ id }) => id),
+  ...searchEntries.map(({ id }) => id),
   ...sharedAuthEntries.map(({ id }) => id),
   ...workshopEntries.map(({ id }) => id),
 ]);
@@ -2767,6 +2813,10 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.fortune.ui', to: 'catalog.fortune.contracts' },
 ];
 const catalogDataAllowedEdges = [
+  { from: 'catalog.search', to: 'catalog.versioning' },
+  { from: 'catalog.search', to: 'search.provider' },
+  { from: 'catalog.search', to: 'search.ranking' },
+  { from: 'catalog.search', to: 'search.query' },
   { from: 'catalog.data.server', to: 'catalog-data.artifacts' },
   { from: 'catalog-data.artifacts', to: 'catalog.versioning' },
   { from: 'catalog-data.artifacts', to: 'catalog.character.domain' },
@@ -3177,6 +3227,16 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },
 ];
+const searchAllowedEdges = [
+  { from: 'search.provider', to: 'search.ranking' },
+  { from: 'search.query-pinyin', to: 'search.query' },
+  { from: 'search.orama', to: 'search.provider' },
+  { from: 'search.orama', to: 'search.query' },
+  { from: 'search.orama', to: 'search.query-pinyin' },
+  { from: 'search.orama', to: 'search.ranking' },
+  { from: 'search.substring', to: 'search.provider' },
+  { from: 'search.substring', to: 'search.ranking' },
+];
 const sharedAuthAllowedEdges = [
   {
     from: 'workshop.content.server',
@@ -3230,6 +3290,7 @@ const schemaAllowedEdges = [
     ...migratedPublicEntries,
     ...migratedPrivateAreas,
     ...uiEntries,
+    ...searchEntries,
     ...sharedAuthEntries,
     ...workshopEntries,
   ].flatMap(({ id: from }) => schemaEntries.map(({ id: to }) => ({ from, to }))),
@@ -3255,6 +3316,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/auth/src',
     'packages/monitoring/src',
     'packages/schema/src',
+    'packages/search/src',
     'packages/ui/src',
     'packages/config/testing',
   ],
@@ -3274,6 +3336,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/auth/src',
     'packages/monitoring/src',
     'packages/schema/src',
+    'packages/search/src',
     'packages/ui/src',
   ],
   acyclicModuleRoots: ['apps/workshop/src/modules'],
@@ -3281,6 +3344,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   publicEntries: [
     ...migratedPublicEntries,
     ...schemaEntries,
+    ...searchEntries,
     ...monitoringEntries,
     ...sharedAuthEntries,
     ...uiEntries,
@@ -3297,6 +3361,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...termsUiAllowedEdges,
     ...wikiCatalogClientDataAllowedEdges,
     ...catalogDataAllowedEdges,
+    ...searchAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,
   ],
