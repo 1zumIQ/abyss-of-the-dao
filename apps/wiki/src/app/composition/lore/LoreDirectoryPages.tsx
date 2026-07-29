@@ -43,6 +43,10 @@ type LoreSearchResultsPageProps = {
 
 type LoreEntryCardEntry = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'> & Partial<Pick<LoreRecord, 'rawText'>>;
 
+function visibleLoreKeys(keys: readonly string[]): string[] {
+  return keys.length > 0 ? [...new Set(keys)] : ['未载'];
+}
+
 function LoreEntryCardList({
   version,
   entries,
@@ -74,7 +78,7 @@ function LoreEntryCardList({
           </div>
           <p>{entry.rawText ? markdownPlainTextSummary(entry.rawText) : `${entry.category} 设定词条`}</p>
           <div className="c-lore-entry-card__keys" aria-label={`${entry.title} 关键词`}>
-            {(entry.keys.length ? entry.keys : ['未载']).map((key) => (
+            {visibleLoreKeys(entry.keys).map((key) => (
               <span key={key}>{key}</span>
             ))}
           </div>
