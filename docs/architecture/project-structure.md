@@ -491,6 +491,13 @@ Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文�
 
 数据一致性验证使用临时 output root 重建并比较忽略 `generatedAt` 的语义哈希。缺少图片尺寸或其它必要输入时离线构建必须失败；网络同步通过独立 operation 执行。
 
+Catalog 图片对象的上传与回收都是独立显式 operation，不进入普通 build 或 Vercel
+deploy。`sync:image:clean` 以当前 Image Manifest 为保留集合，默认只列举
+`characters/images/v1/` 的直接子对象并生成 dry-run；只有 `--apply` 才删除差集并
+重新列举验真。自定义 `--directory` 只能位于 `characters/images` 命名空间，且同样
+不递归，因此选择 `characters/images` 不会清理 `v1/**`。执行 `--apply` 前必须先
+部署由当前 `image-assets.json` 生成的 Catalog artifacts。
+
 ## 9. CSS 与 shadcn
 
 `packages/ui/components.json` 是共享基础组件的 registry 目标。Wiki 与 Workshop 各自保留 app-level `components.json`，将 `ui` 与 `utils` alias 指向 `@daoyuan/ui`。

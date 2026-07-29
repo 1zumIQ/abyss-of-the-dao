@@ -15,6 +15,7 @@
     "generate:term-summaries": "pnpm --filter @daoyuan/catalog-data generate:term-summaries",
     "build:script": "pnpm --filter @daoyuan/scripts build:script",
     "sync:images:r2": "pnpm --filter @daoyuan/catalog-data sync:images:r2",
+    "sync:image:clean": "pnpm --filter @daoyuan/catalog-data sync:image:clean",
     "sync:applause:waf": "pnpm --filter @daoyuan/wiki sync:applause:waf",
     "migrate:applause:global-limiter": "pnpm --filter @daoyuan/wiki migrate:applause:global-limiter",
     "publish:script": "pnpm --filter @daoyuan/scripts publish:script",
