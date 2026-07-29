@@ -63,14 +63,6 @@ const characters: GalleryCharacter[] = [
   },
 ];
 
-const searchTextByCharacterId = new Map([
-  [1, '林若悠 玉灵宫圣女 玉灵宫 玄仙初期 玄仙境 姓名 林若悠 玉灵宫圣女'],
-  [2, '乔梦玉 阵天宗宗主 阵天宗 合体后期 合体期'],
-  [3, '未知人 没有境界'],
-  [4, '苏媚 苏贵妃 合欢宗 南梁古国 金丹后期 金丹期 合欢宗暗子 南梁王贵妃'],
-  [5, '孔灵月 孔雀 五色孔雀族 八阶初期妖帝 大乘期 五色孔雀族长'],
-]);
-
 function filters(overrides: Partial<CharacterFilters> = {}): CharacterFilters {
   return {
     query: '',
@@ -103,7 +95,6 @@ describe('filterCharacters', () => {
     const result = filterCharacters(
       characters,
       filters({ query }),
-      searchTextByCharacterId,
     );
     expect(result.map((character) => character.name)).toContain(expectedName);
   });
@@ -138,9 +129,5 @@ describe('filterCharacters', () => {
 
   it('keeps specific real-data factions visible under the default affiliation filter', () => {
     expect(filterCharacters(characters, filters()).map((character) => character.name)).toContain('孔灵月');
-  });
-
-  it('fails closed when a non-empty search has no complete search index', () => {
-    expect(filterCharacters(characters, filters({ query: '林若悠' }))).toEqual([]);
   });
 });

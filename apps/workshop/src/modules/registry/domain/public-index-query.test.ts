@@ -237,6 +237,23 @@ describe('consumer Registry Index projections', () => {
     expect(second.nextCursor).toBeNull();
   });
 
+  it('preserves case-insensitive Registry substring search through the shared provider', async () => {
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
+    const directory = await query.getConsumerDirectoryPage(
+      packageListQueryCodec.encode({
+        query: 'DAOYUAN.FEATURED',
+        type: 'all',
+        cursor: null,
+        limit: 30,
+      }),
+    );
+
+    expect(directory.items.map(({ packageId }) => packageId)).toEqual([
+      featuredPackageId,
+    ]);
+    expect(directory.nextCursor).toBeNull();
+  });
+
   it('keeps all-yanked packages exact-addressable while omitting install locators', async () => {
     const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
     const packagePage = query.getConsumerPackagePage(allYankedPackageId);

@@ -16,7 +16,7 @@ import {
   normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
-  remarkShareHighlight,
+  remarkMarkdownHighlights,
   remarkResolvedTermLinks,
   type MarkdownTermCandidate,
   type MarkdownTermLink,
@@ -65,6 +65,7 @@ export interface MarkdownSectionProps {
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+  searchQuery?: string;
   termLinkNavigation?: 'client' | 'document';
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
@@ -218,6 +219,7 @@ export function MarkdownSection({
   sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
+  searchQuery = '',
   characterLinks,
   loreLinks,
   excludeLoreTerms = [],
@@ -263,15 +265,18 @@ export function MarkdownSection({
   const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
   const remarkPlugins = useMemo(() => {
     const plugins: PluggableList = [remarkBreaks];
-    if (shareHighlightCandidates.length > 0) {
-      plugins.push(remarkShareHighlight(shareHighlightCandidates));
+    if (shareHighlightCandidates.length > 0 || searchQuery.trim()) {
+      plugins.push(remarkMarkdownHighlights({
+        shareCandidateGroups: shareHighlightCandidates,
+        searchQuery,
+      }));
     }
     if (markdownTermMatcher) {
       plugins.push(remarkResolvedTermLinks(markdownTermMatcher));
     }
     plugins.push(markdownCopyState.plugin);
     return plugins;
-  }, [markdownCopyState, markdownTermMatcher, shareHighlightCandidates]);
+  }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates]);
 
   const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
     if (candidate.linkKind === 'character') {

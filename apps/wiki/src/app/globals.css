@@ -23,6 +23,7 @@
 @import "../modules/catalog/gallery/ui/loading-variants.css";
 @import "../modules/catalog/modal/loading/modal-loading-skeleton.css";
 @import "../modules/catalog/modal/ui/modal.css";
+@import "../shared/ui/search-highlight.css";
 @import "../modules/catalog/sharing/ui/sharing.css";
 @import "../modules/catalog/character/ui/detail-content.css";
 @import "@daoyuan/catalog/terms/popover/markdown.css";

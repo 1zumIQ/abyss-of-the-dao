@@ -13,10 +13,6 @@ import type {
   GalleryFeaturedRow,
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
-import {
-  characterSearchRelevance,
-  type GallerySearchTextByCharacterId,
-} from './character-search';
 
 export type { GalleryOrderMode } from '@/modules/catalog/gallery/contracts';
 
@@ -38,16 +34,12 @@ export type GalleryFeaturedTop =
 export interface GalleryOrderingOptions {
   mode: GalleryOrderMode;
   query: string;
-  searchTextByCharacterId?: GallerySearchTextByCharacterId;
   shuffleSeed: number;
   weeklyRanking: WeeklyRanking;
   featuredTop?: GalleryFeaturedTop;
   featuredColumnCount?: number;
   featureEnabled: boolean;
 }
-
-const EMPTY_SEARCH_TEXT_BY_CHARACTER_ID: GallerySearchTextByCharacterId =
-  new Map();
 
 export interface GalleryOrderingResult {
   characters: GalleryCharacter[];
@@ -98,42 +90,15 @@ function completeWeeklyCounts(
 
 function rankedOrder(
   characters: readonly GalleryCharacter[],
-  query: string,
   weeklyCounts: ReadonlyMap<number, number>,
-  searchTextByCharacterId: GallerySearchTextByCharacterId,
 ): GalleryCharacter[] {
-  const relevance = new Map<GalleryCharacter, number>();
-  for (const character of characters) {
-    relevance.set(
-      character,
-      characterSearchRelevance(character, query, searchTextByCharacterId),
-    );
-  }
-
-  return [...characters].sort((a, b) => {
-    const relevanceDelta = relevance.get(a)! - relevance.get(b)!;
-    if (relevanceDelta !== 0) return relevanceDelta;
-    return compareWeeklyCharacters(a, b, weeklyCounts);
-  });
+  return [...characters].sort((a, b) => compareWeeklyCharacters(a, b, weeklyCounts));
 }
 
 function legacyOrder(
   characters: readonly GalleryCharacter[],
-  query: string,
-  searchTextByCharacterId: GallerySearchTextByCharacterId,
 ): GalleryCharacter[] {
-  const relevance = new Map<GalleryCharacter, number>();
-  for (const character of characters) {
-    relevance.set(
-      character,
-      characterSearchRelevance(character, query, searchTextByCharacterId),
-    );
-  }
-
   return [...characters].sort((a, b) => {
-    const relevanceDelta = relevance.get(a)! - relevance.get(b)!;
-    if (relevanceDelta !== 0) return relevanceDelta;
-
     const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
     if (realmDelta !== 0) return realmDelta;
 
@@ -176,14 +141,14 @@ export function orderGalleryCharacters(
   candidates: readonly GalleryCharacter[],
   options: GalleryOrderingOptions,
 ): GalleryOrderingResult {
-  const effectiveMode = normalizeSearchQuery(options.query)
-    ? 'legacy'
-    : options.mode;
+  const hasQuery = normalizeSearchQuery(options.query).length > 0;
+  if (hasQuery) {
+    return { characters: [...candidates], appliedMode: 'legacy' };
+  }
+  const effectiveMode = options.mode;
   const isLegacy = effectiveMode === 'legacy';
-  const searchTextByCharacterId = options.searchTextByCharacterId
-    ?? EMPTY_SEARCH_TEXT_BY_CHARACTER_ID;
   const fallbackCharacters = isLegacy
-    ? legacyOrder(candidates, options.query, searchTextByCharacterId)
+    ? legacyOrder(candidates)
     : stableRandomOrder(candidates, options.shuffleSeed);
   const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
@@ -209,9 +174,7 @@ export function orderGalleryCharacters(
       return {
         characters: rankedOrder(
           candidates,
-          options.query,
           weeklyCounts,
-          searchTextByCharacterId,
         ),
         appliedMode: 'ranked',
       };
@@ -222,9 +185,7 @@ export function orderGalleryCharacters(
   const orderedCharacters = effectiveMode === 'ranked'
     ? rankedOrder(
       candidates,
-      options.query,
       weeklyCounts,
-      searchTextByCharacterId,
     )
     : fallbackCharacters;
   const appliedMode = effectiveMode === 'ranked' ? 'ranked' as const : fallbackMode;

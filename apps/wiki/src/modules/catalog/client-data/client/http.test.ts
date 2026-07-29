@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  loreSearchIndexCodec,
+  fortuneDescriptionsCodec,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
 } from '../domain';
 import {
@@ -30,23 +30,23 @@ afterEach(() => {
 describe('Wiki catalog client-data HTTP boundary', () => {
   it('decodes unknown JSON and verifies immutable identity', async () => {
     const fetchMock = vi.fn(async () => withRevision(Response.json(
-      loreSearchIndexCodec.encode({
+      fortuneDescriptionsCodec.encode({
         ...DATA_IDENTITY,
-        entries: [{ id: 1, searchText: '道源' }],
+        descriptions: [{ id: 1, description: '大吉' }],
       }),
     )));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(requestWikiCatalogData(
-      '/api/v1/catalog/v52/lore/search-index?revision=current',
-      loreSearchIndexCodec,
+      '/api/v1/catalog/v52/fortunes/descriptions?revision=current',
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).resolves.toEqual({
       ...DATA_IDENTITY,
-      entries: [{ id: 1, searchText: '道源' }],
+      descriptions: [{ id: 1, description: '大吉' }],
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/catalog/v52/lore/search-index?revision=current',
+      '/api/v1/catalog/v52/fortunes/descriptions?revision=current',
       {
         cache: 'force-cache',
         credentials: 'omit',
@@ -61,7 +61,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     }));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'network', status: null });
 
@@ -75,7 +75,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     )));
     const interruptedRequest = requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     );
     await expect(interruptedRequest).rejects.toMatchObject({
@@ -89,7 +89,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'http', status: 503 });
 
@@ -98,7 +98,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     )));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'decode', status: 200 });
 
@@ -107,33 +107,33 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     }))));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'decode', status: 200 });
 
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(Response.json(
-      loreSearchIndexCodec.encode({
+      fortuneDescriptionsCodec.encode({
         sourceVersion: 'v51',
         generatedAt: GENERATED_AT,
-        entries: [],
+        descriptions: [],
       }),
     ))));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'identity', status: 200 });
 
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(Response.json(
-      loreSearchIndexCodec.encode({
+      fortuneDescriptionsCodec.encode({
         sourceVersion: 'v52',
         generatedAt: '2026-07-17T11:36:40.000Z',
-        entries: [],
+        descriptions: [],
       }),
     ))));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'identity', status: 200 });
   });
@@ -144,7 +144,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     }))));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'decode', status: 200 });
 
@@ -153,7 +153,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     ))));
     await expect(requestWikiCatalogData(
       '/catalog',
-      loreSearchIndexCodec,
+      fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'decode', status: 200 });
   });

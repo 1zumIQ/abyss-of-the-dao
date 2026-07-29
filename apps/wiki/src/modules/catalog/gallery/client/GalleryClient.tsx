@@ -152,7 +152,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     searchIndexState,
     preloadSearchIndex,
     retrySearchIndex,
-    searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
     hasFemalePortraits,
@@ -165,7 +164,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     pathname,
     version,
     generatedAt: data.generatedAt,
-    searchIndexRevision: data.searchIndexRevision,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
@@ -174,7 +172,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     candidates,
     version,
     query,
-    searchTextByCharacterId,
     mode: orderMode,
     weeklyRanking,
     featuredColumnCount: gridColumnCount,
@@ -499,6 +496,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               state="error"
               recoverable={searchIndexState.recoverable}
               onRetry={retrySearchIndex}
+              onReload={() => window.location.reload()}
             />
           ) : candidates.length === 0 ? (
             <GalleryResultsState

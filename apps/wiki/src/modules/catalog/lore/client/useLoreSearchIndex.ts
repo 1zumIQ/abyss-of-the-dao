@@ -1,22 +1,24 @@
 'use client';
 
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import {
-  loreSearchIndexCodec,
-  loreSearchIndexPath,
-} from '@/modules/catalog/client-data/domain';
-import { useWikiCatalogData } from '@/modules/catalog/client-data/client';
+import { useMemo } from 'react';
+import { useCatalogSearch } from '@/modules/catalog/search/client';
 
 export function useLoreSearchIndex(
   version: VersionKey,
   generatedAt: string,
-  revision: string,
+  expectedEntryIds: readonly number[],
+  query: string,
   enabled: boolean,
 ) {
-  return useWikiCatalogData(
-    loreSearchIndexPath(version, revision),
-    loreSearchIndexCodec,
-    { sourceVersion: version, generatedAt, revision },
-    enabled,
+  const expectedKeys = useMemo(
+    () => expectedEntryIds.map((id) => `lore:${id}`),
+    [expectedEntryIds],
   );
+  return useCatalogSearch({
+    identity: { sourceVersion: version, generatedAt, scope: 'lore' },
+    expectedKeys,
+    query,
+    enabled,
+  });
 }

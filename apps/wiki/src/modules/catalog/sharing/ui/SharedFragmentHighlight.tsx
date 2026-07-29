@@ -106,7 +106,7 @@ export function SharedFragmentHighlight({
     : null;
 
   return (
-    <mark className="c-shared-fragment-highlight">
+    <mark className="c-catalog-highlight c-shared-fragment-highlight">
       {children}
       {withCommentButton ? (
         <span className="c-shared-comment-anchor">

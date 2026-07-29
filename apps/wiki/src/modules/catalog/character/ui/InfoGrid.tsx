@@ -5,6 +5,7 @@ import {
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
 import { CollapsibleText } from './CollapsibleText';
+import { SearchHighlightedText } from '@/shared/ui';
 
 export function InfoGrid({ character }: { character: CharacterRecord }) {
   const aliases = character.aliases;
@@ -27,7 +28,7 @@ export function InfoGrid({ character }: { character: CharacterRecord }) {
             {isAlias ? (
               <CollapsibleText key={aliasText} text={aliasText} />
             ) : (
-              value as string
+              <SearchHighlightedText text={value as string} />
             )}
           </dd>
         </div>

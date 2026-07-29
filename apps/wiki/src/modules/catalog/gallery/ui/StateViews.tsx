@@ -8,6 +8,7 @@ type GalleryResultsStateProps =
       state: 'error';
       recoverable: boolean;
       onRetry: () => void;
+      onReload: () => void;
     }
   | {
       state: 'empty';
@@ -39,14 +40,14 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
     : isError
       ? <CircleAlert />
       : <SearchX />;
-  const action = isError && props.recoverable ? (
+  const action = isError ? (
     <Button
       type="button"
       variant="outline"
       size="sm"
-      onClick={props.onRetry}
+      onClick={props.recoverable ? props.onRetry : props.onReload}
     >
-      重新加载
+      {props.recoverable ? '重新加载' : '刷新页面'}
     </Button>
   ) : props.state === 'empty' && props.onResetFilters ? (
     <Button type="button" variant="outline" onClick={props.onResetFilters}>

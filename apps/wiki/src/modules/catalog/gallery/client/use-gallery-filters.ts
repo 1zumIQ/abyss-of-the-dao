@@ -27,6 +27,7 @@ import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/mod
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/client';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
@@ -34,7 +35,6 @@ type UseGalleryFiltersInput = {
   pathname: string;
   version: VersionKey;
   generatedAt: string;
-  searchIndexRevision: string;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
@@ -184,7 +184,6 @@ export function useGalleryFilters({
   pathname,
   version,
   generatedAt,
-  searchIndexRevision,
   modalVariant,
   modalBackgroundSearch,
   onResetModalBackgroundFilters,
@@ -263,12 +262,12 @@ export function useGalleryFilters({
   const searchIndex = useGallerySearchIndex({
     version,
     generatedAt,
-    revision: searchIndexRevision,
     expectedCharacterIds,
+    query: effectiveQuery,
     enabled: searchActive,
   });
-  const searchTextByCharacterId = searchIndex.state.status === 'ready'
-    ? searchIndex.state.searchTextByCharacterId
+  const searchHits = searchIndex.state.status === 'ready'
+    ? searchIndex.state.hits
     : undefined;
   const galleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
     query: effectiveQuery,
@@ -288,9 +287,17 @@ export function useGalleryFilters({
     effectiveWorlds,
   ]);
   const candidates = useMemo(() => (
-    searchActive && !searchTextByCharacterId
+    searchActive && !searchHits
       ? []
-      : filterCharacters(characters, {
+      : filterCharacters(
+        searchHits
+          ? rankCatalogSearchItems(
+            characters,
+            searchHits,
+            (character) => `character:${character.id}`,
+          )
+          : characters,
+        {
         query: effectiveQuery,
         genders: effectiveGenders,
         worlds: effectiveWorlds,
@@ -298,7 +305,8 @@ export function useGalleryFilters({
         affiliations: effectiveAffiliations,
         favoritesOnly: effectiveFavoritesOnly,
         favoriteNames,
-      }, searchTextByCharacterId)
+        },
+      )
   ), [
     characters,
     effectiveAffiliations,
@@ -309,7 +317,7 @@ export function useGalleryFilters({
     effectiveWorlds,
     favoriteNames,
     searchActive,
-    searchTextByCharacterId,
+    searchHits,
   ]);
   const activeFilterCount = useMemo(() => [
     searchActive,
@@ -371,7 +379,6 @@ export function useGalleryFilters({
     searchIndexState: searchIndex.state,
     preloadSearchIndex: searchIndex.preload,
     retrySearchIndex: searchIndex.retry,
-    searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
     hasFemalePortraits,

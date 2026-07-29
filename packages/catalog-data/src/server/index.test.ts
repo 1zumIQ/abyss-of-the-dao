@@ -1,15 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
   DATASET_INDEX_SCHEMA_VERSION,
   isDatasetIndex,
   loadDatasetCharacter,
   loadDatasetIndex,
+  loadCatalogSearchArtifact,
+  loadCatalogSearchManifest,
   loadFortuneIndex,
   loadLoreEntry,
   loadLoreIndex,
   requireConcreteVersion,
 } from './index';
 import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
+import {
+  CATALOG_SEARCH_SCOPES,
+  catalogSearchDocumentsCodec,
+} from '@daoyuan/catalog/search';
+import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 describe('dataset lookup', () => {
   afterEach(() => {
@@ -81,5 +89,32 @@ describe('dataset lookup', () => {
     expect(index.entries.length).toBeGreaterThan(0);
     const entry = await loadLoreEntry('v52', index.entries[0]!.id);
     expect(entry.entry.id).toBe(index.entries[0]!.id);
+  });
+
+  it('validates generated search manifests and latest scope payload hashes', async () => {
+    for (const version of REGISTERED_VERSION_KEYS) {
+      const { manifest, resource } = await loadCatalogSearchManifest(version);
+      expect(manifest.data.sourceVersion).toBe(version);
+      expect(resource.sha256).toMatch(/^sha256:[a-f0-9]{64}$/u);
+    }
+
+    const { manifest } = await loadCatalogSearchManifest('v53');
+    for (const scope of CATALOG_SEARCH_SCOPES) {
+      const [orama, legacy] = await Promise.all([
+        loadCatalogSearchArtifact('v53', scope, 'orama'),
+        loadCatalogSearchArtifact('v53', scope, 'legacy'),
+      ]);
+      const decoded = catalogSearchDocumentsCodec.decode(legacy.value);
+      expect(orama.sha256).toBe(manifest.data.scopes[scope].artifacts.orama.sha256);
+      expect(orama.sha256).toBe(
+        `sha256:${createHash('sha256').update(orama.bytes).digest('hex')}`,
+      );
+      expect(decoded.data.documentSetHash).toBe(
+        manifest.data.scopes[scope].documentSetHash,
+      );
+      expect(decoded.data.documents).toHaveLength(
+        manifest.data.scopes[scope].documentCount,
+      );
+    }
   });
 });

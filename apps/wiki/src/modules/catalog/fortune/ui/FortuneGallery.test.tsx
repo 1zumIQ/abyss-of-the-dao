@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import {
   fortuneDescriptionsCodec,
@@ -9,13 +8,37 @@ import {
   type FortuneDescriptionsData,
 } from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import type {
-  FortuneSummaryData,
-  FortuneSummaryRecord,
-} from '@/modules/catalog/fortune/contracts';
+import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
+
+vi.mock('@/modules/catalog/search/client', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/modules/catalog/search/client')
+  >();
+  return {
+    ...actual,
+    useCatalogSearch: ({ query, enabled }: { query: string; enabled: boolean }) => ({
+      state: !enabled
+        ? { status: 'idle' as const }
+        : {
+            status: 'ready' as const,
+            provider: 'substring' as const,
+            hits: query.includes('稳定')
+              ? [{
+                  key: 'fortune:2',
+                  matchTier: 3 as const,
+                  score: 0,
+                  provider: 'substring' as const,
+                }]
+              : [],
+          },
+      preload: () => undefined,
+      retry: () => undefined,
+    }),
+  };
+});
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
@@ -74,20 +97,6 @@ const mockDescriptions: FortuneDescriptionsData = {
   ],
 };
 
-const searchFortunes = (
-  fortunes: readonly FortuneSummaryRecord[],
-  query: string,
-  descriptions: ReadonlyMap<number, string>,
-) => filterBySearchText(
-  fortunes,
-  normalizeSearchQuery(query),
-  (fortune) => buildSearchText([
-    fortune.name,
-    descriptions.get(fortune.id) ?? '',
-    fortune.categoryLabel,
-  ]),
-);
-
 function descriptionResponse(
   data: FortuneDescriptionsData = mockDescriptions,
   status = 200,
@@ -104,20 +113,23 @@ function descriptionResponse(
 
 async function renderFortunePage(
   fetchImpl: typeof fetch = vi.fn(async () => descriptionResponse()),
+  initialSearch = '',
 ) {
+  window.history.replaceState(null, '', `/v52/fortunes${initialSearch}`);
   vi.stubGlobal('fetch', fetchImpl);
   const result = render(
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
         <FortunePageProvider version="v52" initialData={mockSampleData}>
           <FortuneDirectory />
-          <FortuneGallery searchFortunes={searchFortunes} />
+          <FortuneGallery />
         </FortunePageProvider>
       </MobileShell>
     </WikiCatalogDataProvider>,
   );
   await waitFor(() => {
-    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0])
+      .toHaveValue(new URLSearchParams(initialSearch).get('q') ?? '');
   });
   return result;
 }
@@ -131,7 +143,7 @@ describe('FortuneGallery', () => {
     const markup = renderToStaticMarkup(
       <WikiCatalogDataProvider>
         <FortunePageProvider version="v52" initialData={mockSampleData}>
-          <FortuneGallery searchFortunes={searchFortunes} />
+          <FortuneGallery />
         </FortunePageProvider>
       </WikiCatalogDataProvider>,
     );
@@ -155,17 +167,34 @@ describe('FortuneGallery', () => {
 
     const searchBoxes = screen.getAllByRole('searchbox', { name: '搜索气运' });
     fireEvent.change(searchBoxes[0], { target: { value: '稳定' } });
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('稳定');
 
     expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
     fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
+  });
+
+  it('restores fortune search and highlights from q on hydration', async () => {
+    const { container } = await renderFortunePage(
+      vi.fn(async () => descriptionResponse()),
+      '?q=%E7%A8%B3%E5%AE%9A',
+    );
+
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('稳定');
+    expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '稳扎稳打' }));
+
+    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
+    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
+      .toHaveTextContent('稳定');
   });
 
   it('filters by category via the sidebar directory', async () => {
@@ -239,31 +268,30 @@ describe('FortuneGallery', () => {
     expect(await screen.findByText('修行速度稳定。')).toBeInTheDocument();
   });
 
-  it('waits for descriptions before showing final effect-search results', async () => {
-    let resolveResponse: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
-      resolveResponse = resolve;
-    }));
+  it('searches effects without loading the detail descriptions projection', async () => {
+    const fetchMock = vi.fn(async () => descriptionResponse());
     await renderFortunePage(fetchMock);
 
     fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
       target: { value: '稳定' },
     });
 
-    const loadingState = await screen.findByRole('status');
-    expect(loadingState).toHaveTextContent('正在载入效果描述，以完成搜索…');
-    expect(loadingState).toHaveClass(
-      'c-catalog-results-state',
-      'c-empty-state',
-    );
-    expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.queryByText('没有匹配的气运')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '稳扎稳打' })).not.toBeInTheDocument();
-
-    resolveResponse?.(descriptionResponse());
-
     expect(await screen.findByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('highlights matching search text in the selected fortune details', async () => {
+    const { container } = await renderFortunePage();
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+      target: { value: '稳定' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '稳扎稳打' }));
+
+    expect(await screen.findByText('稳定')).toHaveClass('c-search-highlight');
+    expect(container.querySelector('.c-fortune-detail-panel__description .c-search-highlight'))
+      .toHaveTextContent('稳定');
   });
 
   it('shows a clear retry action when description loading fails', async () => {
@@ -300,7 +328,7 @@ describe('FortuneGallery', () => {
     expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
   });
 
-  it('announces one recovery action when search and detail share a failure', async () => {
+  it('keeps detail recovery independent from a successful search', async () => {
     const fetchMock = vi.fn(async () => new Response('unavailable', {
       status: 503,
     }));
@@ -317,18 +345,15 @@ describe('FortuneGallery', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
     expect(screen.getByRole('alert')).toHaveClass(
-      'c-catalog-results-state',
-      'c-empty-state',
+      'c-fortune-description-state',
     );
-    expect(
-      screen.getByRole('button', { name: '重新加载搜索数据' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: '重新加载气运详情' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText('效果描述加载失败，请先在搜索区域恢复数据。'),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {
+      name: '重新加载气运详情',
+    })).toBeInTheDocument();
+    expect(screen.queryByRole('button', {
+      name: '重新加载搜索数据',
+    })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 
     fireEvent.pointerDown(
       screen.getByRole('button', { name: '打开筛选与设置菜单' }),
@@ -339,9 +364,8 @@ describe('FortuneGallery', () => {
     });
     fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(
-      await screen.findByText('效果描述加载失败，搜索暂不可用'),
+      await screen.findByText('当前显示 1 / 3 条气运'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('当前显示 0 / 3 条气运')).not.toBeInTheDocument();
   });
 
   it('uses the same results state component when no fortune matches', async () => {
