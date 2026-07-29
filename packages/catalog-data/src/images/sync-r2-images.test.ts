@@ -25,13 +25,18 @@ const sourceUrl = 'https://example.com/lin.png';
 const generatedAt = '2026-07-28T00:00:00.000Z';
 
 async function sourceImage(): Promise<Buffer> {
-  return sharp({
-    create: {
-      width: 24,
-      height: 36,
-      channels: 4,
-      background: { r: 12, g: 34, b: 56, alpha: 1 },
-    },
+  const width = 24;
+  const height = 36;
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const offset = pixel * 4;
+    pixels[offset] = pixel % 251;
+    pixels[offset + 1] = (pixel * 3) % 253;
+    pixels[offset + 2] = (pixel * 7) % 255;
+    pixels[offset + 3] = 255;
+  }
+  return sharp(pixels, {
+    raw: { width, height, channels: 4 },
   }).png().toBuffer();
 }
 
@@ -164,11 +169,17 @@ describe('source grouping', () => {
 
 describe('image transformation', () => {
   it('creates one lossless WebP, one OG JPEG, and an inline WebP LQIP', async () => {
-    const outputs = await transformImageVariants(await sourceImage());
+    const source = await sourceImage();
+    const outputs = await transformImageVariants(source);
     const imageMetadata = await sharp(outputs.image.bytes).metadata();
     const lqip = Buffer.from(outputs.image.blurDataURL.split(',')[1]!, 'base64');
+    const [sourcePixels, imagePixels] = await Promise.all([
+      sharp(source).ensureAlpha().raw().toBuffer(),
+      sharp(outputs.image.bytes).ensureAlpha().raw().toBuffer(),
+    ]);
 
     expect(imageMetadata).toMatchObject({ format: 'webp', width: 24, height: 36 });
+    expect(imagePixels).toEqual(sourcePixels);
     expect(await sharp(lqip).metadata()).toMatchObject({ format: 'webp' });
     expect(outputs.image.blurDataURL.length).toBeLessThanOrEqual(2_048);
     expect(outputs.og.info.format).toBe('jpeg');
