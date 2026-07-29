@@ -30,15 +30,15 @@ const loreSearchFixtures = vi.hoisted(() => {
       { id: 98, searchText: '炼气期\n境界体系\n灵气淬体入门' },
     ],
     '2026-07-27T00:00:01.000Z': [
+      { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
       { id: 67, searchText: '仙界天骄大比\n参赛需要缴纳灵石押金' },
       { id: 88, searchText: '报名规则\n灵石押金退还规则' },
       { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
-      { id: 74, searchText: '突破丹药\n丹药价格' },
     ],
     '2026-07-27T00:00:02.000Z': [
-      { id: 67, searchText: '仙界天骄大比\n飞升者必须参与' },
       { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
-      { id: 74, searchText: '突破丹药\n丹药价格' },
+      { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
+      { id: 67, searchText: '仙界天骄大比\n飞升者必须参与' },
     ],
   };
 
@@ -55,18 +55,28 @@ vi.mock('@/modules/catalog/lore/client', () => ({
   useLoreSearchIndex: (
     version: string,
     generatedAt: string,
-    _revision: string,
+    _expectedEntryIds: readonly number[],
+    query: string,
     enabled: boolean,
-  ) => ({
-    data: enabled ? {
-      sourceVersion: version,
-      generatedAt,
-      entries: loreSearchFixtures.entriesByRevision[generatedAt] ?? [],
-    } : undefined,
-    error: undefined,
-    isValidating: false,
-    mutate: loreSearchFixtures.mutate,
-  }),
+  ) => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN');
+    const hits = (loreSearchFixtures.entriesByRevision[generatedAt] ?? [])
+      .filter((entry) => entry.searchText.toLocaleLowerCase('zh-CN').includes(normalizedQuery))
+      .map((entry, index) => ({
+        key: `lore:${entry.id}`,
+        matchTier: 4 as const,
+        score: 1 - index / 100,
+        provider: 'substring' as const,
+      }));
+
+    return {
+      state: enabled
+        ? { status: 'ready' as const, hits }
+        : { status: 'idle' as const },
+      preload: vi.fn(),
+      retry: loreSearchFixtures.mutate,
+    };
+  },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -556,8 +566,8 @@ const loreGroups: LoreCategoryGroup[] = [
     category: '境界体系',
     count: 2,
     entries: [
-      { id: 10, title: '境界', category: '境界体系', keys: [], searchText: '境界\n境界体系\n境界说明' },
-      { id: 98, title: '炼气期', category: '境界体系', keys: [], searchText: '炼气期\n境界体系\n灵气淬体入门' },
+      { id: 10, title: '境界', category: '境界体系', keys: [] },
+      { id: 98, title: '炼气期', category: '境界体系', keys: [] },
     ],
   },
 ];
@@ -613,11 +623,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(directoryEntryLink).not.toHaveAttribute('data-prefetch');
   });
 
-  it('filters directory entries by generated body search text', () => {
+  it('filters a standalone directory by its local index fields', () => {
     render(<LoreDirectory version="v51" groups={loreGroups} />);
 
     const searchBox = screen.getAllByRole('searchbox', { name: '搜索设定' })[0];
-    fireEvent.change(searchBox, { target: { value: '淬体' } });
+    fireEvent.change(searchBox, { target: { value: '炼气' } });
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
     expect(within(directory).getByRole('link', { name: /境界体系\s*1/u })).toBeInTheDocument();
@@ -633,7 +643,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -678,7 +687,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -717,7 +725,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -749,7 +756,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -792,7 +798,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreEntryPage
@@ -811,6 +816,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(reader.querySelector('.c-search-highlight')).toHaveTextContent('淬体');
   });
 
   it('uses the filtered search result order for neighboring lore entry links', async () => {
@@ -878,7 +884,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.orderedRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -966,7 +971,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.fallbackRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -1005,7 +1009,6 @@ describe('LoreEntryPage detail route prefetching', () => {
         <LoreCatalogShell
           version="v51"
           generatedAt={loreSearchFixtures.defaultRevision}
-          searchIndexRevision="test-search-index-revision"
           groups={loreGroups}
         >
           <LoreCategoryPage

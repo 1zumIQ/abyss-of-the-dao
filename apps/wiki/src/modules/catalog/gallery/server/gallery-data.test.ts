@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   projectGalleryCharacter,
-  projectGallerySearchIndexEntry,
 } from './gallery-data';
 
 const character = {
@@ -122,17 +121,5 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('rawText');
     expect(serialized).not.toContain('searchText');
     expect(serialized).not.toContain('"description"');
-  });
-
-  it('projects the full-text search index without leaking card fields', () => {
-    const projected = projectGallerySearchIndexEntry(character);
-
-    expect(Object.keys(projected)).toEqual(['id', 'searchText']);
-    expect(projected.id).toBe(character.id);
-    expect(projected.searchText).toContain(character.rawText);
-    expect(projected.searchText).toContain(character.name);
-    expect(projected.searchText).toContain(character.aliases[0]);
-    expect(projected).not.toHaveProperty('cardSummary');
-    expect(projected).not.toHaveProperty('image');
   });
 });

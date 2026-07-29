@@ -345,6 +345,23 @@ describe('ApplauseStore', () => {
     });
   });
 
+  it.each([
+    ['weekly', '周榜加载失败，请稍后再试'],
+    ['full', '热度榜加载失败，请稍后再试'],
+  ] as const)('describes a failed %s ranking request as a ranking read failure', async (
+    ranking,
+    message,
+  ) => {
+    const env = new FakeClientEnvironment();
+    env.fetchMock.mockResolvedValue(new Response('unavailable', { status: 503 }));
+    const store = authenticatedStore(env.value);
+
+    if (ranking === 'weekly') await store.ensureWeeklyRanking();
+    else await store.ensureRankings();
+
+    expect(store.getGlobalSnapshot().notice?.message).toBe(message);
+  });
+
   it('shows an immediate optimistic increment and flushes after 1s', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);

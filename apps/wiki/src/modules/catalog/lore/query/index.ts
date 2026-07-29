@@ -26,32 +26,13 @@ import {
   type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
 } from '@daoyuan/catalog/lore/routes';
-import {
-  loreSearchIndexCodec,
-  type LoreSearchIndexData,
-} from '@/modules/catalog/client-data/domain';
-import {
-  createWikiCatalogProjectionResource,
-  type WikiCatalogProjectionResource,
-} from '@/modules/catalog/client-data/server';
-
-export type WikiLoreIndexData = LoreIndexData & Readonly<{
-  searchIndexRevision: string;
-}>;
-
-const loreSearchIndexResources = new Map<
-  VersionKey,
-  Promise<WikiCatalogProjectionResource<LoreSearchIndexData>>
->();
+export type WikiLoreIndexData = LoreIndexData;
 
 export async function getLoreIndexData(
   versionValue: unknown,
 ): Promise<WikiLoreIndexData> {
   const version = requireServerVersion(versionValue);
-  const [loreIndex, searchIndexResource] = await Promise.all([
-    loadLoreIndex(version),
-    getLoreSearchIndexResource(version),
-  ]);
+  const loreIndex = await loadLoreIndex(version);
   const entries = loreIndex.entries.map((entry) => ({
     id: entry.id,
     category: entry.category,
@@ -62,38 +43,9 @@ export async function getLoreIndexData(
   return {
     version,
     generatedAt: loreIndex.generatedAt,
-    searchIndexRevision: searchIndexResource.revision,
     groups: groupLoreEntries(entries),
     entries,
   };
-}
-
-export async function getLoreSearchIndexData(
-  versionValue: unknown,
-): Promise<LoreSearchIndexData> {
-  return (await getLoreSearchIndexResource(versionValue)).data;
-}
-
-export async function getLoreSearchIndexResource(
-  versionValue: unknown,
-): Promise<WikiCatalogProjectionResource<LoreSearchIndexData>> {
-  const version = requireServerVersion(versionValue);
-  const cached = loreSearchIndexResources.get(version);
-  if (cached) return cached;
-
-  const resource = loadLoreIndex(version).then((loreIndex) => (
-    createWikiCatalogProjectionResource(loreSearchIndexCodec, {
-      sourceVersion: version,
-      generatedAt: loreIndex.generatedAt,
-      entries: loreIndex.entries.map((entry) => ({
-        id: entry.id,
-        searchText: entry.searchText,
-      })),
-    })
-  ));
-  loreSearchIndexResources.set(version, resource);
-
-  return resource;
 }
 
 export async function getLoreCategoryData(

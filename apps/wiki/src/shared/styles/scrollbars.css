@@ -9,6 +9,12 @@
   scrollbar-gutter: auto;
 }
 
+html,
+.c-scroll-region {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
 .os-theme-daoyuan {
   --os-size: var(--scrollbar-size);
   --os-padding-perpendicular: 0;

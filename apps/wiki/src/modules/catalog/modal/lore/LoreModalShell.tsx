@@ -13,6 +13,7 @@ import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
+import { SearchHighlightedText } from '@/shared/ui';
 
 type LoreModalShellProps = {
   version: VersionKey;
@@ -32,7 +33,9 @@ function LoreInfoGrid({ entry }: { entry: LoreRecord }) {
       </div>
       <div className="c-info-grid__alias">
         <dt>关键词</dt>
-        <dd>{entry.keys.length ? entry.keys.join('、') : '未载'}</dd>
+        <dd>
+          <SearchHighlightedText text={entry.keys.length ? entry.keys.join('、') : '未载'} />
+        </dd>
       </div>
     </dl>
   );
@@ -152,10 +155,14 @@ export function LoreModalShell({
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
                   <div className="c-character-modal__title-row c-lore-modal__title-row">
-                    <h2 className="c-lore-modal__title">{entry.title}</h2>
+                    <h2 className="c-lore-modal__title">
+                      <SearchHighlightedText text={entry.title} />
+                    </h2>
                     <div className="c-character-detail__meta-badges c-lore-modal__badges" aria-label="词条属性">
                       <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-                      <Badge variant="outline">{entry.category}</Badge>
+                      <Badge variant="outline">
+                        <SearchHighlightedText text={entry.category} />
+                      </Badge>
                     </div>
                   </div>
                 </div>

@@ -1,5 +1,5 @@
 {
-  "aggregateSha256": "1d24e8a9eab44e0014fb2a4f832794ee0cfd8dd72d6c82bed958d2d531d2e800",
+  "aggregateSha256": "ae180d57159f1ea430dd8f20d91d17ece01e5fbb4a58bd28146f99f6a501ef5e",
   "counts": {
     "changelog": 1,
     "dataset:v49:character": 135,
@@ -7,26 +7,31 @@
     "dataset:v49:index": 1,
     "dataset:v49:lore": 129,
     "dataset:v49:lore-index": 1,
+    "dataset:v49:other": 7,
     "dataset:v50:character": 146,
     "dataset:v50:fortunes": 1,
     "dataset:v50:index": 1,
     "dataset:v50:lore": 133,
     "dataset:v50:lore-index": 1,
+    "dataset:v50:other": 7,
     "dataset:v51:character": 146,
     "dataset:v51:fortunes": 1,
     "dataset:v51:index": 1,
     "dataset:v51:lore": 133,
     "dataset:v51:lore-index": 1,
+    "dataset:v51:other": 7,
     "dataset:v52:character": 166,
     "dataset:v52:fortunes": 1,
     "dataset:v52:index": 1,
     "dataset:v52:lore": 135,
     "dataset:v52:lore-index": 1,
+    "dataset:v52:other": 7,
     "dataset:v53:character": 176,
     "dataset:v53:fortunes": 1,
     "dataset:v53:index": 1,
     "dataset:v53:lore": 137,
     "dataset:v53:lore-index": 1,
+    "dataset:v53:other": 7,
     "public:applause-character-registry": 1
   },
   "normalization": {
@@ -38,7 +43,7 @@
   "records": [
     {
       "logicalKey": "changelog",
-      "sha256": "93293807ef322731c472fd9551eaaa91767aa07bb18c2f7ad744f28e32bd5acf"
+      "sha256": "4b4aaa055a24bee542e567e94eb7f61e484f7d56db3afadceb1f2135c8917e0c"
     },
     {
       "logicalKey": "dataset:v49:character:106",
@@ -1107,6 +1112,34 @@
     {
       "logicalKey": "dataset:v49:lore:99",
       "sha256": "243482173176037ad6d1f44c4246e93263b7a7289367a34cb4f95f9da453e5cb"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/characters.legacy",
+      "sha256": "3a6e4c583cdecd1deaeccfb585c1b61944cfd24d7afef0498b786504b2916d0f"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/characters.orama",
+      "sha256": "c88422df9537a2e62c8c63c0c95ae9bb9ecfa68815d069b3b0b01084986e86bc"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/fortunes.legacy",
+      "sha256": "c81f1315bf789a74b4ec95fb41921e3a1e73404f93a4c34bfd24676baaa497a1"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/fortunes.orama",
+      "sha256": "a2abee27672517b0ce5fd770e252c8827c360358a90bec59cc89bd6490bd255e"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/lore.legacy",
+      "sha256": "0a9d3223014683230811d99c21f121d95f6de5e092ad0cbb7f1e03cc5502ffe8"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/lore.orama",
+      "sha256": "12fc05754cb131c97c4f1eeaaec436d269b7fdf5b496d429bc2b858fd990f035"
+    },
+    {
+      "logicalKey": "dataset:v49:other:search/manifest",
+      "sha256": "bdb2896450062a645e5ef88921e033a639f6342c78853a4c008ad7a57378cae6"
     },
     {
       "logicalKey": "dataset:v50:character:106",
@@ -2237,6 +2270,34 @@
       "sha256": "4ba33aa36115cc678558eb528c6e8304d02c2ec90e8d074bcfcd57c6a09df11a"
     },
     {
+      "logicalKey": "dataset:v50:other:search/characters.legacy",
+      "sha256": "e4496c4c9e524b552b92a37153d7263255fe712dd54c57c784b7c1700964c9a0"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/characters.orama",
+      "sha256": "bcf61bd870d13940d08b4da2ce62b1d23c4c4660b6c627c3de09c9b98c5af5c7"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/fortunes.legacy",
+      "sha256": "5dbd502d44af245cf589446345563e87c43cdbd5208ba2afa92c3b4cb1c5479c"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/fortunes.orama",
+      "sha256": "a2abee27672517b0ce5fd770e252c8827c360358a90bec59cc89bd6490bd255e"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/lore.legacy",
+      "sha256": "2923079d760aaebcc1dedc6e1c629b9160ca9bc8d225db42da2b1f126efc2133"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/lore.orama",
+      "sha256": "1a00a8e3328d30559407e8b69f0949ac154ab6f6acacb134200f8d4f08de3ada"
+    },
+    {
+      "logicalKey": "dataset:v50:other:search/manifest",
+      "sha256": "b1d3fe3ef8f3378c4da1fbf12951bda3cce4789d86738554a20581d87c721bec"
+    },
+    {
       "logicalKey": "dataset:v51:character:106",
       "sha256": "9a03caac38af3e8f2856d3582d01752c9a758f0b364ec91d7b5f54279a2daf5e"
     },
@@ -3365,6 +3426,34 @@
       "sha256": "03db0c027655177eaf3bc3985b248ae35a4bb513ef495609bd622425c0543810"
     },
     {
+      "logicalKey": "dataset:v51:other:search/characters.legacy",
+      "sha256": "9a7988d495b0e624a686282f54d3d1b1fbddf18829ef5c398b941450c99c403f"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/characters.orama",
+      "sha256": "f87f7cb65128dc9113dd784ffef3400942483ea7b81e33d97042a106858f3467"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/fortunes.legacy",
+      "sha256": "edd4d0ad9c0885d20951c7acd599c3a023afe8a3c7a4d49a07e9c6c754b212fa"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/fortunes.orama",
+      "sha256": "a2abee27672517b0ce5fd770e252c8827c360358a90bec59cc89bd6490bd255e"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/lore.legacy",
+      "sha256": "828ec52ef742a3e69d6cad453279cd265ddbe42587e2646ccad9c655aeda90b5"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/lore.orama",
+      "sha256": "56d263628b879c8ac3bc31edd46f835b6a09691aba6d77b3cf55a1075c35fade"
+    },
+    {
+      "logicalKey": "dataset:v51:other:search/manifest",
+      "sha256": "d5c2732d8b4c7cbd971f940326a5f1df637977baf19952b3f9c4baaaa2413b64"
+    },
+    {
       "logicalKey": "dataset:v52:character:106",
       "sha256": "b4ce3290c4c5b5f56e6752cf0a200b1978b849943219a757d2381fe657565d4a"
     },
@@ -3382,7 +3471,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:117",
-      "sha256": "ce8e058a77f637ca9a6cbbbf9a8de9d21d0affdeea18911c62aea6a12ed4f7ed"
+      "sha256": "e5d64480b3812b40dbed8b7dc13f380248ae4ff188d9bd1c42fa2d48c3979e3b"
     },
     {
       "logicalKey": "dataset:v52:character:118",
@@ -3402,7 +3491,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:139",
-      "sha256": "1a7f82330d99405607d75fcbfdf28765c5e09f6c17d6dab41bb08f6e83aff22f"
+      "sha256": "ce77ff155dc7c25fcc28dadaa0cd1dbd2a11b5442bb019b58cba3067931e3566"
     },
     {
       "logicalKey": "dataset:v52:character:140",
@@ -3414,11 +3503,11 @@
     },
     {
       "logicalKey": "dataset:v52:character:149",
-      "sha256": "652999082c30f4fd9de7054c9d0c1c24849853c1cac9206c99fc3b2ad85bd536"
+      "sha256": "6aee276760d8aad5091eca238e2b156fe95fbc3f7fa15f28f6ede35068c26f89"
     },
     {
       "logicalKey": "dataset:v52:character:150",
-      "sha256": "e075fcd23c1dca993f33f08510581bf111c31c2bf0eb0dcda75b99d0c5ceb9b4"
+      "sha256": "a9f9b81f609c352367b1927b5cff8b5d1d8729f18a5e70e3d936aea6fd7030cb"
     },
     {
       "logicalKey": "dataset:v52:character:151",
@@ -3426,11 +3515,11 @@
     },
     {
       "logicalKey": "dataset:v52:character:152",
-      "sha256": "7a900c57a28816e812ea44de9ada22184e8160ae8296460e56ab8160e3f747dd"
+      "sha256": "b205db09c8e897b2f9dfa2d09ee38e8bb127bc14a91b32278cec888273e5690d"
     },
     {
       "logicalKey": "dataset:v52:character:153",
-      "sha256": "27b47e9eec6a42c72768f2aa73cc826ead1490d0e4f3f3a9304bc7a22113be0e"
+      "sha256": "b19ae593e404abd4931c3aab930f17c9851bd1c2d2b3e633b5b84be916379f67"
     },
     {
       "logicalKey": "dataset:v52:character:154",
@@ -3442,7 +3531,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:167",
-      "sha256": "1f214e0d94ae06d02f663b03b53dbb5bc3edea54a60881cba75cb6e27767875b"
+      "sha256": "0cf3408f959ad1007ad77a7dadc61d811039a7e8643454777197f0335e50f78d"
     },
     {
       "logicalKey": "dataset:v52:character:168",
@@ -3454,7 +3543,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:170",
-      "sha256": "4a292e59939a4db31e11875711cbdae42a960586d899051d1505e9da47ffba79"
+      "sha256": "bada16242b40ed668ac7b858d87204d6dfbe855025fd60c13a39a6548bd0ae0b"
     },
     {
       "logicalKey": "dataset:v52:character:171",
@@ -3478,7 +3567,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:191",
-      "sha256": "7187b7efee48ccc5d0e82e4a5a6b7937a9b9cb72fb0c7effdbc325aa4000a4d2"
+      "sha256": "a50aa87c9b04f5a6208314af440b701062d05d9f2b2aeaa4e2660dd950b086c6"
     },
     {
       "logicalKey": "dataset:v52:character:192",
@@ -3486,7 +3575,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:193",
-      "sha256": "39f4eaa45e7c2b3b4c0d03e8e09f715d914211ad5ffedaecdb4fdc91554ffc80"
+      "sha256": "1f99721b26b263c035b4200a049834cc19ccf0d1672bfd3241a32bb74c404117"
     },
     {
       "logicalKey": "dataset:v52:character:194",
@@ -3526,7 +3615,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:202",
-      "sha256": "8ddceaebc889dd86d5b44266ef35ac219f5bb7b9bd1ccff5b0eb6e674f6b8004"
+      "sha256": "ed6236821b280159e48b70f691955f9ce96b0f5c6089564e2784776b39da9c59"
     },
     {
       "logicalKey": "dataset:v52:character:203",
@@ -3562,7 +3651,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:211",
-      "sha256": "9e5140cb6e6d0f4d16e1b1a02a7451964bdc80a6f2f6a58037134380cf6b4b2b"
+      "sha256": "e05441b6cb2a57bcfad861008a3c70d4bb8e2cfce07ce7ef5168e8211aa30d68"
     },
     {
       "logicalKey": "dataset:v52:character:212",
@@ -3586,7 +3675,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:217",
-      "sha256": "82b2adf6effdb474b131ad4d84e9f0dfef550ab8ce91f3882cbc7bf9a29b000b"
+      "sha256": "6a00318c70e11833814be7f9f3512b3e2c16b09010b9df94c89f8661d4b9dc81"
     },
     {
       "logicalKey": "dataset:v52:character:218",
@@ -3598,7 +3687,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:220",
-      "sha256": "7aeea72a28d2aefc5e927d55e2edff998f6072eeef49722e990aea7eccd598cc"
+      "sha256": "d142e6146a898332d1a780cd970f6be32ee958fa170a2c133606af9bca5926a7"
     },
     {
       "logicalKey": "dataset:v52:character:221",
@@ -3634,7 +3723,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:241",
-      "sha256": "470ad4131ea930102d5de57d28ad4b7ed6f90d89ddde28a067a0ae9f23cb46b3"
+      "sha256": "a00b5e1eda40884a96ddaf358181852b78d2d4cfc63cd843eac81eb6e39054c5"
     },
     {
       "logicalKey": "dataset:v52:character:251",
@@ -3642,7 +3731,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:252",
-      "sha256": "9fe4b6ec45b89aa57feeb061f2701dbd7ba44d722264cdbca721ffee3a3d47e1"
+      "sha256": "bb4e6c68261a45efd58fdba73e07be6c175b0fcbf352a7db6ca2ded525100abd"
     },
     {
       "logicalKey": "dataset:v52:character:253",
@@ -3650,7 +3739,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:254",
-      "sha256": "2af90d31e2e501289b5a27c23419bf2066c01176206f3e6e286e34769d5b7e04"
+      "sha256": "428d15802fd7f9cdffcdba59f983d17e2d04776806fe2cda525a1e2ea1f41e87"
     },
     {
       "logicalKey": "dataset:v52:character:255",
@@ -3662,7 +3751,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:257",
-      "sha256": "f340ae974d3bf5784f305237ae7dda23b93d33d9d2b5edc7a5e82cc8ad40a03d"
+      "sha256": "3bd986e19dde5f88b667574c960a3549c98d13a73cccf6157a011b369d2bee62"
     },
     {
       "logicalKey": "dataset:v52:character:258",
@@ -3678,7 +3767,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:261",
-      "sha256": "28a5947d0e1c4fce2a0334c8271e56dfe16d6330188e0ba4f33a85d26d7c64cc"
+      "sha256": "e34e6d81e4b1b09c6bd185d6dafe95075bd223fc19128a5d2fd50b27309a0c15"
     },
     {
       "logicalKey": "dataset:v52:character:262",
@@ -3702,7 +3791,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:267",
-      "sha256": "cf308171eb62a73952b8be0b65730e76854ff5c8fd4ef3f08bffc0440184aebe"
+      "sha256": "0ef5a7ed04ab7b6740d675cc43d034a80f261c618e2b63eb4cbde958af8d1480"
     },
     {
       "logicalKey": "dataset:v52:character:268",
@@ -3730,7 +3819,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:278",
-      "sha256": "6b891848e7dbccd52fd26fe24e6c52001ab0e502e7df5ede1584ace35a3c8dab"
+      "sha256": "ff93fb7c863cda1c4b4a5bb8e5593697b6ddc4f4bd08a17756e61bc2aebdc280"
     },
     {
       "logicalKey": "dataset:v52:character:279",
@@ -3754,59 +3843,59 @@
     },
     {
       "logicalKey": "dataset:v52:character:284",
-      "sha256": "0c7da09a840868ea8a46a95f76183cbbdf7d5a301bb32030d91930da3cc759d6"
+      "sha256": "7674253bb0600eebce1363caad2f8b5a35c88fc881543f75dac778f8ed334ecd"
     },
     {
       "logicalKey": "dataset:v52:character:287",
-      "sha256": "760f2a7ce217826921b1322d7fac73f00735dbb29f4f1f67a6489007ab50f737"
+      "sha256": "3d73e96832d4b0fa9c52f8f39514b4c5ef971b8ef16af89d6127c33d32420543"
     },
     {
       "logicalKey": "dataset:v52:character:288",
-      "sha256": "6aad498c3d7500bbe6860fa790303d25f908c97130131af46c7541e21847d248"
+      "sha256": "02a6db5e4db45e5dbc877a83f2d5da8aeb964bb9c957641ad3444a4a57dfbd16"
     },
     {
       "logicalKey": "dataset:v52:character:289",
-      "sha256": "4294c20e98856c540ed2fcc9fe352c85b506d4452a5c5220f17925b39aaa6e98"
+      "sha256": "f816413ae8880dad984756f6e58671a1f4e25dc123e48378ac126f1eebf377b4"
     },
     {
       "logicalKey": "dataset:v52:character:290",
-      "sha256": "5cb31cbbe0e602ef70abf09f2ae94104ca1a57aa7a1c7b235b3de5b5481a9e78"
+      "sha256": "4097a5308967c3bb8d2f3aa6a78f66d118b584c2585a48fb2ec1753e15dd9c07"
     },
     {
       "logicalKey": "dataset:v52:character:291",
-      "sha256": "66f07af199365c691e20b0157617e80959fb6e84d83584e8295987ddf657c7fd"
+      "sha256": "728caf0109e46d9ba95fef569d2966bdffd82f45acf238a5d2360810d63a9a03"
     },
     {
       "logicalKey": "dataset:v52:character:292",
-      "sha256": "0f161d9b65599747f72db712537f916377731fdd01e21c840c85b3edf4b830cb"
+      "sha256": "c6e4f094d06fd92120b4780cdf1a162346a2cf2172a0b0509e24ae0353f5b8c8"
     },
     {
       "logicalKey": "dataset:v52:character:293",
-      "sha256": "4497feabcfcda1f588aa73c930f4427d901beb4de7130b79f9c2d75b72b9590d"
+      "sha256": "5137481898ca3d5ed1b54249b21caea4b3ed80d994f32bb26ec4ca75ad29a091"
     },
     {
       "logicalKey": "dataset:v52:character:294",
-      "sha256": "5f9e50fe691390ca5413cc84acac7741ead7497beaf5fa0aea8dc2055ea258ae"
+      "sha256": "52530d4856597cafb36e67466149664f00753b607c3d3b418890e3d3310052a2"
     },
     {
       "logicalKey": "dataset:v52:character:295",
-      "sha256": "ba55620288cf2998dd660b2ac657d3a3aaf293df48409dc2c708cf53cd0f20ee"
+      "sha256": "42f4da29aa72e864d1a508226a443d37c916576fc459bf744397dc605da06776"
     },
     {
       "logicalKey": "dataset:v52:character:296",
-      "sha256": "eb60459004d53379a15063a5b7567c7c5c9c7b8600f394962b74ce0e5da34161"
+      "sha256": "5c162bd4a2264823bbafa1dbeb825ba0353a090e79722da1ff2a27ae0f57ca25"
     },
     {
       "logicalKey": "dataset:v52:character:297",
-      "sha256": "aeea55747b1f66ad6587dd1796e7d8189fc85754a909d21b4b184a587587145f"
+      "sha256": "c18b0e715ba50ea01d012e467990fea59745720995a32dcae4e00d5de4b0402b"
     },
     {
       "logicalKey": "dataset:v52:character:298",
-      "sha256": "55b561589851f0cde8a128a54b30686bb52af4cad9f1f488e8a23d9341ed9baf"
+      "sha256": "506449b548439ac2d5cd92f03a718f903ae57c763d432706e52e6b10b259f2b3"
     },
     {
       "logicalKey": "dataset:v52:character:299",
-      "sha256": "0cc4385d90479c97d4d915a02ffcf2928cc9f30b8ebb8cd42aaeb74d1c7a6c59"
+      "sha256": "4160b2331e5ee093f1339da9061b4a51e915b781ad84ea488ec60b03321e48c0"
     },
     {
       "logicalKey": "dataset:v52:character:3",
@@ -3814,23 +3903,23 @@
     },
     {
       "logicalKey": "dataset:v52:character:300",
-      "sha256": "6944e9261b110296c0c020d13fad7e99b32383464b02bf64496645cd632a16c0"
+      "sha256": "b3a1e7a71b48bd93c2ead44f5d14122f7c4d01fa372e1f9fb8555d8d92ee102a"
     },
     {
       "logicalKey": "dataset:v52:character:301",
-      "sha256": "18d16ea7b4dc435be72aaa50f5792a1411f04c3943da401c109fae251db69cef"
+      "sha256": "42828aa9758842b99935cd0a71403a3280ebe55b0594f035443fe84ac7e380cf"
     },
     {
       "logicalKey": "dataset:v52:character:303",
-      "sha256": "975789c938ba8c1bd21e353150a9bf050d2e9261c3e0509c5615c81229506521"
+      "sha256": "53fd3640cb6604aa2213ef78b53ee2cb3aa3ab74c444456c993516613d129017"
     },
     {
       "logicalKey": "dataset:v52:character:304",
-      "sha256": "b50ccdc27047ffb623b3bb1c45b50a107b3bf34c77a1223b3672108b75455c38"
+      "sha256": "7afe9418ab4f47dc26767936d4be958a621abea3067e4e533744f0d7d63bbee0"
     },
     {
       "logicalKey": "dataset:v52:character:305",
-      "sha256": "aa842dd9d30556f32e1a776afd1fece40db79c88160be37a0c0d301ac8382db0"
+      "sha256": "2ce5e79fc415c257b0bc432ebd8f04668486c582b8bf60110db8be478a90fdb3"
     },
     {
       "logicalKey": "dataset:v52:character:306",
@@ -3842,11 +3931,11 @@
     },
     {
       "logicalKey": "dataset:v52:character:38",
-      "sha256": "da37ecbda625aac035813315a30a1657d879b1fac5c833eb93a05c8bc9b7ff96"
+      "sha256": "bbdf2e952a01931e38bd28325dd96bd784e969aa67d284b1eb133227d9989343"
     },
     {
       "logicalKey": "dataset:v52:character:39",
-      "sha256": "62c30070653f28bce76db2a5cbdf09012694d7ad3e2cbe843837fab05fe09830"
+      "sha256": "249af6aed415fd3aacfb13842b9d7965061e29c1aa90e86c7bbc32812f8c461b"
     },
     {
       "logicalKey": "dataset:v52:character:40",
@@ -3870,7 +3959,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:45",
-      "sha256": "30323e92ed05d7d455d8c314f67bb479bfe3d930e548c54466904fe0a1b5c37c"
+      "sha256": "4d5d9aa9fb65022b437707381291599ae0a41847d9db07746dc4db7a9264815b"
     },
     {
       "logicalKey": "dataset:v52:character:46",
@@ -3898,7 +3987,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:52",
-      "sha256": "30855d65fc7d1f3275aead711295ba39b29352c4cc8ebc1d4fbc69ddf8b5d451"
+      "sha256": "256157c4594bee36b6f7c02be40c62864862e8da16cc60199b7593ad9418249e"
     },
     {
       "logicalKey": "dataset:v52:character:53",
@@ -3910,7 +3999,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:55",
-      "sha256": "2ced674a4504e1b1c8f9ebde959fe818b62c7f32057ce4d5f2bf37dcaf53de64"
+      "sha256": "e55bf639f2ff279f4fbb0e0fa527c11b4ab808fd327528be5d6c0f38e82d9381"
     },
     {
       "logicalKey": "dataset:v52:character:56",
@@ -3926,7 +4015,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:59",
-      "sha256": "bb3fffc7e720edb997b4a3ac5e2b0e3542ce4fd2cb25da231b2b1bbfdefa9ec7"
+      "sha256": "d2eecf2eb35066daed4cdb27ad714d80d8ed3ff6941c2cd8c3fbe82a9aa51910"
     },
     {
       "logicalKey": "dataset:v52:character:6",
@@ -3942,11 +4031,11 @@
     },
     {
       "logicalKey": "dataset:v52:character:62",
-      "sha256": "b4f268889ffc7f5795b05bb9f0bd59b23c01f35a9321cc7b74bda13bb17bcfb5"
+      "sha256": "a3e187fad49eaabf0155c403842beb5ca61b91eb6e5fc8f746d453c86d5008f7"
     },
     {
       "logicalKey": "dataset:v52:character:63",
-      "sha256": "8ac121f0cced27119690ce3c85366f7f7691cfacecc79eefc5a72ed2a2daf563"
+      "sha256": "6c3e724be76c8b21b0f9ee2b4e14f90e0bce00f6e325c5355a131e971800ac2c"
     },
     {
       "logicalKey": "dataset:v52:character:64",
@@ -3954,7 +4043,7 @@
     },
     {
       "logicalKey": "dataset:v52:character:65",
-      "sha256": "3a090ba8c9d179e858b2c46eba86365f95799e7cd937befc1bd1e7ddbac07f13"
+      "sha256": "520eaaea3b032615f94fcb02211fe4594423fa4faaa398dd2232cfff712b7fcc"
     },
     {
       "logicalKey": "dataset:v52:character:66",
@@ -3970,15 +4059,15 @@
     },
     {
       "logicalKey": "dataset:v52:character:70",
-      "sha256": "37a18f64fc520c95026c075f82c2b31fb9c498577b08871394ce02ef52a2ee8d"
+      "sha256": "2afaa302016f8fdc2d359da3e585deb13e0ea09c8abf9b9ae2c7290894768049"
     },
     {
       "logicalKey": "dataset:v52:character:71",
-      "sha256": "a12489e590aecafc2a634d22d208f68b7139a624bc4ed73ddea9f93a04fa0f81"
+      "sha256": "7fcb24105655f4e6b20b007d0cde2bc0a1bd656973935030659299ad1f910417"
     },
     {
       "logicalKey": "dataset:v52:character:72",
-      "sha256": "b9a960f16418f34ebf21d03fa97c1b994ec8c0a0d007ed164340e65452e101c2"
+      "sha256": "7007b1660fc596b2a983d902ca59ce039d9867ca5580b2b4cd70e881f5d3613f"
     },
     {
       "logicalKey": "dataset:v52:character:80",
@@ -3998,15 +4087,15 @@
     },
     {
       "logicalKey": "dataset:v52:character:84",
-      "sha256": "382b6db32d945cefd2d9ff69f74550f6ea94bdab825a43715b978edc7ee18744"
+      "sha256": "c8b8ec1abdfe78951fcf057043633963059911a53dd33fc4e30f037ebd3e48da"
     },
     {
       "logicalKey": "dataset:v52:character:85",
-      "sha256": "b2c6a96a40212391e3a79c5740785dff36ab3bf73a5befc7af2e955fdce3cfb0"
+      "sha256": "e2e7369c2fa9eaad8acb824fdb6d17f3e4f0bcccfcb0e336c1e1b5e1189143bf"
     },
     {
       "logicalKey": "dataset:v52:character:86",
-      "sha256": "72e39b31b60bfea7ebeb748f68f26992b333fb91b988e655d8ac6513fa950055"
+      "sha256": "9dc9f99bd0d1f610e754ee2d581320e07f5e1d07879198cc0009874077e73a63"
     },
     {
       "logicalKey": "dataset:v52:character:88",
@@ -4581,48 +4670,76 @@
       "sha256": "2116f2425bc4d424ad72a275242a60b32341d2067ffccac51391cac49b5bc6df"
     },
     {
+      "logicalKey": "dataset:v52:other:search/characters.legacy",
+      "sha256": "e245e31f215fa443f223c0ccc0d5065e9e5d96aff95be075c3df6c85f5869dd8"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/characters.orama",
+      "sha256": "34ca987a32a3cdf45c3a294997a056f85c21ae5f8580944ef4517c7d9774c4a2"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/fortunes.legacy",
+      "sha256": "a30eebcf751f4306e0fcb820de42d647c7d4b348a033a11269ec445015c933d5"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/fortunes.orama",
+      "sha256": "a2abee27672517b0ce5fd770e252c8827c360358a90bec59cc89bd6490bd255e"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/lore.legacy",
+      "sha256": "9dfc68c43027690fd423e8560ffd8def2a1a438779380de0882905784aeae412"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/lore.orama",
+      "sha256": "ec19b28f3118e46c8c68ef04724b5dc54e28ad38a289130eace9e01a2d0310e7"
+    },
+    {
+      "logicalKey": "dataset:v52:other:search/manifest",
+      "sha256": "5d4121db5b79933ddda37153417b6be1cefccb543c3ff25a87d9e26af9fc1500"
+    },
+    {
       "logicalKey": "dataset:v53:character:106",
-      "sha256": "0b12342be8085e14ed32f2ed6ae8a3cbed1dca99e66c989314f79464cab66a01"
+      "sha256": "b7e8be6f3f8a7eb07c423e31db3f5cb1e32a2d06b0d3a81298b1e965e10002d0"
     },
     {
       "logicalKey": "dataset:v53:character:11",
-      "sha256": "be884bc9230318299182170a77346adab08976f93454fda7f54f75b0508420b4"
+      "sha256": "806c777ad68a56e2306a73664ec5173aff09999157b593b0006502a1a72e4697"
     },
     {
       "logicalKey": "dataset:v53:character:113",
-      "sha256": "3a975bd9ed5ef8af7581bed23bfe2f11bf038ad5a8eebc4c0bfcabab84ebb9f8"
+      "sha256": "c0a87650624b32fd059c78c3ffba0e82bcb37c8733a588729960fb611ced5c13"
     },
     {
       "logicalKey": "dataset:v53:character:116",
-      "sha256": "c78db2ecbe75ccdb07d849a8973c29e1edb0b559910d491258faf179f25c305a"
+      "sha256": "4d5796d963bd7707c6b7e84102a4fe824b2091556b1b2089620fff4315f660ff"
     },
     {
       "logicalKey": "dataset:v53:character:117",
-      "sha256": "69cad88cb9ec4d0dcaaf49d102e94c4145e28a10e773018347fc7b3092dadd7b"
+      "sha256": "4517bd22d643456b8f1bcb3421138092a16e93487825e479de4ee5adbef1f1cb"
     },
     {
       "logicalKey": "dataset:v53:character:118",
-      "sha256": "57868cfef51ebadede1f28cf7bcddd50e69983489a75360136874fade9c29bef"
+      "sha256": "70d958995c8bf8d3d0f2d1c12cc5a5a054bc6e88c31bb02afa6916d9ef5b2e80"
     },
     {
       "logicalKey": "dataset:v53:character:119",
-      "sha256": "d9d0af7d8946ae0aa328cbe8369b6c4e7a5126dd33c831d4efced0009500fc2b"
+      "sha256": "100f10b52e19cef3a1de49d99b235682f260d172a70157322521c066c7f0377a"
     },
     {
       "logicalKey": "dataset:v53:character:120",
-      "sha256": "3a3702d1e17ee299226e56729a56f2d9b1becbcd96f510c247c19c4ea3b49377"
+      "sha256": "e8927a074e65384f40a24ecc4db40e0735845cff9f88f842ebc9d0725c338bd6"
     },
     {
       "logicalKey": "dataset:v53:character:135",
-      "sha256": "3856352b13a31a5bd59de49fc9dd156ebc9c672dfbfd2d899752b4b52f1757af"
+      "sha256": "0139c3025a6eeb2fb19b82975e10a4117f299bf07e8d9a81910cf1d5f99b218a"
     },
     {
       "logicalKey": "dataset:v53:character:139",
-      "sha256": "c9bee92b9b2dc17c38f3c6ad71e75274ec97e4ea73f938e61644ef0be59d8398"
+      "sha256": "199250a96186397004e1d2c540d6d80d7e578d978f276307c562b741930b3993"
     },
     {
       "logicalKey": "dataset:v53:character:140",
-      "sha256": "c2b877db97623229ede50868fb5204f2d9d8c4c210b15cda9e574555ae6ff730"
+      "sha256": "711312fa7ee01a8f291bd783a6656c4f96b456f2dadb3154948443aa5533b629"
     },
     {
       "logicalKey": "dataset:v53:character:141",
@@ -4630,11 +4747,11 @@
     },
     {
       "logicalKey": "dataset:v53:character:149",
-      "sha256": "d78f8d861ed503acd64e430fea82476ac2e5894fd707f912074cec25e86eabd9"
+      "sha256": "b549c2961a87b7776cb9c1d8b1947bc68a625c7109c5dc59bd5b7bc7ae155917"
     },
     {
       "logicalKey": "dataset:v53:character:150",
-      "sha256": "a65896bfa36e2f8b6bef9480971d06a9a5fc2d66b62992b0d43a0135ed1a827e"
+      "sha256": "c37a8bde6857b5c76c8261f3c20726528dbf2c4e9547abde29788acfead75e63"
     },
     {
       "logicalKey": "dataset:v53:character:151",
@@ -4642,23 +4759,23 @@
     },
     {
       "logicalKey": "dataset:v53:character:152",
-      "sha256": "eebafc9249ae4cca0dd65badc7239cdccdd5cff6f4b0c90d747f3ba9bd9573d3"
+      "sha256": "24fbe1898d49cbab2c4d0c3cb122423458c4e0ca15a4e733c0be8befa8f30d53"
     },
     {
       "logicalKey": "dataset:v53:character:153",
-      "sha256": "e5a7aa14fc7ee9da6c187158c2cfded1dfb43b407a08b7bdc353f053e6881b0a"
+      "sha256": "9cea46934656ba4fa2140ab15c2f353e1737e13a6973f339a7840500227fe50d"
     },
     {
       "logicalKey": "dataset:v53:character:154",
-      "sha256": "e67ab7b2567327a919f7fbb22cd5714d21024dc985bd59a882493506fa958e07"
+      "sha256": "49cda9a4dd69a73e13e865c3b23bd50c4bfad269eede90206de172118502a8b7"
     },
     {
       "logicalKey": "dataset:v53:character:166",
-      "sha256": "ded9ac550b9286813ac17ecaf49363cd88e60b673455f10cedb3218d91ac2f7e"
+      "sha256": "25bfb82f89f72a7f3d8f2df433cad217811a3eee9339e3555046b052241ce7b2"
     },
     {
       "logicalKey": "dataset:v53:character:167",
-      "sha256": "9543555f6b764146b7b129529542925295ad247ffaa0e71d8e3fa9054726e49a"
+      "sha256": "b9a87fa8696ca5c517ef8e1806c364f46eb656a71afd880d68f10db887056c7a"
     },
     {
       "logicalKey": "dataset:v53:character:168",
@@ -4670,39 +4787,39 @@
     },
     {
       "logicalKey": "dataset:v53:character:170",
-      "sha256": "f56ca4aebe8a17e841b848eedc9ed6097d83bdade25cdcbada60fe65d4b4e778"
+      "sha256": "b5cf28c18b0b7af8ec68a0eb115337f55908d346f7db5554dbf23c681cdb1921"
     },
     {
       "logicalKey": "dataset:v53:character:171",
-      "sha256": "b1e383ea82399439e6ace606a7a93120719f68e7c95a4697d983327174f80fef"
+      "sha256": "e9b837c5513d4e6917863dd777d1ca9c6ada403cd2947ec56af55e5b5bc26899"
     },
     {
       "logicalKey": "dataset:v53:character:173",
-      "sha256": "4423c42cedf860eae4ee77352e90634b45b8e3bcf35676d1996bf92d1088591b"
+      "sha256": "eec3b0fe711355359bd1b091bd032bd917be0c5163f36ff2a1813fe4daced4bb"
     },
     {
       "logicalKey": "dataset:v53:character:174",
-      "sha256": "32cb6526e79dd6db0de87de7a24afdf032ac29efe6e7a667518d476760d4ca7d"
+      "sha256": "4c92083e372e44a5f09ff7d3d768ea2b341a3cd73802aedc2273744f6d7056d2"
     },
     {
       "logicalKey": "dataset:v53:character:187",
-      "sha256": "4e904a7bb853af92983ba4f3350250a6d9cd230f2486489c2564583a01decc41"
+      "sha256": "7513e175735a8e37c673768f0f9fe31b6b811580157d28db1387672f0204b20f"
     },
     {
       "logicalKey": "dataset:v53:character:190",
-      "sha256": "9a1f6576601bb59708b2f8f967f531119d00c62e48cd3418e9db9738ed1e04ef"
+      "sha256": "b63795ab31db10d950e9e94b3fe9dcf13b63694a5be31cedce4f5c28bba044f2"
     },
     {
       "logicalKey": "dataset:v53:character:191",
-      "sha256": "5512629a2e3c62cf19b9307fea45cf55cede472ad68c4512f644969258c7487d"
+      "sha256": "d171809a50f925cb762c70e42bbc81634a83418e8841cf92d07092d57b3065dd"
     },
     {
       "logicalKey": "dataset:v53:character:192",
-      "sha256": "3be99da62e6b11a9394a41fefdac4f3c429ba11ce76675887566bf1f1d2d8025"
+      "sha256": "632ee9c9cfb988f1412f1ecf49e51330bad93e857b5a8362ee9615c1c32a35c9"
     },
     {
       "logicalKey": "dataset:v53:character:193",
-      "sha256": "97775c9193093f2c9381ac4aab28d2ad084c0255acd55c65a368b05993043a3c"
+      "sha256": "2edf7ba5e6769f3a66b4b0038f93d7b5c54120432737f593637791778e4428cf"
     },
     {
       "logicalKey": "dataset:v53:character:194",
@@ -4714,27 +4831,27 @@
     },
     {
       "logicalKey": "dataset:v53:character:196",
-      "sha256": "313de384e69eb7f19403ee9a2d6ddf461307f624de8ad1f9735cb1551096ccd4"
+      "sha256": "f9da4cb9105edbfd0710f3630849ceda699f86aac7c009de7027fe16862f1cae"
     },
     {
       "logicalKey": "dataset:v53:character:197",
-      "sha256": "9b5df838cde365e04db8ad2a8721c0f9a0cfdc303a1596918d56ff44a675d556"
+      "sha256": "76c0e61ddcc57a889bd08964447ff4eed54f5100833904c49e45ca9dde69019e"
     },
     {
       "logicalKey": "dataset:v53:character:198",
-      "sha256": "c168b8dd427055cb995dd7a43f38ab60fda47308fa7bb73bd5068a053403b245"
+      "sha256": "11106f3527e1cba40ccc2f45fc35cb7c3164e547bd68f06f671baa988b72d36f"
     },
     {
       "logicalKey": "dataset:v53:character:199",
-      "sha256": "73917547dfeb11a9d8fdf9560a9a24c0f97c98d83c26bc4ee895582bbbec4c83"
+      "sha256": "d5d5e70be98e2c7b8e36463df59b56f8a37b8ffa4bda7c1ef5be5d72d805352a"
     },
     {
       "logicalKey": "dataset:v53:character:2",
-      "sha256": "f87c6523afba8d618ba8fa62228b639002a34970f06e177dd020a164f89861a5"
+      "sha256": "7a24386123f9a45c2af1e5ae2867a68d8c167bb4e769869c69db4df9b3f7ed16"
     },
     {
       "logicalKey": "dataset:v53:character:200",
-      "sha256": "44e6b17951cbb758da46a446478890956c79bc39466dc1f1a13be7267cd4300f"
+      "sha256": "9749ac79c7bb74d720f95fa54c65dc4b1cf5e678f944adf1cba12a87c18b014d"
     },
     {
       "logicalKey": "dataset:v53:character:201",
@@ -4742,15 +4859,15 @@
     },
     {
       "logicalKey": "dataset:v53:character:202",
-      "sha256": "c67e154dcb59e2f253aa93d71fbb715d6dbef9f83449117e9a1af053bedd4a2c"
+      "sha256": "df7ef3fc421b739b53f7b6f8dbae09bbcf9f87af304d939c77327d62cb4d49d6"
     },
     {
       "logicalKey": "dataset:v53:character:203",
-      "sha256": "fba861a3c8652f877cf650b2a0d5bc006675c29985ebe40522bca8577298b7ef"
+      "sha256": "24aa8eef6f5582c3ee17f0e4010456799cda1ceab1c3690255d4b341537c1fd8"
     },
     {
       "logicalKey": "dataset:v53:character:204",
-      "sha256": "ad9c7a22c2872682a791027e4ef6c898b6aed380f0b8df23967ad7f224dcd736"
+      "sha256": "3e54ff179ff463b8a2ddfbdef134124a7164ba25cdcdee96c768cbd6754d4f4c"
     },
     {
       "logicalKey": "dataset:v53:character:205",
@@ -4758,15 +4875,15 @@
     },
     {
       "logicalKey": "dataset:v53:character:206",
-      "sha256": "a0fe751b795ac7918f0599b434d6d9ad878be663f262ebc58bc2b92f5bba37d2"
+      "sha256": "4273ed582bb5288b35192ef369b158a9fc7a0eba484b6c53c1d88af649b48b4b"
     },
     {
       "logicalKey": "dataset:v53:character:207",
-      "sha256": "8339b0cfe163f2b9968db5edec98b3232ba9fb4b6f146a55e57e2a8a342af13e"
+      "sha256": "ad06d7fd749dcaaa4f155bb960159a30bb1473b515e642e316b2ab324d522ece"
     },
     {
       "logicalKey": "dataset:v53:character:208",
-      "sha256": "5bc60aba137444a3da132ecd7c40ccee66dc304bfa688d6dd7691e113fe07f32"
+      "sha256": "d47137dca4e77ce032b0d7573d786dddc4c3fc6aeac8414cc0e8d37724700575"
     },
     {
       "logicalKey": "dataset:v53:character:209",
@@ -4778,23 +4895,23 @@
     },
     {
       "logicalKey": "dataset:v53:character:211",
-      "sha256": "c825ec9b86f6151e0ed4a32ebb7d554df7cdb2fba992fe50943af397a7aa936c"
+      "sha256": "a9de77dbcf360692b2991d313d2fb721f3aff25e56da46b960d79b3162ef45f3"
     },
     {
       "logicalKey": "dataset:v53:character:212",
-      "sha256": "21401d157f41c56d22aa6922683446d6228a6585bc8477a0f772752aaeaaa6bc"
+      "sha256": "bd0309bd739b5e9d610ea72607e09f28e951993c775d34e15f2f6caf4c92481b"
     },
     {
       "logicalKey": "dataset:v53:character:213",
-      "sha256": "22a7b2adf999bf64bb81e5dbe15e2ccb7349b1a0aab9d19eba17d2e86c1b9c9e"
+      "sha256": "d49b0c96c7f9abb1a9398dc7471591310a3a795bbc71567b15b72c4ffc32f0b1"
     },
     {
       "logicalKey": "dataset:v53:character:214",
-      "sha256": "9f150b086ef2a52285bee6c8520d01e6acde005d85d8885fed6033d957edf9d2"
+      "sha256": "335f6b929c29720c10177c5958e27299a54872ebb70de68c0b4f8e3ce04e19e8"
     },
     {
       "logicalKey": "dataset:v53:character:215",
-      "sha256": "c64b1b4b8a3fb4115af1b66dc7b70e04e51b114652b2a3baeebcec364c100f26"
+      "sha256": "0444ceb019ce609a99ef01c715eb284d652ec22733ad645bd2603bb92a4c01f8"
     },
     {
       "logicalKey": "dataset:v53:character:216",
@@ -4802,27 +4919,27 @@
     },
     {
       "logicalKey": "dataset:v53:character:217",
-      "sha256": "6a964b9db1e3b37db1ed03dfcac1619da9318f32817f6935b4e9d78531d3a9af"
+      "sha256": "01c57d1fa8d15f14fdca0be4803c86b13722083aa8a3a43884f05d522e8982a1"
     },
     {
       "logicalKey": "dataset:v53:character:218",
-      "sha256": "1a2952de970c1c94d8a2b4114af432bf1a66a022bc1e64d2a462cb4a0e7fef0a"
+      "sha256": "4bc7d6aa77be9ee8fec3475dcdb449510587c75d514f2c77be50d1661f6a39c5"
     },
     {
       "logicalKey": "dataset:v53:character:219",
-      "sha256": "85a39bd4770082ec2008f5f36df1231b30f470a7b6316ac88b49654e339c996b"
+      "sha256": "11728d54ae89eac89c1e5c8b3be6f20c665cadef646ec53e448a958494c31913"
     },
     {
       "logicalKey": "dataset:v53:character:220",
-      "sha256": "f71a073ea27bcb94dcc29fab9ec10715c802ecf16817ecb6ecd4fabf4cea8385"
+      "sha256": "8b95126a90de54cf990f7016fa6559cfe6205d374c8bec028112a8c7d7c8a93d"
     },
     {
       "logicalKey": "dataset:v53:character:221",
-      "sha256": "79b264c2d10dff72f9bde702bc3753fc62e5b320a271b6ca7e7aa6edde917ccf"
+      "sha256": "a1b7537befd095716d24820ebc7cfd27987e3d0da3fdc3e3d38cfd1cc24f26e1"
     },
     {
       "logicalKey": "dataset:v53:character:222",
-      "sha256": "8391c6ece7f4671ce5da5f189362644ca00a082447cc1a28a5c4d25da242116b"
+      "sha256": "e39a7417cedab53e0ee832024ccd0ad915624eef4e20590631e4b3735d90caad"
     },
     {
       "logicalKey": "dataset:v53:character:224",
@@ -4830,35 +4947,35 @@
     },
     {
       "logicalKey": "dataset:v53:character:232",
-      "sha256": "435d09d3d047a6ffd2ba103fad4cd97f7ffd8c1e345a1b767de3f14903cc48a2"
+      "sha256": "898ea85bdda4aea43433c412c0aea9a04cc8d2529b9417a12d53f1205d2cf72c"
     },
     {
       "logicalKey": "dataset:v53:character:233",
-      "sha256": "cffd9379b6fbfa0835b81d35e545484840b1f943fb65819e7cdf6acd70e2bf23"
+      "sha256": "6002cf413998967cc9f42c994a852573d5c8a3c6b28adbdd355b04f02aad3eb8"
     },
     {
       "logicalKey": "dataset:v53:character:235",
-      "sha256": "5424350af2a27e4531965842893d93a94ff2793b818720663e537de10e4e679a"
+      "sha256": "5c5a5369115854de631f5df849433004ca634f833ecd6d6ab796f080e5c0b689"
     },
     {
       "logicalKey": "dataset:v53:character:236",
-      "sha256": "01fe7a0daea8d1fca054f9ed8848fd1922e64dfef85bd82a689fdfd9e80bbe36"
+      "sha256": "a277e66dd05de049bbc1aef330282cc902aa241913dcfa9ffd4975f3ae10e3d1"
     },
     {
       "logicalKey": "dataset:v53:character:237",
-      "sha256": "e81a6c09b6675cfd8f6fb2b9c19732c3688638f8b49c50585a77f728f94067ef"
+      "sha256": "6c09d4434e734df50ad41b61a895264478ab369bd876c350b0ca2b12b21d470d"
     },
     {
       "logicalKey": "dataset:v53:character:241",
-      "sha256": "d8d610506c5e6ae204bd14aadc008d9a9f16d9b1e46d9f0feb814d57d7241e1c"
+      "sha256": "b29121a1a82e93362367cc35ab510ee072402403a2f3dff24bb65d32642faced"
     },
     {
       "logicalKey": "dataset:v53:character:251",
-      "sha256": "9655705c9b960d316bae4e25c47ee669e7789a349bb72bcac39f72f82c957a7c"
+      "sha256": "f3bf80fada9fd130117b855e1fbe8335a4ec9f200f7793da8660e865290d33c2"
     },
     {
       "logicalKey": "dataset:v53:character:252",
-      "sha256": "7bd9f5c1b079f97e803ad059bbaa3f82788a9fcc4fb059647e623b3c394f8ef4"
+      "sha256": "e422fe4a6123106718a6cea4d179fee91a7c70c602e453ad060a73eafca9b762"
     },
     {
       "logicalKey": "dataset:v53:character:253",
@@ -4866,35 +4983,35 @@
     },
     {
       "logicalKey": "dataset:v53:character:254",
-      "sha256": "031b6cc84809655fea22512e226c69d9b8aaa61426f7e66760f66f33879fb5b5"
+      "sha256": "e2e481f40f206ae53537fd1193a5e185e4822b9741340a1884284eff219d633e"
     },
     {
       "logicalKey": "dataset:v53:character:255",
-      "sha256": "4e3f1e0e6716b2950de1fb2c34371fefeba5c3f6811e98cd5a86319bc25400fc"
+      "sha256": "322747faedce266d4ec1d1f50f29a683db2cf5294ed0cbe435bd3ab8e280e66c"
     },
     {
       "logicalKey": "dataset:v53:character:256",
-      "sha256": "5c3e5e63547ad0044bcad2db9a818b9a2001912314c25bf0bca37e59cdfbf9e4"
+      "sha256": "a6953c836eeb4504125402e94904397dfcef6fca7dd49c31c108b658f1959e88"
     },
     {
       "logicalKey": "dataset:v53:character:257",
-      "sha256": "52e725ad46267644318342f22840b06bb5e51904e96fbb718d6de1a28c8d4ee8"
+      "sha256": "6fa11602937381fbcc452a938d4948c14793283ec877b334af0dd5591a66d325"
     },
     {
       "logicalKey": "dataset:v53:character:258",
-      "sha256": "559eb3126a692a3027a01d71c1b7195b75d5f38dcfcc0db77cdc8a8dee648329"
+      "sha256": "87c089338a4e44f152319dc69e3409d039088f7279c8fe01e41d2c184458b838"
     },
     {
       "logicalKey": "dataset:v53:character:259",
-      "sha256": "17850ad10fd24fcb18fb41c9624e6a940045d0272c753ea732b291a7277b222b"
+      "sha256": "bfba76c4a24ab52325e060d034e37082357263f1b7a8c5e2bfa541c24c53646b"
     },
     {
       "logicalKey": "dataset:v53:character:260",
-      "sha256": "c11ee4aa925478bee86fa03ccd7e8af4828517fdcde363eb63c8f4b91fd286d7"
+      "sha256": "45a61a95c7cefbab5cf4934dcb5e7fee0693cb95a6194b126846765a5d4ca4ff"
     },
     {
       "logicalKey": "dataset:v53:character:261",
-      "sha256": "96cd69fa3d9df9fd637556b06b39aad91ad906d672e4a31900be2a398da037a4"
+      "sha256": "95492f0c4eae22d50a164ae5916db0cb37a28aafdbe907f4b812abbac31be4fc"
     },
     {
       "logicalKey": "dataset:v53:character:262",
@@ -4902,7 +5019,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:263",
-      "sha256": "a784366ddf6c93052ef4d0ade15934fba6577570854cdd063d0257e57c41c1d6"
+      "sha256": "5fecdd128261dabfb64564d92d68fe934b879f589b7ab864b78b4d3ef31b51e1"
     },
     {
       "logicalKey": "dataset:v53:character:264",
@@ -4918,7 +5035,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:267",
-      "sha256": "f6b73e844bdd9dfc4fd492be054e150e80fe4403520f069c44eab775e28d959d"
+      "sha256": "9754f271c6e1071492dec873af046918a3e3a64b7652f48c3d4006733b137bde"
     },
     {
       "logicalKey": "dataset:v53:character:268",
@@ -4930,15 +5047,15 @@
     },
     {
       "logicalKey": "dataset:v53:character:271",
-      "sha256": "abebd11759cb04826b3888b040222b611b2ab0c8109b3b8acb1e9ef68c127890"
+      "sha256": "af317598b3ccea6c1a30c45fd72953757c379f273b60dac2d77bf90577730784"
     },
     {
       "logicalKey": "dataset:v53:character:272",
-      "sha256": "6664a38ef1f1e2e7c110ef80c85d2501f6dde8491c33845f531c16bb88bae85d"
+      "sha256": "d4235dab21112db8e72f93ebec254b34fe08a149b9c815351a9c2bcdbc6af492"
     },
     {
       "logicalKey": "dataset:v53:character:276",
-      "sha256": "5e24a01a062b6985716b246d44904d6d0a02d270fba23f275e26edd8346c2de4"
+      "sha256": "0b98b1fb1052d5a5d1649f1096c52ef642e3cd2b9a1e041bf77d2f7aaaac70d3"
     },
     {
       "logicalKey": "dataset:v53:character:277",
@@ -4946,343 +5063,343 @@
     },
     {
       "logicalKey": "dataset:v53:character:278",
-      "sha256": "8bf9c57b90c4ba1d60c9ab6a87eeb3bc4342e00fd444d59a06f3b97b21997fb0"
+      "sha256": "49c375b9950eb9092c02712713fbadec1bdc89793dbf8db917389546b245f0aa"
     },
     {
       "logicalKey": "dataset:v53:character:279",
-      "sha256": "c34c4d9ecf478d9d62c6b97b3b42ae78d20fdfa2290e6432223e4fee866bb9b7"
+      "sha256": "777007a92bef1859e404a527633cd2fb96fa620de0954b7ec76393d1637833e1"
     },
     {
       "logicalKey": "dataset:v53:character:280",
-      "sha256": "8106f9b48fcbbf66c3983c7f968e5fdeaa9834da24b62538e47812cb491cb858"
+      "sha256": "05ade5ea7b614307e071a03d18432c4035cfdff09af1d24b6a812168f8b0f551"
     },
     {
       "logicalKey": "dataset:v53:character:281",
-      "sha256": "dcf8de8b3cc6cf8f01668093a9e427172c73c08b079d3517041719072f3c7164"
+      "sha256": "64ea819bc9ab4a17bb9e76ceb2729650232ad44c430a6467715b1e75a389b260"
     },
     {
       "logicalKey": "dataset:v53:character:282",
-      "sha256": "375cdb8d3a0c681a79ba88aac98e4158cde10c35e6d969604ec8d114931f4138"
+      "sha256": "43fb81cd8cd9b75bd95a38264f24460fc7d15e72f9dc14556a0d16208dac75fe"
     },
     {
       "logicalKey": "dataset:v53:character:283",
-      "sha256": "78cf319747a9ed05143c716a5201d2af12295c22f8280e2881a881873fd3a123"
+      "sha256": "7145e3a7cec093d0675c874141a00a909e6b33d646ad3d4e10be735ce0e24cb6"
     },
     {
       "logicalKey": "dataset:v53:character:284",
-      "sha256": "ddbcc81118899ee8192f4832c87908478a669d971d34d3dfef9ad8021d2e2e00"
+      "sha256": "f3d416142d9e3aa9f6786c9fb9ef15402cb4717f5a48741399dce307ab96344c"
     },
     {
       "logicalKey": "dataset:v53:character:287",
-      "sha256": "46e878f3d4ffe0002153169b3b6e1b3f118a3c27c33813f6733f680503003149"
+      "sha256": "d71bd79c6c5c99121ee9cb815774bad92d2211dabaf64d3c9365bdc50248b3db"
     },
     {
       "logicalKey": "dataset:v53:character:288",
-      "sha256": "91f31b43c40fc581a21c87b60907d174864252760e074f404fe1620f8e6e5e9b"
+      "sha256": "3c93603a842c0c4e13184186b61848444b68a274dc8b0133be3000be50894289"
     },
     {
       "logicalKey": "dataset:v53:character:289",
-      "sha256": "c91ceff31e873a9c3fb67690e27ee1900bdec7da11ab3f4adcf78cef229e7a92"
+      "sha256": "6c80e96c85e50374d2d69ed0f078b3b4ce5c9e8eef042978add3de5d2e704b40"
     },
     {
       "logicalKey": "dataset:v53:character:290",
-      "sha256": "e9499e2a1bfb36580576fb4dc1cf6405cea39cf88181ecde8267ea09a97add0d"
+      "sha256": "e2fbf858f3c946069dee43ff856ad484bfd9d309f40192e6237875db84554f0f"
     },
     {
       "logicalKey": "dataset:v53:character:291",
-      "sha256": "c890e9163930414383afbcf407d021ca76243c14a66576988dfbda5618c1f72b"
+      "sha256": "3bd5d76b6896828438c4b08a57cced2c588b075e3a3fa26f38521e447395ad76"
     },
     {
       "logicalKey": "dataset:v53:character:292",
-      "sha256": "af50f79cd79f75e5f1d3c44aee479556e75895a153515d17e6b1cc303f33db69"
+      "sha256": "f1f3bf6ecfdb3767be74fa2f9f37fc2affc0332bdd0078cf1513eb4c711ff5c2"
     },
     {
       "logicalKey": "dataset:v53:character:293",
-      "sha256": "7d72ac55a42237b2a3202ed4a5e92f7f18096d89ad5838036a3311bcad38c62f"
+      "sha256": "1f0e6647c1dc5f8964aefe27f73166151ea6cbf56bd7b44d689b1f7c30b45541"
     },
     {
       "logicalKey": "dataset:v53:character:294",
-      "sha256": "3410f534e2f339f30eb3da360b0bb86795f3555de9d5d2001a422dcf2702625d"
+      "sha256": "c4ac3fdfd702b75571c12ca83f69a744e3c321475af77023fc6137708f22b91c"
     },
     {
       "logicalKey": "dataset:v53:character:295",
-      "sha256": "8a8e146c3b9a79d96cc4b00f8e313b9368114de38e9280e610c09eadd1052947"
+      "sha256": "0012f632aa369e222b22045fe6982cd584257e50811deb82ef4f715150e05c08"
     },
     {
       "logicalKey": "dataset:v53:character:296",
-      "sha256": "5a75133bbfb6438c6800770ab85a6b03258c9ad73a51974fd94394780002fda8"
+      "sha256": "42c0cd1ac9880ed290c1c400486fe1824bd25b533421faf047858daa14a96a37"
     },
     {
       "logicalKey": "dataset:v53:character:297",
-      "sha256": "164034a5c6729f61881889ab5a98536c2c8f9b3e562678bb1cf3edf643b97c8e"
+      "sha256": "ca36015911ee68ebe9fd300bd3650db281b425fa38cf29d62cfbc9704241d5c2"
     },
     {
       "logicalKey": "dataset:v53:character:298",
-      "sha256": "3935ac791a7ad86a26c9e836fb928471cefa255cd3eee672848f1696d8dac101"
+      "sha256": "46605f8c487f33e60a9c46bd1daf4663ff0fd318e86723760142db776104cb16"
     },
     {
       "logicalKey": "dataset:v53:character:299",
-      "sha256": "d8772609fd6ad16b9656b58184d2669d29fadca42933017622168b214c63a475"
+      "sha256": "50b336622dc986e15b407e3994d08b5e1216e05108692a1eb34165f2968e880b"
     },
     {
       "logicalKey": "dataset:v53:character:3",
-      "sha256": "219292579517ddce37047dce8152feddedb3eec44f95d6ce43a604b931ab47fd"
+      "sha256": "d4de78570897c7920fda8713de1e6e9c2e975e860246e682abf759af2287df03"
     },
     {
       "logicalKey": "dataset:v53:character:300",
-      "sha256": "b134076dcd1c03a365ca2387fd0225b6fb374ff1195272c5fa15f3dde1fe7f0b"
+      "sha256": "531ae16ad19483e2a992f978c80aef4eae650f7f594c4a801440e792ba18fb0e"
     },
     {
       "logicalKey": "dataset:v53:character:301",
-      "sha256": "e3d9d0d9ffd80c97a2d9597cd35337649c566b8bb5e4a5397e02f7a1626fc686"
+      "sha256": "32e6e46baa657939afa2ec9f4a6f46fd5853ded58f85d31e21854ae413ee5e88"
     },
     {
       "logicalKey": "dataset:v53:character:303",
-      "sha256": "4a987fd34fc29e97bd27eab2984db012c49c3e2f88b49269e52ea9851479b6a6"
+      "sha256": "2ecac6a8f3026a40f17eff390de82f7a4742317ce5d927f79dc842a572968d61"
     },
     {
       "logicalKey": "dataset:v53:character:304",
-      "sha256": "f5477c4374d3ae4e7784c763d658cb49a567d83f2007f66cb18b8e35dc46aeba"
+      "sha256": "59952eb568c689616cf5ed9db4f56046865bc7a0a65a1b3ae1a09da621248123"
     },
     {
       "logicalKey": "dataset:v53:character:305",
-      "sha256": "ca24720c609757d98eee51b02d4ba23a7f30944cb4b37ad0ad3027a35f1f5063"
+      "sha256": "7f412eaaba63508a7a95ba1a07f4feadd071b5b7fd9b2281eaa26257a397e32b"
     },
     {
       "logicalKey": "dataset:v53:character:306",
-      "sha256": "5f168d0c69c866c64cbbc49c1a1f03b3b8b46d67497cda99a6f2ab4e59127db9"
+      "sha256": "086b8f7d2526a74fc98bd4d139e77adfba8763ff2bd17fa111c391fb55d5a72d"
     },
     {
       "logicalKey": "dataset:v53:character:309",
-      "sha256": "fd0f9207e00fbcd9194727562ac3074bbeefab7a238329a3f70c38f0c25b8ddb"
+      "sha256": "109d93b01a95160a1ce16552b09eb4ce27ab15509336e1cf54f966f142acc200"
     },
     {
       "logicalKey": "dataset:v53:character:310",
-      "sha256": "fdcc5a5c301e9604d181e51c596478d470bb89cccb01894983b76dd6f8dbdd72"
+      "sha256": "f656a32c8fd92ceacc4126d120f51716d667dd9cf85769a83027c105255032a8"
     },
     {
       "logicalKey": "dataset:v53:character:311",
-      "sha256": "6a0b473cbec5fcf54ea8f6801d9b916fc3e771c44650d217e076fec20a4c970b"
+      "sha256": "cb551e3241f0fbcddce3736cc1d6aedcdb150f3db9c7686034828464816b9d25"
     },
     {
       "logicalKey": "dataset:v53:character:312",
-      "sha256": "934741683fc4c4f9f3303b007f9fb3e31a97684264d7c8968a9c4c1f081183eb"
+      "sha256": "e89649de1964d3144bde24e0675ca0622844b6ef150eb64ae409f0ac98794029"
     },
     {
       "logicalKey": "dataset:v53:character:313",
-      "sha256": "e552b2217a9d128a7e7d2d4e0a7195e73387ca9a5a53c7eb250b6aa6e21076ca"
+      "sha256": "7d3c258170e34c917a82a96891366dbd993d46ffc8963e49422528281a2dafec"
     },
     {
       "logicalKey": "dataset:v53:character:314",
-      "sha256": "a4b69341e0d06b6abd3ea2fa6321edf2d4c51f3c5af4d10f2f13252fabcecda3"
+      "sha256": "7d6cf075bd9c1d03e5e70e7f994dc5348120c1c2ec51956378e415040617b84c"
     },
     {
       "logicalKey": "dataset:v53:character:315",
-      "sha256": "6889033ae02ddd24c974f22a4a34dbde2c768f35a98c177c9935148d70be84cb"
+      "sha256": "72da0684bef5ab92b69b93587b323140f0fac3d09d50e8d7e9d9e9cbe9dc94b3"
     },
     {
       "logicalKey": "dataset:v53:character:316",
-      "sha256": "1382731cc7922e56eede95554c0945e7ead83b16b72c4d53f6eb6d3460485c3e"
+      "sha256": "f1e770069b63e366c96514a5a0a723bd8c58ab9764a0b54229563b20c8367134"
     },
     {
       "logicalKey": "dataset:v53:character:317",
-      "sha256": "51f5ae1a70271fba3fdea3f3c6ed463020f83acfecdee62d378ca35d51993435"
+      "sha256": "fb3f7282a636a6411b17020e214785f6a239a708395765063c18b1a8fccc5192"
     },
     {
       "logicalKey": "dataset:v53:character:318",
-      "sha256": "d81e6ad7f6f3f87db3fec27a060866bc67d8d05da50d772937cd935e0b9224a9"
+      "sha256": "3cd94442fd8e4fd8f6e834015703058e1ead9e5aa7d19a8a87dd47158b86c556"
     },
     {
       "logicalKey": "dataset:v53:character:37",
-      "sha256": "9d8cd043d4336a43351d252a0ec7d8e8aca07a54d452e38e27b484cf6b232fdf"
+      "sha256": "b7d70e596983d31f844f5292442bee4644c4947e2e9e8c1330ba5b62921c8c18"
     },
     {
       "logicalKey": "dataset:v53:character:38",
-      "sha256": "eda5d3acc103933bc9a62d4e5b58b88f6543d8892748ffe712b9e2d985b78ff2"
+      "sha256": "c3e0d116d25c9457d03dd88b3d8ef6050308793373d0b6f2696720925e19d608"
     },
     {
       "logicalKey": "dataset:v53:character:39",
-      "sha256": "8056cb80e51de157e87fb46897022fdeec838c539bf9d69c868c10c93e1a8fec"
+      "sha256": "5d289e56c082975637425334f3cc1082f7822cffd18e092ea74778db16b04ce1"
     },
     {
       "logicalKey": "dataset:v53:character:40",
-      "sha256": "6e8e835b4c4b768e8395a87f1be48dbb4943a4fc67fa70af4a9ad26126458da9"
+      "sha256": "9b51eb1094e3ca437bf7726789e2fd320ccee8113cf90a38ca3a1aadcf39ce4a"
     },
     {
       "logicalKey": "dataset:v53:character:41",
-      "sha256": "f254b0ad2209395c5a79f11b4b4717a8ee0129121d7c70b628240b2760b2c4ab"
+      "sha256": "8cef6a19a38bb011058e64b6d80e95df818cc21e0792b299fdb8a81416586dc8"
     },
     {
       "logicalKey": "dataset:v53:character:42",
-      "sha256": "bc81f17d2a3d4ff9b22ce5d13ec29f04334836e8509354ee7c5fcfab2c7d34b5"
+      "sha256": "b4debcb611063ac340fb9100ad24f5117317a329ca280e99be875b48cf2c0d6d"
     },
     {
       "logicalKey": "dataset:v53:character:43",
-      "sha256": "6d9872e258f28e4f794ec7edf02818bd5c8fc9e06b6ee4f3adfb289c97ef5501"
+      "sha256": "6f31163e8aefb366e3b184b7d87aa8c7fcd9ac2935000ef55ad6d4f46b394f8e"
     },
     {
       "logicalKey": "dataset:v53:character:44",
-      "sha256": "9841e8d3bee4f7922e6fbb3735c1fed29c6abed4250997fe239b06b507d04dfd"
+      "sha256": "a9f595b5ed45a280a0de15dcf0a118d173a8366298a78da81cc8ad00708e7481"
     },
     {
       "logicalKey": "dataset:v53:character:45",
-      "sha256": "79132ea4b6c003d5983f630747af448906f92edbdc062fcc82fa33f57dd0860e"
+      "sha256": "38c4e92ddb7163282223def732dbe5df03e1a8be8ecc481123df96b634493721"
     },
     {
       "logicalKey": "dataset:v53:character:46",
-      "sha256": "52ad5eafa5b108a14ec2aa198a9d42b05306b8815da2627e3e3bd1b38169b081"
+      "sha256": "b804b0ba5986d268089ac758e419a88afd53ea8d50e83f06d28c3fa769392d10"
     },
     {
       "logicalKey": "dataset:v53:character:47",
-      "sha256": "371852b5b440848d689fe9697bda8929b274bec67c039980f383181119002660"
+      "sha256": "b7d3200720fa40e20ecddbec0c90303297ff92c8eae7d2a6f3d289c881f8c32f"
     },
     {
       "logicalKey": "dataset:v53:character:48",
-      "sha256": "9c774bf0919b4fdc418076f254b9247c3a49ff363f79aafa4365cab330fd4f4b"
+      "sha256": "e3975bf1297c126a47bfc0e3948f74d0b0707c40c98ebe22feb251edb10713f9"
     },
     {
       "logicalKey": "dataset:v53:character:49",
-      "sha256": "23d8a102a28a79ae2b3e19cd6d3c23eb70dc10cb0b3ffac2287ef10b1808fbc4"
+      "sha256": "cfa5f2dc0b684c838f99f5e203aca2abd367e39a5c7c86860921c16e8bb911b6"
     },
     {
       "logicalKey": "dataset:v53:character:50",
-      "sha256": "2b3611dd9518109819e0e99e179605cbdcd36164bbe819445e47e769cdf1ce33"
+      "sha256": "ccbeed94460364bce7759503453a46c05e40a431bf9bd2c08ff15865d32c09d6"
     },
     {
       "logicalKey": "dataset:v53:character:51",
-      "sha256": "acd56ddfd178e5111613a2d7d705b8a0c5f2a0d4e7c2f93cf102729091436f16"
+      "sha256": "8090b58b4ebc3f0d291f53a8e249411aad00ac9ca0b68abcabd6ab06f4a6e818"
     },
     {
       "logicalKey": "dataset:v53:character:52",
-      "sha256": "e4b2384c898aad8787a6d088406bda38cc64bf30fc158b3abafa3d90ac5a7cbb"
+      "sha256": "58ab8ed5cd7dc94a5a1d3e2b52cc512c8528cd511707ce33805cf0634a4f1812"
     },
     {
       "logicalKey": "dataset:v53:character:53",
-      "sha256": "0d671e9c0fb5f2f4129a6109e83ecdae5f9fdc0423d6befbc709e180517542f1"
+      "sha256": "dd19316f5f679a6e3a967eeb4be7b90c46715d41def974f59c8cdaae555088df"
     },
     {
       "logicalKey": "dataset:v53:character:54",
-      "sha256": "56cec58643059ccb2a8d66458b8204be475f57d7f6b86bbe0a04f227a048e4f4"
+      "sha256": "a1e2ed459b9281475163ad0696af3d75fce41bf3af55ab62632f470a1b971e3a"
     },
     {
       "logicalKey": "dataset:v53:character:55",
-      "sha256": "33f1709fcb73fb966704c0ba37224194d86c35ab1eb062b9a1a0c1279d60d0db"
+      "sha256": "5441ea4efd9d32ed44c9bbe76664a37685d7bed4c34ec2ad462ab7a3ec5941b7"
     },
     {
       "logicalKey": "dataset:v53:character:56",
-      "sha256": "bb687ac4cc13964f43ce2c6dc3ce9e3683bd58c6b884a605915d524e11b37de4"
+      "sha256": "f22204a572d874ac3e8642a50ff08ca2568a935e38897b9ace353fad2f0a7887"
     },
     {
       "logicalKey": "dataset:v53:character:57",
-      "sha256": "f8f121fafaa9555bf12816497aa3d24ef8baf0ecec7c5ca3a4bc132fc081e0e9"
+      "sha256": "ced3fdfa67d8fc61ec4c50d801393036f06e435a1b7dc604b066648d05e9adf3"
     },
     {
       "logicalKey": "dataset:v53:character:58",
-      "sha256": "a01f1f6bd1ab3afb16f3db4a369646335a3b74fd24b53c7358604417c16112d3"
+      "sha256": "74f7375aff488d4e49cfb4e15005200696644b27f7d6270a472680bc8a05b37e"
     },
     {
       "logicalKey": "dataset:v53:character:59",
-      "sha256": "9aec200741a6be6e63978c247b7d38dec3b11755bd1a0becee594a3c67192e1b"
+      "sha256": "44e5397cb06c03708ad54d66f3909c60cae5642ab7c2e77a2c43a8bc8bb2c933"
     },
     {
       "logicalKey": "dataset:v53:character:6",
-      "sha256": "699e03e206d0b76df2c8594519b5d5e5ca03b6c7437e1a4c4ad8ebc9f76bd02b"
+      "sha256": "3593ce26cc5ff385420c8d7f9e2bb62b34d6f1f278d218aa3326ef9ad3328417"
     },
     {
       "logicalKey": "dataset:v53:character:60",
-      "sha256": "ed406128c73e88d4c9e516d1eee4b80a5978ecc08962b4a401832580a3f6b442"
+      "sha256": "17ea8bcd89b7886d2238e34ba8de35bda50a5dfb96c02de10623278314d03af6"
     },
     {
       "logicalKey": "dataset:v53:character:61",
-      "sha256": "49ee4bcc77750a69851cb3b79785263a31653e2d0ea5dbf40f3898e781487b5b"
+      "sha256": "019362178f1501483b682e309e8849cde782204c760577c9cf99c251b8833dee"
     },
     {
       "logicalKey": "dataset:v53:character:62",
-      "sha256": "f7b3f6fade2ba21a1257e9c4b41b2f7f35cc53143585634a2156e886edbfb7a7"
+      "sha256": "eb8c58dd9f1710a811c849d05c97f27960477617a3bca8eadf235a683026f3f8"
     },
     {
       "logicalKey": "dataset:v53:character:63",
-      "sha256": "f61b8f412d2d6b7ca19e51f3a50e80e9fa37f2a6b7abf2dfda2608c5d8414530"
+      "sha256": "0e94529392ebc9f066266d316105d3ed27a7c23daec584bf9cb8352efcf9943d"
     },
     {
       "logicalKey": "dataset:v53:character:64",
-      "sha256": "864ee34b4cda5a98ad55f46f9220dfc8ca86d2c9f7186fc7720411233f4891e9"
+      "sha256": "9eb2baea2968980d99d27cdecfceab19591a09ef84144b0e815edc9668348403"
     },
     {
       "logicalKey": "dataset:v53:character:65",
-      "sha256": "6f2548c7a60b8fe8251b46bd13ac2d9e4ca939a6f78874647bc585128e9d00e0"
+      "sha256": "7255f540f994936c81c9a11fbac1fbd880b53a4a4dab40f6656296578d7fb8be"
     },
     {
       "logicalKey": "dataset:v53:character:66",
-      "sha256": "2e42c8617f15abeecf711e7cd2c9977b129a10bd9d79997375e8f1982f4aa15d"
+      "sha256": "e625294caf462c8ef69008d8ef4b9962c722632904f4c709786d42c3fc6db87e"
     },
     {
       "logicalKey": "dataset:v53:character:68",
-      "sha256": "2f7150fe43268a42e8716b96982d86000b3adc86a02fe45162baa059380d7343"
+      "sha256": "79d57ae8fbf1ea465c709827cbce1924b90154389587c5e51283197817064588"
     },
     {
       "logicalKey": "dataset:v53:character:69",
-      "sha256": "01979e261c570760fd79f9b45a0d387f7e3547681cdd7fe0aae4836f3b9f8533"
+      "sha256": "11ac527c82a5455bc6e479c326e48ef2d61186f4abfdfbb44a96236edf9f7248"
     },
     {
       "logicalKey": "dataset:v53:character:70",
-      "sha256": "ad02aa26d7e02990b8c720db39c4d19a10f298041a82b70d13408710d3e1ee76"
+      "sha256": "55d30e15fb63217bcb9b522632632c2fcd2ecacb4aca435e4a306c388b970001"
     },
     {
       "logicalKey": "dataset:v53:character:71",
-      "sha256": "bf8bc37be721936e927ed3b85eb081e804ad6b6fb20f00049563bffda08bf835"
+      "sha256": "f474b600ca3b4b034149037147746b734b801b41a6c7c21c441cbf87b02f5925"
     },
     {
       "logicalKey": "dataset:v53:character:72",
-      "sha256": "7e3d22e5004f01bd8d28b17473d53226a807391b344705aaaa1389fc99419f22"
+      "sha256": "93b4c5b6e030c71544ed3b89301f95680a185dc3db05a31f33e085c7805c7104"
     },
     {
       "logicalKey": "dataset:v53:character:80",
-      "sha256": "aa1821a21c94f88109340bd0f6dfe7d0ca57e5d3c1f59d451a554d3bf1455416"
+      "sha256": "e98e9017bd7de461a8f0af14924d815520649b3cda2275c4e627bd96637ba3e2"
     },
     {
       "logicalKey": "dataset:v53:character:81",
-      "sha256": "94f58a7b0dcc3f3625cba3481373539cc05441daea842e42415ef05332a75147"
+      "sha256": "b265a0fa083c5f1916dcaac0b575f9d7d04c0039c5769f9582ffe4f90de68a4f"
     },
     {
       "logicalKey": "dataset:v53:character:82",
-      "sha256": "3931ce76294045b01de2edd0728263c2746ac858860507d7c8f2f01dce3280df"
+      "sha256": "d9dfb5cd71c24d637d2fb0ec69d7ac2781c08ef16e96e4779a7fd46810491683"
     },
     {
       "logicalKey": "dataset:v53:character:83",
-      "sha256": "24e33ac5ef0a86121bd152ff8d22763a2dac03d110b64a515254a9448d375022"
+      "sha256": "9211fbcfa7342528aa23be9260f49829ee3e59172a642104b55ece2a2d165f1f"
     },
     {
       "logicalKey": "dataset:v53:character:84",
-      "sha256": "d796519a381c3029f0d483d82d99507c2f0607e2f90b0743a0423974206a6548"
+      "sha256": "24645a0d4bcc2ce1f09c8d9621a342b5635072c74ee38608166ea6c036efc70b"
     },
     {
       "logicalKey": "dataset:v53:character:85",
-      "sha256": "122710487e964849e484fa09dbcbbf8e7195276ce31cd240edf63e616bb658d2"
+      "sha256": "8a7a4fb33f668a07d3c82965e5f9114028f01a466a9b59e77743cb41417d50bf"
     },
     {
       "logicalKey": "dataset:v53:character:86",
-      "sha256": "c76aa349abf1124a4e7442a5e6db202296b614bf04c39888b1d9fd7858a12eb6"
+      "sha256": "f1b40e9d309f320c25a389c23c91193775efac57f4adc112dc8c4af30cf81527"
     },
     {
       "logicalKey": "dataset:v53:character:88",
-      "sha256": "584710389e69afa782b483f693c36f6a37f21cd25eb4a4a38968900444b75a0c"
+      "sha256": "05f63a075e7c50d42a43f3d783dddfde4cc6460a745e72190a3ed13005d1c9e5"
     },
     {
       "logicalKey": "dataset:v53:character:94",
-      "sha256": "74bb0438d0d270e05fad958a1c816e49899c28aa008573c6d4b49e655f2799c7"
+      "sha256": "77e85480108e25d4780104039c636fd0050acabf30be15aae720bc81e711918e"
     },
     {
       "logicalKey": "dataset:v53:character:95",
-      "sha256": "7b77ca2984ca9b2dc1f30dcb9b4d4bdea7268109cf0c3e1210e7392ba50de8e1"
+      "sha256": "85cb2c6edd5c96a0be12cde2a98637c0abe18ae91be457df93e275fdd1a2104f"
     },
     {
       "logicalKey": "dataset:v53:character:96",
-      "sha256": "34b1e20ad1ad83130324e02c92de370a4600d6431448b71e31332801af78d5f9"
+      "sha256": "80a7378ca9859a4723e4d2cdda9d2659faa5d2adc1ce3f5d69195dc28414f56c"
     },
     {
       "logicalKey": "dataset:v53:character:97",
-      "sha256": "d11ccac3352fa72cda9b4e32e63a3cbae77a9acbf3b35285d2d5b31ab3bdab96"
+      "sha256": "820905712ed22e6f2fdbddaf8ef8c7fffa455e94233c846c53d383c3ac562d97"
     },
     {
       "logicalKey": "dataset:v53:fortunes",
@@ -5290,11 +5407,11 @@
     },
     {
       "logicalKey": "dataset:v53:index",
-      "sha256": "261ca12b607d2447f5cf64062329276ec65e9edf632239ad1f51f2efc0595a5e"
+      "sha256": "30673154a43643f8f2432e73d290ee57e11a3ae73dd96cabecb6511ca6039284"
     },
     {
       "logicalKey": "dataset:v53:lore-index",
-      "sha256": "bcba414810a48e18db73c3bcb607999f001c2c806d9d652e2fd90d5e8a6d3ca5"
+      "sha256": "019816dc74ac0df3dceb09d5399476b710ce917f9370a93425c1dc9bce31abaa"
     },
     {
       "logicalKey": "dataset:v53:lore:0",
@@ -5634,7 +5751,7 @@
     },
     {
       "logicalKey": "dataset:v53:lore:24",
-      "sha256": "071d51fc54b2bc197597925eedd4ddb38bc0c4aa7e40cbd94730d66fcf275cad"
+      "sha256": "c69b6bc0dc8d7dd4c2e2d0cf729480e98f8a84148aeabad482ade07c116d2863"
     },
     {
       "logicalKey": "dataset:v53:lore:240",
@@ -5750,7 +5867,7 @@
     },
     {
       "logicalKey": "dataset:v53:lore:34",
-      "sha256": "ed0f79e854cbc400f08b95956daaf74ca75097181dbca142697d71ad2cb9e69b"
+      "sha256": "e2058cc753437e3ccc0f6eac3f3483dd2ec8d0c895f0ea66fc1bed871b8ad1b9"
     },
     {
       "logicalKey": "dataset:v53:lore:35",
@@ -5843,6 +5960,34 @@
     {
       "logicalKey": "dataset:v53:lore:99",
       "sha256": "691d09f37d80b77544c6d16ab49dd9b79a1cfe3ce95120a26e5f6b5102a5f162"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/characters.legacy",
+      "sha256": "11904d9a28ca5f4b4872a58f9405d59a5ee989d269c4c411c78f1d1e1c4ff65a"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/characters.orama",
+      "sha256": "6315c7370f24cffd68a49b1207072b2456f0e2d8084457ff0663325d79813d31"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/fortunes.legacy",
+      "sha256": "0e56a03da27734aca75a253a3b1120dba2bc243ba7140f77bec4bf695057c113"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/fortunes.orama",
+      "sha256": "3200c1923ac559614b27fbd3f03ff6d9a47064ca190814cd84e07f46f6ab6d20"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/lore.legacy",
+      "sha256": "cba7de4d087c25cc9b3e1da211a14ce2dbabdea67f835094c0c0b23260983f0b"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/lore.orama",
+      "sha256": "705cda46ed1e83c46d89146704e4b3302f78b7130d511a346bbb9ad269f14c98"
+    },
+    {
+      "logicalKey": "dataset:v53:other:search/manifest",
+      "sha256": "1bad1a65d62e075904728585bb7d18caef4d468f5c6df3ea1e44f8c78055b1a7"
     },
     {
       "logicalKey": "public:applause-character-registry",

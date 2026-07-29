@@ -16,8 +16,9 @@ import {
   normalizeMarkdown,
   normalizeSelectedFragment,
   normalizeShareHighlightCandidates,
-  remarkShareHighlight,
   remarkResolvedTermLinks,
+  remarkSearchHighlights,
+  remarkShareHighlight,
   type MarkdownTermCandidate,
   type MarkdownTermLink,
 } from './markdown-term-links';
@@ -65,6 +66,7 @@ export interface MarkdownSectionProps {
   sharedMessageDismissSignal?: number;
   sharedFragment?: string;
   sharedMessage?: string;
+  searchQuery?: string;
   termLinkNavigation?: 'client' | 'document';
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
@@ -218,6 +220,7 @@ export function MarkdownSection({
   sharedMessageDismissSignal,
   sharedFragment,
   sharedMessage,
+  searchQuery = '',
   characterLinks,
   loreLinks,
   excludeLoreTerms = [],
@@ -269,9 +272,12 @@ export function MarkdownSection({
     if (markdownTermMatcher) {
       plugins.push(remarkResolvedTermLinks(markdownTermMatcher));
     }
+    if (searchQuery.trim()) {
+      plugins.push(remarkSearchHighlights(searchQuery));
+    }
     plugins.push(markdownCopyState.plugin);
     return plugins;
-  }, [markdownCopyState, markdownTermMatcher, shareHighlightCandidates]);
+  }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates]);
 
   const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
     if (candidate.linkKind === 'character') {

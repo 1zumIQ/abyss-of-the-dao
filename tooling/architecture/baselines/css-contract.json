@@ -5,7 +5,7 @@
         "stylesheets": [
           "6b49da8482fa11619e4709fc998d564226d94a80e1e1107244fd9d97bbcded1b",
           "f742d770829950c94d1abd56a38e8a83b1fd2493467c0f51e609eea9b11baeea",
-          "efbb869d62be40e5e8e669957731133fbe098b72256fd3ebc08f5af24074a12f"
+          "8f3c804778dc49730bdd79f9a63a86800e13eee59b9a6ef8140c85149120ee7e"
         ]
       }
     ],
@@ -15730,6 +15730,22 @@
           {
             "nodes": [
               {
+                "property": "scrollbar-color",
+                "type": "declaration",
+                "value": "var(--scrollbar-thumb) var(--scrollbar-track)"
+              },
+              {
+                "property": "scrollbar-width",
+                "type": "declaration",
+                "value": "thin"
+              }
+            ],
+            "selector": "html,.c-scroll-region",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
                 "property": "--os-size",
                 "type": "declaration",
                 "value": "var(--scrollbar-size)"
@@ -26927,6 +26943,17 @@
           {
             "nodes": [
               {
+                "property": "background",
+                "type": "declaration",
+                "value": "var(--bg)"
+              }
+            ],
+            "selector": ".c-gallery-loading--stage-only .c-gallery-loading__stage",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
                 "property": "text-align",
                 "type": "declaration",
                 "value": "center"
@@ -28722,7 +28749,7 @@
               {
                 "property": "right",
                 "type": "declaration",
-                "value": "var(--modal-header-controls-offset,1.125rem)"
+                "value": "var(--modal-header-controls-inline-offset,1.125rem)"
               },
               {
                 "property": "bottom",
@@ -28733,9 +28760,40 @@
                 "property": "z-index",
                 "type": "declaration",
                 "value": "var(--z-modal-absolute)"
+              },
+              {
+                "property": "block-size",
+                "type": "declaration",
+                "value": "var(--modal-header-control-size,2.125rem)"
+              },
+              {
+                "property": "min-block-size",
+                "type": "declaration",
+                "value": "var(--modal-header-control-size,2.125rem)"
               }
             ],
             "selector": ".c-character-modal__media>.c-character-applause-pill--modal",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "border",
+                "type": "declaration",
+                "value": "0"
+              },
+              {
+                "property": "padding-block",
+                "type": "declaration",
+                "value": "0"
+              },
+              {
+                "property": "box-shadow",
+                "type": "declaration",
+                "value": "inset 0 0 0 .0625rem #e4c87861,inset 0 .0625rem #f2ead80a,0 .125rem .5rem #00000038"
+              }
+            ],
+            "selector": ".c-character-modal__media>.c-character-applause-pill--modal[data-has-rank=true]",
             "type": "rule"
           },
           {
@@ -29171,8 +29229,31 @@
                 "value": "#e4c87824"
               }
             ],
-            "selector": ".c-portrait-switch--indices .c-portrait-switch__button:hover:not([data-active=true]),.c-portrait-switch--indices .c-portrait-switch__button:focus-visible:not([data-active=true])",
+            "selector": ".c-portrait-switch--indices .c-portrait-switch__button:focus-visible:not([data-active=true])",
             "type": "rule"
+          },
+          {
+            "name": "media",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "color",
+                    "type": "declaration",
+                    "value": "#f5e7bd"
+                  },
+                  {
+                    "property": "background",
+                    "type": "declaration",
+                    "value": "#e4c87824"
+                  }
+                ],
+                "selector": ".c-portrait-switch--indices .c-portrait-switch__button:hover:not([data-active=true])",
+                "type": "rule"
+              }
+            ],
+            "params": "(hover:hover) and (pointer:fine)",
+            "type": "at-rule"
           },
           {
             "nodes": [
@@ -29204,6 +29285,16 @@
           {
             "nodes": [
               {
+                "property": "left",
+                "type": "declaration",
+                "value": "var(--modal-header-controls-inline-offset,1.125rem)"
+              },
+              {
+                "property": "bottom",
+                "type": "declaration",
+                "value": "var(--modal-header-controls-offset,1.125rem)"
+              },
+              {
                 "property": "z-index",
                 "type": "declaration",
                 "value": "var(--z-modal-absolute)"
@@ -29227,16 +29318,6 @@
                 "property": "position",
                 "type": "declaration",
                 "value": "absolute"
-              },
-              {
-                "property": "bottom",
-                "type": "declaration",
-                "value": ".75rem"
-              },
-              {
-                "property": "left",
-                "type": "declaration",
-                "value": ".75rem"
               }
             ],
             "selector": ".c-character-modal__portrait-controls",
@@ -29244,6 +29325,11 @@
           },
           {
             "nodes": [
+              {
+                "property": "--portrait-switch-button-size",
+                "type": "declaration",
+                "value": "calc(var(--modal-header-control-size,2.125rem) - .5rem)"
+              },
               {
                 "property": "flex",
                 "type": "declaration",
@@ -30531,9 +30617,29 @@
           {
             "nodes": [
               {
+                "property": "padding",
+                "type": "declaration",
+                "value": "var(--catalog-highlight-padding,.06rem .2rem)"
+              },
+              {
+                "property": "border-radius",
+                "type": "declaration",
+                "value": "var(--catalog-highlight-radius,.25rem)"
+              },
+              {
                 "property": "color",
                 "type": "declaration",
                 "value": "inherit"
+              },
+              {
+                "property": "background",
+                "type": "declaration",
+                "value": "var(--catalog-highlight-background,#c8a45a2e)"
+              },
+              {
+                "property": "box-shadow",
+                "type": "declaration",
+                "value": "var(--catalog-highlight-shadow,0 0 0 .0625rem #d3b1632e)"
               },
               {
                 "property": "-webkit-box-decoration-break",
@@ -30546,32 +30652,12 @@
                 "value": "clone"
               },
               {
-                "property": "background",
-                "type": "declaration",
-                "value": "#c8a45a2e"
-              },
-              {
-                "property": "border-radius",
-                "type": "declaration",
-                "value": ".25rem"
-              },
-              {
-                "property": "padding",
-                "type": "declaration",
-                "value": ".06rem .2rem"
-              },
-              {
                 "property": "display",
                 "type": "declaration",
                 "value": "inline"
-              },
-              {
-                "property": "box-shadow",
-                "type": "declaration",
-                "value": "0 0 0 .0625rem #d3b1632e"
               }
             ],
-            "selector": ".c-shared-fragment-highlight",
+            "selector": ".c-catalog-highlight",
             "type": "rule"
           },
           {
@@ -31804,6 +31890,56 @@
               }
             ],
             "selector": ".c-markdown-body code",
+            "type": "rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "--catalog-highlight-padding",
+                "type": "declaration",
+                "value": "0"
+              },
+              {
+                "property": "--catalog-highlight-radius",
+                "type": "declaration",
+                "value": ".125rem"
+              },
+              {
+                "property": "--catalog-highlight-background",
+                "type": "declaration",
+                "value": "currentColor"
+              }
+            ],
+            "selector": ".c-character-link,.c-lore-link",
+            "type": "rule"
+          },
+          {
+            "name": "supports",
+            "nodes": [
+              {
+                "nodes": [
+                  {
+                    "property": "--catalog-highlight-background",
+                    "type": "declaration",
+                    "value": "color-mix(in srgb, currentColor 18%, transparent)"
+                  }
+                ],
+                "selector": ".c-character-link,.c-lore-link",
+                "type": "rule"
+              }
+            ],
+            "params": "(color:color-mix(in lab, red, red))",
+            "type": "at-rule"
+          },
+          {
+            "nodes": [
+              {
+                "property": "--catalog-highlight-shadow",
+                "type": "declaration",
+                "value": "none"
+              }
+            ],
+            "selector": ".c-character-link,.c-lore-link",
             "type": "rule"
           },
           {
@@ -52066,13 +52202,13 @@
           }
         ],
         "counts": {
-          "declarations": 6698,
+          "declarations": 6714,
           "keyframes": 30,
           "layers": 5,
-          "media": 71,
-          "rules": 2150
+          "media": 72,
+          "rules": 2157
         },
-        "semanticSha256": "efbb869d62be40e5e8e669957731133fbe098b72256fd3ebc08f5af24074a12f"
+        "semanticSha256": "8f3c804778dc49730bdd79f9a63a86800e13eee59b9a6ef8140c85149120ee7e"
       },
       {
         "ast": [
@@ -55971,6 +56107,11 @@
         "kind": "project",
         "params": "\"../modules/catalog/modal/ui/modal.css\"",
         "path": "src/modules/catalog/modal/ui/modal.css"
+      },
+      {
+        "kind": "project",
+        "params": "\"../shared/ui/search-highlight.css\"",
+        "path": "src/shared/ui/search-highlight.css"
       },
       {
         "kind": "project",

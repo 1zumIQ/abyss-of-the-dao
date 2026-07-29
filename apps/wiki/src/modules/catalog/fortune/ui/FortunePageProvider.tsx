@@ -15,6 +15,16 @@ import {
   useFortuneDescriptions,
   type FortuneDescriptionsState,
 } from '@/modules/catalog/fortune/client';
+import {
+  useCatalogSearch,
+  type CatalogSearchState,
+} from '@/modules/catalog/search/client';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
+import {
+  replaceCatalogSearchQuery,
+  SearchHighlightProvider,
+  useCatalogLocationSearch,
+} from '@/shared/ui';
 
 type FortunePageContextValue = {
   version: VersionKey;
@@ -28,6 +38,9 @@ type FortunePageContextValue = {
   descriptions: FortuneDescriptionsState;
   preloadDescriptions: () => void;
   retryDescriptions: () => void;
+  search: CatalogSearchState;
+  preloadSearch: () => void;
+  retrySearch: () => void;
 };
 
 const FortunePageContext = createContext<FortunePageContextValue | null>(null);
@@ -41,7 +54,11 @@ type FortunePageProviderProps = {
 export function FortunePageProvider({ version, initialData, children }: FortunePageProviderProps) {
   const [selectedCategory, setSelectedCategory] = useState<FortuneCategoryId | 'all'>('all');
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
-  const [query, setQueryValue] = useState('');
+  const locationSearch = useCatalogLocationSearch();
+  const query = useMemo(
+    () => new URLSearchParams(locationSearch).get('q') ?? '',
+    [locationSearch],
+  );
   const [descriptionsEnabled, setDescriptionsEnabled] = useState(false);
   const fortuneIds = useMemo(
     () => initialData.fortunes.map((fortune) => fortune.id),
@@ -58,6 +75,25 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
     expectedFortuneIds: fortuneIds,
     enabled: descriptionsEnabled,
   });
+  const expectedSearchKeys = useMemo(
+    () => fortuneIds.map((id) => `fortune:${id}`),
+    [fortuneIds],
+  );
+  const searchActive = normalizeSearchQuery(query).length > 0;
+  const {
+    state: search,
+    preload: preloadSearch,
+    retry: retrySearch,
+  } = useCatalogSearch({
+    identity: {
+      sourceVersion: version,
+      generatedAt: initialData.generatedAt,
+      scope: 'fortunes',
+    },
+    expectedKeys: expectedSearchKeys,
+    query,
+    enabled: searchActive,
+  });
 
   const selectFortune = useCallback((id: number) => {
     setSelectedFortuneId(id);
@@ -65,8 +101,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
   }, []);
 
   const setQuery = useCallback((value: string) => {
-    setQueryValue(value);
-    if (value.trim()) setDescriptionsEnabled(true);
+    replaceCatalogSearchQuery(value);
   }, []);
 
   const value = useMemo<FortunePageContextValue>(
@@ -82,6 +117,9 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       descriptions,
       preloadDescriptions,
       retryDescriptions,
+      search,
+      preloadSearch,
+      retrySearch,
     }),
     [
       version,
@@ -94,10 +132,19 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       descriptions,
       preloadDescriptions,
       retryDescriptions,
+      search,
+      preloadSearch,
+      retrySearch,
     ],
   );
 
-  return <FortunePageContext.Provider value={value}>{children}</FortunePageContext.Provider>;
+  return (
+    <FortunePageContext.Provider value={value}>
+      <SearchHighlightProvider query={query}>
+        {children}
+      </SearchHighlightProvider>
+    </FortunePageContext.Provider>
+  );
 }
 
 export function useFortunePage(): FortunePageContextValue {

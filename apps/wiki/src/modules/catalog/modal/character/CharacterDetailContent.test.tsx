@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import { SearchHighlightProvider } from '@/shared/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
 function portrait(url: string) {
@@ -541,6 +542,25 @@ describe('CharacterDetailContent', () => {
 
     await user.click(within(highlight as HTMLElement).getByRole('button', { name: '查看分享评论' }));
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+
+  it('highlights the active search query across modal summary and markdown content', () => {
+    const { container } = render(
+      <SearchHighlightProvider query="林若悠 玉灵宫 空明幻体">
+        <CharacterDetailContent
+          character={lin}
+          version="v51"
+          navigationCharacters={[lin, qiao]}
+          favorite={false}
+          showDesktopActions={false}
+        />
+      </SearchHighlightProvider>,
+    );
+
+    expect(within(screen.getByRole('heading', { name: '林若悠' })).getByText('林若悠'))
+      .toHaveClass('c-search-highlight');
+    expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
+      .toEqual(expect.arrayContaining(['林若悠', '玉灵宫', '空明幻体']));
   });
 
   it('ignores shared fragment context from another version of the same character', () => {

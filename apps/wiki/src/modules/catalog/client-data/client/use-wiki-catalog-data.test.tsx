@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  loreSearchIndexCodec,
+  fortuneDescriptionsCodec,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
 } from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from './provider';
@@ -11,7 +11,7 @@ import { useWikiCatalogData } from './use-wiki-catalog-data';
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';
 const REVISION = `sha256:${'d'.repeat(64)}`;
-const PATHNAME = `/api/v1/catalog/v52/lore/search-index?revision=${REVISION}`;
+const PATHNAME = `/api/v1/catalog/v52/fortunes/descriptions?revision=${REVISION}`;
 
 function wrapper({ children }: { children: ReactNode }) {
   return <WikiCatalogDataProvider>{children}</WikiCatalogDataProvider>;
@@ -24,10 +24,10 @@ afterEach(() => {
 describe('useWikiCatalogData', () => {
   it('preloads an immutable URL once and lets the enabled hook consume it', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(
-      loreSearchIndexCodec.encode({
+      fortuneDescriptionsCodec.encode({
         sourceVersion: 'v52',
         generatedAt: GENERATED_AT,
-        entries: [{ id: 1, searchText: '道源' }],
+        descriptions: [{ id: 1, description: '大吉' }],
       }),
     ), {
       headers: {
@@ -40,7 +40,7 @@ describe('useWikiCatalogData', () => {
     const { result, rerender } = renderHook(
       ({ enabled }) => useWikiCatalogData(
         PATHNAME,
-        loreSearchIndexCodec,
+        fortuneDescriptionsCodec,
         {
           sourceVersion: 'v52',
           generatedAt: GENERATED_AT,
@@ -61,8 +61,8 @@ describe('useWikiCatalogData', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     rerender({ enabled: true });
-    await waitFor(() => expect(result.current.data?.entries).toEqual([
-      { id: 1, searchText: '道源' },
+    await waitFor(() => expect(result.current.data?.descriptions).toEqual([
+      { id: 1, description: '大吉' },
     ]));
 
     act(() => result.current.preload());
@@ -71,10 +71,10 @@ describe('useWikiCatalogData', () => {
 
   it('does not preload a resource that SWR already loaded', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(
-      loreSearchIndexCodec.encode({
+      fortuneDescriptionsCodec.encode({
         sourceVersion: 'v52',
         generatedAt: GENERATED_AT,
-        entries: [{ id: 1, searchText: '道源' }],
+        descriptions: [{ id: 1, description: '大吉' }],
       }),
     ), {
       headers: {
@@ -87,7 +87,7 @@ describe('useWikiCatalogData', () => {
     const { result } = renderHook(
       () => useWikiCatalogData(
         PATHNAME,
-        loreSearchIndexCodec,
+        fortuneDescriptionsCodec,
         {
           sourceVersion: 'v52',
           generatedAt: GENERATED_AT,
