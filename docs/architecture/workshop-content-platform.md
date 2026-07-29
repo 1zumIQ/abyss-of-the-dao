@@ -480,11 +480,11 @@ type PublicPackageListItem = {
 - 关键词搜索只覆盖最新 release 的展示标题、短简介、完整 package ID 和发布者当前昵称；V1 不索引 README 正文、历史 release 或条目正文。
 - Proposed 的共享搜索 provider 目标见
   [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md)。Workshop
-  公开目录将作为首个真实 consumer，复用 `@daoyuan/catalog/search/provider` 的泛型
-  runtime，但拥有按 Registry generation 与 Index identity 绑定的独立搜索
-  contract/index lineage；它不读取 Catalog version 的 character/lore/fortune
-  manifest。现有 SSR、URL query、类型筛选、分页和无 JavaScript form 在目标实施后
-  仍保留。
+  公开目录将作为首个真实 consumer，只用 `@daoyuan/search` 的泛型 contract 与
+  substring adapter 包装现有 Registry Index 查询；不使用 Orama，不新增搜索
+  artifact/manifest、`searchRevision`、contract lineage 或 RegistrySnapshot wire。
+  它不读取 Catalog version 的 character/lore/fortune manifest。现有 SSR、URL
+  query、类型筛选、分页和无 JavaScript form 在目标实施后仍保留。
 - 结构化筛选只有 `type = dlc | mod`。V1 不增加标签、评分、热度或推测出的兼容分类；依赖可解性仍由 resolver 针对明确 core 版本计算。
 - 默认顺序固定为 `latestPublishedAt DESC, packageId ASC`。分页使用这两个字段形成的 opaque keyset cursor，不使用会随新增内容漂移的 offset pagination。
 - package 详情默认展示最新 available release，并使用 Index 中按 SemVer 降序的完整正式版本历史；yanked release 仍显示撤回状态并允许打开精确历史详情，但没有新安装入口。若一个 available package 的全部 release 都已 yanked，它不进入目录/搜索，精确 package 页面仍展示历史与“没有可安装版本”。选择历史版本时，标题、简介、关系摘要和 artifact identity 来自同一 Index release 投影，README、条目、顺序和资源元数据来自该投影绑定的同一 ReleaseDocument，不能混用最新文案。

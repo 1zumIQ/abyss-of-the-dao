@@ -346,18 +346,42 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`，以及 provider-neutral 的账户设置呈现）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 Wiki 的 `c-auth-dialog__content--prompt` 与赞数补充信息）。账户设置组件只接收已解码的展示 DTO、文案和动作/链接，不读取 Auth API、Cookie 或环境变量。
 
-### 6.4 `@daoyuan/catalog`
+### 6.4 `@daoyuan/search`
 
-目标中的共享 Catalog 搜索能力由
+目标中的共享搜索能力由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
 [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
-定义，当前仍处于设计访谈阶段、尚未实施。目标将 provider-neutral contract、现有
-substring fallback 与 Orama browser adapter 放入 `packages/catalog`，并要求 Wiki
-与 Workshop 各有真实生产 consumer；Wiki/Workshop 的 fetch、cache、route、筛选和
-UI 状态仍由各 app 拥有。在该 ADR Accepted 并实施前，现有 Wiki 三条搜索链路继续
-是当前事实。Workshop 只复用泛型 provider runtime，Registry Search 继续拥有按固定
-generation 物化和验证的独立 contract/index lineage，不读取 Catalog version 搜索
-manifest。
+定义，当前仍处于设计访谈阶段、尚未实施。目标新增 browser-safe 的
+`packages/search`，承载 provider-neutral contract、fallback 编排、排名比较器、
+拼音 query 规范化以及通用 substring/Orama adapter，并要求 Wiki 与 Workshop 各有
+真实生产 consumer。Orama 与 artifact fallback chain 只用于 Catalog；Workshop
+公开 Registry 目录只使用 substring adapter 包装现有查询。共享包不拥有 Catalog
+或 Registry 文档 schema，也不拥有 app 的 fetch、cache、route、筛选、分页和 UI
+状态。
+
+公开入口：
+
+```text
+@daoyuan/search/provider (Proposed)
+@daoyuan/search/ranking (Proposed)
+@daoyuan/search/query (Proposed)
+@daoyuan/search/query/pinyin (Proposed)
+@daoyuan/search/orama (Proposed)
+@daoyuan/search/substring (Proposed)
+```
+
+公开入口必须显式注册；不提供 `@daoyuan/search` 根入口。所有入口不读取 env，不导入
+React、Next、SWR、Node builtin、app source 或领域 DTO。`pinyin-pro` 不进入该包的
+浏览器依赖图。
+
+### 6.5 `@daoyuan/catalog`
+
+Catalog 专用搜索文档、scope、manifest 与 artifact Zod codec 位于
+`@daoyuan/catalog/search`，并依赖 `@daoyuan/search` 的通用 runtime。Gallery、
+Lore 与 Fortune 共享该 Catalog contract；Workshop Registry Search 不依赖
+`@daoyuan/catalog`，也不新增搜索 artifact lineage；它只对固定 generation 的现有
+Registry Index substring 查询做 provider 形状适配。在上述 ADR 实施前，现有 Wiki
+三条搜索链路继续是当前事实。
 
 公开入口：
 
@@ -371,8 +395,6 @@ manifest。
 @daoyuan/catalog/embed/protocol
 @daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
-@daoyuan/catalog/search/provider (Proposed)
-@daoyuan/catalog/search/orama (Proposed)
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
 @daoyuan/catalog/terms/popover
@@ -386,7 +408,7 @@ manifest。
 
 公开入口必须显式注册；不提供 `@daoyuan/catalog` 根入口。Domain/contracts/protocol 不读取 env，不导入 React、Next、Node 或 server-only 文件。
 
-### 6.5 `@daoyuan/catalog-data`
+### 6.6 `@daoyuan/catalog-data`
 
 拥有：
 
@@ -403,7 +425,9 @@ src/versions/
 src/workshop/card-manifests/
 ```
 
-依赖 `@daoyuan/catalog` 的 domain 与 versioning。生成物继续提交 Git。普通 build 不访问网络，不读取部署 secret。
+依赖 `@daoyuan/catalog` 的 domain、versioning 与 Catalog Search codec。
+Catalog 搜索投影、`pinyin-pro` 构建和 Orama snapshot producer 位于这里；生成物继续
+提交 Git。普通 build 不访问网络，不读取部署 secret。
 
 公开入口：
 
@@ -420,7 +444,7 @@ src/workshop/card-manifests/
 
 `workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
-### 6.6 `@daoyuan/monitoring`
+### 6.7 `@daoyuan/monitoring`
 
 公开入口：
 
