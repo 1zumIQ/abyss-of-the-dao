@@ -6,6 +6,7 @@ import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
+import { coverAdjustedImageSizes } from './cover-image-sizes';
 import {
   forgetOriginalCharacterPortraitLoaded,
   markOriginalCharacterPortraitLoaded,
@@ -39,10 +40,13 @@ export type CharacterPortraitImageProps = CharacterPortraitImageBaseProps & (
   | {
     delivery: 'thumbnail';
     sizes: string;
+    /** Width divided by height for an object-fit: cover container. */
+    coverAspectRatio?: number;
   }
   | {
     delivery: 'original';
     sizes?: never;
+    coverAspectRatio?: never;
   }
 );
 
@@ -69,6 +73,7 @@ export const CharacterPortraitImage = forwardRef<
   onLoad,
   onError,
   sizes,
+  coverAspectRatio,
   ...imageProps
 }, ref) {
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -95,7 +100,10 @@ export const CharacterPortraitImage = forwardRef<
     ? { width: portrait.width, height: portrait.height }
     : { fill: true as const };
   const deliveryProps = delivery === 'thumbnail'
-    ? { quality: 75, sizes }
+    ? {
+        quality: 75,
+        sizes: coverAdjustedImageSizes(sizes, portrait, coverAspectRatio),
+      }
     : { unoptimized: true };
   const placeholderProps = blurDataURL
     ? { placeholder: 'blur' as const, blurDataURL }

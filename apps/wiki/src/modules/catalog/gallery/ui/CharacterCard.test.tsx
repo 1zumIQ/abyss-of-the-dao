@@ -217,8 +217,8 @@ describe('CharacterCard', () => {
       ...character,
       specialPortrait: {
         url: '/portraits/lin-special.webp',
-        width: 1024,
-        height: 1536,
+        width: 1600,
+        height: 900,
         blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
     } satisfies GalleryCharacter;
@@ -234,6 +234,8 @@ describe('CharacterCard', () => {
     );
 
     expectOptimizedPortrait('林若悠', characterWithSpecialPortrait.specialPortrait.url);
+    expect(screen.getByRole('img', { name: '林若悠' }).getAttribute('sizes'))
+      .toContain('2.666667');
 
     rerender(
       <CharacterCard

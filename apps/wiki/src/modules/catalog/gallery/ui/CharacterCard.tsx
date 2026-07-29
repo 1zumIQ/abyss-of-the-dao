@@ -48,6 +48,8 @@ const GALLERY_PORTRAIT_SIZES = [
   '11.5rem',
 ].join(', ');
 
+const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
+
 function CharacterCardComponent({
   character,
   version,
@@ -86,6 +88,7 @@ function CharacterCardComponent({
           portrait={portrait}
           delivery="thumbnail"
           sizes={GALLERY_PORTRAIT_SIZES}
+          coverAspectRatio={GALLERY_PORTRAIT_ASPECT_RATIO}
           alt={character.name}
           fallbackText={character.name.slice(0, 2)}
           loading={imageLoading}

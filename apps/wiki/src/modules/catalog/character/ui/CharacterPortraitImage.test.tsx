@@ -46,6 +46,7 @@ describe('CharacterPortraitImage', () => {
         portrait={portrait}
         delivery="thumbnail"
         sizes="(max-width: 40rem) 50vw, 12rem"
+        coverAspectRatio={2 / 3}
         alt="林若悠"
         loading="lazy"
       />,
@@ -62,6 +63,26 @@ describe('CharacterPortraitImage', () => {
       loading: 'lazy',
     }));
     expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('unoptimized');
+  });
+
+  it('requests enough source pixels when a wide image covers a narrow container', () => {
+    render(
+      <CharacterPortraitImage
+        portrait={{
+          ...portrait,
+          width: 1600,
+          height: 900,
+        }}
+        delivery="thumbnail"
+        sizes="(max-width: 40rem) 50vw, 12rem"
+        coverAspectRatio={2 / 3}
+        alt="南可熙"
+      />,
+    );
+
+    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+      sizes: '(max-width: 40rem) calc(50vw * 2.666667), calc(12rem * 2.666667)',
+    }));
   });
 
   it('serves the original URL unoptimized without a placeholder', () => {
