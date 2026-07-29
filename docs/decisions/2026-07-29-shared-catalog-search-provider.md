@@ -1,6 +1,6 @@
 # ADR：Catalog 共享搜索 Provider 与预构建 Orama 索引
 
-> 状态：Proposed（设计访谈进行中，尚未实施）
+> 状态：Accepted（架构基线已冻结，尚未实施）
 >
 > 日期：2026-07-29
 >
@@ -178,16 +178,21 @@ type SearchHit<TKey extends string, TProvider extends string> = {
   provider: TProvider;
 };
 
-type CatalogSearchOutcome =
+type SearchOutcome<TKey extends string, TProvider extends string> =
   | {
       status: 'success';
-      provider: 'orama' | 'substring';
-      hits: readonly SearchHit<string, 'orama' | 'substring'>[];
+      provider: TProvider;
+      hits: readonly SearchHit<TKey, TProvider>[];
     }
   | {
       status: 'unavailable';
       reason: 'stale-resource' | 'provider-failed';
     };
+
+type CatalogSearchOutcome = SearchOutcome<
+  string,
+  'orama' | 'substring'
+>;
 
 interface SearchProvider<TKey extends string, TProvider extends string> {
   preload(): void;
@@ -225,7 +230,7 @@ query，因为 artifact identity 与查询文本无关。identity、locator、fe
 仍由 owning app 持有或注入。首版不增加公共 loader、引用计数或 `dispose()`
 contract；app 整体销毁时可在自己的资源边界处理中止。
 
-以下语义已经冻结：
+Catalog provider chain 的以下语义已经冻结：
 
 ```text
 SearchProvider
@@ -363,7 +368,8 @@ fingerprint 和 `searchRevision`，不能因依赖升级静默改变索引。
 
 Orama 完成召回后，adapter 用规范化 raw query 与命中文档的完整 `title` 做相等
 比较，相等者提升为 `titleExact` tier。该流程不建立第二份 exact-title map，也不
-依赖 Orama document-store 内部结构；substring fallback 使用同一提升规则。
+依赖 Orama document-store 内部结构。SubstringSearchProvider 不复用该提升流程，
+仍只执行 owning surface 的现有逻辑。
 
 完整排序分两阶段执行：
 
@@ -394,17 +400,38 @@ app-local contract 作为主搜索事实源。
 - Orama persistence format version；
 - 搜索 schema fingerprint；
 - document count 与 `documentSetHash`；
-- artifact byte length 与 SHA-256；
+- artifact SHA-256；
 - 整套资源闭包的 `searchRevision`。
 
 项目拥有的 descriptor 和 document projection 必须从 `unknown` 进入 Zod decoder。
 第三方 Orama snapshot 不能以 TypeScript 断言代替边界验证；它作为受版本、hash、
-长度与恢复后闭包约束的第三方格式处理。
+硬上限与恢复后闭包约束的第三方格式处理。
 
 三份 `.legacy.json` 共用项目拥有的 `CatalogSearchDocuments` Envelope v1。
 `.orama.json` 保持 Orama 原生 persistence JSON，不再外套项目 Envelope，也不把
 第三方 persistence version 冒充项目 `schemaVersion`。两个项目 lineage 的首版
 reader 都只接受 v1，不迁移无版本或历史输入；未知未来 schema version 失败关闭。
+
+`CatalogSearchDocuments` v1 的 data 固定为
+`sourceVersion + generatedAt + scope + documentSetHash + documents`，不包含
+`searchRevision`。该 revision 由包括 legacy payload 自身 hash 在内的 descriptor
+计算，写回 payload 会产生自引用。Orama 原生 snapshot 同样不保存项目 metadata。
+
+领域 contract 始终使用 `key`。Orama adapter 在构建边界机械地把 canonical key
+改名为 Orama 原生 `id`，不注册自定义 `getDocumentIndexId`，artifact 内也不同时
+保存 `key` 与 `id`。恢复时要求 hit ID 与原始 document `id` 相同且唯一，再移除
+engine-specific `id`，以 `key: hit.id` 重建 `CatalogSearchDocument`；只有该领域
+文档进入 Zod、scope 前缀、expected keys 与 `documentSetHash` 校验。Orama `id`
+只是 adapter wire name，不构成第二套领域 identity；映射规则进入 schema/engine
+fingerprint。
+
+`@daoyuan/catalog/search` 导出唯一编译期 `CATALOG_SEARCH_FORMAT`，Catalog Data
+writer 与 browser reader 共用。manifest 的 `schemaFingerprint` 明确命名为
+`oramaSchemaFingerprint`。reader 在恢复 primary 前逐项精确比较 engine version、
+persistence format version、Orama schema、tokenizer 与 ranking fingerprint；
+任一 Orama-specific 字段不匹配都是 primary 可降级失败，可以继续读取同 revision
+legacy。`documentSchemaVersion` 不兼容则 legacy 也不能安全解码，最终返回
+`provider-failed`。首版不做运行时版本协商或“尽量恢复”。
 
 manifest 不保存完整 `documentKeys`。provider loader 必须接收 owning surface 从同版本
 权威数据得到的 `expectedKeys`；恢复后的 Orama keys 和解码后的 legacy keys 都必须
@@ -453,10 +480,11 @@ deployment 时收到 `410`。
 小写十六进制，不带算法前缀且不截断；manifest 内使用
 `searchRevision: "sha256:<hex>"`。
 
-manifest 仍分别记录六个 payload 的 byte length 与字节 SHA-256。每个响应的强 ETag
-使用该文件自身的 `"sha256:<payloadHex>"`，不能复用闭包 revision 冒充文件 ETag。
-reader 在 payload hash 与长度验证完成前不能解码 legacy
-`CatalogSearchDocuments` Envelope 或恢复 Orama 原生 snapshot。
+manifest 仍分别记录六个 payload 的字节 SHA-256。每个响应的强 ETag 使用该文件
+自身的 `"sha256:<payloadHex>"`，不能复用闭包 revision 冒充文件 ETag。reader 在
+有界读取与 payload hash 验证完成前不能解码 legacy `CatalogSearchDocuments`
+Envelope 或恢复 Orama 原生 snapshot；搜索 reader 不读取或比较
+`Content-Length`。
 
 七个成功响应统一使用一年 browser/CDN `immutable, no-transform` 缓存，并保留各自
 payload hash 的强 ETag；同一 locator 不使用 `stale-while-revalidate`。已缓存的旧
@@ -464,14 +492,18 @@ revision 可以继续服务旧页面的完整旧闭包，不算跨版本混用�
 deployment 时才返回 stale-revision `410`。`410` 与 `404` 都使用
 `Cache-Control: no-store`。
 
+`SearchRevisionDescriptor` 精确等于 `CatalogSearchManifest` Envelope v1 去掉
+`data.searchRevision`，不维护第二套 descriptor 字段或 payload 名称数组。固定的
+`scopes.characters/lore/fortunes` 与 `artifacts.orama/legacy` object key 就是规范
+payload slot。writer 与 reader 必须复用同一个 Zod codec 和 descriptor 构造函数。
+
 `searchRevision` 按以下无自引用流程确定性计算：
 
-1. 确定性序列化六份 payload，并计算各自 byte length 与 SHA-256；
-2. 构造不含 `searchRevision` 和公开 locator 的 `SearchRevisionDescriptor`，纳入
-   schema/source/generation identity、三个 scope 的文档闭包、engine/schema
-   fingerprint，以及六份 payload 的规范名称、byte length 与 SHA-256；
+1. 确定性序列化六份 payload，并计算各自 SHA-256；
+2. 构造上述不含 `searchRevision` 的 `SearchRevisionDescriptor`；
 3. 对 descriptor 执行 RFC 8785 JCS canonicalization，再计算 SHA-256；
-4. 用所得 `searchRevision` 确定性生成最终 manifest；Wiki loader 通过固定纯函数
+4. 将结果写入最终 manifest 的 `data.searchRevision`；
+5. 用所得 `searchRevision` 确定性生成最终 manifest；Wiki loader 通过固定纯函数
    派生七个公开 locator。
 
 相同 descriptor 必须产生相同 manifest 字节；任一 payload 或 manifest 语义变化都
@@ -487,7 +519,7 @@ deployment 时才返回 stale-revision `410`。`410` 与 `404` 都使用
 
 manifest 是当前版本搜索资源集合的唯一入口，至少列出统一 `searchRevision`、三个
 固定 scope、各自的文档数和 `documentSetHash`，以及 `.orama.json`、`.legacy.json`
-各自的 byte length 与 SHA-256。每个 scope 的同一个 `documentSetHash` 只绑定该
+各自的 SHA-256。每个 scope 的同一个 `documentSetHash` 只绑定该
 scope 的两份 payload。三个 scope 使用同一个文档 codec 和 Orama schema，但各自
 拥有独立的内容 identity、缓存与闭包验证；一个 scope 的更新不伪装成另一个 scope
 的 `documentSetHash`，同时会改变整套 `searchRevision`。
@@ -495,7 +527,13 @@ scope 的两份 payload。三个 scope 使用同一个文档 codec 和 Orama sch
 source identity、`searchRevision`、document schema version、engine/persistence
 version，以及 schema/tokenizer/ranking fingerprint 只在 manifest 根部保存一次。
 每个 scope 只保存 document count、`documentSetHash`，以及 Orama/legacy 两份
-payload 各自的 byte length 与 SHA-256，不重复共同格式字段。
+payload 各自的 SHA-256，不重复共同格式字段。
+
+manifest 同时保留 `sourceVersion` 与 Catalog 权威数据已有的 `generatedAt`。前者是
+路由和用户选择使用的语义版本，后者用于核对同一版本内的生成数据闭包。loader 必须
+与 owning surface 已有的两项 identity 同时比对；不新增 RSC 字段。`generatedAt`
+继续来自确定性 source timestamp / `SOURCE_DATE_EPOCH`，不能使用搜索构建时的当前
+时间。
 
 manifest 不保存完整 pathname、相对 locator 或 artifact filename。固定
 `sourceVersion + scope + kind + searchRevision` 已能唯一派生 payload URL；route
@@ -511,8 +549,8 @@ slot 名只参与闭包 hash，不作为网络输入。
 - `xxx.orama.json` 是正常路径使用的预构建 Orama JSON persistence snapshot；
 - `xxx.legacy.json` 是 substring fallback 使用的当前统一文档投影，只在 Orama
   artifact 验证、恢复或查询失败后按需加载；
-- 两者由 manifest 中相同的 `documentSetHash` 原子绑定，且分别验证自身内容 hash
-  与长度；
+- 两者由 manifest 中相同的 `documentSetHash` 原子绑定，且分别验证自身内容
+  SHA-256；reader 另对 decoded body 执行固定硬上限；
 - 任一 payload 不能与另一版本、另一 scope 或另一 `documentSetHash` 组合；
 - `legacy` 只表示当前旧式 substring 算法，不表示该文件允许历史或无版本 schema；
   writer 只写 `CatalogSearchDocuments` Envelope v1，未知未来版本仍失败关闭。
@@ -523,6 +561,16 @@ slot 名只参与闭包 hash，不作为网络输入。
 数组执行 RFC 8785 JCS 后计算 SHA-256，并写为 `sha256:<hex>`。同一份数组同时生成
 Orama 与 legacy payload。该 hash 不重复 scope、source identity、Envelope metadata
 或 `sourceOrder`；canonical-key 排序只服务 artifact 确定性。
+
+reader 先有界解码 manifest，从其字段重建 `SearchRevisionDescriptor`，并核对所得
+SHA-256 与客户端携带及 manifest URL 中的 revision 完全一致；再核对 owning
+surface 的 `sourceVersion/generatedAt`。目标 payload 按对应 decoded-body 硬上限
+有界读取并验证 SHA-256，不读取或比较 `Content-Length`。legacy reader 继续核对其
+`sourceVersion/generatedAt/scope/documentSetHash`；Orama reader 恢复原生
+snapshot 后，通过公开 search API 以 `limit: documentCount` 有界枚举全部原始
+document，执行当前 Zod schema、count、key 唯一性、scope key 前缀、
+`documentSetHash` 与 owning surface expected keys 精确闭包验证。reader 不读取
+Orama 内部 document-store 结构。
 
 Orama 成功返回零结果时不加载 `.legacy.json`。取消或过期查询同样不加载 fallback。
 正常路径不把两个 payload 合并下载，从而避免再传输一份只为降级准备的完整正文。
@@ -633,3 +681,9 @@ Workshop 不新增搜索 contract/index lineage：
 | D-052 | Accepted | manifest 不保存 locator 或 filename；Wiki loader 从固定 version/scope/kind/revision 纯函数派生 URL |
 | D-053 | Accepted | 共同 format/source/searchRevision 只存 manifest 根部；scope 仅保存文档闭包与两份 payload identity |
 | D-054 | Accepted | documentSetHash 是规范化文档数组按 canonical key ASCII 排序后的 JCS SHA-256；不纳入 sourceOrder 或重复元数据 |
+| D-055 | Accepted | manifest 同时保留 sourceVersion 与确定性 generatedAt，并与 owning surface 已有数据闭包 identity 一致 |
+| D-056 | Accepted | payload 不包含 searchRevision；reader 从 manifest 重建 descriptor 验 revision，并从 Orama 公开 hits 复验完整文档闭包 |
+| D-057 | Accepted (Refined) | 领域 key 在 Orama adapter 边界机械映射为原生 id；artifact 不重复 key，不使用自定义 identity component |
+| D-058 | Accepted | SearchRevisionDescriptor 精确等于 manifest Envelope v1 去掉 data.searchRevision；writer/reader 复用同一 codec |
+| D-059 | Accepted | writer/reader 共用 CATALOG_SEARCH_FORMAT；Orama format 不匹配可降级，document schema 不兼容则整体失败 |
+| D-060 | Accepted (Simplified) | manifest 不保存 payload byteLength，reader 不比较 Content-Length；仅执行 decoded-body 硬上限与 SHA-256 校验 |

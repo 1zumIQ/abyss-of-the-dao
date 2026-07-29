@@ -478,10 +478,11 @@ type PublicPackageListItem = {
 - DLC 的 `publisher` 为 `null` 并由 UI 展示官方标识；MOD 展示 RegistrySnapshot 物化时的 profile 当前 Discord 昵称和头像。昵称或头像变化不修改历史 release 或 `.dymod`，但若需要影响公开目录，会作为公开目录 mutation 生成新 generation。
 - `currentAvatarUrl` 只能是 Workshop 自己持有并允许公开的 URL；V1 没有这样的公开对象时安全返回 `null` 并显示占位头像，不能把 Discord 原始用户 ID、avatar hash 或两者拼成 Discord CDN URL。
 - 关键词搜索只覆盖最新 release 的展示标题、短简介、完整 package ID 和发布者当前昵称；V1 不索引 README 正文、历史 release 或条目正文。
-- Proposed 的共享搜索 provider 目标见
+- 已冻结、尚未实施的共享搜索 provider 目标见
   [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md)。Workshop
-  公开目录将作为首个真实 consumer，只用 `@daoyuan/search` 的泛型 contract 与
-  substring adapter 包装现有 Registry Index 查询；不使用 Orama，不新增搜索
+  公开目录将作为首个真实 consumer，只用 `@daoyuan/search/provider` 的泛型
+  contract 与 `@daoyuan/search/substring` adapter 包装现有 Registry Index 查询；
+  不使用 Orama，不新增搜索
   artifact/manifest、`searchRevision`、contract lineage 或 RegistrySnapshot wire。
   它不读取 Catalog version 的 character/lore/fortune manifest。现有 SSR、URL
   query、类型筛选、分页和无 JavaScript form 在目标实施后仍保留。

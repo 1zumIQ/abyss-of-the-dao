@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-28
+> 最近更新：2026-07-29
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -75,23 +75,26 @@ Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fort
 目标中的 Catalog Search Index 演进由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
 [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
-定义，当前为 Proposed/Draft，尚未取代上述已实施事实。目标将 Gallery、Lore 与
+定义，当前为 Frozen/Accepted 目标，尚未取代上述已实施事实。目标将 Gallery、Lore 与
 Fortune 搜索统一为 `@daoyuan/catalog/search` 拥有的版本化文档/索引 contract，以
 带领域前缀的 canonical key 形成跨 scope identity，并让预构建 Orama 与 substring fallback
 消费同一份已验证投影。每个 Catalog 版本使用一份统一 manifest，并按
 `characters | lore | fortunes` 生成三份同格式 scope 索引；三者拥有独立内容
 identity、缓存与闭包验证，不生成第四份聚合 snapshot。每个 scope 使用
 `xxx.orama.json` 主 snapshot 与按需 `xxx.legacy.json` substring fallback 文档，
-manifest 以共同的文档集合 identity 和各自的 hash/length 将两者原子绑定；`legacy`
+manifest 以共同的文档集合 identity 和各自的 hash 将两者原子绑定；`legacy`
 不表示接受历史 schema。七个公开 URL 使用同一个 deployment-local
-`searchRevision`，各 payload 仍验证自身 hash/length。manifest、artifact、route
+`searchRevision`，各 payload 仍验证自身 hash。manifest、artifact、route
 与消费者同部署原子切换；Gallery/Lore 旧搜索 lineage 可在该部署删除，不跨
 Production deployment 兼容。Fortune descriptions lineage 因详情展示继续保留，
 只退出搜索职责。目标 `CatalogSearchManifest` 与三个 scope 共用的
 `CatalogSearchDocuments` 分别从 Envelope v1 开始，首版不读取历史版本；Orama
 artifact 保持第三方原生 persistence JSON，不外套项目 Envelope，其
-engine/persistence version、fingerprint、hash/length 与恢复后 key 闭包由 manifest
-共同约束。Catalog Data 另生成 client-safe 的
+engine/persistence version、fingerprint、hash、decoded-body 硬上限与恢复后 key
+闭包由 manifest 共同约束。六份 payload 不保存由自身 hash 参与计算的
+`searchRevision`；reader
+从 manifest 重建 descriptor 验证 revision，再从 legacy Envelope 或 Orama 公开
+hits 复验文档闭包。Catalog Data 另生成 client-safe 的
 `sourceVersion → searchRevision` deployment metadata，由 Wiki 客户端随页面与
 route 原子发布，不加入 RSC wire，也不提供 latest discovery。未知未来项目 schema
 或不匹配的第三方 persistence 均失败关闭。

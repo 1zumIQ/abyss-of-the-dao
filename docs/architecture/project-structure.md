@@ -351,7 +351,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 目标中的共享搜索能力由
 [`catalog-search-provider-spec.md`](./catalog-search-provider-spec.md) 与
 [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
-定义，当前仍处于设计访谈阶段、尚未实施。目标新增 browser-safe 的
+定义，当前架构基线已冻结、尚未实施。目标新增 browser-safe 的
 `packages/search`，承载 provider-neutral contract、fallback 编排、排名比较器、
 拼音 query 规范化以及通用 substring/Orama adapter，并要求 Wiki 与 Workshop 各有
 真实生产 consumer。Orama 与 artifact fallback chain 只用于 Catalog；Workshop
@@ -362,12 +362,12 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 公开入口：
 
 ```text
-@daoyuan/search/provider (Proposed)
-@daoyuan/search/ranking (Proposed)
-@daoyuan/search/query (Proposed)
-@daoyuan/search/query/pinyin (Proposed)
-@daoyuan/search/orama (Proposed)
-@daoyuan/search/substring (Proposed)
+@daoyuan/search/provider (Target)
+@daoyuan/search/ranking (Target)
+@daoyuan/search/query (Target)
+@daoyuan/search/query/pinyin (Target)
+@daoyuan/search/orama (Target)
+@daoyuan/search/substring (Target)
 ```
 
 公开入口必须显式注册；不提供 `@daoyuan/search` 根入口。所有入口不读取 env，不导入
