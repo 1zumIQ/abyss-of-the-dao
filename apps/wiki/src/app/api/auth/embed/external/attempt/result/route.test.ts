@@ -75,7 +75,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(decodeExternalAuthAttemptResultResponse(body)).toEqual({ status: 'succeeded' });
     expect(JSON.stringify(body)).not.toContain(created.token);
     const setCookie = response.headers.get('set-cookie') ?? '';

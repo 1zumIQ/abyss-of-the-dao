@@ -654,7 +654,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.publishing.config',
       sourceRoot: 'src/modules/catalog/publishing/config',
-      entryFile: 'src/modules/catalog/publishing/config/agent-friendly.cjs',
+      entryFile: 'src/modules/catalog/publishing/config/agent-friendly.mjs',
       importPath: '#publishing/agent-friendly',
       runtimeKind: 'browser-safe',
     },
@@ -924,6 +924,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.character.query', to: 'catalog.data.server' },
     { from: 'catalog.character.query', to: 'catalog.character.domain' },
     { from: 'catalog.character.query', to: 'catalog.character.routes' },
+    { from: 'catalog.character.query', to: 'platform.assets' },
     { from: 'catalog.character.query', to: 'shared.lib' },
     { from: 'catalog.character.contracts', to: 'catalog.character.domain' },
     { from: 'catalog.character.ui', to: 'catalog.versioning' },
@@ -1237,6 +1238,13 @@ const schemaEntries: PublicEntryDefinition[] = [
     sourceRoot: 'packages/schema/src/canonical-json.ts',
     entryFile: 'packages/schema/src/canonical-json.ts',
     importPath: '@daoyuan/schema/canonical-json',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'schema.runtime-environment',
+    sourceRoot: 'packages/schema/src/runtime-environment.ts',
+    entryFile: 'packages/schema/src/runtime-environment.ts',
+    importPath: '@daoyuan/schema/runtime-environment',
     runtimeKind: 'browser-safe',
   },
   {
@@ -2560,6 +2568,23 @@ migratedPublicEntries.push({
 
 migratedPublicEntries.push(
   {
+    id: 'platform.analytics',
+    sourceRoot: 'apps/wiki/src/platform/analytics',
+    entryFile: 'apps/wiki/src/platform/analytics/config.ts',
+    importPath: '@/platform/analytics/config',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'platform.assets',
+    sourceRoot: 'apps/wiki/src/platform/assets',
+    entryFile: 'apps/wiki/src/platform/assets/config.ts',
+    importPath: '@/platform/assets/config',
+    runtimeKind: 'browser-safe',
+  },
+);
+
+migratedPublicEntries.push(
+  {
     id: 'catalog.client-data.domain',
     sourceRoot: 'apps/wiki/src/modules/catalog/client-data/domain',
     entryFile: 'apps/wiki/src/modules/catalog/client-data/domain/index.ts',
@@ -2720,6 +2745,7 @@ const uiAllowedEdges = [...migratedPublicEntries, ...uiEntries].flatMap(({ id: f
   uiEntries.map(({ id: to }) => ({ from, to }))
 ));
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'monitoring.server', to: 'schema.runtime-environment' },
   { from: 'wiki.monitoring.server', to: 'catalog.applause.server' },
   { from: 'wiki.monitoring.server', to: 'platform.redis.server' },
   { from: 'workshop.monitoring.server', to: 'catalog.applause.protocol' },

@@ -47,7 +47,7 @@ describe('/api/auth/embed/fallback', () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('set-cookie')).toContain(
       `${config.embedCookieName}=${token}`,
     );

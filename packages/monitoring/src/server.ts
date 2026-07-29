@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
 export const PRODUCTION_READINESS_SECRET_VARIABLE =
@@ -12,9 +13,12 @@ export type MonitoringEnvironment =
 
 export type MonitoringZone = 'wiki' | 'workshop';
 
+export type MonitoringCdn = 'cloudflare' | 'vercel';
+
 export type MonitoringRouteOptions = Readonly<{
   component: string;
   zone: MonitoringZone;
+  cdn?: MonitoringCdn;
   environment?: () => MonitoringEnvironment;
   isEnabled?: (environment: MonitoringEnvironment) => boolean;
 }>;
@@ -48,6 +52,7 @@ const RETRY_AFTER_SECONDS = '5';
 type ResolvedMonitoringRouteOptions = Readonly<{
   component: string;
   zone: MonitoringZone;
+  cdn: MonitoringCdn;
   environment: () => MonitoringEnvironment;
   isEnabled: (environment: MonitoringEnvironment) => boolean;
 }>;
@@ -58,28 +63,35 @@ function resolveOptions(
   return Object.freeze({
     component: componentSchema.parse(options.component),
     zone: zoneSchema.parse(options.zone),
+    cdn: options.cdn ?? 'vercel',
     environment: options.environment ?? (() => process.env),
     isEnabled: options.isEnabled ?? (() => true),
   });
 }
 
 function responseHeaders(
-  options: Pick<ResolvedMonitoringRouteOptions, 'component' | 'zone'>,
+  options: Pick<ResolvedMonitoringRouteOptions, 'cdn' | 'component' | 'zone'>,
 ): Headers {
-  return new Headers({
+  const headers = new Headers({
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
-    'Vercel-CDN-Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'X-Daoyuan-Monitor-Component': options.component,
     'X-Daoyuan-Zone': options.zone,
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
   });
+  headers.set(
+    options.cdn === 'cloudflare'
+      ? 'Cloudflare-CDN-Cache-Control'
+      : 'Vercel-CDN-Cache-Control',
+    'no-store',
+  );
+  return headers;
 }
 
 function emptyResponse(
   status: number,
-  options: Pick<ResolvedMonitoringRouteOptions, 'component' | 'zone'>,
+  options: Pick<ResolvedMonitoringRouteOptions, 'cdn' | 'component' | 'zone'>,
 ): Response {
   return new Response(null, {
     status,
@@ -154,7 +166,8 @@ export function createProductionReadinessHandler(
 
   return async function readiness(request: Request): Promise<Response> {
     const environment = readEnabledEnvironment(options);
-    const secret = environment?.VERCEL_ENV === 'production'
+    const secret = environment
+      && resolveRuntimeEnvironment(environment).environment === 'production'
       ? productionReadinessSecretSchema.safeParse(
         environment[PRODUCTION_READINESS_SECRET_VARIABLE],
       )

@@ -8,6 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createProductionReadinessHandler({
+  cdn: 'cloudflare',
   component: 'community',
   zone: 'wiki',
   probe: probeWikiCommunityReadiness,

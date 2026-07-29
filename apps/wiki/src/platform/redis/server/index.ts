@@ -10,7 +10,11 @@ export type {
   RedisScriptExecutor,
   RedisScriptRunner,
 } from './contracts/redis-script-runner';
-export type { RedisExpiry, RedisStringStore } from './contracts/redis-string-store';
+export type {
+  RedisExpiry,
+  RedisExpiringValueStore,
+  RedisStringStore,
+} from './contracts/redis-string-store';
 export {
   createRedisOperationDeadline,
   type RedisOperationDeadline,

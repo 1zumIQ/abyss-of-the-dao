@@ -4,12 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 3000",
-    "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3000",
-    "build": "pnpm sync:catalog-public && next build",
+    "dev": "vinext dev --hostname 127.0.0.1 --port 3000",
+    "build": "pnpm sync:catalog-public && vinext build",
     "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public",
-    "preview": "next start --hostname 127.0.0.1 --port 3000",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
+    "check:vinext": "vinext check",
+    "cf:types": "wrangler types --env-interface CloudflareEnv",
+    "cf:build:preview": "tsx tooling/cloudflare/run-wrangler.ts preview build",
+    "cf:build:production": "tsx tooling/cloudflare/run-wrangler.ts production build",
+    "cf:upload:preview": "tsx tooling/cloudflare/run-wrangler.ts preview upload",
+    "cf:upload:production": "tsx tooling/cloudflare/run-wrangler.ts production upload",
+    "cf:deploy:preview": "tsx tooling/cloudflare/run-wrangler.ts preview deploy",
+    "cf:deploy:production": "tsx tooling/cloudflare/run-wrangler.ts production deploy",
+    "cf:rollback:preview": "tsx tooling/cloudflare/run-wrangler.ts preview rollback",
+    "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
+    "typecheck": "vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -24,7 +33,7 @@
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {
-    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.cjs"
+    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.mjs"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -35,9 +44,7 @@
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
-    "@vercel/analytics": "catalog:",
-    "@vercel/functions": "catalog:",
-    "@vercel/speed-insights": "catalog:",
+    "@vinext/cloudflare": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "ipaddr.js": "catalog:",
@@ -50,6 +57,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
+    "react-server-dom-webpack": "catalog:",
     "remark-breaks": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
@@ -64,6 +72,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@eslint/compat": "catalog:",
     "@eslint/eslintrc": "catalog:",
@@ -80,15 +89,18 @@
     "@typescript-eslint/parser": "catalog:",
     "@vercel/blob": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "@vitejs/plugin-rsc": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
+    "jsonc-parser": "catalog:",
     "postcss": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "vercel": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vinext": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

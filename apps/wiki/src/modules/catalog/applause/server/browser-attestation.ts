@@ -72,18 +72,20 @@ export function getApplauseWriteAllowedOrigins(
     origins.add(origin);
   }
 
-  for (const key of [
-    'VERCEL_PROJECT_PRODUCTION_URL',
-    'VERCEL_BRANCH_URL',
-    'VERCEL_URL',
-  ] as const) {
-    const raw = env[key]?.trim();
-    if (!raw) continue;
-    const withScheme = raw.startsWith('http://') || raw.startsWith('https://')
-      ? raw
-      : `https://${raw}`;
-    const origin = normalizeOrigin(withScheme);
-    if (origin) origins.add(origin);
+  if (env.DAOYUAN_ENVIRONMENT === undefined) {
+    for (const key of [
+      'VERCEL_PROJECT_PRODUCTION_URL',
+      'VERCEL_BRANCH_URL',
+      'VERCEL_URL',
+    ] as const) {
+      const raw = env[key]?.trim();
+      if (!raw) continue;
+      const withScheme = raw.startsWith('http://') || raw.startsWith('https://')
+        ? raw
+        : `https://${raw}`;
+      const origin = normalizeOrigin(withScheme);
+      if (origin) origins.add(origin);
+    }
   }
 
   return origins;

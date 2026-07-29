@@ -4,15 +4,25 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-28
+> 最近更新：2026-07-29
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
 本文是仓库当前稳定架构的事实源。后续演进不得重新讨论已确认边界；实现与文档不一致时，先修正文档，再扩大边界。
+
+Wiki 迁移到 vinext/Cloudflare Workers 的决策已接受并在 `dev-cf` 完成本地实现；远端
+Cloudflare Preview/Production 尚未发布。在完成远端迁移门禁前，本文后续记录的
+Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边界分别见
+[`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
+和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)。
+`dev-cf` 只用于独立 Cloudflare 线路，不部署或修改任何现有 Vercel deployment、domain、
+environment、canonical 或 redirect，也不迁移旧 Wiki 域名和浏览器本地数据。
+Cloudflare 线路只交付 Wiki，不组合现有 Workshop 或 Scripts；对应 paths 不 proxy、
+不 redirect，也不进入 CF Wiki readiness/runtime graph。
 
 ## 1. 架构原则
 

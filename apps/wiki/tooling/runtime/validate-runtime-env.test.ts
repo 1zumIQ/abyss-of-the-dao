@@ -9,7 +9,7 @@ const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 
 function validEnv(overrides: Record<string, string | undefined> = {}) {
   return {
-    VERCEL_ENV: 'development',
+    DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
@@ -24,6 +24,22 @@ function validEnv(overrides: Record<string, string | undefined> = {}) {
 describe('runtime environment validation', () => {
   it('accepts the complete Auth, Applause, and Redis contract', () => {
     expect(validateRuntimeEnvironment(validEnv())).toEqual([]);
+  });
+
+  it('requires Cloudflare Web Analytics outside development', () => {
+    expect(validateRuntimeEnvironment(validEnv({
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
+    }))).toContainEqual({
+      category: 'Analytics',
+      variable: 'CLOUDFLARE_WEB_ANALYTICS_TOKEN',
+    });
+    expect(validateRuntimeEnvironment(validEnv({
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
+      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'preview-token',
+      DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
+    }))).toEqual([]);
   });
 
   it('keeps the applause secret out of the Auth schema', () => {

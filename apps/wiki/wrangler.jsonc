@@ -1,0 +1,40 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "daoyuan-wiki",
+  "compatibility_date": "2026-07-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "vinext/server/fetch-handler",
+  "workers_dev": false,
+  "preview_urls": true,
+  "routes": [
+    {
+      "pattern": "cf.daoyuan.mayuworld.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "dist/client",
+    "not_found_handling": "none",
+    "binding": "ASSETS"
+  },
+  "images": {
+    "binding": "IMAGES"
+  },
+  "cache": {
+    "enabled": true
+  },
+  "env": {
+    "preview": {
+      "name": "daoyuan-wiki-preview",
+      "routes": [
+        {
+          "pattern": "preview.cf.daoyuan.mayuworld.com",
+          "custom_domain": true
+        }
+      ],
+      "images": {
+        "binding": "IMAGES"
+      }
+    }
+  }
+}

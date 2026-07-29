@@ -54,7 +54,7 @@ describe('/api/auth/embed/external/attempt', () => {
 
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(body?.attemptId).toMatch(/^[A-Za-z0-9_-]{32}$/u);
     expect(body?.pollSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     const startUrl = new URL(body!.startUrl);

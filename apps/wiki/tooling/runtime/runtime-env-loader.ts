@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 
 const require = createRequire(import.meta.url);
 const nextEnvironment = require('@next/env') as typeof import('@next/env');
@@ -13,7 +14,8 @@ export function shouldLoadDevelopmentEnvFiles(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
   if (target === 'production-build') return false;
-  return env.VERCEL_ENV !== 'production' && env.VERCEL_ENV !== 'preview';
+  const environment = resolveRuntimeEnvironment(env).environment;
+  return environment !== 'production' && environment !== 'preview';
 }
 
 export function loadProjectRuntimeEnv(

@@ -13,7 +13,7 @@ import type { OAuthState } from './oauth-state';
 
 const AUTH_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
-  'Vercel-CDN-Cache-Control': 'no-store',
+  'Cloudflare-CDN-Cache-Control': 'no-store',
 });
 
 type OAuthCallbackResult =

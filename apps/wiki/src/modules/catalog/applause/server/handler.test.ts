@@ -131,8 +131,8 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=11');
-    expect(response.headers.get('Vercel-Cache-Tag')).toBe(
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, s-maxage=11');
+    expect(response.headers.get('Cache-Tag')).toBe(
       'applause-rankings:v2:development',
     );
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('0');
@@ -188,7 +188,7 @@ describe('applause API handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('public, s-maxage=7');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, s-maxage=7');
     expect((await response.json()).data.asOf).toBe(cachedAt.toISOString());
   });
 
@@ -213,7 +213,7 @@ describe('applause API handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('12');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
   });
 
   it('returns one complete five-dimensional rankings snapshot without derived fields', async () => {
@@ -292,7 +292,7 @@ describe('applause API handlers', () => {
       expect(item.status).toBe(204);
       expect(item.headers.get('Content-Type')).toBeNull();
       expect(item.headers.get('Cache-Control')).toBe('private, no-store');
-      expect(item.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+      expect(item.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
       expect(item.headers.get('Date')).toBe('Fri, 10 Jul 2026 12:00:00 GMT');
       expect(item.headers.get('RateLimit')).toBe('"applause-day";r=173;t=14400');
       await expect(item.text()).resolves.toBe('');

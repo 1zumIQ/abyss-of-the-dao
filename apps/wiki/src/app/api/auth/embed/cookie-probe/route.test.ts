@@ -54,7 +54,7 @@ describe('/api/auth/embed/cookie-probe', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(data).toMatchObject({
       operation: 'issued',
       challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
@@ -128,4 +128,3 @@ describe('/api/auth/embed/cookie-probe', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
   });
 });
-

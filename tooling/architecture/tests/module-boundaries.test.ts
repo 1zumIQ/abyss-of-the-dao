@@ -865,7 +865,7 @@ describe('module boundary verification', () => {
         {
           id: 'catalog.publishing.config',
           sourceRoot: 'src/modules/catalog/publishing/config',
-          entryFile: 'src/modules/catalog/publishing/config/agent-friendly.cjs',
+          entryFile: 'src/modules/catalog/publishing/config/agent-friendly.mjs',
           importPath: '#publishing/agent-friendly',
           runtimeKind: 'browser-safe',
         },
@@ -875,12 +875,12 @@ describe('module boundary verification', () => {
       'package.json': `${JSON.stringify({
         type: 'module',
         imports: {
-          '#publishing/agent-friendly': './src/modules/catalog/publishing/config/agent-friendly.cjs',
+          '#publishing/agent-friendly': './src/modules/catalog/publishing/config/agent-friendly.mjs',
         },
       }, null, 2)}\n`,
-      'src/modules/catalog/consumer/index.ts': "import config from '#publishing/agent-friendly';\nexport { config };\n",
-      'src/modules/catalog/publishing/config/agent-friendly.cjs': 'module.exports = { enabled: true };\n',
-      'src/modules/catalog/publishing/config/agent-friendly.d.cts': 'declare const config: { enabled: boolean };\nexport = config;\n',
+      'src/modules/catalog/consumer/index.ts': "import { enabled } from '#publishing/agent-friendly';\nexport { enabled };\n",
+      'src/modules/catalog/publishing/config/agent-friendly.mjs': 'export const enabled = true;\n',
+      'src/modules/catalog/publishing/config/agent-friendly.d.mts': 'export const enabled: true;\n',
     }, (projectRoot) => {
       const graph = buildGraph(projectRoot);
       const consumer = graph.nodes.get(path.join(
@@ -892,7 +892,7 @@ describe('module boundary verification', () => {
           specifier: '#publishing/agent-friendly',
           to: path.join(
             projectRoot,
-            'src/modules/catalog/publishing/config/agent-friendly.cjs',
+            'src/modules/catalog/publishing/config/agent-friendly.mjs',
           ),
         }),
       ]));
@@ -900,7 +900,7 @@ describe('module boundary verification', () => {
         expect.objectContaining({
           rule: 'disallowed-entry-edge',
           from: 'src/modules/catalog/consumer/index.ts',
-          to: 'src/modules/catalog/publishing/config/agent-friendly.cjs',
+          to: 'src/modules/catalog/publishing/config/agent-friendly.mjs',
         }),
       ]);
     });

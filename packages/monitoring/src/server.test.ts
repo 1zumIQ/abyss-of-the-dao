@@ -55,6 +55,17 @@ describe('healthz handler', () => {
     expect(response.headers.get('x-daoyuan-zone')).toBe('wiki');
     expect(disabled().status).toBe(404);
   });
+
+  it('uses the selected delivery CDN cache header', () => {
+    const response = createHealthzHandler({
+      cdn: 'cloudflare',
+      component: 'wiki-runtime',
+      zone: 'wiki',
+    })();
+
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.has('vercel-cdn-cache-control')).toBe(false);
+  });
 });
 
 describe('Production readiness handler', () => {

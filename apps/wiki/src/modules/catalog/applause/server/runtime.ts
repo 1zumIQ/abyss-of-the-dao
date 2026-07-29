@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
 import { readAuthPrincipal } from '@/modules/auth/server/principal';
 import { readDpopConsumerRuntimeConfig } from '@/modules/auth/server';
@@ -16,10 +15,11 @@ import {
 import {
   getApplauseAccountIdentifier,
   getApplauseSourceIdentifier,
+  readTrustedClientIpHeader,
   readApplauseRuntimeConfig,
   type ApplauseRuntimeConfig,
 } from './config';
-import { createVercelRuntimeRankingCache } from './ranking-cache';
+import { createRedisRankingCache } from './ranking-cache';
 import {
   createApplauseRankingSnapshotService,
   type ApplauseRankingSnapshots,
@@ -38,7 +38,7 @@ export type ApplauseRuntimeServices = {
   config: ApplauseRuntimeConfig;
   repository: ApplauseRepository;
   rankingSnapshots: ApplauseRankingSnapshots;
-  identifySource(header: string | null): { identifier: string; unknown: boolean };
+  identifySource(request: Request): { identifier: string; unknown: boolean };
   authenticateAccount(request: Request): Promise<
     | { identifier: string }
     | { rateLimited: true; retryAfterSeconds: number }
@@ -87,14 +87,11 @@ export function getApplauseRuntimeServices(
   const dpopSecurityRepository = new RedisDpopSecurityRepository(redisStore, {
     environment: config.environment,
   });
-  const rankingCache = createVercelRuntimeRankingCache({
+  const rankingCache = createRedisRankingCache({
     environment: config.environment,
+    store: redisStore,
     featuredTopDatasetFingerprint: catalog.featuredTopDatasetFingerprint,
     publishedVersionKeys: catalog.publishedVersionKeys,
-    getRuntimeCache: () => getCache({
-      namespace: 'daoyuan-applause',
-      namespaceSeparator: ':',
-    }),
   });
 
   cachedServices = {
@@ -113,8 +110,11 @@ export function getApplauseRuntimeServices(
         loadFeaturedTopDataset: catalog.loadFeaturedTopDataset,
       },
     ),
-    identifySource(header) {
-      return getApplauseSourceIdentifier(header, config.ipHmacSecret);
+    identifySource(request) {
+      return getApplauseSourceIdentifier(
+        readTrustedClientIpHeader(request),
+        config.ipHmacSecret,
+      );
     },
     async authenticateAccount(request) {
       const hasDpopCredential = request.headers.has('authorization')

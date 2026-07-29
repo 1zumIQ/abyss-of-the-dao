@@ -1,4 +1,4 @@
-import agentFriendlyPolicy from '#publishing/agent-friendly';
+import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
-const enabled = agentFriendlyPolicy.isAgentFriendlyEnabled(process.env);
+const enabled = isAgentFriendlyEnabled(process.env);
 console.log(`Agent-friendly Markdown is ${enabled ? 'enabled' : 'disabled'}.`);

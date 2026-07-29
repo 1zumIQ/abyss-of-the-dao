@@ -52,7 +52,6 @@ import {
 const execFileAsync = promisify(execFile);
 
 const DEFAULT_BUCKET = 'daoyuan';
-const DEFAULT_CDN_BASE_URL = 'https://cdn.daoyuan.mayuworld.com';
 const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_NAMESPACE = 'characters/images/v1';
 const HASH_PREFIX_LENGTH = 10;
@@ -685,7 +684,7 @@ export async function syncImageAssets({
   entries,
   manifest,
   bucket = DEFAULT_BUCKET,
-  cdnBaseUrl = DEFAULT_CDN_BASE_URL,
+  cdnBaseUrl,
   force = false,
   dryRun = false,
   verifyContent = false,
@@ -695,6 +694,7 @@ export async function syncImageAssets({
   uploadObject = (upload) => defaultUploadObject(bucket, upload),
   silent = process.env.NODE_ENV === 'test',
 }: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
+  const resolvedCdnBaseUrl = cdnBaseUrl ?? readAssetOrigin(process.env);
   const parsedManifest = imageAssetManifestDataSchema.parse(manifest);
   const profileFingerprint = createImageProfileFingerprint();
   const syncedVersions = new Set(entries.map((entry) => entry.version));
@@ -797,8 +797,8 @@ export async function syncImageAssets({
         variant: 'og',
         outputHash: ogOutputHash,
       });
-      const imageUrl = buildImageAssetUrl(cdnBaseUrl, imageKey);
-      const ogUrl = buildImageAssetUrl(cdnBaseUrl, ogKey);
+      const imageUrl = buildImageAssetUrl(resolvedCdnBaseUrl, imageKey);
+      const ogUrl = buildImageAssetUrl(resolvedCdnBaseUrl, ogKey);
       let shouldUploadImage = reserveOutputKey(reservedKeys, imageKey, imageOutputHash);
       let shouldUploadOg = reserveOutputKey(reservedKeys, ogKey, ogOutputHash);
 
@@ -916,6 +916,15 @@ export async function syncImageAssets({
       Object.entries(nextEntries).sort(([left], [right]) => left.localeCompare(right)),
     ),
   });
+}
+
+function readAssetOrigin(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const configured = env.DAOYUAN_ASSET_ORIGIN?.trim();
+  if (configured) return configured;
+  if (env.NODE_ENV === 'test') return 'https://assets.daoyuan.invalid';
+  throw new Error('DAOYUAN_ASSET_ORIGIN is required for image synchronization');
 }
 
 function sourcePathForVersion(version: ConcreteVersionKey): string {

@@ -1,6 +1,12 @@
 import { z } from 'zod';
+import {
+  resolveRuntimeEnvironment,
+  runtimeEnvironmentSchema,
+  type RuntimeEnvironment,
+  type RuntimeEnvironmentVariable,
+} from '@daoyuan/schema/runtime-environment';
 
-export const authEnvironmentSchema = z.enum(['production', 'preview', 'development']);
+export const authEnvironmentSchema = runtimeEnvironmentSchema;
 
 const canonicalSessionSecretSchema = z.string().superRefine((value, context) => {
   if (value.trim() !== value || value.length % 4 !== 0) {
@@ -21,7 +27,7 @@ const canonicalSessionSecretSchema = z.string().superRefine((value, context) => 
   }
 });
 
-export type AuthEnvironment = z.infer<typeof authEnvironmentSchema>;
+export type AuthEnvironment = RuntimeEnvironment;
 
 export type ConfigSchemaResult<TConfig, TVariable extends string> = Readonly<{
   config: TConfig | null;
@@ -38,7 +44,7 @@ export type AuthSessionRuntimeConfig = Readonly<{
 }>;
 
 export type AuthSessionRuntimeEnvVariable =
-  | 'VERCEL_ENV'
+  | RuntimeEnvironmentVariable
   | 'DAOYUAN_AUTH_SESSION_SECRET';
 
 export type AuthOriginRuntimeConfig = Readonly<{
@@ -46,7 +52,7 @@ export type AuthOriginRuntimeConfig = Readonly<{
 }>;
 
 export type AuthOriginRuntimeEnvVariable =
-  | 'VERCEL_ENV'
+  | RuntimeEnvironmentVariable
   | 'DAOYUAN_AUTH_ORIGIN';
 
 export class AuthSessionConfigurationError extends Error {
@@ -88,14 +94,15 @@ function parseAuthOrigin(
 export function parseAuthOriginRuntimeConfigSchema(
   environment: Readonly<Record<string, string | undefined>>,
 ): ConfigSchemaResult<AuthOriginRuntimeConfig, AuthOriginRuntimeEnvVariable> {
-  const invalidVariables: AuthOriginRuntimeEnvVariable[] = [];
-  const authEnvironment = authEnvironmentSchema.safeParse(environment.VERCEL_ENV);
+  const resolvedEnvironment = resolveRuntimeEnvironment(environment);
+  const invalidVariables: AuthOriginRuntimeEnvVariable[] = [
+    ...resolvedEnvironment.invalidVariables,
+  ];
   const authOrigin = parseAuthOrigin(
     environment.DAOYUAN_AUTH_ORIGIN,
-    authEnvironment.success ? authEnvironment.data : null,
+    resolvedEnvironment.environment,
   );
 
-  if (!authEnvironment.success) invalidVariables.push('VERCEL_ENV');
   if (!authOrigin) invalidVariables.push('DAOYUAN_AUTH_ORIGIN');
   if (!authOrigin || invalidVariables.length > 0) {
     return { config: null, invalidVariables };
@@ -113,21 +120,22 @@ function decodeSessionSecret(value: string): Uint8Array {
 export function parseAuthSessionRuntimeConfigSchema(
   environment: Readonly<Record<string, string | undefined>>,
 ): ConfigSchemaResult<AuthSessionRuntimeConfig, AuthSessionRuntimeEnvVariable> {
-  const invalidVariables: AuthSessionRuntimeEnvVariable[] = [];
-  const authEnvironment = authEnvironmentSchema.safeParse(environment.VERCEL_ENV);
+  const resolvedEnvironment = resolveRuntimeEnvironment(environment);
+  const invalidVariables: AuthSessionRuntimeEnvVariable[] = [
+    ...resolvedEnvironment.invalidVariables,
+  ];
   const sessionSecret = canonicalSessionSecretSchema.safeParse(
     environment.DAOYUAN_AUTH_SESSION_SECRET,
   );
-  if (!authEnvironment.success) invalidVariables.push('VERCEL_ENV');
   if (!sessionSecret.success) invalidVariables.push('DAOYUAN_AUTH_SESSION_SECRET');
-  if (!authEnvironment.success || !sessionSecret.success) {
+  if (!resolvedEnvironment.environment || !sessionSecret.success) {
     return { config: null, invalidVariables };
   }
 
-  const secureCookies = authEnvironment.data !== 'development';
+  const secureCookies = resolvedEnvironment.environment !== 'development';
   return {
     config: Object.freeze({
-      environment: authEnvironment.data,
+      environment: resolvedEnvironment.environment,
       sessionSecret: decodeSessionSecret(sessionSecret.data),
       primaryCookieName: secureCookies
         ? '__Host-daoyuan-session'

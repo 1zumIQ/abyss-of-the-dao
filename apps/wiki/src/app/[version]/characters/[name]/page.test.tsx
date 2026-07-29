@@ -140,14 +140,14 @@ describe('character detail route', () => {
     expect(existsSync(join(root, 'public/favicon.ico'))).toBe(true);
   });
 
-  it('falls back to the stable production origin for metadata', () => {
+  it('uses an invalid fixture origin when local metadata has no configured site', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('VERCEL_ENV', '');
     vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
     vi.stubEnv('VERCEL_BRANCH_URL', '');
     vi.stubEnv('VERCEL_URL', '');
 
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.vercel.app'));
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.invalid'));
   });
 
   it('uses an explicit public site URL for metadata', () => {
@@ -188,12 +188,23 @@ describe('character detail route', () => {
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
   });
 
-  it('ignores unique deployment URLs when a stable production URL is unavailable', () => {
+  it('fails closed when a stable production URL is unavailable', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
     vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.vercel.app'));
+    expect(() => resolveMetadataBaseUrl()).toThrow('A stable Wiki site URL is required.');
+  });
+
+  it('requires the explicit site URL in the Cloudflare runtime', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+
+    expect(() => resolveMetadataBaseUrl()).toThrow(
+      'NEXT_PUBLIC_SITE_URL is required for the Cloudflare Wiki runtime.',
+    );
   });
 });

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
-import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -8,7 +7,7 @@ import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
-import { WikiAnalytics } from './composition/WikiAnalytics';
+import { CloudflareWebAnalytics } from './composition/CloudflareWebAnalytics';
 import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
@@ -78,8 +77,7 @@ export default function RootLayout({
             </UserPreferencesProvider>
           </NuqsAdapter>
         </ToastProvider>
-        <SpeedInsights />
-        <WikiAnalytics />
+        <CloudflareWebAnalytics />
         <WikiScrollbarCompatibility />
       </body>
     </html>

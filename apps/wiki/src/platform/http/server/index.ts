@@ -31,7 +31,10 @@ export function getRequestHeadersOrigin(
     ?? headers.get('host')
     ?? fallback.host;
 
-  if (host === 'vercel.com' || host === 'www.vercel.com') {
+  if (
+    env.DAOYUAN_ENVIRONMENT === undefined
+    && (host === 'vercel.com' || host === 'www.vercel.com')
+  ) {
     const vercelUrl = env.VERCEL_ENV === 'production'
       ? env.VERCEL_PROJECT_PRODUCTION_URL || env.VERCEL_URL
       : env.VERCEL_BRANCH_URL
