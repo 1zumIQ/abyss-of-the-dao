@@ -34,12 +34,12 @@
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.88d81dd2c1.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JYwC7AD0mYw5agAA/vbx4jS42SJP/zdR1SCXaU3UOlY7bmQ3yTyKRvLfF8omhfS+wUi+d6tJX99EAAA=",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.c3f4ed49e2.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAAQAgCdASoHAAoAAkA4JYwC7AD0mYypFHOAAP728eI0uNkiT/83UdUgl2lN1DpWO25kN8k8ikbzbkTlDNAVb5MZ6yrZP7RIAAA=",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.og.cb40e04d97.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.og.380fde4aee.jpg",
               "width": 512,
               "height": 768
             }
@@ -48,12 +48,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.033ed4f230.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JZQAApxUr9awAP7k5vVnXIWrC39uP9kJECvV2mCnbCwoXzE7L4HF3r1aRon4JcgAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.c698e4fe48.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZQAApxtsMPXQAD+5Ob1Z1yFqwt/bj/ZjQUnENyzhihY2F5NsLeBxd69Wx56/+CXIAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.og.dd7c5df96a.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.og.f77150e7ad.jpg",
               "width": 512,
               "height": 768
             }

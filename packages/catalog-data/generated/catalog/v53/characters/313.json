@@ -22,12 +22,12 @@
       "portraits": {
         "default": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.ed22fc527c.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwC7AD0Zi9Xl8AA/olJPfjwCE8j5xzh2N6WO4I469hWrnNbAlovTknvKFMSGwKQJPeFe2eQAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.1ce8d75c72.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZwC7AD0Zi9Xl8AA/olJPfjwCFX3+VOyl5eljuCOOvYVq5zWwJaL05J7yknXrewUCSnaWBPJgAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.og.d4fae507c4.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.og.62fcab6227.jpg",
               "width": 512,
               "height": 768
             }

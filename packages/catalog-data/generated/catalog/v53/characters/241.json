@@ -22,12 +22,12 @@
       "portraits": {
         "default": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.5d65064594.webp",
-            "width": 447,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoGAAoAAkA4JZwCdADzf8QYgAAA/th+//fciNqDxSZj0N6c+fgGiRfS3fGPvshWUz1Ie+Q5xUtT/r8vJdQ9WeyOhpT2fS2IAAA=",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.88fc04bdc7.webp",
+            "width": 608,
+            "height": 1088,
+            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoGAAoAAkA4JZwCdADzdr/QAAD+2H7/99yI2oPFJmPQ3pz5+AaJF9Ld8Y++yFZSyFch3mmS9xb577PegWER9NDZNT+kgtAAAAA=",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.og.1358fe35df.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.og.6341e27131.jpg",
               "width": 512,
               "height": 916
             }
@@ -36,12 +36,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.6f334599d8.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADQAQCdASoHAAoAAkA4JZwAAueB6fQN4AD+/AKktEojJdGguGy5loqi0+hfvZQ4MX7bQUAA",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.image.39bbf11e0a.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAucuLtYUwAD+/AKlZZhnc5TW95n3kU7y1TOGjf58gPvmpo1ovgAAAA==",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.og.c2c55f2379.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%AD%8F%E5%96%91.og.3e0e0c3823.jpg",
               "width": 512,
               "height": 768
             }

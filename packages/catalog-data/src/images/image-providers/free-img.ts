@@ -1,4 +1,4 @@
-import type { ImageProvider } from '../image-provider';
+import type { ImageProvider } from '../image-provider-contract';
 
 const FREE_IMG_HOSTNAME = 'free-img.400040.xyz';
 

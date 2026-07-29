@@ -40,12 +40,12 @@
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.62e9155cc6.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JZQCdAEfbXd4s0YAAP78yQU35iYZw0IH0q10aJKU5i4VsC1njEOh9tHpaxN2m4oP7AAA",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e6279ce842.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAAAQAgCdASoHAAoAAkA4JZQCdAEfbXd4s0YAAP78yQU35iYZw0IH0q10aJKU5iyocYD/RwoFRXsmF2Pirde3YAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.a7c47d0946.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.800d68ce12.jpg",
               "width": 512,
               "height": 768
             }
@@ -54,12 +54,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.bd49dd86cb.webp",
-            "width": 532,
-            "height": 799,
-            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JYgCdADzf/rLYAD++KeKLxwsq8tewRizXHytKixoIAQb7WwePA2nmltDYuu1lhfZayPoCrrrrbp6OAAAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.51d9c4344e.webp",
+            "width": 1023,
+            "height": 1537,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAD0V0ezhXAA/vinii8cLKvMhnw/3caPblE1aB/UpXd+NZpj0e+9eQPE6EbigcxNHAJ+v8iKLPyAAA==",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.27b83ac41a.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.og.565230ba7a.jpg",
               "width": 512,
               "height": 769
             }

@@ -37,12 +37,12 @@
             }
           },
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.6988463f34.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACwAQCdASoHAAoAAkA4JZwAAp0jexegAP70FzVHP1N3ajbhocNPo5mtSg9dZEl7lH5UAIMoVSAAAA==",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.40194143ae.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAp0jf5n7gAD+9Bc1Rz9Td2o24aHDT6OY2Gvag5KFAdSSeALUwewAAA==",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.db59d9ab68.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.472cce3ae4.jpg",
               "width": 512,
               "height": 768
             }
@@ -51,12 +51,12 @@
         "female": [],
         "special": [
           {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.0402b34044.webp",
-            "width": 533,
-            "height": 800,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JagCdAD0uo+N8AAA+X24OzgTcmvmO9Y+9VJ9Pkskz8afN8z/ENMou+FhKhmrGUC+MjepP3tRyxowmksMAAAA",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.4777d7c473.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JagCdAD0uo9+uAAA+X24OzgTcmvmO9Y+9VJ9Pkskz8afN8z/ENMfkMw+Yr+6yWqV8ZG9SfvajljRhNJYYAAA",
             "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.7d1e9c8a78.jpg",
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.og.d1a6c1838e.jpg",
               "width": 512,
               "height": 768
             }
