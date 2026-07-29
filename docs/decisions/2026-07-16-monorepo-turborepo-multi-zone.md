@@ -130,6 +130,7 @@ Scripts    https://scripts.daoyuan.mayuworld.com
 ```text
 packages/config
 packages/ui
+packages/search (Proposed)
 packages/catalog
 packages/catalog-data
 ```
@@ -142,6 +143,12 @@ packages/catalog-data
 
 `packages/ui` 只拥有 shadcn/Radix 基础原语、`cn()` 与共享设计 tokens。Tailwind source detection、页面级 variants、`html`/`body`、页面背景、站点 Header 和应用布局仍由消费 app 所有。
 
+`packages/search` 的新增边界由
+[`2026-07-29-shared-catalog-search-provider.md`](./2026-07-29-shared-catalog-search-provider.md)
+定义。它已满足 Wiki 与 Workshop 两个真实消费者的准入门槛，只拥有
+provider-neutral contract、排名、查询规范化及搜索引擎 adapter，不拥有 Catalog 或
+Registry 领域 schema。
+
 `packages/catalog` 是跨 app 共享的 Catalog 核心，不是完整业务单体。初始范围包括 versioning、Character/Lore/Fortune domain 与 routes、Terms domain/index/popover、Applause domain/protocol，以及已有两个 app 消费的业务 UI。Gallery、Modal、Publishing、Redis Repository 和 Wiki 专属组合继续留在 Wiki。
 
 业务 UI 跟随领域，位于 `packages/catalog/src/<capability>/ui`，不创建按技术类型切分的 `catalog-ui` package。
@@ -149,14 +156,19 @@ packages/catalog-data
 `packages/catalog-data` 拥有原始数据、生成器、已提交生成物与数据读取 adapter。依赖方向为：
 
 ```text
-catalog-data → catalog
-wiki         → catalog + catalog-data
+catalog-data → catalog → search
+wiki         → catalog + catalog-data + search
+workshop     → search
 scripts      → catalog + catalog-data
 ```
 
 ### 7. Package 入口与运行时边界
 
 所有 workspace 使用 `@daoyuan/*` 命名空间并设置 `private: true`。跨 workspace 只能导入 package exports，不得使用 filesystem deep import。
+
+`packages/search` 不提供根 barrel，使用 `provider`、`ranking`、`query`、`query/pinyin`、
+`orama` 与 `substring` 等显式子路径。所有入口保持 browser-safe，不导入 app source
+或领域 DTO。
 
 `packages/catalog` 不提供根 barrel，使用显式子路径，例如：
 

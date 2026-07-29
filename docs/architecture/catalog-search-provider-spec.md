@@ -4,8 +4,9 @@
 >
 > 日期：2026-07-29
 >
-> 范围：`@daoyuan/catalog` 搜索 provider、Catalog Search Index contract、
-> Catalog Data 预构建、Wiki Gallery/Lore/Fortune 搜索与 Workshop 首个消费者
+> 范围：`@daoyuan/search` 通用 provider、`@daoyuan/catalog/search` 的
+> Catalog Search Index contract、Catalog Data 预构建、Wiki Gallery/Lore/Fortune
+> 搜索与 Workshop 首个消费者
 >
 > 关联决策：
 > [`2026-07-29-shared-catalog-search-provider.md`](../decisions/2026-07-29-shared-catalog-search-provider.md)
@@ -24,14 +25,17 @@ Wiki 当前有三种目录内搜索：
 结果。Gallery 还要求全文投影 ID 与轻量人物闭包完全一致。
 
 Workshop 已经拥有公开 Registry 目录、作者工作台、条目和关系目标等搜索入口，但其
-数据来源和业务语义与 Wiki 不同。共享 provider 只统一查询引擎、结果和 fallback
-语义，不把这些页面的数据 authority 或 read model 合并。
+数据来源和业务语义与 Wiki 不同。共享 package 只统一 provider contract、结果、
+排名与取消语义，不强迫两边使用相同引擎、provider chain、数据 authority 或 read
+model。
 
 ## 2. 目标
 
-- 在 `packages/catalog` 建立 Wiki 与 Workshop 可用的稳定搜索 provider contract。
-- 用预构建 Orama 索引作为主 provider。
-- 用当前 deterministic substring 逻辑作为 fallback provider。
+- 在独立 `packages/search` 建立 Wiki 与 Workshop 可用的稳定搜索 provider
+  contract。
+- Catalog 用预构建 Orama 索引作为主 provider，并用当前 deterministic substring
+  逻辑作为 fallback。
+- Workshop 公开 Registry 目录只把现有 substring 搜索适配为共享 provider contract。
 - 为 character、lore、fortune 建立统一搜索文档 schema 和投影。
 - 在构建阶段生成全拼、无声调拼音和首字母搜索字段。
 - 保持现有页面 URL、筛选、导航、loading/error/retry 和可访问性语义。
@@ -46,6 +50,8 @@ Workshop 已经拥有公开 Registry 目录、作者工作台、条目和关系�
 - 不让 Pagefind 与 Orama 同时成为首版主引擎。
 - 不因为共享索引格式就允许 character、lore、fortune 的 numeric ID 互相解释。
 - 不在浏览器运行 `pinyin-pro` 或从可变远程词典生成拼音。
+- 不为 Workshop 新增 Orama、搜索 artifact/manifest、`searchRevision` 或
+  RegistrySnapshot wire 版本。
 
 ## 4. 模块边界
 
@@ -53,23 +59,26 @@ Workshop 已经拥有公开 Registry 目录、作者工作台、条目和关系�
 
 ```text
 catalog-data build
-  -> @daoyuan/catalog/search contract + projection rules
+  -> @daoyuan/catalog/search contract
   -> deterministic documents + pinyin fields + Orama artifact
 
 wiki
   -> Wiki-owned fetch/SWR + route composition
-  -> @daoyuan/catalog/search/provider
+  -> @daoyuan/catalog/search
+  -> @daoyuan/search provider/adapters
   -> domain filters/order/UI
 
 workshop
   -> Workshop-owned pinned Registry/read model
-  -> @daoyuan/catalog/search/provider
+  -> @daoyuan/search provider/adapters
   -> Workshop domain filters/order/UI
 ```
 
-`@daoyuan/catalog/search/provider` 是对 key、文档输入和 provider 名称使用泛型的
-runtime；Catalog contract 与 Workshop Registry contract 各自在 owning domain
-完成特化。它与 `@daoyuan/catalog/search/orama` 必须保持 browser-safe：
+`@daoyuan/search` 是对 key、文档输入和 provider 名称使用泛型的 runtime；
+Catalog contract 与 Workshop Registry contract 各自在 owning domain 完成特化。
+它的显式 `provider`、`ranking`、`query`、`query/pinyin`、`orama` 与
+`substring` 子路径
+必须保持 browser-safe：
 
 - 不导入 Next、React、SWR、Node builtin、环境变量或 app source；
 - 不拥有 HTTP URL、fetch policy、toast、retry button 或页面状态文案；
@@ -77,36 +86,60 @@ runtime；Catalog contract 与 Workshop Registry contract 各自在 owning domai
 - 支持 `AbortSignal`，并确保过期查询结果不会被发布。
 
 Catalog Data 拥有生成器、生成参数和提交到 Git 的确定性 artifact。普通
-`build:data` 不访问网络，也不发布外部对象。
+`build:data` 不访问网络，也不发布外部对象。Catalog 专用文档、scope、manifest
+和 artifact Zod codec 位于 `@daoyuan/catalog/search`；Catalog Data 复用这些 codec
+写入当前版本。`pinyin-pro` 只声明为 Catalog Data 的构建依赖。
+
+provider 实例与缓存由 owning app 管理，不由 `@daoyuan/search` 建立跨 app singleton：
+
+- Catalog identity 为 `sourceVersion + searchRevision + scope`；
+- 同一 Catalog identity 复用一个加载 Promise 和 ready provider；
+- identity 改变时创建新实例，旧实例自然释放；
+- 原始 rejected load Promise 不作为独立全局失败永久缓存；provider 的 degraded 状态
+  与其 Catalog identity 实例同生命周期，并由 surface 现有 retry 显式替换；
+- Workshop provider 由已固定 Index 直接构造，identity 只使用
+  `registryGeneration + pinnedIndexIdentity`，没有独立 artifact load cache。
+
+共享资源生命周期与单次查询生命周期分离：
+
+- 同一 identity 共享一个 artifact 加载 Promise，不绑定任何单次 query signal；
+- query signal 只取消该调用的等待和结果发布；
+- Orama 同步查询无法中途取消，因此在每个 match-tier 查询前后检查 signal 和 stale
+  generation；
+- 取消、组件卸载和过期 query 都不触发 fallback；
+- identity 变化后只丢弃旧 cache 引用，让有界下载自然完成；首版不做引用计数或
+  “最后一个消费者离开时中止”；
+- 只有 owning app 整体销毁资源边界时，才可选择中止尚未完成的加载。
+
+上述共享加载、降级和中止规则适用于拥有外部 artifact 的 Catalog provider chain。
+Workshop 的 `SubstringSearchProvider` 直接查询内存中已固定的 Registry Index，
+`preload()` 是 no-op，不引入第二份资源生命周期或 sticky fallback 状态。
 
 ## 5. 统一文档模型
 
 当前拟定模型：
 
 ```ts
-type CatalogSearchKind = 'character' | 'lore' | 'fortune';
-
 type CatalogSearchDocument = {
   key: string;
-  kind: CatalogSearchKind;
-  sourceId: number;
   title: string;
   aliases: string[];
   keywords: string[];
   content: string;
-  pinyin: string;
+  pinyin: string[];
   pinyinInitials: string;
-  category?: string;
-  href?: string;
 };
 ```
 
 ### 5.1 Identity
 
 - `key` 是索引和 provider hit 的唯一 identity。
-- 首版格式固定为 `${kind}:${sourceId}`。
-- `sourceId` 是非负安全整数，只能在 `kind` 内解释。
-- 同一 artifact 内 `key` 不能重复，且必须与 `kind/sourceId` 的规范拼接完全一致。
+- 首版格式固定为 `character:{id}`、`lore:{id}` 或 `fortune:{id}`。
+- 文档不保存 `kind`；scope descriptor 的 decoder 必须验证所有 key 都符合当前
+  scope 的规范前缀。
+- 同一 artifact 内 `key` 不能重复。
+- provider、`expectedKeys` 和 owning surface 的 join 都只使用 canonical key，不
+  保存或解析第二份数字 ID。
 - reader 不能接受 caller 自报但未出现在验证文档闭包中的 hit。
 
 ### 5.2 字段语义
@@ -115,51 +148,113 @@ type CatalogSearchDocument = {
 - `aliases`：别名或等价名称，不包含正文关键词的复制。
 - `keywords`：领域拥有的重要搜索词。
 - `content`：可全文搜索的正文；不包含为了排序而重复拼接的 title。
-- `pinyin`：只从 `title`、`aliases`、`keywords` 产生的无声调全拼搜索文本。
-- `pinyinInitials`：只与上述重要字段同源的首字母搜索文本。
-- `category`：目录分类；没有分类的文档省略。
-- `href`：稳定公开目标；没有独立目标页面的文档省略。
+- `pinyin`：从 `title`、`aliases`、`keywords` 逐项产生的无声调全拼数组。
+- `pinyinInitials`：只从 `title` 产生的首字母搜索文本。
 
 `content` 不转写拼音；正文中需要通过拼音发现的专有词必须显式进入 `keywords`。
-最终是否将重要字段拼音拆成多个带权字段、是否保留 `href`，仍需逐项确认。确认前
-不得用开放 metadata map 代替明确字段。
+`pinyin` 按 `title → aliases → keywords` 以首次出现顺序稳定去重，保留每个源词条
+边界；`pinyinInitials` 是单个 title-derived 字段，aliases 与 keywords 不生成
+首字母。相关性由第 6.1 节的硬层级表达。文档不包含 `href`，provider 只返回 key，
+owning surface 从同版本权威数据解析导航目标。不得用开放 metadata map 代替明确
+字段。文档也不包含 `category`；可搜索分类名称进入 `keywords`，领域筛选只读取
+owning surface 的权威数据。
+
+原始 `title`、`aliases`、`keywords`、`content` 与 raw query 共用
+`NFKC → trim → Unicode lowercase` 规范化。该分支不删除标点、不去除变音符号，也
+不改写内部空白；输入框仍保留用户原文。`aliases` 和 `keywords` 规范化后移除空值，
+并以首次出现顺序稳定去重。构建端和查询端必须复用 `@daoyuan/search/query` 的同一
+纯函数。
 
 ### 5.3 领域投影
 
 目标投影基线：
 
-| kind | title | aliases | keywords | content | category |
-| --- | --- | --- | --- | --- | --- |
-| character | 人物名 | 人物 aliases | 势力、境界、世界等 | 人物 rawText | 可选 |
-| lore | 词条标题 | 空或明确 alias | keys | 词条 rawText | Lore category |
-| fortune | 气运名 | 空或明确 alias | category label | 效果描述 | Fortune category |
+| kind | title | aliases | keywords | content |
+| --- | --- | --- | --- | --- |
+| character | 人物名 | 人物 aliases | 势力、境界、世界等 | 人物 rawText |
+| lore | 词条标题 | 空或明确 alias | keys 与 category label | 词条 rawText |
+| fortune | 气运名 | 空或明确 alias | category label | 效果描述 |
 
 投影必须从各领域已解码数据产生，不能重新解析页面 HTML。
 
 ## 6. Provider 状态与 fallback
 
-泛型 provider runtime 输出有序 key 和来源；Catalog Search 将其特化为：
+泛型 provider runtime 输出可组合的搜索排名信息；Catalog Search 将其特化为：
 
 ```ts
-type CatalogSearchHit = {
-  key: string;
+type SearchMatchTier = 0 | 1 | 2 | 3 | 4;
+
+type SearchHit<TKey extends string, TProvider extends string> = {
+  key: TKey;
+  matchTier: SearchMatchTier;
   score: number;
+  provider: TProvider;
 };
 
 type CatalogSearchOutcome =
   | {
       status: 'success';
       provider: 'orama' | 'substring';
-      hits: readonly CatalogSearchHit[];
+      hits: readonly SearchHit<string, 'orama' | 'substring'>[];
     }
   | {
       status: 'unavailable';
-      provider: 'orama' | 'substring';
-      recoverable: boolean;
+      reason: 'stale-resource' | 'provider-failed';
     };
+
+interface SearchProvider<TKey extends string, TProvider extends string> {
+  preload(): void;
+
+  search(
+    query: string,
+    signal: AbortSignal,
+  ): Promise<SearchOutcome<TKey, TProvider>>;
+}
+
+function compareSearchRank<
+  TKey extends string,
+  TProvider extends string,
+>(
+  left: SearchHit<TKey, TProvider>,
+  right: SearchHit<TKey, TProvider>,
+): number {
+  return left.matchTier - right.matchTier || right.score - left.score;
+}
 ```
 
+`@daoyuan/search/ranking` 只定义 `0 | 1 | 2 | 3 | 4` 的序数 contract 和比较器，
+不附带标题、拼音或正文等领域名称。它只保证数值越小相关性越高；provider 产生的
+tier 必须是该联合中的有限整数，不能接受负数、浮点数或 `NaN`。
+
+Catalog 在 `@daoyuan/catalog/search` 中定义自己的语义映射：
+
+```ts
+const CATALOG_SEARCH_MATCH_TIER = {
+  titleExact: 0,
+  important: 1,
+  pinyin: 2,
+  content: 3,
+  pinyinInitials: 4,
+} as const satisfies Record<string, SearchMatchTier>;
+```
+
+Workshop 在自己的 Registry Search contract 中定义独立名称和映射，不导入 Catalog
+常量。任何 tier 行为变化都必须更新 `rankingFingerprint` 和对应的
+`searchRevision`。
+
+`preload()` 只启动当前 identity 的共享、无 query signal artifact 加载 Promise；
+`search()` 复用该 Promise，但 query signal 只取消当前调用的等待。preload 不接收
+query，因为 artifact identity 与查询文本无关。identity、locator、fetch 和 cache
+仍由 owning app 持有或注入。首版不再增加公共 `SearchResourceLoader`、引用计数或
+`dispose()` contract；owning app 整体销毁资源边界时可在自己的 adapter 中处理中止。
+
 状态规则：
+
+```text
+SearchProvider
+├─ primary: OramaSearchProvider
+└─ fallback: SubstringSearchProvider
+```
 
 1. 空查询由调用者视为搜索未启用；provider 不负责返回完整目录。
 2. Orama 成功的空 hits 是最终成功结果。
@@ -168,31 +263,160 @@ type CatalogSearchOutcome =
 5. substring provider 只读取同一已验证 document projection，不读取未经解码响应。
 6. substring 也不可用时返回 `unavailable`；共享 package 不产生用户文案。
 7. fallback 不能把部分 Orama hits 与 substring hits 混合成未定义的相关性序列。
+8. success outcome 内每个 hit 的 `provider` 必须等于 outcome 的 `provider`。
+9. `matchTier` 越小相关性越高；`score` 越大相关性越高，且只在同一 tier 内比较。
+10. 首版 provider 返回已验证文档闭包内的全部匹配 key，不应用领域筛选或分页。
+11. 当前 identity 的 primary 首次发生可降级失败后，provider 实例进入 sticky
+    degraded 状态；后续查询直接使用 substring，不重复加载、恢复或查询 Orama。
+12. 同一 degraded 实例共享一个按需 legacy artifact 加载 Promise；加载失败不通过
+    熔断、退避或定时恢复自动重试。
+13. surface 的显式 retry 丢弃当前 identity 的 provider/cache entry，并可用相同
+    identity 创建新实例重新尝试 primary。
+14. 取消、组件卸载和 stale generation 不是 provider failure，不改变实例状态。
+15. `stale-resource` 表示当前 deployment 已不服务请求 identity；禁止 fallback，
+    owning surface 提供 hard reload。
+16. `provider-failed` 只在 primary 与 fallback 都不可用时返回；owning surface
+    沿用现有 retry。
+17. 公共 outcome 不暴露失败 provider、`recoverable` 布尔值、内部 stage 或原始
+    exception；adapter 在自己的日志边界记录诊断。
+18. signal 取消时 `search()` reject 并原样传播 `signal.reason`，不产生
+    `cancelled` outcome；该 rejection 不记录为 provider error，不触发 fallback，
+    也不进入 sticky degraded。
+19. owning query coordinator 在 generation 变化时 abort 旧调用；provider 在每个
+    tier 查询前后检查 signal，composition layer 在发布前再次检查 generation。
+20. 单次查询的取消 rejection 不取消或污染共享 artifact 加载 Promise。
+
+### 6.1 Orama 相关性层级
+
+Orama primary 使用以下硬层级：
+
+1. 原始 query 精确匹配 `title`；
+2. 原始 query 匹配 `title`、`aliases` 或 `keywords`；
+3. 派生全拼 query 匹配上述重要字段；
+4. 原始 query 匹配 `content`；
+5. 派生标题拼音首字母 query 匹配。
+
+层级优先于引擎分数；Orama 分数只在同层级内排序。具体 boost 数值不是持久化
+contract，可以在不改变层级语义和验收样例的前提下调整。
+
+SubstringSearchProvider 完全复用各 surface 现有 substring 逻辑和目标：
+Catalog 继续使用现有 normalize/match/priority primitive，Workshop 继续使用现有
+Registry 查询语义。wrapper 只把现有命中、优先级和顺序机械适配为 `SearchHit`，
+不增加拼音、BM25、boost、typo tolerance 或新的相关性规则。它不需要覆盖 Orama 的
+全部 match tier。
+
+首版 Orama 查询关闭编辑距离 typo tolerance。原文、全拼和标题首字母提供确定性
+召回；只有积累真实漏搜样例和固定评测集后，才能另行引入有限模糊纠错。
+
+中文字段使用 Orama 官方 Mandarin tokenizer。首版采用 token/前缀召回，不额外生成
+任意 infix/ngram 字段；中间片段命中不是 Orama primary 的保证。legacy fallback
+继续使用 substring，但只在 primary 可降级失败时启用，不能因 Orama 零命中启动。
+
+Orama adapter 必须显式把 query limit 设为当前 scope 的 `documentCount`，不能继承
+默认 top-10；完整召回后才执行领域 tie-break、筛选和分页。
+
+adapter 按 `matchTier` 分组执行字段限定查询并按 key 合并：
+
+1. raw query 查询 `title | aliases | keywords`，召回后将完整 title 相等者提升为
+   `titleExact`；
+2. 派生全拼 query 查询 `pinyin`；
+3. raw query 查询 `content`；
+4. 满足长度门槛的首字母 query 查询 `pinyinInitials`。
+
+每个 key 只保留最优 tier。跨 tier 只比较 `matchTier`；同一 tier 内保留 Orama 原生
+score，并可使用字段 boost，例如 raw 重要字段满足 `title > aliases > keywords`。
+boost 不能把低 tier 命中提升到高 tier。
+
+首版 raw 重要字段 boost 固定为 `title: 3`、`aliases: 2`、`keywords: 1`。公开
+contract 只保证严格顺序，不承诺具体数值；数值进入 `rankingFingerprint` 与
+`searchRevision`，以后可基于评测集调整而无需升级文档 schema。
+
+首版使用 Orama 默认 BM25，不引入 QPS/PT15 插件。`matchTier` 是跨 provider 的主
+排序，BM25 只产生同层级 score；更换算法必须基于固定查询评测集，并进入 engine
+fingerprint 与新的 `searchRevision`。
+
+Mandarin tokenizer 通过一个字段感知的薄 wrapper 使用 `prop` 参数选择策略：
+
+- `content` 使用官方 Mandarin stopwords；
+- `title`、`aliases`、`keywords` 使用 Mandarin tokenizer，但不移除 stopwords；
+- `pinyin`、`pinyinInitials` 不应用中文 stopwords。
+
+首版直接使用固定版本的 `@orama/stopwords/mandarin`，不复制官方列表，也不维护
+仓库自定义增删。字段策略、停用词集合及依赖版本必须进入 tokenizer/schema
+fingerprint 和 `searchRevision`，不能因依赖升级静默改变索引。
+
+Orama 完成召回后，adapter 用规范化 raw query 与命中文档的完整 `title` 做相等
+比较，相等者提升为 `titleExact` tier。该流程不建立第二份 exact-title map，也不
+依赖 Orama document-store 内部结构；substring fallback 使用同一提升规则。
+
+排序采用两阶段组合：
+
+```text
+provider: matchTier → provider score
+surface:  sourceOrder → canonical key
+```
+
+共享 `compareSearchRank()` 只比较前两个搜索维度。owning surface 从自己的权威数据
+建立 `sourceOrder`，依次完成领域筛选、共享排名、领域稳定顺序和 canonical key
+兜底，并在完整 tie-break 之后分页。Catalog 的 `sourceOrder` 必须来自与搜索
+artifact 相同版本的数据闭包；Workshop 必须来自同一个 pinned Registry Index。
+
+Orama 查询不得在完整召回前任意截取固定 top-k，否则同分候选可能在领域 tie-break
+前丢失。未来只有规模指标证明必须在 provider 内截断时，才可通过 contract 演进将
+`sourceOrdinal` 作为不透明数值传入或写入投影；共享 provider 不解释其领域含义。
 
 ## 7. Orama artifact
 
 索引由构建任务预生成。公开边界由项目拥有的 descriptor 和第三方 snapshot 两部分
 组成：
 
+- `manifest.*.json` 使用项目拥有的 `CatalogSearchManifest` Envelope v1；
+- 三份 `*.legacy.*.json` 共用项目拥有的 `CatalogSearchDocuments` Envelope v1；
+- `*.orama.*.json` 保持 Orama 原生 persistence JSON，不再外套项目 Envelope。
+
+两个项目 lineage 的首版 reader 都只接受 v1，不迁移无版本或历史输入；未知未来
+schema version 失败关闭。Orama 原生 JSON 不把第三方 persistence version 冒充项目
+`schemaVersion`，其兼容性由 manifest descriptor、文件 identity 与恢复后闭包共同
+验证。
+
 ```ts
-type CatalogSearchIndexDescriptor = {
+type CatalogSearchArtifactIdentity = {
+  byteLength: number;
+  sha256: `sha256:${string}`;
+};
+
+type CatalogSearchScopeDescriptor = {
+  documentCount: number;
+  documentSetHash: `sha256:${string}`;
+  artifacts: {
+    orama: CatalogSearchArtifactIdentity;
+    legacy: CatalogSearchArtifactIdentity;
+  };
+};
+
+type CatalogSearchManifestData = {
   sourceVersion: VersionKey;
   generatedAt: string;
-  scope: CatalogSearchScope;
-  documentCount: number;
-  documentKeys: string[];
-  engine: {
-    name: 'orama';
+  searchRevision: `sha256:${string}`;
+  format: {
+    documentSchemaVersion: 1;
     engineVersion: string;
     persistenceFormatVersion: 1;
     schemaFingerprint: string;
+    tokenizerFingerprint: string;
+    rankingFingerprint: string;
   };
-  artifact: {
-    byteLength: number;
-    sha256: `sha256:${string}`;
+  scopes: {
+    characters: CatalogSearchScopeDescriptor;
+    lore: CatalogSearchScopeDescriptor;
+    fortunes: CatalogSearchScopeDescriptor;
   };
 };
 ```
+
+manifest 不保存完整 `documentKeys`。provider loader 接收 owning surface 从同版本
+权威数据得到的 `expectedKeys`；恢复后的 Orama keys 与解码后的 legacy keys 都必须
+与其构成无重复、无缺失、无额外成员的精确闭包。
 
 每个 Catalog 版本的逻辑拓扑固定为：
 
@@ -206,16 +430,82 @@ generated/catalog/{version}/search/fortunes.orama.json
 generated/catalog/{version}/search/fortunes.legacy.json
 ```
 
+仓库内逻辑生成路径保持稳定；Wiki 公开 locator 使用 deployment-local 的统一搜索
+闭包 revision：
+
+```text
+/api/v1/catalog/{version}/search/manifest.{searchRevision}.json
+/api/v1/catalog/{version}/search/characters.orama.{searchRevision}.json
+/api/v1/catalog/{version}/search/characters.legacy.{searchRevision}.json
+/api/v1/catalog/{version}/search/lore.orama.{searchRevision}.json
+/api/v1/catalog/{version}/search/lore.legacy.{searchRevision}.json
+/api/v1/catalog/{version}/search/fortunes.orama.{searchRevision}.json
+/api/v1/catalog/{version}/search/fortunes.legacy.{searchRevision}.json
+```
+
+Catalog Data 同时生成 client-safe 的 `sourceVersion → searchRevision` deployment
+metadata，由 Wiki 客户端 bundle 直接携带。owning surface 已知当前
+`sourceVersion` 和静态 scope，据此构造 manifest locator；不把
+`searchRevision` 加入 RSC props，也不发起 `/latest` 或运行时 revision discovery。
+manifest reader 仍须反向核对 `sourceVersion + searchRevision`。
+
+该映射、页面消费者、routes 与七份资源必须同部署原子切换。旧客户端 bundle
+自然携带旧 revision：命中 immutable 缓存时继续使用完整旧闭包，缓存未命中并到达
+当前 deployment 时收到 `410`。
+
+七个 URL 使用同一个 `searchRevision`。它是整套 manifest 加六份 artifact 搜索资源
+闭包的统一 SHA-256 identity，不表示任一单独文件的字节 hash。URL 中使用完整 64 位
+小写十六进制，不带算法前缀且不截断；manifest 内使用
+`searchRevision: "sha256:<hex>"`。
+
+manifest 仍分别记录六个 payload 的 byte length 与字节 SHA-256。每个响应的强 ETag
+使用该文件自身的 `"sha256:<payloadHex>"`；不能把闭包 revision 作为七份不同响应的
+字节 ETag。reader 完成有界读取、长度与 payload hash 验证后才能解码 legacy
+`CatalogSearchDocuments` Envelope 或恢复 Orama 原生 snapshot。
+
+七个成功响应统一发送：
+
+```http
+Cache-Control: public, max-age=31536000, immutable, no-transform
+CDN-Cache-Control: public, max-age=31536000, immutable, no-transform
+ETag: "sha256:<payloadHash>"
+```
+
+同一 locator 的字节永不变化，不使用 `stale-while-revalidate`。浏览器或 CDN 已缓存
+的上一 deployment revision 可以继续服务该旧页面的完整旧闭包，这不构成新旧资源
+混用；缓存未命中并到达当前 deployment 时才应用 stale-revision 的 `410`。`410` 与
+`404` 都使用 `Cache-Control: no-store`。
+
+`searchRevision` 按以下无自引用流程确定性计算：
+
+1. 确定性序列化六份 payload，计算各自 byte length 与 SHA-256；
+2. 构造不含 `searchRevision` 和公开 locator 的 `SearchRevisionDescriptor`；
+3. descriptor 纳入 schema/source/generation identity、三个 scope 的文档闭包、
+   engine/schema fingerprint，以及六份 payload 的规范名称、byte length 与
+   SHA-256；
+4. 对 descriptor 执行 RFC 8785 JCS canonicalization 后计算 SHA-256；
+5. 用所得 revision 确定性生成最终 manifest；Wiki loader 通过固定纯函数派生七个
+   公开 locator。
+
+相同 descriptor 必须产生相同 manifest 字节；任一 payload 或 manifest 语义变化都
+必须改变 `searchRevision`。最终 manifest 自身及派生 locator 不回填参与 revision
+计算。
+
 manifest 使用固定集合名 `characters | lore | fortunes`，并为每个集合登记：
 
-- scope；
 - document count；
-- 内容 revision；
-- 共同的 `documentSetHash`；
-- Orama artifact locator、byte length 与 SHA-256；
-- legacy artifact locator、byte length 与 SHA-256；
-- engine version 与 persistence format version；
-- search schema fingerprint；
+- `documentSetHash`；
+- Orama artifact byte length 与 SHA-256；
+- legacy artifact byte length 与 SHA-256；
+
+`searchRevision`、source identity、document schema version、engine/persistence
+version，以及 schema/tokenizer/ranking fingerprint 只在 manifest 根部保存一次。
+三个 scope 不重复这些共同字段。
+
+manifest 不保存完整 pathname、相对 locator 或 artifact filename。固定
+`scope + kind + searchRevision` 已能唯一派生 payload URL；route base 与 URL builder
+由 Wiki app 拥有。`SearchRevisionDescriptor` 中的规范 payload slot 名只参与闭包
+hash，不作为网络输入。
 
 三个 scope 使用同一当前 codec 和 Orama schema，但拥有独立内容 identity、缓存与闭包。
 目录内搜索只加载自己的 scope；跨集合搜索读取 manifest 后并行加载所需 scope。首版
@@ -231,8 +521,21 @@ manifest 用相同 `documentSetHash` 绑定两个 payload。该 hash 来自生�
 与 legacy projection 的同一规范文档集合；两个 payload 仍各自拥有内容 SHA-256 和
 byte length。reader 不允许跨版本、跨 scope 或跨 `documentSetHash` 拼接。
 
-`legacy` 是算法角色，不是 schema 兼容承诺：legacy writer 只产生当前版本 Envelope，
-reader 不接受无版本、历史或未知未来格式。
+`documentSetHash` 的规范输入固定为 `CatalogSearchDocument[]`：
+
+1. 先完成所有字段规范化、空值移除和数组稳定去重；
+2. 拒绝重复 canonical key；
+3. 按 canonical key 的 ASCII 升序排列文档；
+4. `aliases`、`keywords` 与 `pinyin` 保留各自已确定的首次出现顺序；
+5. 对整个数组执行 RFC 8785 JCS，再计算 SHA-256。
+
+所得值写为 `sha256:<hex>`。同一份排序数组同时生成 Orama 与 legacy payload。
+`documentSetHash` 不重复 scope、source identity、Envelope metadata 或
+`sourceOrder`；canonical-key 排序只保证 artifact 确定性，不替代 owning surface
+的领域稳定顺序。
+
+`legacy` 是算法角色，不是 schema 兼容承诺：legacy writer 只产生
+`CatalogSearchDocuments` Envelope v1，reader 不接受无版本、历史或未知未来格式。
 
 reader 至少执行：
 
@@ -247,13 +550,25 @@ reader 至少执行：
 
 不能仅因 Orama `restore()` 没有抛错就信任 snapshot。
 
+首版使用以下序列化 UTF-8 硬上限：
+
+- manifest：256 KiB；
+- 每份 `.legacy.json`：2 MiB；
+- 每份 `.orama.json`：8 MiB；
+- 每个 scope：4,096 documents。
+
+writer 超限时构建失败，reader 超限时拒绝整份资源。普通目录只加载当前 scope，不
+预加载三份索引。恢复耗时与 JS heap 在首份真实 Orama artifact 生成后记录 Chromium
+基线，再以实测值和明确余量冻结性能门槛；首版不以猜测的时间或内存数字阻塞构建。
+
 Orama 成功返回零命中、查询取消或 query generation 过期时都不读取
 `.legacy.json`。只有主 provider 的可降级失败才启动第二次请求。
 
 ## 8. 拼音生成
 
 - `pinyin-pro` 是构建依赖，不是搜索页面运行时依赖。
-- 只转写 `title`、`aliases` 和 `keywords`；不转写完整 `content`。
+- `title`、`aliases` 和 `keywords` 生成全拼；只有 `title` 生成首字母。
+- 不转写完整 `content`。
 - 原始汉字 `content` 仍进入 Orama 与 legacy 全文搜索。
 - 正文中的重要专有词只有显式进入 `keywords` 后才获得拼音搜索能力。
 - 生成使用固定选项并去除声调；每个词只生成一个确定性的规范读音。
@@ -283,13 +598,17 @@ query 将 `ü`、`v` 和 `u:` 统一为 `v`，所以 `lü`、`lv`、`lu:` 等价
 因此 `ＸＩ’ＡＮ`、`xi'an`、`xi an` 和 `xian` 可以命中同一拼音字段；原始
 query 保持不变。
 
+`pinyinInitials` 只有在规范化后的 query 至少包含两个拉丁字母时参与召回。单字母
+query 仍搜索原始字段和全拼字段，但不启用首字母字段。
+
 ## 9. Wiki 组合
 
 ### 9.1 Gallery
 
 - 非空查询才启用搜索索引加载。
 - 搜索结果 key 与当前 Gallery 轻量人物 ID 闭包交叉验证。
-- provider 排名成为搜索相关性主序；领域排序继续提供稳定 tie-break。
+- `compareSearchRank()` 成为搜索相关性主序；同版本 Gallery 源顺序与 canonical
+  key 提供稳定 tie-break，完成后才分页。
 - gender、world、realm、affiliation、favorites 在命中后裁剪。
 - modal 前后人物序列继续消费最终同一数组。
 
@@ -307,40 +626,49 @@ query 保持不变。
 
 ## 10. Workshop 组合
 
-Workshop 的首个真实生产调用方是公开 Registry 目录。它只复用泛型 provider runtime、
-Orama adapter 与 fallback 语义，不读取 Catalog version manifest 或三个 Catalog
-scope。
+Workshop 的首个真实生产调用方是公开 Registry 目录。它只复用泛型 provider
+contract、排名比较器和 substring adapter，不导入 Orama adapter，也不读取 Catalog
+version manifest 或三个 Catalog scope。
 
-Workshop Registry Search 使用独立 contract/index lineage：
+Workshop 不新增搜索 contract/index lineage：
 
-- search identity 绑定固定 Registry generation、descriptor 和 Index hash；
-- 文档由同一代允许公开发现的 package/release projection 产生；
-- provider hit 必须交叉验证回同一 pinned Registry Index；
-- withdrawn package、yanked release 的搜索资格和无 locator tombstone 语义继续由
-  Registry contract 决定；
-- Registry publication 负责搜索 artifact 的生成、locator 和缓存，不把它写入
-  `packages/catalog-data/generated/catalog`；
-- Catalog `sourceVersion`、Catalog scope 和 Workshop generation 不能互相替代。
+- `SubstringSearchProvider` 完全包装公开目录当前的 Registry query 逻辑；
+- 输入继续来自浏览器已经验签并固定的同一 Registry Index；
+- identity 只绑定 `registryGeneration + pinnedIndexIdentity`；
+- provider hit 必须属于该 pinned Index 当前允许公开发现的 package 集合；
+- withdrawn package、yanked release 和无 locator tombstone 资格继续由现有 Registry
+  contract 决定；
+- 不生成或发布 Workshop search artifact、manifest 或 `searchRevision`，也不修改
+  signed RegistrySnapshot descriptor。
 
 公开目录继续保留 SSR 首屏、URL query、类型筛选、分页和无 JavaScript `<Form>`
-行为。浏览器固定 Registry generation 后才使用 provider 增强搜索；provider 未就绪
-或失败时保持现有目录读取语义。
+行为。浏览器固定 Registry generation 后，用共享 contract 调用同一现有 substring
+搜索；这只是形状适配，不改变目录相关性或加载语义。
 
 authoring relation target 搜索继续使用现有数据库、权限、分页和 SWR HTTP 边界，不在
 首个 Workshop 切片迁移。
 
 ## 11. 迁移与兼容
 
-迁移期间：
+迁移采用 deployment-local 原子切换：
 
-- 当前 Gallery/Lore/Fortune 路径、query 参数和 UI 行为保持；
-- 当前 app-local HTTP contract 在所有消费者切换前继续存在；
-- 新 provider 可先以 substring 实现接管页面行为，再启用 Orama primary；
-- 新索引验证或恢复失败时，substring fallback 必须仍能从统一文档投影工作；
-- 旧接口只能在 import、route、架构基线和测试均无消费者后删除。
+- manifest、六份 artifact、routes 和三个 Wiki 搜索消费者必须在同一次部署切换；
+- 当前部署只服务自己的 `searchRevision`，不读取或兼容上一代 Production 搜索
+  artifact；
+- 旧页面请求格式合法但不属于当前 deployment 的 revision 时返回 `410 Gone` 与
+  `Cache-Control: no-store`，不尝试混用新旧 manifest、Orama snapshot 或 legacy
+  projection；
+- loader 将 `410` 分类为 stale deployment，不请求同一 revision 的 legacy
+  fallback；owning surface 显示“内容已更新，请刷新页面”并提供普通 hard reload；
+- 首版不增加自动刷新、当前 revision 响应头或跨 reload 防循环状态；格式非法的
+  revision 和不存在的 Catalog version 返回 `404`；
+- Gallery/Lore 旧 search-index route、codec 和消费者可在同一次原子切换中删除，
+  不保留额外 deployment 兼容窗口；
+- 新索引验证或恢复失败时，只回退到相同 `searchRevision` 的 `.legacy.json`；
+- 当前页面 URL、query 参数、筛选、导航和 UI 语义仍保持。
 
-是否保留一段跨 deployment 的旧 reader 兼容窗口，还是以同一次部署原子切换所有静态
-消费者，仍待确认。
+Fortune descriptions endpoint 当前同时服务详情展示，因此保留；统一搜索迁移只移除
+它的搜索职责，与跨部署兼容无关。
 
 ## 12. 验收边界
 
@@ -351,38 +679,78 @@ authoring relation target 搜索继续使用现有数据库、权限、分页和
 - 汉字、全拼和首字母查询覆盖一组代表性专有名词。
 - Orama 成功空结果不调用 fallback。
 - Orama 缺失、损坏、版本不兼容或恢复失败时使用 substring 结果。
+- 同一 identity 降级后不重复尝试 Orama；显式 retry 才创建新实例恢复 primary。
 - 取消和过期查询不会触发 fallback，也不会覆盖新结果。
+- 取消 reject 并传播 signal reason，不产生可发布 outcome。
 - 所有 provider hit 都属于验证过的文档闭包。
 - Gallery 业务筛选与 modal sequence、Lore 分组/导航、Fortune 分类保持。
 - 未知未来 schema、scope 或 persistence format 失败关闭。
 - 普通构建离线、确定性，重复生成无语义漂移。
 - Orama 与拼音 runtime 不进入无搜索意图页面的首屏依赖图。
+- stale deployment 与双 provider 失败分别产生 `stale-resource` 和
+  `provider-failed`，且不会泄漏原始异常。
 
 ## 13. 决策记录
 
 | ID | 状态 | 决定 |
 | --- | --- | --- |
-| D-001 | Accepted | provider、substring fallback 与 Orama adapter 位于 `packages/catalog` |
+| D-001 | Accepted (Revised) | 通用 provider、fallback 与 adapter 位于 `packages/search`；Catalog 专用 contract 位于 `packages/catalog` |
 | D-002 | Accepted | Wiki 与 Workshop 都必须成为真实生产 consumer |
 | D-003 | Accepted | character、lore、fortune 合并为统一 schema、投影和索引 contract |
 | D-004 | Accepted | 每版本一份统一 manifest，并按 characters、lore、fortunes 三个集合生成同格式 scope 索引 |
 | D-005 | Accepted | 每个 scope 使用 `xxx.orama.json` 与按需 `xxx.legacy.json`，由 manifest 中共同的 `documentSetHash` 原子绑定 |
-| D-006 | Accepted | provider runtime 泛型化；Catalog Search 与 Workshop Registry Search 各自拥有 lineage，首个 Workshop consumer 是公开目录 |
-| D-007 | Accepted | 拼音只覆盖 `title`、`aliases`、`keywords`；完整 `content` 不转写拼音 |
+| D-006 | Accepted (Revised) | provider runtime 泛型化；Catalog 拥有 artifact lineage，Workshop 公开目录只适配现有 Registry substring 搜索 |
+| D-007 | Accepted (Refined) | 全拼覆盖 title/aliases/keywords，首字母只覆盖 title；完整 content 不转写拼音 |
 | D-008 | Accepted | 每个词只生成一个规范读音；额外读音由仓库词典、aliases 或 keywords 显式补充 |
 | D-009 | Accepted | ASCII `'` 在拉丁拼音音节之间是可选查询分隔符，只从派生拼音 query 中移除 |
 | D-010 | Accepted | 纯拼音形态中的 ASCII 空格与 `'` 等价；保留原始 query 并派生紧凑拼音 query |
 | D-011 | Accepted | artifact 使用 `v` 编码 `ü`；派生拼音 query 兼容 `ü`、`v`、`u:`，不转换普通 `u` |
 | D-012 | Accepted | 派生拼音 query 兼容带调字符和每音节尾部的 `1`–`5` 声调数字，仅对完整拼音形态去调 |
 | D-013 | Accepted | 派生拼音 query 执行 Unicode NFKC 和小写化，并将字母间的 `’` 作为 `'` 的等价分隔符 |
-| D-014 | Pending | 原文重要字段、拼音字段与完整正文之间的相关性层级 |
+| D-014 | Accepted (Refined) | Orama 相关性硬层级依次为原文 title 精确、原文重要字段、全拼重要字段、原文 content、标题拼音首字母 |
+| D-015 | Accepted | 采用两阶段排序；hit 暴露 matchTier/score/provider，surface 用同版本 sourceOrder 与 canonical key 完成 tie-break 后再分页 |
+| D-016 | Accepted | 新增 `@daoyuan/search` 通用包；Catalog Data 继续拥有 Catalog artifact producer 与 build-only `pinyin-pro` |
+| D-017 | Accepted (Revised) | 七个公开 locator 使用相同的 deployment-local `searchRevision` 扁平文件名，不提供 latest |
+| D-018 | Accepted (Revised) | `searchRevision` 使用完整 64 位小写 SHA-256 hex；各响应 ETag 仍使用各文件自身字节 hash |
+| D-019 | Accepted | manifest、六份 artifact、routes 与消费者同部署原子切换；不跨 Production deployment 兼容旧搜索接口 |
+| D-020 | Accepted | `searchRevision` 是六份 payload identity 与 manifest 语义组成的 JCS descriptor SHA-256；排除自身和派生 locator |
+| D-021 | Accepted | 非当前 deployment 的合法 revision 返回 410/no-store，不走 legacy fallback；surface 只提供手动 hard reload |
+| D-022 | Accepted | manifest 256 KiB、legacy 2 MiB、Orama 8 MiB、每 scope 4,096 documents；实测后再冻结耗时与 heap 预算 |
+| D-023 | Accepted | Catalog Search Document 不包含 `href`；owning surface 从同版本权威数据解析导航 |
+| D-024 | Accepted | manifest 不保存 documentKeys；loader 用同版本权威数据的 expectedKeys 精确验证恢复闭包 |
+| D-025 | Accepted | Catalog Search Document 不包含 category；可搜索分类进入 keywords，领域筛选读取权威数据 |
+| D-026 | Accepted | canonical key 是搜索文档唯一 identity，不重复保存数字 sourceId |
+| D-027 | Accepted | 文档不保存 kind；scope descriptor 校验 canonical key 前缀 |
+| D-028 | Accepted | pinyinInitials 只对至少两个规范化拉丁字母的 query 参与召回 |
+| D-029 | Accepted | pinyinInitials 只从 title 生成；aliases 与 keywords 不生成首字母 |
+| D-030 | Accepted | pinyin 是按 title、aliases、keywords 逐项生成并稳定去重的字符串数组 |
+| D-031 | Accepted | raw 文本与 query 共用 NFKC、trim、Unicode lowercase；保留标点、变音符号与内部空白 |
+| D-032 | Accepted | 首版 Orama 关闭 typo tolerance；以后只能基于真实漏搜评测集启用 |
+| D-033 | Accepted | 使用官方 Mandarin tokenizer 与 token/前缀召回；首版不构建任意 infix/ngram |
+| D-034 | Accepted | 首版使用 Orama 默认 BM25，不引入 QPS/PT15 插件 |
+| D-035 | Accepted (Refined) | 只对 content 应用官方 Mandarin stopwords；重要字段保留停用词，拼音字段不应用中文 stopwords |
+| D-036 | Accepted | 首版使用固定版本的官方 Mandarin stopwords，不复制列表或维护自定义增删 |
+| D-037 | Accepted | tokenizer 按 prop 选择停用词策略；召回后比较完整 normalized title 并提升 titleExact，不建额外 map |
+| D-038 | Accepted | 按 matchTier 分组执行字段查询并按 key 合并；tier 内使用 Orama score 与字段 boost |
+| D-039 | Accepted | 首版 raw boost 为 title 3、aliases 2、keywords 1；contract 只保证严格顺序 |
+| D-040 | Accepted | SubstringSearchProvider 完全复用现有 surface 逻辑，只机械适配 SearchHit，不新增功能或相关性设计 |
+| D-041 | Accepted | provider cache 由 owning app 按精确资源 identity 管理；复用 in-flight/ready，失败可重试，无全局 singleton |
+| D-042 | Accepted | shared resource lifecycle 与 individual query lifecycle 分离；query signal 不取消共享加载 |
+| D-043 | Accepted | primary 首次可降级失败后，同一 identity 实例保持 sticky degraded；显式 surface retry 才替换实例并重试 primary |
+| D-044 | Accepted | unavailable 只区分 stale-resource 与 provider-failed；删除 provider/recoverable，详细异常只进 adapter 日志 |
+| D-045 | Accepted | 共享 SearchMatchTier 只定义 0–4 序数；Catalog 与 Workshop 各自在 owning contract 定义语义映射 |
+| D-046 | Accepted | query 取消 reject 并传播 signal.reason，不产生 cancelled outcome；generation 变化 abort 旧调用并在发布前复核 |
+| D-047 | Accepted | SearchProvider 只提供无参数 preload() 启动 signal-free 共享加载；不新增公共 loader/dispose abstraction |
+| D-048 | Accepted | manifest 与统一 legacy documents 分别使用项目 Envelope v1；Orama 保持受 manifest 约束的原生 persistence JSON |
+| D-049 | Accepted | 七个 revisioned 成功响应使用一年 browser/CDN immutable + no-transform 与 payload ETag；410/404 no-store |
+| D-050 | Accepted (Refined) | Catalog Data 生成 sourceVersion→searchRevision deployment metadata 并由 Wiki 客户端携带；不扩张 RSC 或增加 latest discovery |
+| D-051 | Accepted (Correction) | Workshop 只保留现有 Registry substring 搜索；不使用 Orama，不新增搜索 artifact/manifest/searchRevision 或 Registry wire |
+| D-052 | Accepted | manifest 不保存 locator 或 filename；Wiki loader 从固定 version/scope/kind/revision 纯函数派生 URL |
+| D-053 | Accepted | 共同 format/source/searchRevision 只存 manifest 根部；scope 仅保存文档闭包与两份 payload identity |
+| D-054 | Accepted | documentSetHash 是规范化文档数组按 canonical key ASCII 排序后的 JCS SHA-256；不纳入 sourceOrder 或重复元数据 |
 
 ## 14. 待决问题
 
-当前只讨论 D-014。后续问题按依赖顺序逐项提出，不并行冻结：
+后续问题按依赖顺序逐项提出，不并行冻结：
 
-1. 主 provider 的字段相关性层级；
-2. 同层级相关性和领域 tie-break；
-3. artifact producer、URL、revision 和缓存身份；
-4. 旧接口切换与退役；
-5. 大小、恢复时间和浏览器内存预算。
+1. manifest source identity 是否同时保留 `sourceVersion` 与 `generatedAt`。
