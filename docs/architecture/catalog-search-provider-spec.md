@@ -256,11 +256,32 @@ Orama 成功返回零命中、查询取消或 query generation 过期时都不�
 - 只转写 `title`、`aliases` 和 `keywords`；不转写完整 `content`。
 - 原始汉字 `content` 仍进入 Orama 与 legacy 全文搜索。
 - 正文中的重要专有词只有显式进入 `keywords` 后才获得拼音搜索能力。
-- 生成使用固定选项并去除声调；空白和分隔规则必须确定。
+- 生成使用固定选项并去除声调；每个词只生成一个确定性的规范读音。
+- 不自动展开全部多音字候选；额外读音通过自定义词典、`aliases` 或 `keywords`
+  显式进入投影。
 - 专有名词自定义词典提交到仓库并参与生成 fingerprint。
 - 同一 source、词典、生成参数和依赖版本必须产生相同搜索投影。
 - 拼音字段是增强字段；原始汉字 title/aliases/keywords/content 仍是权威搜索文本。
 - 自定义词典错误不能在浏览器静默修复，必须通过重建 artifact 修正。
+
+查询端必须同时保留原始 query 和派生拼音 query。ASCII 单引号 `'` 只有位于两个
+拉丁字母之间时才作为可选拼音音节分隔符。ASCII 空格采用相同规则，但只有整个
+query 均由拼音兼容拉丁字符、空格和 `'` 构成时才生成移除分隔符的紧凑拼音
+query。`xi an`、`xi'an` 与 `xian` 可以命中同一拼音字段。原始 query 不得被
+覆盖，以免改变普通全文检索语义；分隔符也不得写入预构建索引。
+
+artifact 中的拼音一律使用小写 ASCII，并以 `v` 作为 `ü` 的规范编码。派生拼音
+query 将 `ü`、`v` 和 `u:` 统一为 `v`，所以 `lü`、`lv`、`lu:` 等价；普通
+`u` 不转换，`lu` 与 `lü` 保持不同。该转换不得修改原始 query。
+
+派生拼音 query 同时接受带调字符和每音节尾部的 `1`–`5` 声调数字，例如 `lǜ`、
+`lv4`、`lu:4` 都产生紧凑形式 `lv`。只有完整 query 符合拼音输入形态时才生成
+去声调变体；原始 query 始终保留，普通混合文本中的数字不得被删除。
+
+派生拼音 query 在上述转换前执行 Unicode `NFKC` 和小写化，以兼容全角拉丁输入。
+弯引号 `’` 与 ASCII `'` 等价，但仍只有位于两个拉丁字母之间时才是音节分隔符。
+因此 `ＸＩ’ＡＮ`、`xi'an`、`xi an` 和 `xian` 可以命中同一拼音字段；原始
+query 保持不变。
 
 ## 9. Wiki 组合
 
@@ -348,15 +369,20 @@ authoring relation target 搜索继续使用现有数据库、权限、分页和
 | D-005 | Accepted | 每个 scope 使用 `xxx.orama.json` 与按需 `xxx.legacy.json`，由 manifest 中共同的 `documentSetHash` 原子绑定 |
 | D-006 | Accepted | provider runtime 泛型化；Catalog Search 与 Workshop Registry Search 各自拥有 lineage，首个 Workshop consumer 是公开目录 |
 | D-007 | Accepted | 拼音只覆盖 `title`、`aliases`、`keywords`；完整 `content` 不转写拼音 |
-| D-008 | Pending | 多音字使用单一规范读音加显式词典，还是自动展开全部候选读音 |
+| D-008 | Accepted | 每个词只生成一个规范读音；额外读音由仓库词典、aliases 或 keywords 显式补充 |
+| D-009 | Accepted | ASCII `'` 在拉丁拼音音节之间是可选查询分隔符，只从派生拼音 query 中移除 |
+| D-010 | Accepted | 纯拼音形态中的 ASCII 空格与 `'` 等价；保留原始 query 并派生紧凑拼音 query |
+| D-011 | Accepted | artifact 使用 `v` 编码 `ü`；派生拼音 query 兼容 `ü`、`v`、`u:`，不转换普通 `u` |
+| D-012 | Accepted | 派生拼音 query 兼容带调字符和每音节尾部的 `1`–`5` 声调数字，仅对完整拼音形态去调 |
+| D-013 | Accepted | 派生拼音 query 执行 Unicode NFKC 和小写化，并将字母间的 `’` 作为 `'` 的等价分隔符 |
+| D-014 | Pending | 原文重要字段、拼音字段与完整正文之间的相关性层级 |
 
 ## 14. 待决问题
 
-当前只讨论 D-008。后续问题按依赖顺序逐项提出，不并行冻结：
+当前只讨论 D-014。后续问题按依赖顺序逐项提出，不并行冻结：
 
-1. 多音字和自定义词典策略；
-2. 拼音字段编码与查询规范化；
-3. 主 provider 相关性与领域 tie-break；
-4. artifact producer、URL、revision 和缓存身份；
-5. 旧接口切换与退役；
-6. 大小、恢复时间和浏览器内存预算。
+1. 主 provider 的字段相关性层级；
+2. 同层级相关性和领域 tie-break；
+3. artifact producer、URL、revision 和缓存身份；
+4. 旧接口切换与退役；
+5. 大小、恢复时间和浏览器内存预算。
