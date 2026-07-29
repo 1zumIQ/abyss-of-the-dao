@@ -164,6 +164,11 @@ describe('monorepo operational safety', () => {
     };
 
     expect(buildEnvByZone.wiki).toEqual(expect.arrayContaining([
+      'CLOUDFLARE_WEB_ANALYTICS_TOKEN',
+      'DAOYUAN_ASSET_ORIGIN',
+      'DAOYUAN_ENVIRONMENT',
+    ]));
+    expect(buildEnvByZone.wiki).not.toEqual(expect.arrayContaining([
       'DAOYUAN_WORKSHOP_ZONE_ENABLED',
       'DAOYUAN_SCRIPTS_ZONE_ENABLED',
     ]));

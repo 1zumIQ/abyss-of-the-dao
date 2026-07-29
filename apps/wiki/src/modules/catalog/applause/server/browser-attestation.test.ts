@@ -51,6 +51,15 @@ describe('getApplauseWriteAllowedOrigins', () => {
     expect(origins.has('https://extra.example')).toBe(true);
     expect(origins.has('https://also.example')).toBe(true);
   });
+
+  it('does not import Vercel deployment origins into the Cloudflare allowlist', () => {
+    const origins = getApplauseWriteAllowedOrigins(writeRequest(), {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      VERCEL_URL: 'deploy-abc.vercel.app',
+    });
+
+    expect(origins.has('https://deploy-abc.vercel.app')).toBe(false);
+  });
 });
 
 describe('evaluateApplauseWriteBrowserAttestation', () => {

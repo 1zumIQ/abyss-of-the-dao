@@ -42,6 +42,9 @@ describe('runtime env loader mode', () => {
     expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'development' })).toBe(true);
     expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'preview' })).toBe(false);
     expect(shouldLoadDevelopmentEnvFiles('provider-test', { VERCEL_ENV: 'production' })).toBe(false);
+    expect(shouldLoadDevelopmentEnvFiles('provider-test', {
+      DAOYUAN_ENVIRONMENT: 'preview',
+    })).toBe(false);
   });
 
   it('preserves variables injected after an earlier forced load', () => {

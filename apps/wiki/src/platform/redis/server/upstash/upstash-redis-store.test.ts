@@ -58,6 +58,21 @@ describe('createUpstashRedisStoreFromClient', () => {
     expect(runOperation).toHaveBeenCalledTimes(2);
   });
 
+  it('maps replaceable SET with an expiry through the operation boundary', async () => {
+    const { redis, runOperation, store } = harness();
+    redis.set.mockResolvedValueOnce('OK');
+
+    await expect(store.setWithExpiry('ranking', { schemaVersion: 2 }, { seconds: 11 }))
+      .resolves.toBeUndefined();
+
+    expect(redis.set).toHaveBeenCalledWith(
+      'ranking',
+      { schemaVersion: 2 },
+      { ex: 11 },
+    );
+    expect(runOperation).toHaveBeenCalledOnce();
+  });
+
   it.each([
     { seconds: 0 },
     { milliseconds: -1 },

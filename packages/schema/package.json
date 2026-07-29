@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./canonical-json": "./src/canonical-json.ts",
+    "./runtime-environment": "./src/runtime-environment.ts",
     "./text": "./src/text.ts",
     "./versioned-envelope": "./src/versioned-envelope.ts"
   },

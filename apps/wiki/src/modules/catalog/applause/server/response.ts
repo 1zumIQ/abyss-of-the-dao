@@ -169,8 +169,8 @@ export function applauseSuccessResponse(
     : 'no-store';
   const headers = new Headers(metadataHeaders);
   headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
-  headers.set('Vercel-CDN-Cache-Control', sharedCacheControl);
-  headers.set('Vercel-Cache-Tag', cacheTag);
+  headers.set('Cloudflare-CDN-Cache-Control', sharedCacheControl);
+  headers.set('Cache-Tag', cacheTag);
   headers.set(APPLAUSE_ORIGIN_AGE_HEADER, String(cachePolicy.originAgeSeconds));
   return bodyResponse(body, {
     status: 200,
@@ -195,7 +195,7 @@ export function applauseQuotaResponse(
 ): Response {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
-    'Vercel-CDN-Cache-Control': 'no-store',
+    'Cloudflare-CDN-Cache-Control': 'no-store',
   });
   setQuotaHeaders(headers, quota);
   return new Response(null, { status: 204, headers });

@@ -21,7 +21,7 @@ describe('Discord avatar proxy', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(response.headers.get('Content-Type')).toBe('image/webp');
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     await expect(response.arrayBuffer()).resolves.toHaveProperty('byteLength', 3);

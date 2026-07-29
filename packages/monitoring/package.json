@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/schema": "workspace:*",
     "server-only": "catalog:",
     "zod": "catalog:"
   },

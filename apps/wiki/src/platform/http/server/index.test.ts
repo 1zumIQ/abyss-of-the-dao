@@ -35,6 +35,16 @@ describe('HTTP request origin', () => {
     })).toBe('https://feature.example.vercel.app');
   });
 
+  it('does not activate the Vercel host adapter in the Cloudflare runtime', () => {
+    expect(getRequestHeadersOrigin(headerReader({ host: 'vercel.com' }), {
+      fallbackUrl: 'https://fallback.example',
+      env: {
+        DAOYUAN_ENVIRONMENT: 'preview',
+        VERCEL_BRANCH_URL: 'feature.example.vercel.app',
+      },
+    })).toBe('https://vercel.com');
+  });
+
   it('keeps Request-based consumers on the same shared origin policy', () => {
     expect(getRequestOrigin(new Request('http://localhost:3000/path', {
       headers: {

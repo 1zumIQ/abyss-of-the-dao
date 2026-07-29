@@ -18,7 +18,7 @@ export default defineConfig({
       },
       {
         find: /^#publishing\/agent-friendly$/u,
-        replacement: fromProjectRoot('./src/modules/catalog/publishing/config/agent-friendly.cjs'),
+        replacement: fromProjectRoot('./src/modules/catalog/publishing/config/agent-friendly.mjs'),
       },
       {
         find: /^#test\/global-css$/u,

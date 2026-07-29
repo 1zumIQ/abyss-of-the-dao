@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ApplauseConfigError,
   getApplauseSourceIdentifier,
-  normalizeTrustedVercelIp,
+  normalizeTrustedClientIp,
+  readTrustedClientIpHeader,
   readApplauseRuntimeConfig,
 } from './config';
 
@@ -11,7 +12,7 @@ const SECRET = Buffer.alloc(32, 7).toString('base64');
 describe('applause runtime config and source identity', () => {
   it.each(['production', 'preview', 'development'] as const)('accepts explicit %s environment', (environment) => {
     expect(readApplauseRuntimeConfig({
-      VERCEL_ENV: environment,
+      DAOYUAN_ENVIRONMENT: environment,
       KV_REST_API_URL: 'https://example.upstash.io',
       KV_REST_API_TOKEN: 'token',
       APPLAUSE_IP_HMAC_SECRET: SECRET,
@@ -44,7 +45,7 @@ describe('applause runtime config and source identity', () => {
   });
 
   it('canonicalizes equivalent IPv6 forms before HMAC', () => {
-    expect(normalizeTrustedVercelIp(' 2001:db8::1 ')).toBe('2001:db8:0:0:0:0:0:1');
+    expect(normalizeTrustedClientIp(' 2001:db8::1 ')).toBe('2001:db8:0:0:0:0:0:1');
     const secret = Buffer.alloc(32, 3);
     expect(getApplauseSourceIdentifier('2001:db8::1', secret)).toEqual(
       getApplauseSourceIdentifier('2001:0db8:0:0:0:0:0:1', secret),
@@ -66,5 +67,21 @@ describe('applause runtime config and source identity', () => {
       identifier: 'unknown',
       unknown: true,
     });
+  });
+
+  it('trusts only the provider-owned client IP header for each runtime', () => {
+    const request = new Request('https://daoyuan.example', {
+      headers: {
+        'CF-Connecting-IP': '192.0.2.1',
+        'X-Vercel-Forwarded-For': '198.51.100.1',
+      },
+    });
+
+    expect(readTrustedClientIpHeader(request, {
+      DAOYUAN_ENVIRONMENT: 'preview',
+    })).toBe('192.0.2.1');
+    expect(readTrustedClientIpHeader(request, {
+      VERCEL_ENV: 'preview',
+    })).toBe('198.51.100.1');
   });
 });

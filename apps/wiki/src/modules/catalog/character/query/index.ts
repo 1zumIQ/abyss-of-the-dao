@@ -20,6 +20,10 @@ import {
   decodeCharacterRouteName,
   type CharacterRouteParams,
 } from '@daoyuan/catalog/character/routes';
+import {
+  parseAssetOriginConfig,
+  projectAssetUrl,
+} from '@/platform/assets/config';
 
 export type CharacterRouteResolution = {
   character: CharacterRecord;
@@ -48,7 +52,7 @@ export async function getVersionDataset(versionValue: unknown): Promise<Characte
   const characters = await Promise.all(
     index.characters.map(async (entry) => {
       const file = await loadDatasetCharacter(version, entry.id);
-      return file.character;
+      return projectCharacterAssetOrigin(file.character);
     }),
   );
 
@@ -89,7 +93,7 @@ export async function getCharacterById(
   const entry = index.characters.find((item) => item.id === characterId);
   if (!entry) return null;
 
-  return (await loadDatasetCharacter(version, entry.id)).character;
+  return projectCharacterAssetOrigin((await loadDatasetCharacter(version, entry.id)).character);
 }
 
 export async function getCharacterNavigationEntries(
@@ -115,10 +119,11 @@ export async function resolveCharacterRouteName(
   if (!entry) return null;
 
   const file = await loadDatasetCharacter(version, entry.id);
+  const character = projectCharacterAssetOrigin(file.character);
   return {
-    character: file.character,
-    canonicalName: file.character.name,
-    matchedBy: file.character.name === decodedName ? 'name' : 'alias',
+    character,
+    canonicalName: character.name,
+    matchedBy: character.name === decodedName ? 'name' : 'alias',
   };
 }
 
@@ -241,4 +246,26 @@ function parseCharacterId(value: unknown): number | undefined {
 
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
+  const { origin } = parseAssetOriginConfig(process.env);
+  if (!origin) return character;
+
+  const projectPortrait = (portrait: CharacterRecord['portraits']['default'][number]) => ({
+    ...portrait,
+    url: projectAssetUrl(portrait.url, origin),
+    og: {
+      ...portrait.og,
+      url: projectAssetUrl(portrait.og.url, origin),
+    },
+  });
+  return {
+    ...character,
+    portraits: {
+      default: character.portraits.default.map(projectPortrait),
+      female: character.portraits.female.map(projectPortrait),
+      special: character.portraits.special.map(projectPortrait),
+    },
+  };
 }

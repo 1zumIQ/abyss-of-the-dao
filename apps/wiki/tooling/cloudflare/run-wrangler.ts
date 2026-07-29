@@ -1,0 +1,367 @@
+import { spawn } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+import { parse as parseJsonc } from 'jsonc-parser';
+import { z } from 'zod';
+
+import { validateRuntimeEnvironment } from '../runtime/validate-runtime-env';
+
+const projectRoot = resolve(import.meta.dirname, '../..');
+const monorepoRoot = resolve(projectRoot, '../..');
+
+const deploymentTargetSchema = z.enum(['preview', 'production']);
+const actionSchema = z.enum(['build', 'upload', 'deploy', 'rollback']);
+const nonEmptyStringSchema = z.string().min(1).refine((value) => value.trim() === value);
+const customDomainRoutesSchema = z.tuple([
+  z.strictObject({
+    pattern: z.string(),
+    custom_domain: z.literal(true),
+  }),
+]);
+const bareHttpsOriginSchema = z.url().refine((value) => {
+  const url = new URL(value);
+  return url.protocol === 'https:'
+    && url.origin === value
+    && !url.username
+    && !url.password
+    && url.pathname === '/'
+    && !url.search
+    && !url.hash;
+}, 'Expected a bare HTTPS origin');
+const readinessSecretSchema = z.base64url().superRefine((value, context) => {
+  const decoded = Buffer.from(value, 'base64url');
+  if (decoded.byteLength !== 32 || decoded.toString('base64url') !== value) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Expected a canonical 32-byte Base64URL value',
+    });
+  }
+});
+
+const deploymentInputSchema = z.strictObject({
+  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
+  DAOYUAN_ENVIRONMENT: deploymentTargetSchema,
+  DAOYUAN_AUTH_ORIGIN: bareHttpsOriginSchema,
+  DAOYUAN_DISCORD_CLIENT_ID: nonEmptyStringSchema,
+  DAOYUAN_DISCORD_CLIENT_SECRET: nonEmptyStringSchema,
+  DAOYUAN_AUTH_SESSION_SECRET: nonEmptyStringSchema,
+  APPLAUSE_IP_HMAC_SECRET: nonEmptyStringSchema,
+  DAOYUAN_PRODUCTION_READINESS_SECRET: readinessSecretSchema.optional(),
+  KV_REST_API_URL: bareHttpsOriginSchema,
+  KV_REST_API_TOKEN: nonEmptyStringSchema,
+  NEXT_PUBLIC_SITE_URL: bareHttpsOriginSchema,
+  NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
+  NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
+  APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
+  DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
+  DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
+  CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
+});
+
+type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
+type DeploymentInput = z.infer<typeof deploymentInputSchema>;
+type WranglerConfig = Record<string, unknown> & {
+  env?: Record<string, Record<string, unknown>>;
+  assets?: Record<string, unknown>;
+  routes?: unknown;
+};
+
+function formatInvalidVariables(variables: readonly string[]): string {
+  return `Invalid Cloudflare deployment input:\n${
+    variables.map((variable) => `- ${variable}`).join('\n')
+  }`;
+}
+
+function customDomainOrigin(config: WranglerConfig): string {
+  const routes = customDomainRoutesSchema.safeParse(config.routes);
+  if (!routes.success) {
+    throw new Error('Expected exactly one Wrangler custom domain route.');
+  }
+  const [route] = routes.data;
+  const parsed = bareHttpsOriginSchema.safeParse(`https://${route.pattern}`);
+  if (!parsed.success) {
+    throw new Error('Wrangler custom domain route is invalid.');
+  }
+  return parsed.data;
+}
+
+export function deploymentOriginFromWranglerConfig(
+  target: DeploymentTarget,
+  config: WranglerConfig,
+): string {
+  const targetConfig = target === 'preview' ? config.env?.preview : config;
+  if (!targetConfig) {
+    throw new Error(`Wrangler config does not define ${target}.`);
+  }
+  return customDomainOrigin(targetConfig);
+}
+
+export function parseDeploymentInput(
+  target: DeploymentTarget,
+  value: unknown,
+  expectedOrigin: string,
+): DeploymentInput {
+  const parsed = deploymentInputSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(formatInvalidVariables(
+      [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'input')))],
+    ));
+  }
+
+  const input = parsed.data;
+  const invalidVariables: string[] = [];
+  if (input.DAOYUAN_ENVIRONMENT !== target) invalidVariables.push('DAOYUAN_ENVIRONMENT');
+  if (input.DAOYUAN_AUTH_ORIGIN !== expectedOrigin) invalidVariables.push('DAOYUAN_AUTH_ORIGIN');
+  if (input.NEXT_PUBLIC_SITE_URL !== expectedOrigin) invalidVariables.push('NEXT_PUBLIC_SITE_URL');
+  if (input.NEXT_PUBLIC_CANONICAL_ORIGIN !== expectedOrigin) {
+    invalidVariables.push('NEXT_PUBLIC_CANONICAL_ORIGIN');
+  }
+  if (target === 'production' && !input.DAOYUAN_PRODUCTION_READINESS_SECRET) {
+    invalidVariables.push('DAOYUAN_PRODUCTION_READINESS_SECRET');
+  }
+  invalidVariables.push(
+    ...validateRuntimeEnvironment(input).map(({ variable }) => variable),
+  );
+  if (invalidVariables.length > 0) {
+    throw new Error(formatInvalidVariables([...new Set(invalidVariables)]));
+  }
+  return input;
+}
+
+function runtimeVars(input: DeploymentInput): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(input).filter((entry): entry is [string, string] => (
+      entry[0] !== 'CLOUDFLARE_ACCOUNT_ID' && typeof entry[1] === 'string'
+    )),
+  );
+}
+
+function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
+  return {
+    ...runtimeVars(input),
+    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+  };
+}
+
+async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, string>> {
+  const env = cloudflareCommandEnv(input);
+  for (const filename of [
+    '.env.production.local',
+    '.env.local',
+    '.env.production',
+    '.env',
+  ]) {
+    try {
+      const fileValues = parseEnv(await readFile(resolve(projectRoot, filename), 'utf8'));
+      for (const name of Object.keys(fileValues)) {
+        if (!(name in env)) env[name] = '';
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return env;
+}
+
+export function materializeWranglerConfig(
+  target: DeploymentTarget,
+  built: WranglerConfig,
+  input: DeploymentInput,
+  builtDirectory = resolve(projectRoot, 'dist/server'),
+): WranglerConfig {
+  const expectedName = target === 'preview'
+    ? 'daoyuan-wiki-preview'
+    : 'daoyuan-wiki';
+  if (built.name !== expectedName) {
+    throw new Error(`Built Worker config does not target ${target}.`);
+  }
+  if (typeof built.main !== 'string' || typeof built.assets?.directory !== 'string') {
+    throw new Error('Built Worker config has invalid artifact paths.');
+  }
+  if (customDomainOrigin(built) !== input.NEXT_PUBLIC_SITE_URL) {
+    throw new Error('Built Worker route does not match deployment input.');
+  }
+  return {
+    ...built,
+    account_id: input.CLOUDFLARE_ACCOUNT_ID,
+    main: resolve(builtDirectory, built.main),
+    assets: {
+      ...built.assets,
+      directory: resolve(builtDirectory, built.assets.directory),
+    },
+    vars: runtimeVars(input),
+  };
+}
+
+async function readDeploymentInput(target: DeploymentTarget): Promise<DeploymentInput> {
+  const inputPath = resolve(projectRoot, `.env.cloudflare.${target}`);
+  const configPath = resolve(projectRoot, 'wrangler.jsonc');
+  await access(inputPath, constants.R_OK).catch(() => {
+    throw new Error(`Missing untracked deployment input: ${inputPath}`);
+  });
+  const configErrors: Array<{ error: number; offset: number; length: number }> = [];
+  const config = parseJsonc(
+    await readFile(configPath, 'utf8'),
+    configErrors,
+    { allowTrailingComma: true },
+  ) as WranglerConfig;
+  if (configErrors.length > 0 || !config || typeof config !== 'object') {
+    throw new Error('Wrangler config is invalid.');
+  }
+  const input = parseEnv(await readFile(inputPath, 'utf8'));
+  return parseDeploymentInput(
+    target,
+    input,
+    deploymentOriginFromWranglerConfig(target, config),
+  );
+}
+
+async function createTemporaryConfig(
+  target: DeploymentTarget,
+  input: DeploymentInput,
+): Promise<{ directory: string; configPath: string }> {
+  const builtDirectory = resolve(projectRoot, 'dist/server');
+  const builtPath = resolve(builtDirectory, 'wrangler.json');
+  const errors: Array<{ error: number; offset: number; length: number }> = [];
+  const built = parseJsonc(
+    await readFile(builtPath, 'utf8'),
+    errors,
+    { allowTrailingComma: true },
+  ) as WranglerConfig;
+  if (errors.length > 0 || !built || typeof built !== 'object') {
+    throw new Error('Built Wrangler config is invalid.');
+  }
+
+  const directory = await mkdtemp(join(tmpdir(), 'daoyuan-wrangler-'));
+  const configPath = join(directory, 'wrangler.json');
+  await writeFile(
+    configPath,
+    `${JSON.stringify(
+      materializeWranglerConfig(target, built, input, builtDirectory),
+      null,
+      2,
+    )}\n`,
+    { encoding: 'utf8', mode: 0o600 },
+  );
+  return { directory, configPath };
+}
+
+async function runCommand(
+  command: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+): Promise<void> {
+  await new Promise<void>((resolvePromise, reject) => {
+    const child = spawn(command, args, {
+      cwd: projectRoot,
+      env: { ...process.env, ...env },
+      stdio: 'inherit',
+    });
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(
+        signal
+          ? `Command terminated by ${signal}`
+          : `Command failed with exit code ${code ?? 'unknown'}`,
+      ));
+    });
+  });
+}
+
+async function build(input: DeploymentInput): Promise<void> {
+  const env = await isolatedBuildEnv(input);
+  await runCommand(
+    resolve(monorepoRoot, 'node_modules/.bin/tsx'),
+    [resolve(monorepoRoot, 'packages/catalog-data/src/public/sync-wiki-public.ts')],
+    env,
+  );
+  await runCommand(
+    resolve(projectRoot, 'node_modules/.bin/vinext'),
+    ['build'],
+    env,
+  );
+}
+
+async function wrangler(
+  target: DeploymentTarget,
+  action: 'upload' | 'deploy' | 'rollback',
+  input: DeploymentInput,
+  versionId?: string,
+): Promise<void> {
+  let exactVersionId: string | undefined;
+  if (action !== 'upload') {
+    const parsedVersionId = z.uuid().safeParse(versionId);
+    if (!parsedVersionId.success) {
+      throw new Error(`${action} requires one Worker version UUID.`);
+    }
+    exactVersionId = parsedVersionId.data;
+  }
+
+  const temporary = await createTemporaryConfig(target, input);
+  try {
+    const args = action === 'upload'
+      ? [
+          'versions',
+          'upload',
+          '--config',
+          temporary.configPath,
+          '--cwd',
+          projectRoot,
+          '--strict',
+          '--preview-alias',
+          'candidate',
+        ]
+      : action === 'deploy'
+        ? [
+          'versions',
+          'deploy',
+          `${exactVersionId}@100%`,
+          '--config',
+          temporary.configPath,
+          '--cwd',
+          projectRoot,
+          '--yes',
+        ]
+        : [
+          'rollback',
+          exactVersionId ?? '',
+          '--config',
+          temporary.configPath,
+          '--cwd',
+          projectRoot,
+          '--yes',
+        ];
+    await runCommand(
+      resolve(projectRoot, 'node_modules/.bin/wrangler'),
+      args,
+      cloudflareCommandEnv(input),
+    );
+  } finally {
+    await rm(temporary.directory, { recursive: true, force: true });
+  }
+}
+
+async function main(): Promise<void> {
+  const target = deploymentTargetSchema.parse(process.argv[2]);
+  const action = actionSchema.parse(process.argv[3]);
+  const input = await readDeploymentInput(target);
+
+  if (action === 'build') await build(input);
+  else await wrangler(target, action, input, process.argv[4]);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void main().catch((error) => {
+    console.error(error instanceof Error ? error.message : 'Cloudflare command failed.');
+    process.exitCode = 1;
+  });
+}

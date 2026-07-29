@@ -369,7 +369,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       return serviceUnavailable(deps, services, route, request.method, 'write-store');
     }
 
-    const source = services.identifySource(request.headers.get('x-vercel-forwarded-for'));
+    const source = services.identifySource(request);
     const periods = getBeijingPeriods(appliedAt);
     try {
       const result = await services.repository.apply(parsed.value.increments, periods, {

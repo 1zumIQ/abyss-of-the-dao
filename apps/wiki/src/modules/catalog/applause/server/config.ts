@@ -45,7 +45,7 @@ export function getApplauseAccountIdentifier(
   });
 }
 
-export function normalizeTrustedVercelIp(value: string | null): string | null {
+export function normalizeTrustedClientIp(value: string | null): string | null {
   if (value == null) return null;
   const trimmed = value.trim();
   if (
@@ -70,10 +70,20 @@ export function getApplauseSourceIdentifier(
   trustedIpHeader: string | null,
   secret: Uint8Array,
 ): { identifier: string; unknown: boolean } {
-  const normalizedIp = normalizeTrustedVercelIp(trustedIpHeader);
+  const normalizedIp = normalizeTrustedClientIp(trustedIpHeader);
   if (!normalizedIp) return { identifier: 'unknown', unknown: true };
   return {
     identifier: createHmac('sha256', secret).update(normalizedIp).digest('hex'),
     unknown: false,
   };
+}
+
+export function readTrustedClientIpHeader(
+  request: Request,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const headerName = env.DAOYUAN_ENVIRONMENT === undefined
+    ? 'x-vercel-forwarded-for'
+    : 'cf-connecting-ip';
+  return request.headers.get(headerName);
 }

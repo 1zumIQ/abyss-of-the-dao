@@ -1,11 +1,8 @@
 import { put } from '@vercel/blob';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const projectRoot = path.resolve(__dirname, '../..');
+const projectRoot = path.resolve(import.meta.dirname, '../..');
 
 // Read BLOB_READ_WRITE_TOKEN from .env.local manually
 let token: string | undefined = process.env.BLOB_READ_WRITE_TOKEN;

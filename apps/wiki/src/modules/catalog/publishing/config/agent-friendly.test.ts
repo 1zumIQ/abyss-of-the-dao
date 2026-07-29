@@ -3,7 +3,7 @@ import {
   AGENT_FRIENDLY_ENV_KEY,
   isAgentFriendlyEnabled,
   parseAgentFriendlyEnabled,
-} from './agent-friendly.cjs';
+} from './agent-friendly.mjs';
 
 describe('publishing agent-friendly policy', () => {
   it('defaults to enabled and accepts only explicit lowercase booleans', () => {

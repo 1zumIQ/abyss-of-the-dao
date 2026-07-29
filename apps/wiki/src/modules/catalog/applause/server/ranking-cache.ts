@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/catalog/applause/protocol';
 import { getApplausePeriodEndMs } from '@daoyuan/catalog/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
+import type { RedisExpiringValueStore } from '@/platform/redis/server';
 import type { ApplauseEnvironment } from './config';
 
 export const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
@@ -25,18 +26,6 @@ const CACHE_TAG_ROOT = `applause-rankings:${APPLAUSE_RANKING_CACHE_VERSION}`;
 export const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
   .update(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId).join(','))
   .digest('hex');
-
-export type RuntimeCacheSetOptions = {
-  name?: string;
-  tags?: string[];
-  ttl?: number;
-};
-
-/** Structural subset returned by `@vercel/functions` `getCache()`. */
-export interface RuntimeCacheBoundary {
-  get(key: string): Promise<unknown | null | undefined>;
-  set(key: string, value: unknown, options?: RuntimeCacheSetOptions): Promise<void>;
-}
 
 export interface ApplauseRankingSnapshotCache {
   getWeekly(weekId: string): Promise<ApplauseWeeklySnapshot | undefined>;
@@ -87,14 +76,6 @@ export function getApplauseRankingCacheTag(environment: ApplauseEnvironment): st
   return `${CACHE_TAG_ROOT}:${environment}`;
 }
 
-export function getApplauseWeeklyRankingCacheTag(environment: ApplauseEnvironment): string {
-  return `${getApplauseRankingCacheTag(environment)}:weekly`;
-}
-
-export function getApplauseFullRankingCacheTag(environment: ApplauseEnvironment): string {
-  return `${getApplauseRankingCacheTag(environment)}:full`;
-}
-
 export function getApplauseWeeklyRankingCacheKey(
   environment: ApplauseEnvironment,
   weekId: string,
@@ -128,9 +109,9 @@ function periodsEqual(left: ApplausePeriods, right: ApplausePeriods): boolean {
   return APPLAUSE_PERIOD_KEYS.every((period) => left[period] === right[period]);
 }
 
-export function createVercelRuntimeRankingCache(options: {
+export function createRedisRankingCache(options: {
   environment: ApplauseEnvironment;
-  getRuntimeCache: () => RuntimeCacheBoundary;
+  store: RedisExpiringValueStore;
   now?: () => number;
   registryFingerprint?: string;
   featuredTopDatasetFingerprint: string;
@@ -139,12 +120,6 @@ export function createVercelRuntimeRankingCache(options: {
   const now = options.now ?? Date.now;
   const registryFingerprint = options.registryFingerprint ?? APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT;
   const featuredTopDatasetFingerprint = options.featuredTopDatasetFingerprint;
-  let runtimeCache: RuntimeCacheBoundary | undefined;
-
-  function resolveRuntimeCache(): RuntimeCacheBoundary {
-    runtimeCache ??= options.getRuntimeCache();
-    return runtimeCache;
-  }
 
   function isFresh(snapshot: RankingSnapshot): boolean {
     const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
@@ -162,8 +137,6 @@ export function createVercelRuntimeRankingCache(options: {
   async function set(
     key: string,
     snapshot: RankingSnapshot,
-    name: string,
-    tags: string[],
   ): Promise<void> {
     const authorityAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
     const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
@@ -177,20 +150,18 @@ export function createVercelRuntimeRankingCache(options: {
       const encoded = isFullSnapshot(snapshot)
         ? encodeApplauseRankingResponse(snapshot)
         : encodeApplauseWeeklyResponse(snapshot);
-      await resolveRuntimeCache().set(key, encoded, {
-        name,
-        tags,
-        ttl: Math.ceil(cacheableRemainingMs / 1_000),
+      await options.store.setWithExpiry(key, encoded, {
+        seconds: Math.ceil(cacheableRemainingMs / 1_000),
       });
     } catch {
-      // Runtime Cache is a cost optimization, never an availability dependency.
+      // The materialized snapshot is an optimization, never an availability dependency.
     }
   }
 
   return {
     async getWeekly(weekId) {
       try {
-        const value = await resolveRuntimeCache().get(getApplauseWeeklyRankingCacheKey(
+        const value = await options.store.get(getApplauseWeeklyRankingCacheKey(
           options.environment,
           weekId,
           registryFingerprint,
@@ -216,17 +187,12 @@ export function createVercelRuntimeRankingCache(options: {
           featuredTopDatasetFingerprint,
         ),
         snapshot,
-        'applause-weekly-rankings',
-        [
-          getApplauseRankingCacheTag(options.environment),
-          getApplauseWeeklyRankingCacheTag(options.environment),
-        ],
       );
     },
 
     async getFull(periods) {
       try {
-        const value = await resolveRuntimeCache().get(getApplauseFullRankingCacheKey(
+        const value = await options.store.get(getApplauseFullRankingCacheKey(
           options.environment,
           periods,
           registryFingerprint,
@@ -248,11 +214,6 @@ export function createVercelRuntimeRankingCache(options: {
           registryFingerprint,
         ),
         snapshot,
-        'applause-full-rankings',
-        [
-          getApplauseRankingCacheTag(options.environment),
-          getApplauseFullRankingCacheTag(options.environment),
-        ],
       );
     },
   };

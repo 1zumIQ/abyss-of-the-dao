@@ -4,11 +4,13 @@ import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/prot
 import {
   parseDiscordOAuthRuntimeConfigSchema,
 } from '@/modules/auth/config';
+import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
+import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseRedisRestConfigSchema } from '@/platform/redis';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
-  category: 'Auth' | 'Applause' | 'Redis';
+  category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Redis';
   variable: string;
 }>;
 
@@ -16,9 +18,19 @@ export function validateRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly RuntimeEnvValidationIssue[] {
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
+  const analytics = parseCloudflareWebAnalyticsConfig(env);
+  const assets = parseAssetOriginConfig(env);
   const applause = parseApplauseRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [
+    ...analytics.invalidVariables.map((variable) => ({
+      category: 'Analytics' as const,
+      variable,
+    })),
+    ...assets.invalidVariables.map((variable) => ({
+      category: 'Assets' as const,
+      variable,
+    })),
     ...auth.invalidVariables.map((variable) => ({ category: 'Auth' as const, variable })),
     ...applause.invalidVariables.map((variable) => ({ category: 'Applause' as const, variable })),
     ...redis.invalidVariables.map((variable) => ({ category: 'Redis' as const, variable })),

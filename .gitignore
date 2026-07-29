@@ -10,6 +10,7 @@ wheels/
 # JavaScript dependencies and build caches
 node_modules/
 .next/
+.vinext/
 out/
 .turbo/
 .swc/
@@ -32,6 +33,7 @@ blob-report/
 !.env.example
 !.env.*.example
 .vercel/
+.wrangler/
 .DS_Store
 
 # Generated Scripts zone channel assets

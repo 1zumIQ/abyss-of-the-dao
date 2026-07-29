@@ -224,6 +224,9 @@ export type GenerateTermSummariesOptions = {
   ignoreExistingSummaries?: boolean;
   datasetRoot?: string;
   outputRoot?: string;
+  canonicalOrigin?: string;
+  assetOrigin?: string;
+  appOrigin?: string;
   now?: () => Date;
   llmClient?: TermSummaryLlmClient;
   onProgress?: (event: TermSummaryProgressEvent) => void;
@@ -280,8 +283,13 @@ export async function generateTermSummaries(options: GenerateTermSummariesOption
   const ignoreExistingSummaries = options.ignoreExistingSummaries ?? false;
   const now = options.now ?? (() => new Date());
   const versions = options.versions ?? [...REGISTERED_VERSION_KEYS];
+  const origins = resolveTermIndexOrigins(options, process.env);
   const requestedRecordIds = Array.from(new Set((options.recordIds ?? []).map((recordId) => recordId.trim()).filter(Boolean)));
-  const contexts = versions.map((version) => buildTermSummaryContext(version, datasetRoot));
+  const contexts = versions.map((version) => buildTermSummaryContext(
+    version,
+    datasetRoot,
+    origins,
+  ));
   const existingFiles = new Map<VersionKey, ExistingSummaryFile>();
   if (!ignoreExistingSummaries) {
     for (const version of REGISTERED_VERSION_KEYS) {
@@ -702,16 +710,24 @@ export function decodeOpenAiCompatibleSummaryResponse(
   };
 }
 
-function buildTermSummaryContext(version: VersionKey, datasetRoot: string): TermSummaryBuildContext {
+type TermIndexOrigins = Readonly<{
+  canonicalOrigin: string;
+  assetOrigin: string;
+  appOrigin: string;
+}>;
+
+function buildTermSummaryContext(
+  version: VersionKey,
+  datasetRoot: string,
+  origins: TermIndexOrigins,
+): TermSummaryBuildContext {
   const characters = readCharacters(version, datasetRoot);
   const loreEntries = readLoreEntries(version, datasetRoot);
   const generatedAt = readGeneratedAt(version, datasetRoot);
   const records = buildTermIndex({
     version,
     generatedAt,
-    canonicalOrigin: 'https://daoyuan.mayuworld.com',
-    assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-    appOrigin: 'https://daoyuan.mayuworld.com',
+    ...origins,
     characters,
     loreEntries,
   }).records;
@@ -723,6 +739,31 @@ function buildTermSummaryContext(version: VersionKey, datasetRoot: string): Term
     sourcesById.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
   }
   return { version, generatedAt, records, sourcesById };
+}
+
+function resolveTermIndexOrigins(
+  options: Pick<
+    GenerateTermSummariesOptions,
+    'canonicalOrigin' | 'assetOrigin' | 'appOrigin'
+  >,
+  env: Readonly<Record<string, string | undefined>>,
+): TermIndexOrigins {
+  const testOrigin = env.NODE_ENV === 'test' ? 'https://daoyuan.invalid' : undefined;
+  const canonicalOrigin = options.canonicalOrigin
+    ?? env.NEXT_PUBLIC_CANONICAL_ORIGIN?.trim()
+    ?? testOrigin;
+  const assetOrigin = options.assetOrigin
+    ?? env.DAOYUAN_ASSET_ORIGIN?.trim()
+    ?? (env.NODE_ENV === 'test' ? 'https://assets.daoyuan.invalid' : undefined);
+  const appOrigin = options.appOrigin
+    ?? env.NEXT_PUBLIC_SITE_URL?.trim()
+    ?? testOrigin;
+  if (!canonicalOrigin || !assetOrigin || !appOrigin) {
+    throw new Error(
+      'NEXT_PUBLIC_CANONICAL_ORIGIN, DAOYUAN_ASSET_ORIGIN, and NEXT_PUBLIC_SITE_URL are required',
+    );
+  }
+  return { canonicalOrigin, assetOrigin, appOrigin };
 }
 
 function readGeneratedAt(version: VersionKey, datasetRoot: string): string {

@@ -11,7 +11,7 @@ import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'Cache-Control': 'private, no-store',
-  'Vercel-CDN-Cache-Control': 'no-store',
+  'Cloudflare-CDN-Cache-Control': 'no-store',
 });
 
 type AuthJsonBody = SchemaEnvelope<
