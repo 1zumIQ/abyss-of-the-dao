@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-30
+> 最近更新：2026-07-31
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -21,13 +21,16 @@ Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边�
 和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)。
 `dev-cf` 只用于独立 Cloudflare 线路，不部署或修改任何现有 Vercel deployment、domain、
 environment、canonical 或 redirect，也不迁移旧 Wiki 域名和浏览器本地数据。
-Cloudflare 线路只交付 Wiki，不组合现有 Workshop 或 Scripts；对应 paths 不 proxy、
-不 redirect，也不进入 CF Wiki readiness/runtime graph。
+Cloudflare 线路只交付 Wiki，不组合现有 Workshop 或 Scripts；Workshop paths 不 proxy、
+不 redirect。Scripts 保持 Vercel-only：CF Wiki 在显式启用并配置 `SCRIPTS_ZONE_ORIGIN`
+时把 `/scripts/**`、`/scripts-static/**` 匿名 proxy 到该 origin，否则失败关闭 404；
+两个 zone 都不进入 CF Wiki readiness/runtime graph。
 Wiki 源码在临时双轨期间使用严格的
 `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` 单选：Vercel 构建继续生成
 Next.js `.next`、组合 Multi-Zone、读取现有 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`，并保留
 Vercel CDN headers、Analytics、Speed Insights 与采样事件；Cloudflare 构建生成 vinext
-`dist`、对其它 zone 失败关闭，并选择 Cloudflare assets、cache headers 与 Web Analytics。
+`dist`、对 Workshop zone 失败关闭、按配置可选匿名 proxy Scripts zone，并选择 Cloudflare
+assets、cache headers 与 Web Analytics。
 变量缺失或非法时构建失败，运行时不存在平台 fallback，也不得把两组 adapter 同时打包。
 
 Workshop 迁移到独立 vinext/Cloudflare Worker、R2、Images 与 Cloudflare Workflows

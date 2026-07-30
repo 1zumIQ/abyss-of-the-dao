@@ -1,13 +1,13 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/protocol';
+import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import {
   parseDiscordOAuthRuntimeConfigSchema,
 } from '@/modules/auth/config';
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseRedisRestConfigSchema } from '@/platform/redis';
-import { resolveWikiPlatformProvider } from '../platform/provider.mjs';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
@@ -18,7 +18,7 @@ export type RuntimeEnvValidationIssue = Readonly<{
 export function validateRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly RuntimeEnvValidationIssue[] {
-  const provider = resolveWikiPlatformProvider(env);
+  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
   const analytics = provider === 'cloudflare'
     ? parseCloudflareWebAnalyticsConfig(env)

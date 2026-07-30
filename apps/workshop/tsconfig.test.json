@@ -9,11 +9,12 @@
     "next-env.d.ts",
     "vitest.config.ts",
     "vitest.workflow.config.ts",
+    "vitest.workers.config.ts",
     "src/**/*.d.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "tooling/**/*.test.ts",
     "tooling/**/*.test.tsx"
   ],
-  "exclude": []
+  "exclude": ["src/**/*.workers.test.ts"]
 }

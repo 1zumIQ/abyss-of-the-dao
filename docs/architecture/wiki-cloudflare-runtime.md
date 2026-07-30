@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-07-29
+> 最近更新：2026-07-31
 >
 > ADR：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
@@ -27,8 +27,9 @@ flowchart LR
   Wiki --> Analytics["Cloudflare Web Analytics"]
 ```
 
-Wiki Worker 是独立 Wiki runtime，不是 Workshop/Scripts 的源码宿主、proxy 或数据库代理。
-Workshop、Scripts 及其现有 Vercel/CDN deployment 不在该 runtime graph 中。
+Wiki Worker 是独立 Wiki runtime，不是 Workshop/Scripts 的源码宿主或数据库代理。除可选的
+Scripts 匿名静态 proxy（见第 4 节）外不代理其它 zone；Workshop、Scripts 及其现有
+Vercel/CDN deployment 不在该 runtime graph 中。
 
 Cloudflare public entry 使用 Custom Domains：
 
@@ -108,12 +109,18 @@ Wiki Worker 只交付 Wiki-owned routes。目标路由表：
 | :--- | :--- | :--- |
 | `/workshop`, `/workshop/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
 | `/workshop-static/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
-| `/scripts/**` | Scripts（不集成） | `proxy.ts` 明确 404 |
-| `/scripts-static/**` | Scripts（不集成） | `proxy.ts` 明确 404 |
+| `/scripts/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时匿名 proxy，否则 `proxy.ts` 明确 404 |
+| `/scripts-static/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时匿名 proxy，否则 `proxy.ts` 明确 404 |
 | 其它 Wiki/API 路径 | Wiki | vinext App Router 处理 |
 
 CF Wiki 的 bindings、vars、readiness 与 verification 不包含 `WORKSHOP_ZONE_ORIGIN`、
-`SCRIPTS_ZONE_ORIGIN`、对应 enable flag、service binding 或 health dependency。
+对应 enable flag、service binding 或 health dependency。Scripts 保持 Vercel-only，不部署
+CF Worker：只有当 `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 是合法
+bare origin（本地 loopback 可用 http，其余必须 https）时，Wiki Worker 才把 `/scripts/**`
+与 `/scripts-static/**` 匿名转发到该 origin，透传 method、headers、body 与上游响应
+（剥离 hop-by-hop headers）；上游不可达时返回 `Cache-Control: no-store` 的 502。flag 未启用、
+origin 缺失或非法时失败关闭 404。上游 Scripts zone 只服务匿名静态 fixture，无
+cookie/auth/route handler；Scripts 不进入 CF Wiki readiness/health graph。
 请求不得被 307/308 到现有 Vercel Wiki，也不得通过任意 header/HTML rewrite 代理到
 Workshop/Scripts。该失败关闭是用户明确接受的 CF-only route 差异，不修改现有 Vercel
 或 CDN 行为。
@@ -131,7 +138,7 @@ Workshop/Scripts。该失败关闭是用户明确接受的 CF-only route 差异�
 | DPoP replay | Redis create-if-absent | 全球唯一首次写、短 TTL | Upstash | 独立 ADR |
 | DPoP limiter | Redis Lua | 窗口内原子计数 | Upstash | 独立 ADR |
 | Applause counts/quota/limiter | Redis Hash + Lua | 多 key/field 整批事务、权威时间 | Upstash | 独立 ADR |
-| Rankings materialization | Vercel Runtime Cache | revision/tag、single-flight、stale fallback | Upstash snapshot adapter | 独立 ADR |
+| Rankings materialization | Vercel Runtime Cache | revision/tag、single-flight、stale fallback | `#wiki/provider/ranking-cache` 单选：Vercel 继续 Runtime Cache；Cloudflare 无缓存直读 | 独立 ADR |
 
 ### 5.2 约束
 
@@ -164,11 +171,15 @@ Cache 分三层且 authority 不混淆：
 
 1. 浏览器/SWR cache：保留现有 URL + content revision identity。
 2. Cloudflare HTTP cache：缓存明确公开、可共享、可重建的 GET/HEAD 响应。
-3. 应用 materialization：V1 在共用 Upstash 保存 weekly/full 版本化 snapshot。
+3. 应用 materialization：`#wiki/provider/ranking-cache` 按构建期 Provider 单选。
+   Upstash 是 rankings 数据 authority 而不是缓存层；在 Redis 之上再建 Redis 快照
+   只增加请求成本。因此 Vercel 继续使用 Runtime Cache 降低 Upstash 请求数，
+   Cloudflare 不做应用层缓存，每次直读共用 Upstash repository。
 
-V1 继续执行从 snapshot `asOf` 起算的 15 秒端到端传播预算：materialization 与 CDN
-最多使用剩余 11 秒，最后 4 秒留给 cache miss 与前台请求。自然周期结束时间可以进一步
-缩短 TTL。
+Vercel Provider 继续执行从 snapshot `asOf` 起算的 15 秒端到端传播预算：materialization
+与 CDN 最多使用剩余 11 秒，最后 4 秒留给 cache miss 与前台请求。Cloudflare 无
+materialization 层，传播路径只有 CDN 短缓存与直读；自然周期结束时间可以进一步缩短
+TTL。
 
 `Cache-Control` 是公开浏览器契约；`Vercel-CDN-Cache-Control` 映射为 Cloudflare
 专用 CDN header，`Vercel-Cache-Tag` 映射为 `Cache-Tag`。客户端继续合并
@@ -244,11 +255,16 @@ pnpm test:e2e
 
 V1 使用 Wrangler-only IaC。`apps/wiki/wrangler.jsonc` 声明 Worker names、Custom
 Domain routes、bindings、compatibility 与 Worker 配置；Wiki-owned `run-wrangler.ts`
-声明 plaintext runtime variable key schema、构建隔离与发布流程；不增加 Terraform/Pulumi。
+声明 runtime variable/secret key schema、构建隔离与发布流程；不增加 Terraform/Pulumi。
 Custom Domain literals 只出现在该部署声明和事实文档中，runtime 继续消费已验证环境 origin。
-Preview/Production 对不继承配置显式声明相同 binding shape。Worker 不使用 Cloudflare
-Secret 类型或 Secrets Store，全部 runtime configuration 使用未加密 Text/JSON variables；
-实际 credential/HMAC/key 值不进入 Git。
+Preview/Production 对不继承配置显式声明相同 binding shape。非敏感 runtime
+configuration 使用未加密 Text/JSON variables；credential/HMAC/token 类值
+（`DAOYUAN_AUTH_SESSION_SECRET`、`DAOYUAN_DISCORD_CLIENT_SECRET`、`APPLAUSE_IP_HMAC_SECRET`、
+`KV_REST_API_TOKEN`、`DAOYUAN_PRODUCTION_READINESS_SECRET`）是 Cloudflare Secrets，
+经 `wrangler versions upload --secrets-file` 上传，不写入物化 Wrangler config 的
+`vars`；实际值不进入 Git。`--secrets-file` 按 additive 语义应用，而 Wrangler 默认
+`--keep-vars=false` 会删除 config 中不存在的 vars，因此首次 upload 自动清除早期以
+明文 vars 写入的同名变量。
 
 按环境区分、被 Git 忽略的本地 deploy input 提供实际值。Wiki-owned deploy tooling 必须
 验证精确 key set、类型、environment 与内容形状，生成 workspace 外的临时 Wrangler config，
@@ -283,27 +299,36 @@ origin 配置，不得以这些 host literals 作为 fallback。
 
 ```text
 pnpm --filter @daoyuan/wiki cf:build:preview
+pnpm deploy:wiki:check:preview
 pnpm --filter @daoyuan/wiki cf:upload:preview
 pnpm --filter @daoyuan/wiki cf:deploy:preview -- <VERSION_UUID>
 pnpm --filter @daoyuan/wiki cf:rollback:preview -- <VERSION_UUID>
 
 pnpm --filter @daoyuan/wiki cf:build:production
+pnpm deploy:wiki:check:production
 pnpm --filter @daoyuan/wiki cf:upload:production
 pnpm --filter @daoyuan/wiki cf:deploy:production -- <VERSION_UUID>
 pnpm --filter @daoyuan/wiki cf:rollback:production -- <VERSION_UUID>
 ```
 
-每个环境从被 Git 忽略的 `apps/wiki/.env.cloudflare.<environment>` 读取值。vinext 先生成
-`dist/server/wrangler.json`；deploy tooling 再把其入口和 assets path 绝对化、注入 account
-ID 与 plaintext vars，并在系统临时目录生成 mode `0600` 的 Wrangler config。
+每个环境从被 Git 忽略的 `apps/wiki/.env.cloudflare.<environment>` 读取值（键位见
+`apps/wiki/.env.cloudflare.example`）。vinext 先生成 `dist/server/wrangler.json`；deploy
+tooling 再把其入口和 assets path 绝对化、注入 account ID 与非敏感 vars，并在系统临时
+目录生成 mode `0600` 的 Wrangler config 与同目录的 secrets JSON（仅 `versions upload`
+经 `--secrets-file` 使用）；物化 config 的 `vars` 不允许包含任何密钥名，tooling 对此
+失败关闭。
 
 ## 10. Verification
 
 - unit：provider-neutral policy、codec 与 adapter contract。
+- typecheck：`tsconfig.json` 覆盖 default（Vercel）条件，`tsconfig.cloudflare.json`
+  以 `customConditions: ["cloudflare"]` 覆盖 Cloudflare 叶子与 `proxy.ts` 接线；两个
+  Provider 的实现都被 tsc 失败关闭。
 - local integration：vinext production server、Miniflare/Workers runtime 与本地 bindings。
 - provider integration：真实 Upstash REST contract，显式运行且不可缓存。
 - browser：Wiki route/modal/Auth/Sharing/Applause/analytics consent 与 headers。
-- route isolation：Workshop/Scripts prefixes 404，且无 Vercel/CDN egress。
+- route isolation：Workshop prefixes 404 且无 Vercel egress；Scripts prefixes 未配置 proxy
+  时 404，配置后只向已配置的 Scripts origin egress，无其它 Vercel/CDN egress。
 
 Next build 与 vinext build 的 route、headers、static assets、RSC navigation 与关键 HTML
 差异必须有可审计报告。不得用源代码文本测试替代 runtime/build/browser 证据。
@@ -321,6 +346,10 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
 - HTML 包含一份 Cloudflare Web Analytics beacon，不包含 Vercel Analytics 或
   Speed Insights。
 
+2026-07-30 的后续本地 contract tests 已取代上述 Scripts 404 边界：未启用或配置非法
+时仍为 404；启用后只向严格验证的 Scripts origin 转发，并剥离 Wiki 凭证、边缘身份、
+hop-by-hop 与 `Set-Cookie` headers。Workshop 404 边界不变。
+
 真实 Upstash、Discord OAuth、Cloudflare Images/Cache、Custom Domain 和浏览器 E2E 尚未
 验证；未执行任何 Cloudflare 或 Vercel 远端写入。
 
@@ -334,7 +363,7 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
 | 2026-07-29 | 临时双轨仅新增 Cloudflare；`dev-cf` 不部署或修改线上 Vercel | Accepted |
 | 2026-07-29 | V1 继续使用 Upstash Redis REST，Cloudflare-native state 后置 | Accepted |
 | 2026-07-29 | Cloudflare 与保持不变的 Vercel 按环境共用现有 Upstash authority | Accepted |
-| 2026-07-29 | Rankings 使用 Upstash materialization + Cloudflare CDN 短缓存 | Accepted |
+| 2026-07-29 | Rankings 使用 Upstash materialization + Cloudflare CDN 短缓存 | Superseded |
 | 2026-07-29 | V1 只使用 Web Analytics，删除自定义 modal 采样事件 | Accepted |
 | 2026-07-29 | Wiki 不连接 Neon/Hyperdrive；Workshop Neon 保持不变 | Accepted |
 | 2026-07-29 | Preview/Production Custom Domains 分别使用 `preview.cf` / `cf` | Accepted |
@@ -343,14 +372,18 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
 | 2026-07-29 | 第三方固定端点、synthetic fixture 与文档 URL 不做环境变量化 | Accepted |
 | 2026-07-29 | Workshop/Scripts upstream 保持 Vercel 并严格按环境配对 | Superseded |
 | 2026-07-29 | CF 只交付 Wiki；Workshop prefixes 404，不 proxy 或 redirect | Accepted |
-| 2026-07-29 | CF 不集成 Scripts；Scripts prefixes 404，不 proxy 或 redirect | Accepted |
+| 2026-07-29 | CF 不集成 Scripts；Scripts prefixes 404，不 proxy 或 redirect | Superseded |
+| 2026-07-30 | CF Wiki 可选匿名 proxy Scripts prefixes 到 Vercel Scripts zone，未启用或未配置时失败关闭 404；Scripts 保持 Vercel-only，不部署 CF Worker | Accepted |
 | 2026-07-29 | 保留迁移实现但 Cloudflare 不激活 legacy origin；Vercel 不变 | Accepted |
 | 2026-07-29 | V1 使用 `apps/wiki/wrangler.jsonc` 作为唯一 Cloudflare IaC | Accepted |
 | 2026-07-29 | 禁止 Cloudflare Git 自动部署；所有远端变更使用显式 Wrangler 命令 | Accepted |
 | 2026-07-29 | Preview/Production 统一 100% 发布，不使用 gradual rollout | Accepted |
 | 2026-07-29 | Wiki Worker 使用 `DAOYUAN_ENVIRONMENT`，不伪造 `VERCEL_ENV` | Accepted |
 | 2026-07-29 | Discord Application 按环境复用；用户已添加两个 CF callbacks | Accepted |
-| 2026-07-29 | 全部 runtime config 使用非 sensitive Text/JSON variables，不使用 CF Secret | Accepted |
+| 2026-07-29 | 全部 runtime config 使用非 sensitive Text/JSON variables，不使用 CF Secret | Superseded |
 | 2026-07-29 | 同环境共用 Discord/Upstash/Applause identity；session/readiness 独立 | Accepted |
 | 2026-07-29 | credential/HMAC/key values 不进 Git，由忽略的 deploy input 注入 | Accepted |
 | 2026-07-29 | V1 不声明 KV/D1/DO state binding；Redis migration 留给独立 ADR | Accepted |
+| 2026-07-30 | credential/HMAC/token 经 `--secrets-file` 上传为 Secrets；vars 只保留非敏感配置 | Accepted |
+| 2026-07-30 | Rankings 缓存按 Provider 单选：Vercel 恢复 Runtime Cache；Cloudflare 无缓存直读 | Accepted |
+| 2026-07-30 | 请求身份、vercel.com origin 适配与 VERCEL\_\* origins 由 `#wiki/provider/request-identity` 构建期烧入 | Accepted |

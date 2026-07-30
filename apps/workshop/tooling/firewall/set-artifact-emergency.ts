@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
 import {
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
@@ -12,53 +13,34 @@ import {
   type FirewallRule,
 } from './artifact-firewall-config';
 import {
-  decodeFirewallOverview,
+  CLOUDFLARE_WAF_EMERGENCY_RULE_REF,
+  CLOUDFLARE_WAF_PHASES,
+  cloudflareWafPreservationFingerprint,
+  cloudflareWafRuleFingerprint,
+  decodeManagedCloudflareWafRule,
+  desiredCloudflareWafEmergencyRule,
+  rawCloudflareWafFingerprint,
+  type CloudflareWafDesiredRule,
+  type CloudflareWafRuleset,
+} from './cloudflare-waf-rules';
+import {
+  createCloudflareWafSyncDependencies,
+  createVercelFirewallSyncDependencies,
+  type CloudflareWafSyncDependencies,
   type FirewallOverview,
 } from './sync-artifact-firewall';
 
 type ArtifactEnvironment = keyof typeof WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME;
 
 export type ArtifactEmergencyDependencies = Readonly<{
-  readOverview(): FirewallOverview;
-  editRule(id: string, rule: FirewallRule): void;
-  publish(): void;
+  readOverview(): Promise<FirewallOverview>;
+  editRule(id: string, rule: FirewallRule): Promise<void>;
+  publish(): Promise<void>;
   log(message: string): void;
 }>;
 
-function readVercelOverview(): FirewallOverview {
-  const output = execFileSync(
-    'pnpm',
-    ['exec', 'vercel', 'firewall', 'overview', '--json'],
-    {
-      cwd: process.cwd(),
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-    },
-  );
-  return decodeFirewallOverview(JSON.parse(output) as unknown);
-}
-
-function vercel(args: readonly string[]): void {
-  execFileSync('pnpm', ['exec', 'vercel', ...args], {
-    cwd: process.cwd(),
-    stdio: 'inherit',
-  });
-}
-
-const defaultDependencies: ArtifactEmergencyDependencies = {
-  readOverview: readVercelOverview,
-  editRule: (id, rule) => vercel([
-    'firewall',
-    'rules',
-    'edit',
-    id,
-    '--json',
-    JSON.stringify(rule),
-    '--yes',
-  ]),
-  publish: () => vercel(['firewall', 'publish', '--yes']),
-  log: (message) => console.log(message),
-};
+const defaultDependencies: ArtifactEmergencyDependencies =
+  createVercelFirewallSyncDependencies();
 
 function targetRule(
   config: FirewallConfiguration,
@@ -117,7 +99,7 @@ function assertOnlyEmergencyChanged(
   });
 }
 
-export function setWorkshopArtifactEmergency(
+export async function setWorkshopArtifactEmergency(
   input: Readonly<{
     environment: ArtifactEnvironment;
     active: boolean;
@@ -125,8 +107,8 @@ export function setWorkshopArtifactEmergency(
     apply: boolean;
   }>,
   dependencies: ArtifactEmergencyDependencies = defaultDependencies,
-): void {
-  const initial = dependencies.readOverview();
+): Promise<void> {
+  const initial = await dependencies.readOverview();
   if (initial.draft !== null) {
     throw new Error(
       'Firewall has unpublished draft changes; they were left untouched',
@@ -154,8 +136,8 @@ export function setWorkshopArtifactEmergency(
     return;
   }
 
-  dependencies.editRule(input.exactRuleId, desired);
-  const staged = dependencies.readOverview();
+  await dependencies.editRule(input.exactRuleId, desired);
+  const staged = await dependencies.readOverview();
   if (
     rawFirewallFingerprint(staged.active)
     !== rawFirewallFingerprint(initial.active)
@@ -171,9 +153,9 @@ export function setWorkshopArtifactEmergency(
     target.index,
     desired,
   );
-  dependencies.publish();
+  await dependencies.publish();
 
-  const readback = dependencies.readOverview();
+  const readback = await dependencies.readOverview();
   if (readback.draft !== null) {
     throw new Error('Firewall still has unpublished changes after publish');
   }
@@ -186,15 +168,177 @@ export function setWorkshopArtifactEmergency(
   dependencies.log('Emergency Firewall state was published and verified.');
 }
 
+export type CloudflareWafEmergencyDependencies = Pick<
+  CloudflareWafSyncDependencies,
+  'readPhase' | 'updateRule' | 'log'
+>;
+
+function assertOnlyCloudflareEmergencyChanged(
+  before: CloudflareWafRuleset,
+  after: CloudflareWafRuleset,
+  ref: string,
+  desired: CloudflareWafDesiredRule,
+): void {
+  if (
+    cloudflareWafPreservationFingerprint(before.rules)
+    !== cloudflareWafPreservationFingerprint(after.rules)
+    || after.rules.length !== before.rules.length
+  ) {
+    throw new Error('Emergency update changed unrelated Cloudflare WAF state');
+  }
+  before.rules.forEach((current, index) => {
+    const next = after.rules[index];
+    if (!current.id || next?.id !== current.id) {
+      throw new Error('Emergency update changed Cloudflare WAF rule priority');
+    }
+    if (current.ref === ref) {
+      const readback = decodeManagedCloudflareWafRule(
+        CLOUDFLARE_WAF_PHASES.custom,
+        next,
+        ref,
+      );
+      if (
+        cloudflareWafRuleFingerprint(readback)
+        !== cloudflareWafRuleFingerprint(desired)
+      ) {
+        throw new Error('Emergency rule readback does not match the target state');
+      }
+    } else if (
+      rawCloudflareWafFingerprint(next) !== rawCloudflareWafFingerprint(current)
+    ) {
+      throw new Error('Emergency update changed another Cloudflare WAF rule');
+    }
+  });
+}
+
+export async function setWorkshopArtifactCloudflareEmergency(
+  input: Readonly<{
+    environment: ArtifactEnvironment;
+    active: boolean;
+    apply: boolean;
+  }>,
+  dependencies: CloudflareWafEmergencyDependencies,
+): Promise<void> {
+  const ref = CLOUDFLARE_WAF_EMERGENCY_RULE_REF[input.environment];
+  const ruleset = await dependencies.readPhase(CLOUDFLARE_WAF_PHASES.custom);
+  if (!ruleset) {
+    throw new Error('Cloudflare WAF custom phase ruleset is missing');
+  }
+  const matches = ruleset.rules.filter((rule) => rule.ref === ref);
+  if (matches.length !== 1) {
+    throw new Error(
+      `Expected exactly one ${input.environment} Cloudflare emergency rule`,
+    );
+  }
+  const state = matches[0]!;
+  if (!state.id) {
+    throw new Error('Cloudflare emergency WAF rule is missing its ID');
+  }
+  const current = decodeManagedCloudflareWafRule(
+    CLOUDFLARE_WAF_PHASES.custom,
+    state,
+    ref,
+  );
+  const desired = desiredCloudflareWafEmergencyRule(
+    input.environment,
+    input.active,
+  );
+  if (
+    cloudflareWafRuleFingerprint(current)
+    !== cloudflareWafRuleFingerprint({ ...desired, enabled: current.enabled })
+  ) {
+    throw new Error('Emergency Cloudflare WAF rule structure has drifted');
+  }
+  dependencies.log(
+    `Workshop artifact ${input.environment} emergency stop: `
+      + `${current.enabled ? 'active' : 'inactive'} -> `
+      + `${input.active ? 'active' : 'inactive'} (${ref})`,
+  );
+  if (!input.apply) {
+    dependencies.log(
+      'Dry run only. --apply requires separate remote-write authorization.',
+    );
+    return;
+  }
+  if (current.enabled === input.active) {
+    dependencies.log('Emergency rule already has the requested state.');
+    return;
+  }
+
+  await dependencies.updateRule(ruleset.id, state.id, desired);
+  const readback = await dependencies.readPhase(CLOUDFLARE_WAF_PHASES.custom);
+  if (!readback) {
+    throw new Error(
+      'Cloudflare WAF custom phase readback is missing after emergency update',
+    );
+  }
+  assertOnlyCloudflareEmergencyChanged(ruleset, readback, ref, desired);
+  dependencies.log('Emergency Cloudflare WAF state was applied and verified.');
+}
+
+export async function runWorkshopArtifactEmergency(
+  input: Readonly<{
+    environment: ArtifactEnvironment;
+    active: boolean;
+    exactRuleId: string | undefined;
+    zoneId: string | undefined;
+    apply: boolean;
+  }>,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<void> {
+  const provider = resolvePlatformProvider(
+    env,
+    'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+  );
+  if (provider === 'cloudflare') {
+    if (input.exactRuleId) {
+      throw new Error(
+        '--rule-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel; '
+          + 'Cloudflare resolves the emergency rule by its stable ref',
+      );
+    }
+    if (!input.zoneId?.trim()) {
+      throw new Error(
+        'Cloudflare emergency update requires --zone-id or CLOUDFLARE_ZONE_ID',
+      );
+    }
+    await setWorkshopArtifactCloudflareEmergency(
+      {
+        environment: input.environment,
+        active: input.active,
+        apply: input.apply,
+      },
+      createCloudflareWafSyncDependencies(input.zoneId.trim()),
+    );
+    return;
+  }
+  if (input.zoneId) {
+    throw new Error(
+      '--zone-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
+    );
+  }
+  if (!input.exactRuleId) {
+    throw new Error('Vercel emergency update requires --rule-id <exact-id>');
+  }
+  await setWorkshopArtifactEmergency({
+    environment: input.environment,
+    active: input.active,
+    exactRuleId: input.exactRuleId,
+    apply: input.apply,
+  });
+}
+
 function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
   return index < 0 ? undefined : args[index + 1];
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const environment = valueAfter(args, '--environment');
   const exactRuleId = valueAfter(args, '--rule-id');
+  const zoneIdArgument = valueAfter(args, '--zone-id');
+  const zoneId = zoneIdArgument ?? process.env.CLOUDFLARE_ZONE_ID;
   const active = args.includes('--active');
   const inactive = args.includes('--inactive');
   const recognized = new Set([
@@ -202,28 +346,36 @@ function main(): void {
     environment,
     '--rule-id',
     exactRuleId,
+    '--zone-id',
+    zoneIdArgument,
     '--active',
     '--inactive',
     '--apply',
   ]);
   if (
     (environment !== 'preview' && environment !== 'production')
-    || !exactRuleId
     || active === inactive
     || args.some((argument) => !recognized.has(argument))
   ) {
     throw new Error(
-      'Usage: pnpm set:artifact:waf-emergency --environment '
-        + '<preview|production> --rule-id <exact-id> '
-        + '<--active|--inactive> [--apply]',
+      'Usage: DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=<vercel|cloudflare> '
+        + 'pnpm set:artifact:waf-emergency --environment <preview|production> '
+        + '[--rule-id <exact-id>] <--active|--inactive> [--apply] '
+        + '[--zone-id <zone-id>]',
     );
   }
-  setWorkshopArtifactEmergency({
+  await runWorkshopArtifactEmergency({
     environment,
-    exactRuleId,
     active,
+    exactRuleId,
+    zoneId: zoneId?.trim() || undefined,
     apply: args.includes('--apply'),
   });
 }
 
-if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) main();
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

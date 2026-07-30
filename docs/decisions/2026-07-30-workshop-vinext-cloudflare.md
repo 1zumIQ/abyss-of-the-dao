@@ -47,8 +47,8 @@ Vercel 作为可构建的历史 Provider 与行为契约参考，不作为迁移
 
 本 ADR 对应的本地双 Provider composition、R2/Images/Workflows/Cache/KV/Cron
 adapters、vinext custom Worker、两套 production build 与显式单选的 deployment
-lifecycle 已实现。Cloudflare 远端 resource provisioning、Preview contract、WAF、
-DNS/route 和 deployment 执行仍待单独授权。
+lifecycle 与 provider-aware WAF Rulesets tooling 已实现。Cloudflare 远端 resource
+provisioning、Preview/WAF contract、DNS/route 和 deployment 执行仍待单独授权。
 
 ## Decision drivers
 
@@ -222,6 +222,12 @@ Vercel/Cloudflare adapters；Cloudflare artifact 必须消除 Vercel runtime 依
   `DAOYUAN_ENVIRONMENT` 分别取代 Vercel cache headers、request ID 与环境判断；
 - Workers Logs、现有 structured monitoring 与 Better Stack 继续分层负责 runtime、
   application event 和 external availability。
+
+**2026-07-31 实施注记**：Workshop-owned WAF tooling 已同时保留 Vercel
+draft/publish 路径并实现 Cloudflare Rulesets plan/apply/readback 与 stable-ref
+emergency update。Cloudflare API 的默认 IP-only key 显式编码为强制的
+`cf.colo.id` + `ip.src`；JA4 仍只在账号 entitlement 已确认后加入。该注记只说明本地
+工具已就绪，不表示任何远端 WAF 规则已经写入。
 
 ### 7. 平台身份必须 provider-neutral
 

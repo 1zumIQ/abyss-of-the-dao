@@ -18,11 +18,13 @@
     "cf:build:production": "tsx tooling/cloudflare/run-wrangler.ts production build",
     "cf:upload:preview": "tsx tooling/cloudflare/run-wrangler.ts preview upload",
     "cf:upload:production": "tsx tooling/cloudflare/run-wrangler.ts production upload",
+    "cf:check:preview": "tsx tooling/cloudflare/run-wrangler.ts preview check",
+    "cf:check:production": "tsx tooling/cloudflare/run-wrangler.ts production check",
     "cf:deploy:preview": "tsx tooling/cloudflare/run-wrangler.ts preview deploy",
     "cf:deploy:production": "tsx tooling/cloudflare/run-wrangler.ts production deploy",
     "cf:rollback:preview": "tsx tooling/cloudflare/run-wrangler.ts preview rollback",
     "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
-    "typecheck": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -50,6 +52,14 @@
       "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
       "default": "./src/platform/providers/vercel/cache-headers.ts"
     },
+    "#wiki/provider/ranking-cache": {
+      "cloudflare": "./src/platform/providers/cloudflare/ranking-cache.ts",
+      "default": "./src/platform/providers/vercel/ranking-cache.ts"
+    },
+    "#wiki/provider/request-identity": {
+      "cloudflare": "./src/platform/providers/cloudflare/request-identity.ts",
+      "default": "./src/platform/providers/vercel/request-identity.ts"
+    },
     "#wiki/provider/zone-proxy": {
       "cloudflare": "./src/platform/providers/cloudflare/zone-proxy.ts",
       "default": "./src/platform/providers/vercel/zone-proxy.ts"
@@ -66,6 +76,7 @@
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/analytics": "catalog:",
+    "@vercel/functions": "catalog:",
     "@vercel/speed-insights": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "class-variance-authority": "catalog:",

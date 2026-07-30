@@ -385,6 +385,12 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/applause/server',
       entryFile: 'src/modules/catalog/applause/server/index.ts',
       importPath: '@/modules/catalog/applause/server',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/applause/server/ranking-cache.ts',
+          importPath: '@/modules/catalog/applause/server/ranking-cache',
+        },
+      ],
       runtimeKind: 'server',
     },
     {
@@ -1250,6 +1256,13 @@ const schemaEntries: PublicEntryDefinition[] = [
     sourceRoot: 'packages/schema/src/canonical-json.ts',
     entryFile: 'packages/schema/src/canonical-json.ts',
     importPath: '@daoyuan/schema/canonical-json',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'schema.platform-provider',
+    sourceRoot: 'packages/schema/src/platform-provider.ts',
+    entryFile: 'packages/schema/src/platform-provider.ts',
+    importPath: '@daoyuan/schema/platform-provider',
     runtimeKind: 'browser-safe',
   },
   {
@@ -2891,6 +2904,16 @@ migratedPublicEntries.push(
       },
       {
         entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
+        importPath: '#wiki/provider/ranking-cache',
+      },
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/request-identity.ts',
+        importPath: '#wiki/provider/request-identity',
+      },
+      {
+        entryFile:
           'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
         importPath: '#wiki/provider/zone-proxy',
       },
@@ -3605,7 +3628,10 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'auth.server', to: 'platform.providers.server' },
   { from: 'catalog.applause.server', to: 'platform.providers.server' },
   { from: 'catalog.character.query', to: 'platform.providers.server' },
+  { from: 'platform.http.server', to: 'platform.providers.server' },
+  { from: 'platform.providers.server', to: 'catalog.applause.server' },
   { from: 'platform.providers.server', to: 'platform.assets' },
+  { from: 'platform.providers.server', to: 'platform.http' },
 ];
 const searchAllowedEdges = [
   { from: 'shared.ui', to: 'search.query' },

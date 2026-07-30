@@ -9,6 +9,9 @@ import {
   parseApplauseRuntimeConfigSchema,
   type ApplauseEnvironment,
 } from '@daoyuan/catalog/applause/protocol';
+import {
+  WIKI_TRUSTED_CLIENT_IP_HEADER,
+} from '#wiki/provider/request-identity';
 
 export type { ApplauseEnvironment } from '@daoyuan/catalog/applause/protocol';
 
@@ -78,12 +81,6 @@ export function getApplauseSourceIdentifier(
   };
 }
 
-export function readTrustedClientIpHeader(
-  request: Request,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): string | null {
-  const headerName = env.DAOYUAN_ENVIRONMENT === undefined
-    ? 'x-vercel-forwarded-for'
-    : 'cf-connecting-ip';
-  return request.headers.get(headerName);
+export function readTrustedClientIpHeader(request: Request): string | null {
+  return request.headers.get(WIKI_TRUSTED_CLIENT_IP_HEADER);
 }

@@ -14,13 +14,3 @@ export interface RedisStringStore {
   ): Promise<boolean>;
   getAndDelete(key: string): Promise<unknown | null>;
 }
-
-/** Replaceable expiring values used by materialized read caches. */
-export interface RedisExpiringValueStore {
-  get(key: string): Promise<unknown | null>;
-  setWithExpiry(
-    key: string,
-    value: unknown,
-    expiry: RedisExpiry,
-  ): Promise<void>;
-}

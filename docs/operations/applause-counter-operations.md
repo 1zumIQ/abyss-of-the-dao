@@ -251,18 +251,37 @@ WAF 继续保护：
 - Preview 和 Production 的 applause API 紧急停用规则。
 - Discord auth start/callback/session/avatar/bootstrap/logout 的异常速率与 DDoS 由平台现有能力保护；新增规则必须先独立审查，不能挤占或无意扩大 applause 五条托管规则。
 
-仓库 applause WAF 清单使用：
+仓库 applause WAF 清单按构建 Provider 单选。Vercel 使用 Project Firewall：
 
 ```bash
-pnpm sync:applause:waf
-pnpm sync:applause:waf --apply
+DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
+DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
 ```
 
-第一条是 dry-run；第二条发布远端变更。两者都需要用户对当前远端阶段的明确授权。apply 后必须回读完整 active config，确认托管规则 ID、状态、路径、优先级与其他 Firewall 配置未变化；再次 dry-run 必须零 drift。
+Cloudflare 使用同一份 provider-neutral 清单翻译为 Rulesets API 的 custom 与 ratelimit
+phase；`CLOUDFLARE_ZONE_ID` 也可改为 `--zone-id <id>`：
+
+```bash
+DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm sync:applause:waf
+DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm sync:applause:waf --apply
+```
+
+每组第一条是只读 plan，第二条才写入远端。Cloudflare 规则以稳定 `ref` 管理并在 apply
+后回读；默认 rate-limit characteristics 是强制的 colo identity 加来源 IP，只有账号
+具备 Bot Management/JA4 entitlement 时才另行评审加入 JA4。Vercel 的
+draft/publish/discard 保护保持不变。所有命令都需要用户对当前远端阶段的明确授权；
+apply 后必须确认托管规则身份、状态、路径与其他 Firewall/WAF 配置未变化，再次
+dry-run 必须零 drift。
 
 ## 10. 发布顺序
 
-1. 本地完成 docs、代码、单元/组件测试、typecheck、lint、production build 与浏览器矩阵。
+Vercel Wiki 的 Preview/Production Project 必须各自配置非空
+`NEXT_PUBLIC_ASSET_CDN_BASE_URL`；它是公开构建输入但保持 fail-closed，不能借用
+Cloudflare 的 `DAOYUAN_ASSET_ORIGIN` 或在代码中设置 fallback。
+
+1. 本地完成 docs、代码、单元/组件测试、typecheck、lint、两套 production build 与浏览器矩阵。
 2. 用 Development 临时 namespace 完成 opt-in Redis provider contract；不得用规格预期代替实测成本。
 3. 确认目标环境没有依赖升级前二进制的回滚计划；首次成功写入 v2 后，旧二进制对该账户只会 fail closed 为 `503`。
 4. 取得 WAF dry-run 授权并回读 current active config。

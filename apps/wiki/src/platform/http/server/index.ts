@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  resolveProviderRequestOrigin,
+} from '#wiki/provider/request-identity';
+
 export function getRequestUrl(request: Request): URL {
   return new URL(request.url);
 }
@@ -31,17 +35,8 @@ export function getRequestHeadersOrigin(
     ?? headers.get('host')
     ?? fallback.host;
 
-  if (
-    env.DAOYUAN_ENVIRONMENT === undefined
-    && (host === 'vercel.com' || host === 'www.vercel.com')
-  ) {
-    const vercelUrl = env.VERCEL_ENV === 'production'
-      ? env.VERCEL_PROJECT_PRODUCTION_URL || env.VERCEL_URL
-      : env.VERCEL_BRANCH_URL
-        || env.VERCEL_URL
-        || env.VERCEL_PROJECT_PRODUCTION_URL;
-    if (vercelUrl) return `https://${vercelUrl}`;
-  }
+  const providerOrigin = resolveProviderRequestOrigin(host, env);
+  if (providerOrigin) return providerOrigin;
 
   const protocol = firstHeaderValue(headers.get('x-forwarded-proto'))
     ?? fallback.protocol.replace(/:$/u, '');

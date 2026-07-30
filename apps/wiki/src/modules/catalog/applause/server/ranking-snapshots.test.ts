@@ -15,10 +15,11 @@ import {
   getPreviousBeijingWeekId,
 } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import type { RedisExpiringValueStore, RedisExpiry } from '@/platform/redis/server';
 import {
   type ApplauseRankingSnapshotCache,
-  createRedisRankingCache,
+  createVercelRuntimeRankingCache,
+  type RuntimeCacheBoundary,
+  type RuntimeCacheSetOptions,
 } from './ranking-cache';
 import {
   type ApplauseBackgroundTaskScheduler,
@@ -77,28 +78,28 @@ function createRepository(overrides: Partial<ApplauseRepository> = {}): Applause
   };
 }
 
-function fakeRedisCache() {
+function fakeRuntimeCache() {
   const values = new Map<string, unknown>();
   const get = vi.fn(async (key: string): Promise<unknown | null> => (
     values.has(key) ? values.get(key) : null
   ));
-  const setWithExpiry = vi.fn(async (
+  const set = vi.fn(async (
     key: string,
     value: unknown,
-    _expiry: RedisExpiry,
+    _options?: RuntimeCacheSetOptions,
   ): Promise<void> => {
     values.set(key, value);
   });
   return {
-    store: { get, setWithExpiry } satisfies RedisExpiringValueStore,
+    boundary: { get, set } satisfies RuntimeCacheBoundary,
     values,
   };
 }
 
-function createCache(store: RedisExpiringValueStore, now: () => number) {
-  return createRedisRankingCache({
+function createCache(runtime: RuntimeCacheBoundary, now: () => number) {
+  return createVercelRuntimeRankingCache({
     environment: 'development',
-    store,
+    getRuntimeCache: () => runtime,
     now,
     registryFingerprint: 'registry-fixture',
     featuredTopDatasetFingerprint: 'dataset-fixture',
@@ -152,8 +153,8 @@ function controlledBackgroundTasks() {
 describe('ApplauseRankingSnapshotService', () => {
   it('reads current and previous weeks once, then returns the exact cached weekly snapshot', async () => {
     let nowMs = AS_OF_MS;
-    const redis = fakeRedisCache();
-    const cache = createCache(redis.store, () => nowMs);
+    const runtime = fakeRuntimeCache();
+    const cache = createCache(runtime.boundary, () => nowMs);
     const repository = createRepository();
     const service = createSnapshotService(
       repository,
@@ -202,11 +203,11 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('does not let a full snapshot project away the weekly historical Top N contract', async () => {
     let nowMs = AS_OF_MS;
-    const redis = fakeRedisCache();
+    const runtime = fakeRuntimeCache();
     const repository = createRepository();
     const service = createSnapshotService(
       repository,
-      createCache(redis.store, () => nowMs),
+      createCache(runtime.boundary, () => nowMs),
       IMMEDIATE_BACKGROUND_TASKS,
     );
 
@@ -285,8 +286,8 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('regenerates a full snapshot instead of returning the final cache-guard second', async () => {
     let nowMs = AS_OF_MS;
-    const redis = fakeRedisCache();
-    const cache = createCache(redis.store, () => nowMs);
+    const runtime = fakeRuntimeCache();
+    const cache = createCache(runtime.boundary, () => nowMs);
     const repository = createRepository();
     const backgroundTasks = controlledBackgroundTasks();
     const service = createSnapshotService(

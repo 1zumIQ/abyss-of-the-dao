@@ -4,6 +4,9 @@ import {
   deploymentOriginFromWranglerConfig,
   materializeWranglerConfig,
   parseDeploymentInput,
+  runtimeSecrets,
+  SECRET_VARIABLES,
+  wranglerArguments,
 } from './run-wrangler';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
@@ -113,12 +116,171 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(config).toHaveProperty('account_id', input.CLOUDFLARE_ACCOUNT_ID);
     expect(config.vars).toMatchObject({
       DAOYUAN_ENVIRONMENT: 'preview',
-      KV_REST_API_TOKEN: 'redis-value',
+      KV_REST_API_URL: 'https://redis.example',
     });
     expect(config.vars).not.toHaveProperty('CLOUDFLARE_ACCOUNT_ID');
     expect(config.main).toBe('/tmp/wiki/dist/server/index.js');
     expect(config.assets).toMatchObject({
       directory: '/tmp/wiki/dist/client',
     });
+  });
+
+  it('keeps every deployment secret out of plaintext Worker vars', () => {
+    const input = parseDeploymentInput(
+      'production',
+      deploymentInput('production'),
+      TARGET_ORIGINS.production,
+    );
+    const config = materializeWranglerConfig('production', {
+      name: 'daoyuan-wiki',
+      main: 'index.js',
+      assets: {
+        binding: 'ASSETS',
+        directory: '../client',
+      },
+      routes: [{
+        pattern: 'cf.daoyuan.mayuworld.com',
+        custom_domain: true,
+      }],
+    }, input, '/tmp/wiki/dist/server');
+
+    for (const name of SECRET_VARIABLES) {
+      expect(config.vars).not.toHaveProperty(name);
+    }
+    expect(config.vars).toMatchObject({
+      DAOYUAN_ENVIRONMENT: 'production',
+      DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
+      KV_REST_API_URL: 'https://redis.example',
+      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
+    });
+  });
+
+  it('refuses to materialize a built Worker config that carries secrets', () => {
+    const input = parseDeploymentInput(
+      'preview',
+      deploymentInput('preview'),
+      TARGET_ORIGINS.preview,
+    );
+    expect(() => materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: {
+        binding: 'ASSETS',
+        directory: '../client',
+      },
+      routes: [{
+        pattern: 'legacy-preview.example.com',
+        custom_domain: true,
+      }],
+      vars: { DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value' },
+    }, input, '/tmp/wiki/dist/server')).toThrow(
+      'Refusing to materialize secrets into plaintext Worker vars.',
+    );
+  });
+
+  it('projects exactly the present secrets for the upload secrets file', () => {
+    expect(runtimeSecrets(parseDeploymentInput(
+      'production',
+      deploymentInput('production'),
+      TARGET_ORIGINS.production,
+    ))).toEqual({
+      APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+      DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
+      DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
+      DAOYUAN_PRODUCTION_READINESS_SECRET: READINESS_SECRET,
+      KV_REST_API_TOKEN: 'redis-value',
+    });
+    expect(runtimeSecrets(parseDeploymentInput(
+      'preview',
+      deploymentInput('preview'),
+      TARGET_ORIGINS.preview,
+    ))).toEqual({
+      APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+      DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
+      DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
+      KV_REST_API_TOKEN: 'redis-value',
+    });
+  });
+
+  it('uploads secrets through a file inside the temporary config directory', () => {
+    const args = wranglerArguments('upload', '/tmp/daoyuan-wrangler-test');
+
+    expect(args.slice(0, 2)).toEqual(['versions', 'upload']);
+    expect(args[args.indexOf('--config') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/wrangler.json',
+    );
+    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/secrets.json',
+    );
+  });
+
+  it('materializes the enabled scripts zone pair into plaintext Worker vars', () => {
+    const input = parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
+      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
+    }, TARGET_ORIGINS.preview);
+    expect(input.SCRIPTS_ZONE_ORIGIN).toBe('https://scripts.example');
+
+    const config = materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: {
+        binding: 'ASSETS',
+        directory: '../client',
+      },
+      routes: [{
+        pattern: 'legacy-preview.example.com',
+        custom_domain: true,
+      }],
+    }, input, '/tmp/wiki/dist/server');
+    expect(config.vars).toMatchObject({
+      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
+      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
+    });
+  });
+
+  it('rejects a partial or insecure scripts zone configuration', () => {
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
+    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example',
+    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
+      SCRIPTS_ZONE_ORIGIN: 'http://scripts.example',
+    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
+    expect(() => parseDeploymentInput('preview', {
+      ...deploymentInput('preview'),
+      DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',
+      SCRIPTS_ZONE_ORIGIN: 'https://scripts.example/fixtures',
+    }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
+  });
+
+  it('checks a candidate version through a dry-run upload with the secrets file', () => {
+    const args = wranglerArguments('check', '/tmp/daoyuan-wrangler-test');
+
+    expect(args.slice(0, 3)).toEqual(['versions', 'upload', '--dry-run']);
+    expect(args[args.indexOf('--config') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/wrangler.json',
+    );
+    expect(args).toContain('--strict');
+    expect(args[args.indexOf('--preview-alias') + 1]).toBe('candidate');
+    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/secrets.json',
+    );
+  });
+
+  it('deploys and rolls back without a secrets file', () => {
+    const versionId = '123e4567-e89b-42d3-a456-426614174000';
+
+    expect(wranglerArguments('deploy', '/tmp/daoyuan-wrangler-test', versionId))
+      .not.toContain('--secrets-file');
+    expect(wranglerArguments('rollback', '/tmp/daoyuan-wrangler-test', versionId))
+      .not.toContain('--secrets-file');
   });
 });

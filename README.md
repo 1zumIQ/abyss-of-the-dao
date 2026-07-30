@@ -59,7 +59,9 @@ Scripts    https://preview.scripts.example.com
 
 Workshop 与 Scripts 默认关闭，只有对应 enable flag 严格等于 `true` 时才开放业务路径。Wiki 还要求配置有效的 zone origin 才注册 rewrite。
 
-三个 `.env.example` 都是本地模板；复制到对应 app 的 `.env.local`。仓库根 `.env.example` 只属于非部署 tooling，例如术语摘要生成，不应放置 Wiki/Workshop/Scripts 的运行时变量。
+三个 app 的 `.env.example` 都是本地模板；复制到对应 app 的 `.env.local`。仓库根
+`.env.example` 只登记根级构建输入与非部署 tooling，例如 Vercel Wiki 的公开资产
+origin 和术语摘要生成。部署运行时变量仍应配置在对应 Project，不从根文件隐式继承。
 
 Vercel 环境使用以下 origin 契约：
 
@@ -75,7 +77,10 @@ Workshop 与 Scripts 自身部署时把各自 enable flag 设为 `true`；Wiki �
 
 ## Build、配置与验证
 
-`pnpm build` 构建完整仓库，可在没有真实部署 secret 的源码环境完成，也不会连接 Redis、写 R2 或发布 CDN。
+`pnpm build` 与 `pnpm build:cloudflare` 构建完整 Cloudflare 目标；Vercel 对等构建使用
+`pnpm build:vercel`。三者都不会连接 Redis、写 R2 或发布 CDN。Vercel Wiki 构建必须
+显式提供 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`，Preview/Production Project 也必须分别配置
+对应的公开资产 origin；该变量缺失时按设计失败关闭。
 
 真实 Wiki 部署前显式运行：
 
@@ -110,7 +115,8 @@ pnpm test:redis:provider
 pnpm typecheck
 pnpm lint
 pnpm test
-pnpm build
+pnpm build:cloudflare
+pnpm build:vercel
 pnpm validate:module-boundaries
 pnpm validate:catalog-versions
 pnpm validate:architecture-baselines
