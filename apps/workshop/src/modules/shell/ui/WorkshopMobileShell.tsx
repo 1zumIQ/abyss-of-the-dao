@@ -118,6 +118,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     <MobileShell
       tabs={tabs}
       brand="道渊工坊"
+      brandMarkSrc="/daoyuan-logo.png"
       title={resolveWorkshopMobileTitle(pathname)}
       scrollToTop={isDirectorySection}
       menuFooterItems={menuFooterItems}

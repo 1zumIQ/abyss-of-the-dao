@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -127,6 +133,11 @@ describe('WorkshopPreviewPanel', () => {
     testState.graphProjections.length = 0;
     testState.graphHeaderStats.length = 0;
     testState.graphCompactValues.length = 0;
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      value: 0,
+      writable: true,
+    });
   });
 
   it('loads details on first expansion and shares the Worker projection', async () => {
@@ -221,14 +232,25 @@ describe('WorkshopPreviewPanel', () => {
   });
 
   it('opens the shared dependency preview from the leading mobile topbar action', async () => {
+    window.scrollY = 80;
     render(
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+      <MobileShell
+        tabs={[]}
+        title="公开目录"
+        scrollToTop
+        linkComponent={TestLink}
+      >
         <WorkshopPreviewPanel />
       </MobileShell>,
     );
 
     const topbar = document.querySelector('.c-mobile-topbar');
     expect(topbar).not.toBeNull();
+    await screen.findByRole('button', { name: '返回顶部' });
+    expect(within(topbar as HTMLElement).getAllByRole('button').map(
+      (button) => button.getAttribute('aria-label'),
+    )).toEqual(['返回顶部', '打开依赖预览']);
+
     const trigger = screen.getByRole('button', { name: '打开依赖预览' });
 
     fireEvent.click(trigger);
