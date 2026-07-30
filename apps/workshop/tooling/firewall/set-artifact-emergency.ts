@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import {
+  resolvePlatformProvider,
+  type PlatformProvider,
+} from '@daoyuan/schema/platform-provider';
 
 import {
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
@@ -19,7 +22,6 @@ import {
   cloudflareWafRuleFingerprint,
   decodeManagedCloudflareWafRule,
   desiredCloudflareWafEmergencyRule,
-  rawCloudflareWafFingerprint,
   type CloudflareWafDesiredRule,
   type CloudflareWafRuleset,
 } from './cloudflare-waf-rules';
@@ -204,7 +206,7 @@ function assertOnlyCloudflareEmergencyChanged(
         throw new Error('Emergency rule readback does not match the target state');
       }
     } else if (
-      rawCloudflareWafFingerprint(next) !== rawCloudflareWafFingerprint(current)
+      rawFirewallFingerprint(next) !== rawFirewallFingerprint(current)
     ) {
       throw new Error('Emergency update changed another Cloudflare WAF rule');
     }
@@ -276,21 +278,24 @@ export async function setWorkshopArtifactCloudflareEmergency(
   dependencies.log('Emergency Cloudflare WAF state was applied and verified.');
 }
 
-export async function runWorkshopArtifactEmergency(
-  input: Readonly<{
-    environment: ArtifactEnvironment;
-    active: boolean;
-    exactRuleId: string | undefined;
-    zoneId: string | undefined;
-    apply: boolean;
-  }>,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<void> {
-  const provider = resolvePlatformProvider(
-    env,
-    'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
-  );
-  if (provider === 'cloudflare') {
+type ArtifactEmergencyRunInput = Readonly<{
+  environment: ArtifactEnvironment;
+  active: boolean;
+  exactRuleId: string | undefined;
+  zoneId: string | undefined;
+  apply: boolean;
+}>;
+
+type ArtifactEmergencyProviderHandlers = Readonly<
+  Record<
+    PlatformProvider,
+    (input: ArtifactEmergencyRunInput) => Promise<void>
+  >
+>;
+
+const defaultArtifactEmergencyProviderHandlers:
+  ArtifactEmergencyProviderHandlers = Object.freeze({
+  cloudflare: async (input) => {
     if (input.exactRuleId) {
       throw new Error(
         '--rule-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel; '
@@ -310,22 +315,36 @@ export async function runWorkshopArtifactEmergency(
       },
       createCloudflareWafSyncDependencies(input.zoneId.trim()),
     );
-    return;
-  }
-  if (input.zoneId) {
-    throw new Error(
-      '--zone-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
-    );
-  }
-  if (!input.exactRuleId) {
-    throw new Error('Vercel emergency update requires --rule-id <exact-id>');
-  }
-  await setWorkshopArtifactEmergency({
-    environment: input.environment,
-    active: input.active,
-    exactRuleId: input.exactRuleId,
-    apply: input.apply,
-  });
+  },
+  vercel: async (input) => {
+    if (input.zoneId) {
+      throw new Error(
+        '--zone-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
+      );
+    }
+    if (!input.exactRuleId) {
+      throw new Error('Vercel emergency update requires --rule-id <exact-id>');
+    }
+    await setWorkshopArtifactEmergency({
+      environment: input.environment,
+      active: input.active,
+      exactRuleId: input.exactRuleId,
+      apply: input.apply,
+    });
+  },
+});
+
+export async function runWorkshopArtifactEmergency(
+  input: ArtifactEmergencyRunInput,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  handlers: ArtifactEmergencyProviderHandlers =
+    defaultArtifactEmergencyProviderHandlers,
+): Promise<void> {
+  const provider = resolvePlatformProvider(
+    env,
+    'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+  );
+  await handlers[provider](input);
 }
 
 function valueAfter(args: readonly string[], flag: string): string | undefined {

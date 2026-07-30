@@ -134,9 +134,9 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
 - `/workshop/**` 与 `/workshop-static/**` 不注册 upstream、proxy 或 redirect，按未命中
   Wiki route 返回 404。`/scripts/**` 与 `/scripts-static/**` 仅在
   `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 为合法 bare origin 时匿名
-  proxy 到该 Vercel origin，否则按未命中 Wiki route 返回 404。Worker bindings/config
-  不包含 `WORKSHOP_ZONE_ORIGIN` 或对应 enable flag；`SCRIPTS_ZONE_ORIGIN` 是可选 vars，
-  readiness 也不探测这些 delivery units。
+  proxy `GET`/`HEAD` 到该 Vercel origin，非只读 method 不触达上游并返回 404；Worker
+  bindings/config 不包含 `WORKSHOP_ZONE_ORIGIN` 或对应 enable flag；
+  `SCRIPTS_ZONE_ORIGIN` 是可选 vars，readiness 也不探测这些 delivery units。
 - 现有 Workshop/Vercel/Neon 与 Scripts/Vercel/CDN 完全位于 CF Wiki runtime graph
   之外；不得用 header/HTML rewrite、service binding 或隐式 fallback 重新引入。
 

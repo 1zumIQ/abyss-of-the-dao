@@ -287,9 +287,48 @@ describe('Workshop artifact emergency provider dispatch', () => {
     apply: false,
   };
 
+  function providerHandlers() {
+    const cloudflare = vi.fn(async () => undefined);
+    const vercel = vi.fn(async () => undefined);
+    return {
+      cloudflare,
+      vercel,
+      handlers: Object.freeze({ cloudflare, vercel }),
+    };
+  }
+
+  it('selects the Cloudflare handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+    const cloudflareInput = { ...input, zoneId: 'zone-id' };
+
+    await runWorkshopArtifactEmergency(cloudflareInput, {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+    }, handlers);
+
+    expect(cloudflare).toHaveBeenCalledWith(cloudflareInput);
+    expect(vercel).not.toHaveBeenCalled();
+  });
+
+  it('selects the Vercel handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+    const vercelInput = { ...input, exactRuleId: 'managed-2' };
+
+    await runWorkshopArtifactEmergency(vercelInput, {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
+    }, handlers);
+
+    expect(vercel).toHaveBeenCalledWith(vercelInput);
+    expect(cloudflare).not.toHaveBeenCalled();
+  });
+
   it('fails closed when the provider variable is unset', async () => {
-    await expect(runWorkshopArtifactEmergency(input, {}))
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await expect(runWorkshopArtifactEmergency(input, {}, handlers))
       .rejects.toThrow('Invalid platform selection');
+
+    expect(cloudflare).not.toHaveBeenCalled();
+    expect(vercel).not.toHaveBeenCalled();
   });
 
   it('requires --rule-id for Vercel', async () => {

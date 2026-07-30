@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
   WORKSHOP_ARTIFACT_FIREWALL_RULES,
+  rawFirewallFingerprint,
   type FirewallCondition,
   type FirewallRule,
 } from './artifact-firewall-config';
@@ -293,17 +294,13 @@ export function cloudflareWafRuleInput(
 export function cloudflareWafRuleFingerprint(
   rule: CloudflareWafManagedRule,
 ): string {
-  return stableSerialize(cloudflareWafRuleInput(rule));
-}
-
-export function rawCloudflareWafFingerprint(value: unknown): string {
-  return stableSerialize(value);
+  return rawFirewallFingerprint(cloudflareWafRuleInput(rule));
 }
 
 export function cloudflareWafPreservationFingerprint(
   rules: readonly CloudflareWafRuleState[],
 ): string {
-  return stableSerialize(
+  return rawFirewallFingerprint(
     rules.filter(({ ref }) => !(ref && CLOUDFLARE_WAF_MANAGED_REFS.has(ref))),
   );
 }
@@ -407,15 +404,4 @@ function assertCloudflareWafSucceeded({
   throw new Error(
     `Cloudflare WAF request failed${details ? `: ${details}` : ''}`,
   );
-}
-
-function stableSerialize(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const record = value as Readonly<Record<string, unknown>>;
-    return `{${Object.keys(record).sort().map((key) => (
-      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
-    )).join(',')}}`;
-  }
-  return JSON.stringify(value);
 }

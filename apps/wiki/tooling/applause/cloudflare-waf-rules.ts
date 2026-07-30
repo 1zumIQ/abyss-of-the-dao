@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   APPLAUSE_FIREWALL_RULES,
+  rawFirewallFingerprint,
   type FirewallCondition,
   type FirewallRule,
 } from './applause-firewall-config';
@@ -285,13 +286,13 @@ export function cloudflareWafRuleInput(
 export function cloudflareWafRuleFingerprint(
   rule: CloudflareWafManagedRule,
 ): string {
-  return stableSerialize(cloudflareWafRuleInput(rule));
+  return rawFirewallFingerprint(cloudflareWafRuleInput(rule));
 }
 
 export function cloudflareWafPreservationFingerprint(
   rules: readonly CloudflareWafRuleState[],
 ): string {
-  return stableSerialize(
+  return rawFirewallFingerprint(
     rules.filter(({ ref }) => !(ref && CLOUDFLARE_WAF_MANAGED_REFS.has(ref))),
   );
 }
@@ -395,15 +396,4 @@ function assertCloudflareWafSucceeded({
   throw new Error(
     `Cloudflare WAF request failed${details ? `: ${details}` : ''}`,
   );
-}
-
-function stableSerialize(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const record = value as Readonly<Record<string, unknown>>;
-    return `{${Object.keys(record).sort().map((key) => (
-      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
-    )).join(',')}}`;
-  }
-  return JSON.stringify(value);
 }

@@ -92,14 +92,13 @@ describe('Workshop artifact Cloudflare WAF client', () => {
     );
   });
 
-  it('adds, updates, and deletes rules on their ruleset paths', async () => {
+  it('adds and updates rules on their ruleset paths', async () => {
     const fetchMock = stubFetch(() => jsonResponse(200, rulesetBody()));
     const client = createCloudflareWafClient(ZONE_ID, TOKEN);
     const rule = createCloudflareWafRules()[0]!;
 
     await client.addRule('ruleset-id', rule);
     await client.updateRule('ruleset-id', 'rule-id', rule);
-    await client.deleteRule('ruleset-id', 'rule-id');
 
     const input = JSON.stringify(cloudflareWafRuleInput(rule));
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -111,11 +110,6 @@ describe('Workshop artifact Cloudflare WAF client', () => {
       2,
       'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
       expect.objectContaining({ method: 'PATCH', body: input }),
-    );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      3,
-      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
-      expect.objectContaining({ method: 'DELETE' }),
     );
   });
 

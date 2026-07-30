@@ -65,7 +65,6 @@ it('settles the validation run in a single execute step', async () => {
 
 it('bounds execute retries at two and settles the run afterwards', async () => {
   const { service, order } = installValidationWorkflowTestContext();
-  const attempts: number[] = [];
   service.executeValidationAttempt.mockImplementation(async () => {
     order.push('execute');
     return {
@@ -99,7 +98,6 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
   expect(executeCall?.delays).toEqual([7_000, 7_000]);
   expect(settleCall?.attempts).toBe(1);
   expect(settleCall?.delays).toEqual([]);
-  expect(attempts).toEqual([]);
   expect(service.executeValidationAttempt).toHaveBeenCalledTimes(3);
   expect(service.settleValidationRun).toHaveBeenCalledTimes(1);
   expect(service.settleValidationRun).toHaveBeenCalledWith(
