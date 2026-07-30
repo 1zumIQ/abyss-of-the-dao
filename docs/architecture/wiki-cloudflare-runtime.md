@@ -109,18 +109,20 @@ Wiki Worker 只交付 Wiki-owned routes。目标路由表：
 | :--- | :--- | :--- |
 | `/workshop`, `/workshop/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
 | `/workshop-static/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
-| `/scripts/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时匿名 proxy，否则 `proxy.ts` 明确 404 |
-| `/scripts-static/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时匿名 proxy，否则 `proxy.ts` 明确 404 |
+| `/scripts/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时仅匿名 proxy `GET`/`HEAD`，否则 `proxy.ts` 明确 404 |
+| `/scripts-static/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时仅匿名 proxy `GET`/`HEAD`，否则 `proxy.ts` 明确 404 |
 | 其它 Wiki/API 路径 | Wiki | vinext App Router 处理 |
 
 CF Wiki 的 bindings、vars、readiness 与 verification 不包含 `WORKSHOP_ZONE_ORIGIN`、
 对应 enable flag、service binding 或 health dependency。Scripts 保持 Vercel-only，不部署
 CF Worker：只有当 `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 是合法
 bare origin（本地 loopback 可用 http，其余必须 https）时，Wiki Worker 才把 `/scripts/**`
-与 `/scripts-static/**` 匿名转发到该 origin，透传 method、headers、body 与上游响应
-（剥离 hop-by-hop headers）；上游不可达时返回 `Cache-Control: no-store` 的 502。flag 未启用、
-origin 缺失或非法时失败关闭 404。上游 Scripts zone 只服务匿名静态 fixture，无
-cookie/auth/route handler；Scripts 不进入 CF Wiki readiness/health graph。
+与 `/scripts-static/**` 的 `GET`/`HEAD` 匿名转发到该 origin，保留 query、安全匿名
+headers 与上游响应，但不转发 request body，并剥离凭据、转发链、hop-by-hop headers
+和 `Set-Cookie`；其它 method 失败关闭 404。上游不可达时返回
+`Cache-Control: no-store` 的 502。flag 未启用、origin 缺失或非法时同样失败关闭 404。
+上游 Scripts zone 只服务匿名静态 fixture，无 cookie/auth/route handler；Scripts
+不进入 CF Wiki readiness/health graph。
 请求不得被 307/308 到现有 Vercel Wiki，也不得通过任意 header/HTML rewrite 代理到
 Workshop/Scripts。该失败关闭是用户明确接受的 CF-only route 差异，不修改现有 Vercel
 或 CDN 行为。
@@ -347,8 +349,9 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
   Speed Insights。
 
 2026-07-30 的后续本地 contract tests 已取代上述 Scripts 404 边界：未启用或配置非法
-时仍为 404；启用后只向严格验证的 Scripts origin 转发，并剥离 Wiki 凭证、边缘身份、
-hop-by-hop 与 `Set-Cookie` headers。Workshop 404 边界不变。
+时仍为 404；启用后只把 `GET`/`HEAD` 向严格验证的 Scripts origin 转发，非只读 method
+不产生上游请求，并剥离 Wiki 凭证、边缘身份、hop-by-hop 与 `Set-Cookie` headers。
+Workshop 404 边界不变。
 
 真实 Upstash、Discord OAuth、Cloudflare Images/Cache、Custom Domain 和浏览器 E2E 尚未
 验证；未执行任何 Cloudflare 或 Vercel 远端写入。

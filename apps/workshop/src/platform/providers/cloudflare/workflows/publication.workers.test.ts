@@ -105,7 +105,6 @@ it('maps a boundary failure to a non-retryable step error', async () => {
 it('retries a retryable step failure with the classified delay', async () => {
   const transientError = new Error('temporary planning failure');
   const { service, order } = installPublicationWorkflowTestContext();
-  const attempts: number[] = [];
   service.classifyFailure.mockReturnValue({
     failure: publicationWorkflowTestRetryableFailure.failure,
     retryAfterMs: 250,
@@ -137,7 +136,6 @@ it('retries a retryable step failure with the classified delay', async () => {
   );
   expect(order.filter((phase) => phase === 'plan_objects')).toHaveLength(2);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
-  expect(attempts).toEqual([]);
 });
 
 it('bounds retries at three and records the classified failure', async () => {

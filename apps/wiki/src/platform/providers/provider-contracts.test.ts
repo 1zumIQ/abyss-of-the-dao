@@ -112,7 +112,7 @@ describe('Wiki provider leaf contracts', () => {
     expect(vercel.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it('proxies enabled scripts zone requests to the configured origin', async () => {
+  it('proxies enabled scripts GET requests to the configured origin', async () => {
     vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
     vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
     const fetchMock = vi.fn(async (_input: Request) => new Response('widget-source', {
@@ -131,14 +131,12 @@ describe('Wiki provider leaf contracts', () => {
     const request = new NextRequest(
       'https://wiki.example/scripts/widget/v1.js?revision=abc',
       {
-        method: 'POST',
         headers: {
           Authorization: 'Bearer wiki-secret',
           Cookie: 'wiki-session=secret',
           'X-Fixture': 'present',
           'X-Forwarded-For': '192.0.2.1',
         },
-        body: 'fixture-body',
       },
     );
     const response = await handleCloudflareZoneRequest(request);
@@ -146,13 +144,13 @@ describe('Wiki provider leaf contracts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const forwarded = fetchMock.mock.calls[0]?.[0];
     expect(forwarded?.url).toBe('https://scripts.example/scripts/widget/v1.js?revision=abc');
-    expect(forwarded?.method).toBe('POST');
+    expect(forwarded?.method).toBe('GET');
     expect(forwarded?.redirect).toBe('manual');
     expect(forwarded?.headers.get('X-Fixture')).toBe('present');
     expect(forwarded?.headers.get('Authorization')).toBeNull();
     expect(forwarded?.headers.get('Cookie')).toBeNull();
     expect(forwarded?.headers.get('X-Forwarded-For')).toBeNull();
-    await expect(forwarded?.text()).resolves.toBe('fixture-body');
+    expect(forwarded?.body).toBeNull();
     expect(response.status).toBe(200);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(response.headers.get('X-Daoyuan-Zone')).toBe('scripts');
@@ -160,6 +158,45 @@ describe('Wiki provider leaf contracts', () => {
     expect(response.headers.get('Set-Cookie')).toBeNull();
     expect(response.headers.get('Transfer-Encoding')).toBeNull();
     await expect(response.text()).resolves.toBe('widget-source');
+  });
+
+  it('proxies scripts HEAD requests without a request body', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    const fetchMock = vi.fn(async (_input: Request) => (
+      new Response(null, { status: 204 })
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleCloudflareZoneRequest(
+      new NextRequest('https://wiki.example/scripts-static/widget.js', {
+        method: 'HEAD',
+      }),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const forwarded = fetchMock.mock.calls[0]?.[0];
+    expect(forwarded?.method).toBe('HEAD');
+    expect(forwarded?.body).toBeNull();
+    expect(response.status).toBe(204);
+  });
+
+  it('does not proxy scripts requests that are not read-only', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleCloudflareZoneRequest(
+      new NextRequest('https://wiki.example/scripts/widget/v1.js', {
+        method: 'POST',
+        body: 'unexpected-write',
+      }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('allows the scripts zone origin only as a bare HTTPS or loopback origin', async () => {

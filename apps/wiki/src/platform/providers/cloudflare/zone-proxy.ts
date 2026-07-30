@@ -56,6 +56,10 @@ function isScriptsZonePath(pathname: string): boolean {
     || pathname.startsWith('/scripts-static/');
 }
 
+function isScriptsZoneMethod(method: string): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
 function readScriptsZoneOrigin(): string | undefined {
   if (process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') return undefined;
   const rawOrigin = process.env.SCRIPTS_ZONE_ORIGIN?.trim();
@@ -87,12 +91,14 @@ async function proxyScriptsZoneRequest(
   const url = request.nextUrl;
   let upstream: Response;
   try {
-    const forwarded = new Request(
-      new Request(`${origin}${url.pathname}${url.search}`, request),
-      { redirect: 'manual' },
-    );
-    for (const name of HOP_BY_HOP_HEADERS) forwarded.headers.delete(name);
-    for (const name of PRIVATE_REQUEST_HEADERS) forwarded.headers.delete(name);
+    const headers = new Headers(request.headers);
+    for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
+    for (const name of PRIVATE_REQUEST_HEADERS) headers.delete(name);
+    const forwarded = new Request(`${origin}${url.pathname}${url.search}`, {
+      method: request.method,
+      headers,
+      redirect: 'manual',
+    });
     upstream = await fetch(forwarded);
   } catch {
     return badGateway();
@@ -111,6 +117,7 @@ export function handleWikiProviderZoneRequest(
   request: NextRequest,
 ): Response | Promise<Response> {
   if (!isScriptsZonePath(request.nextUrl.pathname)) return zoneNotFound();
+  if (!isScriptsZoneMethod(request.method)) return zoneNotFound();
   const origin = readScriptsZoneOrigin();
   if (!origin) return zoneNotFound();
   return proxyScriptsZoneRequest(request, origin);

@@ -558,8 +558,9 @@ idempotency、fencing、retry、recovery 与失败关闭。
 - local Workers route/browser tests。
 - R2 adapter contract tests 与 remote Preview canary。
 - Images adapter local behavior tests 与 high-fidelity remote Preview contract tests。
-- Cloudflare Workflow entrypoint 编排测试；binding/durable lifecycle 由 remote Preview
-  canary 验证。
+- Cloudflare Workflow entrypoint 使用 Node fallback runner 执行真实入口与编排代码，
+  仅替换 Cloudflare 运行时边界；该套件不声称 workerd/durable lifecycle integration，
+  真实 binding、持久化与 instance lifecycle 由 remote Preview canary 验证。
 - Neon/Upstash Workers runtime provider tests。
 - upload、validation、publication、Registry browse、private download、maintenance、
   readiness 与 WAF end-to-end。

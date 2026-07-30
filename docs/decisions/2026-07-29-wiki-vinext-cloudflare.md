@@ -192,9 +192,10 @@ Workshop/Vercel/Neon 与 Scripts/Vercel/CDN 完全保持在目标 runtime graph 
 
 **2026-07-30 补充**：Scripts 边界按后续用户决策放宽为可选的匿名 proxy。CF Wiki 仅在
 `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 配置为合法 bare origin 时，
-把 `/scripts/**` 与 `/scripts-static/**` 转发到 Vercel Scripts zone 并透传匿名请求/响应；
-未启用或配置缺失、非法时仍失败关闭 404。Scripts 不迁移、不部署 CF Worker，继续保持
-Vercel-only；`/workshop/**` 与 `/workshop-static/**` 的 404 边界不变。
+把 `/scripts/**` 与 `/scripts-static/**` 的 `GET`/`HEAD` 匿名转发到 Vercel Scripts
+zone，不转发 request body；其它 method、未启用或配置缺失、非法时仍失败关闭 404。
+Scripts 不迁移、不部署 CF Worker，继续保持 Vercel-only；`/workshop/**` 与
+`/workshop-static/**` 的 404 边界不变。
 
 ### 14. 不激活旧域名迁移，不修改 Vercel deployment
 

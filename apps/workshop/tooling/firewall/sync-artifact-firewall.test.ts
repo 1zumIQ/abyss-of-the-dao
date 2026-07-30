@@ -290,7 +290,6 @@ function cloudflareDependencies(
     createPhase: vi.fn(),
     addRule: vi.fn(),
     updateRule: vi.fn(),
-    deleteRule: vi.fn(),
     log: vi.fn(),
   };
 }
@@ -518,16 +517,72 @@ describe('Workshop artifact Cloudflare WAF synchronization', () => {
   });
 });
 
+function providerHandlers() {
+  const cloudflare = vi.fn(async () => undefined);
+  const vercel = vi.fn(async () => undefined);
+  return {
+    cloudflare,
+    vercel,
+    handlers: Object.freeze({ cloudflare, vercel }),
+  };
+}
+
 describe('Workshop artifact Firewall provider dispatch', () => {
+  it('selects the Cloudflare handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await runWorkshopArtifactFirewallSync(false, 'zone-id', {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+    }, handlers);
+
+    expect(cloudflare).toHaveBeenCalledWith({
+      apply: false,
+      zoneId: 'zone-id',
+    });
+    expect(vercel).not.toHaveBeenCalled();
+  });
+
+  it('selects the Vercel handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await runWorkshopArtifactFirewallSync(true, undefined, {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
+    }, handlers);
+
+    expect(vercel).toHaveBeenCalledWith({
+      apply: true,
+      zoneId: undefined,
+    });
+    expect(cloudflare).not.toHaveBeenCalled();
+  });
+
   it('fails closed when the provider variable is unset', async () => {
-    await expect(runWorkshopArtifactFirewallSync(false, undefined, {}))
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await expect(runWorkshopArtifactFirewallSync(
+      false,
+      undefined,
+      {},
+      handlers,
+    ))
       .rejects.toThrow('Invalid platform selection');
+
+    expect(cloudflare).not.toHaveBeenCalled();
+    expect(vercel).not.toHaveBeenCalled();
   });
 
   it('fails closed on an unsupported provider value', async () => {
-    await expect(runWorkshopArtifactFirewallSync(false, undefined, {
-      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'netlify',
-    })).rejects.toThrow('Invalid platform selection');
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await expect(runWorkshopArtifactFirewallSync(
+      false,
+      undefined,
+      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'netlify' },
+      handlers,
+    )).rejects.toThrow('Invalid platform selection');
+
+    expect(cloudflare).not.toHaveBeenCalled();
+    expect(vercel).not.toHaveBeenCalled();
   });
 
   it('requires a zone id for Cloudflare', async () => {

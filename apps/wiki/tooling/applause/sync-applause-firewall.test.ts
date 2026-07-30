@@ -5,6 +5,7 @@ import {
 } from './applause-firewall-config';
 import {
   assertFirewallMigrationPreserved,
+  runApplauseFirewallSync,
   syncApplauseCloudflareWaf,
   syncApplauseFirewall,
   type CloudflareWafSyncDependencies,
@@ -285,7 +286,6 @@ function cloudflareDependencies(
     createPhase: vi.fn(),
     addRule: vi.fn(),
     updateRule: vi.fn(),
-    deleteRule: vi.fn(),
     log: vi.fn(),
   };
 }
@@ -374,5 +374,70 @@ describe('applause Cloudflare WAF synchronization', () => {
 
     await expect(syncApplauseCloudflareWaf(true, deps))
       .rejects.toThrow('changed an unmanaged rule');
+  });
+});
+
+function providerHandlers() {
+  const cloudflare = vi.fn(async () => undefined);
+  const vercel = vi.fn(async () => undefined);
+  return {
+    cloudflare,
+    vercel,
+    handlers: Object.freeze({ cloudflare, vercel }),
+  };
+}
+
+describe('applause Firewall provider dispatch', () => {
+  it('selects the Cloudflare handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await runApplauseFirewallSync(false, 'zone-id', {
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
+    }, handlers);
+
+    expect(cloudflare).toHaveBeenCalledWith({
+      apply: false,
+      zoneId: 'zone-id',
+    });
+    expect(vercel).not.toHaveBeenCalled();
+  });
+
+  it('selects the Vercel handler', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await runApplauseFirewallSync(true, undefined, {
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
+    }, handlers);
+
+    expect(vercel).toHaveBeenCalledWith({
+      apply: true,
+      zoneId: undefined,
+    });
+    expect(cloudflare).not.toHaveBeenCalled();
+  });
+
+  it('fails before dispatching an unsupported provider', async () => {
+    const { handlers, cloudflare, vercel } = providerHandlers();
+
+    await expect(runApplauseFirewallSync(false, undefined, {
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'netlify',
+    }, handlers)).rejects.toThrow('Invalid platform selection');
+
+    expect(cloudflare).not.toHaveBeenCalled();
+    expect(vercel).not.toHaveBeenCalled();
+  });
+
+  it('requires a zone id for Cloudflare', async () => {
+    await expect(runApplauseFirewallSync(false, undefined, {
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
+    })).rejects.toThrow('requires --zone-id or CLOUDFLARE_ZONE_ID');
+  });
+
+  it('rejects --zone-id for Vercel', async () => {
+    await expect(runApplauseFirewallSync(false, 'zone-id', {
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
+    })).rejects.toThrow(
+      'only valid with DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
+    );
   });
 });

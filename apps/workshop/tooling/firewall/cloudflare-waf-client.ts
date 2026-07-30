@@ -56,7 +56,6 @@ export type CloudflareWafClient = Readonly<{
     ruleId: string,
     rule: CloudflareWafDesiredRule,
   ): Promise<void>;
-  deleteRule(rulesetId: string, ruleId: string): Promise<void>;
 }>;
 
 export function createCloudflareWafClient(
@@ -103,14 +102,6 @@ export function createCloudflareWafClient(
           method: 'PATCH',
           body: JSON.stringify(cloudflareWafRuleInput(rule)),
         },
-      );
-      assertCloudflareWafResponse(response.body);
-    },
-    async deleteRule(rulesetId, ruleId) {
-      const response = await cloudflareWafRequest(
-        token,
-        `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
-        { method: 'DELETE' },
       );
       assertCloudflareWafResponse(response.body);
     },

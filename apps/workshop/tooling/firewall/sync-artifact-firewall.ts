@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import {
+  resolvePlatformProvider,
+  type PlatformProvider,
+} from '@daoyuan/schema/platform-provider';
 import { z } from 'zod';
 
 import {
@@ -386,16 +389,21 @@ export async function syncWorkshopArtifactCloudflareWaf(
   dependencies.log('Applied and verified all four artifact Cloudflare WAF rules.');
 }
 
-export async function runWorkshopArtifactFirewallSync(
-  apply: boolean,
-  zoneId: string | undefined,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<void> {
-  const provider = resolvePlatformProvider(
-    env,
-    'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
-  );
-  if (provider === 'cloudflare') {
+type ArtifactFirewallProviderRequest = Readonly<{
+  apply: boolean;
+  zoneId: string | undefined;
+}>;
+
+type ArtifactFirewallProviderHandlers = Readonly<
+  Record<
+    PlatformProvider,
+    (request: ArtifactFirewallProviderRequest) => Promise<void>
+  >
+>;
+
+const defaultArtifactFirewallProviderHandlers:
+  ArtifactFirewallProviderHandlers = Object.freeze({
+  cloudflare: async ({ apply, zoneId }) => {
     if (!zoneId?.trim()) {
       throw new Error(
         'Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID',
@@ -405,14 +413,29 @@ export async function runWorkshopArtifactFirewallSync(
       apply,
       createCloudflareWafSyncDependencies(zoneId.trim()),
     );
-    return;
-  }
-  if (zoneId) {
-    throw new Error(
-      '--zone-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
-    );
-  }
-  await syncWorkshopArtifactFirewall(apply);
+  },
+  vercel: async ({ apply, zoneId }) => {
+    if (zoneId) {
+      throw new Error(
+        '--zone-id is only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
+      );
+    }
+    await syncWorkshopArtifactFirewall(apply);
+  },
+});
+
+export async function runWorkshopArtifactFirewallSync(
+  apply: boolean,
+  zoneId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  handlers: ArtifactFirewallProviderHandlers =
+    defaultArtifactFirewallProviderHandlers,
+): Promise<void> {
+  const provider = resolvePlatformProvider(
+    env,
+    'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+  );
+  await handlers[provider]({ apply, zoneId });
 }
 
 async function main(): Promise<void> {

@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
+import {
+  resolvePlatformProvider,
+  type PlatformProvider,
+} from '@daoyuan/schema/platform-provider';
 import { z } from 'zod';
 import {
   APPLAUSE_FIREWALL_RULES,
@@ -384,13 +387,21 @@ export async function syncApplauseCloudflareWaf(
   dependencies.log('Applied and verified all five applause Cloudflare WAF rules.');
 }
 
-export async function runApplauseFirewallSync(
-  apply: boolean,
-  zoneId: string | undefined,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<void> {
-  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
-  if (provider === 'cloudflare') {
+type ApplauseFirewallProviderRequest = Readonly<{
+  apply: boolean;
+  zoneId: string | undefined;
+}>;
+
+type ApplauseFirewallProviderHandlers = Readonly<
+  Record<
+    PlatformProvider,
+    (request: ApplauseFirewallProviderRequest) => Promise<void>
+  >
+>;
+
+const defaultApplauseFirewallProviderHandlers:
+  ApplauseFirewallProviderHandlers = Object.freeze({
+  cloudflare: async ({ apply, zoneId }) => {
     if (!zoneId?.trim()) {
       throw new Error('Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID');
     }
@@ -398,12 +409,26 @@ export async function runApplauseFirewallSync(
       apply,
       createCloudflareWafSyncDependencies(zoneId.trim()),
     );
-    return;
-  }
-  if (zoneId) {
-    throw new Error('--zone-id is only valid with DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare');
-  }
-  await syncApplauseFirewall(apply);
+  },
+  vercel: async ({ apply, zoneId }) => {
+    if (zoneId) {
+      throw new Error(
+        '--zone-id is only valid with DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
+      );
+    }
+    await syncApplauseFirewall(apply);
+  },
+});
+
+export async function runApplauseFirewallSync(
+  apply: boolean,
+  zoneId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  handlers: ApplauseFirewallProviderHandlers =
+    defaultApplauseFirewallProviderHandlers,
+): Promise<void> {
+  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
+  await handlers[provider]({ apply, zoneId });
 }
 
 async function main(): Promise<void> {

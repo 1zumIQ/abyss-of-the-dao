@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { cdnAdapter } from '@vinext/cloudflare/cache/cdn-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
 import { defineConfig } from 'vite';
@@ -8,9 +9,10 @@ import vinext from 'vinext';
 
 import workshopPackage from './package.json' with { type: 'json' };
 
-if (process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER !== 'cloudflare') {
-  throw new Error('Workshop Cloudflare provider selection is required');
-}
+resolvePlatformProvider(
+  process.env,
+  'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+);
 
 const cloudflareProviderAliases = Object.fromEntries(
   Object.entries(workshopPackage.imports).flatMap(([specifier, target]) => {
