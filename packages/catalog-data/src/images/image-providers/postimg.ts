@@ -67,6 +67,7 @@ async function resolvePostimgSourceUrl(
 }
 
 export const postimgImageProvider = Object.freeze({
+  sourceKind: 'external',
   matches: (sourceUrl: URL) => sourceUrl.hostname === POSTIMG_IMAGE_HOSTNAME,
   resolveSourceUrl: resolvePostimgSourceUrl,
 }) satisfies ImageProvider;

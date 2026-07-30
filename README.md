@@ -163,7 +163,24 @@ pnpm peers check
    pnpm sync:images:r2 --versions v53
    ```
 
-   dry-run 不上传也不写 manifest；真实同步会更新 `packages/catalog-data/data/catalog/image-assets.json`。需要强制重编码时增加 `--force`。
+   dry-run 不上传也不写 manifest，但会读取目标 CDN 对象、核对不可变内容并报告预计
+   上传数量；真实同步会更新
+   `packages/catalog-data/data/catalog/image-assets.json`。需要强制重编码时增加
+   `--force`。
+
+   图片 profile 变化时必须同步全部注册版本，先检查迁移计划，再单独授权真实 R2
+   写入：
+
+   ```bash
+   pnpm sync:images:r2 --all --dry-run
+   pnpm sync:images:r2 --all --dry-run --verify-content
+   pnpm sync:images:r2 --all
+   ```
+
+   `https://cdn.daoyuan.mayuworld.com/**` source 会先验证公网引用闭包；默认使用
+   `HEAD`，`--verify-content` 才下载 source、主图和 OG 并核对完整 SHA-256。真实
+   `--all` 和后续 `sync:image:clean --apply` 是两次独立外部操作，均不得由普通
+   build、CI 或 Vercel deployment 自动执行。
 
 5. 生成并 review 术语摘要。
 

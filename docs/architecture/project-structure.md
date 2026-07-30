@@ -530,7 +530,10 @@ Wiki 在 dev/build 前将派生文件同步到 `apps/wiki/public/`。生成文�
 数据一致性验证使用临时 output root 重建并比较忽略 `generatedAt` 的语义哈希。缺少图片尺寸或其它必要输入时离线构建必须失败；网络同步通过独立 operation 执行。
 
 Catalog 图片对象的上传与回收都是独立显式 operation，不进入普通 build 或 Vercel
-deploy。`sync:image:clean` 以当前 Image Manifest 为保留集合，默认只列举
+deploy。图片同步以精确 origin 识别自有 CDN source，默认先验证公网对象存在；
+`--verify-content` 才核对完整 source、主图与 OG hash。OG 统一从规范无损 WebP
+主图派生，profile 变化必须通过显式 `sync:images:r2 --all` 全量迁移，不能做部分
+版本切换。`sync:image:clean` 以当前 Image Manifest 为保留集合，默认只列举
 `characters/images/v1/` 的直接子对象并生成 dry-run；只有 `--apply` 才删除差集并
 重新列举验真。自定义 `--directory` 只能位于 `characters/images` 命名空间，且同样
 不递归，因此选择 `characters/images` 不会清理 `v1/**`。执行 `--apply` 前必须先
