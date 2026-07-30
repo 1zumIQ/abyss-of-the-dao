@@ -42,6 +42,7 @@ import {
   publicApplauseCharacterRegistryCodec,
 } from '@daoyuan/catalog-data/applause-registry';
 import { monorepoRoot } from '@daoyuan/catalog-data/paths';
+import { termSummaryFileCodec } from '@daoyuan/catalog-data/term-summary-contract';
 
 const root = process.cwd();
 const source49JsonPath = path.join(root, 'data/catalog/versions/v49/source.json');
@@ -461,6 +462,15 @@ describe('real data build', () => {
       expect(fortuneEnvelope.schemaVersion).toBe(DATASET_FORTUNE_INDEX_SCHEMA_VERSION);
       expect(fortuneEnvelope.data.sourceVersion).toBe('v52');
       expect(fortuneEnvelope.data.stats.fortuneCount).toBe(fortuneEnvelope.data.fortunes.length);
+
+      const termSummaryEnvelope = termSummaryFileCodec.decode(readUnknownJson(
+        path.join(testOutputRoot, 'generated/catalog/v52/term-summaries.json'),
+      ));
+      expect(termSummaryEnvelope.data.version).toBe('v52');
+      expect(termSummaryEnvelope.data.records['character:林若悠']?.summary).toBe(
+        '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
+      );
+      expect(manifest).toContain("v52: () => import('./v52/term-summaries.json')");
 
       const changelogEnvelope = catalogChangelogCodec.currentSchema.parse(readUnknownJson(
         path.join(testOutputRoot, 'generated/catalog/changelog.json'),

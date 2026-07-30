@@ -41,8 +41,10 @@ describe('lore category route', () => {
   it('generates category metadata', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', category: '境界体系' }) });
 
-    expect(metadata.title).toBe('境界体系 - 5.1 - 《道渊》人物小全');
+    expect(metadata.title).toBe('境界体系 - 5.1 - 《道渊》WIKI');
+    expect(metadata.description).toBe('《道渊》5.1 版本境界体系目录，收录 25 个设定词条。');
     expect(metadata.alternates?.canonical).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
+    expect(metadata.openGraph?.title).toBe('境界体系 - 《道渊》WIKI');
     expect(metadata.openGraph?.url).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
   });
 });

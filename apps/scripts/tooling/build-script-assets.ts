@@ -16,17 +16,9 @@ import {
   type TermRecord,
 } from '@daoyuan/catalog/terms/index';
 import {
-  MAX_TERM_SUMMARY_CHARS,
-  TERM_SUMMARY_GENERATED_BY_BASELINE,
-  TERM_SUMMARY_GENERATED_BY_LLM,
-  TERM_SUMMARY_GENERATED_BY_MANUAL,
-  diagnoseTermSummary,
   readTermSummaryFile,
   termSummaryOutputPath,
-  termSummarySourceHash,
-  type SourceRecord,
-  type TermSummaryFile,
-  type TermSummaryGeneratedBy,
+  validateTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
 import {
   datasetCharacterCodec,
@@ -34,7 +26,6 @@ import {
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
 } from '@daoyuan/catalog-data/artifacts';
-import { TERM_SUMMARY_PROMPT_VERSION } from '@daoyuan/catalog-data/term-summary-prompt';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { loadScriptsToolingEnv } from './load-env';
@@ -178,7 +169,8 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       version,
       summaryRoot,
       records: baseIndex.records,
-      sourcesById: sourceRecordsById(characters, loreEntries),
+      characters,
+      loreEntries,
       allowBaselineTermSummaries,
     });
     const index = buildTermIndex({
@@ -370,13 +362,15 @@ function readStrictTermSummaries({
   version,
   summaryRoot,
   records,
-  sourcesById,
+  characters,
+  loreEntries,
   allowBaselineTermSummaries,
 }: {
   version: VersionKey;
   summaryRoot: string;
   records: readonly TermRecord[];
-  sourcesById: Map<string, SourceRecord>;
+  characters: readonly CharacterRecord[];
+  loreEntries: readonly LoreRecord[];
   allowBaselineTermSummaries: boolean;
 }): Record<string, string> {
   const pathname = termSummaryOutputPath(summaryRoot, version);
@@ -384,90 +378,14 @@ function readStrictTermSummaries({
     throw new Error(`missing term summary file: ${version} ${pathname}`);
   }
   const file = readTermSummaryFile(pathname);
-  validateTermSummaryFileHeader(file, version);
-
-  const expectedIds = new Set(records.map((record) => record.id));
-  for (const id of Object.keys(file.records)) {
-    if (!expectedIds.has(id)) {
-      throw new Error(`unknown term summary record: ${version} ${id}`);
-    }
-  }
-
-  const summaries: Record<string, string> = {};
-  for (const record of records) {
-    const summaryRecord = file.records[record.id];
-    if (!summaryRecord) {
-      throw new Error(`missing term summary: ${version} ${record.id} ${record.title}`);
-    }
-    if (summaryRecord.kind !== record.kind || summaryRecord.title !== record.title) {
-      throw new Error(`mismatched term summary record: ${version} ${record.id} ${record.title}`);
-    }
-
-    const source = sourcesById.get(record.id);
-    if (!source) {
-      throw new Error(`missing term summary source: ${version} ${record.id} ${record.title}`);
-    }
-    const currentSourceHash = termSummarySourceHash(source);
-    if (summaryRecord.sourceHash !== currentSourceHash) {
-      throw new Error(`stale term summary: ${version} ${record.id} ${record.title}`);
-    }
-    if (summaryRecord.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
-      throw new Error(`stale term summary prompt: ${version} ${record.id} ${record.title}`);
-    }
-    if (!isTermSummaryGeneratedBy(summaryRecord.generatedBy)) {
-      throw new Error(`invalid term summary generator: ${version} ${record.id} ${record.title}`);
-    }
-    if (summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE && !allowBaselineTermSummaries) {
-      throw new Error(`baseline term summary rejected: ${version} ${record.id} ${record.title}`);
-    }
-    const qualityIssues = Array.isArray(summaryRecord.qualityIssues) ? summaryRecord.qualityIssues : [];
-    if (qualityIssues.length > 0) {
-      throw new Error(`invalid term summary quality issues: ${version} ${record.id} ${record.title} ${qualityIssues.join(', ')}`);
-    }
-    const diagnosticIssues = diagnoseTermSummary(summaryRecord.summary, record.title);
-    if (diagnosticIssues.length > 0) {
-      throw new Error(`invalid term summary: ${version} ${record.id} ${record.title} ${diagnosticIssues.join(', ')}`);
-    }
-    summaries[record.id] = summaryRecord.summary.trim();
-  }
-
-  return summaries;
-}
-
-function validateTermSummaryFileHeader(file: TermSummaryFile, version: VersionKey): void {
-  if (file.version !== version) {
-    throw new Error(`invalid term summary version: expected ${version}, received ${file.version}`);
-  }
-  if (file.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
-    throw new Error(`stale term summary file prompt: ${version}`);
-  }
-  if (file.maxSummaryChars !== MAX_TERM_SUMMARY_CHARS) {
-    throw new Error(`invalid term summary max chars: ${version}`);
-  }
-}
-
-function sourceRecordsById(
-  characters: readonly CharacterRecord[],
-  loreEntries: readonly LoreRecord[],
-): Map<string, SourceRecord> {
-  const sourcesById = new Map<string, SourceRecord>();
-  for (const character of characters) {
-    if (character.enabled) {
-      sourcesById.set(`character:${character.name}`, { kind: 'character', value: character });
-    }
-  }
-  for (const entry of loreEntries) {
-    if (entry.enabled) {
-      sourcesById.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
-    }
-  }
-  return sourcesById;
-}
-
-function isTermSummaryGeneratedBy(value: string): value is TermSummaryGeneratedBy {
-  return value === TERM_SUMMARY_GENERATED_BY_BASELINE
-    || value === TERM_SUMMARY_GENERATED_BY_LLM
-    || value === TERM_SUMMARY_GENERATED_BY_MANUAL;
+  return validateTermSummaryFile({
+    version,
+    file,
+    records,
+    characters,
+    loreEntries,
+    allowBaselineTermSummaries,
+  });
 }
 
 function readCharacters(version: VersionKey, datasetRoot: string): CharacterRecord[] {

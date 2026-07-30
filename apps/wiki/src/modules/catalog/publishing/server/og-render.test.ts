@@ -106,7 +106,7 @@ describe('OG fragment context layout', () => {
 
     expect(response.status).toBe(200);
     expect(renderedText).toContain('分享已过期');
-    expect(renderedText).toContain('进入《道渊》人物小全首页');
+    expect(renderedText).toContain('进入《道渊》WIKI首页');
     expect(imageSources).toContainEqual(expect.stringMatching(/^data:image\/png;base64,/));
     expect(imageSources).not.toContain('https://example.test/icon-192.png');
   });

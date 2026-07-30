@@ -165,6 +165,12 @@ variants: {
 `image` 是唯一主 WebP；当前 writer 不再输出 `variants.portrait` 或
 `variants.thumb`。新版 Manifest 不解码或迁移旧字段。
 
+source adapter 允许 URL 直接指向
+`https://cdn.daoyuan.mayuworld.com/**`。图片 provider 以内部判别联合把这类 URL
+标记为已托管资源，但不读取 Manifest 或调用 R2；同步器继续拥有公网存在性验证、
+Manifest 反查、派生转换和上传去重。该能力统一作用于 `portraits.json`、legacy
+图片发现和 `$sourceImages`，不新增 authoring 层特例。
+
 ### 4.1 人工图片覆盖
 
 `packages/catalog-data/data/catalog/character-overrides.json` 也直接切换到多图格式。
@@ -264,9 +270,10 @@ R2 图片对象只发布规范化主图和 OG 的二进制内容及既有必要�
 不把 `blurDataURL` 写入对象、自定义 metadata 或 HTTP header。`blurDataURL`
 只存于 `image-assets.json`，再内联投影进人物 artifact JSON。
 
-OG 仍沿用 Catalog 当前独立 JPEG 派生算法，但输出同样迁入
-`characters/images/v1/`。v49-v52 的历史 OG 从原始 source 重新生成，不复制或
-复用旧 OG 对象。
+转换必须先完成规范无损 WebP 主图，再以该主图 bytes 作为唯一输入生成最长边
+`512px` 的 OG JPEG。OG 不得直接从各自的原始图床 bytes 派生；相同规范主图和相同
+OG profile 必须产生相同 OG bytes。该顺序进入图片 profile fingerprint，切换时使
+旧 Manifest 失效并要求全注册版本同步。Manifest JSON 形状不因此增加版本。
 
 ## 7. R2 v1 命名空间与增量重建
 
@@ -295,12 +302,23 @@ hash，同步整批失败；不覆盖对象，也不动态延长 URL。
 - 首次 v1 构建从每个 source 重新生成主 WebP 与 OG，不复制、改名或复用旧 R2
   对象；
 - 新 key 是不可变内容身份；源内容或规范化 profile 改变时写入新 key；
+- 同一规范主图在当前 profile 下只能关联一个 OG；发现同一主图关联不同 OG 时失败
+  关闭，不能按 source 顺序任意选择；
 - 同步只在源内容、规范化 profile 或缺失对象发生变化时处理，未变化项直接复用
   Manifest metadata；
 - 普通同步在 source URL、当前 profile fingerprint 与完整 Manifest 输出同时命中时，
-  不重新下载 source，也不转换或上传；
-- 显式 `--verify-content` 模式重新下载 source 并比较 `sourceHash`，内容相同仍跳过
-  转换与上传；不增加 ETag、Last-Modified 或其它远程缓存协议；
+  不重新下载外部 source，也不转换或上传；自有 CDN source 在走该快路径前仍须以
+  `HEAD` 验证 source、主图与 OG 的不同公网 URL；
+- 显式 `--verify-content` 模式重新下载 source 并比较 `sourceHash`；自有 CDN
+  source 还下载主图与 OG 并核对各自完整 `outputHash`。内容相同仍跳过转换与上传，
+  不增加 ETag、Last-Modified 或其它远程缓存协议；
+- 自有 CDN source 与当前 profile 的 `variants.image.url` 精确匹配且整套资产可读
+  时，直接复用主图 metadata、LQIP 与唯一 OG；无法反查的自有 CDN URL 走正常转换
+  与内容寻址去重；
+- 自有 CDN 输入 source 不存在时失败；输入存在但派生 OG 缺失时降级到正常转换，
+  复用相同主图并按需上传新的规范 OG。超时、5xx 与跨 origin 跳转不按 404 处理；
+- `--force` 跳过 Manifest 级整套复用并重新转换，但目标对象仍以完整哈希去重，
+  不重复上传或覆盖一致的不可变对象；
 - 同一规范化内容被多个版本、角色或图片类型引用时，Manifest 合并 usage，不重复
   处理；
 - usage 至少由版本、角色、图片类型与列表位置唯一确定；
@@ -376,6 +394,10 @@ artifacts 已部署后 apply。
 - v53 默认首图与角色卡当前 `getPortraitUrl` 的默认选择一致。
 - R2 dry-run 能为每个唯一源 URL 建立无冲突 usage，不把同角色同类型的后续图片覆盖。
 - 未变化的图片重复同步不会重新规范化或上传。
+- 自有 CDN source 默认先验证 source、主图和 OG 可读；`--verify-content` 能进一步
+  核对三者完整哈希，不能把 5xx、超时或跨 origin 跳转当作资源缺失。
+- 同一主图由不同原始编码进入同步时只产生同一个 OG；规范 CDN 主图再次同步不会
+  因原始编码路径不同创建第二个 OG。
 - Manifest 缺少任一发现到的 usage、主图、blur 或 OG 时，`build:data` 失败且不把
   第三方 URL 写入人物 artifact。
 - Catalog 版本校验能拒绝 discovery 配置错误及缺失、越界或未跟踪的
@@ -407,8 +429,8 @@ artifacts 已部署后 apply。
   不属于新 schema。
 - 角色主 WebP 沿用 Workshop 的自动方向校正、metadata 移除、最长边
   `4096px` 与禁止放大规则，并使用无损编码。
-- OG 保持现有转换算法，但与主图一起迁入 `characters/images/v1/`；历史版本从
-  source 重新生成，不复制或复用旧 OG。
+- OG 只从规范无损 WebP 主图生成，并与主图一起位于
+  `characters/images/v1/`；相同主图在同一 profile 下只能对应一个 OG。
 - 角色加载只使用单张 lossless WebP；`image-assets.json` 保存生成的真实
   `blurDataURL`，构建时将其内联投影进人物 artifact JSON。R2 对象和 HTTP header
   不发布 blur，也不再生成并行的 `portrait` / `thumb`。
@@ -417,8 +439,14 @@ artifacts 已部署后 apply。
 - 新代码不迁移旧 Manifest 或旧 Dataset artifact；所有版本都用当前代码和各自
   version source 重新构建。
 - 同步继续采用 Manifest 驱动的增量处理。
-- 默认增量同步信任 source URL、profile fingerprint 与 Manifest 完整性并跳过下载；
-  `--verify-content` 才重新下载并比较 `sourceHash`，不增加其它缓存机制。
+- 默认增量同步信任外部 source URL、profile fingerprint 与 Manifest 完整性并跳过
+  下载；自有 CDN source 必须先以 `HEAD` 验证其完整引用闭包。`--verify-content`
+  重新下载并比较 source 与 variants 的完整哈希，不增加其它缓存机制。
+- Daoyuan CDN provider 只标记精确
+  `https://cdn.daoyuan.mayuworld.com/**` 已托管资源并提供读取端口；Manifest
+  反查、缺失降级、转换和 R2 上传仍属于同步器。
+- 新 OG profile 通过一次 `sync:images:r2 --all` 全量迁移全部注册版本；迁移不删除
+  旧 OG，回收只能在新引用部署并验证后通过独立清理 dry-run 与单独授权执行。
 - 图片发现策略归属 `extraction-settings.json`；v49-v52 使用 `legacy`，v53
   及后续默认使用同目录、已版本管理的 `portraits.json`。
 - 人物 artifact 同时持久化规范 `portraits` 数组和首图兼容字段；默认首图投影到
