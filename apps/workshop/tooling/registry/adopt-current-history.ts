@@ -20,8 +20,10 @@ import {
 } from '@/modules/registry/server/history-adoption';
 import {
   createVercelRegistryReadinessBlobPort,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
   resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
+} from '@/platform/blob/server/runtime-config';
 import {
   withWorkshopDb,
 } from '@/platform/database/server';

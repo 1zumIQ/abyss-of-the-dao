@@ -206,7 +206,7 @@ export const publicationObjectDownloadUrlSchema = z.url()
     'Publication download URL must be canonical HTTPS with provider download parameters',
   );
 
-/** Provider query semantics stay owned by @vercel/blob; domain binds only object identity. */
+/** Provider query semantics stay in storage adapters; domain binds only object identity. */
 export function publicationDownloadUrlMatchesObjectUrl(
   url: string,
   downloadUrl: string,

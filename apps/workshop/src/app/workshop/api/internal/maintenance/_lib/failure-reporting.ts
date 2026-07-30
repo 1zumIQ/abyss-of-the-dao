@@ -1,5 +1,9 @@
 import 'server-only';
 
+import {
+  readWorkshopProviderRequestId,
+} from '#workshop/provider/request-identity';
+
 const MAX_ERROR_CAUSE_DEPTH = 4;
 const MAX_ERROR_LABELS = 16;
 const operationalLabelPattern = /^[A-Za-z0-9_.:-]{1,128}$/u;
@@ -88,7 +92,7 @@ export function createWorkshopMaintenanceFailureReporter(
   target: WorkshopMaintenanceTarget,
 ): WorkshopMaintenanceFailureReporter {
   return (request, error) => {
-    const requestId = operationalLabel(request.headers.get('x-vercel-id'));
+    const requestId = operationalLabel(readWorkshopProviderRequestId(request));
     console.error(JSON.stringify({
       level: 'error',
       event: 'workshop.maintenance.failed',

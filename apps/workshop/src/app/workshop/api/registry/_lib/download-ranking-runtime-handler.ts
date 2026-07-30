@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { getCache } from '@vercel/functions';
-import { after } from 'next/server';
-
 import {
   createDownloadRankingService,
   createRedisArtifactDownloadAuthority,
@@ -10,33 +7,34 @@ import {
   getWorkshopMaterializedRegistryRuntime,
   readArtifactRedisConfig,
 } from '@/modules/registry/server/download-ranking-runtime';
+import {
+  createWorkshopDownloadRankingRuntimePlatform,
+} from '#workshop/provider/download-ranking-runtime';
+import {
+  resolveWorkshopDeploymentEnvironment,
+} from '#workshop/provider/runtime-environment';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { workshopRegistryHttpError } from './http';
 
-function deploymentEnvironment(
-  environment: Readonly<Record<string, string | undefined>>,
-): 'preview' | 'production' {
-  return environment.VERCEL_ENV === 'production' ? 'production' : 'preview';
-}
-
 function createRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const target = deploymentEnvironment(environment);
+  const target = resolveWorkshopDeploymentEnvironment(environment);
   const authority = createRedisArtifactDownloadAuthority({
     environment: target,
     redis: createUpstashArtifactRedisBoundary(readArtifactRedisConfig(environment)),
   });
+  const platform = createWorkshopDownloadRankingRuntimePlatform();
   const service = createDownloadRankingService({
     environment: target,
     loadRegistry: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     counts: authority.counts,
-    cache: getCache({
-      namespace: 'daoyuan-workshop-artifact-downloads',
-      namespaceSeparator: ':',
-    }),
-    background: Object.freeze({ schedule: after }),
+    cache: platform.cache,
+    background: platform.background,
   });
   return createDownloadRankingHttpHandlers({ environment, service });
 }
@@ -61,7 +59,7 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
         headers: {
           'Cache-Control': 'no-store',
           'Retry-After': '5',
-          'Vercel-CDN-Cache-Control': 'no-store',
+          ...createWorkshopProviderCacheHeaders('no-store'),
         },
       }));
     }
@@ -81,7 +79,7 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
         headers: {
           'Cache-Control': 'no-store',
           'Retry-After': '5',
-          'Vercel-CDN-Cache-Control': 'no-store',
+          ...createWorkshopProviderCacheHeaders('no-store'),
         },
       }));
     }

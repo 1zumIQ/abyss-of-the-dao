@@ -1,11 +1,16 @@
 import 'server-only';
 
-import { z } from 'zod';
-
 import {
   dymodTrustDomainSchema,
   type DymodTrustDomain,
 } from '@/modules/dymod/domain';
+import {
+  WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+  resolveWorkshopDeploymentEnvironment,
+} from '#workshop/provider/runtime-environment';
+import type {
+  WorkshopRuntimeEnvironmentVariable,
+} from '@/platform/runtime-environment';
 
 export const WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
   signingKeyring: 'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
@@ -13,16 +18,10 @@ export const WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
 } as const);
 
 export type WorkshopDymodKeyEnvironmentVariable =
-  | 'VERCEL_ENV'
+  | WorkshopRuntimeEnvironmentVariable
   | typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES[
     keyof typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES
   ];
-
-const vercelEnvironmentSchema = z.enum([
-  'production',
-  'preview',
-  'development',
-]).optional();
 
 export class WorkshopDymodKeyConfigurationError extends Error {
   readonly code = 'WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID';
@@ -39,12 +38,14 @@ export class WorkshopDymodKeyConfigurationError extends Error {
 export function resolveDymodTrustDomain(
   environment: Readonly<Record<string, string | undefined>>,
 ): DymodTrustDomain {
-  const parsed = vercelEnvironmentSchema.safeParse(environment.VERCEL_ENV);
-  const trustDomain = parsed.success && parsed.data === 'production'
-    ? 'production'
-    : 'preview';
-  if (!parsed.success) {
-    throw new WorkshopDymodKeyConfigurationError(trustDomain, 'VERCEL_ENV');
+  let trustDomain: DymodTrustDomain;
+  try {
+    trustDomain = resolveWorkshopDeploymentEnvironment(environment);
+  } catch {
+    throw new WorkshopDymodKeyConfigurationError(
+      'preview',
+      WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+    );
   }
   return dymodTrustDomainSchema.parse(trustDomain);
 }

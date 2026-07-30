@@ -8,6 +8,9 @@ import {
 import {
   WorkshopPreviewConsumerDirectoryPage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+import {
+  readWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 import {
   isPublicRegistryNotFound,
@@ -18,7 +21,7 @@ import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
 export const metadata: Metadata = createWorkshopPageMetadata(
   {
     publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-    vercelEnvironment: process.env.VERCEL_ENV,
+    runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
   },
   '/workshop',
   {

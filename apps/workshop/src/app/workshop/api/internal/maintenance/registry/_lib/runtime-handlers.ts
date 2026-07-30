@@ -3,10 +3,12 @@ import 'server-only';
 import {
   getWorkshopRegistryMaintenanceService,
 } from '@/modules/publication/server/registry-publication-runtime';
+import {
+  createWorkshopPreviewRegistryMaintenanceRelay,
+} from '#workshop/provider/maintenance-relays';
 
 import { createWorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import { createWorkshopRegistryMaintenanceHttpHandlers } from './handlers';
-import { createWorkshopPreviewRegistryMaintenanceRelay } from './preview-relay';
 
 export const workshopRegistryMaintenanceHttpHandlers = (
   createWorkshopRegistryMaintenanceHttpHandlers({

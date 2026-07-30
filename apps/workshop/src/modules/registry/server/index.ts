@@ -15,7 +15,7 @@ export * from './materialized-registry-reader';
 export * from './materialized-release-document';
 export * from './materialized-runtime';
 export * from './private-artifact-fact';
-export * from './private-artifact-signer';
+export * from './private-artifact-signer-port';
 export * from './persistence';
 export * from './publication';
 export * from './runtime';

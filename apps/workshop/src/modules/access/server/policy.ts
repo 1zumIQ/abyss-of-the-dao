@@ -4,8 +4,15 @@ import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
-
-import { evaluateWorkshopProductionAccessFlag } from './flag';
+import {
+  workshopProductionAccessProvider,
+} from '#workshop/provider/production-access';
+import {
+  readWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
+import type {
+  WorkshopProductionAccessProvider,
+} from './provider';
 
 export type WorkshopProductionAccessResult =
   | Readonly<{
@@ -21,7 +28,7 @@ export type WorkshopProductionAccessResult =
 
 type WorkshopProductionAccessDependencies = Readonly<{
   readSession: typeof readVerifiedAuthSession;
-  evaluateFlag: typeof evaluateWorkshopProductionAccessFlag;
+  accessProvider: WorkshopProductionAccessProvider;
 }>;
 
 const ALLOWED_OUTSIDE_PRODUCTION = Object.freeze({
@@ -37,38 +44,27 @@ function unavailable(
   return Object.freeze({ kind: 'unavailable', reason });
 }
 
-function productionFlagsSdkKey(
-  environment: Readonly<Record<string, string | undefined>>,
-): string | null {
-  const value = environment.FLAGS;
-  return typeof value === 'string'
-    && value.length > 0
-    && value === value.trim()
-    ? value
-    : null;
-}
-
 export function createWorkshopProductionAccessPolicy(
   dependencies: WorkshopProductionAccessDependencies = {
     readSession: readVerifiedAuthSession,
-    evaluateFlag: evaluateWorkshopProductionAccessFlag,
+    accessProvider: workshopProductionAccessProvider,
   },
 ) {
   return async function readWorkshopProductionAccess(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> = process.env,
   ): Promise<WorkshopProductionAccessResult> {
-    const deploymentEnvironment = environment.VERCEL_ENV;
-    if (
-      deploymentEnvironment === undefined
-      || deploymentEnvironment === ''
-      || deploymentEnvironment === 'preview'
-      || deploymentEnvironment === 'development'
-    ) {
+    let deployment;
+    try {
+      deployment = readWorkshopRuntimeEnvironment(environment);
+    } catch {
+      return unavailable('deployment-environment');
+    }
+    if (deployment === null) {
       return ALLOWED_OUTSIDE_PRODUCTION;
     }
-    if (deploymentEnvironment !== 'production') {
-      return unavailable('deployment-environment');
+    if (deployment === 'preview' || deployment === 'development') {
+      return ALLOWED_OUTSIDE_PRODUCTION;
     }
 
     let session: Awaited<ReturnType<typeof readVerifiedAuthSession>>;
@@ -82,13 +78,14 @@ export function createWorkshopProductionAccessPolicy(
     if (!session) return UNAUTHENTICATED;
     if (session.principal.provider !== 'discord') return unavailable('session');
 
-    const sdkKey = productionFlagsSdkKey(environment);
-    if (!sdkKey) return unavailable('flags');
+    if (!dependencies.accessProvider.isConfigured(environment)) {
+      return unavailable('flags');
+    }
 
     try {
-      const allowed = await dependencies.evaluateFlag(
+      const allowed = await dependencies.accessProvider.evaluate(
         session.principal.subject,
-        sdkKey,
+        environment,
       );
       return allowed
         ? Object.freeze({ kind: 'allowed', source: 'production-flag' })

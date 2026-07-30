@@ -3,7 +3,6 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 
 import { cache } from 'react';
-import { z } from 'zod';
 
 import {
   readDymodPublicKeyRegistry,
@@ -22,8 +21,12 @@ import {
   type WorkshopRegistryCurrentPointerStorePort,
 } from '@/platform/blob';
 import {
-  createVercelRegistryCurrentPointerStore,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopRegistryCurrentPointerStore,
+} from '#workshop/provider/blob';
+import {
+  WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+  resolveWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 import {
   createMaterializedRegistryQuery,
@@ -49,7 +52,7 @@ const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
 export const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   publicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-  deployment: 'VERCEL_ENV',
+  deployment: WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
 } as const);
 
 export type WorkshopMaterializedRegistryEnvironmentVariable =
@@ -92,8 +95,6 @@ export type WorkshopMaterializedRegistryContext = Readonly<{
   query: MaterializedRegistryQuery;
 }>;
 
-const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']);
-
 type MaterializedRegistryPublicationConfiguration = Readonly<{
   trustDomain: RegistryTrustDomain;
   publicOrigin: string;
@@ -102,14 +103,12 @@ type MaterializedRegistryPublicationConfiguration = Readonly<{
 function resolvePublicationConfiguration(
   environment: Readonly<Record<string, string | undefined>>,
 ): MaterializedRegistryPublicationConfiguration {
-  const deploymentVariable = WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES
-    .deployment;
-  const deployment = vercelEnvironmentSchema.safeParse(
-    environment[deploymentVariable],
-  );
-  if (!deployment.success) {
+  let runtimeEnvironment;
+  try {
+    runtimeEnvironment = resolveWorkshopRuntimeEnvironment(environment);
+  } catch {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
-      deploymentVariable,
+      WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.deployment,
     );
   }
   const publicBlobVariable = WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES
@@ -123,7 +122,7 @@ function resolvePublicationConfiguration(
     );
   }
   return Object.freeze({
-    trustDomain: deployment.data === 'production' ? 'production' : 'preview',
+    trustDomain: runtimeEnvironment === 'production' ? 'production' : 'preview',
     publicOrigin: contentBaseUrl.data.slice(0, -1),
   });
 }
@@ -284,7 +283,7 @@ function createCurrentPointerReader(
 ): MaterializedRegistryCurrentPointerReader {
   let store = configuredStore;
   return async () => {
-    store ??= createVercelRegistryCurrentPointerStore();
+    store ??= createWorkshopRegistryCurrentPointerStore();
     const pointer = await store.readFresh({
       bodyTimeoutMs: REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS,
     });

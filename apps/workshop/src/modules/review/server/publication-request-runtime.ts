@@ -14,8 +14,8 @@ import {
   getWorkshopPublicationRequestDispatchService,
 } from '@/modules/publication/server/request-orchestration-runtime';
 import {
-  createVercelWorkshopPublicationWorkflowDispatcher,
-} from '@/modules/publication/workflow';
+  createWorkshopPublicationWorkflowDispatcher,
+} from '#workshop/provider/publication-workflow';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';
@@ -61,7 +61,7 @@ export function getWorkshopPublicationRequestService(
         getWorkshopPublicationPlanSelection(),
       ),
     }),
-    dispatcher: createVercelWorkshopPublicationWorkflowDispatcher(
+    dispatcher: createWorkshopPublicationWorkflowDispatcher(
       getWorkshopPublicationRequestDispatchService(),
     ),
   });

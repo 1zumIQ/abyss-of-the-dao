@@ -34,12 +34,21 @@ function createDependencies(
 ) {
   const readSession = vi.fn(async () => session);
   const evaluateFlag = vi.fn(async () => flagValue);
+  const accessProvider = {
+    isConfigured(environment: Readonly<Record<string, string | undefined>>) {
+      const value = environment.FLAGS;
+      return typeof value === 'string'
+        && value.length > 0
+        && value === value.trim();
+    },
+    evaluate: evaluateFlag,
+  };
   return {
     readSession,
     evaluateFlag,
     policy: createWorkshopProductionAccessPolicy({
       readSession,
-      evaluateFlag,
+      accessProvider,
     }),
   };
 }
@@ -106,7 +115,7 @@ describe('Workshop Production access policy', () => {
     expect(allowed.evaluateFlag).toHaveBeenCalledOnce();
     expect(allowed.evaluateFlag).toHaveBeenCalledWith(
       'opaque-verified-subject',
-      'configured-for-test',
+      environment,
     );
   });
 
@@ -135,7 +144,10 @@ describe('Workshop Production access policy', () => {
     const evaluateFlag = vi.fn(async () => true);
     const sessionFailure = createWorkshopProductionAccessPolicy({
       readSession,
-      evaluateFlag,
+      accessProvider: {
+        isConfigured: () => true,
+        evaluate: evaluateFlag,
+      },
     });
 
     await expect(sessionFailure(request, {

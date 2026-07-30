@@ -14,12 +14,10 @@ import type {
   WorkshopPublicationPersistence,
 } from '@/modules/publication/server/persistence';
 import {
-  createVercelBlobPlatform,
-  createVercelRegistryCurrentPointerStore,
-} from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  createWorkshopBlobPlatform,
+  createWorkshopRegistryCurrentPointerStore,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';
@@ -68,7 +66,7 @@ export function createWorkshopRegistryPublicationRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
+  const blob = resolveWorkshopBlobProviderConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
 
   if (
@@ -97,8 +95,8 @@ export function createWorkshopRegistryPublicationRuntime(
       (workshopDatabase) => workshopDatabase.transaction(operation),
       environment,
     ),
-    blobPlatform: createVercelBlobPlatform(blob),
-    currentPointerStore: createVercelRegistryCurrentPointerStore(blob),
+    blobPlatform: createWorkshopBlobPlatform(blob),
+    currentPointerStore: createWorkshopRegistryCurrentPointerStore(blob),
     signingKeys: signing.signingKeys,
     trustedPublicKeys: signing.trustedPublicKeys,
     contentBaseUrl: `${publication.publicOrigin}/`,

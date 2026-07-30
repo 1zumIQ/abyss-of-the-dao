@@ -34,7 +34,6 @@ export {
   readDrizzlePrivateArtifactFact,
   type PrivateArtifactFactV1,
 } from './private-artifact-fact';
-export {
-  createPrivateArtifactSigner,
-  type PrivateArtifactSigner,
-} from './private-artifact-signer';
+export type {
+  PrivateArtifactSigner,
+} from './private-artifact-signer-port';

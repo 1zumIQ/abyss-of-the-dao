@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
-import { BlobPreconditionFailedError } from '@vercel/blob';
 
 import {
   buildReleaseImageBlobPathname,
@@ -9,6 +8,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@/platform/blob';
+import { WorkshopBlobPreconditionFailedError } from '@/platform/blob/server';
 
 import {
   deleteVerifiedPublicationObject,
@@ -99,7 +99,7 @@ function createPublicStore(options: Readonly<{
     async (_pathname, deleteOptions) => {
       if (options.deleteError) throw options.deleteError;
       if (deleteOptions?.ifMatch !== stored?.metadata.etag) {
-        throw new BlobPreconditionFailedError();
+        throw new WorkshopBlobPreconditionFailedError();
       }
       if (!options.keepAfterDelete) stored = null;
     },
@@ -245,7 +245,7 @@ describe('publication object storage', () => {
   it('maps conditional-delete races and unconfirmed deletion', async () => {
     const race = createPublicStore({
       initial: { bytes, metadata: metadata() },
-      deleteError: new BlobPreconditionFailedError(),
+      deleteError: new WorkshopBlobPreconditionFailedError(),
     });
     await expect(deleteVerifiedPublicationObject({
       store: race.store,

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export interface WorkshopMetadataEnvironment {
   publicSiteOrigin?: string;
-  vercelEnvironment?: string;
+  runtimeEnvironment?: string;
 }
 
 export function resolveWorkshopPublicOrigin(
@@ -27,7 +27,7 @@ export function resolveWorkshopPublicOrigin(
 export function isWorkshopIndexable(
   environment: WorkshopMetadataEnvironment,
 ): boolean {
-  return environment.vercelEnvironment === 'production'
+  return environment.runtimeEnvironment === 'production'
     && resolveWorkshopPublicOrigin(environment.publicSiteOrigin) !== undefined;
 }
 

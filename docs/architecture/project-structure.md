@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-29
+> 最近更新：2026-07-30
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -23,6 +23,17 @@ Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边�
 environment、canonical 或 redirect，也不迁移旧 Wiki 域名和浏览器本地数据。
 Cloudflare 线路只交付 Wiki，不组合现有 Workshop 或 Scripts；对应 paths 不 proxy、
 不 redirect，也不进入 CF Wiki readiness/runtime graph。
+
+Workshop 迁移到独立 vinext/Cloudflare Worker、R2、Images 与 Cloudflare Workflows
+的本地双 Provider 实现已经落地，远端资源与 Preview 验收尚未执行。所有平台能力采用
+Provider Pattern：业务层只依赖窄 capability ports，源码同时保留 Vercel 与
+Cloudflare adapters，构建入口必须显式单选一组实现。Vercel 只作为可构建的历史实现
+与行为参考；迁移允许停机，不设计双写、并行运行、线上任务搬迁或运行时 fallback。
+目标规格与运行时边界分别见
+[`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
+和 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)。目标明确排除用
+Cloudflare Pipelines 代替 durable execution，也不迁移 Upstash。Neon 的现有 schema、
+表、约束和 migration lineage 在本次迁移中冻结，不允许生成或修改数据库迁移。
 
 ## 1. 架构原则
 
@@ -118,7 +129,8 @@ turbo.json
 
 ### 4.2 Workshop
 
-`apps/workshop` 是 Next.js zone，拥有：
+`apps/workshop` 是独立的双目标 zone：Cloudflare 目标由 vinext/Vite 构建为 custom
+Worker，历史 Vercel 目标仍可由 Next.js 构建。它拥有：
 
 ```text
 /workshop
@@ -134,14 +146,14 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
-Workshop 构建统一应用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
-`/.well-known/workflow/**` 框架内部路由，让无应用密钥的确定性构建也能验证真实
-Workflow route 与 Function trace。该路径不是用户可见的 Multi-Zone 所有权，Wiki
-不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。Workshop
-`src/proxy.ts` 的常量 matcher 必须覆盖该路径；集中 access Proxy 在任何 route、
-认证或 provider I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的
-deployment 即使包含编译产物也只返回 404。生成目录
-`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git。
+历史 Vercel build 应用 Workflow SDK，并生成 `/.well-known/workflow/**` 框架内部
+路由；共享 proxy matcher 与 Vercel route classifier 继续覆盖该路径。Cloudflare
+build 显式选择 Cloudflare Workflows Provider，构建前删除该 ignored generated
+route tree，Cloudflare classifier 恒为 false，vinext route inventory 不包含 WDK
+handlers。该路径不是用户可见的 Multi-Zone 所有权，Wiki 不为它注册 rewrite，业务
+代码也不得在该前缀下增加公开 API。集中 access Proxy 在任何 route、认证或 provider
+I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的 deployment 即使
+包含编译产物也只返回 404。生成目录不得提交 Git。
 无应用环境变量的 disabled local verification build 只有在 zone flag 不为 `true` 且 Registry
 公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
 build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。

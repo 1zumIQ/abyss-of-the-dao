@@ -10,7 +10,6 @@ import {
   createArtifactDpopReplayPort,
   createArtifactDownloadService,
   createMaterializedArtifactAdmissionLoader,
-  createPrivateArtifactSigner,
   createRedisArtifactDownloadAuthority,
   createUpstashArtifactDpopReplayStore,
   createUpstashArtifactRedisBoundary,
@@ -25,14 +24,21 @@ import {
   type PrivateArtifactSigner,
 } from '@/modules/registry/server/artifact-download-runtime';
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopPrivateArtifactSigner,
+} from '#workshop/provider/artifact-signer';
 import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import {
   withWorkshopDb,
 } from '@/platform/database/server/client';
+import {
+  resolveWorkshopDeploymentEnvironment,
+} from '#workshop/provider/runtime-environment';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
 
 import {
   createWorkshopPrivateArtifactHttpHandlers,
@@ -42,12 +48,6 @@ import {
 } from './http';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-function deploymentEnvironment(
-  environment: WorkshopEnvironment,
-): 'preview' | 'production' {
-  return environment.VERCEL_ENV === 'production' ? 'production' : 'preview';
-}
 
 export function createWorkshopMaterializedRegistryArtifactHttpHandlers(
   dependencies: Readonly<{
@@ -85,14 +85,14 @@ export function createWorkshopMaterializedRegistryArtifactHttpHandlers(
 function createRuntimeHandlers(
   environment: WorkshopEnvironment = process.env,
 ) {
-  const target = deploymentEnvironment(environment);
-  const blobConfig = resolveWorkshopRuntimeBlobConfig(environment);
+  const target = resolveWorkshopDeploymentEnvironment(environment);
+  const blobConfig = resolveWorkshopBlobProviderConfig(environment);
   if (blobConfig.environment !== target) {
     throw new TypeError('Workshop artifact Blob environment is inconsistent');
   }
   // Constructing the platform validates public/private token isolation. Only
   // the private token is passed to the signer.
-  createVercelBlobPlatform(blobConfig);
+  createWorkshopBlobPlatform(blobConfig);
   const redisConfig = readArtifactRedisConfig(environment);
   const authEnvironment = readAuthSessionRuntimeConfig(environment).environment;
   const redis = createRedisArtifactDownloadAuthority({
@@ -124,10 +124,7 @@ function createRuntimeHandlers(
     }),
     limiter: redis.limiter,
     counts: redis.counts,
-    signer: createPrivateArtifactSigner({
-      token: blobConfig.privateToken,
-      now,
-    }),
+    signer: createWorkshopPrivateArtifactSigner(environment, now),
     now,
   });
 }
@@ -157,7 +154,7 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           'Cache-Control': 'private, no-store',
           'Referrer-Policy': 'no-referrer',
           'Retry-After': '5',
-          'Vercel-CDN-Cache-Control': 'no-store',
+          ...createWorkshopProviderCacheHeaders('no-store'),
         },
       }));
     }
@@ -177,7 +174,7 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           'Cache-Control': 'private, no-store',
           'Referrer-Policy': 'no-referrer',
           'Retry-After': '5',
-          'Vercel-CDN-Cache-Control': 'no-store',
+          ...createWorkshopProviderCacheHeaders('no-store'),
         },
       }));
     }

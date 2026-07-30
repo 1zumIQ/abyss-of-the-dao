@@ -9,6 +9,8 @@
   },
   "include": [
     "next-env.d.ts",
+    "vinext-worker-entry.d.ts",
+    "worker-configuration.d.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "drizzle.config.ts",
@@ -19,5 +21,9 @@
     "tooling/**/*.ts",
     "tooling/**/*.tsx"
   ],
-  "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.test.tsx"]
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
 }

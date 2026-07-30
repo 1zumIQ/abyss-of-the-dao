@@ -4,19 +4,88 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#workshop/provider/artifact-signer": {
+      "cloudflare": "./src/platform/providers/cloudflare/artifact-signer.ts",
+      "default": "./src/platform/providers/vercel/artifact-signer.ts"
+    },
+    "#workshop/provider/blob": {
+      "cloudflare": "./src/platform/providers/cloudflare/blob.ts",
+      "default": "./src/platform/providers/vercel/blob.ts"
+    },
+    "#workshop/provider/cache-headers": {
+      "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
+      "default": "./src/platform/providers/vercel/cache-headers.ts"
+    },
+    "#workshop/provider/client-upload": {
+      "cloudflare": "./src/platform/providers/client/cloudflare/client-upload.ts",
+      "default": "./src/platform/providers/client/vercel/client-upload.ts"
+    },
+    "#workshop/provider/download-ranking-runtime": {
+      "cloudflare": "./src/platform/providers/cloudflare/download-ranking-runtime.ts",
+      "default": "./src/platform/providers/vercel/download-ranking-runtime.ts"
+    },
+    "#workshop/provider/image": {
+      "cloudflare": "./src/platform/providers/cloudflare/image.ts",
+      "default": "./src/platform/providers/vercel/image.ts"
+    },
+    "#workshop/provider/maintenance-relays": {
+      "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/maintenance-relays.ts",
+      "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/maintenance-relays.ts"
+    },
+    "#workshop/provider/maintenance-targets": {
+      "cloudflare": "./src/platform/providers/cloudflare/maintenance-targets.ts",
+      "default": "./src/platform/providers/vercel/maintenance-targets.ts"
+    },
+    "#workshop/provider/production-access": {
+      "cloudflare": "./src/platform/providers/cloudflare/production-access.ts",
+      "default": "./src/platform/providers/vercel/production-access.ts"
+    },
+    "#workshop/provider/runtime-environment": {
+      "cloudflare": "./src/platform/providers/cloudflare/runtime-environment.ts",
+      "default": "./src/platform/providers/vercel/runtime-environment.ts"
+    },
+    "#workshop/provider/publication-workflow": {
+      "cloudflare": "./src/platform/providers/cloudflare/publication-workflow.ts",
+      "default": "./src/platform/providers/vercel/publication-workflow.ts"
+    },
+    "#workshop/provider/publication-workflow-status": {
+      "cloudflare": "./src/platform/providers/cloudflare/publication-workflow-status.ts",
+      "default": "./src/platform/providers/vercel/publication-workflow-status.ts"
+    },
+    "#workshop/provider/request-identity": {
+      "cloudflare": "./src/platform/providers/cloudflare/request-identity.ts",
+      "default": "./src/platform/providers/vercel/request-identity.ts"
+    },
+    "#workshop/provider/scheduled-maintenance": {
+      "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/scheduled-maintenance.ts",
+      "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/scheduled-maintenance.ts"
+    },
+    "#workshop/provider/validation-workflow": {
+      "cloudflare": "./src/platform/providers/cloudflare/validation-workflow.ts",
+      "default": "./src/platform/providers/vercel/validation-workflow.ts"
+    },
+    "#workshop/provider/workflow-machine-route": {
+      "cloudflare": "./src/platform/providers/cloudflare/workflow-machine-route.ts",
+      "default": "./src/platform/providers/vercel/workflow-machine-route.ts"
+    },
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
   },
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 3001",
-    "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3001",
-    "build": "next build",
+    "dev": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext dev --hostname 127.0.0.1 --port 3001",
+    "dev:vercel": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3001",
+    "build": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext build",
+    "build:vercel": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel next build",
+    "check:vinext": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext check",
+    "prepare:cloudflare": "tsx tooling/environment/prepare-cloudflare-source.ts",
+    "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "verify:next-build-budgets": "tsx tooling/performance/verify-next-build-budgets.ts",
     "verify:http-semantics": "tsx tooling/http/verify-public-route-semantics.ts",
     "build:resolver-wasm": "cd solver && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen",
-    "preview": "next start --hostname 127.0.0.1 --port 3001",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs --max-warnings=0",
+    "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3001",
+    "preview:vercel": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3001",
+    "typecheck": "pnpm prepare:cloudflare && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs vite.config.ts --max-warnings=0",
     "test": "pnpm test:resolver-wasm && pnpm test:unit && pnpm test:workflow",
     "test:resolver-wasm": "cd solver && cargo test --locked --workspace",
     "verify:resolver-wasm": "cd solver && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen && test -z \"$(git status --porcelain=v1 --untracked-files=all -- ../generated/resolver)\"",
@@ -74,8 +143,10 @@
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",
     "@vercel/functions": "catalog:",
+    "@vinext/cloudflare": "catalog:",
     "@xyflow/react": "catalog:",
     "@zip.js/zip.js": "catalog:",
+    "aws4fetch": "catalog:",
     "diff": "catalog:",
     "drizzle-orm": "catalog:",
     "flags": "catalog:",
@@ -90,6 +161,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
+    "react-server-dom-webpack": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
@@ -106,6 +178,7 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@cloudflare/vite-plugin": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
@@ -113,6 +186,7 @@
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "@vitejs/plugin-rsc": "catalog:",
     "@workflow/vitest": "catalog:",
     "@types/mdast": "catalog:",
     "@types/node": "catalog:",
@@ -133,6 +207,8 @@
     "undici": "catalog:",
     "vercel": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vinext": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

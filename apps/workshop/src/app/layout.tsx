@@ -2,12 +2,15 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
+import {
+  readWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 import './globals.css';
 
 export const metadata: Metadata = createWorkshopRootMetadata({
   publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-  vercelEnvironment: process.env.VERCEL_ENV,
+  runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
 });
 
 export default function WorkshopRootLayout({ children }: { children: ReactNode }) {

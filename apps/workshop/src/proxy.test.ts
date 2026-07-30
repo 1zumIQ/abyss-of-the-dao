@@ -288,7 +288,10 @@ describe('Workshop access Proxy coverage', () => {
         },
         issuedAt: 1_722_000_000,
       }),
-      evaluateFlag: async () => false,
+      accessProvider: {
+        isConfigured: () => true,
+        evaluate: async () => false,
+      },
     });
     const proxy = createWorkshopAccessProxy({
       readAccess: (request) => policy(request, {
@@ -348,7 +351,10 @@ describe('Workshop access Proxy coverage', () => {
     const evaluateFlag = vi.fn(async () => true);
     const policy = createWorkshopProductionAccessPolicy({
       readSession,
-      evaluateFlag,
+      accessProvider: {
+        isConfigured: () => true,
+        evaluate: evaluateFlag,
+      },
     });
     const proxy = createWorkshopAccessProxy({
       readAccess: (request) => policy(request, {

@@ -22,8 +22,10 @@ import type { WorkshopPreviewMaintenanceRelay } from './preview-relay';
 import {
   authorizeWorkshopMaintenanceRequest,
   createPrivateWorkshopMaintenanceJsonResponse,
-  runWorkshopMaintenanceTargets,
 } from '../../_lib/transport';
+import {
+  runWorkshopMaintenanceTargets,
+} from '#workshop/provider/maintenance-targets';
 
 export {
   WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE,

@@ -34,11 +34,9 @@ import {
   type WorkshopRegistryReadinessBlobPort,
 } from '@/platform/blob';
 import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
-import {
-  createVercelRegistryReadinessBlobPort,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopRegistryReadinessBlobPort,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 import {
@@ -317,9 +315,9 @@ export async function probeWorkshopRegistryReadiness(
     const publication = resolveWorkshopPublicationRuntimeConfiguration(
       environment,
     );
-    const blobConfig = resolveWorkshopRuntimeBlobConfig(environment);
+    const blobConfig = resolveWorkshopBlobProviderConfig(environment);
     const blobPort = options?.blob
-      ?? createVercelRegistryReadinessBlobPort(blobConfig);
+      ?? createWorkshopRegistryReadinessBlobPort(blobConfig);
     const databasePort = options?.database
       ?? createDrizzleRegistryReadinessDatabasePort(environment);
     const observedAtEpochMilliseconds = options?.observedAtEpochMilliseconds

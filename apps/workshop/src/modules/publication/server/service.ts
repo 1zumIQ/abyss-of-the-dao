@@ -3,7 +3,6 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { getDownloadUrl } from '@vercel/blob';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
@@ -18,6 +17,7 @@ import {
 import type {
   WorkshopActor,
 } from '@/modules/identity/domain';
+import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
@@ -58,7 +58,9 @@ import {
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
-import { verifyNormalizedPublicationImage } from './image-verifier';
+import {
+  verifyNormalizedPublicationImage,
+} from '#workshop/provider/image';
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
@@ -373,7 +375,7 @@ export function createWorkshopPublicationService<Transaction>(
         byteLength: task.ledger.object.byteLength,
         contentType: PUBLICATION_ASSET_CONTENT_TYPE,
         url,
-        downloadUrl: getDownloadUrl(url),
+        downloadUrl: workshopPublicDownloadUrl(url),
       },
       body: source.bytes,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,

@@ -11,7 +11,7 @@ import {
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WorkshopBlobProtocolError,
-} from '@/platform/blob/server/vercel-blob-adapter';
+} from '@/platform/blob/server/errors';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,

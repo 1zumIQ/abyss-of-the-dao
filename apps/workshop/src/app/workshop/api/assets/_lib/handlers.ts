@@ -39,6 +39,7 @@ const generateClientTokenBodyValidationSchema = z.strictObject({
     pathname: uploadPathnameSchema,
     clientPayload: uploadProtocolTextSchema.nullable(),
     multipart: z.boolean(),
+    contentType: z.string().min(1).max(255).optional(),
   }),
 });
 const uploadCompletedBodyValidationSchema = z.strictObject({

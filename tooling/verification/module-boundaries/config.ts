@@ -1409,6 +1409,12 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/access/server',
     entryFile: 'apps/workshop/src/modules/access/server/index.ts',
     importPath: '@/modules/access/server',
+    additionalEntries: [
+      {
+        entryFile: 'apps/workshop/src/modules/access/server/provider.ts',
+        importPath: '@/modules/access/server/provider',
+      },
+    ],
     runtimeKind: 'server',
   },
   {
@@ -1435,6 +1441,18 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/assets/server/image-normalizer.ts',
         importPath: '@/modules/assets/server/image-normalizer',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/image-normalization-policy.ts',
+        importPath:
+          '@/modules/assets/server/image-normalization-policy',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/assets/server/image-normalizer-contract.ts',
+        importPath:
+          '@/modules/assets/server/image-normalizer-contract',
       },
       {
         entryFile:
@@ -1968,6 +1986,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/publication/server/cleanup-service.ts',
+        importPath: '@/modules/publication/server/cleanup-service',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/publication/server/administration-runtime.ts',
         importPath: '@/modules/publication/server/administration-runtime',
       },
@@ -1985,6 +2008,16 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/server/errors.ts',
         importPath: '@/modules/publication/server/errors',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/server/image-verifier.ts',
+        importPath: '@/modules/publication/server/image-verifier',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
+        importPath: '@/modules/publication/server/image-verifier-error',
       },
       {
         entryFile:
@@ -2041,6 +2074,28 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/publication/workflow',
     entryFile: 'apps/workshop/src/modules/publication/workflow/index.ts',
     importPath: '@/modules/publication/workflow',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/workflow/dispatcher.ts',
+        importPath: '@/modules/publication/workflow/dispatcher',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/workflow/dispatcher-core.ts',
+        importPath: '@/modules/publication/workflow/dispatcher-core',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/workflow/operations.ts',
+        importPath: '@/modules/publication/workflow/operations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/workflow/orchestration.ts',
+        importPath: '@/modules/publication/workflow/orchestration',
+      },
+    ],
     runtimeKind: 'server',
   },
   {
@@ -2149,6 +2204,12 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/server/materialized-public-reader.ts',
         importPath:
           '@/modules/registry/server/materialized-public-reader',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
+        importPath:
+          '@/modules/registry/server/private-artifact-signer-port',
       },
       {
         entryFile:
@@ -2499,6 +2560,23 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/validation/workflow',
     entryFile: 'apps/workshop/src/modules/validation/workflow/index.ts',
     importPath: '@/modules/validation/workflow',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/validation/workflow/dispatcher.ts',
+        importPath: '@/modules/validation/workflow/dispatcher',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/validation/workflow/operations.ts',
+        importPath: '@/modules/validation/workflow/operations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/validation/workflow/orchestration.ts',
+        importPath: '@/modules/validation/workflow/orchestration',
+      },
+    ],
     runtimeKind: 'server',
   },
   {
@@ -2509,11 +2587,23 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.blob.client',
+    sourceRoot: 'apps/workshop/src/platform/blob/client',
+    entryFile: 'apps/workshop/src/platform/blob/client/index.ts',
+    importPath: '@/platform/blob/client',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.blob.server',
     sourceRoot: 'apps/workshop/src/platform/blob/server',
     entryFile: 'apps/workshop/src/platform/blob/server/index.ts',
     importPath: '@/platform/blob/server',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/errors.ts',
+        importPath: '@/platform/blob/server/errors',
+      },
       {
         entryFile:
           'apps/workshop/src/platform/blob/server/runtime-config.ts',
@@ -2524,8 +2614,146 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/blob/server/vercel-blob-adapter.ts',
         importPath: '@/platform/blob/server/vercel-blob-adapter',
       },
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
+        importPath: '@/platform/blob/server/r2-blob-adapter',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/r2-client-upload.ts',
+        importPath: '@/platform/blob/server/r2-client-upload',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/r2-presigner.ts',
+        importPath: '@/platform/blob/server/r2-presigner',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/blob/server/r2-runtime-config.ts',
+        importPath: '@/platform/blob/server/r2-runtime-config',
+      },
     ],
     runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.providers.server',
+    sourceRoot: 'apps/workshop/src/platform/providers',
+    entryFile: 'apps/workshop/src/platform/providers/index.ts',
+    importPath: '@/platform/providers',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/artifact-signer.ts',
+        importPath: '#workshop/provider/artifact-signer',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/blob.ts',
+        importPath: '#workshop/provider/blob',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/cache-headers.ts',
+        importPath: '#workshop/provider/cache-headers',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/download-ranking-runtime.ts',
+        importPath: '#workshop/provider/download-ranking-runtime',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/image.ts',
+        importPath: '#workshop/provider/image',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/maintenance-targets.ts',
+        importPath: '#workshop/provider/maintenance-targets',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/production-access.ts',
+        importPath: '#workshop/provider/production-access',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/publication-workflow.ts',
+        importPath: '#workshop/provider/publication-workflow',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
+        importPath: '#workshop/provider/publication-workflow-status',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/request-identity.ts',
+        importPath: '#workshop/provider/request-identity',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
+        importPath: '#workshop/provider/runtime-environment',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/validation-workflow.ts',
+        importPath: '#workshop/provider/validation-workflow',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/workflow-machine-route.ts',
+        importPath: '#workshop/provider/workflow-machine-route',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
+        importPath:
+          '@/platform/providers/cloudflare/workflows/publication',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
+        importPath:
+          '@/platform/providers/cloudflare/workflows/validation',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/vercel/maintenance-targets.ts',
+        importPath:
+          '@/platform/providers/vercel/maintenance-targets',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/vercel/artifact-signer.ts',
+        importPath:
+          '@/platform/providers/vercel/artifact-signer',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/vercel/production-access.ts',
+        importPath:
+          '@/platform/providers/vercel/production-access',
+      },
+    ],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.providers.client',
+    sourceRoot: 'apps/workshop/src/platform/providers/client',
+    entryFile: 'apps/workshop/src/platform/providers/client/index.ts',
+    importPath: '@/platform/providers/client',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/client-upload.ts',
+        importPath: '#workshop/provider/client-upload',
+      },
+    ],
+    runtimeKind: 'client',
   },
   {
     id: 'workshop.database.schema',
@@ -2551,6 +2779,13 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/platform/database/server/runtime-config',
       },
     ],
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.runtime-environment',
+    sourceRoot: 'apps/workshop/src/platform/runtime-environment',
+    entryFile: 'apps/workshop/src/platform/runtime-environment/index.ts',
+    importPath: '@/platform/runtime-environment',
     runtimeKind: 'server',
   },
   {
@@ -3289,6 +3524,37 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },
 ];
+const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'workshop.access.server', to: 'workshop.providers.server' },
+  { from: 'workshop.assets.server', to: 'workshop.providers.server' },
+  { from: 'workshop.authoring.server', to: 'workshop.blob' },
+  { from: 'workshop.authoring.ui', to: 'workshop.providers.client' },
+  { from: 'workshop.blob.server', to: 'workshop.blob.client' },
+  { from: 'workshop.blob.server', to: 'workshop.runtime-environment' },
+  { from: 'workshop.database.server', to: 'workshop.providers.server' },
+  { from: 'workshop.dymod.server', to: 'workshop.providers.server' },
+  { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
+  { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
+  { from: 'workshop.providers.client', to: 'workshop.blob.client' },
+  { from: 'workshop.providers.server', to: 'workshop.access.server' },
+  { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
+  { from: 'workshop.providers.server', to: 'workshop.assets.server' },
+  { from: 'workshop.providers.server', to: 'workshop.blob.server' },
+  { from: 'workshop.providers.server', to: 'workshop.maintenance' },
+  { from: 'workshop.providers.server', to: 'workshop.publication.domain' },
+  { from: 'workshop.providers.server', to: 'workshop.publication.server' },
+  { from: 'workshop.providers.server', to: 'workshop.publication.workflow' },
+  { from: 'workshop.providers.server', to: 'workshop.registry.domain' },
+  { from: 'workshop.providers.server', to: 'workshop.registry.server' },
+  { from: 'workshop.providers.server', to: 'workshop.runtime-environment' },
+  { from: 'workshop.providers.server', to: 'workshop.validation.domain' },
+  { from: 'workshop.providers.server', to: 'workshop.validation.server' },
+  { from: 'workshop.providers.server', to: 'workshop.validation.workflow' },
+  { from: 'workshop.publication.server', to: 'workshop.providers.server' },
+  { from: 'workshop.publication.server', to: 'workshop.runtime-environment' },
+  { from: 'workshop.registry.server', to: 'workshop.providers.server' },
+  { from: 'workshop.review.server', to: 'workshop.providers.server' },
+];
 const searchAllowedEdges = [
   { from: 'shared.ui', to: 'search.query' },
   { from: 'catalog.terms.popover.markdown', to: 'search.query' },
@@ -3427,6 +3693,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...termsUiAllowedEdges,
     ...wikiCatalogClientDataAllowedEdges,
     ...catalogDataAllowedEdges,
+    ...workshopProviderAllowedEdges,
     ...searchAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,

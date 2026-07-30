@@ -1,0 +1,157 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "daoyuan-workshop-local",
+  "compatibility_date": "2026-07-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/app/cloudflare-worker.ts",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "dist/client",
+    "not_found_handling": "none",
+    "binding": "ASSETS"
+  },
+  "images": {
+    "binding": "IMAGES"
+  },
+  "cache": {
+    "enabled": true
+  },
+  "r2_buckets": [
+    {
+      "binding": "WORKSHOP_PUBLIC_OBJECTS",
+      "bucket_name": "daoyuan-workshop-local-public"
+    },
+    {
+      "binding": "WORKSHOP_PRIVATE_OBJECTS",
+      "bucket_name": "daoyuan-workshop-local-private"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "WORKSHOP_ACCESS"
+    }
+  ],
+  "workflows": [
+    {
+      "binding": "WORKSHOP_VALIDATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-validation",
+      "class_name": "WorkshopValidationWorkflow"
+    },
+    {
+      "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
+      "name": "daoyuan-workshop-local-publication",
+      "class_name": "WorkshopReleasePublicationWorkflow"
+    }
+  ],
+  "vars": {
+    "DAOYUAN_ENVIRONMENT": "development"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "env": {
+    "production": {
+      "name": "daoyuan-workshop",
+      "workers_dev": false,
+      "preview_urls": true,
+      "routes": [
+        {
+          "pattern": "cf.daoyuan.mayuworld.com/workshop*",
+          "zone_name": "mayuworld.com"
+        },
+        {
+          "pattern": "cf.daoyuan.mayuworld.com/workshop-static*",
+          "zone_name": "mayuworld.com"
+        }
+      ],
+      "images": {
+        "binding": "IMAGES"
+      },
+      "r2_buckets": [
+        {
+          "binding": "WORKSHOP_PUBLIC_OBJECTS",
+          "bucket_name": "daoyuan-workshop-public"
+        },
+        {
+          "binding": "WORKSHOP_PRIVATE_OBJECTS",
+          "bucket_name": "daoyuan-workshop-private"
+        }
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "WORKSHOP_ACCESS"
+        }
+      ],
+      "workflows": [
+        {
+          "binding": "WORKSHOP_VALIDATION_WORKFLOW",
+          "name": "daoyuan-workshop-validation",
+          "class_name": "WorkshopValidationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-publication",
+          "class_name": "WorkshopReleasePublicationWorkflow"
+        }
+      ],
+      "triggers": {
+        "crons": ["10 */2 * * *"]
+      },
+      "vars": {
+        "DAOYUAN_ENVIRONMENT": "production"
+      }
+    },
+    "preview": {
+      "name": "daoyuan-workshop-preview",
+      "workers_dev": false,
+      "preview_urls": true,
+      "routes": [
+        {
+          "pattern": "preview.cf.daoyuan.mayuworld.com/workshop*",
+          "zone_name": "mayuworld.com"
+        },
+        {
+          "pattern": "preview.cf.daoyuan.mayuworld.com/workshop-static*",
+          "zone_name": "mayuworld.com"
+        }
+      ],
+      "images": {
+        "binding": "IMAGES"
+      },
+      "r2_buckets": [
+        {
+          "binding": "WORKSHOP_PUBLIC_OBJECTS",
+          "bucket_name": "daoyuan-workshop-preview-public"
+        },
+        {
+          "binding": "WORKSHOP_PRIVATE_OBJECTS",
+          "bucket_name": "daoyuan-workshop-preview-private"
+        }
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "WORKSHOP_ACCESS"
+        }
+      ],
+      "workflows": [
+        {
+          "binding": "WORKSHOP_VALIDATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-validation",
+          "class_name": "WorkshopValidationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
+          "name": "daoyuan-workshop-preview-publication",
+          "class_name": "WorkshopReleasePublicationWorkflow"
+        }
+      ],
+      "triggers": {
+        "crons": ["10 */2 * * *"]
+      },
+      "vars": {
+        "DAOYUAN_ENVIRONMENT": "preview"
+      }
+    }
+  }
+}

@@ -1,0 +1,442 @@
+import 'server-only';
+
+import { Buffer } from 'node:buffer';
+
+import { env } from 'cloudflare:workers';
+
+import {
+  normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+  WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
+  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
+  WorkshopImageError,
+  workshopImageUploadPurposeSchema,
+  workshopSourceImageMediaTypeSchema,
+  type NormalizedPrivateImageMetadataV1,
+  type WorkshopSourceImageMediaType,
+} from '@/modules/assets/domain';
+import {
+  type NormalizedWorkshopImage,
+  type NormalizeWorkshopImageInput,
+  type NormalizeWorkshopImageOptions,
+} from '@/modules/assets/server/image-normalizer-contract';
+import {
+  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
+} from '@/modules/assets/server/image-normalization-policy';
+import {
+  PublicationImageVerificationError,
+} from '@/modules/publication/server/image-verifier-error';
+
+const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
+const LQIP_MAX_BYTES = Math.floor(
+  (WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH - WEBP_DATA_URL_PREFIX.length) * 3 / 4,
+);
+
+function imageStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new Blob([Uint8Array.from(bytes)]).stream();
+}
+
+function signatureMediaType(bytes: Uint8Array): WorkshopSourceImageMediaType {
+  if (
+    bytes.byteLength >= 3
+    && bytes[0] === 0xff
+    && bytes[1] === 0xd8
+    && bytes[2] === 0xff
+  ) return 'image/jpeg';
+  if (
+    bytes.byteLength >= 8
+    && bytes[0] === 0x89
+    && bytes[1] === 0x50
+    && bytes[2] === 0x4e
+    && bytes[3] === 0x47
+    && bytes[4] === 0x0d
+    && bytes[5] === 0x0a
+    && bytes[6] === 0x1a
+    && bytes[7] === 0x0a
+  ) return 'image/png';
+  if (
+    bytes.byteLength >= 12
+    && bytes[0] === 0x52
+    && bytes[1] === 0x49
+    && bytes[2] === 0x46
+    && bytes[3] === 0x46
+    && bytes[8] === 0x57
+    && bytes[9] === 0x45
+    && bytes[10] === 0x42
+    && bytes[11] === 0x50
+  ) return 'image/webp';
+  throw new WorkshopImageError(
+    'SOURCE_DECODE_FAILED',
+    'Source image signature must be JPEG, PNG, or WebP',
+  );
+}
+
+function ascii(bytes: Uint8Array, offset: number, length: number): string {
+  return String.fromCharCode(...bytes.subarray(offset, offset + length));
+}
+
+function isAnimatedPng(bytes: Uint8Array): boolean {
+  let offset = 8;
+  while (offset + 12 <= bytes.byteLength) {
+    const length = new DataView(
+      bytes.buffer,
+      bytes.byteOffset + offset,
+      4,
+    ).getUint32(0);
+    if (ascii(bytes, offset + 4, 4) === 'acTL') return true;
+    offset += 12 + length;
+  }
+  return false;
+}
+
+function inspectWebpChunks(bytes: Uint8Array): Readonly<{
+  animated: boolean;
+  metadata: boolean;
+}> {
+  let animated = false;
+  let metadata = false;
+  let offset = 12;
+  while (offset + 8 <= bytes.byteLength) {
+    const kind = ascii(bytes, offset, 4);
+    const length = new DataView(
+      bytes.buffer,
+      bytes.byteOffset + offset + 4,
+      4,
+    ).getUint32(0, true);
+    const dataOffset = offset + 8;
+    if (dataOffset + length > bytes.byteLength) {
+      throw new WorkshopImageError(
+        'SOURCE_DECODE_FAILED',
+        'WebP chunk boundaries are invalid',
+      );
+    }
+    if (kind === 'ANIM' || kind === 'ANMF') animated = true;
+    if (kind === 'EXIF' || kind === 'ICCP' || kind === 'XMP ') metadata = true;
+    if (kind === 'VP8X' && length > 0 && (bytes[dataOffset]! & 0x02) !== 0) {
+      animated = true;
+    }
+    offset = dataOffset + length + (length % 2);
+  }
+  return Object.freeze({ animated, metadata });
+}
+
+async function boundedBytes(
+  stream: ReadableStream<Uint8Array>,
+  maximumSize: number,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      size += next.value.byteLength;
+      if (size > maximumSize) {
+        await reader.cancel();
+        throw new WorkshopImageError(
+          'NORMALIZED_SIZE_EXCEEDED',
+          'Normalized image exceeds its byte limit',
+        );
+      }
+      chunks.push(next.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}
+
+function checkDimensions(width: number, height: number): void {
+  if (
+    !Number.isSafeInteger(width)
+    || !Number.isSafeInteger(height)
+    || width <= 0
+    || height <= 0
+  ) {
+    throw new WorkshopImageError(
+      'SOURCE_DIMENSIONS_INVALID',
+      'Source image dimensions are invalid',
+    );
+  }
+  if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
+    throw new WorkshopImageError(
+      'SOURCE_EDGE_LIMIT_EXCEEDED',
+      `Source image edges must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} pixels`,
+    );
+  }
+  if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
+    throw new WorkshopImageError(
+      'SOURCE_PIXEL_LIMIT_EXCEEDED',
+      `Source image must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS} pixels`,
+    );
+  }
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    Uint8Array.from(bytes).buffer,
+  );
+  return Array.from(new Uint8Array(digest), (byte) => (
+    byte.toString(16).padStart(2, '0')
+  )).join('');
+}
+
+function requireRasterInfo(
+  info: Awaited<ReturnType<ImagesBinding['info']>>,
+) {
+  if (!('width' in info)) {
+    throw new WorkshopImageError(
+      'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+      'Source image must be JPEG, PNG, or WebP',
+    );
+  }
+  return info;
+}
+
+function requireBudget(options: NormalizeWorkshopImageOptions): Readonly<{
+  deadlineAt: number;
+  signal?: AbortSignal;
+}> {
+  const timeoutMs = options.timeoutMs
+    ?? WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS;
+  if (
+    !Number.isSafeInteger(timeoutMs)
+    || timeoutMs <= 0
+    || timeoutMs > WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
+  ) {
+    throw new RangeError('Image normalization compute timeout is invalid');
+  }
+  options.signal?.throwIfAborted();
+  return Object.freeze({
+    deadlineAt: Date.now() + timeoutMs,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+}
+
+function assertBudget(budget: Readonly<{
+  deadlineAt: number;
+  signal?: AbortSignal;
+}>): void {
+  budget.signal?.throwIfAborted();
+  if (Date.now() > budget.deadlineAt) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Source image normalization exceeded its compute deadline',
+    );
+  }
+}
+
+async function transform(
+  bytes: Uint8Array,
+  width: number,
+  height: number,
+  quality: number,
+  maximumSize: number,
+): Promise<Uint8Array> {
+  const output = await env.IMAGES
+    .input(imageStream(bytes))
+    .transform({ width, height, fit: 'scale-down' })
+    .output({
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality,
+      anim: false,
+    });
+  if (output.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Image provider returned an unexpected media type',
+    );
+  }
+  return boundedBytes(output.image(), maximumSize);
+}
+
+export async function normalizeWorkshopImage(
+  input: NormalizeWorkshopImageInput,
+  options: NormalizeWorkshopImageOptions = {},
+): Promise<NormalizedWorkshopImage> {
+  const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
+    input.declaredMediaType,
+  );
+  const purpose = workshopImageUploadPurposeSchema.safeParse(input.purpose);
+  if (!mediaType.success || !purpose.success) {
+    throw new WorkshopImageError(
+      'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+      'Image normalization input is invalid',
+    );
+  }
+  if (input.bytes.byteLength <= 0) {
+    throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'Source image is empty');
+  }
+  if (input.bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+    throw new WorkshopImageError(
+      'SOURCE_SIZE_EXCEEDED',
+      `Source image must not exceed ${WORKSHOP_RAW_IMAGE_MAX_BYTES} bytes`,
+    );
+  }
+  const signature = signatureMediaType(input.bytes);
+  if (signature !== mediaType.data) {
+    throw new WorkshopImageError(
+      'SOURCE_MEDIA_TYPE_MISMATCH',
+      'Declared source media type does not match the image signature',
+    );
+  }
+  if (
+    (signature === 'image/png' && isAnimatedPng(input.bytes))
+    || (
+      signature === 'image/webp'
+      && inspectWebpChunks(input.bytes).animated
+    )
+  ) {
+    throw new WorkshopImageError(
+      'SOURCE_ANIMATION_NOT_ALLOWED',
+      'Animated images are not supported',
+    );
+  }
+
+  const budget = requireBudget(options);
+  let sourceInfo: ReturnType<typeof requireRasterInfo>;
+  try {
+    sourceInfo = requireRasterInfo(
+      await env.IMAGES.info(imageStream(input.bytes)),
+    );
+    if (sourceInfo.format !== signature) {
+      throw new WorkshopImageError(
+        'SOURCE_MEDIA_TYPE_MISMATCH',
+        'Decoded source media type does not match the image signature',
+      );
+    }
+  } catch (error) {
+    if (error instanceof WorkshopImageError) throw error;
+    throw new WorkshopImageError(
+      'SOURCE_DECODE_FAILED',
+      'Source image could not be decoded',
+      { cause: error },
+    );
+  }
+  assertBudget(budget);
+  checkDimensions(sourceInfo.width, sourceInfo.height);
+
+  let normalized: Uint8Array;
+  try {
+    normalized = await transform(
+      input.bytes,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+      purpose.data === 'cover' ? 90 : 100,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    );
+  } catch (error) {
+    if (error instanceof WorkshopImageError) throw error;
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Source image could not be normalized to static WebP',
+      { cause: error },
+    );
+  }
+  assertBudget(budget);
+
+  const normalizedInfo = requireRasterInfo(
+    await env.IMAGES.info(imageStream(normalized)),
+  );
+  if (
+    normalizedInfo.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+    || normalizedInfo.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+    || normalizedInfo.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+  ) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Normalized image metadata is invalid',
+    );
+  }
+  const lqip = await transform(
+    normalized,
+    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+    70,
+    LQIP_MAX_BYTES,
+  );
+  assertBudget(budget);
+
+  const digest = await sha256(normalized);
+  const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
+    // These persisted values are compatibility tokens frozen by the Neon schema.
+    normalizerVersion: purpose.data === 'cover'
+      ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
+      : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+    blobId: `sha256:${digest}`,
+    sha256: digest,
+    mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+    width: normalizedInfo.width,
+    height: normalizedInfo.height,
+    byteLength: normalized.byteLength,
+    blurDataURL: `${WEBP_DATA_URL_PREFIX}${Buffer.from(lqip).toString('base64')}`,
+  });
+  return Object.freeze({
+    bytes: Buffer.from(normalized),
+    metadata: Object.freeze(metadata),
+  });
+}
+
+function verificationFailure(cause?: unknown): never {
+  throw new PublicationImageVerificationError(
+    cause === undefined ? undefined : { cause },
+  );
+}
+
+export async function verifyNormalizedPublicationImage(
+  bytes: Uint8Array,
+  rawExpected: NormalizedPrivateImageMetadataV1,
+): Promise<void> {
+  const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
+  if (!expected.success) verificationFailure(expected.error);
+  if (
+    bytes.byteLength !== expected.data.byteLength
+    || await sha256(bytes) !== expected.data.sha256
+  ) verificationFailure();
+
+  try {
+    if (signatureMediaType(bytes) !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
+      verificationFailure();
+    }
+    const chunks = inspectWebpChunks(bytes);
+    if (chunks.animated || chunks.metadata) verificationFailure();
+    const info = requireRasterInfo(
+      await env.IMAGES.info(imageStream(bytes)),
+    );
+    if (
+      info.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+      || info.width !== expected.data.width
+      || info.height !== expected.data.height
+    ) verificationFailure();
+
+    // Force a complete provider decode; info alone may only inspect headers.
+    const decoded = await env.IMAGES.input(imageStream(bytes)).output({
+      format: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      quality: 100,
+      anim: false,
+    });
+    if (decoded.contentType() !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE) {
+      verificationFailure();
+    }
+    await boundedBytes(decoded.image(), WORKSHOP_RAW_IMAGE_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof PublicationImageVerificationError) throw error;
+    verificationFailure(error);
+  }
+}

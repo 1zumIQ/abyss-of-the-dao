@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BlobServiceRateLimited } from '@vercel/blob';
 
+import { WorkshopBlobRateLimitedError } from '@/platform/blob/server';
 import {
   classifyPublicationFailure,
   publicationError,
@@ -43,7 +43,7 @@ describe('publication failure boundary', () => {
   it('preserves only a bounded rate-limit retry hint', () => {
     expect(classifyPublicationFailure(
       'asset_copy',
-      new BlobServiceRateLimited(7),
+      new WorkshopBlobRateLimitedError(7_000),
     )).toEqual({
       failure: {
         code: 'PUBLICATION_STORAGE_RATE_LIMITED',
@@ -56,18 +56,18 @@ describe('publication failure boundary', () => {
 
     const withoutProviderHint = classifyPublicationFailure(
       'asset_copy',
-      new BlobServiceRateLimited(0),
+      new WorkshopBlobRateLimitedError(),
     );
     expect(withoutProviderHint).not.toHaveProperty('retryAfterMs');
 
     expect(classifyPublicationFailure(
       'asset_copy',
-      new BlobServiceRateLimited(3_600),
+      new WorkshopBlobRateLimitedError(3_600_000),
     )).toHaveProperty('retryAfterMs', 15 * 60 * 1_000);
 
     const invalidProviderHint = classifyPublicationFailure(
       'asset_copy',
-      new BlobServiceRateLimited(Number.NaN),
+      new WorkshopBlobRateLimitedError(),
     );
     expect(invalidProviderHint).not.toHaveProperty('retryAfterMs');
   });

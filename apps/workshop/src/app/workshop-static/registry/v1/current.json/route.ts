@@ -1,6 +1,6 @@
 import {
-  createVercelRegistryCurrentPointerStore,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopRegistryCurrentPointerStore,
+} from '#workshop/provider/blob';
 
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from './_lib/handlers';
 
@@ -8,11 +8,11 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 let pointerStore: ReturnType<
-  typeof createVercelRegistryCurrentPointerStore
+  typeof createWorkshopRegistryCurrentPointerStore
 > | undefined;
 
 function getPointerStore() {
-  pointerStore ??= createVercelRegistryCurrentPointerStore();
+  pointerStore ??= createWorkshopRegistryCurrentPointerStore();
   return pointerStore;
 }
 

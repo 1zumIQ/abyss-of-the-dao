@@ -1,8 +1,10 @@
 'use client';
 
-import { upload } from '@vercel/blob/client';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
+import {
+  uploadWorkshopImage,
+} from '#workshop/provider/client-upload';
 
 import {
   attachedNormalizedImageSchemaV2,
@@ -744,13 +746,10 @@ export async function uploadAndAttachImage(input: Readonly<{
       },
     }),
   );
-  await upload(begun.data.serverChosenUploadPathname, input.file, {
-    access: 'private',
-    contentType: input.file.type,
+  await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
     handleUploadUrl: '/workshop/api/assets/uploads',
     clientPayload: begun.data.uploadIntentId,
-    multipart: false,
-    onUploadProgress: ({ percentage }) => input.onProgress?.(percentage),
+    onProgress: input.onProgress,
   });
   const normalized = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,

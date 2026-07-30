@@ -121,7 +121,6 @@ vi.mock('@/modules/registry/server/artifact-download-runtime', () => ({
   createArtifactConsumerDpopVerifier:
     dependencies.createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort: dependencies.createArtifactDpopReplayPort,
-  createPrivateArtifactSigner: dependencies.createPrivateArtifactSigner,
   createUpstashArtifactDpopReplayStore:
     dependencies.createUpstashArtifactDpopReplayStore,
   getWorkshopMaterializedRegistryRuntime:
@@ -129,9 +128,13 @@ vi.mock('@/modules/registry/server/artifact-download-runtime', () => ({
   readDrizzlePrivateArtifactFact: dependencies.privateFact,
 }));
 
-vi.mock('@/platform/blob/server', () => ({
-  createVercelBlobPlatform: dependencies.createVercelBlobPlatform,
-  resolveWorkshopRuntimeBlobConfig: dependencies.resolveBlobConfig,
+vi.mock('#workshop/provider/artifact-signer', () => ({
+  createWorkshopPrivateArtifactSigner: dependencies.createPrivateArtifactSigner,
+}));
+
+vi.mock('#workshop/provider/blob', () => ({
+  createWorkshopBlobPlatform: dependencies.createVercelBlobPlatform,
+  resolveWorkshopBlobProviderConfig: dependencies.resolveBlobConfig,
 }));
 
 vi.mock('@/platform/database/server', () => ({
@@ -230,7 +233,7 @@ describe('Workshop downloads readiness composition', () => {
     expect(dependencies.createArtifactDpopReplayPort).toHaveBeenCalledOnce();
     expect(dependencies.createArtifactConsumerDpopVerifier).toHaveBeenCalledOnce();
     expect(dependencies.createPrivateArtifactSigner)
-      .toHaveBeenCalledExactlyOnceWith({ token: 'private-token' });
+      .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.loadSnapshot).toHaveBeenCalledOnce();
     expect(dependencies.privateFact).toHaveBeenCalledExactlyOnceWith(
       dependencies.transaction,

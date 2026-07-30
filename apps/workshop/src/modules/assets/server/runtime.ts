@@ -4,11 +4,9 @@ import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -87,8 +85,8 @@ export function createWorkshopImageAssetRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
   normalizeImage?: WorkshopImageNormalizer,
 ): WorkshopImageAssetRuntime {
-  const blobPlatform = createVercelBlobPlatform(
-    resolveWorkshopRuntimeBlobConfig(environment),
+  const blobPlatform = createWorkshopBlobPlatform(
+    resolveWorkshopBlobProviderConfig(environment),
   );
   const uploadCallbackUrl = resolveWorkshopImageUploadCallbackUrl(environment);
   const imageAssets = createWorkshopImageAssetService({

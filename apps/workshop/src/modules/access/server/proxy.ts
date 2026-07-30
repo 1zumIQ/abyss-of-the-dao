@@ -7,6 +7,12 @@ import {
   readWorkshopProductionAccess,
   type WorkshopProductionAccessResult,
 } from './policy';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
+import {
+  isWorkshopProviderWorkflowMachineRoute,
+} from '#workshop/provider/workflow-machine-route';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
   '/workshop/access-gate/preparing';
@@ -27,7 +33,7 @@ const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
 const PRODUCTION_GATE_HEADERS = Object.freeze({
-  'Vercel-CDN-Cache-Control': 'no-store',
+  ...createWorkshopProviderCacheHeaders('no-store'),
   'X-Daoyuan-Zone': 'workshop',
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
 } satisfies Readonly<Record<string, string>>);
@@ -62,7 +68,7 @@ export function classifyWorkshopAccessRequest(
   ) {
     return 'gate-display';
   }
-  if (isPathOrDescendant(pathname, WORKSHOP_WORKFLOW_ROOT_PATH)) {
+  if (isWorkshopProviderWorkflowMachineRoute(pathname)) {
     return 'workflow-machine';
   }
   if (

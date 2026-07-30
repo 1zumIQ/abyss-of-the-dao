@@ -19,7 +19,7 @@ import type {
 import {
   ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
   type PrivateArtifactSigner,
-} from './private-artifact-signer';
+} from './private-artifact-signer-port';
 
 export type ArtifactDownloadServiceInput = Readonly<{
   packageId: string;

@@ -20,10 +20,19 @@ import {
   WorkshopImageError,
   workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
-  type NormalizedPrivateImageMetadata,
-  type WorkshopImageUploadPurpose,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
+import type {
+  NormalizedWorkshopImage,
+  NormalizeWorkshopImageInput,
+  NormalizeWorkshopImageOptions,
+} from './image-normalizer-contract';
+
+export type {
+  NormalizedWorkshopImage,
+  NormalizeWorkshopImageInput,
+  NormalizeWorkshopImageOptions,
+} from './image-normalizer-contract';
 
 export {
   WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
@@ -60,23 +69,6 @@ sharp.block({ operation: [...BLOCKED_UNTRUSTED_IMAGE_LOADERS] });
 // Multiple database permits may still make progress concurrently; one thread per
 // pipeline keeps each permit's resident-memory ceiling predictable.
 sharp.concurrency(1);
-
-export type NormalizeWorkshopImageInput = Readonly<{
-  bytes: Uint8Array;
-  declaredMediaType: WorkshopSourceImageMediaType;
-  purpose: WorkshopImageUploadPurpose;
-}>;
-
-export type NormalizeWorkshopImageOptions = Readonly<{
-  signal?: AbortSignal;
-  /** Test seam; production uses the fixed 45-second total compute deadline. */
-  timeoutMs?: number;
-}>;
-
-export type NormalizedWorkshopImage = Readonly<{
-  bytes: Buffer;
-  metadata: NormalizedPrivateImageMetadata;
-}>;
 
 function normalizationDeadlineError(): WorkshopImageError {
   return new WorkshopImageError(
@@ -364,7 +356,7 @@ export async function normalizeWorkshopImage(
 
     const bytes = normalized.bytes;
     const sha256 = normalized.metadata.sha256;
-    let metadata: NormalizedPrivateImageMetadata;
+    let metadata: NormalizedWorkshopImage['metadata'];
     try {
       metadata = normalizedPrivateImageMetadataSchemaV2.parse({
         normalizerVersion: parsedPurpose.data === 'cover'
