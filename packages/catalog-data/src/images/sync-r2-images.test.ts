@@ -16,10 +16,12 @@ import {
   selectHashPrefix,
   syncImageAssets,
   transformImageVariants,
+  type ImageAssetUpload,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
   type SourceImageEntry,
 } from './sync-r2-images';
+import { DAOYUAN_CDN_ORIGIN } from './image-providers/daoyuan-cdn';
 
 const sourceUrl = 'https://example.com/lin.png';
 const generatedAt = '2026-07-28T00:00:00.000Z';
@@ -97,6 +99,30 @@ function manifestEntry(
   };
 }
 
+async function managedReuseFixture() {
+  const source = await sourceImage();
+  const outputs = await transformImageVariants(source);
+  const upstreamUsage = sourceEntry({ version: 'v52' });
+  const manifest = await syncImageAssets({
+    entries: [upstreamUsage],
+    manifest: createImageAssetManifest(),
+    cdnBaseUrl: DAOYUAN_CDN_ORIGIN,
+    now: () => new Date(generatedAt),
+    fetchImage: async () => source,
+    fetchExistingObject: async () => undefined,
+    uploadObject: async () => undefined,
+    silent: true,
+  });
+  const upstreamAsset = manifest.entries[sourceUrl];
+  if (!upstreamAsset) throw new Error('Expected managed reuse fixture asset');
+  return {
+    manifest,
+    outputs,
+    upstreamAsset,
+    managedUsage: sourceEntry({ sourceUrl: upstreamAsset.variants.image.url }),
+  };
+}
+
 describe('Image Manifest current schema', () => {
   it('round-trips only the current envelope schema', () => {
     const manifest = createImageAssetManifest(new Date(generatedAt));
@@ -135,6 +161,34 @@ describe('Image Manifest current schema', () => {
       variant: 'image',
       outputHash,
     })).toBe('characters/images/v1/林若悠.image.0123456789.webp');
+  });
+
+  it('rejects multiple OG variants for one main image under the current profile', () => {
+    const first = manifestEntry('https://example.com/first.png');
+    const second = manifestEntry(
+      'https://example.com/second.png',
+      sourceEntry({
+        version: 'v49',
+        sourceUrl: 'https://example.com/second.png',
+      }),
+    );
+    second.variants.og = {
+      ...second.variants.og,
+      key: 'characters/images/v1/林若悠.og.cccccccccc.jpg',
+      url: 'https://cdn.example/lin.og.cccccccccc.jpg',
+      outputHash: 'c'.repeat(64),
+    };
+    const manifest: ImageAssetManifest = {
+      generatedAt,
+      profileFingerprint: createImageProfileFingerprint(),
+      entries: {
+        [first.sourceUrl]: first,
+        [second.sourceUrl]: second,
+      },
+    };
+
+    expect(() => encodeImageAssetManifest(manifest))
+      .toThrow('one OG variant per main image URL');
   });
 });
 
@@ -186,11 +240,19 @@ describe('image transformation', () => {
     expect(outputs).not.toHaveProperty('portrait');
     expect(outputs).not.toHaveProperty('thumb');
   });
+
+  it('derives the same OG whenever normalization produces the same main image', async () => {
+    const fromSource = await transformImageVariants(await sourceImage());
+    const fromNormalizedMain = await transformImageVariants(fromSource.image.bytes);
+
+    expect(fromNormalizedMain.image.bytes).toEqual(fromSource.image.bytes);
+    expect(fromNormalizedMain.og.bytes).toEqual(fromSource.og.bytes);
+  });
 });
 
 describe('incremental sync', () => {
   it('uploads image and OG once, then skips a complete manifest match without fetching', async () => {
-    const uploadObject = vi.fn(async () => undefined);
+    const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
     const first = await syncImageAssets({
       entries: [sourceEntry()],
       manifest: createImageAssetManifest(),
@@ -286,6 +348,94 @@ describe('incremental sync', () => {
       uploadObject: async () => undefined,
       silent: true,
     })).rejects.toThrow('Existing immutable R2 object hash mismatch');
+  });
+
+  it('reuses a complete managed main image and its canonical OG after HEAD checks', async () => {
+    const {
+      manifest,
+      upstreamAsset,
+      managedUsage,
+    } = await managedReuseFixture();
+    const checkExistingObject = vi.fn(async () => true);
+    const fetchImage = vi.fn(async () => {
+      throw new Error('Managed asset reuse must not transform the source');
+    });
+    const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
+
+    const next = await syncImageAssets({
+      entries: [managedUsage],
+      manifest,
+      now: () => new Date(generatedAt),
+      checkExistingObject,
+      fetchImage,
+      fetchExistingObject: async () => {
+        throw new Error('Default managed reuse must use HEAD only');
+      },
+      uploadObject,
+      silent: true,
+    });
+
+    const reused = next.entries[managedUsage.sourceUrl];
+    expect(checkExistingObject).toHaveBeenCalledTimes(2);
+    expect(fetchImage).not.toHaveBeenCalled();
+    expect(uploadObject).not.toHaveBeenCalled();
+    expect(reused?.sourceHash).toBe(upstreamAsset.variants.image.outputHash);
+    expect(reused?.variants).toEqual(upstreamAsset.variants);
+  });
+
+  it('regenerates only a missing managed OG from the canonical main image', async () => {
+    const {
+      manifest,
+      outputs,
+      upstreamAsset,
+      managedUsage,
+    } = await managedReuseFixture();
+    const uploadObject = vi.fn(async (_upload: ImageAssetUpload) => undefined);
+
+    const next = await syncImageAssets({
+      entries: [managedUsage],
+      manifest,
+      now: () => new Date(generatedAt),
+      checkExistingObject: async (url) => url !== upstreamAsset.variants.og.url,
+      fetchImage: async () => outputs.image.bytes,
+      fetchExistingObject: async () => undefined,
+      uploadObject,
+      silent: true,
+    });
+
+    expect(uploadObject).toHaveBeenCalledOnce();
+    expect(uploadObject.mock.calls[0]?.[0]).toMatchObject({
+      key: upstreamAsset.variants.og.key,
+      contentType: 'image/jpeg',
+    });
+    expect(next.entries[managedUsage.sourceUrl]?.variants)
+      .toEqual(upstreamAsset.variants);
+  });
+
+  it('fails closed when a managed source or immutable variant has invalid content', async () => {
+    const {
+      manifest,
+      outputs,
+      upstreamAsset,
+      managedUsage,
+    } = await managedReuseFixture();
+
+    await expect(syncImageAssets({
+      entries: [managedUsage],
+      manifest,
+      now: () => new Date(generatedAt),
+      verifyContent: true,
+      checkExistingObject: async () => {
+        throw new Error('verify-content must not use HEAD-only checks');
+      },
+      fetchExistingObject: async (url) => (
+        url === upstreamAsset.variants.image.url
+          ? outputs.image.bytes
+          : Buffer.from('corrupt OG')
+      ),
+      uploadObject: async () => undefined,
+      silent: true,
+    })).rejects.toThrow('Managed immutable asset hash mismatch');
   });
 
   it('fails the batch on a 10-character key collision', async () => {

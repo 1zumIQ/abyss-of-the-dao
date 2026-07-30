@@ -63,6 +63,7 @@ function writeManifests(root: string, keys: readonly string[]): void {
       'datasetLoreIndexLoaders',
       'datasetLoreLoaders',
       'datasetFortuneIndexLoaders',
+      'termSummaryLoaders',
     ].map((name) => `export const ${name} = {\n${properties}\n};`).join('\n'),
   );
 }
@@ -236,6 +237,7 @@ describe('Catalog version validator', () => {
       expect.stringContaining('datasetIndexLoaders is missing: v50'),
       expect.stringContaining('datasetCharacterLoaders is missing: v50'),
       expect.stringContaining('datasetFortuneIndexLoaders is missing: v50'),
+      expect.stringContaining('termSummaryLoaders is missing: v50'),
     ]));
   });
 

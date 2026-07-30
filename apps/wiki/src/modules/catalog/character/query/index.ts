@@ -6,6 +6,7 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  loadCharacterTermSummary,
   loadDatasetCharacter,
   loadDatasetIndex,
 } from '@daoyuan/catalog-data/server';
@@ -96,6 +97,14 @@ export async function getCharacterById(
   if (!entry) return null;
 
   return projectCharacterAssetOrigin((await loadDatasetCharacter(version, entry.id)).character);
+}
+
+export async function getCharacterTermSummary(
+  versionValue: unknown,
+  character: CharacterRecord,
+): Promise<string> {
+  const version = requireServerVersion(versionValue);
+  return loadCharacterTermSummary(version, character);
 }
 
 export async function getCharacterNavigationEntries(

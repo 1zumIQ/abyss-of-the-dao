@@ -3,14 +3,12 @@ import { VersionGallery } from '@/app/composition/VersionGallery';
 import type { ShareLandingResult } from '@/modules/catalog/sharing/server';
 
 export function metadataFromShareLanding(result: Exclude<ShareLandingResult, { kind: 'invalid' }>): Metadata {
-  const description = result.kind === 'expired' ? result.description : undefined;
-
   return {
     title: result.title,
-    ...(description ? { description } : {}),
+    description: result.description,
     openGraph: {
       title: result.title,
-      ...(description ? { description } : {}),
+      description: result.description,
       images: [
         {
           url: result.ogImagePath,
@@ -23,7 +21,7 @@ export function metadataFromShareLanding(result: Exclude<ShareLandingResult, { k
     twitter: {
       card: 'summary_large_image',
       title: result.title,
-      ...(description ? { description } : {}),
+      description: result.description,
       images: [result.ogImagePath],
     },
   };

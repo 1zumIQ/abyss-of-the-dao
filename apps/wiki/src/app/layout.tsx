@@ -11,6 +11,7 @@ import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
+import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
@@ -33,7 +34,7 @@ const notoSerif = Noto_Serif_SC({
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBaseUrl(),
-  title: '《道渊》人物小全',
+  title: WIKI_SITE_NAME,
   description: '《道渊》多版本人物设定、图片、筛选与分享工具。',
   icons: {
     icon: '/favicon.ico',

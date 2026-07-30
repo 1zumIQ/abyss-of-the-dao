@@ -12,6 +12,7 @@
     "./applause-registry": "./src/applause/applause-character-registry.ts",
     "./paths": "./src/paths.ts",
     "./term-summaries": "./src/terms/generate-term-summaries.ts",
+    "./term-summary-contract": "./src/terms/term-summary-contract.ts",
     "./term-summary-prompt": "./src/terms/term-summary-prompt.ts",
     "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts"
   },

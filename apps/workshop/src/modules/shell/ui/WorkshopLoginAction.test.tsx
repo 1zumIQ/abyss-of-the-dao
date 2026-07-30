@@ -58,6 +58,7 @@ describe('WorkshopLoginAction', () => {
     const refresh = vi.fn();
     mockUseRouter.mockReturnValue({
       back: vi.fn(),
+      bfcacheId: 'test-bfcache-id',
       forward: vi.fn(),
       prefetch: vi.fn(),
       push: vi.fn(),

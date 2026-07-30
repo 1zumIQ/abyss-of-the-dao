@@ -6,6 +6,7 @@ import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
+import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import { getQueryParam, getRequestOrigin } from '@/platform/http/server';
 import {
   DEFAULT_SHARE_MESSAGE,
@@ -770,7 +771,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
             >
               <img
                 src={wikiAvatarUrl}
-                alt="道渊人物WIKI"
+                alt={WIKI_SITE_NAME}
                 width={56}
                 height={56}
                 style={{
@@ -781,7 +782,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '22px', fontWeight: 800 }}>
-              分享自道渊人物WIKI
+              分享自{WIKI_SITE_NAME}
             </div>
           </div>
           <div
@@ -805,7 +806,7 @@ function renderExpiredShareOg({ wikiAvatarUrl }: { wikiAvatarUrl: string }) {
               lineHeight: 1.35,
             }}
           >
-            进入《道渊》人物小全首页，继续查看角色图鉴。
+            进入{WIKI_SITE_NAME}首页，继续查看角色图鉴。
           </div>
         </div>
       </div>
@@ -896,7 +897,7 @@ function renderDiscordDefaultOg({
             >
               <img
                 src={wikiAvatarUrl}
-                alt="道渊人物WIKI"
+                alt={WIKI_SITE_NAME}
                 width={48}
                 height={48}
                 style={{
@@ -907,7 +908,7 @@ function renderDiscordDefaultOg({
               />
             </div>
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800, textShadow: '0 1px 2px rgba(0, 0, 0, 0.4)' }}>
-              分享自道渊人物WIKI
+              分享自{WIKI_SITE_NAME}
             </div>
           </div>
 
@@ -1368,7 +1369,7 @@ function renderDiscordFragmentOg({
             }}
           >
             <div style={{ display: 'flex', color: DISCORD.textMuted, fontSize: '18px', fontWeight: 800 }}>
-              分享自道渊人物WIKI
+              分享自{WIKI_SITE_NAME}
             </div>
             <div
               style={{
@@ -1384,7 +1385,7 @@ function renderDiscordFragmentOg({
             >
               <img
                 src={wikiAvatarUrl}
-                alt="道渊人物WIKI"
+                alt={WIKI_SITE_NAME}
                 width={48}
                 height={48}
                 style={{

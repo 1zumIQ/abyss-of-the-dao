@@ -22,6 +22,7 @@ import {
   getDatasetManifestOutputPath,
   getPortraitsPathForVersion,
   getSourcePathForVersion,
+  getTermSummaryOutputPathForVersion,
   selectLatestIsoTimestamp,
 } from './build-data';
 import type {
@@ -179,6 +180,7 @@ describe('deterministic build helpers', () => {
     expect(getDatasetIndexOutputPathForVersion('v53')).toMatch(/v53\/index\.json$/u);
     expect(getDatasetCharacterOutputPathForVersion('v53', 12)).toMatch(/v53\/characters\/12\.json$/u);
     expect(getDatasetFortuneOutputPathForVersion('v53')).toMatch(/v53\/fortunes\/index\.json$/u);
+    expect(getTermSummaryOutputPathForVersion('v53')).toMatch(/v53\/term-summaries\.json$/u);
   });
 
   it('fingerprints only configured published versions', () => {

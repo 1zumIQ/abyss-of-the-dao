@@ -7,6 +7,7 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
 import { useSharingClient } from '@/modules/catalog/sharing/client';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@/modules/catalog/sharing/domain';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 export interface ShareButtonProps {
   characterName: string;
@@ -69,9 +70,10 @@ export function ShareButton({
           throw new Error('分享链接生成失败');
         }
 
-        const clipboardText = trimmedFragment
-          ? `[${characterName} 的角色设定片段 - 《道渊》人物小全](${result.url})`
-          : `[${characterName} - 《道渊》人物小全](${result.url})`;
+        const linkTitle = formatWikiTitle(
+          trimmedFragment ? `${characterName} 的角色设定片段` : characterName,
+        );
+        const clipboardText = `[${linkTitle}](${result.url})`;
         await navigator.clipboard.writeText(clipboardText);
         showToast({ message: '已经复制链接到剪切板', tone: 'success' });
         setDialogOpen(false);

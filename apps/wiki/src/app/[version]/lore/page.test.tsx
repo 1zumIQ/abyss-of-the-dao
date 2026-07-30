@@ -67,7 +67,7 @@ describe('lore index route', () => {
   it('generates metadata for the lore index', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51' }) });
 
-    expect(metadata.title).toBe('设定集 - 5.1 - 《道渊》人物小全');
+    expect(metadata.title).toBe('设定集 - 5.1 - 《道渊》WIKI');
     expect(metadata.alternates?.canonical).toBe('/v51/lore');
     expect(metadata.openGraph?.url).toBe('/v51/lore');
   });

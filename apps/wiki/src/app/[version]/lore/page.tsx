@@ -9,6 +9,7 @@ import {
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type LoreIndexPageParams = {
   version: string;
@@ -27,13 +28,13 @@ export async function generateMetadata({ params }: { params: Promise<LoreIndexPa
 
   const url = loreIndexPath(version);
   return {
-    title: `设定集 - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    title: formatWikiTitle('设定集', VERSION_LABELS[version]),
     description: `《道渊》${VERSION_LABELS[version]} 版本世界观、势力、地点、功法与叙事机制设定集。`,
     alternates: {
       canonical: url,
     },
     openGraph: {
-      title: `设定集 - 《道渊》人物小全`,
+      title: formatWikiTitle('设定集'),
       description: `浏览《道渊》${VERSION_LABELS[version]} 版本设定集。`,
       url,
     },

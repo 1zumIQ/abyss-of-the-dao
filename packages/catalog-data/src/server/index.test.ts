@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
   DATASET_INDEX_SCHEMA_VERSION,
+  findLoreTermSummary,
   isDatasetIndex,
+  loadCharacterTermSummary,
   loadDatasetCharacter,
   loadDatasetIndex,
   loadCatalogSearchArtifact,
@@ -37,6 +39,34 @@ describe('dataset lookup', () => {
 
     expect(characterFile.character.name).toBe('林若悠');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('loads validated LLM character summaries for server-owned presentation metadata', async () => {
+    const index = await loadDatasetIndex('v51');
+    const entry = index.characters.find((character) => character.name === '林若悠');
+    expect(entry).toBeDefined();
+    const { character } = await loadDatasetCharacter('v51', entry!.id);
+
+    await expect(loadCharacterTermSummary('v51', character)).resolves.toBe(
+      '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
+    );
+    await expect(loadCharacterTermSummary('v51', {
+      ...character,
+      name: '不存在的人物',
+    })).rejects.toThrow(
+      'Missing validated character summary',
+    );
+  });
+
+  it('loads validated LLM lore summaries through the same boundary', async () => {
+    const { entry } = await loadLoreEntry('v51', 10);
+
+    await expect(findLoreTermSummary('v51', entry)).resolves.toBe(
+      '修士修为阶位，分凡境与仙境，直接影响实力差距判断。',
+    );
+
+    const { entry: disabledEntry } = await loadLoreEntry('v52', 138);
+    await expect(findLoreTermSummary('v52', disabledEntry)).resolves.toBeNull();
   });
 
   it('rejects aliases such as latest at the registered-version data boundary', () => {
