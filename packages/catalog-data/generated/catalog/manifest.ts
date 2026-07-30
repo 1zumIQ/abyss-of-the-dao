@@ -1484,3 +1484,11 @@ export const datasetFortuneIndexLoaders: Record<ConcreteVersionKey, DatasetArtif
   v52: () => import('./v52/fortunes/index.json').then(jsonDefault),
   v53: () => import('./v53/fortunes/index.json').then(jsonDefault),
 };
+
+export const termSummaryLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {
+  v49: () => import('./v49/term-summaries.json').then(jsonDefault),
+  v50: () => import('./v50/term-summaries.json').then(jsonDefault),
+  v51: () => import('./v51/term-summaries.json').then(jsonDefault),
+  v52: () => import('./v52/term-summaries.json').then(jsonDefault),
+  v53: () => import('./v53/term-summaries.json').then(jsonDefault),
+};

@@ -59,7 +59,8 @@ const readyResult = {
   source: 'direct',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 的角色设定片段 - 《道渊》人物小全',
+  title: '林若悠 的角色设定片段 - 《道渊》WIKI',
+  description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2&message=A%2BB',
   version: 'v49',
   character: { name: '林若悠' },
@@ -95,8 +96,10 @@ describe('/share page', () => {
 
     expect(metadata).toMatchObject({
       title: readyResult.title,
+      description: readyResult.description,
       openGraph: {
         title: readyResult.title,
+        description: readyResult.description,
         images: [
           {
             url: readyResult.ogImagePath,
@@ -109,6 +112,7 @@ describe('/share page', () => {
       twitter: {
         card: 'summary_large_image',
         title: readyResult.title,
+        description: readyResult.description,
         images: [readyResult.ogImagePath],
       },
     });
@@ -134,8 +138,8 @@ describe('/share page', () => {
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
       toastMessage: '分享链接已过期',
-      title: '分享已过期 - 《道渊》人物小全',
-      description: '这条分享链接已过期，点击进入《道渊》人物小全首页。',
+      title: '分享已过期 - 《道渊》WIKI',
+      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 

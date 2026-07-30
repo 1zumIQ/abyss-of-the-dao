@@ -25,6 +25,7 @@ import {
 import type { FortuneData } from '@daoyuan/catalog/fortune/domain';
 import type { LoreData } from '@daoyuan/catalog/lore/domain';
 import { buildSearchText } from '@daoyuan/catalog/search';
+import { buildTermIndex } from '@daoyuan/catalog/terms/index';
 import {
   buildCharacterData,
   buildLoreData,
@@ -79,6 +80,13 @@ import {
   type CatalogChangelogUpdatedItem,
   type DatasetIndex,
 } from '@daoyuan/catalog-data/artifacts';
+import {
+  encodeTermSummaryFile,
+  readTermSummaryFile,
+  termSummaryOutputPath,
+  validateTermSummaryFile,
+  type TermSummaryFile,
+} from '@daoyuan/catalog-data/term-summaries';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const monorepoRoot = path.resolve(packageRoot, '../..');
@@ -128,6 +136,10 @@ export function getDatasetLoreOutputPathForVersion(version: ConcreteVersionKey, 
 
 export function getDatasetFortuneOutputPathForVersion(version: ConcreteVersionKey): string {
   return path.join(outputRoot, 'generated', 'catalog', version, 'fortunes', 'index.json');
+}
+
+export function getTermSummaryOutputPathForVersion(version: ConcreteVersionKey): string {
+  return path.join(outputRoot, 'generated', 'catalog', version, 'term-summaries.json');
 }
 
 export function getCatalogSearchOutputPath(
@@ -504,6 +516,16 @@ function writeCatalogSearchArtifacts(
   }
 }
 
+function writeTermSummaryArtifact(
+  version: ConcreteVersionKey,
+  file: TermSummaryFile,
+): void {
+  writeJsonFile(
+    getTermSummaryOutputPathForVersion(version),
+    encodeTermSummaryFile(file),
+  );
+}
+
 function writeCatalogSearchGeneratedModules(
   artifacts: Record<ConcreteVersionKey, CatalogSearchVersionArtifacts>,
 ): void {
@@ -670,6 +692,12 @@ function writeDatasetManifest(
     'export const datasetFortuneIndexLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
     ...REGISTERED_VERSION_KEYS.map(
       (version) => `  ${version}: () => import('./${version}/fortunes/index.json').then(jsonDefault),`,
+    ),
+    '};',
+    '',
+    'export const termSummaryLoaders: Record<ConcreteVersionKey, DatasetArtifactLoader> = {',
+    ...REGISTERED_VERSION_KEYS.map(
+      (version) => `  ${version}: () => import('./${version}/term-summaries.json').then(jsonDefault),`,
     ),
     '};',
     '',
@@ -905,6 +933,7 @@ async function main() {
     ConcreteVersionKey,
     CatalogSearchVersionArtifacts
   >;
+  const termSummaryFiles = {} as Record<ConcreteVersionKey, TermSummaryFile>;
   const searchPinyinDictionary = readCatalogSearchPinyinDictionary(
     searchPinyinDictionaryPath,
   );
@@ -933,6 +962,24 @@ async function main() {
     );
     loreDatasets[version] = buildLoreData(sources[version], generatedAt, version, extractionConfig);
     fortuneDatasets[version] = buildFortuneData(sources[version], generatedAt, version);
+    const termSummaryFile = readTermSummaryFile(termSummaryOutputPath(packageRoot, version));
+    const termIndex = buildTermIndex({
+      version,
+      generatedAt: datasets[version].generatedAt,
+      canonicalOrigin: 'https://daoyuan.mayuworld.com',
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      appOrigin: 'https://daoyuan.mayuworld.com',
+      characters: datasets[version].characters,
+      loreEntries: loreDatasets[version].entries,
+    });
+    validateTermSummaryFile({
+      version,
+      file: termSummaryFile,
+      records: termIndex.records,
+      characters: datasets[version].characters,
+      loreEntries: loreDatasets[version].entries,
+    });
+    termSummaryFiles[version] = termSummaryFile;
     const projection = buildCatalogSearchProjection({
       characters: datasets[version],
       lore: loreDatasets[version],
@@ -975,6 +1022,7 @@ async function main() {
     logLoreSummary(version, loreDatasets[version]);
     writeFortuneDataset(version, fortuneDatasets[version]);
     logFortuneSummary(version, fortuneDatasets[version]);
+    writeTermSummaryArtifact(version, termSummaryFiles[version]);
     writeCatalogSearchArtifacts(version, searchArtifacts[version]);
   }
 

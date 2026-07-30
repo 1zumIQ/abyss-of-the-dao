@@ -28,6 +28,7 @@ const GENERATED_DATASET_MAPS = [
   'datasetLoreIndexLoaders',
   'datasetLoreLoaders',
   'datasetFortuneIndexLoaders',
+  'termSummaryLoaders',
 ] as const;
 
 describe('staged Catalog version compile contract', () => {

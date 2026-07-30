@@ -45,6 +45,11 @@ import {
 import { createHash } from 'node:crypto';
 
 export {
+  findLoreTermSummary,
+  loadCharacterTermSummary,
+} from './term-summaries';
+
+export {
   CATALOG_CHANGELOG_SCHEMA_VERSION,
   DATASET_CHARACTER_SCHEMA_VERSION,
   DATASET_FORTUNE_INDEX_SCHEMA_VERSION,

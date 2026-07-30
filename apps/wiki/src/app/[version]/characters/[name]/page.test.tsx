@@ -83,7 +83,8 @@ describe('character detail route', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
 
-    expect(metadata.title).toBe('林若悠 - 5.1 - 《道渊》人物小全');
+    expect(metadata.title).toBe('林若悠 - 5.1 - 《道渊》WIKI');
+    expect(metadata.description).toBe('玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。');
     expect(metadata.alternates?.canonical).toBe('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
     expect(metadata.alternates?.types).toEqual({
       'text/markdown': 'https://test-daoyuan.vercel.app/md/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -94,9 +95,11 @@ describe('character detail route', () => {
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
         width: 1200,
         height: 630,
-        alt: '林若悠 - 《道渊》人物小全',
+        alt: '林若悠 - 《道渊》WIKI',
       },
     ]);
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+    expect(metadata.twitter?.description).toBe(metadata.description);
   });
 
   it('omits the Markdown alternate while preserving canonical HTML metadata when disabled', async () => {
@@ -123,13 +126,14 @@ describe('character detail route', () => {
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({
         url: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v51',
-        alt: '林若悠 - 《道渊》人物小全',
+        alt: '林若悠 - 《道渊》WIKI',
       }),
     ]);
   });
 
   it('uses the metadata base helper for root metadata', () => {
     expect(metadata.metadataBase).toEqual(resolveMetadataBaseUrl());
+    expect(metadata.title).toBe('《道渊》WIKI');
   });
 
   it('uses the generated ico favicon asset in root metadata', () => {

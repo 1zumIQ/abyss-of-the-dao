@@ -195,7 +195,7 @@ describe('OG route', () => {
 
     expect(response.status).toBe(200);
     expect(renderedText).toContain('分享已过期');
-    expect(renderedText).toContain('进入《道渊》人物小全首页');
+    expect(renderedText).toContain('进入《道渊》WIKI首页');
     expect(imageSources).toContain('data:image/png;base64,test');
   });
 

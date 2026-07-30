@@ -80,7 +80,7 @@ describe('fortune route page', () => {
   it('generates metadata for the fortune gallery', async () => {
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v52' }) });
 
-    expect(metadata.title).toBe('气运库 - 5.2 - 《道渊》人物小全');
+    expect(metadata.title).toBe('气运库 - 5.2 - 《道渊》WIKI');
     expect(metadata.alternates?.canonical).toBe('/v52/fortunes');
     expect(metadata.openGraph?.url).toBe('/v52/fortunes');
   });

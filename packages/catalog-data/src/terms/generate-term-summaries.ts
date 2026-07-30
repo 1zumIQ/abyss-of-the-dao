@@ -3,12 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-  type SchemaEnvelope,
-  type VersionedEnvelopeDecoder,
-} from '@daoyuan/schema/versioned-envelope';
+import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import {
   REGISTERED_VERSION_KEYS,
   type ConcreteVersionKey as VersionKey,
@@ -28,115 +23,25 @@ import {
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
 } from '@daoyuan/catalog-data/artifacts';
+import {
+  TERM_SUMMARY_GENERATED_BY_BASELINE,
+  TERM_SUMMARY_GENERATED_BY_LLM,
+  TERM_SUMMARY_GENERATED_BY_MANUAL,
+  termSummaryFileCodec,
+  type TermSummaryEnvelope,
+  type TermSummaryFile,
+  type TermSummaryQualityIssue,
+  type TermSummaryRecord,
+} from '@daoyuan/catalog-data/term-summary-contract';
+
+export * from '@daoyuan/catalog-data/term-summary-contract';
+export { MAX_TERM_SUMMARY_CHARS };
 
 const projectRoot = catalogDataPackageRoot;
-
-export const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
-export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
-export { MAX_TERM_SUMMARY_CHARS };
-export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';
-export const TERM_SUMMARY_GENERATED_BY_LLM = 'llm';
-export const TERM_SUMMARY_GENERATED_BY_MANUAL = 'manual';
-
-export const TERM_SUMMARY_QUALITY_ISSUES = [
-  'empty_summary',
-  'over_max_chars',
-  'contains_newline',
-  'contains_markdown_or_html',
-  'contains_template_syntax',
-  'contains_system_prompt_text',
-  'possibly_sensitive_or_spoiler',
-  'looks_like_title_expansion',
-  'vague_wiki_summary',
-  'repeats_title_without_value',
-] as const;
 
 const trimmedNonEmptyStringSchema = z.string()
   .transform((value) => value.trim())
   .pipe(z.string().min(1));
-const canonicalTimestampSchema = z.string()
-  .refine((value) => Number.isFinite(Date.parse(value)), 'Expected a valid timestamp')
-  .transform((value) => new Date(value).toISOString());
-const versionKeySchema = z.enum(REGISTERED_VERSION_KEYS);
-
-export const termSummaryGeneratedBySchema = z.enum([
-  TERM_SUMMARY_GENERATED_BY_BASELINE,
-  TERM_SUMMARY_GENERATED_BY_LLM,
-  TERM_SUMMARY_GENERATED_BY_MANUAL,
-]);
-export const termSummaryQualityIssueSchema = z.enum(TERM_SUMMARY_QUALITY_ISSUES);
-export const termSummaryRecordSchema = z.object({
-  kind: z.enum(['character', 'lore']),
-  title: trimmedNonEmptyStringSchema,
-  summary: z.string().transform((value) => value.trim()),
-  sourceHash: z.string()
-    .transform((value) => value.trim())
-    .pipe(z.string().regex(/^sha256:[0-9a-f]{64}$/)),
-  promptVersion: z.number().int().nonnegative(),
-  model: z.string().transform((value) => value.trim()).nullable().default(null),
-  generatedBy: termSummaryGeneratedBySchema,
-  locked: z.boolean().optional(),
-  copiedFrom: versionKeySchema.optional(),
-  updatedAt: canonicalTimestampSchema,
-  qualityIssues: z.array(termSummaryQualityIssueSchema)
-    .transform((issues) => Array.from(new Set(issues)))
-    .default([]),
-});
-
-const termSummaryRecordsSchema = z.record(z.string(), termSummaryRecordSchema)
-  .superRefine(validateTermSummaryRecordKeys);
-const termSummaryDataFields = {
-  version: versionKeySchema,
-  promptVersion: z.number().int().nonnegative(),
-  maxSummaryChars: z.number().int().positive(),
-  generatedAt: canonicalTimestampSchema,
-  records: termSummaryRecordsSchema,
-} as const;
-
-export const termSummaryDataSchema = z.object(termSummaryDataFields);
-const legacyTermSummaryFileSchema = z.object({
-  schemaVersion: z.literal(LEGACY_TERM_SUMMARY_SCHEMA_VERSION),
-  ...termSummaryDataFields,
-});
-const currentTermSummaryFileSchema = createEnvelopeSchema(
-  TERM_SUMMARY_SCHEMA_VERSION,
-  termSummaryDataSchema,
-);
-const persistedTermSummaryFileSchema = z.discriminatedUnion('schemaVersion', [
-  legacyTermSummaryFileSchema,
-  currentTermSummaryFileSchema,
-]);
-
-export type TermSummaryGeneratedBy = z.infer<typeof termSummaryGeneratedBySchema>;
-export type TermSummaryQualityIssue = z.infer<typeof termSummaryQualityIssueSchema>;
-export type TermSummaryRecord = z.infer<typeof termSummaryRecordSchema>;
-/** Normalized in-memory term summary data; persistence always uses TermSummaryEnvelope. */
-export type TermSummaryFile = z.infer<typeof termSummaryDataSchema>;
-export type LegacyTermSummaryFile = z.infer<typeof legacyTermSummaryFileSchema>;
-export type TermSummaryEnvelope = SchemaEnvelope<
-  typeof TERM_SUMMARY_SCHEMA_VERSION,
-  TermSummaryFile
->;
-type PersistedTermSummaryFile = z.infer<typeof persistedTermSummaryFileSchema>;
-
-export const termSummaryFileCodec = createVersionedEnvelopeCodec<
-  typeof TERM_SUMMARY_SCHEMA_VERSION,
-  TermSummaryFile,
-  PersistedTermSummaryFile
->({
-  schemaVersion: TERM_SUMMARY_SCHEMA_VERSION,
-  dataSchema: termSummaryDataSchema,
-  persistedSchema: persistedTermSummaryFileSchema,
-  migrate: (persisted) => persisted.schemaVersion === LEGACY_TERM_SUMMARY_SCHEMA_VERSION
-    ? {
-        version: persisted.version,
-        promptVersion: persisted.promptVersion,
-        maxSummaryChars: persisted.maxSummaryChars,
-        generatedAt: persisted.generatedAt,
-        records: persisted.records,
-      }
-    : persisted.data,
-});
 
 const openAiCompatibleResponseSchema = z.object({
   model: trimmedNonEmptyStringSchema.optional(),
@@ -527,6 +432,89 @@ export function termSummarySourceHash(source: SourceRecord): string {
     ? characterHashInput(source.value)
     : loreHashInput(source.value);
   return `sha256:${crypto.createHash('sha256').update(stableJsonStringify(hashInput)).digest('hex')}`;
+}
+
+export function validateTermSummaryFile({
+  version,
+  file,
+  records,
+  characters,
+  loreEntries,
+  allowBaselineTermSummaries = false,
+}: {
+  version: VersionKey;
+  file: TermSummaryFile;
+  records: readonly TermRecord[];
+  characters: readonly CharacterRecord[];
+  loreEntries: readonly LoreRecord[];
+  allowBaselineTermSummaries?: boolean;
+}): Record<string, string> {
+  if (file.version !== version) {
+    throw new Error(`invalid term summary version: expected ${version}, received ${file.version}`);
+  }
+  if (file.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
+    throw new Error(`stale term summary file prompt: ${version}`);
+  }
+  if (file.maxSummaryChars !== MAX_TERM_SUMMARY_CHARS) {
+    throw new Error(`invalid term summary max chars: ${version}`);
+  }
+
+  const expectedIds = new Set(records.map((record) => record.id));
+  for (const id of Object.keys(file.records)) {
+    if (!expectedIds.has(id)) {
+      throw new Error(`unknown term summary record: ${version} ${id}`);
+    }
+  }
+
+  const sourcesById = sourceRecordsById(characters, loreEntries);
+  const summaries: Record<string, string> = {};
+  for (const record of records) {
+    const summaryRecord = file.records[record.id];
+    if (!summaryRecord) {
+      throw new Error(`missing term summary: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.kind !== record.kind || summaryRecord.title !== record.title) {
+      throw new Error(`mismatched term summary record: ${version} ${record.id} ${record.title}`);
+    }
+
+    const source = sourcesById.get(record.id);
+    if (!source) {
+      throw new Error(`missing term summary source: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.sourceHash !== termSummarySourceHash(source)) {
+      throw new Error(`stale term summary: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
+      throw new Error(`stale term summary prompt: ${version} ${record.id} ${record.title}`);
+    }
+    if (
+      summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE
+      && !allowBaselineTermSummaries
+    ) {
+      throw new Error(`baseline term summary rejected: ${version} ${record.id} ${record.title}`);
+    }
+    if (
+      summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE
+      && summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
+      && summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
+    ) {
+      throw new Error(`invalid term summary generator: ${version} ${record.id} ${record.title}`);
+    }
+    if (summaryRecord.qualityIssues.length > 0) {
+      throw new Error(
+        `invalid term summary quality issues: ${version} ${record.id} ${record.title} ${summaryRecord.qualityIssues.join(', ')}`,
+      );
+    }
+    const diagnosticIssues = diagnoseTermSummary(summaryRecord.summary, record.title);
+    if (diagnosticIssues.length > 0) {
+      throw new Error(
+        `invalid term summary: ${version} ${record.id} ${record.title} ${diagnosticIssues.join(', ')}`,
+      );
+    }
+    summaries[record.id] = summaryRecord.summary.trim();
+  }
+
+  return summaries;
 }
 
 export function diagnoseTermSummary(summary: string, title: string, maxChars = MAX_TERM_SUMMARY_CHARS): TermSummaryQualityIssue[] {
@@ -928,6 +916,24 @@ function requireSource(context: TermSummaryBuildContext, id: string): SourceReco
   return source;
 }
 
+function sourceRecordsById(
+  characters: readonly CharacterRecord[],
+  loreEntries: readonly LoreRecord[],
+): Map<string, SourceRecord> {
+  const sources = new Map<string, SourceRecord>();
+  for (const character of characters) {
+    if (character.enabled) {
+      sources.set(`character:${character.name}`, { kind: 'character', value: character });
+    }
+  }
+  for (const entry of loreEntries) {
+    if (entry.enabled) {
+      sources.set(`lore:${entry.category}:${entry.id}`, { kind: 'lore', value: entry });
+    }
+  }
+  return sources;
+}
+
 function characterHashInput(character: CharacterRecord): Record<string, unknown> {
   return pickFields(character, [
     'name',
@@ -1066,24 +1072,6 @@ function sortRecordMap(records: Record<string, TermSummaryRecord>): Record<strin
     sorted[key] = records[key];
   }
   return sorted;
-}
-
-function validateTermSummaryRecordKeys(
-  records: Record<string, { kind: 'character' | 'lore'; title: string }>,
-  context: z.RefinementCtx,
-): void {
-  for (const [recordId, record] of Object.entries(records)) {
-    const valid = record.kind === 'character'
-      ? recordId === `character:${record.title}`
-      : /^lore:[^:]+:\d+$/.test(recordId);
-    if (!valid) {
-      context.addIssue({
-        code: 'custom',
-        path: [recordId],
-        message: `Term summary record id does not match ${record.kind} record`,
-      });
-    }
-  }
 }
 
 function schemaVersionLabel(value: unknown): string {
