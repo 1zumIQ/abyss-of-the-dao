@@ -8,3 +8,7 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+.c-search-highlight {
+  --catalog-highlight-radius: 0.25rem;
+}
