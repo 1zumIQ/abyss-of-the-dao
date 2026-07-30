@@ -10,7 +10,7 @@ import { coverAdjustedImageSizes } from './cover-image-sizes';
 import {
   forgetOriginalCharacterPortraitLoaded,
   markOriginalCharacterPortraitLoaded,
-  rememberCharacterPortraitThumbnail,
+  rememberCharacterPortraitThumbnailFromImage,
 } from './character-portrait-load-state';
 
 type ControlledImageProp =
@@ -49,13 +49,6 @@ export type CharacterPortraitImageProps = CharacterPortraitImageBaseProps & (
     coverAspectRatio?: never;
   }
 );
-
-function reusableThumbnailUrl(image: HTMLImageElement) {
-  const currentSrc = image.currentSrc || image.src;
-  // Preserve the browser-selected request URL so the modal reuses the same
-  // decoded resource instead of letting Next.js version a relative URL again.
-  return currentSrc ? new URL(currentSrc, window.location.href).href : '';
-}
 
 export const CharacterPortraitImage = forwardRef<
   HTMLImageElement,
@@ -118,7 +111,7 @@ export const CharacterPortraitImage = forwardRef<
       className={className}
       onLoad={(event) => {
         if (delivery === 'thumbnail') {
-          rememberCharacterPortraitThumbnail(portrait.url, reusableThumbnailUrl(event.currentTarget));
+          rememberCharacterPortraitThumbnailFromImage(portrait.url, event.currentTarget);
         } else {
           markOriginalCharacterPortraitLoaded(portrait.url);
         }
