@@ -49,6 +49,7 @@ describe('route loading states', () => {
       blurDataURL: 'data:image/webp;base64,UklGRg==',
     };
     const thumbnailUrl = '/_next/image?url=loading-handoff.webp&w=640&q=75';
+    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     const thumbnailRender = render(
       <CharacterPortraitImage
         portrait={portrait}
@@ -60,7 +61,7 @@ describe('route loading states', () => {
     const thumbnail = screen.getByRole('img', { name: '林若悠' });
     Object.defineProperty(thumbnail, 'currentSrc', {
       configurable: true,
-      value: new URL(thumbnailUrl, window.location.href).href,
+      value: resolvedThumbnailUrl,
     });
     await act(async () => {
       fireEvent.load(thumbnail);
@@ -92,7 +93,7 @@ describe('route loading states', () => {
     );
     expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
       'src',
-      thumbnailUrl,
+      resolvedThumbnailUrl,
     );
     expect(container.querySelector('.c-character-modal__media-blur-bg')).toBeNull();
     expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();

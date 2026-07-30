@@ -157,7 +157,6 @@
 
 .c-character-link,
 .c-lore-link {
-  --catalog-highlight-padding: 0;
   --catalog-highlight-radius: 0.125rem;
   --catalog-highlight-background: color-mix(in srgb, currentColor 18%, transparent);
   --catalog-highlight-shadow: none;
