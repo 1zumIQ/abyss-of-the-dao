@@ -3,14 +3,15 @@ import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
-import { markdownPlainTextSummary } from '@daoyuan/catalog/terms/index';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { getCharacterNavigationEntries } from '@/modules/catalog/character/query';
 import {
   getAllLoreEntryRouteParams,
   getLoreEntryData,
+  findLoreSummary,
 } from '@/modules/catalog/lore/query';
 import { absoluteAgentUrl, loreMarkdownPath } from '@/modules/catalog/publishing/server';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type LoreEntryPageParams = {
   version: string;
@@ -41,14 +42,15 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
       },
     }
     : { canonical: url };
-  const description = markdownPlainTextSummary(data.entry.rawText, 120);
+  const description = await findLoreSummary(version, data.entry)
+    ?? `《道渊》${VERSION_LABELS[version]} 版本「${data.entry.title}」设定词条，归属于${data.entry.category}。`;
 
   return {
-    title: `${data.entry.title} - ${data.entry.category} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    title: formatWikiTitle(data.entry.title, data.entry.category, VERSION_LABELS[version]),
     description,
     alternates,
     openGraph: {
-      title: `${data.entry.title} - 《道渊》设定集`,
+      title: formatWikiTitle(data.entry.title),
       description,
       url,
     },

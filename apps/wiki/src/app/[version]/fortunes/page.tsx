@@ -10,6 +10,7 @@ import {
 import { getFortuneSummaryData } from '@/modules/catalog/fortune/query';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type FortunePageParams = {
   version: string;
@@ -28,13 +29,13 @@ export async function generateMetadata({ params }: { params: Promise<FortunePage
 
   const url = fortuneIndexPath(version);
   return {
-    title: `气运库 - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
+    title: formatWikiTitle('气运库', VERSION_LABELS[version]),
     description: `《道渊》${VERSION_LABELS[version]} 版本开局气运预设库。`,
     alternates: {
       canonical: url,
     },
     openGraph: {
-      title: `气运库 - 《道渊》人物小全`,
+      title: formatWikiTitle('气运库'),
       description: `浏览《道渊》${VERSION_LABELS[version]} 版本气运预设库。`,
       url,
     },

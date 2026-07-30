@@ -40,6 +40,7 @@ const GENERATED_MANIFEST_EXPORTS = [
   ['manifest.ts', 'datasetLoreIndexLoaders'],
   ['manifest.ts', 'datasetLoreLoaders'],
   ['manifest.ts', 'datasetFortuneIndexLoaders'],
+  ['manifest.ts', 'termSummaryLoaders'],
 ] as const;
 
 const PRODUCTION_SOURCE_EXTENSIONS = new Set([

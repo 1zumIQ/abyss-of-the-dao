@@ -37,7 +37,8 @@ const readyResult = {
   source: 'short',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
-  title: '林若悠 的角色设定片段 - 《道渊》人物小全',
+  title: '林若悠 的角色设定片段 - 《道渊》WIKI',
+  description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
   ogImagePath: '/api/og?share=frag123xyz',
   version: 'v49',
   shareId: 'frag123xyz',
@@ -122,8 +123,8 @@ describe('/@modal/share/[id] page', () => {
       backgroundVersion: 'v51',
       modalClosePath: '/v51',
       toastMessage: '分享链接已过期',
-      title: '分享已过期 - 《道渊》人物小全',
-      description: '这条分享链接已过期，点击进入《道渊》人物小全首页。',
+      title: '分享已过期 - 《道渊》WIKI',
+      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
       ogImagePath: '/api/og?expired=1',
     } satisfies ShareLandingResult);
 

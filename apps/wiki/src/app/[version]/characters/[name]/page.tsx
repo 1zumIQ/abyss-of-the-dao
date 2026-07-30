@@ -4,8 +4,13 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
-import { getAllCharacterRouteParams, resolveCharacterRouteName } from '@/modules/catalog/character/query';
+import {
+  getAllCharacterRouteParams,
+  getCharacterTermSummary,
+  resolveCharacterRouteName,
+} from '@/modules/catalog/character/query';
 import { absoluteAgentUrl, characterMarkdownPath } from '@/modules/catalog/publishing/server';
+import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 import { getCharacterDetailRouteData } from '@/modules/catalog/character-detail/server';
 
 type CharacterPageParams = {
@@ -25,6 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
   const resolution = await resolveCharacterRouteName(version, rawName);
   if (!resolution) return {};
 
+  const description = await getCharacterTermSummary(version, resolution.character);
   const url = characterPath(version, resolution.canonicalName);
   const alternates = isAgentFriendlyEnabled(process.env)
     ? {
@@ -35,27 +41,29 @@ export async function generateMetadata({ params }: { params: Promise<CharacterPa
     }
     : { canonical: url };
   const ogUrl = `/api/og?name=${encodeURIComponent(resolution.canonicalName)}&version=${version}`;
+  const socialTitle = formatWikiTitle(resolution.canonicalName);
 
   return {
-    title: `${resolution.canonicalName} - ${VERSION_LABELS[version]} - 《道渊》人物小全`,
-    description: resolution.character.identity || resolution.character.description || resolution.character.rawText.slice(0, 120),
+    title: formatWikiTitle(resolution.canonicalName, VERSION_LABELS[version]),
+    description,
     alternates,
     openGraph: {
-      title: `${resolution.canonicalName} - 《道渊》人物小全`,
-      description: resolution.character.identity || resolution.character.description || undefined,
+      title: socialTitle,
+      description,
       url,
       images: [
         {
           url: ogUrl,
           width: 1200,
           height: 630,
-          alt: `${resolution.canonicalName} - 《道渊》人物小全`,
+          alt: socialTitle,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${resolution.canonicalName} - 《道渊》人物小全`,
+      title: socialTitle,
+      description,
       images: [ogUrl],
     },
   };

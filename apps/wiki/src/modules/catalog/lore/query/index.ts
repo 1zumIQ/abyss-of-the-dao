@@ -6,6 +6,7 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  findLoreTermSummary,
   loadLoreEntry,
   loadLoreIndex,
 } from '@daoyuan/catalog-data/server';
@@ -17,6 +18,7 @@ import {
   type LoreEntryData,
   type LoreIndexData,
   type LoreIndexEntry,
+  type LoreRecord,
 } from '@daoyuan/catalog/lore/domain';
 import {
   decodeLoreRouteSegment,
@@ -103,6 +105,14 @@ export async function getLoreEntryData(
       : null,
     categoryEntries,
   };
+}
+
+export async function findLoreSummary(
+  versionValue: unknown,
+  entry: LoreRecord,
+): Promise<string | null> {
+  const version = requireServerVersion(versionValue);
+  return findLoreTermSummary(version, entry);
 }
 
 export async function getAllLoreCategoryRouteParams(): Promise<LoreCategoryRouteParams[]> {
