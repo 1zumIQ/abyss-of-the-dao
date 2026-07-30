@@ -9,6 +9,7 @@ const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 
 function validEnv(overrides: Record<string, string | undefined> = {}) {
   return {
+    DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
     DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
@@ -39,6 +40,16 @@ describe('runtime environment validation', () => {
       DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
       CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'preview-token',
       DAOYUAN_ASSET_ORIGIN: 'https://assets.daoyuan.example',
+    }))).toEqual([]);
+  });
+
+  it('selects the legacy Vercel asset contract without Cloudflare Analytics', () => {
+    expect(validateRuntimeEnvironment(validEnv({
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
+      DAOYUAN_ENVIRONMENT: undefined,
+      VERCEL_ENV: 'preview',
+      DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
+      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://cdn.daoyuan.example',
     }))).toEqual([]);
   });
 

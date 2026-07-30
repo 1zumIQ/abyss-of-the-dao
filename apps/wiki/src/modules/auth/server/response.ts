@@ -8,10 +8,13 @@ import {
   type AuthSessionResponse,
 } from '@daoyuan/auth/contracts';
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
+import {
+  createWikiProviderCacheHeaders,
+} from '#wiki/provider/cache-headers';
 
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'Cache-Control': 'private, no-store',
-  'Cloudflare-CDN-Cache-Control': 'no-store',
+  ...createWikiProviderCacheHeaders('no-store'),
 });
 
 type AuthJsonBody = SchemaEnvelope<

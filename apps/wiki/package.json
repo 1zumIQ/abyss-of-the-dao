@@ -4,11 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vinext dev --hostname 127.0.0.1 --port 3000",
-    "build": "pnpm sync:catalog-public && vinext build",
+    "dev": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext dev --hostname 127.0.0.1 --port 3000",
+    "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
+    "build": "tsx tooling/platform/run-build.ts",
+    "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
+    "build:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm build",
     "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
-    "check:vinext": "vinext check",
+    "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
+    "check:vinext": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
     "cf:types": "wrangler types --env-interface CloudflareEnv",
     "cf:build:preview": "tsx tooling/cloudflare/run-wrangler.ts preview build",
     "cf:build:production": "tsx tooling/cloudflare/run-wrangler.ts production build",
@@ -18,7 +22,7 @@
     "cf:deploy:production": "tsx tooling/cloudflare/run-wrangler.ts production deploy",
     "cf:rollback:preview": "tsx tooling/cloudflare/run-wrangler.ts preview rollback",
     "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
-    "typecheck": "vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -33,7 +37,23 @@
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {
-    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.mjs"
+    "#publishing/agent-friendly": "./src/modules/catalog/publishing/config/agent-friendly.mjs",
+    "#wiki/provider/analytics": {
+      "cloudflare": "./src/app/composition/providers/cloudflare/analytics.tsx",
+      "default": "./src/app/composition/providers/vercel/analytics.tsx"
+    },
+    "#wiki/provider/assets": {
+      "cloudflare": "./src/platform/providers/cloudflare/assets.ts",
+      "default": "./src/platform/providers/vercel/assets.ts"
+    },
+    "#wiki/provider/cache-headers": {
+      "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
+      "default": "./src/platform/providers/vercel/cache-headers.ts"
+    },
+    "#wiki/provider/zone-proxy": {
+      "cloudflare": "./src/platform/providers/cloudflare/zone-proxy.ts",
+      "default": "./src/platform/providers/vercel/zone-proxy.ts"
+    }
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -45,6 +65,8 @@
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@upstash/redis": "catalog:",
+    "@vercel/analytics": "catalog:",
+    "@vercel/speed-insights": "catalog:",
     "@vinext/cloudflare": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
@@ -99,6 +121,8 @@
     "postcss": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
+    "tsx": "catalog:",
+    "vercel": "catalog:",
     "vite": "catalog:",
     "vinext": "catalog:",
     "vitest": "catalog:",

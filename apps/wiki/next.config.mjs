@@ -1,9 +1,11 @@
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
+import { resolveWikiPlatformProvider } from './tooling/platform/provider.mjs';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
+const platformProvider = resolveWikiPlatformProvider(process.env);
 const architectureBaselineDistDir = (() => {
   const requested = process.env.DAOYUAN_ARCHITECTURE_BASELINE_NEXT_DIST_DIR?.trim();
   if (!requested) return undefined;
@@ -26,22 +28,25 @@ const architectureBaselineDistDir = (() => {
 const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';
 const agentFriendlyEnabled = isAgentFriendlyEnabled(process.env);
 
-function readAssetRemotePatterns(value) {
+function readAssetRemotePatterns(value, variable, required) {
   const rawOrigin = value?.trim();
-  if (!rawOrigin) return [];
+  if (!rawOrigin) {
+    if (required) throw new Error(`${variable} is required by the Vercel Wiki provider.`);
+    return [];
+  }
   let origin;
   try {
     origin = new URL(rawOrigin);
   } catch {
-    throw new Error('DAOYUAN_ASSET_ORIGIN must be a valid URL origin.');
+    throw new Error(`${variable} must be a valid URL origin.`);
   }
   const isLoopbackDevelopment = origin.protocol === 'http:'
     && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
   if (origin.protocol !== 'https:' && !isLoopbackDevelopment) {
-    throw new Error('DAOYUAN_ASSET_ORIGIN must use HTTPS outside loopback development.');
+    throw new Error(`${variable} must use HTTPS outside loopback development.`);
   }
   if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
-    throw new Error('DAOYUAN_ASSET_ORIGIN must be a bare origin.');
+    throw new Error(`${variable} must be a bare origin.`);
   }
   return [{
     protocol: origin.protocol.slice(0, -1),
@@ -51,6 +56,53 @@ function readAssetRemotePatterns(value) {
     search: '',
   }];
 }
+
+function readZoneOrigin({ enabledVariable, originVariable, zone }) {
+  if (process.env[enabledVariable] !== 'true') return undefined;
+  const rawOrigin = process.env[originVariable]?.trim();
+  if (!rawOrigin) {
+    throw new Error(`${zone} zone requires ${originVariable} when enabled.`);
+  }
+
+  let origin;
+  try {
+    origin = new URL(rawOrigin);
+  } catch {
+    throw new Error(`${zone} zone has an invalid ${originVariable}.`);
+  }
+  const isLoopbackDevelopment = origin.protocol === 'http:'
+    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
+  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) {
+    throw new Error(`${zone} zone origin must use HTTPS outside loopback development.`);
+  }
+  if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
+    throw new Error(`${zone} zone origin must be a bare origin.`);
+  }
+  return origin.origin;
+}
+
+const assetOriginVariable = platformProvider === 'cloudflare'
+  ? 'DAOYUAN_ASSET_ORIGIN'
+  : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL';
+const assetRemotePatterns = readAssetRemotePatterns(
+  process.env[assetOriginVariable],
+  assetOriginVariable,
+  platformProvider === 'vercel',
+);
+const workshopOrigin = platformProvider === 'vercel'
+  ? readZoneOrigin({
+    enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+    originVariable: 'WORKSHOP_ZONE_ORIGIN',
+    zone: 'Workshop',
+  })
+  : undefined;
+const scriptsOrigin = platformProvider === 'vercel'
+  ? readZoneOrigin({
+    enabledVariable: 'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+    originVariable: 'SCRIPTS_ZONE_ORIGIN',
+    zone: 'Scripts',
+  })
+  : undefined;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -67,7 +119,7 @@ const nextConfig = {
   outputFileTracingRoot: monorepoRoot,
   images: {
     dangerouslyAllowLocalIP: process.env.NODE_ENV === 'development',
-    remotePatterns: readAssetRemotePatterns(process.env.DAOYUAN_ASSET_ORIGIN),
+    remotePatterns: assetRemotePatterns,
     formats: ['image/webp'],
     qualities: [75],
   },
@@ -80,6 +132,21 @@ const nextConfig = {
 
     return {
       beforeFiles: [
+        ...(workshopOrigin ? [
+          { source: '/workshop', destination: `${workshopOrigin}/workshop` },
+          { source: '/workshop/:path+', destination: `${workshopOrigin}/workshop/:path+` },
+          {
+            source: '/workshop-static/:path+',
+            destination: `${workshopOrigin}/workshop-static/:path+`,
+          },
+        ] : []),
+        ...(scriptsOrigin ? [
+          { source: '/scripts/:path*', destination: `${scriptsOrigin}/scripts/:path*` },
+          {
+            source: '/scripts-static/:path+',
+            destination: `${scriptsOrigin}/scripts-static/:path+`,
+          },
+        ] : []),
         ...(agentFriendlyEnabled ? [
           {
             source: '/:version/characters/:name',
@@ -133,6 +200,47 @@ const nextConfig = {
       },
     ];
   },
+  ...(platformProvider === 'vercel' ? {
+    webpack(config) {
+      config.module.rules.push({
+        test: /\.png$/i,
+        resourceQuery: /inline/,
+        type: 'asset/inline',
+      });
+      config.module.rules.push({
+        test: /\.woff$/i,
+        resourceQuery: /inline/,
+        type: 'asset/inline',
+      });
+      return config;
+    },
+    turbopack: {
+      rules: {
+        '*': {
+          condition: {
+            all: [
+              { not: 'foreign' },
+              {
+                path: /^apps\/wiki\/src\/modules\/catalog\/publishing\/server\/assets\/icon-192\.png$/,
+              },
+              { query: /[?&]inline(?=&|$)/ },
+            ],
+          },
+          type: 'bytes',
+        },
+        '*.woff': {
+          condition: {
+            query: /[?&]inline(?=&|$)/,
+          },
+          type: 'bytes',
+        },
+      },
+      resolveAlias: {
+        'tw-animate-css': './node_modules/tw-animate-css/dist/tw-animate.css',
+      },
+      root: monorepoRoot,
+    },
+  } : {}),
 };
 
 export default nextConfig;

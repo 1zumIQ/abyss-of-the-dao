@@ -7,10 +7,10 @@ import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
-import { CloudflareWebAnalytics } from './composition/CloudflareWebAnalytics';
 import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
@@ -77,7 +77,7 @@ export default function RootLayout({
             </UserPreferencesProvider>
           </NuqsAdapter>
         </ToastProvider>
-        <CloudflareWebAnalytics />
+        <WikiPlatformAnalytics />
         <WikiScrollbarCompatibility />
       </body>
     </html>

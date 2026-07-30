@@ -37,6 +37,7 @@ export function createArchitectureBaselineEnvironment(
   return {
     ...environment,
     VERCEL_ENV: 'development',
+    DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel',
     DAOYUAN_AUTH_SESSION_SECRET: BASELINE_SESSION_SECRET,
     DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
     DAOYUAN_DISCORD_CLIENT_ID: '123456789012345678',
@@ -45,6 +46,7 @@ export function createArchitectureBaselineEnvironment(
     KV_REST_API_URL: 'https://architecture-baseline-redis.invalid',
     KV_REST_API_TOKEN: 'architecture-baseline-redis-token',
     NEXT_PUBLIC_SITE_URL: 'https://architecture-baseline.invalid',
+    NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://assets.architecture-baseline.invalid',
     DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false',
     DAOYUAN_SCRIPTS_ZONE_ENABLED: 'false',

@@ -167,10 +167,12 @@ describe('monorepo operational safety', () => {
       'CLOUDFLARE_WEB_ANALYTICS_TOKEN',
       'DAOYUAN_ASSET_ORIGIN',
       'DAOYUAN_ENVIRONMENT',
-    ]));
-    expect(buildEnvByZone.wiki).not.toEqual(expect.arrayContaining([
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER',
       'DAOYUAN_WORKSHOP_ZONE_ENABLED',
       'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+      'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
+      'WORKSHOP_ZONE_ORIGIN',
+      'SCRIPTS_ZONE_ORIGIN',
     ]));
     expect(buildEnvByZone.workshop).toContain('DAOYUAN_WORKSHOP_ZONE_ENABLED');
     expect(buildEnvByZone.scripts).toContain('DAOYUAN_SCRIPTS_ZONE_ENABLED');
@@ -189,6 +191,38 @@ describe('monorepo operational safety', () => {
     ]));
     expect(cacheKeyEnvironment).not.toContain('VERCEL_DEPLOYMENT_ID');
     expect(cacheKeyEnvironment).not.toContain('VERCEL_URL');
+  });
+
+  it('selects one Wiki build provider at each supported entry point', () => {
+    expect(rootPackage.scripts?.dev).toContain(
+      'WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001',
+    );
+    expect(rootPackage.scripts?.dev).toContain(
+      'SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002',
+    );
+    expect(rootPackage.scripts?.dev).toContain('turbo run dev:vercel');
+    expect(rootPackage.scripts?.build).toContain(
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
+    );
+    expect(rootPackage.scripts?.build).toContain(
+      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
+    );
+
+    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
+    expect(wikiPackage.scripts?.build).toBe(
+      'tsx tooling/platform/run-build.ts',
+    );
+    expect(wikiPackage.scripts?.['build:cloudflare']).toContain(
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
+    );
+    expect(wikiPackage.scripts?.['build:vercel']).toContain(
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
+    );
+
+    const wikiVercel = readJson<VercelConfig>('apps/wiki/vercel.json');
+    expect(wikiVercel.buildCommand).toContain(
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
+    );
   });
 
   it('runs boundary verification before accepting affected changes', () => {

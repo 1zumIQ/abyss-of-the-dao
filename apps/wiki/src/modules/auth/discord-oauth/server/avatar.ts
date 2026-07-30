@@ -1,8 +1,12 @@
 import 'server-only';
 
+import {
+  createWikiProviderCacheHeaders,
+} from '#wiki/provider/cache-headers';
+
 const AUTH_AVATAR_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
-  'Cloudflare-CDN-Cache-Control': 'no-store',
+  ...createWikiProviderCacheHeaders('no-store'),
 });
 const DISCORD_AVATAR_TIMEOUT_MS = 5_000;
 const DISCORD_AVATAR_MAX_BYTES = 1024 * 1024;

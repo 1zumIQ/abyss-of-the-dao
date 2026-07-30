@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 describe('script public headers', () => {
   it('keeps the dedicated applause page embeddable while retaining nosniff', async () => {
+    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
     const configModule = await import(
       pathToFileURL(resolve(process.cwd(), 'next.config.mjs')).href
     ) as {

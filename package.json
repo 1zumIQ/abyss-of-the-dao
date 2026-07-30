@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.6.0",
   "type": "module",
   "scripts": {
-    "dev": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true DAOYUAN_SCRIPTS_ZONE_ENABLED=true turbo run dev",
+    "dev": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001 DAOYUAN_SCRIPTS_ZONE_ENABLED=true SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002 turbo run dev:vercel",
     "dev:wiki": "pnpm --filter @daoyuan/wiki dev",
     "dev:workshop": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev",
     "dev:scripts": "DAOYUAN_SCRIPTS_ZONE_ENABLED=true pnpm --filter @daoyuan/scripts dev:vercel",
@@ -36,7 +36,7 @@
     "validate:architecture-baselines": "pnpm --filter @daoyuan/architecture validate:architecture-baselines",
     "update:architecture-baselines": "pnpm --filter @daoyuan/architecture update:architecture-baselines",
     "validate:agent-friendly": "pnpm --filter @daoyuan/wiki validate:agent-friendly",
-    "build": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare turbo run build",
+    "build": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare turbo run build",
     "deploy:workshop:prepare": "pnpm --filter @daoyuan/workshop deploy:prepare",
     "deploy:workshop:publish": "pnpm --filter @daoyuan/workshop deploy:publish",
     "deploy:workshop:check": "pnpm --filter @daoyuan/workshop deploy:check",

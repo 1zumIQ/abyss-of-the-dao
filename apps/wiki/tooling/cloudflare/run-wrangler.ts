@@ -125,7 +125,10 @@ export function parseDeploymentInput(
     invalidVariables.push('DAOYUAN_PRODUCTION_READINESS_SECRET');
   }
   invalidVariables.push(
-    ...validateRuntimeEnvironment(input).map(({ variable }) => variable),
+    ...validateRuntimeEnvironment({
+      ...input,
+      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
+    }).map(({ variable }) => variable),
   );
   if (invalidVariables.length > 0) {
     throw new Error(formatInvalidVariables([...new Set(invalidVariables)]));
@@ -147,6 +150,7 @@ function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
     CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
     CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
     WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
   };
 }

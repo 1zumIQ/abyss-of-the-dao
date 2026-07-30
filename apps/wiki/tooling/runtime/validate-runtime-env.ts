@@ -7,6 +7,7 @@ import {
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseRedisRestConfigSchema } from '@/platform/redis';
+import { resolveWikiPlatformProvider } from '../platform/provider.mjs';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
@@ -17,9 +18,17 @@ export type RuntimeEnvValidationIssue = Readonly<{
 export function validateRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly RuntimeEnvValidationIssue[] {
+  const provider = resolveWikiPlatformProvider(env);
   const auth = parseDiscordOAuthRuntimeConfigSchema(env);
-  const analytics = parseCloudflareWebAnalyticsConfig(env);
-  const assets = parseAssetOriginConfig(env);
+  const analytics = provider === 'cloudflare'
+    ? parseCloudflareWebAnalyticsConfig(env)
+    : { invalidVariables: [] };
+  const assets = parseAssetOriginConfig(
+    env,
+    provider === 'cloudflare'
+      ? 'DAOYUAN_ASSET_ORIGIN'
+      : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
+  );
   const applause = parseApplauseRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [

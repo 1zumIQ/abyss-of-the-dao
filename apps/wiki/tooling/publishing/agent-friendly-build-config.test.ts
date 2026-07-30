@@ -9,7 +9,10 @@ const inspectRewrites = [
 ].join(' ');
 
 function runWithFlag(value: string | undefined) {
-  const env = { ...process.env };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
+  };
   if (value === undefined) delete env[flagName];
   else env[flagName] = value;
 

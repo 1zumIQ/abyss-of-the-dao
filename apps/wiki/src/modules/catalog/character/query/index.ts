@@ -21,9 +21,11 @@ import {
   type CharacterRouteParams,
 } from '@daoyuan/catalog/character/routes';
 import {
-  parseAssetOriginConfig,
   projectAssetUrl,
 } from '@/platform/assets/config';
+import {
+  parseWikiProviderAssetOriginConfig,
+} from '#wiki/provider/assets';
 
 export type CharacterRouteResolution = {
   character: CharacterRecord;
@@ -249,7 +251,7 @@ function parseCharacterId(value: unknown): number | undefined {
 }
 
 function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
-  const { origin } = parseAssetOriginConfig(process.env);
+  const { origin } = parseWikiProviderAssetOriginConfig(process.env);
   if (!origin) return character;
 
   const projectPortrait = (portrait: CharacterRecord['portraits']['default'][number]) => ({
