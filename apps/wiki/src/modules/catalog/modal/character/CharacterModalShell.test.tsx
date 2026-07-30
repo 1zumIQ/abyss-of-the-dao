@@ -723,16 +723,103 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
   });
 
-  it('does not preload alternate portrait images after opening the modal', async () => {
-    renderShell({
-      character: han,
-      navigationCharacters: [han],
-      version: 'v52',
-      initialVersion: 'v52',
-    });
-    await waitForPreferenceHydration('v52');
+  it('shows a prefetched thumbnail while a switched portrait loads its original', async () => {
+    const user = userEvent.setup();
+    const malePortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.webp',
+      900,
+      1200,
+    );
+    const femalePortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-female.webp',
+      900,
+      1200,
+    );
+    const specialPortrait = portrait(
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-special.webp',
+      900,
+      1200,
+    );
+    const character = {
+      ...han,
+      id: 73,
+      name: '缩略图接管',
+      portraits: {
+        default: [malePortrait],
+        female: [femalePortrait],
+        special: [specialPortrait],
+      },
+    } satisfies CharacterRecord;
+    const prefetchedImages: PrefetchImage[] = [];
 
-    expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
+    class PrefetchImage {
+      decoding = 'auto';
+      fetchPriority = 'auto';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      sizes = '';
+      src = '';
+      srcset = '';
+
+      get currentSrc() {
+        return this.src ? new URL(this.src, window.location.href).href : '';
+      }
+
+      constructor() {
+        prefetchedImages.push(this);
+      }
+    }
+
+    const imageConstructorMock = vi.spyOn(window, 'Image').mockImplementation(function MockImage() {
+      return new PrefetchImage() as unknown as HTMLImageElement;
+    });
+
+    try {
+      renderShell({
+        character,
+        navigationCharacters: [character],
+        version: 'v52',
+        initialVersion: 'v52',
+      });
+      await waitForPreferenceHydration('v52');
+      await waitFor(() => {
+        expect(prefetchedImages).toHaveLength(2);
+      });
+
+      expect(prefetchedImages.map((image) => (
+        new URL(image.src, window.location.href).searchParams.get('url')
+      ))).toEqual([femalePortrait.url, specialPortrait.url]);
+
+      const femaleThumbnail = prefetchedImages[0];
+      expect(femaleThumbnail).toMatchObject({
+        decoding: 'async',
+        fetchPriority: 'low',
+      });
+      expect(femaleThumbnail.srcset).toContain('w=256');
+      expect(femaleThumbnail.srcset).toContain('w=640');
+
+      await act(async () => {
+        femaleThumbnail.onload?.();
+      });
+      await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+
+      const original = screen.getByRole('img', { name: character.name });
+      const thumbnail = document.querySelector<HTMLImageElement>(
+        '.c-character-portrait-handoff__thumbnail',
+      );
+      expect(original).toHaveAttribute('src', femalePortrait.url);
+      expect(thumbnail).toHaveAttribute('src', femaleThumbnail.currentSrc);
+
+      await act(async () => {
+        fireEvent.load(original);
+      });
+      await waitFor(() => {
+        expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+      });
+    } finally {
+      for (const image of prefetchedImages) image.onerror?.();
+      imageConstructorMock.mockRestore();
+    }
   });
 
   it('keeps the compact mobile details anchor when switching portrait variants', async () => {

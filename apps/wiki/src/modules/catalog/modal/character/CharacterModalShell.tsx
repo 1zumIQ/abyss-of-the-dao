@@ -26,7 +26,10 @@ import {
   type PortraitRouteState,
 } from '@daoyuan/catalog/character/routes';
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import {
+  CharacterPortraitImage,
+  prefetchCharacterPortraitThumbnails,
+} from '@/modules/catalog/character/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
@@ -283,6 +286,9 @@ function CharacterModalShellContent({
   const [portraitIndex, setPortraitIndex] = useState(0);
   const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, portraitIndex);
   const sharePortraitVariant = portraitState.explicitVariant;
+  useEffect(() => {
+    prefetchCharacterPortraitThumbnails(character.portraits, portrait?.url);
+  }, [character.portraits, portrait?.url]);
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
   ), [character.name, sharePortraitVariant, version]);
