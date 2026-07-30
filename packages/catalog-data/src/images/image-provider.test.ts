@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveImageProviderUrl } from './image-provider';
+import {
+  isManagedImageProviderUrl,
+  resolveImageProviderSource,
+  resolveImageProviderUrl,
+} from './image-provider';
 
 describe('image provider resolution', () => {
   it('resolves a Postimg preview through the page original download link', async () => {
@@ -49,6 +53,30 @@ describe('image provider resolution', () => {
     )).resolves.toEqual(
       new URL('https://cdn.daoyuan.mayuworld.com/others/legacy.png'),
     );
+  });
+
+  it('classifies only the exact credential-free Daoyuan CDN origin as managed', async () => {
+    const context = {
+      readText: async () => {
+        throw new Error('Managed providers must not fetch a page');
+      },
+    };
+    const sourceUrl = 'https://cdn.daoyuan.mayuworld.com/characters/image.webp';
+
+    await expect(resolveImageProviderSource(sourceUrl, context)).resolves.toEqual({
+      sourceKind: 'managed',
+      url: new URL(sourceUrl),
+    });
+    expect(isManagedImageProviderUrl(sourceUrl)).toBe(true);
+    expect(isManagedImageProviderUrl(
+      'http://cdn.daoyuan.mayuworld.com/characters/image.webp',
+    )).toBe(false);
+    expect(isManagedImageProviderUrl(
+      'https://preview.cdn.example.com/characters/image.webp',
+    )).toBe(false);
+    expect(isManagedImageProviderUrl(
+      'https://user@cdn.daoyuan.mayuworld.com/characters/image.webp',
+    )).toBe(false);
   });
 
   it('fails closed when the Postimg page omits or redirects the original link', async () => {

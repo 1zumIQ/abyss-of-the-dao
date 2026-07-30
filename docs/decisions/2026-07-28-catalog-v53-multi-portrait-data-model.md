@@ -180,7 +180,9 @@ Catalog 的加载图片改为单张 `lossless: true, effort: 6` WebP，并在 Im
 中保存按 Workshop 相同规则生成的真实 WebP `blurDataURL`，不再生成并行的
 `portrait` 与 `thumb`。人物 artifact 投影主图与 OG 的 URL、宽高及内联
 `blurDataURL`。主图同时沿用 Workshop 的自动方向校正、metadata 移除、最长边
-`4096px`、`fit: inside` 与禁止放大规则。OG 的派生算法保持不变。
+`4096px`、`fit: inside` 与禁止放大规则。OG 的派生算法保持不变。此项后来由
+[`2026-07-30-catalog-managed-cdn-image-reuse.md`](./2026-07-30-catalog-managed-cdn-image-reuse.md)
+取代：OG 统一从规范无损 WebP 主图派生。
 
 R2 图片对象不写入 `blurDataURL`，也不通过自定义 metadata 或 HTTP header 发布；
 R2 只承载主图与 OG 二进制及既有必要的内容类型和缓存控制。

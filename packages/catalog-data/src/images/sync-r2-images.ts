@@ -36,7 +36,10 @@ import {
   inspectStaticImage,
   normalizeStaticWebp,
 } from '@daoyuan/catalog-data/image-normalizer';
-import { resolveImageProviderUrl } from './image-provider';
+import {
+  isManagedImageProviderUrl,
+  resolveImageProviderSource,
+} from './image-provider';
 import {
   applySourcePortraitOverrides,
   discoverSourcePortraits,
@@ -60,6 +63,7 @@ const DEFAULT_OG_WIDTH = 512;
 const SOURCE_FETCH_IDLE_TIMEOUT_MS = 45_000;
 const OG_PROFILE = Object.freeze({
   format: 'jpeg',
+  input: 'normalized-image',
   width: DEFAULT_OG_WIDTH,
   fit: 'inside' as const,
   withoutEnlargement: false,
@@ -167,6 +171,7 @@ export const imageAssetManifestDataSchema = z.strictObject({
   entries: z.record(z.string(), imageAssetManifestEntrySchema),
 }).superRefine((manifest, context) => {
   const usageSources = new Map<string, string>();
+  const ogByImageUrl = new Map<string, string>();
   for (const [entryKey, entry] of Object.entries(manifest.entries)) {
     if (entryKey !== entry.sourceUrl) {
       context.addIssue({
@@ -193,6 +198,18 @@ export const imageAssetManifestDataSchema = z.strictObject({
         });
       }
       usageSources.set(key, entry.sourceUrl);
+    }
+    if (manifest.profileFingerprint === createImageProfileFingerprint()) {
+      const ogIdentity = stableJson(entry.variants.og);
+      const existingOgIdentity = ogByImageUrl.get(entry.variants.image.url);
+      if (existingOgIdentity && existingOgIdentity !== ogIdentity) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', entryKey, 'variants', 'og'],
+          message: 'The current image profile requires one OG variant per main image URL',
+        });
+      }
+      ogByImageUrl.set(entry.variants.image.url, ogIdentity);
     }
   }
 });
@@ -258,6 +275,7 @@ export interface SyncImageAssetsOptions {
   verifyContent?: boolean;
   now?: () => Date;
   fetchImage?: (sourceUrl: string) => Promise<Buffer>;
+  checkExistingObject?: (url: string) => Promise<boolean>;
   fetchExistingObject?: (url: string) => Promise<Buffer | undefined>;
   uploadObject?: (upload: ImageAssetUpload) => Promise<void>;
   silent?: boolean;
@@ -358,7 +376,7 @@ export async function transformImageVariants(
     LOSSLESS_IMAGE_NORMALIZER_PROFILE,
     SOURCE_DECODE_OPTIONS,
   );
-  const ogResult = await sharp(source)
+  const ogResult = await sharp(image.bytes, SOURCE_DECODE_OPTIONS)
     .resize({
       width: options.og?.width ?? OG_PROFILE.width,
       fit: OG_PROFILE.fit,
@@ -464,11 +482,15 @@ async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
       }, SOURCE_FETCH_IDLE_TIMEOUT_MS);
     };
     resetIdleTimer();
-    const fetchWithTimeout = (url: URL | string) => fetch(url, {
+    const fetchWithTimeout = (
+      url: URL | string,
+      init: Omit<RequestInit, 'signal'> = {},
+    ) => fetch(url, {
+      ...init,
       signal: controller.signal,
     });
     try {
-      const resolvedUrl = await resolveImageProviderUrl(sourceUrl, {
+      const resolvedSource = await resolveImageProviderSource(sourceUrl, {
         readText: async (url) => {
           const response = await fetchWithTimeout(url);
           if (!response.ok) {
@@ -483,17 +505,21 @@ async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
           return html;
         },
       });
-      const response = await fetchWithTimeout(resolvedUrl);
+      const response = await fetchWithTimeout(resolvedSource.url, {
+        redirect: resolvedSource.sourceKind === 'managed' ? 'error' : 'follow',
+      });
       if (!response.ok) {
         throw new Error(
-          `Failed to download ${sourceUrl} from ${resolvedUrl.href}: ${
+          `Failed to download ${sourceUrl} from ${resolvedSource.url.href}: ${
             response.status
           } ${response.statusText}`,
         );
       }
       if (!response.body) {
         throw new Error(
-          `Failed to download ${sourceUrl} from ${resolvedUrl.href}: empty response body`,
+          `Failed to download ${sourceUrl} from ${
+            resolvedSource.url.href
+          }: empty response body`,
         );
       }
 
@@ -512,10 +538,26 @@ async function defaultFetchImage(sourceUrl: string): Promise<Buffer> {
   }, `Failed to fetch ${sourceUrl}`);
 }
 
+async function defaultCheckExistingObject(url: string): Promise<boolean> {
+  return withRetry(async () => {
+    const response = await fetch(url, {
+      method: 'HEAD',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status === 404) return false;
+    if (!response.ok) {
+      throw new Error(`Failed to inspect ${url}: ${response.status} ${response.statusText}`);
+    }
+    return true;
+  }, `Failed to inspect existing R2 object ${url}`);
+}
+
 async function defaultFetchExistingObject(url: string): Promise<Buffer | undefined> {
   return withRetry(async () => {
     const head = await fetch(url, {
       method: 'HEAD',
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     if (head.status === 404) return undefined;
@@ -524,6 +566,7 @@ async function defaultFetchExistingObject(url: string): Promise<Buffer | undefin
     }
 
     const response = await fetch(url, {
+      redirect: 'error',
       signal: AbortSignal.timeout(120_000),
     });
     if (!response.ok) {
@@ -691,6 +734,7 @@ export async function syncImageAssets({
   verifyContent = false,
   now = () => new Date(),
   fetchImage = defaultFetchImage,
+  checkExistingObject = defaultCheckExistingObject,
   fetchExistingObject = defaultFetchExistingObject,
   uploadObject = (upload) => defaultUploadObject(bucket, upload),
   silent = process.env.NODE_ENV === 'test',
@@ -717,9 +761,35 @@ export async function syncImageAssets({
     };
   });
   const nextEntries = pruneSyncedUsages(parsedManifest, syncedVersions);
-  const reservedKeys = reserveManifestKeys(parsedManifest);
+  const manifestUsesCurrentProfile = parsedManifest.profileFingerprint === profileFingerprint;
+  const reservedKeys = manifestUsesCurrentProfile && !force
+    ? reserveManifestKeys(parsedManifest)
+    : new Map<string, string>();
+  const variantsByMainImageUrl = new Map<string, ImageAssetManifestEntry>();
+  if (manifestUsesCurrentProfile) {
+    for (const manifestEntry of Object.values(parsedManifest.entries)) {
+      variantsByMainImageUrl.set(manifestEntry.variants.image.url, manifestEntry);
+    }
+  }
+  const existenceChecks = new Map<string, Promise<boolean>>();
+  const contentChecks = new Map<string, Promise<Buffer | undefined>>();
+  const checkObject = (url: string): Promise<boolean> => {
+    const existingCheck = existenceChecks.get(url);
+    if (existingCheck) return existingCheck;
+    const check = checkExistingObject(url);
+    existenceChecks.set(url, check);
+    return check;
+  };
+  const fetchObject = (url: string): Promise<Buffer | undefined> => {
+    const existingFetch = contentChecks.get(url);
+    if (existingFetch) return existingFetch;
+    const objectFetch = fetchExistingObject(url);
+    contentChecks.set(url, objectFetch);
+    return objectFetch;
+  };
   const failures: string[] = [];
   let uploadedCount = 0;
+  let plannedUploadCount = 0;
   let skippedCount = 0;
   const startedAt = Date.now();
 
@@ -744,13 +814,223 @@ export async function syncImageAssets({
     }
   };
 
+  const reuseExistingObject = async (
+    key: string,
+    url: string,
+    outputHash: string,
+  ): Promise<boolean> => {
+    const existingBytes = await fetchObject(url);
+    if (!existingBytes) return false;
+    const existingHash = hashBuffer(existingBytes);
+    if (existingHash !== outputHash) {
+      throw new Error(
+        `Existing immutable R2 object hash mismatch for ${key}: ${
+          existingHash
+        } != ${outputHash}`,
+      );
+    }
+    return true;
+  };
+
+  const validateManagedReuse = async ({
+    sourceUrl,
+    sourceHash,
+    variants,
+  }: Pick<ImageAssetManifestEntry, 'sourceUrl' | 'sourceHash' | 'variants'>): Promise<{
+    reusable: boolean;
+    missingVariantKeys: string[];
+  }> => {
+    const assetsByUrl = new Map<string, {
+      expectedHash: string;
+      isSource: boolean;
+      variantKeys: string[];
+    }>();
+    const addAsset = ({
+      url,
+      expectedHash,
+      isSource = false,
+      variantKey,
+    }: {
+      url: string;
+      expectedHash: string;
+      isSource?: boolean;
+      variantKey?: string;
+    }) => {
+      const existingAsset = assetsByUrl.get(url);
+      if (existingAsset && existingAsset.expectedHash !== expectedHash) {
+        throw new Error(
+          `Managed CDN URL has conflicting expected hashes: ${url}`,
+        );
+      }
+      const asset = existingAsset ?? {
+        expectedHash,
+        isSource: false,
+        variantKeys: [],
+      };
+      asset.isSource ||= isSource;
+      if (variantKey && !asset.variantKeys.includes(variantKey)) {
+        asset.variantKeys.push(variantKey);
+      }
+      assetsByUrl.set(url, asset);
+    };
+
+    addAsset({ url: sourceUrl, expectedHash: sourceHash, isSource: true });
+    addAsset({
+      url: variants.image.url,
+      expectedHash: variants.image.outputHash,
+      variantKey: variants.image.key,
+    });
+    addAsset({
+      url: variants.og.url,
+      expectedHash: variants.og.outputHash,
+      variantKey: variants.og.key,
+    });
+
+    const missingVariantKeys: string[] = [];
+    let sourceChanged = false;
+    for (const [url, asset] of assetsByUrl) {
+      if (verifyContent) {
+        const bytes = await fetchObject(url);
+        if (!bytes) {
+          if (asset.isSource) {
+            throw new Error(`Managed CDN source is missing: ${url}`);
+          }
+          missingVariantKeys.push(...asset.variantKeys);
+          continue;
+        }
+        const actualHash = hashBuffer(bytes);
+        if (actualHash !== asset.expectedHash) {
+          if (asset.isSource && asset.variantKeys.length === 0) {
+            sourceChanged = true;
+            continue;
+          }
+          throw new Error(
+            `Managed immutable asset hash mismatch for ${url}: ${
+              actualHash
+            } != ${asset.expectedHash}`,
+          );
+        }
+        continue;
+      }
+
+      if (!await checkObject(url)) {
+        if (asset.isSource) {
+          throw new Error(`Managed CDN source is missing: ${url}`);
+        }
+        missingVariantKeys.push(...asset.variantKeys);
+      }
+    }
+
+    return {
+      reusable: !sourceChanged && missingVariantKeys.length === 0,
+      missingVariantKeys,
+    };
+  };
+
   let activeIndex = 0;
   const processEntry = async (entry: UniqueSourceEntry): Promise<void> => {
     const existing = parsedManifest.entries[entry.sourceUrl];
+    const managedSource = isManagedImageProviderUrl(entry.sourceUrl);
     const displayName = `${IMAGE_NAMESPACE}/${entry.representativeName}`;
     try {
+      if (managedSource && !force) {
+        const existingMatch = hasReusableManifestEntry(
+          entry.sourceUrl,
+          existing,
+          profileFingerprint,
+          entry.representativeName,
+        )
+          ? existing
+          : undefined;
+        const directVariantMatch = variantsByMainImageUrl.get(entry.sourceUrl);
+        const reuseMatch = existingMatch ?? directVariantMatch;
+        if (reuseMatch) {
+          const sourceHash = directVariantMatch === reuseMatch && !existingMatch
+            ? reuseMatch.variants.image.outputHash
+            : reuseMatch.sourceHash;
+          const validation = await validateManagedReuse({
+            sourceUrl: entry.sourceUrl,
+            sourceHash,
+            variants: reuseMatch.variants,
+          });
+          if (validation.reusable) {
+            nextEntries[entry.sourceUrl] = {
+              sourceUrl: entry.sourceUrl,
+              sourceHash,
+              profileFingerprint,
+              usages: entry.usages,
+              variants: reuseMatch.variants,
+            };
+            skippedCount += 1;
+            log(`${pc.gray(`✔ [Skipped] ${displayName} (managed asset match)`)}\n`);
+            return;
+          }
+          for (const missingKey of validation.missingVariantKeys) {
+            reservedKeys.delete(missingKey);
+          }
+          if (
+            entry.sourceUrl === reuseMatch.variants.image.url
+            && validation.missingVariantKeys.length === 1
+            && validation.missingVariantKeys[0] === reuseMatch.variants.og.key
+          ) {
+            const source = await fetchImage(entry.sourceUrl);
+            const sourceHash = hashBuffer(source);
+            if (sourceHash !== reuseMatch.variants.image.outputHash) {
+              throw new Error(
+                `Managed main image hash mismatch for ${entry.sourceUrl}: ${
+                  sourceHash
+                } != ${reuseMatch.variants.image.outputHash}`,
+              );
+            }
+            const outputs = await transformImageVariants(source);
+            const imageOutputHash = hashBuffer(outputs.image.bytes);
+            const ogOutputHash = hashBuffer(outputs.og.bytes);
+            if (
+              imageOutputHash !== reuseMatch.variants.image.outputHash
+              || ogOutputHash !== reuseMatch.variants.og.outputHash
+            ) {
+              throw new Error(
+                `Managed OG regeneration did not reproduce the current image profile for ${
+                  entry.sourceUrl
+                }`,
+              );
+            }
+            const shouldUploadOg = !await reuseExistingObject(
+              reuseMatch.variants.og.key,
+              reuseMatch.variants.og.url,
+              reuseMatch.variants.og.outputHash,
+            );
+            if (!dryRun && shouldUploadOg) {
+              await uploadObject({
+                key: reuseMatch.variants.og.key,
+                bytes: outputs.og.bytes,
+                contentType: 'image/jpeg',
+                cacheControl: CACHE_CONTROL,
+              });
+            }
+            if (dryRun) {
+              plannedUploadCount += Number(shouldUploadOg);
+            } else {
+              uploadedCount += Number(shouldUploadOg);
+            }
+            nextEntries[entry.sourceUrl] = {
+              sourceUrl: entry.sourceUrl,
+              sourceHash,
+              profileFingerprint,
+              usages: entry.usages,
+              variants: reuseMatch.variants,
+            };
+            log(dryRun
+              ? `${pc.yellow(`⚠ [Dry Run] ${displayName} (repair managed OG)`)}\n`
+              : `${pc.green(`↑ [Processed] ${displayName} (repaired managed OG)`)}\n`);
+            return;
+          }
+        }
+      }
+
       if (
-        !force
+        !managedSource
+        && !force
         && !verifyContent
         && hasReusableManifestEntry(
           entry.sourceUrl,
@@ -768,7 +1048,8 @@ export async function syncImageAssets({
       const source = await fetchImage(entry.sourceUrl);
       const sourceHash = hashBuffer(source);
       if (
-        !force
+        !managedSource
+        && !force
         && verifyContent
         && existing?.sourceHash === sourceHash
         && hasReusableManifestEntry(
@@ -801,33 +1082,36 @@ export async function syncImageAssets({
       const ogUrl = buildImageAssetUrl(cdnBaseUrl, ogKey);
       let shouldUploadImage = reserveOutputKey(reservedKeys, imageKey, imageOutputHash);
       let shouldUploadOg = reserveOutputKey(reservedKeys, ogKey, ogOutputHash);
+      let imageKnownMissing = false;
+      let ogKnownMissing = false;
 
-      const reuseExistingObject = async (
-        key: string,
-        url: string,
-        outputHash: string,
-      ): Promise<boolean> => {
-        const existingBytes = await fetchExistingObject(url);
-        if (!existingBytes) return false;
-        const existingHash = hashBuffer(existingBytes);
-        if (existingHash !== outputHash) {
-          throw new Error(
-            `Existing immutable R2 object hash mismatch for ${key}: ${
-              existingHash
-            } != ${outputHash}`,
-          );
+      if (managedSource && !shouldUploadImage) {
+        const imageExists = verifyContent
+          ? await reuseExistingObject(imageKey, imageUrl, imageOutputHash)
+          : await checkObject(imageUrl);
+        if (!imageExists) {
+          shouldUploadImage = true;
+          imageKnownMissing = true;
         }
-        return true;
-      };
+      }
+      if (managedSource && !shouldUploadOg) {
+        const ogExists = verifyContent
+          ? await reuseExistingObject(ogKey, ogUrl, ogOutputHash)
+          : await checkObject(ogUrl);
+        if (!ogExists) {
+          shouldUploadOg = true;
+          ogKnownMissing = true;
+        }
+      }
 
-      if (!dryRun && shouldUploadImage) {
+      if (shouldUploadImage && !imageKnownMissing) {
         shouldUploadImage = !await reuseExistingObject(
           imageKey,
           imageUrl,
           imageOutputHash,
         );
       }
-      if (!dryRun && shouldUploadOg) {
+      if (shouldUploadOg && !ogKnownMissing) {
         shouldUploadOg = !await reuseExistingObject(ogKey, ogUrl, ogOutputHash);
       }
       if (!dryRun && shouldUploadImage) {
@@ -872,7 +1156,12 @@ export async function syncImageAssets({
           },
         },
       };
-      uploadedCount += dryRun ? 0 : Number(shouldUploadImage) + Number(shouldUploadOg);
+      const pendingUploadCount = Number(shouldUploadImage) + Number(shouldUploadOg);
+      if (dryRun) {
+        plannedUploadCount += pendingUploadCount;
+      } else {
+        uploadedCount += pendingUploadCount;
+      }
       const totalBytes = outputs.image.info.size + outputs.og.info.size;
       log(dryRun
         ? `${pc.yellow(`⚠ [Dry Run] ${displayName} (${formatBytes(totalBytes)})`)}\n`
@@ -901,7 +1190,11 @@ export async function syncImageAssets({
 
   if (!silent) {
     console.log(
-      `[sync:images:r2] ${groupedEntries.length} sources, ${uploadedCount} objects uploaded, `
+      `[sync:images:r2] ${groupedEntries.length} sources, ${
+        dryRun
+          ? `${plannedUploadCount} objects would upload`
+          : `${uploadedCount} objects uploaded`
+      }, `
       + `${skippedCount} sources skipped, ${((Date.now() - startedAt) / 1_000).toFixed(1)}s`,
     );
   }
@@ -1081,8 +1374,8 @@ ${pc.bold('Options:')}
   --all                   Sync all registered versions (${REGISTERED_VERSION_KEYS.join(', ')})
   --version, --versions   Sync comma-separated versions (for example: --version v53)
   --force                 Re-download and re-normalize matched sources
-  --dry-run               Process without uploading objects or writing the manifest
-  --verify-content        Re-download sources and compare sourceHash before transforming
+  --dry-run               Inspect targets without uploading or writing the manifest
+  --verify-content        Verify source and managed variant SHA-256 content
   -h, --help              Show this help
 `);
 }
