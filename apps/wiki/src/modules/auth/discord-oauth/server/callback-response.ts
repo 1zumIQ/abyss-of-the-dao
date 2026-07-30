@@ -10,10 +10,13 @@ import {
 } from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import type { OAuthState } from './oauth-state';
+import {
+  createWikiProviderCacheHeaders,
+} from '#wiki/provider/cache-headers';
 
 const AUTH_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'private, no-store',
-  'Cloudflare-CDN-Cache-Control': 'no-store',
+  ...createWikiProviderCacheHeaders('no-store'),
 });
 
 type OAuthCallbackResult =

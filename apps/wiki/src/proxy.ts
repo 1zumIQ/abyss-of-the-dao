@@ -1,15 +1,10 @@
 import type { NextRequest } from 'next/server';
+import {
+  handleWikiProviderZoneRequest,
+} from '#wiki/provider/zone-proxy';
 
-export function proxy(_request: NextRequest): Response {
-  return new Response('Not Found', {
-    status: 404,
-    headers: {
-      'Cache-Control': 'no-store',
-      'Content-Type': 'text/plain; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Robots-Tag': 'noindex',
-    },
-  });
+export function proxy(request: NextRequest): Response {
+  return handleWikiProviderZoneRequest(request);
 }
 
 export const config = {

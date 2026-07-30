@@ -2863,6 +2863,30 @@ migratedPublicEntries.push(
     importPath: '@/platform/assets/config',
     runtimeKind: 'browser-safe',
   },
+  {
+    id: 'platform.providers.server',
+    sourceRoot: 'apps/wiki/src/platform/providers',
+    entryFile: 'apps/wiki/src/platform/providers/index.ts',
+    importPath: '@/platform/providers/server',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/assets.ts',
+        importPath: '#wiki/provider/assets',
+      },
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
+        importPath: '#wiki/provider/cache-headers',
+      },
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
+        importPath: '#wiki/provider/zone-proxy',
+      },
+    ],
+    runtimeKind: 'server',
+  },
 );
 
 migratedPublicEntries.push(
@@ -3555,6 +3579,13 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
 ];
+const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'auth.discord-oauth.server', to: 'platform.providers.server' },
+  { from: 'auth.server', to: 'platform.providers.server' },
+  { from: 'catalog.applause.server', to: 'platform.providers.server' },
+  { from: 'catalog.character.query', to: 'platform.providers.server' },
+  { from: 'platform.providers.server', to: 'platform.assets' },
+];
 const searchAllowedEdges = [
   { from: 'shared.ui', to: 'search.query' },
   { from: 'catalog.terms.popover.markdown', to: 'search.query' },
@@ -3694,6 +3725,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...wikiCatalogClientDataAllowedEdges,
     ...catalogDataAllowedEdges,
     ...workshopProviderAllowedEdges,
+    ...wikiProviderAllowedEdges,
     ...searchAllowedEdges,
     ...sharedAuthAllowedEdges,
     ...schemaAllowedEdges,

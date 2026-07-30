@@ -22,6 +22,9 @@ import {
   type EncodedApplauseErrorResponse,
 } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/application';
+import {
+  createWikiProviderCacheHeaders,
+} from '#wiki/provider/cache-headers';
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
@@ -169,8 +172,11 @@ export function applauseSuccessResponse(
     : 'no-store';
   const headers = new Headers(metadataHeaders);
   headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
-  headers.set('Cloudflare-CDN-Cache-Control', sharedCacheControl);
-  headers.set('Cache-Tag', cacheTag);
+  for (const [name, value] of Object.entries(
+    createWikiProviderCacheHeaders(sharedCacheControl, cacheTag),
+  )) {
+    headers.set(name, value);
+  }
   headers.set(APPLAUSE_ORIGIN_AGE_HEADER, String(cachePolicy.originAgeSeconds));
   return bodyResponse(body, {
     status: 200,
@@ -195,7 +201,7 @@ export function applauseQuotaResponse(
 ): Response {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
-    'Cloudflare-CDN-Cache-Control': 'no-store',
+    ...createWikiProviderCacheHeaders('no-store'),
   });
   setQuotaHeaders(headers, quota);
   return new Response(null, { status: 204, headers });

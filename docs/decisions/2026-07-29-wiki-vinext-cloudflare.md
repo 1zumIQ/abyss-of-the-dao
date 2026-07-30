@@ -108,6 +108,12 @@ Preview/Production deployment、domain、environment、canonical、redirect 或�
 不构成 Vercel deploy。Cloudflare Preview 通过等价门禁后，`dev-cf` 的 Wiki 命令可以只保留
 vinext 路径；现有 Vercel 线路的后续生命周期不由本分支决定。
 
+只要现有 Vercel 仍是线上 authority，同一源码 revision 就必须通过
+`DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` 显式单选完整构建闭包。Vercel 选择
+`next build`、Multi-Zone rewrites、既有 asset origin、Vercel cache headers 与
+Analytics；Cloudflare 选择 vinext artifact、zone 404、Cloudflare asset/cache/analytics
+adapter。选择器缺失或非法时失败关闭；任何一次构建都不能同时启用两组平台实现。
+
 ### 8. V1 共用现有 Upstash environment
 
 Cloudflare Preview/Production 与现有 Vercel deployments 分别连接同一 Preview/Production
@@ -119,27 +125,29 @@ Applause、Share、Auth attempt/grant 和 limiter 状态；它不授权两个不
 无限期演进不兼容 writer。Cloudflare 上线门禁要求与当前线上 Vercel writer 的 key、Lua、
 TTL 和 schema 完全兼容。
 
-### 9. V1 使用 Upstash materialization 与 Cloudflare CDN cache
+### 9. V1 使用 Upstash materialization 与平台 CDN cache
 
 Vercel Runtime Cache adapter 退出。Weekly/full 的版本化 materialized snapshot 改由
 对应环境的共用 Upstash Redis 保存，继续使用现有 codec、cache key fingerprint、
 best-effort 读写、实例 single-flight、自然周期边界和 15 秒传播预算。
 
 Cloudflare CDN 只缓存可重建的公开 GET/HEAD 响应，最多使用剩余 11 秒共享 TTL，并保留
-4 秒 cache miss/前台请求余量。Vercel 私有 CDN header 映射为 Cloudflare CDN header，
-`Vercel-Cache-Tag` 映射为 `Cache-Tag`；浏览器 cache contract、origin age 与 CDN Age
-合并语义不变。V1 不为该短期 cache 引入 KV、D1、Durable Objects 或 Cache API
-materialization。
+4 秒 cache miss/前台请求余量。Provider-neutral response policy 由构建时单选的 adapter
+输出定向 header：Vercel 保留 `Vercel-CDN-Cache-Control` / `Vercel-Cache-Tag`，
+Cloudflare 输出 `Cloudflare-CDN-Cache-Control` / `Cache-Tag`；不得同时发送或把一方私有
+header 假装成另一方能力。浏览器 cache contract、origin age 与 CDN Age 合并语义不变。
+V1 不为该短期 cache 引入 KV、D1、Durable Objects 或 Cache API materialization。
 
 写入路径不主动 purge rankings。TTL、period/key fingerprint 与部署版本负责正常失效；
 `Cache-Tag` 仅保留手工/运维 purge，不把 Cloudflare API token 带入业务请求。
 
-### 10. V1 只使用 Cloudflare Web Analytics
+### 10. Cloudflare V1 只使用 Cloudflare Web Analytics
 
-移除 `@vercel/analytics`、`@vercel/speed-insights` 和当前唯一自定义事件
-`modal_open_sampled`。V1 使用 Cloudflare Web Analytics 收集页面访问、SPA navigation
-与 Core Web Vitals，不增加 Analytics Engine binding、公开 ingestion endpoint 或第二套
-dataset。
+Cloudflare artifact 不包含 `@vercel/analytics`、`@vercel/speed-insights` 或当前唯一
+自定义事件 `modal_open_sampled`；它只使用 Cloudflare Web Analytics 收集页面访问、
+SPA navigation 与 Core Web Vitals，不增加 Analytics Engine binding、公开 ingestion
+endpoint 或第二套 dataset。Vercel Provider 继续挂载原有 Analytics、Speed Insights 与
+采样事件，直到该线上线路通过独立决策下线。
 
 Modal soft navigation 可以作为普通 SPA pageview 被统计。该变化只影响内部分析口径；
 不改变 modal URL、history 或产品行为。Analytics 不记录 query、用户正文、Discord ID、
@@ -298,7 +306,7 @@ Cloudflare-native state migration 是独立后续项目。届时必须先写 ADR
 ### Positive
 
 - Wiki 的运行时与 Vite/vinext 对齐，并获得 Cloudflare-native bindings。
-- Vercel 的生产耦合从 Wiki 退出；Upstash 暂时保留在窄 provider adapter 后。
+- Vercel 的生产耦合从 Cloudflare artifact 退出；双轨能力收口在窄 provider adapter 后。
 - 平台能力经窄 adapter 隔离，后续 vinext 或 Cloudflare API 变化不会扩散到领域层。
 - Neon 与 Workshop 数据边界保持稳定，避免把框架迁移扩大为数据库重建。
 

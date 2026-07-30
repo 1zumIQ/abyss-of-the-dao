@@ -159,6 +159,7 @@ describe('Sitemap & Robots routing files', () => {
   describe('Next config agent routing', () => {
     it('defines precise Accept-gated Markdown rewrites and final Vercel Vary transforms', async () => {
       vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'true');
+      vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
       const configUrl = pathToFileURL(join(root, 'next.config.mjs'));
       configUrl.searchParams.set('agent-routing-test', String(Date.now()));
       const configModule = await import(configUrl.href) as {

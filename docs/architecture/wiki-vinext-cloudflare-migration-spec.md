@@ -183,8 +183,9 @@ schema、adapter interface、migration command 或占位实现。
   best-effort 读写和实例内 single-flight。
 - V1 materialization 与 Cloudflare CDN 共用从 `asOf` 起算的 15 秒传播预算：最多 11 秒
   共享缓存，最后 4 秒留给 cache miss 与前台请求；自然周期边界继续提前截断。
-- `Vercel-CDN-Cache-Control` 映射为 Cloudflare 专用 CDN cache header，
-  `Vercel-Cache-Tag` 映射为 `Cache-Tag`；浏览器
+- 构建时选择的 response-cache adapter 输出精确平台 header：Vercel 保留
+  `Vercel-CDN-Cache-Control` / `Vercel-Cache-Tag`，Cloudflare 输出
+  `Cloudflare-CDN-Cache-Control` / `Cache-Tag`；两组 header 不得同时发送。浏览器
   `Cache-Control: public, max-age=0, must-revalidate` 保持不变。
 - 客户端继续把 snapshot 的 `X-Daoyuan-Applause-Origin-Age` 与 CDN `Age` 相加，
   执行现有新鲜度裁决。
@@ -195,12 +196,14 @@ schema、adapter interface、migration command 或占位实现。
 
 ### 5.4 Analytics 与可观测性
 
-- 移除 `@vercel/analytics` 和 `@vercel/speed-insights` 的 Wiki runtime 依赖。
-- V1 只使用 Cloudflare Web Analytics，保留页面访问、SPA navigation 与 Core Web Vitals
-  等 RUM；不引入 Analytics Engine、事件 ingestion API 或第二套 analytics dataset。
-- 删除当前唯一自定义事件 `modal_open_sampled` 及其 10% 客户端采样。Modal soft
-  navigation 可以作为普通 SPA pageview 进入 Web Analytics，这是明确接受的内部统计变化，
-  不是产品路由或页面行为变化。
+- Cloudflare artifact 不包含 `@vercel/analytics` 或 `@vercel/speed-insights`；
+  Vercel Provider 继续保留这两项能力。
+- Cloudflare V1 只使用 Cloudflare Web Analytics，保留页面访问、SPA navigation 与
+  Core Web Vitals 等 RUM；不引入 Analytics Engine、事件 ingestion API 或第二套
+  analytics dataset。
+- `modal_open_sampled` 及其 10% 客户端采样只存在于 Vercel Provider。Cloudflare Modal
+  soft navigation 可以作为普通 SPA pageview 进入 Web Analytics，这是明确接受的内部
+  统计差异，不是产品路由或页面行为变化。
 - 使用手动 Cloudflare Web Analytics beacon，由
   `CLOUDFLARE_WEB_ANALYTICS_TOKEN` Text variable 注入 token；Cloudflare Automatic Setup
   必须关闭，同一页面不得注入两份 beacon。
@@ -308,10 +311,15 @@ schema、adapter interface、migration command 或占位实现。
   新 Cloudflare canonical 修改旧站。
 - 同一 Git revision、Catalog 生成物和无 credential/HMAC/key build 输入可以在本地分别产生 Next 与
   vinext 基线，用于差异分析；本地 Next build 不授权远端 Vercel deploy。
+- Wiki workspace build 必须显式选择
+  `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare`；Vercel 组合 `next build`、
+  Multi-Zone、既有 assets/cache/analytics，Cloudflare 组合 vinext、zone 404 与对应
+  Cloudflare adapters。选择器缺失或非法时失败关闭。
 - Cloudflare Preview 完成 route、headers、Auth、共享数据、cache 与浏览器
   验收后，`dev-cf` 的公开 Wiki 命令可以切换到 vinext；Vercel 线上生命周期仍在本 ADR
   范围外。
-- Cloudflare branch 不长期维护两套 Wiki runtime，也不在 Next 与 vinext 中分别实现新功能。
+- 双轨期间不在 Next 与 vinext 中复制业务实现；差异只允许存在于窄平台 capability
+  adapters。现有 Vercel 仍在线时不得删除其可构建闭包，后续下线需独立决策。
 
 迁移至少分为：
 
@@ -333,8 +341,8 @@ schema、adapter interface、migration command 或占位实现。
 - Wiki 的 Cloudflare production-equivalent build 可复现完成。
 - `pnpm check`、相关 provider contract tests 与 Wiki E2E 通过。
 - vinext compatibility report 中每个 warning 都有修复、接受理由或阻断结论。
-- Cloudflare branch 不再依赖 Wiki Vercel runtime/config；任何保留的本地 Next
-  compatibility path 都不能包含 deploy side effect。
+- Cloudflare artifact 不依赖 Wiki Vercel runtime/config；Vercel compatibility path
+  继续可构建且不能包含 deploy side effect。
 - V1 Upstash Worker adapter 通过真实 provider contract；REST URL/token 由 Workers Text
   variables 注入，Lua、keyspace、TTL 和 readiness 语义不变。
 - Preview 与 Production build/deploy 分别注入已验证的

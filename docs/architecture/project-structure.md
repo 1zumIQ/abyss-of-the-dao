@@ -23,6 +23,12 @@ Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边�
 environment、canonical 或 redirect，也不迁移旧 Wiki 域名和浏览器本地数据。
 Cloudflare 线路只交付 Wiki，不组合现有 Workshop 或 Scripts；对应 paths 不 proxy、
 不 redirect，也不进入 CF Wiki readiness/runtime graph。
+Wiki 源码在临时双轨期间使用严格的
+`DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` 单选：Vercel 构建继续生成
+Next.js `.next`、组合 Multi-Zone、读取现有 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`，并保留
+Vercel CDN headers、Analytics、Speed Insights 与采样事件；Cloudflare 构建生成 vinext
+`dist`、对其它 zone 失败关闭，并选择 Cloudflare assets、cache headers 与 Web Analytics。
+变量缺失或非法时构建失败，运行时不存在平台 fallback，也不得把两组 adapter 同时打包。
 
 Workshop 迁移到独立 vinext/Cloudflare Worker、R2、Images 与 Cloudflare Workflows
 的本地双 Provider 实现已经落地，远端资源与 Preview 验收尚未执行。所有平台能力采用
@@ -122,10 +128,14 @@ turbo.json
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
-- Multi-Zone rewrites 与主域名 canonical。
+- Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
 - 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
 
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
+Wiki 的 workspace `build` 必须经平台选择器分派到 `next build` 或 `vinext build`；
+`apps/wiki/vercel.json` 显式选择 Vercel，根级 Cloudflare 验证构建显式选择 Cloudflare。
+本地根 `pnpm dev` 仍启动 Vercel Multi-Zone 组合；Wiki 单区 Cloudflare 开发使用
+`pnpm dev:wiki`。
 
 ### 4.2 Workshop
 

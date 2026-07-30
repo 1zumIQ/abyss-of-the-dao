@@ -1,7 +1,12 @@
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
-export const ASSET_ORIGIN_VARIABLE = 'DAOYUAN_ASSET_ORIGIN' as const;
+export const ASSET_ORIGIN_VARIABLES = Object.freeze([
+  'DAOYUAN_ASSET_ORIGIN',
+  'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
+] as const);
+
+export type AssetOriginVariable = typeof ASSET_ORIGIN_VARIABLES[number];
 
 const assetOriginSchema = z.string().superRefine((value, context) => {
   if (value.trim() !== value) {
@@ -31,18 +36,19 @@ const assetOriginSchema = z.string().superRefine((value, context) => {
 
 export type AssetOriginConfig = Readonly<{
   origin: string | null;
-  invalidVariables: readonly (typeof ASSET_ORIGIN_VARIABLE)[];
+  invalidVariables: readonly AssetOriginVariable[];
 }>;
 
 export function parseAssetOriginConfig(
   env: Readonly<Record<string, string | undefined>>,
+  variable: AssetOriginVariable,
 ): AssetOriginConfig {
   const environment = resolveRuntimeEnvironment(env).environment;
-  const origin = assetOriginSchema.safeParse(env[ASSET_ORIGIN_VARIABLE]);
+  const origin = assetOriginSchema.safeParse(env[variable]);
   const required = environment === 'preview' || environment === 'production';
   return {
     origin: origin.success ? origin.data : null,
-    invalidVariables: required && !origin.success ? [ASSET_ORIGIN_VARIABLE] : [],
+    invalidVariables: required && !origin.success ? [variable] : [],
   };
 }
 

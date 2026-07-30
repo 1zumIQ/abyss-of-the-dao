@@ -17,10 +17,18 @@ describe('Wiki asset origin config', () => {
   it('requires a valid asset origin for deployed environments', () => {
     expect(parseAssetOriginConfig({
       DAOYUAN_ENVIRONMENT: 'production',
-    }).invalidVariables).toEqual(['DAOYUAN_ASSET_ORIGIN']);
+    }, 'DAOYUAN_ASSET_ORIGIN').invalidVariables).toEqual([
+      'DAOYUAN_ASSET_ORIGIN',
+    ]);
     expect(parseAssetOriginConfig({
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
-    }).invalidVariables).toEqual([]);
+    }, 'DAOYUAN_ASSET_ORIGIN').invalidVariables).toEqual([]);
+    expect(parseAssetOriginConfig({
+      VERCEL_ENV: 'production',
+      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://legacy-assets.example',
+    }, 'NEXT_PUBLIC_ASSET_CDN_BASE_URL').origin).toBe(
+      'https://legacy-assets.example',
+    );
   });
 });

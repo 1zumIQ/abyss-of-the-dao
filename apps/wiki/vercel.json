@@ -2,8 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "devCommand": "next dev --port $PORT",
-  "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...",
+  "devCommand": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next dev --port $PORT",
+  "buildCommand": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...",
   "routes": [
     {
       "src": "/v[0-9]+/characters/[^/]+",

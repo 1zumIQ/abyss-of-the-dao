@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { configDefaults, defineConfig } from 'vitest/config';
 
+import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
+
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const serverOnlyMarkerPath = fileURLToPath(
   import.meta.resolve('@daoyuan/config/testing/server-only'),
@@ -12,6 +14,10 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: [
+      ...Object.entries(cloudflareProviderAliases).map(([find, replacement]) => ({
+        find,
+        replacement,
+      })),
       {
         find: /^@\//u,
         replacement: fromProjectRoot('./src/'),
