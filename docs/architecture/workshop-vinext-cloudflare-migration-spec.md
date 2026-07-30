@@ -337,7 +337,8 @@ contract 负责。
   binding。Workers cache 在 Wrangler 中显式启用。
 - bindings、vars、routes、Cron 与 resource names 在每个 Wrangler env 显式声明；
   secrets 只通过 Worker secrets/Secrets Store 注入，不写入 `vars`。
-- V1 使用 Wrangler-owned configuration；远端 provisioning 与 deployment 仍是显式操作。
+- V1 使用 Wrangler-owned configuration；远端 provisioning 与 deployment 只通过
+  显式、target-scoped 的 Provider deployment command 执行。
 - 任何 build/deploy 不得写 R2 业务对象、迁移数据、修改 WAF 或切换域名。
 
 ## 10. 停机升级门禁
@@ -377,6 +378,15 @@ contract 负责。
 ### 11.1 本地实现证据（2026-07-30）
 
 - `pnpm check`、`pnpm build` 与独立 `build:vercel` 通过；
+- workspace build 与 deployment lifecycle 共用
+  `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 严格单选；部署另以
+  `DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET` 严格选择 Preview/Production；
+- Vercel deployment 使用 `pull → build → deploy --prebuilt`，Cloudflare deployment
+  使用 target-aware Turbo/vinext build → generated Wrangler artifact →
+  `deploy --secrets-file`；两端都支持 prepare/publish 分阶段和一体化 deploy；
+- Turbo hash 纳入 Provider、target 与 Cloudflare environment identity，Vercel
+  build command 恢复 `@daoyuan/workshop...` dependency graph；不同 artifact 不共享
+  cache identity；
 - `vinext check` 为 98% compatible、0 issues，唯一 partial 是已由 Cloudflare
   Images optimizer/binding 承接的 Next image optimization；
 - Cloudflare artifact 不含 `@vercel/blob`、`@vercel/functions`、
@@ -388,8 +398,9 @@ contract 负责。
 - `apps/workshop/drizzle/**` 与 `apps/workshop/src/platform/database/schema/**`
   没有变更。
 
-远端 Worker、Workflow、R2、KV、Images、WAF、DNS/Routes、secrets 与 Preview
-端到端仍待独立授权后创建、应用和 readback；这些外部步骤不属于上述本地完成证据。
+远端 deployment command 本轮没有执行。Worker、Workflow、R2、KV、Images、
+WAF、DNS/Routes、secrets 与 Preview 端到端仍待独立授权后应用和 readback；这些
+外部结果不属于上述本地完成证据。
 
 ## 12. 决策日志
 

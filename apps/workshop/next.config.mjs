@@ -61,9 +61,9 @@ function readRegistryBuildTrustRoot() {
   const workshopZoneEnabled =
     process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
   const serializedRegistry =
-    process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
+    process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY || undefined;
   const serializedPublicOrigin =
-    process.env.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN;
+    process.env.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN || undefined;
   if (
     !workshopZoneEnabled
     &&

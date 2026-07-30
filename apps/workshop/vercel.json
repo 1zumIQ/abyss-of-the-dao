@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --dir ../.. --filter @daoyuan/workshop build:vercel",
+  "buildCommand": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel pnpm --dir ../.. exec turbo run build --filter=@daoyuan/workshop...",
   "crons": [
     {
       "path": "/workshop/api/internal/maintenance/assets",
