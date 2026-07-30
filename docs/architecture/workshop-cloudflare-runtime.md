@@ -129,6 +129,16 @@ Cloudflare aliases，确保 client、RSC、SSR 与 custom Worker environment 选
 preparation 只清理 WDK 拥有的 ignored route tree 与互不兼容的 generated route
 types，不改业务源码。
 
+部署 composition root 复用同一个严格选择器，不再维护第二套平台判断：
+
+- `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare` 选择且只选择一个
+  build/deploy Provider；
+- `DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview|production` 选择远端环境；
+- 普通 workspace `build` 只要求 Provider；`prepare`、`publish`、`verify` 与
+  `deploy` 还必须提供 target；
+- 缺失、空值、`auto`、`development` 或其它未知值都失败关闭，不检测 hostname、
+  token、binding 或 CI vendor。
+
 ## 4. Request 与 route plane
 
 Workshop Worker 收到请求后依次执行：
@@ -422,13 +432,55 @@ availability；不能把其中一层当作其它层的长期 authority。
 
 ```text
 dev:workshop     → local vinext/Workers runtime
-build            → deterministic vinext Worker build
+build            → deterministic Cloudflare build（根命令显式选择 cloudflare）
 preview          → local production artifact
 verify:local     → existing Workshop gates + Workers/R2/Workflow verification
 ```
 
-实现可以增加显式 Cloudflare dry-run/deploy/readback commands，但不得让普通 build
-创建资源、写 R2、迁移数据、修改 routes/WAF 或发布远端 deployment。
+Workshop 部署生命周期由一个 Provider contract 和两个实现组成：
+
+| 阶段 | Vercel Provider | Cloudflare Provider |
+| :--- | :--- | :--- |
+| workspace `build` | `next build` | target-aware `vinext build` |
+| `deploy:prepare` | `vercel pull` + `vercel build` | Turbo dependency graph + target-aware `vinext build` |
+| `deploy:publish` | `vercel deploy --prebuilt` | generated Wrangler config + `wrangler deploy` |
+| `deploy:check` | 完整 Vercel prebuilt build | 完整 build + `wrangler deploy --dry-run` |
+| `deploy` | `prepare` 后 `publish` | `prepare` 后 `publish` |
+
+统一手动入口示例：
+
+```bash
+DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare \
+DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview \
+pnpm deploy:workshop:check
+
+DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare \
+DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview \
+pnpm deploy:workshop
+
+DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel \
+DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=production \
+pnpm deploy:workshop
+```
+
+Cloudflare Builds 将相同的两个选择变量配置为 build variables，Build command 使用
+`pnpm deploy:workshop:prepare`，Deploy command 使用
+`pnpm deploy:workshop:publish`。Vercel Git deployment 由
+`apps/workshop/vercel.json` 固定注入 `vercel`，并通过 Turbo
+`--filter=@daoyuan/workshop...` 恢复完整依赖构建图。两边都不依赖运行时自动探测。
+
+Cloudflare target input 只从部署进程环境或未跟踪的
+`.env.cloudflare.preview` / `.env.cloudflare.production` 读取。Wrangler config
+声明每个环境的 required secret names；编排器只把当前 target 的白名单投影到权限为
+`0600` 的临时 secrets file，并与目标代码版本一起上传。Cloudflare API token 只用于
+Wrangler authentication，绝不进入 Worker binding。构建产物写入无密钥的
+Provider/target manifest，发布前同时核对 manifest、Worker name、runtime identity、
+required secrets 与 artifact paths，防止跨 Provider 或跨环境发布旧产物。
+
+普通 `build`、`deploy:prepare` 和 `deploy:check` 不发布远端 deployment；
+`deploy:publish` 与 `deploy` 是仅有的应用部署外部写入口。任何阶段都不运行 Neon
+migration、不改 schema/table、不写 R2 业务对象，也不隐式执行停机切流、WAF 或 DNS
+变更。
 
 Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 
@@ -454,8 +506,9 @@ Preview/Production 至少隔离：
 - signing/encryption/HMAC keys；
 - scheduler、WAF 与 maintenance transport secrets。
 
-bindings、vars、routes、Cron 与 resource names 必须在每个 Wrangler env 重复显式声明；
-secret 只通过 Worker secrets/Secrets Store 注入，不进入 `vars` 或仓库。
+bindings、vars、routes、Cron、required secret names 与 resource names 必须在每个
+Wrangler env 重复显式声明；secret value 只通过 Worker secrets/Secrets Store 注入，
+不进入 `vars` 或仓库。
 
 ## 12. Offline replacement
 

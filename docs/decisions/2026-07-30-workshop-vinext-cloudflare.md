@@ -1,6 +1,7 @@
 # ADR：Workshop 采用 vinext、R2 与 Cloudflare Workflows
 
-> 状态：Accepted（本地实现已落地；远端资源与 Preview 验收待执行）
+> 状态：Accepted（本地实现与双 Provider 部署编排已落地；远端执行与 Preview
+> 验收待授权）
 >
 > 日期：2026-07-30
 >
@@ -45,8 +46,9 @@ Vercel 作为可构建的历史 Provider 与行为契约参考，不作为迁移
 回退到 Vercel。
 
 本 ADR 对应的本地双 Provider composition、R2/Images/Workflows/Cache/KV/Cron
-adapters、vinext custom Worker 与两套 production build 已实现。Cloudflare 远端
-resource provisioning、Preview contract、WAF、DNS/route 和 deployment 仍待单独授权。
+adapters、vinext custom Worker、两套 production build 与显式单选的 deployment
+lifecycle 已实现。Cloudflare 远端 resource provisioning、Preview contract、WAF、
+DNS/route 和 deployment 执行仍待单独授权。
 
 ## Decision drivers
 
@@ -232,7 +234,9 @@ token、branch 或 Provider URL 猜测。
 
 本 ADR 和本地实现不授权创建或修改 Cloudflare Worker、Workflow、R2 bucket、
 custom domain、route、WAF、Cron、secret、DNS、远端数据或 deployment。每个环境的
-外部写入在本地门禁通过后单独执行并验证。
+外部写入在本地门禁通过后单独执行并验证。仓库提供显式
+`Provider + Preview/Production` deployment command 不等于已经授权运行该命令；
+普通 build、prepare 和 dry-run 仍不得产生远端写入。
 
 ### 9. 采用停机直接替换
 

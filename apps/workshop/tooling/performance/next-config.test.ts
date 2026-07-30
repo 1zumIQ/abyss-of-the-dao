@@ -33,6 +33,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe('Workshop Next build trust boundary', () => {
   it('keeps a secretless disabled verification build deterministic', async () => {
     clearBuildEnvironment();
+    vi.stubEnv(
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+      '',
+    );
+    vi.stubEnv('DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN', '');
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
 
     const configModule = await importNextConfig('secretless');
     const config = await configModule.default('phase-test', {});

@@ -158,6 +158,16 @@ I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的 deplo
 公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
 build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。
 
+Workshop 的 workspace build 与远端 deployment 共用
+`DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare` 严格单选；远端阶段另要求
+`DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview|production`。根级 `build` 显式选择
+Cloudflare 作为当前主验证 artifact，Vercel `vercel.json` 显式选择历史 Vercel
+Provider，两者都通过 Turbo 构建 `@daoyuan/workshop...` 完整依赖图。根级
+`deploy:workshop:{prepare,publish,check}` 与 `deploy:workshop` 是唯一部署编排入口；
+普通 build 不读取平台 token、不发布远端资源，也不运行 Neon migration。详细 lifecycle
+与 secret boundary 只维护在
+[`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)。
+
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
