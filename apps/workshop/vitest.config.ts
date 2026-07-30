@@ -41,7 +41,7 @@ export default defineConfig({
       'tooling/**/*.test.ts',
       'tooling/**/*.test.tsx',
     ],
-    exclude: ['**/*.workflow.integration.test.ts'],
+    exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
     setupFiles: [
       '@daoyuan/config/testing/vitest-setup',
       './tooling/testing/fail-on-unexpected-console.ts',

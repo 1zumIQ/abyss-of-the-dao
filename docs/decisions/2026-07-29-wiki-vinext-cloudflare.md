@@ -190,6 +190,12 @@ CF Wiki 不配置 `WORKSHOP_ZONE_ORIGIN`、`SCRIPTS_ZONE_ORIGIN`、对应 enable
 service binding 或 readiness probe，也不依赖现有 Workshop/Scripts 才能启动。现有
 Workshop/Vercel/Neon 与 Scripts/Vercel/CDN 完全保持在目标 runtime graph 之外。
 
+**2026-07-30 补充**：Scripts 边界按后续用户决策放宽为可选的匿名 proxy。CF Wiki 仅在
+`DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 配置为合法 bare origin 时，
+把 `/scripts/**` 与 `/scripts-static/**` 转发到 Vercel Scripts zone 并透传匿名请求/响应；
+未启用或配置缺失、非法时仍失败关闭 404。Scripts 不迁移、不部署 CF Worker，继续保持
+Vercel-only；`/workshop/**` 与 `/workshop-static/**` 的 404 边界不变。
+
 ### 14. 不激活旧域名迁移，不修改 Vercel deployment
 
 Cloudflare 使用全新的 `preview.cf` / `cf` Custom Domains，不接管、不重定向也不修改

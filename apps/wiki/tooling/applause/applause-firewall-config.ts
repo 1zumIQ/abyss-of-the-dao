@@ -1,4 +1,4 @@
-type FirewallCondition = {
+export type FirewallCondition = {
   type: string;
   op: string;
   value?: string | string[];

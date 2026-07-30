@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createHealthzHandler } from '@daoyuan/monitoring/server';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   parseWikiProviderAssetOriginConfig as parseCloudflareAssetOrigin,
@@ -11,6 +11,14 @@ import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
   WIKI_MONITORING_CACHE_OPTIONS as CLOUDFLARE_MONITORING_OPTIONS,
 } from './cloudflare/cache-headers';
+import {
+  createWikiProviderRankingCache as createCloudflareRankingCache,
+} from './cloudflare/ranking-cache';
+import {
+  readProviderDeploymentOrigins as readCloudflareDeploymentOrigins,
+  resolveProviderRequestOrigin as resolveCloudflareRequestOrigin,
+  WIKI_TRUSTED_CLIENT_IP_HEADER as CLOUDFLARE_TRUSTED_CLIENT_IP_HEADER,
+} from './cloudflare/request-identity';
 import {
   handleWikiProviderZoneRequest as handleCloudflareZoneRequest,
 } from './cloudflare/zone-proxy';
@@ -22,10 +30,20 @@ import {
   WIKI_MONITORING_CACHE_OPTIONS as VERCEL_MONITORING_OPTIONS,
 } from './vercel/cache-headers';
 import {
+  readProviderDeploymentOrigins as readVercelDeploymentOrigins,
+  resolveProviderRequestOrigin as resolveVercelRequestOrigin,
+  WIKI_TRUSTED_CLIENT_IP_HEADER as VERCEL_TRUSTED_CLIENT_IP_HEADER,
+} from './vercel/request-identity';
+import {
   handleWikiProviderZoneRequest as handleVercelZoneRequest,
 } from './vercel/zone-proxy';
 
 describe('Wiki provider leaf contracts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
   it('emits only the selected CDN headers', () => {
     expect(createCloudflareCacheHeaders(
       'public, s-maxage=11',
@@ -82,15 +100,194 @@ describe('Wiki provider leaf contracts', () => {
       .toBe('https://vercel-assets.example');
   });
 
-  it('fails closed only for Cloudflare zone paths', () => {
+  it('fails closed only for Cloudflare zone paths', async () => {
     const request = new NextRequest(
       'https://wiki.example/workshop/catalog',
     );
-    const cloudflare = handleCloudflareZoneRequest(request);
+    const cloudflare = await handleCloudflareZoneRequest(request);
     const vercel = handleVercelZoneRequest(request);
 
     expect(cloudflare.status).toBe(404);
     expect(cloudflare.headers.get('Cache-Control')).toBe('no-store');
     expect(vercel.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('proxies enabled scripts zone requests to the configured origin', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    const fetchMock = vi.fn(async (_input: Request) => new Response('widget-source', {
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+        'Set-Cookie': 'scripts-session=unexpected',
+        'Transfer-Encoding': 'chunked',
+        'X-Daoyuan-Zone': 'scripts',
+      },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = new NextRequest(
+      'https://wiki.example/scripts/widget/v1.js?revision=abc',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer wiki-secret',
+          Cookie: 'wiki-session=secret',
+          'X-Fixture': 'present',
+          'X-Forwarded-For': '192.0.2.1',
+        },
+        body: 'fixture-body',
+      },
+    );
+    const response = await handleCloudflareZoneRequest(request);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const forwarded = fetchMock.mock.calls[0]?.[0];
+    expect(forwarded?.url).toBe('https://scripts.example/scripts/widget/v1.js?revision=abc');
+    expect(forwarded?.method).toBe('POST');
+    expect(forwarded?.redirect).toBe('manual');
+    expect(forwarded?.headers.get('X-Fixture')).toBe('present');
+    expect(forwarded?.headers.get('Authorization')).toBeNull();
+    expect(forwarded?.headers.get('Cookie')).toBeNull();
+    expect(forwarded?.headers.get('X-Forwarded-For')).toBeNull();
+    await expect(forwarded?.text()).resolves.toBe('fixture-body');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response.headers.get('X-Daoyuan-Zone')).toBe('scripts');
+    expect(response.headers.get('Connection')).toBeNull();
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(response.headers.get('Transfer-Encoding')).toBeNull();
+    await expect(response.text()).resolves.toBe('widget-source');
+  });
+
+  it('allows the scripts zone origin only as a bare HTTPS or loopback origin', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'http://127.0.0.1:3002');
+    const fetchMock = vi.fn(async (_input: Request) => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleCloudflareZoneRequest(
+      new NextRequest('https://wiki.example/scripts-static/fixture.png'),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const forwarded = fetchMock.mock.calls[0]?.[0];
+    expect(forwarded?.url).toBe('http://127.0.0.1:3002/scripts-static/fixture.png');
+    expect(response.status).toBe(204);
+  });
+
+  it('keeps scripts zone requests closed when the proxy is disabled or misconfigured', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const cases = [
+      ['false', 'https://scripts.example'],
+      ['true', ''],
+      ['true', 'not-a-url'],
+      ['true', 'http://scripts.example'],
+      ['true', 'https://scripts.example/fixtures'],
+      ['true', 'https://user:pw@scripts.example'],
+    ] as const;
+
+    for (const [enabled, origin] of cases) {
+      vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', enabled);
+      vi.stubEnv('SCRIPTS_ZONE_ORIGIN', origin);
+      const response = await handleCloudflareZoneRequest(
+        new NextRequest('https://wiki.example/scripts/widget/v1.js'),
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('never proxies workshop zone paths on Cloudflare', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleCloudflareZoneRequest(
+      new NextRequest('https://wiki.example/workshop-static/app.js'),
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 without caching when the scripts upstream fetch fails', async () => {
+    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
+    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    }));
+
+    const response = await handleCloudflareZoneRequest(
+      new NextRequest('https://wiki.example/scripts/widget/v1.js'),
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('trusts only the provider-owned client IP header', () => {
+    expect(VERCEL_TRUSTED_CLIENT_IP_HEADER).toBe('x-vercel-forwarded-for');
+    expect(CLOUDFLARE_TRUSTED_CLIENT_IP_HEADER).toBe('cf-connecting-ip');
+  });
+
+  it('adapts Vercel proxy hosts to deployment URLs only on Vercel', () => {
+    const previewEnv = {
+      VERCEL_ENV: 'preview',
+      VERCEL_BRANCH_URL: 'feature.example.vercel.app',
+      VERCEL_URL: 'deploy-abc.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
+    };
+
+    expect(resolveVercelRequestOrigin('vercel.com', previewEnv))
+      .toBe('https://feature.example.vercel.app');
+    expect(resolveVercelRequestOrigin('www.vercel.com', {
+      ...previewEnv,
+      VERCEL_ENV: 'production',
+    })).toBe('https://production.example.com');
+    expect(resolveVercelRequestOrigin('wiki.example', previewEnv)).toBeNull();
+    expect(resolveVercelRequestOrigin('vercel.com', {})).toBeNull();
+    expect(resolveCloudflareRequestOrigin('vercel.com', previewEnv)).toBeNull();
+  });
+
+  it('reads deployment origins from Vercel env only on Vercel', () => {
+    const env = {
+      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
+      VERCEL_BRANCH_URL: 'https://feature.example.vercel.app',
+      VERCEL_URL: 'deploy-abc.vercel.app',
+    };
+
+    expect(readVercelDeploymentOrigins(env)).toEqual([
+      'https://production.example.com',
+      'https://feature.example.vercel.app',
+      'https://deploy-abc.vercel.app',
+    ]);
+    expect(readVercelDeploymentOrigins({})).toEqual([]);
+    expect(readCloudflareDeploymentOrigins(env)).toEqual([]);
+  });
+
+  it('disables the applause ranking cache on the Cloudflare provider', async () => {
+    const cache = createCloudflareRankingCache({
+      environment: 'preview',
+      featuredTopDatasetFingerprint: 'dataset-fixture',
+      publishedVersionKeys: [],
+    });
+
+    await expect(cache.getWeekly('2026-W28')).resolves.toBeUndefined();
+    await expect(cache.getFull({
+      day: '2026-07-10',
+      week: '2026-W28',
+      month: '2026-07',
+      year: '2026',
+    })).resolves.toBeUndefined();
+    // The no-op leaf never reads snapshot payloads; any value must resolve.
+    await expect(cache.setWeekly({} as never)).resolves.toBeUndefined();
+    await expect(cache.setFull({} as never)).resolves.toBeUndefined();
   });
 });

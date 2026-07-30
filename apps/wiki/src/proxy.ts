@@ -3,7 +3,7 @@ import {
   handleWikiProviderZoneRequest,
 } from '#wiki/provider/zone-proxy';
 
-export function proxy(request: NextRequest): Response {
+export function proxy(request: NextRequest): Response | Promise<Response> {
   return handleWikiProviderZoneRequest(request);
 }
 

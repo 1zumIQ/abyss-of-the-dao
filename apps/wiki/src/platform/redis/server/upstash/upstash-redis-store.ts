@@ -40,13 +40,6 @@ function toUpstashSetOptions(expiry: RedisExpiry):
   throw new TypeError('Redis expiry must select exactly one unit');
 }
 
-function toUpstashExpiryOptions(expiry: RedisExpiry):
-  | { ex: number }
-  | { px: number } {
-  const options = toUpstashSetOptions(expiry);
-  return 'ex' in options ? { ex: options.ex } : { px: options.px };
-}
-
 export function createUpstashRedisStoreFromClient(
   redis: UpstashRedisClient,
   runOperation: RunRedisOperation = (operation) => operation(),
@@ -59,11 +52,6 @@ export function createUpstashRedisStoreFromClient(
       const options = toUpstashSetOptions(expiry);
       const result = await runOperation(() => redis.set(key, value, options));
       return result === 'OK';
-    },
-    async setWithExpiry(key: string, value: unknown, expiry: RedisExpiry) {
-      const options = toUpstashExpiryOptions(expiry);
-      const result = await runOperation(() => redis.set(key, value, options));
-      if (result !== 'OK') throw new Error('Redis expiring value write failed');
     },
     getAndDelete(key: string) {
       return runOperation(() => redis.getdel<unknown>(key));

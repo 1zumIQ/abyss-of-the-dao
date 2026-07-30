@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-07-30
+> 最近更新：2026-07-31
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -16,9 +16,10 @@
 ownership 与 dependency direction。尚未实施的远端资源和 ingress 细节只记录目标
 约束，不伪装成当前事实。
 
-当前本地源码、配置、provider tests、vinext/Next 两套 production build 已落地。
-Cloudflare resource provisioning、真实 Preview runtime/browser contract、WAF 与
-正式 ingress/deployment 尚未执行，也不属于本地实现的隐式授权。
+当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
+production build 已落地。Cloudflare resource provisioning、真实 Preview
+runtime/browser/WAF contract 与正式 ingress/deployment 尚未执行，也不属于本地实现的
+隐式授权。
 
 ## 1. 目标拓扑
 
@@ -406,6 +407,22 @@ principal 或 revision 污染。
 - R2 public custom domain 的 WAF/cache rules 与 Workshop Worker WAF 分开管理，但必须
   进入同一迁移验收。
 
+本地 tooling 已按 `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 单选 Vercel Project Firewall
+或 Cloudflare Rulesets。Cloudflare 普通同步和 emergency stop 都通过稳定 `ref` 定位；
+rate-limit API characteristics 显式包含强制的 `cf.colo.id` 与 `ip.src`。所有命令默认
+dry-run，`--apply` 才写入远端：
+
+```bash
+DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm --filter @daoyuan/workshop sync:artifact:waf
+DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm --filter @daoyuan/workshop sync:artifact:waf --apply
+```
+
+紧急开关继续使用 `set:artifact:waf-emergency` 并显式传
+`--environment preview|production --active|--inactive`；Cloudflare 不接受 Vercel
+`--rule-id`。任何 `--apply` 都是外部 WAF 写入，仍需单独授权并在完成后 readback。
+
 ## 10. Observability
 
 业务 structured events 保持现有 safe labels：
@@ -541,7 +558,8 @@ idempotency、fencing、retry、recovery 与失败关闭。
 - local Workers route/browser tests。
 - R2 adapter contract tests 与 remote Preview canary。
 - Images adapter local behavior tests 与 high-fidelity remote Preview contract tests。
-- Cloudflare Workflow lifecycle/integration tests。
+- Cloudflare Workflow entrypoint 编排测试；binding/durable lifecycle 由 remote Preview
+  canary 验证。
 - Neon/Upstash Workers runtime provider tests。
 - upload、validation、publication、Registry browse、private download、maintenance、
   readiness 与 WAF end-to-end。

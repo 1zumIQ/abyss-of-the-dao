@@ -2,6 +2,9 @@ import 'server-only';
 
 import { normalizeOrigin, parseOriginList } from '@/platform/http';
 import { getRequestOrigin } from '@/platform/http/server';
+import {
+  readProviderDeploymentOrigins,
+} from '#wiki/provider/request-identity';
 
 /**
  * Soft browser attestation for applause POST.
@@ -72,20 +75,8 @@ export function getApplauseWriteAllowedOrigins(
     origins.add(origin);
   }
 
-  if (env.DAOYUAN_ENVIRONMENT === undefined) {
-    for (const key of [
-      'VERCEL_PROJECT_PRODUCTION_URL',
-      'VERCEL_BRANCH_URL',
-      'VERCEL_URL',
-    ] as const) {
-      const raw = env[key]?.trim();
-      if (!raw) continue;
-      const withScheme = raw.startsWith('http://') || raw.startsWith('https://')
-        ? raw
-        : `https://${raw}`;
-      const origin = normalizeOrigin(withScheme);
-      if (origin) origins.add(origin);
-    }
+  for (const origin of readProviderDeploymentOrigins(env)) {
+    origins.add(origin);
   }
 
   return origins;

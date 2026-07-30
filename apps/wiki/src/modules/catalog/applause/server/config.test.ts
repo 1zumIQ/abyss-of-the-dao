@@ -69,7 +69,7 @@ describe('applause runtime config and source identity', () => {
     });
   });
 
-  it('trusts only the provider-owned client IP header for each runtime', () => {
+  it('trusts only the Cloudflare provider client IP header', () => {
     const request = new Request('https://daoyuan.example', {
       headers: {
         'CF-Connecting-IP': '192.0.2.1',
@@ -77,11 +77,6 @@ describe('applause runtime config and source identity', () => {
       },
     });
 
-    expect(readTrustedClientIpHeader(request, {
-      DAOYUAN_ENVIRONMENT: 'preview',
-    })).toBe('192.0.2.1');
-    expect(readTrustedClientIpHeader(request, {
-      VERCEL_ENV: 'preview',
-    })).toBe('198.51.100.1');
+    expect(readTrustedClientIpHeader(request)).toBe('192.0.2.1');
   });
 });

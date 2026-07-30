@@ -15,7 +15,7 @@ const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
 
 const deploymentTargetSchema = z.enum(['preview', 'production']);
-const actionSchema = z.enum(['build', 'upload', 'deploy', 'rollback']);
+const actionSchema = z.enum(['build', 'upload', 'check', 'deploy', 'rollback']);
 const nonEmptyStringSchema = z.string().min(1).refine((value) => value.trim() === value);
 const customDomainRoutesSchema = z.tuple([
   z.strictObject({
@@ -58,6 +58,8 @@ const deploymentInputSchema = z.strictObject({
   NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
   NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
   APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
+  DAOYUAN_SCRIPTS_ZONE_ENABLED: z.literal('true').optional(),
+  SCRIPTS_ZONE_ORIGIN: bareHttpsOriginSchema.optional(),
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
@@ -124,6 +126,12 @@ export function parseDeploymentInput(
   if (target === 'production' && !input.DAOYUAN_PRODUCTION_READINESS_SECRET) {
     invalidVariables.push('DAOYUAN_PRODUCTION_READINESS_SECRET');
   }
+  if (input.DAOYUAN_SCRIPTS_ZONE_ENABLED === 'true' && !input.SCRIPTS_ZONE_ORIGIN) {
+    invalidVariables.push('SCRIPTS_ZONE_ORIGIN');
+  }
+  if (!input.DAOYUAN_SCRIPTS_ZONE_ENABLED && input.SCRIPTS_ZONE_ORIGIN) {
+    invalidVariables.push('SCRIPTS_ZONE_ORIGIN');
+  }
   invalidVariables.push(
     ...validateRuntimeEnvironment({
       ...input,
@@ -136,7 +144,17 @@ export function parseDeploymentInput(
   return input;
 }
 
-function runtimeVars(input: DeploymentInput): Record<string, string> {
+export const SECRET_VARIABLES = [
+  'APPLAUSE_IP_HMAC_SECRET',
+  'DAOYUAN_AUTH_SESSION_SECRET',
+  'DAOYUAN_DISCORD_CLIENT_SECRET',
+  'DAOYUAN_PRODUCTION_READINESS_SECRET',
+  'KV_REST_API_TOKEN',
+] as const satisfies readonly (keyof DeploymentInput)[];
+
+const secretVariableNames: ReadonlySet<string> = new Set(SECRET_VARIABLES);
+
+function commandEnvVars(input: DeploymentInput): Record<string, string> {
   return Object.fromEntries(
     Object.entries(input).filter((entry): entry is [string, string] => (
       entry[0] !== 'CLOUDFLARE_ACCOUNT_ID' && typeof entry[1] === 'string'
@@ -144,9 +162,26 @@ function runtimeVars(input: DeploymentInput): Record<string, string> {
   );
 }
 
+function runtimeVars(input: DeploymentInput): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(commandEnvVars(input)).filter(([name]) => (
+      !secretVariableNames.has(name)
+    )),
+  );
+}
+
+export function runtimeSecrets(input: DeploymentInput): Record<string, string> {
+  const secrets: Record<string, string> = {};
+  for (const name of SECRET_VARIABLES) {
+    const value = input[name];
+    if (value !== undefined) secrets[name] = value;
+  }
+  return secrets;
+}
+
 function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
   return {
-    ...runtimeVars(input),
+    ...commandEnvVars(input),
     CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
     CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
@@ -175,6 +210,13 @@ async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, 
   return env;
 }
 
+function containsSecretVariable(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsSecretVariable);
+  return value !== null && typeof value === 'object' && Object.entries(value).some(
+    ([key, child]) => secretVariableNames.has(key) || containsSecretVariable(child),
+  );
+}
+
 export function materializeWranglerConfig(
   target: DeploymentTarget,
   built: WranglerConfig,
@@ -193,7 +235,7 @@ export function materializeWranglerConfig(
   if (customDomainOrigin(built) !== input.NEXT_PUBLIC_SITE_URL) {
     throw new Error('Built Worker route does not match deployment input.');
   }
-  return {
+  const materialized: WranglerConfig = {
     ...built,
     account_id: input.CLOUDFLARE_ACCOUNT_ID,
     main: resolve(builtDirectory, built.main),
@@ -203,6 +245,10 @@ export function materializeWranglerConfig(
     },
     vars: runtimeVars(input),
   };
+  if (containsSecretVariable(built) || containsSecretVariable(materialized.vars)) {
+    throw new Error('Refusing to materialize secrets into plaintext Worker vars.');
+  }
+  return materialized;
 }
 
 async function readDeploymentInput(target: DeploymentTarget): Promise<DeploymentInput> {
@@ -231,7 +277,7 @@ async function readDeploymentInput(target: DeploymentTarget): Promise<Deployment
 async function createTemporaryConfig(
   target: DeploymentTarget,
   input: DeploymentInput,
-): Promise<{ directory: string; configPath: string }> {
+): Promise<{ directory: string }> {
   const builtDirectory = resolve(projectRoot, 'dist/server');
   const builtPath = resolve(builtDirectory, 'wrangler.json');
   const errors: Array<{ error: number; offset: number; length: number }> = [];
@@ -245,9 +291,8 @@ async function createTemporaryConfig(
   }
 
   const directory = await mkdtemp(join(tmpdir(), 'daoyuan-wrangler-'));
-  const configPath = join(directory, 'wrangler.json');
   await writeFile(
-    configPath,
+    join(directory, 'wrangler.json'),
     `${JSON.stringify(
       materializeWranglerConfig(target, built, input, builtDirectory),
       null,
@@ -255,7 +300,7 @@ async function createTemporaryConfig(
     )}\n`,
     { encoding: 'utf8', mode: 0o600 },
   );
-  return { directory, configPath };
+  return { directory };
 }
 
 async function runCommand(
@@ -295,14 +340,57 @@ async function build(input: DeploymentInput): Promise<void> {
   );
 }
 
+export function wranglerArguments(
+  action: 'upload' | 'check' | 'deploy' | 'rollback',
+  directory: string,
+  versionId?: string,
+): string[] {
+  const configPath = join(directory, 'wrangler.json');
+  return action === 'upload' || action === 'check'
+    ? [
+        'versions',
+        'upload',
+        ...(action === 'check' ? ['--dry-run'] : []),
+        '--config',
+        configPath,
+        '--cwd',
+        projectRoot,
+        '--strict',
+        '--preview-alias',
+        'candidate',
+        '--secrets-file',
+        join(directory, 'secrets.json'),
+      ]
+    : action === 'deploy'
+      ? [
+        'versions',
+        'deploy',
+        `${versionId}@100%`,
+        '--config',
+        configPath,
+        '--cwd',
+        projectRoot,
+        '--yes',
+      ]
+      : [
+        'rollback',
+        versionId ?? '',
+        '--config',
+        configPath,
+        '--cwd',
+        projectRoot,
+        '--yes',
+      ];
+}
+
 async function wrangler(
   target: DeploymentTarget,
-  action: 'upload' | 'deploy' | 'rollback',
+  action: 'upload' | 'check' | 'deploy' | 'rollback',
   input: DeploymentInput,
   versionId?: string,
 ): Promise<void> {
   let exactVersionId: string | undefined;
-  if (action !== 'upload') {
+  if (action !== 'upload' && action !== 'check') {
     const parsedVersionId = z.uuid().safeParse(versionId);
     if (!parsedVersionId.success) {
       throw new Error(`${action} requires one Worker version UUID.`);
@@ -312,41 +400,16 @@ async function wrangler(
 
   const temporary = await createTemporaryConfig(target, input);
   try {
-    const args = action === 'upload'
-      ? [
-          'versions',
-          'upload',
-          '--config',
-          temporary.configPath,
-          '--cwd',
-          projectRoot,
-          '--strict',
-          '--preview-alias',
-          'candidate',
-        ]
-      : action === 'deploy'
-        ? [
-          'versions',
-          'deploy',
-          `${exactVersionId}@100%`,
-          '--config',
-          temporary.configPath,
-          '--cwd',
-          projectRoot,
-          '--yes',
-        ]
-        : [
-          'rollback',
-          exactVersionId ?? '',
-          '--config',
-          temporary.configPath,
-          '--cwd',
-          projectRoot,
-          '--yes',
-        ];
+    if (action === 'upload' || action === 'check') {
+      await writeFile(
+        join(temporary.directory, 'secrets.json'),
+        `${JSON.stringify(runtimeSecrets(input))}\n`,
+        { encoding: 'utf8', mode: 0o600 },
+      );
+    }
     await runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
-      args,
+      wranglerArguments(action, temporary.directory, exactVersionId),
       cloudflareCommandEnv(input),
     );
   } finally {

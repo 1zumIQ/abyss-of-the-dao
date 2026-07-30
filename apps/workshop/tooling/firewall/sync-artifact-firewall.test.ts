@@ -6,8 +6,20 @@ import {
   type FirewallRule,
 } from './artifact-firewall-config';
 import {
+  CLOUDFLARE_WAF_PHASES,
+  CLOUDFLARE_WAF_RULE_REFS,
+  cloudflareWafRuleInput,
+  createCloudflareWafRules,
+  type CloudflareWafPhase,
+  type CloudflareWafRuleState,
+  type CloudflareWafRuleset,
+} from './cloudflare-waf-rules';
+import {
   decodeFirewallOverview,
+  runWorkshopArtifactFirewallSync,
+  syncWorkshopArtifactCloudflareWaf,
   syncWorkshopArtifactFirewall,
+  type CloudflareWafSyncDependencies,
   type FirewallOverview,
   type FirewallSyncDependencies,
 } from './sync-artifact-firewall';
@@ -88,7 +100,7 @@ function dependencies(
   log: Mock;
 } {
   return {
-    readOverview: vi.fn(() => {
+    readOverview: vi.fn(async () => {
       const value = overviews.shift();
       if (!value) throw new Error('Unexpected overview read');
       return value;
@@ -118,12 +130,12 @@ describe('Workshop artifact Firewall synchronization', () => {
     });
   });
 
-  it('defaults to a read-only dry run', () => {
+  it('defaults to a read-only dry run', async () => {
     const current = managedRules();
     current[0] = { ...current[0]!, active: false };
     const deps = dependencies([overview(config(current))]);
 
-    syncWorkshopArtifactFirewall(false, deps);
+    await syncWorkshopArtifactFirewall(false, deps);
 
     expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('1 to update'));
     expect(deps.editRule).not.toHaveBeenCalled();
@@ -131,17 +143,17 @@ describe('Workshop artifact Firewall synchronization', () => {
     expect(deps.publish).not.toHaveBeenCalled();
   });
 
-  it('fails on an existing draft and leaves it untouched', () => {
+  it('fails on an existing draft and leaves it untouched', async () => {
     const active = config(managedRules());
     const deps = dependencies([overview(active, draft(active.rules))]);
 
-    expect(() => syncWorkshopArtifactFirewall(false, deps))
-      .toThrow('left untouched');
+    await expect(syncWorkshopArtifactFirewall(false, deps))
+      .rejects.toThrow('left untouched');
     expect(deps.editRule).not.toHaveBeenCalled();
     expect(deps.publish).not.toHaveBeenCalled();
   });
 
-  it('publishes the exact managed rules when Vercel materializes an empty config', () => {
+  it('publishes the exact managed rules when Vercel materializes an empty config', async () => {
     const before = { rules: [] };
     const desired = managedRules();
     const staged = initialDraft(desired);
@@ -157,13 +169,13 @@ describe('Workshop artifact Firewall synchronization', () => {
       overview(after),
     ]);
 
-    syncWorkshopArtifactFirewall(true, deps);
+    await syncWorkshopArtifactFirewall(true, deps);
 
     expect(deps.addRule).toHaveBeenCalledTimes(4);
     expect(deps.publish).toHaveBeenCalledOnce();
   });
 
-  it('rejects an unrelated change while Vercel materializes an empty config', () => {
+  it('rejects an unrelated change while Vercel materializes an empty config', async () => {
     const before = { rules: [] };
     const staged = initialDraft(managedRules(), [
       ...WORKSHOP_ARTIFACT_FIREWALL_RULES.map((rule) => ({
@@ -177,12 +189,12 @@ describe('Workshop artifact Firewall synchronization', () => {
       overview(before, staged),
     ]);
 
-    expect(() => syncWorkshopArtifactFirewall(true, deps))
-      .toThrow('initial Firewall draft contains an unrelated change');
+    await expect(syncWorkshopArtifactFirewall(true, deps))
+      .rejects.toThrow('initial Firewall draft contains an unrelated change');
     expect(deps.publish).not.toHaveBeenCalled();
   });
 
-  it('publishes verified structural drift without changing emergency state', () => {
+  it('publishes verified structural drift without changing emergency state', async () => {
     const current = managedRules();
     current[0] = { ...current[0]!, active: false };
     current[2] = { ...current[2]!, active: true };
@@ -201,7 +213,7 @@ describe('Workshop artifact Firewall synchronization', () => {
       overview(after),
     ]);
 
-    syncWorkshopArtifactFirewall(true, deps);
+    await syncWorkshopArtifactFirewall(true, deps);
 
     expect(deps.editRule).toHaveBeenCalledWith(
       'managed-0',
@@ -211,7 +223,7 @@ describe('Workshop artifact Firewall synchronization', () => {
     expect(desired[2]!.active).toBe(true);
   });
 
-  it('refuses a concurrent unrelated draft mutation before publish', () => {
+  it('refuses a concurrent unrelated draft mutation before publish', async () => {
     const current = managedRules();
     current[0] = { ...current[0]!, active: false };
     const before = config([unrelatedRule, ...current]);
@@ -221,8 +233,312 @@ describe('Workshop artifact Firewall synchronization', () => {
     };
     const deps = dependencies([overview(before), overview(before, changed)]);
 
-    expect(() => syncWorkshopArtifactFirewall(true, deps))
-      .toThrow('unrelated rule changed');
+    await expect(syncWorkshopArtifactFirewall(true, deps))
+      .rejects.toThrow('unrelated rule changed');
     expect(deps.publish).not.toHaveBeenCalled();
+  });
+});
+
+const UNRELATED_CLOUDFLARE_RULE: CloudflareWafRuleState = {
+  id: 'unrelated-cf',
+  ref: 'third_party_rule',
+  description: 'Unrelated Cloudflare rule',
+  expression: 'http.request.uri.path eq "/unrelated"',
+  action: 'log',
+  enabled: true,
+};
+
+function convergedCloudflareRules(
+  phase: CloudflareWafPhase,
+): CloudflareWafRuleState[] {
+  return createCloudflareWafRules()
+    .filter((rule) => rule.phase === phase)
+    .map((rule) => ({ id: `cf-${rule.ref}`, ...cloudflareWafRuleInput(rule) }));
+}
+
+function cloudflareRuleset(
+  phase: CloudflareWafPhase,
+  rules: CloudflareWafRuleState[],
+): CloudflareWafRuleset {
+  return { id: `ruleset-${phase}`, rules };
+}
+
+function driftedMethodDeny(
+  rules: CloudflareWafRuleState[],
+): CloudflareWafRuleState[] {
+  return rules.map((rule) => (
+    rule.ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny
+      ? { ...rule, enabled: false }
+      : rule
+  ));
+}
+
+function cloudflareDependencies(
+  readQueue: Array<CloudflareWafRuleset | null>,
+): CloudflareWafSyncDependencies & {
+  createPhase: Mock;
+  addRule: Mock;
+  updateRule: Mock;
+  log: Mock;
+} {
+  return {
+    readPhase: vi.fn(async () => {
+      const value = readQueue.shift();
+      if (value === undefined) throw new Error('Unexpected phase read');
+      return value;
+    }),
+    createPhase: vi.fn(),
+    addRule: vi.fn(),
+    updateRule: vi.fn(),
+    deleteRule: vi.fn(),
+    log: vi.fn(),
+  };
+}
+
+describe('Workshop artifact Cloudflare WAF synchronization', () => {
+  it('defaults to a read-only dry run', async () => {
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        driftedMethodDeny(convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+    ]);
+
+    await syncWorkshopArtifactCloudflareWaf(false, deps);
+
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('1 to update'));
+    expect(deps.createPhase).not.toHaveBeenCalled();
+    expect(deps.updateRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+  });
+
+  it('updates drifted managed rules and verifies the readback', async () => {
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        [
+          UNRELATED_CLOUDFLARE_RULE,
+          ...driftedMethodDeny(
+            convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+          ),
+        ],
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        [
+          UNRELATED_CLOUDFLARE_RULE,
+          ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+        ],
+      ),
+    ]);
+
+    await syncWorkshopArtifactCloudflareWaf(true, deps);
+
+    expect(deps.updateRule).toHaveBeenCalledTimes(1);
+    expect(deps.updateRule).toHaveBeenCalledWith(
+      'ruleset-http_request_firewall_custom',
+      'cf-daoyuan_workshop_artifact_method_deny',
+      expect.objectContaining({
+        ref: CLOUDFLARE_WAF_RULE_REFS.methodDeny,
+        enabled: true,
+      }),
+    );
+    expect(deps.createPhase).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+    expect(deps.log).toHaveBeenCalledWith(
+      expect.stringContaining('Applied and verified'),
+    );
+  });
+
+  it('creates a missing phase entrypoint with all desired rules', async () => {
+    const deps = cloudflareDependencies([
+      null,
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ),
+    ]);
+
+    await syncWorkshopArtifactCloudflareWaf(true, deps);
+
+    expect(deps.createPhase).toHaveBeenCalledTimes(1);
+    expect(deps.createPhase).toHaveBeenCalledWith(
+      CLOUDFLARE_WAF_PHASES.custom,
+      expect.arrayContaining([
+        expect.objectContaining({ ref: CLOUDFLARE_WAF_RULE_REFS.methodDeny }),
+        expect.objectContaining({
+          ref: CLOUDFLARE_WAF_RULE_REFS.previewEmergency,
+        }),
+        expect.objectContaining({
+          ref: CLOUDFLARE_WAF_RULE_REFS.productionEmergency,
+        }),
+      ]),
+    );
+    expect(deps.updateRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+  });
+
+  it('adds a missing managed rule to an existing ruleset', async () => {
+    const partial = convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)
+      .filter(({ ref }) => ref !== CLOUDFLARE_WAF_RULE_REFS.previewEmergency);
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, partial),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ),
+    ]);
+
+    await syncWorkshopArtifactCloudflareWaf(true, deps);
+
+    expect(deps.addRule).toHaveBeenCalledTimes(1);
+    expect(deps.addRule).toHaveBeenCalledWith(
+      'ruleset-http_request_firewall_custom',
+      expect.objectContaining({ ref: CLOUDFLARE_WAF_RULE_REFS.previewEmergency }),
+    );
+    expect(deps.updateRule).not.toHaveBeenCalled();
+  });
+
+  it('keeps an activated emergency stop enabled during structural sync', async () => {
+    const activated = convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)
+      .map((rule) => (
+        rule.ref === CLOUDFLARE_WAF_RULE_REFS.previewEmergency
+          ? { ...rule, enabled: true }
+          : rule
+      ));
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, activated),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+    ]);
+
+    await syncWorkshopArtifactCloudflareWaf(true, deps);
+
+    expect(deps.log).toHaveBeenCalledWith(
+      expect.stringContaining('already matches'),
+    );
+    expect(deps.updateRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+  });
+
+  it('refuses when a managed ref sits in the wrong phase', async () => {
+    const misplaced = [
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+    ];
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ),
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.ratelimit, misplaced),
+    ]);
+
+    await expect(syncWorkshopArtifactCloudflareWaf(false, deps))
+      .rejects.toThrow('another phase');
+  });
+
+  it('refuses a duplicate managed ref', async () => {
+    const duplicated = [
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom).filter(
+        ({ ref }) => ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny,
+      ),
+    ];
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, duplicated),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+    ]);
+
+    await expect(syncWorkshopArtifactCloudflareWaf(false, deps))
+      .rejects.toThrow('Duplicate Cloudflare WAF rule ref');
+  });
+
+  it('refuses when the readback changes an unmanaged rule', async () => {
+    const before = [
+      UNRELATED_CLOUDFLARE_RULE,
+      ...driftedMethodDeny(convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)),
+    ];
+    const readback = [
+      { ...UNRELATED_CLOUDFLARE_RULE, enabled: false },
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+    ];
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, before),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, readback),
+    ]);
+
+    await expect(syncWorkshopArtifactCloudflareWaf(true, deps))
+      .rejects.toThrow('unmanaged rule');
+  });
+
+  it('refuses when the readback does not match the plan', async () => {
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        driftedMethodDeny(convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        driftedMethodDeny(convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)),
+      ),
+    ]);
+
+    await expect(syncWorkshopArtifactCloudflareWaf(true, deps))
+      .rejects.toThrow('does not match the repository contract');
+  });
+});
+
+describe('Workshop artifact Firewall provider dispatch', () => {
+  it('fails closed when the provider variable is unset', async () => {
+    await expect(runWorkshopArtifactFirewallSync(false, undefined, {}))
+      .rejects.toThrow('Invalid platform selection');
+  });
+
+  it('fails closed on an unsupported provider value', async () => {
+    await expect(runWorkshopArtifactFirewallSync(false, undefined, {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'netlify',
+    })).rejects.toThrow('Invalid platform selection');
+  });
+
+  it('requires a zone id for Cloudflare', async () => {
+    await expect(runWorkshopArtifactFirewallSync(false, undefined, {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+    })).rejects.toThrow('requires --zone-id or CLOUDFLARE_ZONE_ID');
+  });
+
+  it('rejects --zone-id for Vercel', async () => {
+    await expect(runWorkshopArtifactFirewallSync(false, 'zone-id', {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
+    })).rejects.toThrow('only valid with DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare');
   });
 });

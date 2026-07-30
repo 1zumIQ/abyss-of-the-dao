@@ -4,10 +4,9 @@ import { dirname } from 'node:path';
 
 import { z } from 'zod';
 
-export const workshopPlatformProviderSchema = z.enum([
-  'cloudflare',
-  'vercel',
-]);
+import { platformProviderSchema } from '@daoyuan/schema/platform-provider';
+
+export const workshopPlatformProviderSchema = platformProviderSchema;
 export const workshopDeploymentTargetSchema = z.enum([
   'preview',
   'production',

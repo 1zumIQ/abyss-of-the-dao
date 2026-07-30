@@ -37,7 +37,7 @@ function vercelEnvironment(
       }),
   };
   for (const name of cloudflareOnlyEnvironmentNames) {
-    selectedEnvironment[name] = '';
+    delete selectedEnvironment[name];
   }
   return selectedEnvironment;
 }

@@ -201,11 +201,18 @@ describe('monorepo operational safety', () => {
       'SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002',
     );
     expect(rootPackage.scripts?.dev).toContain('turbo run dev:vercel');
-    expect(rootPackage.scripts?.build).toContain(
+    expect(rootPackage.scripts?.build).toBe('pnpm build:cloudflare');
+    expect(rootPackage.scripts?.['build:cloudflare']).toContain(
       'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
     );
-    expect(rootPackage.scripts?.build).toContain(
+    expect(rootPackage.scripts?.['build:cloudflare']).toContain(
       'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare',
+    );
+    expect(rootPackage.scripts?.['build:vercel']).toContain(
+      'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
+    );
+    expect(rootPackage.scripts?.['build:vercel']).toContain(
+      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel',
     );
 
     const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
@@ -222,6 +229,36 @@ describe('monorepo operational safety', () => {
     const wikiVercel = readJson<VercelConfig>('apps/wiki/vercel.json');
     expect(wikiVercel.buildCommand).toContain(
       'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
+    );
+  });
+
+  it('routes Wiki Cloudflare deploy commands through the workspace runner', () => {
+    expect(rootPackage.scripts?.['deploy:wiki:preview']).toBe(
+      'pnpm --filter @daoyuan/wiki cf:deploy:preview',
+    );
+    expect(rootPackage.scripts?.['deploy:wiki:production']).toBe(
+      'pnpm --filter @daoyuan/wiki cf:deploy:production',
+    );
+    expect(rootPackage.scripts?.['deploy:wiki:check:preview']).toBe(
+      'pnpm --filter @daoyuan/wiki cf:check:preview',
+    );
+    expect(rootPackage.scripts?.['deploy:wiki:check:production']).toBe(
+      'pnpm --filter @daoyuan/wiki cf:check:production',
+    );
+  });
+
+  it('keeps Cloudflare Workflow orchestration tests in the Workshop gate', () => {
+    expect(workshopPackage.scripts?.['test:workflow:cloudflare']).toBe(
+      'vitest run --config vitest.workers.config.ts',
+    );
+    expect(workshopPackage.scripts?.test).toContain(
+      'test:workflow:cloudflare',
+    );
+    expect(workshopPackage.scripts?.lint).toContain(
+      'vitest.workers.config.ts',
+    );
+    expect(workshopPackage.scripts?.typecheck).toContain(
+      'tsconfig.workers-test.json',
     );
   });
 

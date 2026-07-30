@@ -13,13 +13,15 @@ import {
   readRedisRestConfig,
 } from '@/platform/redis/server';
 import {
+  createWikiProviderRankingCache,
+} from '#wiki/provider/ranking-cache';
+import {
   getApplauseAccountIdentifier,
   getApplauseSourceIdentifier,
   readTrustedClientIpHeader,
   readApplauseRuntimeConfig,
   type ApplauseRuntimeConfig,
 } from './config';
-import { createRedisRankingCache } from './ranking-cache';
 import {
   createApplauseRankingSnapshotService,
   type ApplauseRankingSnapshots,
@@ -87,9 +89,8 @@ export function getApplauseRuntimeServices(
   const dpopSecurityRepository = new RedisDpopSecurityRepository(redisStore, {
     environment: config.environment,
   });
-  const rankingCache = createRedisRankingCache({
+  const rankingCache = createWikiProviderRankingCache({
     environment: config.environment,
-    store: redisStore,
     featuredTopDatasetFingerprint: catalog.featuredTopDatasetFingerprint,
     publishedVersionKeys: catalog.publishedVersionKeys,
   });

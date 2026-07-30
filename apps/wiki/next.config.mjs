@@ -1,11 +1,13 @@
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import { resolveWikiPlatformProvider } from './tooling/platform/provider.mjs';
+import { z } from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
-const platformProvider = resolveWikiPlatformProvider(process.env);
+const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
+  process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER,
+);
 const architectureBaselineDistDir = (() => {
   const requested = process.env.DAOYUAN_ARCHITECTURE_BASELINE_NEXT_DIST_DIR?.trim();
   if (!requested) return undefined;
@@ -198,6 +200,18 @@ const nextConfig = {
           },
         ],
       },
+      // Content negotiation varies on Accept. The Vercel provider appends
+      // the same header through vercel.json routes instead.
+      ...(platformProvider === 'cloudflare' ? [
+        {
+          source: '/:version(v[0-9]+)/characters/:name',
+          headers: [{ key: 'Vary', value: 'Accept' }],
+        },
+        {
+          source: '/:version(v[0-9]+)/lore/:category/:entry',
+          headers: [{ key: 'Vary', value: 'Accept' }],
+        },
+      ] : []),
     ];
   },
   ...(platformProvider === 'vercel' ? {

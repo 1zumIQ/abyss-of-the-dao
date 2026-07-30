@@ -1,0 +1,18 @@
+{
+  "extends": "@daoyuan/config/tsconfig/next.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/wiki-cloudflare-tsconfig.tsbuildinfo",
+    "customConditions": ["cloudflare"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/platform/providers/cloudflare/**/*.ts",
+    "src/app/composition/providers/cloudflare/**/*.ts",
+    "src/proxy.ts",
+    "vite.config.ts"
+  ],
+  "exclude": ["node_modules"]
+}

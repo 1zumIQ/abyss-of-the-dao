@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { z } from 'zod';
 import {
   APPLAUSE_FIREWALL_RULES,
@@ -12,6 +13,19 @@ import {
   type FirewallConfiguration,
   type FirewallRule,
 } from './applause-firewall-config';
+import {
+  createCloudflareWafClient,
+  type CloudflareWafClient,
+} from './cloudflare-waf-client';
+import {
+  CLOUDFLARE_WAF_PHASES,
+  cloudflareWafPreservationFingerprint,
+  createCloudflareWafRules,
+  planCloudflareWafRules,
+  type CloudflareWafPhase,
+  type CloudflareWafRulePlan,
+  type CloudflareWafRuleset,
+} from './cloudflare-waf-rules';
 
 export type FirewallConfig = FirewallConfiguration;
 
@@ -58,11 +72,11 @@ const firewallOverviewSchema: z.ZodType<FirewallOverview> = z.object({
 });
 
 export type FirewallSyncDependencies = {
-  readOverview(): FirewallOverview;
-  addRule(rule: FirewallRule): void;
-  editRule(id: string, rule: FirewallRule): void;
-  publish(): void;
-  discard(): void;
+  readOverview(): Promise<FirewallOverview>;
+  addRule(rule: FirewallRule): Promise<void>;
+  editRule(id: string, rule: FirewallRule): Promise<void>;
+  publish(): Promise<void>;
+  discard(): Promise<void>;
   log(message: string): void;
 };
 
@@ -82,28 +96,41 @@ function vercel(args: string[]): void {
   });
 }
 
-function readOverview(): FirewallOverview {
-  return firewallOverviewSchema.parse(
+function readOverview(): Promise<FirewallOverview> {
+  return Promise.resolve(firewallOverviewSchema.parse(
     readVercelJson(['firewall', 'overview', '--json']),
-  );
+  ));
 }
 
 const defaultDependencies: FirewallSyncDependencies = {
   readOverview,
-  addRule: (rule) => {
+  addRule: async (rule) => {
     vercel(['firewall', 'rules', 'add', '--json', JSON.stringify(rule), '--yes']);
   },
-  editRule: (id, rule) => {
+  editRule: async (id, rule) => {
     vercel([
       'firewall', 'rules', 'edit', id,
       '--json', JSON.stringify(rule),
       '--yes',
     ]);
   },
-  publish: () => vercel(['firewall', 'publish', '--yes']),
-  discard: () => vercel(['firewall', 'discard', '--yes']),
+  publish: async () => vercel(['firewall', 'publish', '--yes']),
+  discard: async () => vercel(['firewall', 'discard', '--yes']),
   log: (message) => console.log(message),
 };
+
+export type CloudflareWafSyncDependencies = CloudflareWafClient & {
+  log(message: string): void;
+};
+
+export function createCloudflareWafSyncDependencies(
+  zoneId: string,
+): CloudflareWafSyncDependencies {
+  return {
+    ...createCloudflareWafClient(zoneId),
+    log: (message) => console.log(message),
+  };
+}
 
 export function assertFirewallMigrationPreserved(
   before: FirewallConfig,
@@ -193,11 +220,11 @@ function planIsComplete(plan: ReturnType<typeof planApplauseFirewallRules>): boo
   return plan.add.length === 0 && plan.update.length === 0;
 }
 
-export function syncApplauseFirewall(
+export async function syncApplauseFirewall(
   apply: boolean,
   dependencies: FirewallSyncDependencies = defaultDependencies,
-): void {
-  const beforeOverview = dependencies.readOverview();
+): Promise<void> {
+  const beforeOverview = await dependencies.readOverview();
   if (!beforeOverview.active || !Array.isArray(beforeOverview.active.rules)) {
     throw new Error('Vercel returned an invalid Firewall overview');
   }
@@ -226,14 +253,14 @@ export function syncApplauseFirewall(
   try {
     for (const item of plan.update) {
       stagingStarted = true;
-      dependencies.editRule(item.id, item.desired);
+      await dependencies.editRule(item.id, item.desired);
     }
     for (const rule of plan.add) {
       stagingStarted = true;
-      dependencies.addRule(rule);
+      await dependencies.addRule(rule);
     }
 
-    const stagedOverview = dependencies.readOverview();
+    const stagedOverview = await dependencies.readOverview();
     assertActiveConfigUnchanged(before, stagedOverview.active);
     if (stagedOverview.draft === null) {
       throw new Error('Firewall changes were not staged as a draft');
@@ -242,19 +269,19 @@ export function syncApplauseFirewall(
     if (!planIsComplete(draftPlan)) throw new Error('Firewall draft is missing required changes');
     assertFirewallMigrationPreserved(before, stagedOverview.draft);
 
-    dependencies.publish();
+    await dependencies.publish();
     published = true;
   } catch (error) {
     if (!published && stagingStarted) {
       try {
-        const current = dependencies.readOverview();
+        const current = await dependencies.readOverview();
         const activePlan = planApplauseFirewallRules(current.active.rules);
         if (current.draft === null && planIsComplete(activePlan)) {
           assertFirewallMigrationPreserved(before, current.active);
           published = true;
         } else if (current.draft !== null) {
           if (canSafelyDiscardApplauseDraft(before, current.draft, plan)) {
-            dependencies.discard();
+            await dependencies.discard();
           } else {
             dependencies.log(
               'Firewall draft contains unproven changes and was preserved for manual review.',
@@ -268,7 +295,7 @@ export function syncApplauseFirewall(
     if (!published) throw error;
   }
 
-  const after = dependencies.readOverview();
+  const after = await dependencies.readOverview();
   if (after.draft !== null) throw new Error('Firewall still has unpublished changes after publish');
   const finalPlan = planApplauseFirewallRules(after.active.rules);
   if (!planIsComplete(finalPlan)) throw new Error('Published Firewall is missing required rules');
@@ -276,12 +303,137 @@ export function syncApplauseFirewall(
   dependencies.log('Published and verified all five applause Firewall rules.');
 }
 
-function main(): void {
-  const args = process.argv.slice(2);
-  if (args.some((arg) => arg !== '--apply')) {
-    throw new Error('Usage: pnpm sync:applause:waf [--apply]');
+// Cloudflare has no draft/publish lifecycle: changes converge in place, so
+// the safety net is the managed-ref identity, the unmanaged-rule preservation
+// fingerprint, and a full managed-set readback after applying.
+export async function syncApplauseCloudflareWaf(
+  apply: boolean,
+  dependencies: CloudflareWafSyncDependencies,
+): Promise<void> {
+  const phases: readonly CloudflareWafPhase[] = [
+    CLOUDFLARE_WAF_PHASES.custom,
+    CLOUDFLARE_WAF_PHASES.ratelimit,
+  ];
+  const desired = createCloudflareWafRules();
+  const stages: Array<{
+    phase: CloudflareWafPhase;
+    ruleset: CloudflareWafRuleset | null;
+    plan: CloudflareWafRulePlan;
+  }> = [];
+  for (const phase of phases) {
+    const ruleset = await dependencies.readPhase(phase);
+    stages.push({
+      phase,
+      ruleset,
+      plan: planCloudflareWafRules(phase, ruleset?.rules ?? [], desired),
+    });
   }
-  syncApplauseFirewall(args.includes('--apply'));
+  const reusable = stages.reduce((total, { plan }) => total + plan.reuse.length, 0);
+  const updates = stages.reduce((total, { plan }) => total + plan.update.length, 0);
+  const additions = stages.reduce((total, { plan }) => total + plan.add.length, 0);
+  dependencies.log(
+    `Applause Cloudflare WAF: ${reusable} reusable, ${updates} to update, ${additions} to add`,
+  );
+  for (const { plan } of stages) {
+    for (const item of plan.update) {
+      dependencies.log(`  ~ ${item.desired.ref} (${item.id})`);
+    }
+    for (const rule of plan.add) dependencies.log(`  + ${rule.ref}`);
+  }
+  if (!apply) {
+    dependencies.log('Dry run only. --apply requires separate remote-write authorization.');
+    return;
+  }
+  if (updates === 0 && additions === 0) {
+    dependencies.log('Cloudflare WAF already matches the repository contract.');
+    return;
+  }
+
+  const changed = stages.filter(
+    ({ plan }) => plan.add.length > 0 || plan.update.length > 0,
+  );
+  for (const { phase, ruleset, plan } of changed) {
+    if (!ruleset) {
+      await dependencies.createPhase(phase, plan.add);
+      continue;
+    }
+    for (const item of plan.update) {
+      await dependencies.updateRule(ruleset.id, item.id, item.desired);
+    }
+    for (const rule of plan.add) {
+      await dependencies.addRule(ruleset.id, rule);
+    }
+  }
+
+  for (const { phase, ruleset } of changed) {
+    const readback = await dependencies.readPhase(phase);
+    if (!readback) {
+      throw new Error('Cloudflare WAF phase readback is missing after synchronization');
+    }
+    if (
+      cloudflareWafPreservationFingerprint(readback.rules)
+      !== cloudflareWafPreservationFingerprint(ruleset?.rules ?? [])
+    ) {
+      throw new Error('Cloudflare WAF synchronization changed an unmanaged rule');
+    }
+    const readbackPlan = planCloudflareWafRules(phase, readback.rules, desired);
+    if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
+      throw new Error('Cloudflare WAF readback does not match the repository contract');
+    }
+  }
+  dependencies.log('Applied and verified all five applause Cloudflare WAF rules.');
 }
 
-if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) main();
+export async function runApplauseFirewallSync(
+  apply: boolean,
+  zoneId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<void> {
+  const provider = resolvePlatformProvider(env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
+  if (provider === 'cloudflare') {
+    if (!zoneId?.trim()) {
+      throw new Error('Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID');
+    }
+    await syncApplauseCloudflareWaf(
+      apply,
+      createCloudflareWafSyncDependencies(zoneId.trim()),
+    );
+    return;
+  }
+  if (zoneId) {
+    throw new Error('--zone-id is only valid with DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare');
+  }
+  await syncApplauseFirewall(apply);
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  let apply = false;
+  let zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === '--apply') {
+      apply = true;
+    } else if (argument === '--zone-id') {
+      const value = args[index + 1];
+      if (!value) throw new Error('Missing value for --zone-id');
+      zoneId = value;
+      index += 1;
+    } else if (argument?.startsWith('--zone-id=')) {
+      zoneId = argument.slice('--zone-id='.length);
+    } else {
+      throw new Error(
+        'Usage: DAOYUAN_WIKI_PLATFORM_PROVIDER=<vercel|cloudflare> '
+          + 'pnpm sync:applause:waf [--apply] [--zone-id <zone-id>]',
+      );
+    }
+  }
+  await runApplauseFirewallSync(apply, zoneId.trim() || undefined);
+}
+
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
+  main().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

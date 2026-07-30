@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-07-30
+> 最近更新：2026-07-31
 >
 > 决策依据：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -297,10 +297,13 @@ contract 负责。
 ### 7.5 Testing
 
 - 纯 step/domain behavior 继续在最窄单元层验证；
-- Workflow integration 使用 `cloudflare:test`/Workers test runtime 验证 durable
-  lifecycle；Vercel Provider 继续使用 `@workflow/vitest` 验证其 adapter；
+- Cloudflare entrypoint 使用 Node fallback runner + `WorkflowStep` harness 验证真实入口类
+  的步骤顺序、retry limit/delay 与 `NonRetryableError` 映射；当前 Miniflare pool 不支持用
+  synthetic `ExecutionContext` 直接构造 `WorkflowEntrypoint`，因此不把该组测试表述为
+  durable lifecycle integration。Vercel Provider 继续使用 `@workflow/vitest` 验证其
+  adapter；
 - 真实 Preview 验证 instance create、retry、fatal failure、status、logs 与 deploy
-  后行为；
+  后行为，并承担 Cloudflare binding/durable lifecycle 门禁；
 - 不重复测试已由 database/provider integration 覆盖的同一不变量。
 
 ## 8. 其它平台能力迁移门禁
@@ -345,7 +348,8 @@ contract 负责。
 
 升级按单向、离线顺序执行：
 
-1. 先完成 deterministic local build 与 local Workers/R2/Workflow tests。
+1. 先完成 deterministic local build、local Workers/R2 tests 与 Workflow entrypoint
+   orchestration tests。
 2. Preview 资源与 Production 完全隔离。
 3. 停止历史 Vercel Workshop 的写入和任务创建。
 4. 处理或明确废弃未完成的 Workflow DevKit instance。

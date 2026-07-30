@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.cloudflare.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/workshop-workers-test-tsconfig.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": [
+    "vinext-worker-entry.d.ts",
+    "worker-configuration.d.ts",
+    "vitest.workers.config.ts",
+    "src/**/*.workers.test.ts"
+  ],
+  "exclude": ["node_modules"]
+}

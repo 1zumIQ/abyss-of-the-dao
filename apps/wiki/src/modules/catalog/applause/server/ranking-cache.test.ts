@@ -18,13 +18,16 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import type { RedisExpiringValueStore, RedisExpiry } from '@/platform/redis/server';
 import {
-  createRedisRankingCache,
+  createVercelRuntimeRankingCache,
   getApplauseFullRankingCacheKey,
+  getApplauseFullRankingCacheTag,
   getApplauseRankingCacheTag,
   getApplauseRankingSnapshotFreshUntilMs,
   getApplauseWeeklyRankingCacheKey,
+  getApplauseWeeklyRankingCacheTag,
+  type RuntimeCacheBoundary,
+  type RuntimeCacheSetOptions,
 } from './ranking-cache';
 
 const AS_OF = '2026-07-10T12:00:00.000Z';
@@ -76,32 +79,32 @@ function fullSnapshot(asOf = AS_OF): ApplauseRankingResponse {
   };
 }
 
-function fakeRedisCache() {
+function fakeRuntimeCache() {
   const values = new Map<string, unknown>();
   const get = vi.fn(async (key: string): Promise<unknown | null> => (
     values.has(key) ? values.get(key) : null
   ));
-  const setWithExpiry = vi.fn(async (
+  const set = vi.fn(async (
     key: string,
     value: unknown,
-    _expiry: RedisExpiry,
+    _options?: RuntimeCacheSetOptions,
   ): Promise<void> => {
     values.set(key, value);
   });
   return {
-    store: { get, setWithExpiry } satisfies RedisExpiringValueStore,
+    boundary: { get, set } satisfies RuntimeCacheBoundary,
     get,
-    setWithExpiry,
+    set,
     values,
   };
 }
 
-describe('Redis applause ranking cache', () => {
-  it('uses versioned environment and registry scoped keys', async () => {
-    const redis = fakeRedisCache();
-    const cache = createRedisRankingCache({
+describe('Vercel applause Runtime Cache adapter', () => {
+  it('uses versioned environment and registry scoped keys and tags', async () => {
+    const runtime = fakeRuntimeCache();
+    const cache = createVercelRuntimeRankingCache({
       environment: 'preview',
-      store: redis.store,
+      getRuntimeCache: () => runtime.boundary,
       now: () => AS_OF_MS,
       registryFingerprint: 'registry-fixture',
       featuredTopDatasetFingerprint: 'dataset-fixture',
@@ -113,7 +116,7 @@ describe('Redis applause ranking cache', () => {
     await cache.setWeekly(weekly);
     await cache.setFull(full);
 
-    expect(redis.setWithExpiry).toHaveBeenNthCalledWith(
+    expect(runtime.set).toHaveBeenNthCalledWith(
       1,
       getApplauseWeeklyRankingCacheKey(
         'preview',
@@ -122,13 +125,27 @@ describe('Redis applause ranking cache', () => {
         'dataset-fixture',
       ),
       encodeApplauseWeeklyResponse(weekly),
-      { seconds: 11 },
+      {
+        name: 'applause-weekly-rankings',
+        tags: [
+          getApplauseRankingCacheTag('preview'),
+          getApplauseWeeklyRankingCacheTag('preview'),
+        ],
+        ttl: 11,
+      },
     );
-    expect(redis.setWithExpiry).toHaveBeenNthCalledWith(
+    expect(runtime.set).toHaveBeenNthCalledWith(
       2,
       getApplauseFullRankingCacheKey('preview', PERIODS, 'registry-fixture'),
       encodeApplauseRankingResponse(full),
-      { seconds: 11 },
+      {
+        name: 'applause-full-rankings',
+        tags: [
+          getApplauseRankingCacheTag('preview'),
+          getApplauseFullRankingCacheTag('preview'),
+        ],
+        ttl: 11,
+      },
     );
     expect(getApplauseRankingCacheTag('production')).not.toBe(
       getApplauseRankingCacheTag('preview'),
@@ -149,10 +166,10 @@ describe('Redis applause ranking cache', () => {
   it('caps full freshness at the first period boundary and preserves weekly freshness', async () => {
     const boundaryAsOf = '2026-07-10T15:59:50.000Z';
     const boundaryAtMs = Date.parse(boundaryAsOf);
-    const redis = fakeRedisCache();
-    const cache = createRedisRankingCache({
+    const runtime = fakeRuntimeCache();
+    const cache = createVercelRuntimeRankingCache({
       environment: 'development',
-      store: redis.store,
+      getRuntimeCache: () => runtime.boundary,
       now: () => boundaryAtMs,
       featuredTopDatasetFingerprint: 'dataset-fixture',
       publishedVersionKeys: PUBLISHED_VERSION_KEYS,
@@ -167,16 +184,16 @@ describe('Redis applause ranking cache', () => {
 
     await cache.setFull(full);
     await cache.setWeekly(weekly);
-    expect(redis.setWithExpiry.mock.calls[0][2]).toEqual({ seconds: 6 });
-    expect(redis.setWithExpiry.mock.calls[1][2]).toEqual({ seconds: 11 });
+    expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 6 }));
+    expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 11 }));
   });
 
   it('parses typed DTOs and treats null, malformed, mismatched, and expired values as misses', async () => {
     let nowMs = AS_OF_MS;
-    const redis = fakeRedisCache();
-    const cache = createRedisRankingCache({
+    const runtime = fakeRuntimeCache();
+    const cache = createVercelRuntimeRankingCache({
       environment: 'development',
-      store: redis.store,
+      getRuntimeCache: () => runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
       featuredTopDatasetFingerprint: 'dataset-fixture',
@@ -195,22 +212,22 @@ describe('Redis applause ranking cache', () => {
     );
 
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    expect(redis.get).toHaveReturnedWith(expect.any(Promise));
+    expect(runtime.get).toHaveReturnedWith(expect.any(Promise));
 
-    redis.values.set(weeklyKey, { schemaVersion: 1 });
+    runtime.values.set(weeklyKey, { schemaVersion: 1 });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
-    redis.values.set(fullKey, encodeApplauseRankingResponse({
+    runtime.values.set(fullKey, encodeApplauseRankingResponse({
       ...fullSnapshot(),
       periods: { ...PERIODS, day: '2026-07-09' } satisfies ApplausePeriods,
     }));
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
 
-    redis.values.set(weeklyKey, encodeApplauseWeeklyResponse(weeklySnapshot()));
+    runtime.values.set(weeklyKey, encodeApplauseWeeklyResponse(weeklySnapshot()));
     await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
 
     const currentWeekly = weeklySnapshot();
-    redis.values.set(weeklyKey, {
+    runtime.values.set(weeklyKey, {
       schemaVersion: 1,
       asOf: currentWeekly.asOf,
       timezone: currentWeekly.timezone,
@@ -224,7 +241,7 @@ describe('Redis applause ranking cache', () => {
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
     nowMs = AS_OF_MS;
-    redis.values.set(
+    runtime.values.set(
       weeklyKey,
       encodeApplauseWeeklyResponse(weeklySnapshot('2026-07-10T12:00:10.000Z')),
     );
@@ -233,10 +250,10 @@ describe('Redis applause ranking cache', () => {
 
   it('treats the final delivery headroom as a cache miss', async () => {
     let nowMs = AS_OF_MS;
-    const redis = fakeRedisCache();
-    const cache = createRedisRankingCache({
+    const runtime = fakeRuntimeCache();
+    const cache = createVercelRuntimeRankingCache({
       environment: 'development',
-      store: redis.store,
+      getRuntimeCache: () => runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
       featuredTopDatasetFingerprint: 'dataset-fixture',
@@ -253,29 +270,28 @@ describe('Redis applause ranking cache', () => {
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
   });
 
-  it('keeps Redis read and write failures best effort', async () => {
-    const readFailure = createRedisRankingCache({
+  it('keeps Runtime Cache factory, read, and write failures best effort', async () => {
+    const factoryFailure = createVercelRuntimeRankingCache({
       environment: 'development',
-      store: {
-        get: async () => { throw new Error('read failed'); },
-        setWithExpiry: async () => undefined,
-      },
+      getRuntimeCache: () => { throw new Error('runtime cache unavailable'); },
       now: () => AS_OF_MS,
       featuredTopDatasetFingerprint: 'dataset-fixture',
       publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
-    await expect(readFailure.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+    await expect(factoryFailure.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+    await expect(factoryFailure.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
 
-    const writeFailure = createRedisRankingCache({
+    const operationFailure = createVercelRuntimeRankingCache({
       environment: 'development',
-      store: {
-        get: async () => null,
-        setWithExpiry: async () => { throw new Error('write failed'); },
-      },
+      getRuntimeCache: () => ({
+        get: async () => { throw new Error('read failed'); },
+        set: async () => { throw new Error('write failed'); },
+      }),
       now: () => AS_OF_MS,
       featuredTopDatasetFingerprint: 'dataset-fixture',
       publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
-    await expect(writeFailure.setFull(fullSnapshot())).resolves.toBeUndefined();
+    await expect(operationFailure.getFull(PERIODS)).resolves.toBeUndefined();
+    await expect(operationFailure.setFull(fullSnapshot())).resolves.toBeUndefined();
   });
 });

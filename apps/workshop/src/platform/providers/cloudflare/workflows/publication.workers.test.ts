@@ -1,0 +1,177 @@
+import { NonRetryableError } from 'cloudflare:workflows';
+import { afterEach, expect, it } from 'vitest';
+
+import {
+  publicationWorkflowInputCodec,
+} from '@/modules/publication/domain';
+import {
+  WorkshopReleasePublicationWorkflow,
+} from '@/platform/providers/cloudflare/workflows/publication';
+import {
+  createRecordingWorkflowStep,
+  createWorkflowEntrypointTestContext,
+} from '../../../../../tooling/testing/cloudflare-workflow-step-harness';
+import {
+  installPublicationWorkflowTestContext,
+  publicationWorkflowTestAssetObjectIds,
+  publicationWorkflowTestInput,
+  publicationWorkflowTestRetryableFailure,
+} from '../../../../../tooling/testing/publication-workflow-fixture';
+import {
+  resetWorkshopPublicationWorkflowStepService,
+} from '../../../../../tooling/testing/publication-workflow-step-service';
+
+const instanceId = 'wf-publication-workers-test';
+
+function createWorkflow() {
+  return new WorkshopReleasePublicationWorkflow(
+    createWorkflowEntrypointTestContext(),
+    {} as CloudflareEnv,
+  );
+}
+
+function createWorkflowEvent(
+  overrides: Readonly<{ instanceId?: string }> = {},
+) {
+  return {
+    payload: publicationWorkflowInputCodec.encode(publicationWorkflowTestInput),
+    timestamp: new Date('2026-07-29T00:00:00.000Z'),
+    instanceId: overrides.instanceId ?? instanceId,
+    workflowName: 'daoyuan-workshop-test-publication',
+  };
+}
+
+afterEach(() => {
+  resetWorkshopPublicationWorkflowStepService();
+});
+
+it('executes the publication step sequence', async () => {
+  const { order } = installPublicationWorkflowTestContext();
+  const harness = createRecordingWorkflowStep();
+
+  const result = await createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  );
+
+  expect(result).toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded' },
+  });
+  expect(harness.stepNames()).toEqual([
+    'register publication attempt',
+    'plan publication objects',
+    'list publication assets',
+    ...publicationWorkflowTestAssetObjectIds.map(
+      (objectId) => `publish asset ${objectId}`,
+    ),
+    'build publication artifact',
+    'prepare registry publication',
+    'publish registry snapshot',
+  ]);
+  expect(order).toEqual([
+    'register_attempt',
+    'plan_objects',
+    'publish_assets',
+    'publish_assets',
+    'publish_assets',
+    'build_artifact',
+    'prepare_registry_publication',
+    'publish_registry_snapshot',
+  ]);
+  for (const call of harness.calls) {
+    expect(call.attempts).toBe(1);
+    expect(call.delays).toEqual([]);
+  }
+});
+
+it('maps a boundary failure to a non-retryable step error', async () => {
+  const { service } = installPublicationWorkflowTestContext();
+  const harness = createRecordingWorkflowStep();
+
+  const rejection = createWorkflow().run(
+    createWorkflowEvent({ instanceId: ' invalid workflow run id ' }),
+    harness.step,
+  );
+
+  await expect(rejection).rejects.toBeInstanceOf(NonRetryableError);
+  expect(harness.stepNames()).toEqual(['register publication attempt']);
+  const [registerCall] = harness.calls;
+  expect(registerCall?.attempts).toBe(1);
+  expect(registerCall?.delays).toEqual([]);
+  expect(service.registerAndClaimAttempt).not.toHaveBeenCalled();
+});
+
+it('retries a retryable step failure with the classified delay', async () => {
+  const transientError = new Error('temporary planning failure');
+  const { service, order } = installPublicationWorkflowTestContext();
+  const attempts: number[] = [];
+  service.classifyFailure.mockReturnValue({
+    failure: publicationWorkflowTestRetryableFailure.failure,
+    retryAfterMs: 250,
+  });
+  service.planObjects.mockImplementationOnce(async () => {
+    order.push('plan_objects');
+    throw transientError;
+  });
+  const harness = createRecordingWorkflowStep();
+
+  const result = await createWorkflow().run(
+    createWorkflowEvent(),
+    harness.step,
+  );
+
+  expect(result).toMatchObject({
+    schemaVersion: 1,
+    data: { status: 'succeeded' },
+  });
+  expect(service.planObjects).toHaveBeenCalledTimes(2);
+  const planCall = harness.calls.find(
+    (call) => call.name === 'plan publication objects',
+  );
+  expect(planCall?.attempts).toBe(2);
+  expect(planCall?.delays).toEqual([250]);
+  expect(service.classifyFailure).toHaveBeenCalledWith(
+    'plan_objects',
+    transientError,
+  );
+  expect(order.filter((phase) => phase === 'plan_objects')).toHaveLength(2);
+  expect(service.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(attempts).toEqual([]);
+});
+
+it('bounds retries at three and records the classified failure', async () => {
+  const transientError = new Error('persistent planning failure');
+  const { service, order } = installPublicationWorkflowTestContext();
+  service.planObjects.mockImplementation(async () => {
+    order.push('plan_objects');
+    throw transientError;
+  });
+  const harness = createRecordingWorkflowStep();
+
+  const rejection = createWorkflow().run(createWorkflowEvent(), harness.step);
+
+  await expect(rejection).rejects.toThrow(
+    'Release publication failed safely',
+  );
+  expect(service.planObjects).toHaveBeenCalledTimes(4);
+  expect(harness.stepNames()).toEqual([
+    'register publication attempt',
+    'plan publication objects',
+    'record publication failure',
+  ]);
+  const planCall = harness.calls.find(
+    (call) => call.name === 'plan publication objects',
+  );
+  expect(planCall?.attempts).toBe(4);
+  expect(planCall?.delays).toEqual([1_000, 1_000, 1_000]);
+  expect(order).toEqual([
+    'register_attempt',
+    'plan_objects',
+    'plan_objects',
+    'plan_objects',
+    'plan_objects',
+    'record_execution_failure',
+  ]);
+  expect(service.recordExecutionFailure).toHaveBeenCalledTimes(1);
+});

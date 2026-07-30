@@ -41,24 +41,25 @@ describe('getApplauseWriteAllowedOrigins', () => {
       NEXT_PUBLIC_SITE_URL: 'https://daoyuan.mayuworld.com',
       NEXT_PUBLIC_CANONICAL_ORIGIN: 'https://daoyuan.mayuworld.com',
       NEXT_PUBLIC_LEGACY_ORIGINS: 'https://daoyuan.vercel.app',
-      VERCEL_URL: 'deploy-abc.vercel.app',
       APPLAUSE_ALLOWED_ORIGINS: 'https://extra.example, https://also.example/path',
     });
     expect(origins.has('https://example.test')).toBe(true);
     expect(origins.has('https://daoyuan.mayuworld.com')).toBe(true);
     expect(origins.has('https://daoyuan.vercel.app')).toBe(true);
-    expect(origins.has('https://deploy-abc.vercel.app')).toBe(true);
     expect(origins.has('https://extra.example')).toBe(true);
     expect(origins.has('https://also.example')).toBe(true);
   });
 
-  it('does not import Vercel deployment origins into the Cloudflare allowlist', () => {
+  it('never imports Vercel deployment origins in the Cloudflare provider runtime', () => {
     const origins = getApplauseWriteAllowedOrigins(writeRequest(), {
-      DAOYUAN_ENVIRONMENT: 'preview',
       VERCEL_URL: 'deploy-abc.vercel.app',
+      VERCEL_BRANCH_URL: 'feature.example.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
     });
 
     expect(origins.has('https://deploy-abc.vercel.app')).toBe(false);
+    expect(origins.has('https://feature.example.vercel.app')).toBe(false);
+    expect(origins.has('https://production.example.com')).toBe(false);
   });
 });
 

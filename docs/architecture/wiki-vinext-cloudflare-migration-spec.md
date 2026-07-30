@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-07-29
+> 最近更新：2026-07-31
 >
 > 决策依据：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
@@ -32,9 +32,11 @@
 7. Cloudflare 是独立新线路：`dev-cf` 不用于 Vercel deploy，不修改现有 Vercel
    Preview/Production deployment、domain、environment variable、canonical 或 redirect，
    也不主动执行旧域名/用户偏好迁移。现有迁移实现保留，供其它分支复用。
-8. Cloudflare 只交付 Wiki，不组合现有 Workshop 或 Scripts：不配置 zone upstream，
-   不 proxy、redirect 或改写它们的请求；`/workshop/**`、`/workshop-static/**`、
-   `/scripts/**` 与 `/scripts-static/**` 在 CF Wiki 失败关闭。
+8. Cloudflare 只交付 Wiki，不组合现有 Workshop 或 Scripts：不配置 Workshop zone upstream，
+   不 proxy、redirect 或改写 Workshop 请求；`/workshop/**` 与 `/workshop-static/**`
+   在 CF Wiki 失败关闭。Scripts 保持 Vercel-only，不部署 CF Worker；仅当显式设置
+   `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 与合法 `SCRIPTS_ZONE_ORIGIN` 时，CF Wiki 匿名
+   proxy `/scripts/**` 与 `/scripts-static/**` 到该 Vercel origin，否则失败关闭 404。
 9. V1 不声明 KV、D1 或 Durable Objects state binding，不实现 Redis 双写、导入、
    cutover 或 migration tooling；后续状态迁移必须由独立 ADR 重新立项。
 
@@ -46,7 +48,8 @@
 - vinext/Vite/Wrangler 配置和 Wiki-owning Cloudflare bindings。
 - Wiki 默认 zone、静态资产、RSC、SSR、SSG/ISR、Route Handlers、Server Actions、
   metadata、图片与 OG image 行为。
-- Wiki-owned routes；Workshop/Scripts prefixes 的显式 404 边界。
+- Wiki-owned routes；Workshop prefixes 的显式 404 边界，以及 Scripts prefixes 的可选匿名
+  proxy/失败关闭边界。
 - Wiki 的 Auth、Sharing、Applause、DPoP 与短期 attempt/grant 状态 provider。
 - Wiki 的公开响应缓存、Runtime Cache replacement、浏览器分析、性能观测、
   Worker logs、readiness 与运行时环境配置。
@@ -128,10 +131,12 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
   Preview Worker `daoyuan-wiki-preview`；不得把 Preview vars/bindings 部署为
   Production Worker 的 traffic split。
 - Cloudflare bindings 只在 Wiki composition root 解码并注入 provider adapters。
-- `/workshop/**`、`/workshop-static/**`、`/scripts/**` 与 `/scripts-static/**` 不注册
-  upstream、proxy 或 redirect，按未命中 Wiki route 返回 404。Worker bindings/config
-  不包含 `WORKSHOP_ZONE_ORIGIN`、`SCRIPTS_ZONE_ORIGIN` 或对应 enable flag，readiness
-  也不探测这些 delivery units。
+- `/workshop/**` 与 `/workshop-static/**` 不注册 upstream、proxy 或 redirect，按未命中
+  Wiki route 返回 404。`/scripts/**` 与 `/scripts-static/**` 仅在
+  `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 为合法 bare origin 时匿名
+  proxy 到该 Vercel origin，否则按未命中 Wiki route 返回 404。Worker bindings/config
+  不包含 `WORKSHOP_ZONE_ORIGIN` 或对应 enable flag；`SCRIPTS_ZONE_ORIGIN` 是可选 vars，
+  readiness 也不探测这些 delivery units。
 - 现有 Workshop/Vercel/Neon 与 Scripts/Vercel/CDN 完全位于 CF Wiki runtime graph
   之外；不得用 header/HTML rewrite、service binding 或隐式 fallback 重新引入。
 
@@ -313,8 +318,8 @@ schema、adapter interface、migration command 或占位实现。
   vinext 基线，用于差异分析；本地 Next build 不授权远端 Vercel deploy。
 - Wiki workspace build 必须显式选择
   `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare`；Vercel 组合 `next build`、
-  Multi-Zone、既有 assets/cache/analytics，Cloudflare 组合 vinext、zone 404 与对应
-  Cloudflare adapters。选择器缺失或非法时失败关闭。
+  Multi-Zone、既有 assets/cache/analytics，Cloudflare 组合 vinext、Workshop zone 404、
+  可选 Scripts zone proxy 与对应 Cloudflare adapters。选择器缺失或非法时失败关闭。
 - Cloudflare Preview 完成 route、headers、Auth、共享数据、cache 与浏览器
   验收后，`dev-cf` 的公开 Wiki 命令可以切换到 vinext；Vercel 线上生命周期仍在本 ADR
   范围外。
@@ -329,7 +334,8 @@ schema、adapter interface、migration command 或占位实现。
 3. **Upstash on Workers 验证**：验证 REST client、Lua、deadline、readiness、环境隔离和
    真实 provider contract；V1 不改写 Redis 数据模型。
 4. **Preview 验收**：真实 Cloudflare Preview 上验证 Wiki routes、Auth、Applause、Sharing、
-   cache、observability，以及 Workshop/Scripts prefixes 的 404 边界。
+   cache、observability，Workshop prefixes 的 404 边界，以及 Scripts prefixes 的
+   proxy/失败关闭边界。
 5. **Cloudflare 显式部署**：获得单独授权后只创建/更新 Cloudflare resource、Custom
    Domain 或 deployment；不得借此修改现有 Vercel 线路或迁移生产数据。
 
@@ -349,7 +355,8 @@ schema、adapter interface、migration command 或占位实现。
   `https://preview.cf.daoyuan.mayuworld.com` 和 `https://cf.daoyuan.mayuworld.com`；
   运行时代码不存在旧 Vercel 或 DaoYuan production host fallback。
 - Preview 环境证明 Wiki URL/API/Auth/Redis-derived state/cache/analytics 行为等价，并
-  证明 Workshop/Scripts prefixes 404，且不会访问对应的 Vercel deployment 或 CDN。
+  证明 Workshop prefixes 404；Scripts prefixes 未启用 proxy 时 404，启用后只访问已配置的
+  Scripts Vercel origin，不访问其它 Vercel deployment 或 CDN。
 - 没有创建、修改或推广任何 Vercel deployment；旧 Vercel domains、env、canonical、
   redirects 与线上代码保持不变。迁移兼容代码仍可构建，但 Cloudflare 配置不激活 legacy
   origin 或迁移横幅。
@@ -359,6 +366,8 @@ schema、adapter interface、migration command 或占位实现。
 Workers runtime 冒烟、Cloudflare Analytics beacon、Cloudflare no-store headers 以及
 Workshop/Scripts 六个代表路径 404 验证。未执行任何 Cloudflare/Vercel 远端写入；真实
 Preview OAuth、Upstash provider、Cloudflare Images、Cache 和浏览器 E2E 仍是发布门禁。
+其中 Scripts 404 是历史证据，已由 2026-07-30 的可选匿名 proxy 决策取代；当前本地测试
+覆盖 disabled/misconfigured 404、严格 origin egress 与敏感 header 剥离。
 
 ## 9. 未决问题
 

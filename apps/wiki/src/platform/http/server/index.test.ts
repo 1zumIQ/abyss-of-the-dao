@@ -24,23 +24,13 @@ describe('HTTP request origin', () => {
     })).toBe('http://preview.example.test');
   });
 
-  it('maps Vercel proxy hosts to the environment-specific deployment URL', () => {
+  it('never adapts Vercel proxy hosts in the Cloudflare provider runtime', () => {
     expect(getRequestHeadersOrigin(headerReader({ host: 'vercel.com' }), {
       fallbackUrl: 'https://localhost:3000',
       env: {
         VERCEL_ENV: 'preview',
         VERCEL_BRANCH_URL: 'feature.example.vercel.app',
         VERCEL_PROJECT_PRODUCTION_URL: 'production.example.com',
-      },
-    })).toBe('https://feature.example.vercel.app');
-  });
-
-  it('does not activate the Vercel host adapter in the Cloudflare runtime', () => {
-    expect(getRequestHeadersOrigin(headerReader({ host: 'vercel.com' }), {
-      fallbackUrl: 'https://fallback.example',
-      env: {
-        DAOYUAN_ENVIRONMENT: 'preview',
-        VERCEL_BRANCH_URL: 'feature.example.vercel.app',
       },
     })).toBe('https://vercel.com');
   });
