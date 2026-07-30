@@ -178,6 +178,8 @@ export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
   /** Shared product brand rendered before every fallback or page-registered title. */
   brand?: ReactNode;
+  /** Compact brand mark shown when the scroll-to-top action enters the top bar. */
+  brandMarkSrc?: string;
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
   /** Show the shared top-bar action only after the window has left the page top. */
@@ -200,6 +202,7 @@ export type MobileShellProps = {
 export function MobileShell({
   tabs,
   brand,
+  brandMarkSrc,
   title,
   scrollToTop = false,
   menuFooterItems = [],
@@ -274,6 +277,7 @@ export function MobileShell({
           {hideChrome ? null : (
             <MobileTopBar
               brand={brand}
+              brandMarkSrc={brandMarkSrc}
               title={title}
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
@@ -344,15 +348,29 @@ export function MobileShellTopBarActions({ children }: { children?: ReactNode })
 
 export function MobileShellTitle({
   brand,
+  brandMarkSrc,
   children,
+  collapsed = false,
 }: {
   brand: ReactNode;
+  brandMarkSrc?: string;
   children: ReactNode;
+  collapsed?: boolean;
 }) {
   return (
-    <span className="c-mobile-shell-title">
-      <span className="c-mobile-shell-title__brand">{brand}</span>
-      <span className="c-mobile-shell-title__divider" aria-hidden="true" />
+    <span
+      className="c-mobile-shell-title"
+      data-brand-collapsed={collapsed ? 'true' : undefined}
+    >
+      {brandMarkSrc ? (
+        <span className="c-mobile-shell-title__mark" aria-hidden="true">
+          <img src={brandMarkSrc} alt="" width="96" height="96" />
+        </span>
+      ) : null}
+      <span className="c-mobile-shell-title__context">
+        <span className="c-mobile-shell-title__brand">{brand}</span>
+        <span className="c-mobile-shell-title__divider" aria-hidden="true" />
+      </span>
       <span className="c-mobile-shell-title__page">{children}</span>
     </span>
   );
@@ -364,6 +382,7 @@ export function MobileShellTitle({
 
 type MobileTopBarProps = {
   brand?: ReactNode;
+  brandMarkSrc?: string;
   title: ReactNode;
   scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
@@ -376,6 +395,7 @@ type MobileTopBarProps = {
 
 function MobileTopBar({
   brand,
+  brandMarkSrc,
   title,
   scrollToTop,
   menuFooterItems,
@@ -398,6 +418,8 @@ function MobileTopBar({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreSearchFocusRef = useRef(false);
+  const scrollTopVisible = useScrollTopVisibility(scrollToTop);
+  const showScrollTopAction = scrollToTop && !searchOpen && scrollTopVisible;
 
   function closeSearch(): void {
     restoreSearchFocusRef.current = true;
@@ -422,17 +444,23 @@ function MobileTopBar({
         <div className="c-mobile-topbar__heading">
           <h1 className="c-mobile-topbar__title">
             {brand ? (
-              <MobileShellTitle brand={brand}>{resolvedTitle}</MobileShellTitle>
+              <MobileShellTitle
+                brand={brand}
+                brandMarkSrc={brandMarkSrc}
+                collapsed={showScrollTopAction}
+              >
+                {resolvedTitle}
+              </MobileShellTitle>
             ) : resolvedTitle}
           </h1>
         </div>
       )}
       <div className="c-mobile-topbar__actions">
+        {showScrollTopAction ? <ScrollTopAction /> : null}
         <div
           className="c-mobile-topbar__leading-actions"
           ref={topBarActionsRef}
         />
-        {scrollToTop && !searchOpen ? <MobileShellScrollTopAction /> : null}
         {chrome?.leadingActions}
         {search ? (
           <div className="c-mobile-topbar__search-action-slot">
@@ -869,13 +897,18 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
 const SCROLL_TOP_VISIBILITY_THRESHOLD = 24;
 
 /**
- * Shared mobile top-bar affordance. It stays out of the action row while the
- * document is already at the top and batches scroll reads to one animation frame.
+ * Tracks whether the document has left the page top and batches scroll reads to
+ * one animation frame. Consumers can coordinate related chrome from one state.
  */
-export function MobileShellScrollTopAction() {
+function useScrollTopVisibility(enabled = true): boolean {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    if (!enabled) {
+      setVisible(false);
+      return;
+    }
+
     let frame = 0;
 
     const updateVisibility = () => {
@@ -893,9 +926,21 @@ export function MobileShellScrollTopAction() {
       window.removeEventListener('scroll', updateVisibility);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [enabled]);
 
-  if (!visible) return null;
+  return visible;
+}
+
+function ScrollTopAction() {
+  const handleClick = useCallback(() => {
+    window.scrollTo({
+      top: 0,
+      behavior: typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    });
+  }, []);
 
   return (
     <button
@@ -903,15 +948,19 @@ export function MobileShellScrollTopAction() {
       className="c-mobile-topbar__action c-mobile-topbar__scroll-top"
       aria-label="返回顶部"
       title="返回顶部"
-      onClick={() => window.scrollTo({
-        top: 0,
-        behavior: typeof window.matchMedia === 'function'
-          && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'auto'
-          : 'smooth',
-      })}
+      onClick={handleClick}
     >
       <ArrowUpToLine aria-hidden="true" />
     </button>
   );
+}
+
+/**
+ * Standalone shared affordance for consumers that do not use MobileTopBar.
+ */
+export function MobileShellScrollTopAction() {
+  const visible = useScrollTopVisibility();
+  if (!visible) return null;
+
+  return <ScrollTopAction />;
 }

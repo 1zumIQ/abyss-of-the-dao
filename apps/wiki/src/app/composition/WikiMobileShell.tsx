@@ -114,6 +114,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     <MobileShell
       tabs={tabs}
       brand="道渊 WIKI"
+      brandMarkSrc="/daoyuan-logo.png"
       title={section ? SECTION_TITLES[section] : '目录'}
       scrollToTop={section !== undefined}
       menuFooterItems={menuFooterItems}
