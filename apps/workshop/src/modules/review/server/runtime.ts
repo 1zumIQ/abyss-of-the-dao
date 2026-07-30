@@ -15,8 +15,8 @@ import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';
 import {
-  createVercelWorkshopPublicationWorkflowDispatcher,
-} from '@/modules/publication/workflow';
+  createWorkshopPublicationWorkflowDispatcher,
+} from '#workshop/provider/publication-workflow';
 import {
   activeWorkshopValidationRuleset,
 } from '@/modules/validation/server/active-ruleset';
@@ -24,11 +24,9 @@ import {
   createPublishedWorkshopValidationCatalogPort,
 } from '@/modules/validation/server/published-catalog';
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
@@ -58,8 +56,8 @@ export function createWorkshopReviewRuntime(
   const dispatchService = environment === process.env
     ? getWorkshopPublicationRequestDispatchService()
     : createWorkshopPublicationRequestDispatchService(environment);
-  const blobPlatform = createVercelBlobPlatform(
-    resolveWorkshopRuntimeBlobConfig(environment),
+  const blobPlatform = createWorkshopBlobPlatform(
+    resolveWorkshopBlobProviderConfig(environment),
   );
   const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   const review = createWorkshopReviewService<WorkshopDatabaseTransaction>({
@@ -81,7 +79,7 @@ export function createWorkshopReviewRuntime(
   });
   return createWorkshopReviewRequestService(requestIdentity, review, {
     dispatchRegisteredAttempt(releasePublicationId) {
-      return createVercelWorkshopPublicationWorkflowDispatcher(
+      return createWorkshopPublicationWorkflowDispatcher(
         dispatchService,
       ).dispatchRegisteredAttempt(releasePublicationId);
     },

@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { getDownloadUrl } from '@vercel/blob';
-
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -21,6 +19,7 @@ import {
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import {
+  isCanonicalWorkshopPublicUrlPair,
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,
@@ -229,18 +228,7 @@ function publicUrlMatchesPathname(
   downloadUrl: string,
   pathname: ServerOwnedBlobPathname,
 ): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.pathname === `/${pathname}`
-      && parsed.search === ''
-      && parsed.hash === ''
-      && getDownloadUrl(url) === downloadUrl;
-  } catch {
-    return false;
-  }
+  return isCanonicalWorkshopPublicUrlPair(url, downloadUrl, pathname);
 }
 
 function writeMatches(

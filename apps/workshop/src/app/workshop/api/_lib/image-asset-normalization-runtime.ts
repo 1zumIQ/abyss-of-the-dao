@@ -5,7 +5,7 @@ import {
 } from '@/modules/authoring/server/drizzle-draft-write';
 import {
   normalizeWorkshopImage,
-} from '@/modules/assets/server/image-normalizer';
+} from '#workshop/provider/image';
 import {
   createWorkshopImageAssetRuntime,
   type WorkshopImageAssetRuntime,

@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { getDownloadUrl } from '@vercel/blob';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -11,6 +10,7 @@ import {
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
+import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -83,7 +83,7 @@ function releaseDocumentDestination(
   }
   return Object.freeze({
     url,
-    downloadUrl: getDownloadUrl(url),
+    downloadUrl: workshopPublicDownloadUrl(url),
   });
 }
 

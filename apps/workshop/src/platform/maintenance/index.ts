@@ -18,3 +18,7 @@ export const workshopMaintenanceExecutionEnvironmentSchema = z.enum([
 export type WorkshopMaintenanceExecutionEnvironment = z.infer<
   typeof workshopMaintenanceExecutionEnvironmentSchema
 >;
+
+export type {
+  WorkshopMaintenanceTargetExecution,
+} from './target-port';

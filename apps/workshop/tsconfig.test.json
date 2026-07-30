@@ -5,6 +5,7 @@
     "types": ["node", "@testing-library/jest-dom/vitest"]
   },
   "include": [
+    "cloudflare-storage-test-globals.d.ts",
     "next-env.d.ts",
     "vitest.config.ts",
     "vitest.workflow.config.ts",

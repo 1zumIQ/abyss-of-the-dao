@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const BUILD_ENVIRONMENT_NAMES = [
   'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+  'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
   'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   'DAOYUAN_WORKSHOP_ZONE_ENABLED',
   'VERCEL_ENV',
@@ -24,6 +25,7 @@ async function importNextConfig(label: string): Promise<WorkshopNextConfigModule
 
 function clearBuildEnvironment(): void {
   for (const name of BUILD_ENVIRONMENT_NAMES) vi.stubEnv(name, undefined);
+  vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'vercel');
 }
 
 afterEach(() => vi.unstubAllEnvs());

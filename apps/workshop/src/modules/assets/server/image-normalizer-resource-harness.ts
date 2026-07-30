@@ -127,7 +127,10 @@ async function measureChild(pathname: string): Promise<void> {
 }
 
 function childEnvironment(): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { NODE_ENV: 'test' };
+  const environment: NodeJS.ProcessEnv = {
+    NODE_ENV: 'test',
+    DAOYUAN_ENVIRONMENT: 'development',
+  };
   for (const name of ['PATH', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot']) {
     const value = process.env[name];
     if (value !== undefined) environment[name] = value;

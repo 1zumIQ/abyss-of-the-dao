@@ -14,7 +14,6 @@ import {
 import {
   createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort,
-  createPrivateArtifactSigner,
   createUpstashArtifactDpopReplayStore,
   getWorkshopMaterializedRegistryRuntime,
   readDrizzlePrivateArtifactFact,
@@ -22,12 +21,15 @@ import {
   type PrivateArtifactFactV1,
 } from '@/modules/registry/server/artifact-download-runtime';
 import {
+  createWorkshopPrivateArtifactSigner,
+} from '#workshop/provider/artifact-signer';
+import {
   buildRegistryCurrentBlobPathname,
 } from '@/platform/blob';
 import {
-  createVercelBlobPlatform,
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import { withWorkshopDb } from '@/platform/database/server';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
@@ -57,8 +59,8 @@ async function probeWorkshopDatabase(
 async function probeWorkshopBlob(
   environment: WorkshopMonitoringEnvironment,
 ): Promise<void> {
-  const platform = createVercelBlobPlatform(
-    resolveWorkshopRuntimeBlobConfig(environment),
+  const platform = createWorkshopBlobPlatform(
+    resolveWorkshopBlobProviderConfig(environment),
   );
   const current = await platform.privateStore.head(
     buildRegistryCurrentBlobPathname(),
@@ -74,7 +76,7 @@ function resolveWorkshopDownloadReadinessConfiguration(
   const session = parseAuthSessionRuntimeConfigSchema(environment).config;
   const origin = parseAuthOriginRuntimeConfigSchema(environment).config;
   const subject = parseApplauseRuntimeConfigSchema(environment).config;
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
+  const blob = resolveWorkshopBlobProviderConfig(environment);
   const redis = readArtifactRedisConfig(environment);
   if (
     !session
@@ -95,7 +97,7 @@ function resolveWorkshopDownloadReadinessConfiguration(
     environment,
     replay: dpopReplay,
   });
-  createPrivateArtifactSigner({ token: blob.privateToken });
+  createWorkshopPrivateArtifactSigner(environment);
 
   return Object.freeze({ redis });
 }

@@ -17,8 +17,10 @@ import {
 import {
   authorizeWorkshopMaintenanceRequest,
   createPrivateWorkshopMaintenanceJsonResponse,
-  runWorkshopMaintenanceTargets,
 } from '../../_lib/transport';
+import {
+  runWorkshopMaintenanceTargets,
+} from '#workshop/provider/maintenance-targets';
 
 const maintenanceErrorCodeSchema = z.enum([
   'INVALID_REQUEST',

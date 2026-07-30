@@ -4,7 +4,7 @@ import {
   ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
   createPrivateArtifactSigner,
   type PrivateArtifactSignerOperations,
-} from './private-artifact-signer';
+} from '@/platform/providers/vercel/artifact-signer';
 
 const pathname =
   'packages/018f0000-0000-7000-8000-000000000001/releases/1.2.3/artifact.dymod';

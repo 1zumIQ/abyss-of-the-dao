@@ -14,9 +14,8 @@ import {
   type PublicationPublicStoreIdentity,
 } from '@/modules/publication/domain/shared';
 import {
-  resolveWorkshopRuntimeBlobConfig,
-  type WorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
   type WorkshopRuntimeDatabaseConfig,
@@ -40,7 +39,7 @@ export type WorkshopPublicationPlanSelection = Readonly<{
 export type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
   publication: WorkshopPublicationRuntimeConfiguration;
   database: WorkshopRuntimeDatabaseConfig;
-  blob: WorkshopRuntimeBlobConfig;
+  blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
   signing: WorkshopDymodSigningConfiguration;
   planSelection: WorkshopPublicationPlanSelection;
 }>;
@@ -50,7 +49,7 @@ export function resolveWorkshopPublicationRuntimeComponents(
 ): WorkshopResolvedPublicationRuntimeComponents {
   const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
+  const blob = resolveWorkshopBlobProviderConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
 
   if (

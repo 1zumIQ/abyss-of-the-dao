@@ -5,8 +5,8 @@ const { createPointerStore, readFresh } = vi.hoisted(() => ({
   readFresh: vi.fn(),
 }));
 
-vi.mock('@/platform/blob/server/vercel-blob-adapter', () => ({
-  createVercelRegistryCurrentPointerStore: createPointerStore,
+vi.mock('#workshop/provider/blob', () => ({
+  createWorkshopRegistryCurrentPointerStore: createPointerStore,
 }));
 
 const pointerBytes = new TextEncoder().encode(

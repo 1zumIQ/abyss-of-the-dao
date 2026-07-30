@@ -6,6 +6,9 @@ import {
   readWorkshopBlobWithinLimit,
   type WorkshopRegistryCurrentPointerStorePort,
 } from '@/platform/blob';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 
@@ -13,12 +16,12 @@ const WORKSHOP_REGISTRY_CURRENT_BODY_TIMEOUT_MS = 30_000;
 
 const PUBLIC_POINTER_CACHE_HEADERS = Object.freeze({
   'Cache-Control': 'public, max-age=0, must-revalidate',
-  'Vercel-CDN-Cache-Control': 'public, s-maxage=60',
+  ...createWorkshopProviderCacheHeaders('public, s-maxage=60'),
 } satisfies Readonly<Record<string, string>>);
 
 const NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
-  'Vercel-CDN-Cache-Control': 'no-store',
+  ...createWorkshopProviderCacheHeaders('no-store'),
 } satisfies Readonly<Record<string, string>>);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;

@@ -1,13 +1,12 @@
 import 'server-only';
 
-import { getRun } from 'workflow/api';
-
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  workshopPublicationWorkflowStatus,
+} from '#workshop/provider/publication-workflow-status';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';
@@ -28,7 +27,7 @@ export function createWorkshopPublicationCleanupRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationCleanupService {
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
+  const blob = resolveWorkshopBlobProviderConfig(environment);
   if (database.environment !== blob.environment) {
     throw new Error('Workshop publication cleanup environment isolation is invalid');
   }
@@ -38,12 +37,8 @@ export function createWorkshopPublicationCleanupRuntime(
       (workshopDatabase) => workshopDatabase.transaction(operation),
       environment,
     ),
-    blobPlatform: createVercelBlobPlatform(blob),
-    workflow: Object.freeze({
-      async readStatus(workflowRunId) {
-        return getRun(workflowRunId).status;
-      },
-    }),
+    blobPlatform: createWorkshopBlobPlatform(blob),
+    workflow: workshopPublicationWorkflowStatus,
   });
 }
 

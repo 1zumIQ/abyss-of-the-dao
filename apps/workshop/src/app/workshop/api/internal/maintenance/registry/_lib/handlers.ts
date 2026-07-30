@@ -10,8 +10,10 @@ import type {
 import {
   authorizeWorkshopMaintenanceRequest,
   createPrivateWorkshopMaintenanceJsonResponse,
-  runWorkshopMaintenanceTargets,
 } from '../../_lib/transport';
+import {
+  runWorkshopMaintenanceTargets,
+} from '#workshop/provider/maintenance-targets';
 import type { WorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import {
   workshopRegistryMaintenanceSummarySchemaV2,

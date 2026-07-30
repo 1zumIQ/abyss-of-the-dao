@@ -1,10 +1,6 @@
 import 'server-only';
 
 import {
-  BlobServiceRateLimited,
-} from '@vercel/blob';
-
-import {
   DymodArchiveError,
   DymodContentCompilerError,
   DymodSigningKeyUnavailableError,
@@ -13,8 +9,9 @@ import {
 } from '@/modules/dymod/server';
 import {
   WorkshopBlobBodyTimeoutError,
-  WorkshopBlobConfigurationError,
   WorkshopBlobOperationTimeoutError,
+  WorkshopBlobProviderConfigurationError,
+  WorkshopBlobRateLimitedError,
 } from '@/platform/blob/server';
 import { WorkshopDatabaseConfigurationError } from '@/platform/database/server';
 
@@ -160,7 +157,7 @@ export function classifyPublicationFailure(
   if (
     error instanceof WorkshopDymodKeyConfigurationError
     || error instanceof DymodSigningKeyUnavailableError
-    || error instanceof WorkshopBlobConfigurationError
+    || error instanceof WorkshopBlobProviderConfigurationError
     || error instanceof WorkshopDatabaseConfigurationError
   ) {
     return Object.freeze({
@@ -173,13 +170,13 @@ export function classifyPublicationFailure(
     });
   }
 
-  if (error instanceof BlobServiceRateLimited) {
-    const retryAfterMs = Number.isFinite(error.retryAfter) && error.retryAfter > 0
-      ? Math.min(
-          Math.ceil(error.retryAfter * 1_000),
+  if (error instanceof WorkshopBlobRateLimitedError) {
+    const retryAfterMs = error.retryAfterMs === undefined
+      ? undefined
+      : Math.min(
+          error.retryAfterMs,
           PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
-        )
-      : undefined;
+        );
     return Object.freeze({
       failure: safeFailure(
         'PUBLICATION_STORAGE_RATE_LIMITED',

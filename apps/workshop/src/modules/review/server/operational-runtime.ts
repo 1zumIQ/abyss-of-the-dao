@@ -13,11 +13,9 @@ import {
   createPublishedWorkshopValidationCatalogPort,
 } from '@/modules/validation/server/published-catalog';
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
+  createWorkshopBlobPlatform,
+  resolveWorkshopBlobProviderConfig,
+} from '#workshop/provider/blob';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
@@ -51,8 +49,8 @@ export function createWorkshopReviewOperationalRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopReviewRequestService {
-  const blobPlatform = createVercelBlobPlatform(
-    resolveWorkshopRuntimeBlobConfig(environment),
+  const blobPlatform = createWorkshopBlobPlatform(
+    resolveWorkshopBlobProviderConfig(environment),
   );
   const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   const service = createWorkshopReviewService<WorkshopDatabaseTransaction>({

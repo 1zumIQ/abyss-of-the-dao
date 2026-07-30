@@ -2,7 +2,9 @@ import 'server-only';
 
 import { z } from 'zod';
 
-const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']).optional();
+import {
+  resolveWorkshopDeploymentEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 const pooledPostgresUrlSchema = z.string().min(1).superRefine((value, context) => {
   let url: URL;
@@ -48,18 +50,19 @@ export class WorkshopDatabaseConfigurationError extends Error {
 export function resolveWorkshopRuntimeDatabaseConfig(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRuntimeDatabaseConfig {
-  const vercelEnvironment = vercelEnvironmentSchema.safeParse(environment.VERCEL_ENV);
-  const target: WorkshopDatabaseEnvironment = vercelEnvironment.success
-    && vercelEnvironment.data === 'production'
-    ? 'production'
-    : 'preview';
+  let target: WorkshopDatabaseEnvironment;
+  try {
+    target = resolveWorkshopDeploymentEnvironment(environment);
+  } catch {
+    throw new WorkshopDatabaseConfigurationError(
+      'preview',
+      'STORAGE_PREVIEW_DATABASE_URL',
+    );
+  }
   const variableName = target === 'production'
     ? 'STORAGE_PROD_DATABASE_URL'
     : 'STORAGE_PREVIEW_DATABASE_URL';
 
-  if (!vercelEnvironment.success) {
-    throw new WorkshopDatabaseConfigurationError(target, variableName);
-  }
   const connectionString = pooledPostgresUrlSchema.safeParse(environment[variableName]);
   if (!connectionString.success) {
     throw new WorkshopDatabaseConfigurationError(target, variableName);

@@ -3,17 +3,17 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  BlobPreconditionFailedError,
-  getDownloadUrl,
-} from '@vercel/blob';
-
-import {
+  isCanonicalWorkshopPrivateObjectUrl,
+  isCanonicalWorkshopPublicUrlPair,
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobBody,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@/platform/blob';
+import {
+  WorkshopBlobPreconditionFailedError,
+} from '@/platform/blob/server';
 
 export type PublicationBlobIdentity = Readonly<{
   pathname: ServerOwnedBlobPathname;
@@ -99,38 +99,13 @@ function publicUrlMatches(
   downloadUrl: string,
   identity: PublicationPublicBlobIdentity,
 ): boolean {
-  try {
-    const parsed = new URL(url);
-    const parsedDownload = new URL(downloadUrl);
-    return url === identity.url
-      && downloadUrl === identity.downloadUrl
-      && parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.pathname === `/${identity.pathname}`
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === url
-      && parsedDownload.toString() === downloadUrl
-      && getDownloadUrl(url) === downloadUrl;
-  } catch {
-    return false;
-  }
+  return url === identity.url
+    && downloadUrl === identity.downloadUrl
+    && isCanonicalWorkshopPublicUrlPair(url, downloadUrl, identity.pathname);
 }
 
 function privateObjectUrlMatches(url: string, pathname: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.pathname === `/${pathname}`
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === url;
-  } catch {
-    return false;
-  }
+  return isCanonicalWorkshopPrivateObjectUrl(url, pathname);
 }
 
 function metadataMatches(
@@ -417,7 +392,7 @@ export async function deleteVerifiedPublicationObject(input: Readonly<{
       ifMatch: verified.metadata.etag,
     });
   } catch (error) {
-    if (error instanceof BlobPreconditionFailedError) {
+    if (error instanceof WorkshopBlobPreconditionFailedError) {
       throw new PublicationObjectStorageError('OBJECT_DELETE_RACE', { cause: error });
     }
     throw error;

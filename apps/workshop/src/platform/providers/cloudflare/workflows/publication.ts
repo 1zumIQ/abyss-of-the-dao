@@ -1,0 +1,135 @@
+import 'server-only';
+
+import {
+  WorkflowEntrypoint,
+  type WorkflowEvent,
+  type WorkflowStep,
+} from 'cloudflare:workers';
+import { NonRetryableError } from 'cloudflare:workflows';
+
+import {
+  runReleasePublicationWorkflow,
+} from '@/modules/publication/workflow/orchestration';
+import {
+  buildPublicationArtifactOperation,
+  listUnverifiedPublicationAssetsOperation,
+  planPublicationObjectsOperation,
+  prepareRegistryPublicationOperation,
+  PublicationWorkflowBoundaryError,
+  PublicationWorkflowRetryError,
+  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+  publishPublicationAssetOperation,
+  publishRegistrySnapshotOperation,
+  recordPublicationExecutionFailureOperation,
+  registerPublicationAttemptOperation,
+  type PublicationWorkflowOperationContext,
+} from '@/modules/publication/workflow/operations';
+
+type PublicationOperationResult =
+  | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>
+  | Awaited<ReturnType<typeof listUnverifiedPublicationAssetsOperation>>
+  | Awaited<ReturnType<typeof planPublicationObjectsOperation>>
+  | Awaited<ReturnType<typeof prepareRegistryPublicationOperation>>
+  | Awaited<ReturnType<typeof publishPublicationAssetOperation>>
+  | Awaited<ReturnType<typeof publishRegistrySnapshotOperation>>
+  | Awaited<ReturnType<typeof recordPublicationExecutionFailureOperation>>
+  | Awaited<ReturnType<typeof registerPublicationAttemptOperation>>;
+
+type PublicationOperation = (
+  persisted: unknown,
+  context: PublicationWorkflowOperationContext,
+) => Promise<PublicationOperationResult>;
+
+const RETRIES = Object.freeze({
+  limit: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
+  backoff: 'constant' as const,
+  delay: ({ error }: Readonly<{ error: Error }>) => (
+    error instanceof PublicationWorkflowRetryError
+      ? error.retryAfterMs ?? 1_000
+      : 1_000
+  ),
+});
+
+function runStep(
+  step: WorkflowStep,
+  name: string,
+  persisted: unknown,
+  workflowRunId: string,
+  operation: PublicationOperation,
+) {
+  return step.do(name, { retries: RETRIES }, async (context) => {
+    try {
+      return await operation(persisted, {
+        workflowRunId,
+        attempt: context.attempt,
+      });
+    } catch (error) {
+      if (error instanceof PublicationWorkflowBoundaryError) {
+        throw new NonRetryableError(error.message);
+      }
+      throw error;
+    }
+  });
+}
+
+export class WorkshopReleasePublicationWorkflow extends WorkflowEntrypoint<
+  CloudflareEnv,
+  unknown
+> {
+  async run(
+    event: Readonly<WorkflowEvent<unknown>>,
+    step: WorkflowStep,
+  ) {
+    const run = (
+      name: string,
+      input: unknown,
+      operation: PublicationOperation,
+    ) => runStep(step, name, input, event.instanceId, operation);
+
+    return runReleasePublicationWorkflow(event.payload, {
+      fatal(message): never {
+        throw new NonRetryableError(message);
+      },
+      registerAttempt: (input) => run(
+        'register publication attempt',
+        input,
+        registerPublicationAttemptOperation,
+      ),
+      planObjects: (input) => run(
+        'plan publication objects',
+        input,
+        planPublicationObjectsOperation,
+      ),
+      listAssets: (input) => run(
+        'list publication assets',
+        input,
+        listUnverifiedPublicationAssetsOperation,
+      ),
+      publishAsset: (input, objectId) => run(
+        `publish asset ${objectId}`,
+        input,
+        publishPublicationAssetOperation,
+      ),
+      buildArtifact: (input) => run(
+        'build publication artifact',
+        input,
+        buildPublicationArtifactOperation,
+      ),
+      prepareRegistry: (input) => run(
+        'prepare registry publication',
+        input,
+        prepareRegistryPublicationOperation,
+      ),
+      publishRegistry: (input) => run(
+        'publish registry snapshot',
+        input,
+        publishRegistrySnapshotOperation,
+      ),
+      recordFailure: (input) => run(
+        'record publication failure',
+        input,
+        recordPublicationExecutionFailureOperation,
+      ),
+    });
+  }
+}

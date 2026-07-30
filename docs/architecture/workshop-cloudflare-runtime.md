@@ -1,0 +1,518 @@
+# Workshop Cloudflare 目标运行时架构
+
+> 状态：Accepted；本地双 Provider 实现完成，远端资源与 Preview 验收待执行
+>
+> 创建日期：2026-07-30
+>
+> 最近更新：2026-07-30
+>
+> ADR：
+> [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
+>
+> 迁移规格：
+> [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
+
+本文描述 Workshop 的双 Provider 源码结构，以及 Cloudflare 构建选中的 runtime
+ownership 与 dependency direction。尚未实施的远端资源和 ingress 细节只记录目标
+约束，不伪装成当前事实。
+
+当前本地源码、配置、provider tests、vinext/Next 两套 production build 已落地。
+Cloudflare resource provisioning、真实 Preview runtime/browser contract、WAF 与
+正式 ingress/deployment 尚未执行，也不属于本地实现的隐式授权。
+
+## 1. 目标拓扑
+
+```text
+Browser / SillyTavern
+          │
+          │ existing Wiki-origin Workshop paths
+          ▼
+Cloudflare ingress ────────────────┐
+          │                        │
+          │ /workshop*             │ other Wiki paths
+          ▼                        ▼
+Workshop vinext Worker        Wiki vinext Worker
+          │
+          ├── R2 public capability
+          ├── R2 private capability
+          ├── Cloudflare Images binding
+          ├── Validation Workflow binding
+          ├── Publication Workflow binding
+          ├── Workers Cache + Production access KV
+          ├── Neon PostgreSQL over supported Workers transport
+          ├── Upstash Redis REST
+          └── Cron / WAF / Workers Logs
+```
+
+Workshop 与 Wiki 是两个独立 Worker、build graph 与 resource graph。
+Workshop 以同一 Preview/Production hostname 上更具体的 path Routes 接管
+`/workshop*` 与 `/workshop-static*`，Wiki Custom Domain Worker 继续处理其余路径。
+不得通过 Wiki source import、Wiki route implementation 或公开 URL 变化实现分流。
+
+## 2. Ownership
+
+### 2.1 `apps/workshop`
+
+继续拥有：
+
+- `/workshop`、`/workshop/**`、`/workshop/api/**`、`/workshop-static/**`；
+- consumer、authoring、review、administration、Registry 与 Tavern UI；
+- validation 与 publication orchestration；
+- object pathnames、object ledger、upload policy、private artifact capability；
+- database composition、maintenance、readiness、cache policy、access gate 和 WAF tooling；
+- vinext/Vite/Wrangler config 与 Workshop-only Cloudflare bindings。
+
+`src/app` 仍是 delivery adapter，不直接实现 R2、Workflow、database 或 business
+state machine。
+
+### 2.2 `apps/wiki`
+
+继续拥有默认 Wiki routes、Auth issuance 和用户入口。它不导入 Workshop source，
+不持有 Workshop R2/Workflow/database bindings，也不成为 Workshop readiness dependency。
+
+最终 ingress 可以在到达两个 app 前分流，但 Wiki Worker 不能通过 application-level
+proxy 把 Workshop 重新变成自己的 runtime dependency，除非后续 ADR 明确改变这一点。
+
+### 2.3 `packages/*`
+
+现有共享 Auth、Catalog、Schema、UI、Monitoring 与 Search contracts 保持。只在第二个
+独立 delivery unit 真实消费新的稳定 runtime capability 时才提取共享 package；
+Cloudflare binding adapter 和 Workshop object/workflow composition 留在
+`apps/workshop`。
+
+## 3. Runtime composition
+
+依赖方向固定为：
+
+```text
+Route / Server Action
+        │
+        ▼
+Application service / dispatcher port
+        │
+        ▼
+Domain ports and codecs
+        ▲
+        │
+Platform adapters
+        ▲
+        │
+Workshop composition root
+        ├── Vercel adapter set
+        └── Cloudflare adapter set
+```
+
+约束：
+
+- object storage、durable execution、image、cache、background work、access 和
+  scheduler 各自定义窄 port；不建立聚合所有平台能力的 service locator；
+- Vercel 与 Cloudflare implementations 同时保留在源码中，由 provider-specific
+  build entry/conditional import 显式单选；一次 artifact 不得同时装配两组实现；
+- Provider 选择是 build/deploy configuration，不从 hostname、binding、token、
+  `VERCEL_ENV` 或异常结果自动探测；
+- 不做双写、读回退或运行时 provider failover；
+- `cloudflare:workers` 只在 composition/platform runtime leaf 中出现；
+- `@vercel/*` 与 Workflow DevKit 只在 Vercel adapter leaf 中出现；
+- domain、HTTP codec 与 UI 不依赖 `R2Bucket`、`Workflow`、Wrangler types 或
+  Vercel/Cloudflare config；
+- Provider 返回值先作为 `unknown` 解码或由窄 adapter 归一化；
+- Preview/Production identity 在 composition root 严格解码并显式注入；
+- 缺少 binding、secret、origin 或 environment 时失败关闭；
+- module-level singleton 只缓存无请求身份的 immutable config/adapter，不缓存
+  request、execution context、principal 或 Workflow instance。
+
+`apps/workshop/package.json#imports` 为每项 capability 定义
+`cloudflare` condition 与默认 Vercel target。Vite 对这些 specifier 使用 exact
+Cloudflare aliases，确保 client、RSC、SSR 与 custom Worker environment 选择相同
+实现；Next config 则只在显式 Vercel target 下加载 `workflow/next`。构建若未提供
+`DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 或值不匹配就直接失败。Cloudflare source
+preparation 只清理 WDK 拥有的 ignored route tree 与互不兼容的 generated route
+types，不改业务源码。
+
+## 4. Request 与 route plane
+
+Workshop Worker 收到请求后依次执行：
+
+```text
+ingress route
+   ↓
+exact Workshop pathname classification
+   ↓
+DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"
+   ↓
+security headers / Production access classification
+   ↓
+Auth / origin / RBAC / DPoP
+   ↓
+route adapter
+   ↓
+service + provider I/O
+```
+
+Vercel Provider 继续识别 WDK 生成的 `/.well-known/workflow/**`，因此共享静态
+matcher 保留。Cloudflare Provider 对该分类恒为 false，Cloudflare source preparation
+删除 WDK generated handlers，vinext route inventory/build trace 不包含这些路由。
+Cloudflare Workflow classes 只由 binding 触发，不作为匿名 public HTTP routes 暴露。
+
+Workshop 仍对 `/workshop/admin/**` 发送 `frame-ancestors 'none'` 与
+`X-Frame-Options: DENY`，并保持现有 CSP、no-store 和 anti-indexing 语义。
+
+## 5. Object plane
+
+### 5.1 Logical capabilities
+
+```text
+WorkshopBlobPlatformPort
+├── publicStore
+│   └── immutable Registry/Release/assets
+├── privateStore
+│   ├── authoring/source uploads
+│   └── private canonical artifacts
+├── currentPointerStore
+│   └── private mutable current.json CAS
+└── readinessStore
+    └── cache-bypassing pointer + public Index reads
+```
+
+这些 logical capabilities 保留，并分别由 Vercel Blob adapter 与 R2 adapter 实现。
+Cloudflare 物理布局固定为每环境一个 public bucket 与一个 private bucket，共四个
+bucket。两个环境使用相同 logical binding names，但指向不同资源。
+
+### 5.2 Public delivery
+
+public immutable objects 通过 environment-specific canonical HTTPS origin 对外。
+public bucket 使用 R2 custom domain，不使用 `r2.dev`。private bucket 不配置任何
+public endpoint。
+
+Registry `current.json` 的稳定公开 path 继续由 Workshop Route Handler 拥有；它读取
+private pointer、验证 descriptor，再返回受控 cache headers。不能直接把 private
+pointer bucket 暴露为 public origin。
+
+### 5.3 Browser upload
+
+```text
+Browser
+  │ 1. authenticated begin/grant
+  ▼
+Workshop API ── validates principal, draft, revision, purpose, path, type, size
+  │
+  │ 2. short-lived exact upload capability
+  ▼
+exact-key R2 S3 presigned PUT
+  │
+  │ 3. bytes stored
+  ▼
+Workshop completion API / event
+  │
+  └── verifies exact object metadata and performs idempotent DB transition
+```
+
+上传 capability 不等于业务完成。重放、lost response 与 callback duplicate 继续由
+server-chosen write-once pathname、database revision 与 idempotent completion 防护。
+Provider capability 由 `aws4fetch` 签发，固定 method、pathname、signed
+`Content-Type`、signed `If-None-Match: *` 与短 TTL；实际 bytes/type/ETag 由
+authenticated completion path 通过 private binding `HEAD` 校验。CORS 只允许
+canonical Workshop origins、`PUT` 与所需 headers。
+
+### 5.4 Private download
+
+```text
+Authenticated canonical request
+  → Workshop capability envelope
+  → cookie-less exact-object presigned R2 GET
+```
+
+第二跳只持有短期 exact-object capability；private object 不存在 public alternate
+origin。下载计数、subject limiter、DPoP 与 emergency stop 仍在 capability 首跳裁决。
+
+### 5.5 Pointer CAS
+
+R2 binding conditional writes 实现：
+
+- first pointer：`etagDoesNotMatch: "*"` 等价 create-if-absent；
+- update pointer：exact `etagMatches`；
+- condition failure：归一化为 `conflict`，不是 exception-driven success；
+- post-write：fresh exact readback 与 descriptor/ETag verification。
+
+具体 API spelling 以 implementation 时的 Wrangler-generated types 与 Cloudflare
+最新文档为准；domain port 不暴露 Provider conditional type。
+
+generic delete 只接受 write-once key：先 `HEAD` 验证 expected ETag，再删除该 key。
+所有 create path 都必须拒绝覆盖，因此并发流程不能用同一 key 替换对象。mutable
+`current.json` 不进入 generic delete。
+
+### 5.6 Image processing
+
+Workshop runtime 不加载 native `sharp`：
+
+```text
+private R2 source
+  → bounded signature/static/dimension validation
+  → IMAGES.input(stream)
+  → purpose-specific scale-down WebP + 10-edge LQIP WebP
+  → bounded bytes/full decode/hash validation
+  → private R2 normalized object + Neon metadata
+```
+
+普通 asset 使用 quality 100 WebP，cover 使用 quality 90，LQIP 使用 quality 70；
+主图最长边不超过 4096，且不放大小图。由于 Neon schema、check constraints 与表内容
+冻结，现有 `sharp-*` normalizer values 保留为 purpose-specific 兼容标识，不再用于
+推断实际 Provider engine。Cloudflare 与 Sharp bytes 可以不同，实际对象 identity
+继续由 SHA-256、尺寸、MIME 与完整解码共同确定；未知 version 仍失败关闭。
+
+## 6. Durable execution plane
+
+### 6.1 Bindings
+
+```text
+WORKSHOP_VALIDATION_WORKFLOW
+  → WorkshopValidationWorkflow
+
+WORKSHOP_PUBLICATION_WORKFLOW
+  → WorkshopReleasePublicationWorkflow
+```
+
+每个环境拥有独立 binding/resource namespace。Route service 只依赖：
+
+```ts
+type DurableExecutionDispatcher = {
+  startValidation(input: unknown): Promise<{ runId: string }>;
+  startPublication(input: unknown): Promise<{ runId: string }>;
+  status(runId: string): Promise<unknown>;
+};
+```
+
+该示意只表达 capability shape，不冻结最终 TypeScript API。输入、输出与 status 仍由
+owning domain codec 定义。
+
+dispatcher 先让 Neon 创建并持久化 run ID，再把该 ID 作为 Cloudflare instance ID。
+duplicate create 或 create-response-lost 通过同一 ID 查询既有 instance；数据库 fence
+仍决定是否可以执行业务。Workflow event 即使有 TypeScript generic，也必须从
+`unknown` 经现有 Zod codec 解码。
+
+### 6.2 Validation
+
+```text
+create instance
+  → claim validation run
+  → execute validation
+  → persist report / terminal failure
+```
+
+claim、generation、lease、report hash 与 submission projection 继续由 Neon state
+machine 决定。Workflow retry 不得创建第二份业务结果。
+
+### 6.3 Publication
+
+```text
+create instance
+  → register/claim attempt
+  → seal object plan
+  → list unverified assets
+  → publish deterministic asset batches
+  → build and publish private artifact
+  → prepare Registry request/fence
+  → publish signed Registry snapshot and CAS pointer
+  → durable finalization or recorded recovery
+```
+
+每个箭头对应一个或一组 deterministic `step.do()`。现有 versioned step codecs、
+failure classifier、attempt/generation/run fence、Registry request queue 与 recovery
+保持；Cloudflare engine 只负责 durable scheduling。
+
+step name 稳定且不含时间、随机数或 deployment hash。所有副作用只在 `step.do()`
+中发生；transient classifier 映射为显式 retry config，永久 schema/input/fence failure
+抛出 `NonRetryableError`。不使用 Cloudflare deployment rollback 承担业务兼容。
+
+### 6.4 Provider state versus business state
+
+| 状态 | Authority |
+| :--- | :--- |
+| Workflow queued/running/waiting/errored/complete | Cloudflare Workflows，短期运行诊断 |
+| validation/publication attempt、generation、lease、failure、terminal result | Neon |
+| object existence/version/hash | R2 + Neon ledger 交叉验证 |
+| current public generation | private R2 pointer + signed descriptor + Neon finalization |
+
+Provider retention 到期不能删除业务历史，也不能让 cleanup 把未知 Provider 状态当作
+成功。status 不可用时遵循现有保守 recovery/failure policy。
+
+## 7. Data plane
+
+### 7.1 Neon
+
+本次迁移冻结现有 Postgres schema、表、列、约束、索引和 migration lineage：不生成
+migration，不改 Drizzle schema，不新增 provider discriminator，也不为平台切换增加
+状态表。Drizzle repositories、transactions 与 leases 原样保留。Workers runtime
+使用已验证的 connectionless/WebSocket transport；不打开传统长期 TCP pool，也不把
+Workflow step 间共享 connection。
+
+### 7.2 Upstash
+
+保留 REST client、keyspace、TTL、Lua/atomic semantics 与 environment namespace。
+Cloudflare Worker 不创建传统 Redis TCP connection。
+
+### 7.3 Cross-provider consistency
+
+Neon、R2 与 Cloudflare Workflows 不组成分布式事务。正确性继续来自：
+
+- immutable object identity；
+- exact ETag/version readback；
+- database fence 与 idempotency；
+- signed descriptor；
+- pointer CAS；
+- durable finalization；
+- retry/reconciliation。
+
+不得新增“最终一致即可”的泛化补偿框架绕过这些现有边界。
+
+## 8. Cache 与 background plane
+
+download rankings 等派生 cache 通过 provider-neutral port 使用
+`caches.default`。adapter 以 canonical synthetic `Request` 为 key，以 versioned
+JSON `Response` 保存 value，并保留现有短 TTL 与 `Cache-Tag`。Cache API 是 per-colo
+disposable cache，不是 authority；miss/error 时回源 Upstash/Registry，不能跨环境、
+principal 或 revision 污染。
+
+现有 rankings best-effort cache write 通过显式 adapter 调用
+`cloudflare:workers#waitUntil()`，并保留 deadline 与 structured failure event。
+关键 publication、upload completion、security audit 与 database finalization
+不能 fire-and-forget。
+
+## 9. Access、scheduler 与 security plane
+
+- Production access gate 查询独立 KV namespace：
+  `workshop-access:v1:<sha256(verified Discord subject)>`。value 严格解码；binding/key
+  missing、invalid 或读取异常均拒绝。KV 只保存非识别性 allowlist key，不是 Auth/RBAC
+  authority；Preview/Development 在读取 session/KV 前保持现有短路。KV 允许短暂旧读，
+  因此紧急全局停服走 WAF emergency stop，不把 allowlist deletion 当即时 kill switch。
+- Preview 与 Production 各配置 `10 */2 * * *` Cron Trigger。custom Worker entry 的
+  `scheduled()` 直接、并发且有界地调用三项现有 maintenance services，并分别记录结果；
+  不通过 HTTP self-fetch，也不跨环境 relay。
+- 现有精确 maintenance routes 与公开命令保留，改用环境独立的应用 secret。命令必须
+  显式选择 Preview/Production；删除 Vercel Protection bypass。
+- artifact route/method、IP+JA4 rate limit 与 emergency stop 迁移到 Cloudflare
+  WAF Rulesets，并继续由 Workshop-owned tooling dry-run/apply/readback。账号可用
+  JA4 field 时用 IP+JA4，否则用 IP；现有 Upstash subject limiter 保持最终应用防线。
+- R2 public custom domain 的 WAF/cache rules 与 Workshop Worker WAF 分开管理，但必须
+  进入同一迁移验收。
+
+## 10. Observability
+
+业务 structured events 保持现有 safe labels：
+
+- release publication ID；
+- attempt/run ID；
+- generation；
+- operation phase；
+- failure code；
+- environment。
+
+Vercel request ID 改为经过校验且 bounded 的 `CF-Ray` label，但它只用于
+关联一次 HTTP execution，不替代 Workflow instance ID。日志不得包含 Cookie、token、
+presigned URL、R2 credential、object body、signature、private pathname 或 Provider
+异常原文。
+
+Workflow dashboard/CLI、Workers logs、existing monitoring package 与 Better Stack
+分别承担 durable instance、runtime execution、application event 与 external
+availability；不能把其中一层当作其它层的长期 authority。
+
+## 11. Build and deploy
+
+目标本地命令保持用户意图：
+
+```text
+dev:workshop     → local vinext/Workers runtime
+build            → deterministic vinext Worker build
+preview          → local production artifact
+verify:local     → existing Workshop gates + Workers/R2/Workflow verification
+```
+
+实现可以增加显式 Cloudflare dry-run/deploy/readback commands，但不得让普通 build
+创建资源、写 R2、迁移数据、修改 routes/WAF 或发布远端 deployment。
+
+Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
+
+- `fetch`：委托 `vinext/server/fetch-handler`；
+- `scheduled`：直接调用 maintenance composition；
+- `WorkshopValidationWorkflow`；
+- `WorkshopReleasePublicationWorkflow`。
+
+Vite 使用 vinext、Cloudflare Vite plugin、CDN adapter 与 Images optimizer；Wrangler
+启用 Workers Assets、Images 和 Cache。Production 在
+`cf.daoyuan.mayuworld.com`、Preview 在
+`legacy-preview.example.com` 配置 `/workshop*` 与
+`/workshop-static*` Routes；这些 Route 比 Wiki Custom Domain 更具体。Workshop
+request plane 仍 exact-classify pathname，拒绝 `/workshop-evil` 等误匹配。
+
+Preview/Production 至少隔离：
+
+- Worker；
+- Workflow resources；
+- public/private R2 data；
+- canonical public object origin；
+- Neon/Upstash credentials and namespaces；
+- signing/encryption/HMAC keys；
+- scheduler、WAF 与 maintenance transport secrets。
+
+bindings、vars、routes、Cron 与 resource names 必须在每个 Wrangler env 重复显式声明；
+secret 只通过 Worker secrets/Secrets Store 注入，不进入 `vars` 或仓库。
+
+## 12. Offline replacement
+
+Vercel 是历史实现，不是迁移期间的并行运行时。升级只采用以下单向流程：
+
+```text
+verify Cloudflare target locally and in isolated Preview
+        ↓
+stop historical Vercel Workshop
+        ↓
+resolve or discard unfinished historical Workflow runs
+        ↓
+start Cloudflare R2 buckets empty
+        ↓
+rebuild only objects required by current authoritative inputs
+        ↓
+verify R2 objects, pointer, signed Registry and Neon facts
+        ↓
+deploy and enable the Cloudflare Workshop
+```
+
+不读取、inventory 或复制历史 Vercel Blob；不能重建的历史对象接受丢弃，Neon 内容
+保持原样。不实现 copy tooling、dual-write、online delta copy、traffic splitting、
+Workflow instance migration 或 Vercel fallback。新运行时内部仍完整保留
+idempotency、fencing、retry、recovery 与失败关闭。
+
+## 13. Verification
+
+- `vinext check`、typecheck、lint、module boundaries 和 deterministic build。
+- local Workers route/browser tests。
+- R2 adapter contract tests 与 remote Preview canary。
+- Images adapter local behavior tests 与 high-fidelity remote Preview contract tests。
+- Cloudflare Workflow lifecycle/integration tests。
+- Neon/Upstash Workers runtime provider tests。
+- upload、validation、publication、Registry browse、private download、maintenance、
+  readiness 与 WAF end-to-end。
+- Preview/Production resource inventory、binding/readback 与 secret isolation。
+- Cloudflare application build graph 不含 Vercel adapters、`@vercel/*` production
+  dependencies 或 generated Workflow machine handlers；共享 matcher 只为历史
+  Vercel build 保留，Cloudflare Provider 不分类该路径。Vercel build artifact 不含
+  Cloudflare bindings/adapters。
+
+## 14. 决策日志
+
+| 日期 | 决策 | 状态 |
+| :--- | :--- | :--- |
+| 2026-07-30 | Workshop 保持独立 delivery unit 并迁移到 vinext/Workers | Accepted |
+| 2026-07-30 | Vercel Blob 由 R2 取代 | Accepted |
+| 2026-07-30 | Workflow DevKit 由 Cloudflare Workflows 取代 | Accepted |
+| 2026-07-30 | Cloudflare Pipelines 不进入 V1 | Accepted |
+| 2026-07-30 | V1 保留 Neon 与 Upstash | Accepted |
+| 2026-07-30 | Neon schema、表、约束和 migration lineage 全部冻结 | Accepted |
+| 2026-07-30 | 每项 capability 同时保留 Vercel/Cloudflare adapters，构建显式单选 | Accepted |
+| 2026-07-30 | 停机直接替换；不做双写、并行运行、任务搬迁或 Vercel fallback | Accepted |
+| 2026-07-30 | 每环境独立 public/private R2 buckets；binding + presigned PUT/GET | Accepted |
+| 2026-07-30 | database run ID 作为 Workflow instance ID | Accepted |
+| 2026-07-30 | path Routes + custom Worker entry 组成同源 ingress/runtime | Accepted |
+| 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Accepted |
+| 2026-07-30 | Cloudflare Images 取代 Workshop runtime Sharp | Accepted |
+| 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |

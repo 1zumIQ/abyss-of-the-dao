@@ -15,6 +15,9 @@ import {
   workshopMaintenanceSecretSchema,
   type WorkshopMaintenanceExecutionEnvironment,
 } from '@/platform/maintenance';
+import {
+  resolveWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 type WorkshopMaintenanceEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -28,11 +31,6 @@ export type WorkshopMaintenanceRequestAuthorization =
     code: 'INVALID_REQUEST' | 'NOT_FOUND' | 'UNAUTHORIZED';
     status: 400 | 401 | 404;
   }>;
-
-export type WorkshopMaintenanceTargetExecution<Execution> = Readonly<{
-  local: Execution;
-  relayedPreview: Execution | null;
-}>;
 
 function digestSecret(secret: string): Buffer {
   return createHash('sha256').update(secret, 'utf8').digest();
@@ -49,9 +47,10 @@ function hasValidBearerSecret(request: Request, expectedSecret: string): boolean
 function hasDistinctMaintenanceSecrets(
   environment: WorkshopMaintenanceEnvironment,
   expectedSecret: string,
+  executionEnvironment: WorkshopMaintenanceExecutionEnvironment,
 ): boolean {
   const otherSecrets = [
-    ...(environment.VERCEL_ENV === 'preview'
+    ...(executionEnvironment === 'preview'
       ? [environment.CRON_SECRET]
       : [environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET]),
     environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET,
@@ -73,20 +72,28 @@ export function authorizeWorkshopMaintenanceRequest(
   request: Request,
   environment: WorkshopMaintenanceEnvironment,
 ): WorkshopMaintenanceRequestAuthorization {
-  const executionEnvironment = workshopMaintenanceExecutionEnvironmentSchema.safeParse(
-    environment.VERCEL_ENV,
-  );
-  const secret = executionEnvironment.success && executionEnvironment.data === 'preview'
+  let executionEnvironment: WorkshopMaintenanceExecutionEnvironment;
+  try {
+    executionEnvironment = workshopMaintenanceExecutionEnvironmentSchema.parse(
+      resolveWorkshopRuntimeEnvironment(environment),
+    );
+  } catch {
+    return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
+  }
+  const secret = executionEnvironment === 'preview'
     ? workshopMaintenanceSecretSchema.safeParse(
       environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET,
     )
     : workshopMaintenanceSecretSchema.safeParse(environment.CRON_SECRET);
   if (
     environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    || !executionEnvironment.success
     || !secret.success
-    || !hasDistinctMaintenanceSecrets(environment, secret.data)
-    || !hasValidMaintenanceSecretScope(environment, executionEnvironment.data)
+    || !hasDistinctMaintenanceSecrets(
+      environment,
+      secret.data,
+      executionEnvironment,
+    )
+    || !hasValidMaintenanceSecretScope(environment, executionEnvironment)
   ) {
     return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
   }
@@ -102,7 +109,7 @@ export function authorizeWorkshopMaintenanceRequest(
   }
   return Object.freeze({
     ok: true,
-    executionEnvironment: executionEnvironment.data,
+    executionEnvironment,
   });
 }
 
@@ -114,29 +121,5 @@ export function createPrivateWorkshopMaintenanceJsonResponse<Output>(
   return Response.json(schema.parse(value), {
     ...(status === undefined ? {} : { status }),
     headers: WORKSHOP_API_NO_STORE_HEADERS,
-  });
-}
-
-export async function runWorkshopMaintenanceTargets<Execution>(
-  executionEnvironment: WorkshopMaintenanceExecutionEnvironment,
-  runLocal: () => Promise<Execution>,
-  relayPreview: () => Promise<Execution>,
-): Promise<WorkshopMaintenanceTargetExecution<Execution>> {
-  if (executionEnvironment !== 'production') {
-    return Object.freeze({
-      local: await runLocal(),
-      relayedPreview: null,
-    });
-  }
-  const [localResult, relayResult] = await Promise.allSettled([
-    Promise.resolve().then(runLocal),
-    Promise.resolve().then(relayPreview),
-  ]);
-  if (localResult.status === 'rejected' || relayResult.status === 'rejected') {
-    throw new Error('Workshop maintenance targets did not complete');
-  }
-  return Object.freeze({
-    local: localResult.value,
-    relayedPreview: relayResult.value,
   });
 }

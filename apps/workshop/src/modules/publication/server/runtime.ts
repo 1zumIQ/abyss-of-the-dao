@@ -1,8 +1,8 @@
 import 'server-only';
 
 import {
-  createVercelBlobPlatform,
-} from '@/platform/blob/server/vercel-blob-adapter';
+  createWorkshopBlobPlatform,
+} from '#workshop/provider/blob';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -50,7 +50,7 @@ export function createWorkshopPublicationRuntime(
       (workshopDatabase) => workshopDatabase.transaction(operation),
       environment,
     ),
-    blobPlatform: createVercelBlobPlatform(blob),
+    blobPlatform: createWorkshopBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
   });
   return Object.freeze({ ...services, planSelection });

@@ -9,6 +9,9 @@ import {
 import {
   WorkshopPreviewConsumerExactReleasePage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+import {
+  readWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 import {
   isPublicRegistryNotFound,
@@ -41,7 +44,7 @@ export async function generateMetadata({
   return createWorkshopPageMetadata(
     {
       publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-      vercelEnvironment: process.env.VERCEL_ENV,
+      runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     workshopExactReleasePagePath(release.packageId, release.version),
     {

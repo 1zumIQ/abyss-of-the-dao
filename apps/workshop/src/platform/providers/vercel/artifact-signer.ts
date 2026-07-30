@@ -11,22 +11,23 @@ import {
   artifactDownloadCapabilityUrlSchemaV1,
   registryArtifactPathnameSchemaV1,
 } from '@/modules/registry/domain';
+import {
+  ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
+  type PrivateArtifactSigner,
+} from '@/modules/registry/server/private-artifact-signer-port';
+import {
+  createVercelBlobPlatform,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
+  resolveWorkshopRuntimeBlobConfig,
+} from '@/platform/blob/server/runtime-config';
 
-export const ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS = 300_000 as const;
-
-export type PrivateArtifactSigningInput = Readonly<{
-  pathname: string;
-  issuedAtMs: number;
-}>;
-
-export type PrivateArtifactSigningResult = Readonly<{
-  url: string;
-  validUntil: string;
-}>;
-
-export type PrivateArtifactSigner = (
-  input: PrivateArtifactSigningInput,
-) => Promise<PrivateArtifactSigningResult>;
+export {
+  ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
+  type PrivateArtifactSigner,
+  type PrivateArtifactSigningInput,
+  type PrivateArtifactSigningResult,
+} from '@/modules/registry/server/private-artifact-signer-port';
 
 export type PrivateArtifactSignerOperations = Readonly<{
   issueSignedToken: (options: Readonly<{
@@ -57,8 +58,8 @@ const defaultOperations: PrivateArtifactSignerOperations = Object.freeze({
 });
 
 /**
- * Produces one exact-path, GET-only, five-minute private Blob capability.
- * Delegation/client signing material never leaves this function.
+ * Produces one exact-path, GET-only, five-minute Vercel Blob capability.
+ * Delegation/client signing material never leaves this provider.
  */
 export function createPrivateArtifactSigner(options: Readonly<{
   token: string;
@@ -71,14 +72,13 @@ export function createPrivateArtifactSigner(options: Readonly<{
 
   return async ({ pathname: rawPathname, issuedAtMs }) => {
     const pathname = registryArtifactPathnameSchemaV1.parse(rawPathname);
-    const issuedAt = issuedAtMs;
-    if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) {
+    if (!Number.isSafeInteger(issuedAtMs) || issuedAtMs < 0) {
       throw new TypeError('Artifact signer clock is invalid');
     }
-    if (Math.abs(now() - issuedAt) > 5_000) {
+    if (Math.abs(now() - issuedAtMs) > 5_000) {
       throw new TypeError('Artifact signer request time is stale');
     }
-    const validUntilMs = issuedAt + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS;
+    const validUntilMs = issuedAtMs + ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS;
     const signed = await operations.issueSignedToken({
       pathname,
       operations: ['get'],
@@ -113,4 +113,16 @@ export function createPrivateArtifactSigner(options: Readonly<{
       validUntil: new Date(validUntilMs).toISOString(),
     });
   };
+}
+
+export function createWorkshopPrivateArtifactSigner(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  now: () => number = Date.now,
+) {
+  const config = resolveWorkshopRuntimeBlobConfig(environment);
+  createVercelBlobPlatform(config);
+  return createPrivateArtifactSigner({
+    token: config.privateToken,
+    now,
+  });
 }

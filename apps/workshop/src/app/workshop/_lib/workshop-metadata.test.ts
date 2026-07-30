@@ -10,13 +10,13 @@ describe('Workshop public metadata policy', () => {
   it('indexes only a production deployment with a canonical HTTPS Wiki origin', () => {
     expect(isWorkshopIndexable({
       publicSiteOrigin: 'https://daoyuan.example',
-      vercelEnvironment: 'production',
+      runtimeEnvironment: 'production',
     })).toBe(true);
     expect(isWorkshopIndexable({
       publicSiteOrigin: 'https://daoyuan.example',
-      vercelEnvironment: 'preview',
+      runtimeEnvironment: 'preview',
     })).toBe(false);
-    expect(isWorkshopIndexable({ vercelEnvironment: 'production' })).toBe(false);
+    expect(isWorkshopIndexable({ runtimeEnvironment: 'production' })).toBe(false);
   });
 
   it('rejects non-canonical and unsafe metadata origins', () => {
@@ -31,7 +31,7 @@ describe('Workshop public metadata policy', () => {
   it('keeps Preview metadata noindex even when it has a canonical user origin', () => {
     expect(createWorkshopRootMetadata({
       publicSiteOrigin: 'https://preview.daoyuan.example',
-      vercelEnvironment: 'preview',
+      runtimeEnvironment: 'preview',
     }).robots).toEqual({ index: false, follow: false, noarchive: true });
   });
 });

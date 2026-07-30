@@ -38,6 +38,7 @@ afterEach(() => {
 describe('Workshop administration document boundary', () => {
   it('applies one anti-framing policy before any administration page result', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
+    vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'vercel');
     const configModuleUrl = new URL('../../../../../next.config.mjs', import.meta.url);
     configModuleUrl.searchParams.set('admin-document-security', String(Date.now()));
     const configModule = await import(configModuleUrl.href) as {

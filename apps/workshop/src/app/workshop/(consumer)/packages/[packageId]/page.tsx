@@ -9,6 +9,9 @@ import {
 import {
   WorkshopPreviewConsumerPackagePage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+import {
+  readWorkshopRuntimeEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 import {
   isPublicRegistryNotFound,
@@ -39,7 +42,7 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
   return createWorkshopPageMetadata(
     {
       publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-      vercelEnvironment: process.env.VERCEL_ENV,
+      runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
     },
     workshopPackagePagePath(detail.packageId),
     {

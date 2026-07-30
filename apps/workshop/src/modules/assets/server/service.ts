@@ -52,7 +52,7 @@ import type {
   NormalizeWorkshopImageInput,
   NormalizeWorkshopImageOptions,
   NormalizedWorkshopImage,
-} from './image-normalizer';
+} from './image-normalizer-contract';
 import type {
   DraftAssetPreviewDescriptor,
   NormalizeImageClaim,

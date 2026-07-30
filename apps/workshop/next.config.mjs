@@ -1,10 +1,16 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withWorkflow } from 'workflow/next';
 import { z } from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
+const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
+  process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
+);
+const runtimeEnvironmentVariable = platformProvider === 'cloudflare'
+  ? 'DAOYUAN_ENVIRONMENT'
+  : 'VERCEL_ENV';
+const runtimeEnvironment = process.env[runtimeEnvironmentVariable];
 const buildPublicKeyRegistrySchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
@@ -68,7 +74,7 @@ function readRegistryBuildTrustRoot() {
   }
 
   const deployment = z.enum(['production', 'preview', 'development']).optional()
-    .safeParse(process.env.VERCEL_ENV);
+    .safeParse(runtimeEnvironment);
   const expectedTrustDomain = deployment.success
     && deployment.data === 'production'
     ? 'production'
@@ -127,7 +133,7 @@ const publicOrigin = (() => {
     return null;
   }
 })();
-const publicPagesIndexable = process.env.VERCEL_ENV === 'production'
+const publicPagesIndexable = runtimeEnvironment === 'production'
   && publicOrigin !== null;
 const allowedOrigins = [
   '127.0.0.1:3000',
@@ -190,8 +196,8 @@ const nextConfig = {
   },
 };
 
-const withWorkshopWorkflow = withWorkflow(nextConfig);
+const workshopConfig = platformProvider === 'vercel'
+  ? (await import('workflow/next')).withWorkflow(nextConfig)
+  : nextConfig;
 
-export default async function workshopConfig(phase, context) {
-  return withWorkshopWorkflow(phase, context);
-}
+export default workshopConfig;

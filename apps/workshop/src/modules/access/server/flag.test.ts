@@ -42,7 +42,7 @@ vi.mock('flags/next', () => ({
 import {
   evaluateWorkshopProductionAccessFlag,
   WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY,
-} from './flag';
+} from '@/platform/providers/vercel/production-access';
 
 describe('Workshop Vercel Flag declaration', () => {
   it('uses only the verified entity and a sanitized server request', async () => {

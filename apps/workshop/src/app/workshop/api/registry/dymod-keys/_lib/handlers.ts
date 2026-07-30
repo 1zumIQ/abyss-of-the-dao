@@ -9,6 +9,9 @@ import {
   type DymodPublicKeyRegistryDocument,
 } from '@/modules/dymod/server/public-key-registry';
 import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -22,12 +25,12 @@ const PUBLIC_REGISTRY_CACHE_HEADERS = Object.freeze({
   'Cache-Control': 'public, max-age=0, must-revalidate',
   // Every request must re-run the published-key subset preflight. A CDN hit
   // would bypass that gate during a signing-key rotation.
-  'Vercel-CDN-Cache-Control': 'no-store',
+  ...createWorkshopProviderCacheHeaders('no-store'),
 } satisfies Readonly<Record<string, string>>);
 
 const PUBLIC_REGISTRY_NO_STORE_HEADERS = Object.freeze({
   'Cache-Control': 'no-store',
-  'Vercel-CDN-Cache-Control': 'no-store',
+  ...createWorkshopProviderCacheHeaders('no-store'),
 } satisfies Readonly<Record<string, string>>);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -176,7 +179,7 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
         ...PUBLIC_CORS_HEADERS,
         'Access-Control-Max-Age': '86400',
         'Cache-Control': 'public, max-age=86400',
-        'Vercel-CDN-Cache-Control': 'public, max-age=86400',
+        ...createWorkshopProviderCacheHeaders('public, max-age=86400'),
       },
     });
   }

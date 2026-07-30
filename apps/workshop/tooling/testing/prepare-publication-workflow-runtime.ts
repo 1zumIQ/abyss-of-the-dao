@@ -79,6 +79,16 @@ export function preparePublicationWorkflowTestRuntime(options: Readonly<{
   });
   cpSync(options.stepServiceDouble, runtimeDouble);
   writeFileSync(
+    join(options.runtimeRoot, 'package.json'),
+    `${JSON.stringify({
+      private: true,
+      type: 'module',
+      imports: {
+        '#workshop/provider/*': './src/platform/providers/vercel/*.ts',
+      },
+    }, null, 2)}\n`,
+  );
+  writeFileSync(
     join(options.runtimeRoot, 'tsconfig.json'),
     `${JSON.stringify({
       compilerOptions: {

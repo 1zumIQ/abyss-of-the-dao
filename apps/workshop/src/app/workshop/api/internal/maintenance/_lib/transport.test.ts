@@ -4,8 +4,10 @@ import { z } from 'zod';
 import {
   authorizeWorkshopMaintenanceRequest,
   createPrivateWorkshopMaintenanceJsonResponse,
-  runWorkshopMaintenanceTargets,
 } from './transport';
+import {
+  runWorkshopMaintenanceTargets,
+} from '@/platform/providers/vercel/maintenance-targets';
 
 const cronSecret = 'cHJvZHVjdGlvbi1jcm9uLXNlY3JldA';
 const previewSecret = 'cHJldmlldy1tYWludGVuYW5jZS1zZWNyZXQ';

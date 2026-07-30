@@ -5,7 +5,7 @@ import {
 } from '@/modules/validation/server/runtime';
 import {
   workshopValidationExecutionDispatcher,
-} from '@/modules/validation/workflow';
+} from '#workshop/provider/validation-workflow';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

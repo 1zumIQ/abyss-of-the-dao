@@ -1,7 +1,6 @@
 import 'server-only';
 
 import pMapImport from 'p-map';
-import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
 
 import {
@@ -20,6 +19,7 @@ import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
+  workshopPublicDownloadUrl,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@/platform/blob';
@@ -423,7 +423,7 @@ function recoveredDestination(
       item.store === 'public'
         ? (
             metadata.url !== expectedPublicUrl
-            || metadata.downloadUrl !== getDownloadUrl(expectedPublicUrl)
+            || metadata.downloadUrl !== workshopPublicDownloadUrl(expectedPublicUrl)
           )
         : !privateUrlMatches
     )

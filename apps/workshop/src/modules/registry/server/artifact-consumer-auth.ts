@@ -12,6 +12,9 @@ import {
 import {
   parseApplauseRuntimeConfigSchema,
 } from '@daoyuan/catalog/applause/protocol';
+import {
+  resolveWorkshopDeploymentEnvironment,
+} from '#workshop/provider/runtime-environment';
 
 export type ArtifactConsumerResource = Readonly<{
   method: 'GET' | 'HEAD';
@@ -60,12 +63,6 @@ function identifier(
     .digest('hex');
 }
 
-function deploymentEnvironment(
-  environment: Readonly<Record<string, string | undefined>>,
-): 'preview' | 'production' {
-  return environment.VERCEL_ENV === 'production' ? 'production' : 'preview';
-}
-
 export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
@@ -74,7 +71,12 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
     }
-    const target = deploymentEnvironment(environment);
+    let target: 'preview' | 'production';
+    try {
+      target = resolveWorkshopDeploymentEnvironment(environment);
+    } catch {
+      return Object.freeze({ kind: 'unavailable' });
+    }
 
     try {
       const session = await readVerifiedAuthSession(request, environment, {

@@ -102,8 +102,8 @@ async function recoverOrStopAfterPublishFailure(
 }
 
 /**
- * Durable orchestration only. Every database, Blob, crypto, build, validation,
- * and failure-persistence operation lives in a `use step` function.
+ * WDK requires statically visible step calls. Cloudflare reuses the matching
+ * provider-neutral orchestration, while this historical adapter stays direct.
  */
 export async function releasePublicationWorkflow(
   persistedInput: unknown,

@@ -3,6 +3,7 @@ import 'server-only';
 import {
   BlobNotFoundError,
   BlobPreconditionFailedError,
+  BlobServiceRateLimited,
   del as vercelDel,
   get as vercelGet,
   head as vercelHead,
@@ -39,6 +40,19 @@ import {
   resolveWorkshopRuntimeBlobConfig,
   type WorkshopRuntimeBlobConfig,
 } from './runtime-config';
+import {
+  WorkshopBlobBodyTimeoutError,
+  WorkshopBlobOperationTimeoutError,
+  WorkshopBlobPreconditionFailedError,
+  WorkshopBlobProtocolError,
+  WorkshopBlobRateLimitedError,
+} from './errors';
+
+export {
+  WorkshopBlobBodyTimeoutError,
+  WorkshopBlobOperationTimeoutError,
+  WorkshopBlobProtocolError,
+} from './errors';
 
 type VercelGet = typeof vercelGet;
 type VercelHead = typeof vercelHead;
@@ -169,15 +183,6 @@ const clientUploadPolicySchema = z.strictObject({
   }
 });
 
-export class WorkshopBlobProtocolError extends Error {
-  readonly code = 'WORKSHOP_BLOB_PROTOCOL_INVALID';
-
-  constructor(readonly boundary: 'request' | 'policy' | 'provider') {
-    super(`Workshop Blob ${boundary} is invalid`);
-    this.name = 'WorkshopBlobProtocolError';
-  }
-}
-
 type ProviderHeadResult = z.infer<typeof providerHeadResultSchema>;
 type ProviderGetResult = z.infer<typeof providerGetResultSchema>;
 type ProviderWriteResult = z.infer<typeof providerBlobIdentitySchema>;
@@ -223,24 +228,6 @@ async function parseProviderGetResult(value: unknown): Promise<ProviderGetResult
     }
   }
   throw new WorkshopBlobProtocolError('provider');
-}
-
-export class WorkshopBlobOperationTimeoutError extends Error {
-  readonly code = 'WORKSHOP_BLOB_OPERATION_TIMEOUT';
-
-  constructor() {
-    super('Workshop Blob operation timed out');
-    this.name = 'WorkshopBlobOperationTimeoutError';
-  }
-}
-
-export class WorkshopBlobBodyTimeoutError extends Error {
-  readonly code = 'WORKSHOP_BLOB_BODY_TIMEOUT';
-
-  constructor(readonly timeoutMs: number) {
-    super('Workshop Blob body transfer timed out');
-    this.name = 'WorkshopBlobBodyTimeoutError';
-  }
 }
 
 function requireBodyTimeout(timeoutMs: number | undefined): number | undefined {
@@ -298,6 +285,14 @@ async function runBounded<Result>(
   try {
     bounded.signal.throwIfAborted();
     return await raceWithAbort(operation(bounded.signal), bounded.signal);
+  } catch (error) {
+    if (error instanceof BlobServiceRateLimited) {
+      const retryAfterMs = Number.isFinite(error.retryAfter) && error.retryAfter > 0
+        ? Math.ceil(error.retryAfter * 1_000)
+        : undefined;
+      throw new WorkshopBlobRateLimitedError(retryAfterMs, { cause: error });
+    }
+    throw error;
   } finally {
     bounded.dispose();
   }
@@ -569,13 +564,20 @@ function createStore<Access extends WorkshopBlobAccess>(
       ));
     },
     async delete(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobDeleteOptions) {
-      await runBounded([options?.signal], async (signal) => {
-        await operations.del(pathname, {
-          token,
-          abortSignal: signal,
-          ifMatch: options?.ifMatch,
+      try {
+        await runBounded([options?.signal], async (signal) => {
+          await operations.del(pathname, {
+            token,
+            abortSignal: signal,
+            ifMatch: options?.ifMatch,
+          });
         });
-      });
+      } catch (error) {
+        if (error instanceof BlobPreconditionFailedError) {
+          throw new WorkshopBlobPreconditionFailedError({ cause: error });
+        }
+        throw error;
+      }
     },
   });
 }

@@ -12,6 +12,9 @@ import type {
 } from '@/modules/registry/server/download-rankings';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import {
+  createWorkshopProviderCacheHeaders,
+} from '#workshop/provider/cache-headers';
 
 import {
   mapWorkshopRegistryHttpError,
@@ -67,10 +70,12 @@ function publicCacheHeaders(cache: DownloadRankingSnapshotRead): Headers {
     'Cache-Control': cache.sharedMaxAgeSeconds > 0
       ? 'public, max-age=0, must-revalidate'
       : 'no-store',
-    'Vercel-CDN-Cache-Control': cache.sharedMaxAgeSeconds > 0
-      ? `public, s-maxage=${cache.sharedMaxAgeSeconds}`
-      : 'no-store',
-    'Vercel-Cache-Tag': cache.cacheTag,
+    ...createWorkshopProviderCacheHeaders(
+      cache.sharedMaxAgeSeconds > 0
+        ? `public, s-maxage=${cache.sharedMaxAgeSeconds}`
+        : 'no-store',
+      cache.cacheTag,
+    ),
     'X-Daoyuan-Authority-Age': String(cache.authorityAgeSeconds),
     'X-Daoyuan-Authority-As-Of': cache.snapshot.asOf,
   });

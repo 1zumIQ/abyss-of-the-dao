@@ -2,6 +2,10 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import {
+  WorkshopBlobProviderConfigurationError,
+} from './errors';
+
 const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']).optional();
 const blobTokenSchema = z.string()
   .min(1)
@@ -22,9 +26,8 @@ type WorkshopBlobTokenVariable =
   | 'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN'
   | 'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN';
 
-export class WorkshopBlobConfigurationError extends Error {
-  readonly code = 'WORKSHOP_BLOB_CONFIGURATION_INVALID';
-
+export class WorkshopBlobConfigurationError
+  extends WorkshopBlobProviderConfigurationError {
   constructor(
     readonly environment: WorkshopBlobEnvironment,
     readonly variableName: 'VERCEL_ENV' | WorkshopBlobTokenVariable,

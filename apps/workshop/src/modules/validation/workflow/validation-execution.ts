@@ -2,10 +2,12 @@ import 'server-only';
 
 import { FatalError } from 'workflow';
 
+import type {
+  ValidationExecutionWorkflowResultEnvelopeV1,
+} from '@/modules/validation/domain';
 import {
   validationExecutionWorkflowInputCodec,
   validationExecutionWorkflowResultCodec,
-  type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
 
 import {
