@@ -20,9 +20,9 @@
 
 1. 新增 `apps/check-ip`，对应独立 Vercel Project `check-ip`，Production domain
    为 `check-ip.mayuworld.com`，本地端口为 `3003`。
-2. `/` 与 `/check-ip-zh-blue` 返回相同的动态 SVG，便于使用短 URL，同时兼容
-   现有 badge 路径习惯。
-3. Vercel 直连通过官方 `@vercel/functions` 读取出口 IP 与国家码；Cloudflare
+2. `/` 返回动态 SVG badge，作为唯一对外服务路由，不再维护 `/check-ip-zh-blue` 等旧路由。
+3. Badge 左侧包含 `mayuworld.com` 主域名标识与 Base64 内嵌白边圆底 SVG 图标；右侧区分 CN 出口 IP 与非 CN 出口 IP。非 CN IP 展示白边圆底绿色对号与绿色背景，CN IP 展示琥珀橙警告背景，检测失败展示红色背景。
+4. Vercel 直连通过官方 `@vercel/functions` 读取出口 IP 与国家码；Cloudflare
    代理请求在存在 Cloudflare marker 时读取其 visitor headers，避免展示 CDN
    到 Vercel 的回源地址。Cloudflare headers 只用于诊断展示，不构成可信安全边界。
 4. `ipaddr.js` 负责 IP 校验与规范化，`Intl.DisplayNames` 负责中文国家名，
@@ -34,7 +34,7 @@
 
 ## Consequences
 
-- 状态页可嵌入 `https://check-ip.mayuworld.com/check-ip-zh-blue`，访问者看到的是
+- 状态页可嵌入 `https://check-ip.mayuworld.com/`，访问者看到的是
   针对 `mayuworld.com` 域名规则产生的出口。
 - 每次图片请求都会执行一次轻量函数，换取不泄露其他访问者 IP 的正确缓存语义。
 - 若未来把结果用于鉴权、审计或限流，必须另立可信代理与安全边界决策；本 app
