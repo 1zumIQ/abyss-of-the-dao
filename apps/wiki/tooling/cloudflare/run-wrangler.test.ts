@@ -283,4 +283,16 @@ describe('Cloudflare Wrangler command boundary', () => {
     expect(wranglerArguments('rollback', '/tmp/daoyuan-wrangler-test', versionId))
       .not.toContain('--secrets-file');
   });
+
+  it('deploys a Worker that does not exist yet with the secrets file', () => {
+    const args = wranglerArguments('deploy', '/tmp/daoyuan-wrangler-test');
+
+    expect(args[0]).toBe('deploy');
+    expect(args[args.indexOf('--config') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/wrangler.json',
+    );
+    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
+      '/tmp/daoyuan-wrangler-test/secrets.json',
+    );
+  });
 });

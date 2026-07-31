@@ -361,26 +361,38 @@ export function wranglerArguments(
         '--secrets-file',
         join(directory, 'secrets.json'),
       ]
-    : action === 'deploy'
+    : action === 'deploy' && !versionId
+      // Initial deployment of a Worker that does not exist yet: `versions deploy`
+      // requires an already uploaded version, so fall back to a plain deploy.
       ? [
-        'versions',
         'deploy',
-        `${versionId}@100%`,
         '--config',
         configPath,
         '--cwd',
         projectRoot,
-        '--yes',
+        '--secrets-file',
+        join(directory, 'secrets.json'),
       ]
-      : [
-        'rollback',
-        versionId ?? '',
-        '--config',
-        configPath,
-        '--cwd',
-        projectRoot,
-        '--yes',
-      ];
+      : action === 'deploy'
+        ? [
+          'versions',
+          'deploy',
+          `${versionId}@100%`,
+          '--config',
+          configPath,
+          '--cwd',
+          projectRoot,
+          '--yes',
+        ]
+        : [
+          'rollback',
+          versionId ?? '',
+          '--config',
+          configPath,
+          '--cwd',
+          projectRoot,
+          '--yes',
+        ];
 }
 
 async function wrangler(
@@ -390,7 +402,7 @@ async function wrangler(
   versionId?: string,
 ): Promise<void> {
   let exactVersionId: string | undefined;
-  if (action !== 'upload' && action !== 'check') {
+  if (action === 'rollback' || (action === 'deploy' && versionId !== undefined)) {
     const parsedVersionId = z.uuid().safeParse(versionId);
     if (!parsedVersionId.success) {
       throw new Error(`${action} requires one Worker version UUID.`);
@@ -400,7 +412,7 @@ async function wrangler(
 
   const temporary = await createTemporaryConfig(target, input);
   try {
-    if (action === 'upload' || action === 'check') {
+    if (action === 'upload' || action === 'check' || (action === 'deploy' && !exactVersionId)) {
       await writeFile(
         join(temporary.directory, 'secrets.json'),
         `${JSON.stringify(runtimeSecrets(input))}\n`,
@@ -410,7 +422,9 @@ async function wrangler(
     await runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wranglerArguments(action, temporary.directory, exactVersionId),
-      cloudflareCommandEnv(input),
+      // The materialized config is already flattened for the target; selecting
+      // the environment again would make Wrangler append the name suffix.
+      { ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
     );
   } finally {
     await rm(temporary.directory, { recursive: true, force: true });
