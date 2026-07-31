@@ -179,7 +179,12 @@ scripts      → catalog + catalog-data
 @daoyuan/catalog/lore/domain
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
-@daoyuan/catalog/embed/protocol
+@daoyuan/catalog/embed/protocol/messages
+@daoyuan/catalog/embed/protocol/workshop-tavern
+@daoyuan/catalog/embed/protocol/workshop-dymod/contracts
+@daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector
+@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector
+@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier
 @daoyuan/catalog/search
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index

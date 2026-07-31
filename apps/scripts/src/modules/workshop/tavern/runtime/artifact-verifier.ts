@@ -1,8 +1,8 @@
 import type {
   WorkshopTavernApplyPlanV1,
   WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol';
-import { createWorkshopDymodTransportVerifier } from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { createWorkshopDymodTransportVerifier } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
 
 import type { WorkshopTavernArtifactVerifier } from '../controller';
 

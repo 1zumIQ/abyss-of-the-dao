@@ -1,3 +1,5 @@
+'use client';
+
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReactNode } from 'react';
 

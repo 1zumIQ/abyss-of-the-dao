@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { DraftEditorShell } from '@/modules/authoring/ui';
+import {
+  DraftEditorShell,
+} from '@/modules/authoring/ui/editor/DraftEditorShell';
+
+import '@/modules/authoring/ui/editor/editor.css';
 
 import {
   assertAuthoringBrowserProps,

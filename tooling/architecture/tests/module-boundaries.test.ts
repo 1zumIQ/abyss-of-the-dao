@@ -220,13 +220,31 @@ describe('module boundary verification', () => {
     expect(
       moduleBoundaryConfig.publicEntries.find(
         ({ id }) => id === 'workshop.authoring.ui',
-      )?.additionalEntries,
-    ).toContainEqual({
+      ),
+    ).toMatchObject({
       entryFile:
         'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
       importPath:
         '@/modules/authoring/ui/state/workshop-history-tracker',
     });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.authoring.ui',
+      )?.additionalEntries,
+    ).toEqual(expect.arrayContaining([
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/dashboard/AuthoringDashboardData.tsx',
+        importPath:
+          '@/modules/authoring/ui/dashboard/AuthoringDashboardData',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/DraftEditorShell.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/DraftEditorShell',
+      },
+    ]));
     expect(
       moduleBoundaryConfig.publicEntries.find(
         ({ id }) => id === 'workshop.authoring.styles',

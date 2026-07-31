@@ -6,7 +6,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -36,6 +35,9 @@ function writeClientManifest(
   appRoot: string,
   route: string,
   entries: Record<string, readonly string[]>,
+  cssEntries: Record<string, readonly string[]> = Object.fromEntries(
+    Object.keys(entries).map((entry) => [entry, []]),
+  ),
 ): void {
   const pathname = path.join(
     appRoot,
@@ -49,9 +51,30 @@ function writeClientManifest(
     pathname,
     'globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\n'
       + `globalThis.__RSC_MANIFEST["/${route}"] = ${
-        JSON.stringify({ entryJSFiles: entries })
+        JSON.stringify({
+          entryCSSFiles: Object.fromEntries(
+            Object.entries(cssEntries).map(([entry, chunks]) => [
+              entry,
+              chunks.map((cssPath) => ({ path: cssPath, inlined: false })),
+            ]),
+          ),
+          entryJSFiles: entries,
+        })
       };`,
   );
+}
+
+function writeBuildManifest(
+  appRoot: string,
+  polyfillFiles: readonly string[],
+  rootMainFiles: readonly string[],
+): void {
+  const pathname = path.join(appRoot, '.next', 'build-manifest.json');
+  mkdirSync(path.dirname(pathname), { recursive: true });
+  writeFileSync(pathname, JSON.stringify({
+    polyfillFiles,
+    rootMainFiles,
+  }));
 }
 
 function writeChunk(appRoot: string, chunk: string, source: string): void {
@@ -84,8 +107,22 @@ function writeTrace(
 }
 
 const roomyBudgets: WorkshopNextBuildBudgets = {
-  rootLayout: { rawBytes: 10_000, gzipBytes: 10_000 },
-  publicRoute: { rawBytes: 10_000, gzipBytes: 10_000 },
+  rootLayout: {
+    js: { rawBytes: 10_000, gzipBytes: 10_000 },
+    css: { rawBytes: 10_000, gzipBytes: 10_000 },
+  },
+  publicRoute: {
+    js: { rawBytes: 10_000, gzipBytes: 10_000 },
+    css: { rawBytes: 10_000, gzipBytes: 10_000 },
+  },
+  privateAuthoringLightRoute: {
+    js: { rawBytes: 10_000, gzipBytes: 10_000 },
+    css: { rawBytes: 10_000, gzipBytes: 10_000 },
+  },
+  privateAuthoringEditorRoute: {
+    js: { rawBytes: 10_000, gzipBytes: 10_000 },
+    css: { rawBytes: 10_000, gzipBytes: 10_000 },
+  },
   functionTraceCategories: {
     lightweight: {
       maximumBytes: 10_000,
@@ -122,19 +159,66 @@ const roomyBudgets: WorkshopNextBuildBudgets = {
 };
 
 function writeMinimalBuild(appRoot: string): void {
+  const frameworkChunk = 'static/chunks/framework.js';
   const sharedChunk = 'static/chunks/shared.js';
   const publicChunk = 'static/chunks/public.js';
+  const configurationChunk = 'static/chunks/configuration.js';
+  const authoringChunk = 'static/chunks/authoring.js';
+  const editorChunk = 'static/chunks/editor.js';
+  const globalCss = 'static/chunks/global.css';
+  const routeCss = 'static/chunks/route.css';
+  writeChunk(appRoot, frameworkChunk, 'framework client runtime');
   writeChunk(appRoot, sharedChunk, 'shared client runtime');
   writeChunk(appRoot, publicChunk, 'public route client runtime');
-  writeClientManifest(appRoot, 'workshop/(consumer)/page', {
-    '[project]/apps/workshop/src/app/workshop/layout': [sharedChunk],
-    '[project]/apps/workshop/src/app/workshop/(consumer)/page': [
-      sharedChunk,
-      publicChunk,
-    ],
-  });
+  writeChunk(appRoot, configurationChunk, 'configuration client runtime');
+  writeChunk(appRoot, authoringChunk, 'authoring client runtime');
+  writeChunk(appRoot, editorChunk, 'editor client runtime');
+  writeChunk(appRoot, globalCss, 'global styles');
+  writeChunk(appRoot, routeCss, 'route styles');
+  writeBuildManifest(appRoot, [], [frameworkChunk]);
+
+  const rootLayoutEntry =
+    '[project]/apps/workshop/src/app/workshop/layout';
+  const writePageManifest = (
+    route: string,
+    routeChunks: readonly string[],
+  ): void => {
+    const routeEntry = `[project]/apps/workshop/src/app/${route}`;
+    writeClientManifest(appRoot, route, {
+      [rootLayoutEntry]: [sharedChunk],
+      [routeEntry]: [sharedChunk, ...routeChunks],
+    }, {
+      [rootLayoutEntry]: [globalCss],
+      [routeEntry]: [globalCss, routeCss],
+    });
+  };
+
+  writePageManifest('workshop/(consumer)/page', [publicChunk]);
+  writePageManifest('workshop/(consumer)/configurations/page', [
+    publicChunk,
+    configurationChunk,
+  ]);
+  for (const route of [
+    'workshop/(private)/create/dlc/page',
+    'workshop/(private)/create/page',
+    'workshop/(private)/dashboard/page',
+  ]) {
+    writePageManifest(route, [authoringChunk]);
+  }
+  for (const route of [
+    'workshop/(private)/drafts/[draftId]/assets/page',
+    'workshop/(private)/drafts/[draftId]/basic/page',
+    'workshop/(private)/drafts/[draftId]/entries/page',
+    'workshop/(private)/drafts/[draftId]/readme/page',
+    'workshop/(private)/drafts/[draftId]/relations/page',
+    'workshop/(private)/drafts/[draftId]/release/page',
+  ]) {
+    writePageManifest(route, [editorChunk]);
+  }
   writeClientManifest(appRoot, 'workshop/(consumer)/resource/route', {
-    '[project]/apps/workshop/src/app/workshop/layout': [sharedChunk],
+    [rootLayoutEntry]: [sharedChunk],
+  }, {
+    [rootLayoutEntry]: [globalCss],
   });
   writeTrace(appRoot, 'workshop/(consumer)/page', {
     '../../../../chunks/public.js': 'public server runtime',
@@ -152,13 +236,20 @@ describe('Workshop Next build budgets', () => {
     const report = verifyWorkshopNextBuild(appRoot, roomyBudgets);
 
     expect(report.rootLayout).toMatchObject({
-      chunks: ['static/chunks/shared.js'],
-      rawBytes: Buffer.byteLength('shared client runtime'),
-      gzipBytes: gzipSync('shared client runtime', { level: 9 }).byteLength,
+      chunks: [
+        'static/chunks/framework.js',
+        'static/chunks/shared.js',
+      ],
+      rawBytes: Buffer.byteLength('framework client runtime')
+        + Buffer.byteLength('shared client runtime'),
+      cssChunks: ['static/chunks/global.css'],
+      cssRawBytes: Buffer.byteLength('global styles'),
     });
     expect(report.publicRouteHighWater.rawBytes).toBe(
-      Buffer.byteLength('shared client runtime')
-      + Buffer.byteLength('public route client runtime'),
+      Buffer.byteLength('framework client runtime')
+      + Buffer.byteLength('shared client runtime')
+      + Buffer.byteLength('public route client runtime')
+      + Buffer.byteLength('configuration client runtime'),
     );
     expect(report.functionTraceHighWater).toMatchObject({
       route: 'workshop/(consumer)/page',
@@ -284,15 +375,58 @@ describe('Workshop Next build budgets', () => {
     ]));
   });
 
+  it('rejects artifact verification dependencies in configurations chunks', () => {
+    const appRoot = temporaryAppRoot();
+    writeMinimalBuild(appRoot);
+    writeChunk(
+      appRoot,
+      'static/chunks/configuration.js',
+      [
+        '@zip.js/zip.js',
+        '/postcss/lib/parse.js',
+        'workshop-dymod/transport-verifier',
+      ].join('\n'),
+    );
+
+    const report = readWorkshopNextBuildReport(appRoot);
+
+    expect(report.configurationForbiddenDependencies).toEqual([
+      {
+        dependency: 'PostCSS',
+        chunk: 'static/chunks/configuration.js',
+      },
+      {
+        dependency: 'transport verifier',
+        chunk: 'static/chunks/configuration.js',
+      },
+      {
+        dependency: 'zip.js',
+        chunk: 'static/chunks/configuration.js',
+      },
+    ]);
+    expect(collectWorkshopNextBuildBudgetViolations(report, roomyBudgets))
+      .toEqual(expect.arrayContaining([
+        'configurations initial JS contains PostCSS (static/chunks/configuration.js)',
+        'configurations initial JS contains transport verifier (static/chunks/configuration.js)',
+        'configurations initial JS contains zip.js (static/chunks/configuration.js)',
+      ]));
+  });
+
   it('fails raw, gzip, public trace, lightweight trace and high-water budgets', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
 
     const report = readWorkshopNextBuildReport(appRoot);
+    const tinyClientBudget = {
+      js: { rawBytes: 1, gzipBytes: 1 },
+      css: { rawBytes: 1, gzipBytes: 1 },
+    };
     const violations = collectWorkshopNextBuildBudgetViolations(report, {
       ...roomyBudgets,
-      rootLayout: { rawBytes: 1, gzipBytes: 1 },
-      publicRoute: { rawBytes: 1, gzipBytes: 1 },
+      rootLayout: tinyClientBudget,
+      publicRoute: tinyClientBudget,
+      privateAuthoringLightRoute: tinyClientBudget,
+      privateAuthoringEditorRoute: tinyClientBudget,
       functionTraceCategories: Object.fromEntries(
         Object.entries(roomyBudgets.functionTraceCategories).map((
           [category, budget],
@@ -301,11 +435,15 @@ describe('Workshop Next build budgets', () => {
       functionTraceHighWaterBytes: 1,
     });
 
-    expect(violations).toHaveLength(7);
-    expect(violations.join('\n')).toContain('root layout raw');
-    expect(violations.join('\n')).toContain('root layout gzip');
-    expect(violations.join('\n')).toContain('public route high-water raw');
-    expect(violations.join('\n')).toContain('public route high-water gzip');
+    expect(violations.join('\n')).toContain('root layout JS raw');
+    expect(violations.join('\n')).toContain('root layout CSS gzip');
+    expect(violations.join('\n')).toContain('public route high-water JS raw');
+    expect(violations.join('\n')).toContain(
+      'private authoring light route high-water CSS gzip',
+    );
+    expect(violations.join('\n')).toContain(
+      'private authoring editor route high-water JS raw',
+    );
     expect(violations.join('\n')).toContain('function trace high-water');
     expect(violations.join('\n')).toContain(
       'public function workshop/(consumer)/page trace',

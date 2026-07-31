@@ -7,9 +7,11 @@ import {
 import {
   projectWorkshopDymodRegexObservableV1,
   projectWorkshopDymodWorldbookObservableV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import {
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernObservableEntryV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {

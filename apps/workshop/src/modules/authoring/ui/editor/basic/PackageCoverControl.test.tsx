@@ -19,11 +19,15 @@ const mockedImage = vi.hoisted(() => ({
   props: null as Readonly<Record<string, unknown>> | null,
 }));
 
-vi.mock('../../api', () => ({
+vi.mock('../../api/assets', () => ({
   deleteCover: mockedApi.deleteCover,
+}));
+vi.mock('../../api/asset-preview', () => ({
   draftAssetPreviewPath: (draftId: string, assetId: string) => (
     `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`
   ),
+}));
+vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: mockedApi.uploadAndAttachImage,
 }));
 
@@ -50,7 +54,7 @@ vi.mock('@daoyuan/ui/button', () => ({
   ),
 }));
 
-vi.mock('@/modules/shell/ui', () => ({
+vi.mock('@/modules/shell/ui/WorkshopOverlay', () => ({
   WorkshopModal: ({
     children,
     open,

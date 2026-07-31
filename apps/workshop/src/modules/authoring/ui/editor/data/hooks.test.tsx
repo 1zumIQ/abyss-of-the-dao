@@ -24,8 +24,10 @@ import type { DraftCoordinatorSnapshot } from '../../state';
 import {
   draftProjectionRevision,
   isDraftProjectionSafe,
+} from './projection-state';
+import {
   useValidationRunPolling,
-} from './hooks';
+} from './release-data';
 
 const api = vi.hoisted(() => ({
   getDraftDiff: vi.fn(),
@@ -34,7 +36,14 @@ const api = vi.hoisted(() => ({
   searchRegistryTargets: vi.fn(),
 }));
 
-vi.mock('../../api', () => api);
+vi.mock('../../api/release', () => ({
+  getDraftDiff: api.getDraftDiff,
+  getValidationRun: api.getValidationRun,
+}));
+vi.mock('../../api/relations', () => ({
+  getDraftResolutionPreview: api.getDraftResolutionPreview,
+  searchRegistryTargets: api.searchRegistryTargets,
+}));
 
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const baseRun = {
