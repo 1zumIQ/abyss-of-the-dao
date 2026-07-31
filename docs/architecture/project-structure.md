@@ -222,11 +222,12 @@ Wiki rewrite。它在 Production 使用 `https://check-ip.mayuworld.com`，拥�
 
 ```text
 /
-/check-ip-zh-blue
 ```
 
-两个路径返回同一份按请求生成的 Shields 风格 SVG，展示请求到达 `mayuworld.com`
-域名链路时观察到的出口 IP 与中文国家名。Vercel 直连使用
+根路径 `/` 返回按请求生成的 Shields 风格 SVG，展示请求到达 `mayuworld.com`
+域名链路时观察到的出口 IP 与中文国家名。嵌入 `status.mayuworld.com` 时，左侧固定标识
+`mayuworld.com`；非 CN IP 显示白边圆底绿色对号与绿色背景，CN IP 显示琥珀橙警告色背景与警告符号，
+方便用户判断代理软件针对 `mayuworld.com` 域名的出口 IP 是否通过。Vercel 直连使用
 `@vercel/functions` 的 IP 与 geolocation headers；Cloudflare 代理链路仅在同时
 存在 Cloudflare request marker 时优先使用 `CF-Connecting-IP` /
 `CF-Connecting-IPv6` 与 `CF-IPCountry`。所有 IP 在进入 SVG 前由
