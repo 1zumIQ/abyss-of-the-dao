@@ -195,12 +195,16 @@ describe('ChangelogTimeline', () => {
 
     expect(links[0]).toHaveAttribute('data-prefetch', 'null');
     expect(links[1]).toHaveAttribute('data-prefetch', 'false');
+    expect(mockPrefetch).toHaveBeenCalledWith(
+      '/modal/v51/characters/%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B20',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
 
     fireEvent.focus(links[1]);
 
     expect(links[0]).toHaveAttribute('data-prefetch', 'null');
     expect(links[1]).toHaveAttribute('data-prefetch', 'null');
-    expect(mockPrefetch).not.toHaveBeenCalled();
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
 
   it('stores changelog modal navigation entries in the shared modal interaction context', async () => {

@@ -52,7 +52,7 @@ catalog:
   '@vercel/blob': ^2.6.1
   '@vercel/functions': ^3.7.5
   '@vercel/speed-insights': ^2.0.0
-  '@vinext/cloudflare': 1.0.0-beta.4
+  '@vinext/cloudflare': https://pkg.pr.new/cloudflare/vinext/@vinext/cloudflare@dc054592
   '@zip.js/zip.js': 2.8.31
   aws4fetch: 1.0.20
   class-variance-authority: ^0.7.1
@@ -115,7 +115,7 @@ catalog:
   validator: 13.15.35
   vercel: ^56.2.1
   vite: ^8.0.0
-  vinext: 1.0.0-beta.4
+  vinext: https://pkg.pr.new/cloudflare/vinext/vinext@dc054592
   vitest: ^4.1.10
   wrangler: ^4.115.0
   yaml: ^2.9.0
@@ -134,6 +134,10 @@ overrides:
   'postcss@>=8.0.0 <8.5.18': 8.5.23
   'sharp@<0.35.0': 0.35.3
   'undici@>=6.0.0 <6.27.0': 6.28.0
+  # pkg.pr.new tarballs reference the sibling @vinext/types by URL, which pnpm's
+  # blockExoticSubdeps rejects. The package ships only type declarations, so pin
+  # it to the registry release instead of disabling the guard globally.
+  '@vinext/types': 1.0.0-beta.2
 
 allowBuilds:
   '@swc/core': true

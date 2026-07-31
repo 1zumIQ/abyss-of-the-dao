@@ -6,6 +6,7 @@ import { useModalInteraction, type ModalInteractionState } from './ModalInteract
 import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 import { prefetchFullModalRoute } from './prefetch';
+import { primeModalPageScrollLock } from './modal-page-scroll-lock';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
@@ -149,6 +150,8 @@ export function RouteModalCoordinatorStateProvider({
       });
     }
     prefetchFullModalRoute(router, input.targetRoute.href);
+    // Capture the background scroll offset before the route commit can clamp it.
+    primeModalPageScrollLock();
     setOpeningState(nextOpening);
 
     if (input.navigate === 'replace') {

@@ -62,6 +62,37 @@ Cloudflare public entry 使用 Custom Domains：
 - Scripts CDN release；
 - 通用 Cloudflare framework package。
 
+#### vinext 版本基线
+
+`vinext` 与 `@vinext/cloudflare` 在根 pnpm catalog 中 pin 到 pkg.pr.new 的
+`cloudflare/vinext@main` 构建（commit `dc054592`，2026-07-31），而不是最新 release
+`1.0.0-beta.4`（2026-07-24）。beta.4 缺少两个与本 runtime 直接相关的上游修复：
+
+- `cloudflare/vinext#2070`：bfcache segment identity 改从 route graph 派生（20+ 源文件
+  的架构调整）。beta.4 下并行 slot（modal 打开时的 gallery/changelog 背景）在导航提交时
+  identity 翻转，React 被迫拆换背景 `main.l-app-shell` 节点——文档瞬间塌缩、浏览器把滚动
+  钳到顶部附近，表现为打开 modal 背景闪烁置顶、关闭后滚动动画重播。该修复无法小补丁化：
+  曾按 beta.4 dist 回植 3 处 hunk，Chromium 实测背景拆换与滚动钳位仍然存在；
+- `cloudflare/vinext#2709`：导航复用 `router.prefetch` payload。beta.4 下 full prefetch
+  永远不被导航消费，同一 modal 每次打开都重新请求并播放 skeleton。
+
+即使在 `dc054592` 上，modal 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
+Wiki 侧的 modal 滚动锁在打开意图时同步捕获滚动偏移，并在锁定期间逐帧以 `instant` 重钉
+（`src/modules/catalog/modal/client/modal-page-scroll-lock.ts`），将该抖动吸收到不可见。
+该残留差异适合向上游报 issue；上游根治后滚动锁可作为冗余防线保留。
+
+changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到与 gallery 相同的根级
+`/modal/` 路由契约：`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
+preview.cf）都不渲染，modal 永远停在 skeleton，而 Vercel/Next 正常。迁移后 Wiki 不再
+使用 intercepting routes，上游该缺陷与 Wiki 无关。
+
+pkg.pr.new tarball 以 URL 形式引用 sibling 依赖 `@vinext/types`，会被 pnpm 11 默认开启的
+`blockExoticSubdeps` 拒绝；该包只有类型声明，因此在根 overrides 中解析到 registry
+`1.0.0-beta.2`，而不是全局关闭该防护。
+
+退出条件：`vinext > 1.0.0-beta.4` 的 release 包含上述两个 PR 后，catalog 回到 registry
+版本并删除 `@vinext/types` override。
+
 ### 2.2 `packages/*`
 
 共享 packages 继续只公开 provider-neutral domain、protocol、UI 与 server primitives。

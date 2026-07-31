@@ -7,10 +7,8 @@ const changelogNavigationItems = getChangelogNavigationItems();
 
 export default function ChangelogLayout({
   children,
-  modal,
 }: {
   children: React.ReactNode;
-  modal?: React.ReactNode;
 }) {
   return (
     <>
@@ -69,7 +67,6 @@ export default function ChangelogLayout({
           </div>
         </div>
       </main>
-      {modal}
     </>
   );
 }

@@ -3,8 +3,11 @@ import type {
   ScopedModalRouteTarget,
 } from '@/modules/catalog/modal/contracts';
 import { cleanModalRoutePath } from '@/modules/catalog/modal/contracts';
-import { parseCanonicalModalRoute } from '@/modules/catalog/modal/routes';
+import { parseCanonicalModalRoute, rootModalSlotPath } from '@/modules/catalog/modal/routes';
 
+// Changelog modals open through the same root @modal slot route as the gallery
+// (`/modal/...`): the `/changelog/(..)...` interception is not rendered by every
+// runtime, while the root slot path works on both Next.js and vinext.
 export const resolveChangelogModalRoute: ModalRouteResolver = (
   path,
 ): ScopedModalRouteTarget => {
@@ -12,9 +15,7 @@ export const resolveChangelogModalRoute: ModalRouteResolver = (
   if (!route) return { href: cleanModalRoutePath(path) as import('next').Route };
 
   return {
-    href: route.kind === 'character'
-      ? `/changelog/(..)${route.version}/characters/${route.name}${route.hash}` as import('next').Route
-      : `/changelog/(..)${route.version}/lore/${route.category}/${route.entry}${route.hash}` as import('next').Route,
+    href: rootModalSlotPath(route),
     displayPath: route.displayPath,
   };
 };

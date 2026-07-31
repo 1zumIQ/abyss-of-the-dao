@@ -1,7 +1,8 @@
 'use client';
 
 import type { ComponentProps, MouseEvent } from 'react';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { useRouter } from 'next/navigation';
+import { prefetchFullModalRoute, useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import { IntentPrefetchLink } from '@/shared/ui';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
@@ -25,6 +26,7 @@ export function ChangelogCharacterLink({
   onClick,
   ...props
 }: ChangelogCharacterLinkProps) {
+  const router = useRouter();
   const { openRouteModal } = useRouteModalCoordinator();
 
   return (
@@ -33,6 +35,7 @@ export function ChangelogCharacterLink({
       href={modalHref}
       as={canonicalHref}
       scroll={scroll}
+      onIntentPrefetch={() => prefetchFullModalRoute(router, modalHref)}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
