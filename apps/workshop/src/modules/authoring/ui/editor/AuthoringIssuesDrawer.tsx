@@ -14,7 +14,7 @@ import {
   WorkshopDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import { EDITOR_SECTIONS, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSelector } from '../state';

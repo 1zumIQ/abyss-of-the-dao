@@ -22,7 +22,7 @@ import {
   isDaoyuanEmbedMessage,
   isIframeToParentEmbedMessage,
   isParentToIframeEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/messages';
 import {
   compareCodeUnits,
   listFiles,

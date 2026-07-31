@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import useSWR from 'swr';
 
 import {
@@ -10,42 +10,15 @@ import {
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
+
 import {
   getDraftDiff,
-  getDraftResolutionPreview,
   getValidationRun,
-  searchRegistryTargets,
-} from '../../api';
-import type { DraftCoordinatorSnapshot } from '../../state';
+} from '../../api/release';
 import {
   VALIDATION_POLL_MAX_ERRORS,
   validationPollDelay,
 } from './validation-polling';
-
-const UNSAFE_PROJECTION_STATES = new Set([
-  'dirty',
-  'saving',
-  'reconciling',
-  'conflict',
-]);
-
-export function isDraftProjectionSafe(
-  snapshot: DraftCoordinatorSnapshot,
-): boolean {
-  return !snapshot.blocked
-    && snapshot.activeSection === null
-    && Object.values(snapshot.sections).every((section) => (
-      section.generation === section.savedGeneration
-      && !UNSAFE_PROJECTION_STATES.has(section.state)
-    ));
-}
-
-/** Primitive selector: repeated input while already dirty must not fan out. */
-export function draftProjectionRevision(
-  snapshot: DraftCoordinatorSnapshot,
-): number | null {
-  return isDraftProjectionSafe(snapshot) ? snapshot.revision : null;
-}
 
 export function useDraftDiffProjection(
   draftId: string,
@@ -72,66 +45,6 @@ export function useDraftDiffProjection(
   return {
     ...state,
     data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
-  };
-}
-
-export function useDraftResolutionPreviewProjection(
-  draftId: string,
-  revision: number | null,
-) {
-  const state = useSWR(
-    revision === null
-      ? null
-      : workshopDataKeys.draftResolutionPreview(draftId, revision),
-    async () => {
-      const preview = await getDraftResolutionPreview(draftId);
-      if (preview.revision !== revision) {
-        throw new WorkshopDataError(
-          'decode',
-          '依赖预览对应的草稿版本已变化',
-          200,
-        );
-      }
-      return preview;
-    },
-    {
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
-    },
-  );
-  return {
-    ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
-  };
-}
-
-function useDebouncedSearchQuery(query: string): string {
-  const normalized = useMemo(
-    () => query.normalize('NFC').trim(),
-    [query],
-  );
-  const [debounced, setDebounced] = useState(normalized);
-  useEffect(() => {
-    if (normalized.length < 2) return undefined;
-    const timeout = window.setTimeout(() => setDebounced(normalized), 280);
-    return () => window.clearTimeout(timeout);
-  }, [normalized]);
-  return normalized.length >= 2 && debounced === normalized ? debounced : '';
-}
-
-export function useRegistryTargetSearch(query: string) {
-  const debounced = useDebouncedSearchQuery(query);
-  const state = useSWR(
-    debounced.length >= 2
-      ? workshopDataKeys.registryTargetSearch(debounced)
-      : null,
-    () => searchRegistryTargets(debounced),
-    { keepPreviousData: false },
-  );
-  return {
-    ...state,
-    data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
-    normalizedQuery: debounced,
   };
 }
 

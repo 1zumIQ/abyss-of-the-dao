@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   projectWorkshopDymodRegexObservableV1,
   projectWorkshopDymodWorldbookObservableV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
   CardManifestSourceCoverageError,

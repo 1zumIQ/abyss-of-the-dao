@@ -13,15 +13,15 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 import {
   deleteCover,
-  draftAssetPreviewPath,
-  uploadAndAttachImage,
-} from '../../api';
+} from '../../api/assets';
+import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { uploadAndAttachImage } from '../../api/image-upload';
 import { useDraftAssets } from '../use-draft-assets';
 
 interface PackageCoverControlProps {

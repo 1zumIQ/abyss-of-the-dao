@@ -18,7 +18,6 @@ import {
   InfoGrid,
   PortraitIndexToggle,
   PortraitVariantToggle,
-  prefetchCharacterPortraitOriginals,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
@@ -149,9 +148,6 @@ export function CharacterDetailContent({
     : hasSpecialPortraitVariant(character) ? 'special' : undefined;
   const portraitAssetCount = characterPortraitAssetsFor(character, effectivePortraitVariant).length;
   const showPortraitControls = alternatePortraitVariant !== undefined || portraitAssetCount > 1;
-  const prefetchRemainingPortraits = useCallback(() => {
-    prefetchCharacterPortraitOriginals(character.portraits);
-  }, [character.portraits]);
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
@@ -161,7 +157,6 @@ export function CharacterDetailContent({
       fallbackText={character.name.slice(0, 2)}
       fallbackClassName="c-text-avatar--large"
       className="c-character-modal__media-image"
-      onLoad={prefetchRemainingPortraits}
       onError={() => {
         if (portrait) setFailedPortraitUrl(portrait.url);
       }}

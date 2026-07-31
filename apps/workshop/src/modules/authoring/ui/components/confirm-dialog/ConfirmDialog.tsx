@@ -3,4 +3,4 @@
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/ConfirmDialog';

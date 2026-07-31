@@ -1,3 +1,5 @@
+'use client';
+
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 export type DraftSaveState =

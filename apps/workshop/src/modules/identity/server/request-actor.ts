@@ -10,6 +10,7 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  readRequestSession,
 } from '@daoyuan/auth/session/server';
 
 import {
@@ -89,6 +90,24 @@ export async function hasWorkshopSession(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<boolean> {
   return Boolean(await readWorkshopSession(request, environment));
+}
+
+/**
+ * Returns the browser-visible authority identifier for private RSC data.
+ * The value is used only to prevent a server seed from crossing an account
+ * change; it is already part of the authenticated browser session response.
+ */
+export async function readWorkshopSessionKey(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<string | null> {
+  const requestSession = await readRequestSession(
+    request,
+    readAuthSessionRuntimeConfig(environment),
+    new Date(),
+    AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  );
+  return requestSession?.session.sessionKey ?? null;
 }
 
 function readVerifiedCompositionConfig(

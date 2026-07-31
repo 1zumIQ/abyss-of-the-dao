@@ -18,7 +18,7 @@ import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
-import { HighRiskConfirmDialog } from '@/modules/shell/ui';
+import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
 
 import {
   AccessibleSortableItem,
@@ -41,8 +41,8 @@ import {
   getEntryList,
   reorderEntries,
   updateEntry,
-  uploadAndAttachImage,
-} from '../../api';
+} from '../../api/entries';
+import { uploadAndAttachImage } from '../../api/image-upload';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -61,7 +61,6 @@ import { useDraftAssets } from '../use-draft-assets';
 import { RegexFields, WorldbookFields } from './EntryFields';
 import { PortraitImagePicker } from './PortraitImagePicker';
 
-import './entries.css';
 
 type EntryType = DraftEntryV1['type'];
 

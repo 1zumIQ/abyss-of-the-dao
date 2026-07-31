@@ -23,6 +23,12 @@ const publicEntryFiles = [
   'apps/workshop/src/app/workshop/(consumer)/publishers/[publisherId]/page.tsx',
 ] as const;
 
+const configurationEntryFiles = [
+  'apps/workshop/src/app/workshop/layout.tsx',
+  'apps/workshop/src/app/workshop/(consumer)/layout.tsx',
+  'apps/workshop/src/app/workshop/(consumer)/configurations/page.tsx',
+] as const;
+
 const forbiddenRuntimeBarrels = new Set([
   '@/modules/local-preview/client',
   '@/modules/local-preview/ui/components',
@@ -58,7 +64,10 @@ describe('Workshop public initial runtime graph', () => {
     graph = buildImportGraph({
       projectRoot: repositoryRoot,
       tsconfigPath: 'apps/workshop/tsconfig.json',
-      sourceRoots: ['apps/workshop/src'],
+      sourceRoots: [
+        'apps/workshop/src',
+        'packages/catalog/src',
+      ],
     });
   }, 15_000);
 
@@ -108,6 +117,37 @@ describe('Workshop public initial runtime graph', () => {
       .filter((file) => forbiddenFiles.some((forbidden) => (
         file === forbidden || file.startsWith(forbidden)
       )))
+      .sort()).toEqual([]);
+  });
+
+  it('keeps configuration initial code out of artifact verification runtimes', () => {
+    const closure = collectStaticRuntimeClosure(graph, configurationEntryFiles);
+    const forbiddenImports = new Set([
+      '@daoyuan/catalog/embed/protocol',
+      '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier',
+      '@zip.js/zip.js',
+      'postcss',
+      'postcss-value-parser',
+    ]);
+    const forbiddenFiles = [
+      'apps/workshop/src/modules/content/server/resource-references/css.ts',
+      'apps/workshop/src/modules/dymod/server/archive-reader.ts',
+      'packages/catalog/src/embed/protocol/index.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/index.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/transport-verifier.ts',
+      'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
+    ] as const;
+
+    expect(closure.edges
+      .filter(({ specifier }) => forbiddenImports.has(specifier))
+      .map((edge) => (
+        `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`
+      ))).toEqual([]);
+    expect(collectRuntimeFileTargets(closure)
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => forbiddenFiles.includes(
+        file as (typeof forbiddenFiles)[number],
+      ))
       .sort()).toEqual([]);
   });
 

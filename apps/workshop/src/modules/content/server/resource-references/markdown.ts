@@ -9,7 +9,7 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import {
   inspectWorkshopMarkdownResources,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector';
 
 import type {
   MarkdownResourceInspection,

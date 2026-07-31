@@ -24,7 +24,7 @@ import {
 } from '@/modules/authoring/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
-import { createWorkshopPackage } from '../api';
+import { createWorkshopPackage } from '../api/packages';
 import { draftEditorPath } from '../routes';
 
 export interface PackageCreateFormProps {

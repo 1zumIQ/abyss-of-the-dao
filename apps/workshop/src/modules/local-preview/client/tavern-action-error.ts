@@ -2,7 +2,7 @@
 
 import type {
   WorkshopTavernFailureDiagnosticV2,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { WorkshopTavernBridgeActionError } from './tavern-bridge';
 

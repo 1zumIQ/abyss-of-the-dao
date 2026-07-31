@@ -34,7 +34,7 @@ import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/messages';
 import { createAbortTimeoutSignal } from './abort-timeout';
 import {
   TERM_TAG,

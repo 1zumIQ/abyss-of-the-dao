@@ -1,4 +1,4 @@
-import { decodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/catalog/embed/protocol';
+import { decodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   applyLocalPreviewPackageContentOperationV1,

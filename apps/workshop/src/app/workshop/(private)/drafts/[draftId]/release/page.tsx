@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { VersionSubmissionWorkspace } from '@/modules/authoring/ui';
+import {
+  VersionSubmissionWorkspace,
+} from '@/modules/authoring/ui/editor/release/VersionSubmissionWorkspace';
 
-import '@/modules/authoring/ui/dashboard/dashboard.css';
+import '@/modules/authoring/ui/editor/release/release.css';
 
 import {
   assertAuthoringBrowserProps,

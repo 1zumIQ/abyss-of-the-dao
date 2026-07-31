@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { EntryWorkspace } from '@/modules/authoring/ui';
 import {
   decodeEditorNavigationSearchParams,
-  type WorkshopAuthoringEntryListV1,
-} from '@/modules/authoring/domain';
+} from '@/modules/authoring/domain/editor-navigation';
+import type {
+  WorkshopAuthoringEntryListV1,
+} from '@/modules/authoring/domain/editor-read-model';
+import {
+  EntryWorkspace,
+} from '@/modules/authoring/ui/editor/entries/EntryWorkspace';
+
+import '@/modules/authoring/ui/editor/entries/entries.css';
 
 import {
   assertAuthoringBrowserProps,
