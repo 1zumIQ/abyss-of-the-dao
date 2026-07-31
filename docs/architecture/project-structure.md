@@ -31,7 +31,11 @@ Wiki 源码在临时双轨期间使用严格的
 Next.js `.next`、组合 Multi-Zone、读取现有 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`，并保留
 Vercel CDN headers、Analytics、Speed Insights 与采样事件；Cloudflare 构建生成 vinext
 `dist`、对 Workshop zone 失败关闭、按配置可选匿名 proxy Scripts zone，并选择 Cloudflare
-assets、cache headers 与 Web Analytics。
+assets、cache headers、Web Analytics 与 Image Provider。Character UI 只依赖统一图片
+入口：Vercel adapter 委托 `next/image`，Cloudflare adapter 使用 Unpic 生成响应式 URL，
+再由 Wiki Worker 的私有 endpoint、`IMAGES` binding 与 Workers Cache 完成转换和缓存；
+详细安全与缓存契约只见
+[`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md#61-图片交付)。
 变量缺失或非法时构建失败，运行时不存在平台 fallback，也不得把两组 adapter 同时打包。
 
 Workshop 迁移到独立 vinext/Cloudflare Worker、R2、Images 与 Cloudflare Workflows
@@ -132,6 +136,8 @@ turbo.json
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
+- Wiki app-local Image Provider；Vercel 保留 `next/image`，Cloudflare 使用
+  Unpic + Images binding/Workers Cache，不能提取为尚无第二消费者的共享 package。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
 - 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
 

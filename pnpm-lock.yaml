@@ -117,6 +117,9 @@ catalogs:
     '@uiw/react-codemirror':
       specifier: ^4.25.11
       version: 4.25.11
+    '@unpic/react':
+      specifier: 1.0.2
+      version: 1.0.2
     '@upstash/redis':
       specifier: ^1.38.0
       version: 1.38.0
@@ -530,6 +533,9 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@unpic/react':
+        specifier: 'catalog:'
+        version: 1.0.2(next@16.2.12(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@upstash/redis':
         specifier: 'catalog:'
         version: 1.38.0

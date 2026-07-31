@@ -112,8 +112,12 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
 
 - `next/font/google` 由 vinext 生成 Google Fonts stylesheet link；V1 为保持字体视觉行为
   接受该外部依赖，真实 Preview 的 CSP、可用性与字节差异仍需浏览器验收；
-- `next/image` 通过 `@vinext/cloudflare` 的 `imagesOptimizer()` 接入 `IMAGES` binding，
-  生产构建与本地 Workers runtime 已通过，真实 Cloudflare Images 转换仍需 Preview 验收。
+- vinext 对 `next.config` 的 `images` 选项仍报告 partial；图片交付改由构建期
+  `Image Provider` 单选：Vercel adapter 继续委托 `next/image`；
+  Cloudflare adapter 使用 Unpic 生成响应式私有 `/_next/image` URL，由自定义 Worker entry
+  严格校验 immutable Catalog path、宽度与质量后，从精确配置的 asset origin 匿名读取，
+  再经 `IMAGES` binding 输出 WebP。Cloudflare 不再注册 vinext `imagesOptimizer()` 并行路径；
+  真实 Images 转换与 Workers Cache 命中仍需 Preview 验收。
 
 ## 5. Cloudflare 平台验收
 
@@ -196,6 +200,9 @@ schema、adapter interface、migration command 或占位实现。
   执行现有新鲜度裁决。
 - V1 不使用 KV、D1、Durable Objects 或 data-center-local Cache API 保存
   weekly/full materialization。Cloudflare HTTP cache 只保存可重建公开响应。
+- Cloudflare 图片变体只接受 hash-versioned Catalog 图片路径，并以完整变体 URL
+  （source + 规范化 width + quality）作为 identity。成功响应使用一年 immutable 浏览器/CDN
+  策略并由 Workers Cache 保存；非法请求、origin/转换失败响应全部 `no-store`。
 - 当前写入路径不主动 purge rankings；短 TTL、period/key fingerprint 与部署版本共同完成
   失效。`Cache-Tag` 保留精确手动/运维 purge 能力，但业务请求不持有 purge API token。
 
@@ -362,12 +369,15 @@ schema、adapter interface、migration command 或占位实现。
   origin 或迁移横幅。
 - 未经用户单独授权，不执行 Production deploy、DNS/route 切换或远端数据写入。
 
-截至 2026-07-29，本地已完成 production-equivalent vinext build、Wrangler dry-run、
+截至 2026-07-31，本地已完成 production-equivalent vinext build、Wrangler dry-run、
 Workers runtime 冒烟、Cloudflare Analytics beacon、Cloudflare no-store headers 以及
 Workshop/Scripts 六个代表路径 404 验证。未执行任何 Cloudflare/Vercel 远端写入；真实
 Preview OAuth、Upstash provider、Cloudflare Images、Cache 和浏览器 E2E 仍是发布门禁。
 其中 Scripts 404 是历史证据，已由 2026-07-30 的可选匿名 proxy 决策取代；当前本地测试
-覆盖 disabled/misconfigured 404、严格 origin egress 与敏感 header 剥离。
+覆盖 disabled/misconfigured 404、严格 origin egress 与敏感 header 剥离。2026-07-31
+新增 Image Provider 后，Cloudflare/Vercel 根级构建、Wiki 全量 unit/integration tests、
+双 tsconfig、lint 与模块边界均通过；Cloudflare 产物已确认使用自定义 Worker entry、
+`IMAGES`/Workers Cache 且不包含 vinext `imagesOptimizer()`。
 
 ## 9. 未决问题
 
@@ -377,6 +387,8 @@ V1 范围内无未决架构问题。Cloudflare-native state migration 是独立�
 ## 10. 外部依据
 
 - [vinext 官方仓库与兼容矩阵](https://github.com/cloudflare/vinext)
+- [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/)
+- [Cloudflare Workers Caching 配置](https://developers.cloudflare.com/workers/cache/configuration/)
 - [Cloudflare Workers KV 一致性](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
 - [Cloudflare Durable Objects SQLite Storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
 - [Upstash Redis Cloudflare Workers 连接方式](https://upstash.com/docs/redis/howto/connect-with-upstash-redis)

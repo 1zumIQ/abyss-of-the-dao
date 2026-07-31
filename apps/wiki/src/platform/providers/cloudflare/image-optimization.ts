@@ -1,0 +1,172 @@
+import 'server-only';
+
+import { parseAssetOriginConfig } from '@/platform/assets/config';
+import {
+  buildCloudflareWikiImageUrl,
+  catalogImagePathFromCloudflareSource,
+  normalizeWikiImageWidth,
+  WIKI_CLOUDFLARE_IMAGE_ROUTE,
+  WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,
+  WIKI_IMAGE_QUALITY,
+} from '@/platform/image';
+
+const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
+const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
+
+type ImageTransformation = Readonly<{
+  response(): Response;
+}>;
+
+type ImageTransformer = Readonly<{
+  transform(options: Readonly<{
+    width: number;
+    fit: 'scale-down';
+  }>): Readonly<{
+    output(options: Readonly<{
+      format: 'image/webp';
+      quality: typeof WIKI_IMAGE_QUALITY;
+      anim: false;
+    }>): Promise<ImageTransformation>;
+  }>;
+}>;
+
+export type WikiImageOptimizationEnvironment = Readonly<{
+  DAOYUAN_ASSET_ORIGIN?: string;
+  IMAGES: Readonly<{
+    input(stream: ReadableStream<Uint8Array>): ImageTransformer;
+  }>;
+}>;
+
+function errorResponse(status: number, message: string, allow?: string): Response {
+  return new Response(message, {
+    status,
+    headers: {
+      ...(allow ? { Allow: allow } : {}),
+      'Cache-Control': 'no-store',
+      'Cloudflare-CDN-Cache-Control': 'no-store',
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+function isPrivateImageRequest(url: URL): boolean {
+  return url.pathname === WIKI_CLOUDFLARE_IMAGE_ROUTE
+    && url.searchParams.getAll('url').some(
+      (source) => source.startsWith(WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX),
+    );
+}
+
+function parseRequestedWidth(value: string): number {
+  if (!/^[1-9]\d*$/u.test(value)) return Number.NaN;
+  return Number(value);
+}
+
+function parseImageRequest(url: URL): Readonly<{
+  assetPath: string;
+  width: number;
+}> | null {
+  const keys = [...url.searchParams.keys()];
+  if (keys.some((key) => key !== 'url' && key !== 'w' && key !== 'q')) return null;
+
+  const sources = url.searchParams.getAll('url');
+  const widths = url.searchParams.getAll('w');
+  const qualities = url.searchParams.getAll('q');
+  if (
+    sources.length !== 1
+    || widths.length !== 1
+    || qualities.length !== 1
+    || qualities[0] !== String(WIKI_IMAGE_QUALITY)
+  ) {
+    return null;
+  }
+
+  const source = sources[0]!;
+  const assetPath = catalogImagePathFromCloudflareSource(source);
+  const requestedWidth = parseRequestedWidth(widths[0]!);
+  const width = normalizeWikiImageWidth(requestedWidth);
+  const canonicalUrl = buildCloudflareWikiImageUrl(source, requestedWidth);
+  if (
+    !assetPath
+    || width === null
+    || width !== requestedWidth
+    || canonicalUrl !== `${url.pathname}${url.search}`
+  ) {
+    return null;
+  }
+
+  return { assetPath, width };
+}
+
+function upstreamImageRequest(assetOrigin: string, assetPath: string): Request {
+  return new Request(new URL(assetPath, assetOrigin), {
+    method: 'GET',
+    headers: {
+      Accept: 'image/avif,image/webp,image/*',
+    },
+    redirect: 'manual',
+  });
+}
+
+function optimizedImageResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.delete('Set-Cookie');
+  headers.set('Cache-Control', IMAGE_CACHE_CONTROL);
+  headers.set('Cloudflare-CDN-Cache-Control', IMAGE_CDN_CACHE_CONTROL);
+  headers.set('Content-Disposition', 'inline');
+  headers.set('Content-Security-Policy', IMAGE_CONTENT_SECURITY_POLICY);
+  headers.set('Content-Type', 'image/webp');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(response.body, {
+    status: 200,
+    headers,
+  });
+}
+
+export async function handleWikiImageOptimization(
+  request: Request,
+  environment: WikiImageOptimizationEnvironment,
+): Promise<Response | undefined> {
+  const url = new URL(request.url);
+  if (!isPrivateImageRequest(url)) return undefined;
+  if (request.method !== 'GET') return errorResponse(405, 'Method Not Allowed', 'GET');
+
+  const imageRequest = parseImageRequest(url);
+  if (!imageRequest) return errorResponse(400, 'Invalid image request');
+
+  const { origin: assetOrigin } = parseAssetOriginConfig(
+    { DAOYUAN_ASSET_ORIGIN: environment.DAOYUAN_ASSET_ORIGIN },
+    'DAOYUAN_ASSET_ORIGIN',
+  );
+  if (!assetOrigin) return errorResponse(503, 'Image origin unavailable');
+
+  try {
+    const source = await fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath));
+    const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
+    if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
+      await source.body?.cancel();
+      return errorResponse(source.status === 404 ? 404 : 502, 'Image source unavailable');
+    }
+
+    const transformed = await environment.IMAGES
+      .input(source.body)
+      .transform({
+        width: imageRequest.width,
+        fit: 'scale-down',
+      })
+      .output({
+        format: 'image/webp',
+        quality: WIKI_IMAGE_QUALITY,
+        anim: false,
+      });
+    const response = transformed.response();
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      return errorResponse(502, 'Image transformation failed');
+    }
+    return optimizedImageResponse(response);
+  } catch {
+    return errorResponse(502, 'Image transformation failed');
+  }
+}

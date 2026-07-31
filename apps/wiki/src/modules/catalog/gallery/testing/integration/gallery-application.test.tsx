@@ -392,7 +392,7 @@ describe('Gallery application integration', () => {
     expect(openingMedia).not.toBeNull();
     expect(openingMedia?.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
-      new URL('/fresh-lin.webp', window.location.origin).href,
+      '/fresh-lin.webp',
     );
     expect(openingMedia?.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
       'src',
@@ -453,8 +453,7 @@ describe('Gallery application integration', () => {
     const linCard = await screen.findByTestId('character-card-林若悠');
     const openLink = within(linCard).getByRole('link', { name: '查看 林若悠 详情' });
     const imageSrc = within(linCard).getByRole('img', { name: '林若悠' }).getAttribute('src') ?? '';
-    expect(new URL(imageSrc, window.location.origin).searchParams.get('url')).toBe('/fresh-lin.webp');
-    expect(new URL(imageSrc, window.location.origin).searchParams.get('q')).toBe('75');
+    expect(imageSrc).toBe('/fresh-lin.webp');
 
     expect(prefetchMock).not.toHaveBeenCalled();
 

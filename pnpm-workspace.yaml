@@ -46,6 +46,7 @@ catalog:
   '@uiw/react-codemirror': ^4.25.11
   '@typescript-eslint/eslint-plugin': ^8.61.0
   '@typescript-eslint/parser': ^8.61.0
+  '@unpic/react': 1.0.2
   '@upstash/redis': ^1.38.0
   '@vercel/analytics': ^2.0.1
   '@vercel/blob': ^2.6.1

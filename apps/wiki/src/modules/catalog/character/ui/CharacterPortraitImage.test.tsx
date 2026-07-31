@@ -4,22 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CharacterPortraitHandoff } from './CharacterPortraitHandoff';
 import { CharacterPortraitImage } from './CharacterPortraitImage';
 
-const nextImageMock = vi.hoisted(() => vi.fn());
+const wikiImageMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/image', async () => {
+vi.mock('@/platform/image/client', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
 
   return {
-    __esModule: true,
-    default: React.forwardRef<HTMLImageElement, {
+    WikiImage: React.forwardRef<HTMLImageElement, {
       src: string;
       alt: string;
       className?: string;
       unoptimized?: boolean;
       onError?: React.ReactEventHandler<HTMLImageElement>;
       onLoad?: React.ReactEventHandler<HTMLImageElement>;
-    }>(function MockNextImage(props, ref) {
-      nextImageMock(props);
+    }>(function MockWikiImage(props, ref) {
+      wikiImageMock(props);
       const src = props.unoptimized && props.src.startsWith('/')
         ? `${props.src}${props.src.includes('?') ? '&' : '?'}dpl=production`
         : props.src;
@@ -44,7 +43,7 @@ const portrait = {
 
 describe('CharacterPortraitImage', () => {
   beforeEach(() => {
-    nextImageMock.mockReset();
+    wikiImageMock.mockReset();
   });
 
   it('uses responsive WebP thumbnail delivery with an exact quality and sizes hint', () => {
@@ -59,7 +58,7 @@ describe('CharacterPortraitImage', () => {
       />,
     );
 
-    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+    expect(wikiImageMock).toHaveBeenCalledWith(expect.objectContaining({
       src: portrait.url,
       width: 1024,
       height: 1536,
@@ -69,7 +68,7 @@ describe('CharacterPortraitImage', () => {
       blurDataURL: portrait.blurDataURL,
       loading: 'lazy',
     }));
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('unoptimized');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('unoptimized');
   });
 
   it('requests enough source pixels when a wide image covers a narrow container', () => {
@@ -87,7 +86,7 @@ describe('CharacterPortraitImage', () => {
       />,
     );
 
-    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+    expect(wikiImageMock).toHaveBeenCalledWith(expect.objectContaining({
       sizes: '(max-width: 40rem) calc(50vw * 2.666667), calc(12rem * 2.666667)',
     }));
   });
@@ -111,23 +110,23 @@ describe('CharacterPortraitImage', () => {
       />,
     );
 
-    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+    expect(wikiImageMock).toHaveBeenCalledWith(expect.objectContaining({
       src: originalPortrait.url,
       unoptimized: true,
       loading: 'eager',
       fetchPriority: 'high',
     }));
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('quality');
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('sizes');
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('quality');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('sizes');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
     expect(ref.current).toBe(screen.getByRole('img', { name: '林若悠' }));
 
     fireEvent.load(ref.current!);
     expect(onLoad).toHaveBeenCalledOnce();
 
     unmount();
-    nextImageMock.mockClear();
+    wikiImageMock.mockClear();
     render(
       <CharacterPortraitImage
         portrait={originalPortrait}
@@ -136,12 +135,12 @@ describe('CharacterPortraitImage', () => {
       />,
     );
 
-    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+    expect(wikiImageMock).toHaveBeenCalledWith(expect.objectContaining({
       src: originalPortrait.url,
       unoptimized: true,
     }));
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
   });
 
   it('preserves the browser-resolved thumbnail URL during the modal handoff', async () => {
@@ -194,13 +193,13 @@ describe('CharacterPortraitImage', () => {
       />,
     );
 
-    expect(nextImageMock).toHaveBeenCalledWith(expect.objectContaining({
+    expect(wikiImageMock).toHaveBeenCalledWith(expect.objectContaining({
       fill: true,
       quality: 75,
       sizes: '3.5rem',
     }));
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
-    expect(nextImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('placeholder');
+    expect(wikiImageMock.mock.calls[0]?.[0]).not.toHaveProperty('blurDataURL');
   });
 
   it('shows a text avatar when the source is absent or fails to load', () => {

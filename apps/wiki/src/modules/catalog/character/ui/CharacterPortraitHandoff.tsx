@@ -1,11 +1,14 @@
 'use client';
 
-import Image, { type ImageProps } from 'next/image';
 import type { ReactNode } from 'react';
 import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
+import {
+  WikiImage as Image,
+  type WikiImageProps as ImageProps,
+} from '@/platform/image/client';
 import { CharacterPortraitImage } from './CharacterPortraitImage';
 import { useCharacterPortraitLoadState } from './character-portrait-load-state';
 

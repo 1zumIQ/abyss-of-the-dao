@@ -13,7 +13,7 @@
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
     "check:vinext": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
-    "cf:types": "wrangler types --env-interface CloudflareEnv",
+    "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "cf:build:preview": "tsx tooling/cloudflare/run-wrangler.ts preview build",
     "cf:build:production": "tsx tooling/cloudflare/run-wrangler.ts production build",
     "cf:upload:preview": "tsx tooling/cloudflare/run-wrangler.ts preview upload",
@@ -52,6 +52,11 @@
       "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
       "default": "./src/platform/providers/vercel/cache-headers.ts"
     },
+    "#wiki/provider/image": {
+      "cloudflare": "./src/platform/providers/client/cloudflare/image.tsx",
+      "default": "./src/platform/providers/client/vercel/image.tsx"
+    },
+    "#wiki/provider/image-optimization": "./src/platform/providers/cloudflare/image-optimization.ts",
     "#wiki/provider/ranking-cache": {
       "cloudflare": "./src/platform/providers/cloudflare/ranking-cache.ts",
       "default": "./src/platform/providers/vercel/ranking-cache.ts"
@@ -74,6 +79,7 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
+    "@unpic/react": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/analytics": "catalog:",
     "@vercel/functions": "catalog:",

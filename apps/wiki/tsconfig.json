@@ -15,6 +15,7 @@
   "exclude": [
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
+    "src/app/cloudflare-worker.ts",
     "src/modules/catalog/terms/widget",
     "src/modules/catalog/applause/widget"
   ]
