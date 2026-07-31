@@ -22,14 +22,14 @@ import {
   WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import {
   createNextVersionDraft,
   createRejectedRevision,
   deleteUnpublishedPackage,
   getSubmissionRejection,
-} from '../api';
+} from '../api/packages';
 import { draftEditorPath } from '../routes';
 import {
   DashboardActionMenu,

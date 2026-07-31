@@ -6,7 +6,7 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {

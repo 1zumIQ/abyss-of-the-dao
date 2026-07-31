@@ -1,7 +1,5 @@
 'use client';
 
-import './relations.css';
-
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
@@ -31,7 +29,7 @@ import {
 import {
   getRelationsSection,
   saveRelationsSection,
-} from '../../api';
+} from '../../api/relations';
 import {
   useAutosave,
   useDraftCoordinatorSelector,
@@ -39,9 +37,11 @@ import {
 } from '../../state';
 import {
   draftProjectionRevision,
+} from '../data/projection-state';
+import {
   useDraftResolutionPreviewProjection,
   useRegistryTargetSearch,
-} from '../data';
+} from '../data/relations-data';
 import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 
 export type RelationsValue = Pick<

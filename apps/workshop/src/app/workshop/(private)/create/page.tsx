@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { PackageCreateForm } from '@/modules/authoring/ui';
+import {
+  PackageCreateForm,
+} from '@/modules/authoring/ui/create/PackageCreateForm';
 
 import {
   loadAuthoringDashboard,

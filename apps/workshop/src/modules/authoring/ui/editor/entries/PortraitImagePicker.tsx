@@ -17,10 +17,9 @@ import {
 } from '@/modules/shell/ui/WorkshopOverlay';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
-import { draftAssetPreviewPath } from '../../api';
+import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { PortraitQuickUpload } from './PortraitQuickUpload';
 
-import './entries.css';
 
 export interface PortraitImagePickerProps {
   ariaLabel: string;

@@ -13,7 +13,7 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegexV1,
   type WorkshopTavernSnapshotV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {

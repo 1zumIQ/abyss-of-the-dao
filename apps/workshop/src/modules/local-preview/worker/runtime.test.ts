@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   createJsonLocalPreviewSolverKernelV1,

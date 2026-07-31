@@ -1,0 +1,163 @@
+.c-dashboard-progress {
+  --dashboard-progress-accent: var(--gold-bright);
+  --dashboard-progress-soft: var(--gold-soft);
+  display: grid;
+  width: min(100%, 17.5rem);
+  margin: 0;
+  padding: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+}
+
+.c-dashboard-progress[data-tone="info"] {
+  --dashboard-progress-accent: var(--info);
+  --dashboard-progress-soft: var(--info-soft);
+}
+
+.c-dashboard-progress[data-tone="danger"] {
+  --dashboard-progress-accent: var(--error);
+  --dashboard-progress-soft: var(--error-soft);
+}
+
+.c-dashboard-progress[data-tone="success"] {
+  --dashboard-progress-accent: var(--success);
+  --dashboard-progress-soft: var(--success-soft);
+}
+
+.c-dashboard-progress[data-tone="muted"] {
+  --dashboard-progress-accent: var(--text-faint);
+  --dashboard-progress-soft: var(--muted);
+}
+
+.c-dashboard-progress__step {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 1.75rem auto;
+  justify-items: center;
+  gap: 0.375rem;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.c-dashboard-progress__step:first-child {
+  justify-items: start;
+  text-align: start;
+}
+
+.c-dashboard-progress__step:last-child {
+  justify-items: end;
+  text-align: end;
+}
+
+.c-dashboard-progress__step:not(:last-child)::after {
+  position: absolute;
+  z-index: 0;
+  inset-block-start: 0.875rem;
+  inset-inline-start: calc(50% + 0.875rem);
+  width: calc(100% - 1.75rem);
+  height: 0.0625rem;
+  background: var(--line-strong);
+  content: "";
+  transform: translateY(-50%);
+  transition: background 160ms ease;
+}
+
+.c-dashboard-progress__step:first-child::after {
+  inset-inline-start: 1.75rem;
+  width: calc(150% - 2.625rem);
+}
+
+.c-dashboard-progress__step:nth-child(2)::after {
+  width: calc(150% - 2.625rem);
+}
+
+.c-dashboard-progress__step[data-state="done"]::after {
+  background: var(--dashboard-progress-accent);
+}
+
+.c-dashboard-progress__marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 1.75rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.c-dashboard-progress__step[data-state="done"] .c-dashboard-progress__marker,
+.c-dashboard-progress__step[data-state="current"] .c-dashboard-progress__marker,
+.c-dashboard-progress__step[data-state="failed"] .c-dashboard-progress__marker {
+  border-color: var(--dashboard-progress-accent);
+  color: var(--primary-foreground);
+  background: var(--dashboard-progress-accent);
+}
+
+.c-dashboard-progress__step[data-state="current"] .c-dashboard-progress__marker,
+.c-dashboard-progress__step[data-state="failed"] .c-dashboard-progress__marker {
+  box-shadow: 0 0 0 0.1875rem var(--dashboard-progress-soft);
+}
+
+.c-dashboard-progress__label {
+  min-width: 0;
+  color: inherit;
+  font-size: 0.6875rem;
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.c-dashboard-progress__step[data-state="done"],
+.c-dashboard-progress__step[data-state="current"],
+.c-dashboard-progress__step[data-state="failed"] {
+  color: var(--dashboard-progress-accent);
+}
+
+.c-dashboard-progress__step[data-state="current"] .c-dashboard-progress__label,
+.c-dashboard-progress__step[data-state="failed"] .c-dashboard-progress__label {
+  font-weight: 650;
+}
+
+@media (max-width: 58rem) {
+  .c-dashboard-progress {
+    width: min(100%, 13.5rem);
+    margin-inline-start: auto;
+  }
+
+  .c-dashboard-progress__step {
+    grid-template-rows: 1.5rem auto;
+    gap: 0.25rem;
+  }
+
+  .c-dashboard-progress__step:not(:last-child)::after {
+    inset-block-start: 0.75rem;
+    inset-inline-start: calc(50% + 0.75rem);
+    width: calc(150% - 2.25rem);
+  }
+
+  .c-dashboard-progress__step:first-child::after {
+    inset-inline-start: 1.5rem;
+  }
+
+  .c-dashboard-progress__marker {
+    width: 1.5rem;
+    font-size: 0.625rem;
+  }
+
+  .c-dashboard-progress__label {
+    font-size: 0.625rem;
+  }
+}

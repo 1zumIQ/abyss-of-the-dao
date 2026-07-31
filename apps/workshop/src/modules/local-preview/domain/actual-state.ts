@@ -1,4 +1,4 @@
-import type { WorkshopTavernSnapshotCoverageV1 } from '@daoyuan/catalog/embed/protocol';
+import type { WorkshopTavernSnapshotCoverageV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
 import semver from 'semver';
 

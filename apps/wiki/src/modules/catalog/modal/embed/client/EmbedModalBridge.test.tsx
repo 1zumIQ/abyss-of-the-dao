@@ -7,7 +7,7 @@ import {
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/messages';
 import { EmbedModalBridge } from './index';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');

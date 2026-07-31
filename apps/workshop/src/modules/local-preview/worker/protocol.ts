@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   encodeWorkshopTavernSnapshotBytesV1,
   workshopTavernSnapshotSchemaV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {

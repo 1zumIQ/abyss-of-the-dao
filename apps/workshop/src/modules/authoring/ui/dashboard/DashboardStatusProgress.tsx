@@ -1,5 +1,7 @@
 import type { WorkshopAuthoringDashboardStageV1 } from '@/modules/authoring/domain';
 
+import './DashboardStatusProgress.css';
+
 export const DASHBOARD_STAGE_COPY: Readonly<Record<WorkshopAuthoringDashboardStageV1, string>> = {
   draft: '草稿',
   validating: '正在校验',

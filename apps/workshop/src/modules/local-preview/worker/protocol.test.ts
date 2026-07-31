@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
