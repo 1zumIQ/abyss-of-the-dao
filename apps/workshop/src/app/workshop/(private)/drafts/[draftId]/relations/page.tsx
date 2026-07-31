@@ -1,8 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain';
-import { RelationsEditor } from '@/modules/authoring/ui';
+import {
+  decodeEditorNavigationSearchParams,
+} from '@/modules/authoring/domain/editor-navigation';
+import {
+  RelationsEditor,
+} from '@/modules/authoring/ui/editor/relations/RelationsEditor';
+
+import '@/modules/authoring/ui/editor/relations/relations.css';
 
 import {
   assertAuthoringBrowserProps,

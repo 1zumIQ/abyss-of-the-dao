@@ -1,5 +1,11 @@
 /* 创建 MOD / DLC 表单样式(从 authoring.css 迁入并收敛到设计令牌) */
 
+.c-create-page {
+  width: min(var(--workshop-reading), calc(100% - 2 * var(--workshop-gutter)));
+  margin-inline: auto;
+  padding-block-end: var(--space-8);
+}
+
 .c-package-create-form {
   padding: clamp(1.25rem, 4vw, 2.5rem);
   border: 0.0625rem solid var(--line);

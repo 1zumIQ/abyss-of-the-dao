@@ -1,7 +1,7 @@
 import {
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernSnapshotCoverageV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   cardManifestCodec,
   canonicalizeJson,

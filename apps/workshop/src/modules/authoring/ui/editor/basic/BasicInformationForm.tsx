@@ -18,13 +18,12 @@ import {
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
 
-import { getBasicSection, saveBasicSection } from '../../api';
+import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
 import { PackageCoverControl } from './PackageCoverControl';
 
-import './basic.css';
 
 type BasicValue = Pick<WorkshopAuthoringEditorBasicV1, 'version' | 'displayName' | 'summary'>;
 

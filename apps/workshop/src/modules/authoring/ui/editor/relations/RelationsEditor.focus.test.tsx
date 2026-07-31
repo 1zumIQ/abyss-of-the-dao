@@ -21,11 +21,13 @@ const api = vi.hoisted(() => ({
   saveRelationsSection: vi.fn(),
 }));
 
-vi.mock('../../api', () => api);
-vi.mock('../data', () => ({
+vi.mock('../../api/relations', () => api);
+vi.mock('../data/projection-state', () => ({
   draftProjectionRevision: (snapshot: Readonly<{ revision: number }>) => (
     snapshot.revision
   ),
+}));
+vi.mock('../data/relations-data', () => ({
   useDraftResolutionPreviewProjection: () => ({
     data: null,
     error: null,

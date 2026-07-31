@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/messages';
 import {
   EmbedCloseSurface,
 } from './index';

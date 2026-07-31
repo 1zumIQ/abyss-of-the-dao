@@ -11,7 +11,19 @@ import { gzipSync } from 'node:zlib';
 import { z } from 'zod';
 
 const clientReferenceManifestSchema = z.object({
+  entryCSSFiles: z.record(
+    z.string(),
+    z.array(z.object({
+      path: z.string(),
+      inlined: z.boolean(),
+    }).passthrough()),
+  ),
   entryJSFiles: z.record(z.string(), z.array(z.string())),
+}).passthrough();
+
+const buildManifestSchema = z.object({
+  polyfillFiles: z.array(z.string()),
+  rootMainFiles: z.array(z.string()),
 }).passthrough();
 
 const functionTraceSchema = z.object({
@@ -26,9 +38,16 @@ export type ByteBudget = Readonly<{
   gzipBytes: number;
 }>;
 
+export type ClientAssetBudget = Readonly<{
+  js: ByteBudget;
+  css: ByteBudget;
+}>;
+
 export type WorkshopNextBuildBudgets = Readonly<{
-  rootLayout: ByteBudget;
-  publicRoute: ByteBudget;
+  rootLayout: ClientAssetBudget;
+  publicRoute: ClientAssetBudget;
+  privateAuthoringLightRoute: ClientAssetBudget;
+  privateAuthoringEditorRoute: ClientAssetBudget;
   functionTraceCategories: Readonly<
     Record<WorkshopFunctionTraceCategory, FunctionTraceCategoryBudget>
   >;
@@ -69,12 +88,44 @@ export const WORKSHOP_FUNCTION_TRACE_CATEGORIES = Object.freeze([
  */
 export const WORKSHOP_NEXT_BUILD_BUDGETS: WorkshopNextBuildBudgets = {
   rootLayout: {
-    rawBytes: 700_000,
-    gzipBytes: 185_000,
+    js: {
+      rawBytes: 1_300_000,
+      gzipBytes: 370_000,
+    },
+    css: {
+      rawBytes: 120_000,
+      gzipBytes: 23_000,
+    },
   },
   publicRoute: {
-    rawBytes: 1_900_000,
-    gzipBytes: 550_000,
+    js: {
+      rawBytes: 2_300_000,
+      gzipBytes: 660_000,
+    },
+    css: {
+      rawBytes: 200_000,
+      gzipBytes: 35_000,
+    },
+  },
+  privateAuthoringLightRoute: {
+    js: {
+      rawBytes: 1_950_000,
+      gzipBytes: 550_000,
+    },
+    css: {
+      rawBytes: 150_000,
+      gzipBytes: 28_000,
+    },
+  },
+  privateAuthoringEditorRoute: {
+    js: {
+      rawBytes: 2_450_000,
+      gzipBytes: 710_000,
+    },
+    css: {
+      rawBytes: 160_000,
+      gzipBytes: 31_000,
+    },
   },
   functionTraceCategories: {
     lightweight: {
@@ -142,11 +193,20 @@ export const WORKSHOP_NEXT_BUILD_BUDGETS: WorkshopNextBuildBudgets = {
 };
 
 export type ClientChunkMeasurement = Readonly<{
+  route: string;
   entry: string;
   manifest: string;
   chunks: readonly string[];
   rawBytes: number;
   gzipBytes: number;
+  cssChunks: readonly string[];
+  cssRawBytes: number;
+  cssGzipBytes: number;
+}>;
+
+export type ClientChunkMarkerViolation = Readonly<{
+  dependency: 'PostCSS' | 'transport verifier' | 'zip.js';
+  chunk: string;
 }>;
 
 export type FunctionTraceMeasurement = Readonly<{
@@ -163,10 +223,53 @@ export type WorkshopNextBuildReport = Readonly<{
   rootLayout: ClientChunkMeasurement;
   publicRouteHighWater: ClientChunkMeasurement;
   publicRoutes: readonly ClientChunkMeasurement[];
+  privateAuthoringLightRouteHighWater: ClientChunkMeasurement;
+  privateAuthoringLightRoutes: readonly ClientChunkMeasurement[];
+  privateAuthoringEditorRouteHighWater: ClientChunkMeasurement;
+  privateAuthoringEditorRoutes: readonly ClientChunkMeasurement[];
+  configurationsRoute: ClientChunkMeasurement;
+  configurationForbiddenDependencies:
+    readonly ClientChunkMarkerViolation[];
   functionTraceHighWater: FunctionTraceMeasurement;
   functionTraces: readonly FunctionTraceMeasurement[];
   tracesOverTwentyMebibytes: number;
 }>;
+
+const PRIVATE_AUTHORING_LIGHT_ROUTES = Object.freeze([
+  'workshop/(private)/create/dlc/page',
+  'workshop/(private)/create/page',
+  'workshop/(private)/dashboard/page',
+] as const);
+
+const PRIVATE_AUTHORING_EDITOR_ROUTES = Object.freeze([
+  'workshop/(private)/drafts/[draftId]/assets/page',
+  'workshop/(private)/drafts/[draftId]/basic/page',
+  'workshop/(private)/drafts/[draftId]/entries/page',
+  'workshop/(private)/drafts/[draftId]/readme/page',
+  'workshop/(private)/drafts/[draftId]/relations/page',
+  'workshop/(private)/drafts/[draftId]/release/page',
+] as const);
+
+const CONFIGURATIONS_ROUTE =
+  'workshop/(consumer)/configurations/page';
+
+const CONFIGURATION_FORBIDDEN_MARKERS = Object.freeze([
+  {
+    dependency: 'zip.js',
+    patterns: ['@zip.js/zip.js', '@zip.js+zip.js', '/zip.js/lib/'],
+  },
+  {
+    dependency: 'PostCSS',
+    patterns: ['/postcss/lib/', '/postcss@', 'postcss-value-parser'],
+  },
+  {
+    dependency: 'transport verifier',
+    patterns: ['workshop-dymod/transport-verifier'],
+  },
+] as const satisfies readonly Readonly<{
+  dependency: ClientChunkMarkerViolation['dependency'];
+  patterns: readonly string[];
+}>[]);
 
 export class WorkshopNextBuildBudgetError extends Error {
   readonly violations: readonly string[];
@@ -218,33 +321,56 @@ function parseClientReferenceManifest(pathname: string) {
   return clientReferenceManifestSchema.parse(document);
 }
 
-function routeEntryFromManifest(buildRoot: string, manifest: string): string {
-  const relative = path.relative(path.join(buildRoot, 'server', 'app'), manifest)
+function parseBuildManifest(pathname: string) {
+  let document: unknown;
+  try {
+    document = JSON.parse(readFileSync(pathname, 'utf8'));
+  } catch (error) {
+    throw new Error(`Next build manifest is invalid: ${pathname}`, {
+      cause: error,
+    });
+  }
+  return buildManifestSchema.parse(document);
+}
+
+function routeFromManifest(buildRoot: string, manifest: string): string {
+  return path.relative(path.join(buildRoot, 'server', 'app'), manifest)
     .split(path.sep)
-    .join('/');
+    .join('/')
+    .replace(/_client-reference-manifest\.js$/u, '');
+}
+
+function routeEntryFromManifest(buildRoot: string, manifest: string): string {
   return `[project]/apps/workshop/src/app/${
-    relative.replace(/_client-reference-manifest\.js$/u, '')
+    routeFromManifest(buildRoot, manifest)
   }`;
 }
 
-function measureClientEntry(
+function measureClientFiles(
   buildRoot: string,
+  chunks: readonly string[],
+  extension: '.css' | '.js',
   manifest: string,
-  entry: string,
-): ClientChunkMeasurement {
-  const document = parseClientReferenceManifest(manifest);
-  const chunks = document.entryJSFiles[entry];
-  if (!chunks) {
-    throw new Error(`Next client reference manifest is missing ${entry}: ${manifest}`);
-  }
+): Readonly<{
+  chunks: readonly string[];
+  rawBytes: number;
+  gzipBytes: number;
+}> {
   const uniqueChunks = [...new Set(chunks)].sort((left, right) => (
     left.localeCompare(right, 'en')
   ));
   let rawBytes = 0;
   let gzipBytes = 0;
   for (const chunk of uniqueChunks) {
-    if (!chunk.startsWith('static/chunks/') || !chunk.endsWith('.js')) {
-      throw new Error(`Unexpected initial client chunk path "${chunk}" in ${manifest}`);
+    if (
+      !chunk.startsWith('static/chunks/')
+      || !chunk.endsWith(extension)
+    ) {
+      throw new Error(
+        `Unexpected initial client ${extension.slice(1)} path "${
+          chunk
+        }" in ${manifest}`,
+      );
     }
     const pathname = path.join(buildRoot, chunk);
     if (!existsSync(pathname)) {
@@ -255,12 +381,69 @@ function measureClientEntry(
     gzipBytes += gzipSync(bytes, { level: 9 }).byteLength;
   }
   return {
-    entry,
-    manifest: path.relative(buildRoot, manifest).split(path.sep).join('/'),
     chunks: uniqueChunks,
     rawBytes,
     gzipBytes,
   };
+}
+
+function measureClientEntry(
+  buildRoot: string,
+  manifest: string,
+  entry: string,
+  frameworkChunks: readonly string[],
+): ClientChunkMeasurement {
+  const document = parseClientReferenceManifest(manifest);
+  const entryChunks = document.entryJSFiles[entry];
+  const entryCss = document.entryCSSFiles[entry];
+  if (!entryChunks || !entryCss) {
+    throw new Error(`Next client reference manifest is missing ${entry}: ${manifest}`);
+  }
+  const js = measureClientFiles(
+    buildRoot,
+    [...frameworkChunks, ...entryChunks],
+    '.js',
+    manifest,
+  );
+  const css = measureClientFiles(
+    buildRoot,
+    entryCss.map(({ path: cssPath }) => cssPath),
+    '.css',
+    manifest,
+  );
+  return {
+    route: routeFromManifest(buildRoot, manifest),
+    entry,
+    manifest: path.relative(buildRoot, manifest).split(path.sep).join('/'),
+    chunks: js.chunks,
+    rawBytes: js.rawBytes,
+    gzipBytes: js.gzipBytes,
+    cssChunks: css.chunks,
+    cssRawBytes: css.rawBytes,
+    cssGzipBytes: css.gzipBytes,
+  };
+}
+
+function findForbiddenConfigurationDependencies(
+  buildRoot: string,
+  measurement: ClientChunkMeasurement,
+): ClientChunkMarkerViolation[] {
+  const violations: ClientChunkMarkerViolation[] = [];
+  for (const chunk of measurement.chunks) {
+    const source = readFileSync(path.join(buildRoot, chunk), 'utf8');
+    for (const marker of CONFIGURATION_FORBIDDEN_MARKERS) {
+      if (marker.patterns.some((pattern) => source.includes(pattern))) {
+        violations.push({
+          dependency: marker.dependency,
+          chunk,
+        });
+      }
+    }
+  }
+  return violations.sort((left, right) => (
+    left.dependency.localeCompare(right.dependency, 'en')
+    || left.chunk.localeCompare(right.chunk, 'en')
+  ));
 }
 
 function normalizeTraceRoute(buildRoot: string, trace: string): string {
@@ -386,6 +569,15 @@ export function readWorkshopNextBuildReport(
 ): WorkshopNextBuildReport {
   const buildRoot = path.join(appRoot, '.next');
   const appBuildRoot = path.join(buildRoot, 'server', 'app');
+  const buildManifestPath = path.join(buildRoot, 'build-manifest.json');
+  if (!existsSync(buildManifestPath)) {
+    throw new Error(`Next build manifest is missing: ${buildManifestPath}`);
+  }
+  const buildManifest = parseBuildManifest(buildManifestPath);
+  const frameworkChunks = [
+    ...buildManifest.polyfillFiles,
+    ...buildManifest.rootMainFiles,
+  ];
   const manifests = listFiles(
     appBuildRoot,
     (pathname) => pathname.endsWith('_client-reference-manifest.js'),
@@ -407,9 +599,39 @@ export function readWorkshopNextBuildReport(
         buildRoot,
         manifest,
         routeEntryFromManifest(buildRoot, manifest),
+        frameworkChunks,
       )
     ))
     .sort(compareClientMeasurements);
+
+  const manifestsByRoute = new Map(manifests.map((manifest) => [
+    routeFromManifest(buildRoot, manifest),
+    manifest,
+  ]));
+  const measureRequiredRoutes = (
+    routes: readonly string[],
+    label: string,
+  ): ClientChunkMeasurement[] => routes.map((route) => {
+    const manifest = manifestsByRoute.get(route);
+    if (!manifest) {
+      throw new Error(`The Next build is missing ${label} route manifest: ${route}`);
+    }
+    return measureClientEntry(
+      buildRoot,
+      manifest,
+      routeEntryFromManifest(buildRoot, manifest),
+      frameworkChunks,
+    );
+  }).sort(compareClientMeasurements);
+
+  const privateAuthoringLightRoutes = measureRequiredRoutes(
+    PRIVATE_AUTHORING_LIGHT_ROUTES,
+    'private authoring',
+  );
+  const privateAuthoringEditorRoutes = measureRequiredRoutes(
+    PRIVATE_AUTHORING_EDITOR_ROUTES,
+    'private editor',
+  );
 
   const rootLayoutEntry = '[project]/apps/workshop/src/app/workshop/layout';
   const rootLayoutManifest = publicManifests.find((manifest) => {
@@ -423,7 +645,18 @@ export function readWorkshopNextBuildReport(
     buildRoot,
     rootLayoutManifest,
     rootLayoutEntry,
+    frameworkChunks,
   );
+  const configurationsRoute = publicRoutes.find(({ route }) => (
+    route === CONFIGURATIONS_ROUTE
+  ));
+  if (!configurationsRoute) {
+    throw new Error(
+      `The Next build is missing configurations route manifest: ${
+        CONFIGURATIONS_ROUTE
+      }`,
+    );
+  }
 
   const traces = listFiles(
     appBuildRoot,
@@ -438,6 +671,13 @@ export function readWorkshopNextBuildReport(
     rootLayout,
     publicRouteHighWater: publicRoutes[0],
     publicRoutes,
+    privateAuthoringLightRouteHighWater: privateAuthoringLightRoutes[0],
+    privateAuthoringLightRoutes,
+    privateAuthoringEditorRouteHighWater: privateAuthoringEditorRoutes[0],
+    privateAuthoringEditorRoutes,
+    configurationsRoute,
+    configurationForbiddenDependencies:
+      findForbiddenConfigurationDependencies(buildRoot, configurationsRoute),
     functionTraceHighWater: traces[0],
     functionTraces: traces,
     tracesOverTwentyMebibytes: traces.filter(({ bytes }) => (
@@ -451,25 +691,37 @@ export function collectWorkshopNextBuildBudgetViolations(
   budgets: WorkshopNextBuildBudgets = WORKSHOP_NEXT_BUILD_BUDGETS,
 ): string[] {
   const violations: string[] = [];
-  const enforceClientBudget = (
+  const enforceByteBudget = (
     label: string,
-    measurement: ClientChunkMeasurement,
+    measurement: ByteBudget,
     budget: ByteBudget,
+    source: string,
   ): void => {
     if (measurement.rawBytes > budget.rawBytes) {
       violations.push(
         `${label} raw ${formatBytes(measurement.rawBytes)} > ${
           formatBytes(budget.rawBytes)
-        } (${measurement.entry})`,
+        } (${source})`,
       );
     }
     if (measurement.gzipBytes > budget.gzipBytes) {
       violations.push(
         `${label} gzip ${formatBytes(measurement.gzipBytes)} > ${
           formatBytes(budget.gzipBytes)
-        } (${measurement.entry})`,
+        } (${source})`,
       );
     }
+  };
+  const enforceClientBudget = (
+    label: string,
+    measurement: ClientChunkMeasurement,
+    budget: ClientAssetBudget,
+  ): void => {
+    enforceByteBudget(`${label} JS`, measurement, budget.js, measurement.route);
+    enforceByteBudget(`${label} CSS`, {
+      rawBytes: measurement.cssRawBytes,
+      gzipBytes: measurement.cssGzipBytes,
+    }, budget.css, measurement.route);
   };
   enforceClientBudget('root layout', report.rootLayout, budgets.rootLayout);
   enforceClientBudget(
@@ -477,6 +729,23 @@ export function collectWorkshopNextBuildBudgetViolations(
     report.publicRouteHighWater,
     budgets.publicRoute,
   );
+  enforceClientBudget(
+    'private authoring light route high-water',
+    report.privateAuthoringLightRouteHighWater,
+    budgets.privateAuthoringLightRoute,
+  );
+  enforceClientBudget(
+    'private authoring editor route high-water',
+    report.privateAuthoringEditorRouteHighWater,
+    budgets.privateAuthoringEditorRoute,
+  );
+  for (const violation of report.configurationForbiddenDependencies) {
+    violations.push(
+      `configurations initial JS contains ${violation.dependency} (${
+        violation.chunk
+      })`,
+    );
+  }
 
   if (report.functionTraceHighWater.bytes > budgets.functionTraceHighWaterBytes) {
     violations.push(
@@ -570,6 +839,18 @@ export function verifyWorkshopNextBuild(
 export function formatWorkshopNextBuildReport(
   report: WorkshopNextBuildReport,
 ): string {
+  const formatClientMeasurement = (
+    label: string,
+    measurement: ClientChunkMeasurement,
+  ): string => (
+    `${label}: JS ${measurement.chunks.length} chunks, ${
+      formatBytes(measurement.rawBytes)
+    } raw, ${formatBytes(measurement.gzipBytes)} gzip; CSS ${
+      measurement.cssChunks.length
+    } chunks, ${formatBytes(measurement.cssRawBytes)} raw, ${
+      formatBytes(measurement.cssGzipBytes)
+    } gzip (${measurement.route})`
+  );
   const sharpRoutes = report.functionTraces
     .filter(({ includesSharp }) => includesSharp)
     .map(({ route }) => route)
@@ -594,14 +875,29 @@ export function formatWorkshopNextBuildReport(
       }`;
   });
   return [
-    `Workshop root initial JS: ${report.rootLayout.chunks.length} chunks, ${
-      formatBytes(report.rootLayout.rawBytes)
-    } raw, ${formatBytes(report.rootLayout.gzipBytes)} gzip`,
-    `Workshop public initial JS high-water: ${
-      report.publicRouteHighWater.chunks.length
-    } chunks, ${formatBytes(report.publicRouteHighWater.rawBytes)} raw, ${
-      formatBytes(report.publicRouteHighWater.gzipBytes)
-    } gzip (${report.publicRouteHighWater.entry})`,
+    formatClientMeasurement(
+      'Workshop root initial assets',
+      report.rootLayout,
+    ),
+    formatClientMeasurement(
+      'Workshop public initial assets high-water',
+      report.publicRouteHighWater,
+    ),
+    formatClientMeasurement(
+      'Workshop private authoring light assets high-water',
+      report.privateAuthoringLightRouteHighWater,
+    ),
+    formatClientMeasurement(
+      'Workshop private authoring editor assets high-water',
+      report.privateAuthoringEditorRouteHighWater,
+    ),
+    `Workshop configurations forbidden initial dependencies: ${
+      report.configurationForbiddenDependencies.length === 0
+        ? 'none'
+        : report.configurationForbiddenDependencies.map((violation) => (
+          `${violation.dependency} (${violation.chunk})`
+        )).join(', ')
+    }`,
     `Workshop function trace high-water: ${
       formatBytes(report.functionTraceHighWater.bytes)
     } (${report.functionTraceHighWater.route})`,

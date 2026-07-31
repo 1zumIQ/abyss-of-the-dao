@@ -4,7 +4,7 @@ import postcss from 'postcss';
 import valueParser, { type FunctionNode, type Node } from 'postcss-value-parser';
 import {
   inspectWorkshopCssResources,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector';
 
 import type {
   CssResourceInspection,

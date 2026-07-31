@@ -1,8 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { BasicInformationForm } from '@/modules/authoring/ui';
-import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain';
+import {
+  decodeEditorNavigationSearchParams,
+} from '@/modules/authoring/domain/editor-navigation';
+import {
+  BasicInformationForm,
+} from '@/modules/authoring/ui/editor/basic/BasicInformationForm';
+
+import '@/modules/authoring/ui/editor/basic/basic.css';
 
 import {
   assertAuthoringBrowserProps,

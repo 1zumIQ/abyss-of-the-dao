@@ -10,9 +10,9 @@ vi.mock('@vercel/blob/client', () => ({
 
 import {
   getBasicSection,
-  submitDraft,
-  uploadAndAttachImage,
-} from './client';
+} from './basic';
+import { uploadAndAttachImage } from './image-upload';
+import { submitDraft } from './release';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a02';

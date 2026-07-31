@@ -1,8 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { ReadmeEditor } from '@/modules/authoring/ui';
-import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain';
+import {
+  decodeEditorNavigationSearchParams,
+} from '@/modules/authoring/domain/editor-navigation';
+import {
+  ReadmeEditor,
+} from '@/modules/authoring/ui/editor/readme/ReadmeEditor';
+
+import '@/modules/authoring/ui/editor/readme/readme.css';
 
 import {
   assertAuthoringBrowserProps,

@@ -35,17 +35,19 @@ import {
   deleteStyle,
   getStyle,
   getStyleList,
-  draftAssetPreviewPath,
   renameAsset,
   reorderStyles,
   updateStyle,
-  uploadAndAttachImage,
-} from '../../api';
+} from '../../api/assets';
+import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { uploadAndAttachImage } from '../../api/image-upload';
 import { ConfirmDialog, PromptDialog } from '../../components/confirm-dialog';
 import {
-  TextCodeEditor,
-  type TextCodeEditorHandle,
-} from '../../components/text-code-editor';
+  CssCodeEditor,
+} from '../../components/text-code-editor/CssCodeEditor';
+import type {
+  TextCodeEditorHandle,
+} from '../../components/text-code-editor/TextCodeEditor';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,
@@ -64,7 +66,6 @@ import {
   styleNameError,
 } from './asset-files';
 
-import './assets.css';
 
 const STYLE_ORDER_FLUSH_DELAY_MS = 800;
 
@@ -178,13 +179,12 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
           <Button type="button" size="sm" variant="outline" disabled={!editable || !selectedAsset} onClick={insertAssetUrl}>插入 url()</Button>
         </div>
       </div>
-      <TextCodeEditor
+      <CssCodeEditor
         ref={editorRef}
         id={`style-source-${initial.path.replaceAll('/', '-')}`}
         className="c-assets-style-editor__source"
         value={controller.snapshot.value}
         disabled={!editable}
-        language="css"
         lineWrapping={lineWrapping}
         aria-label={`${initial.path} CSS 源文`}
         aria-describedby={styleIssues.length > 0 ? `style-issues-${initial.path.replaceAll('/', '-')}` : undefined}

@@ -3,7 +3,7 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { WorkshopTavernController } from '../controller';

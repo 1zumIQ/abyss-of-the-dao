@@ -3,7 +3,7 @@ import {
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernWorldbookEntryV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,

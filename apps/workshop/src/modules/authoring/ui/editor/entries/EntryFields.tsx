@@ -25,7 +25,7 @@ import {
 import {
   TextCodeEditor,
   type TextCodeEditorHandle,
-} from '../../components/text-code-editor';
+} from '../../components/text-code-editor/TextCodeEditor';
 import { HelpHint } from '../../components/help-hint';
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
@@ -34,7 +34,6 @@ import {
 } from './advanced-field-metadata';
 import { KeywordChips } from './KeywordChips';
 
-import './entries.css';
 
 type WorldbookDraft = Extract<DraftEntryV1, { type: 'worldbook' }>['content'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];

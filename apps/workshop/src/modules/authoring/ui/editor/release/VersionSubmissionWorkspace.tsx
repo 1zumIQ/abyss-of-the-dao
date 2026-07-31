@@ -1,7 +1,5 @@
 'use client';
 
-import './release.css';
-
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
@@ -17,15 +15,19 @@ import {
   workshopDataInvalidations,
   WorkshopDataError,
 } from '@/modules/client-data';
-import { ReviewDiffCompact } from '@/modules/review/ui/client';
+import { ReviewDiffCompact } from '@/modules/review/ui/client/ReviewDiffCompact';
 
 import {
   createNextVersionDraft,
   deleteUnpublishedPackage,
+} from '../../api/packages';
+import {
   getEditorShell,
+} from '../../api/editor-shell';
+import {
   startValidation,
   submitDraft,
-} from '../../api';
+} from '../../api/release';
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -34,16 +36,18 @@ import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
 import {
   draftProjectionRevision,
+} from '../data/projection-state';
+import {
   useDraftDiffProjection,
   useValidationRunPolling,
-} from '../data';
+} from '../data/release-data';
 export {
   VALIDATION_POLL_BACKOFF_FACTOR,
   VALIDATION_POLL_INITIAL_DELAY_MS,
   VALIDATION_POLL_MAX_DELAY_MS,
   VALIDATION_POLL_MAX_ERRORS,
   validationPollDelay,
-} from '../data';
+} from '../data/validation-polling';
 import {
   isAuthoringValidationCurrent,
   isAuthoringValidationStale,
