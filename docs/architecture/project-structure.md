@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-28
+> 最近更新：2026-07-31
 >
-> 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
+> 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-31-independent-check-ip-app.md`](../decisions/2026-07-31-independent-check-ip-app.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -18,7 +18,7 @@
 
 1. 仓库是单 lockfile 的 pnpm monorepo，workspace 来自 `apps/*`、`packages/*` 与 `tooling/*`。
 2. `apps` 是独立部署或交付单元；`packages` 是至少有两个真实消费者的共享代码或数据；`tooling` 是不参与部署的验证与开发工作区。
-3. Wiki、Workshop 与 Scripts 独立构建、独立部署、独立回滚，通过同一用户域名组成 Multi-Zones。
+3. Wiki、Workshop 与 Scripts 独立构建、独立部署、独立回滚，通过同一用户域名组成 Multi-Zones；Check IP 是不接入 Multi-Zone rewrite 的独立诊断服务。
 4. Catalog domain、contracts、routes 与 protocol 不依赖 React、Next、数据实现或 app。
 5. 业务 UI 跟随领域；通用 UI 进入 `packages/ui`，Catalog UI 进入 `packages/catalog/src/<capability>/ui`。
 6. Catalog Data 依赖 Catalog domain，不允许 Catalog 反向依赖生成物或数据 adapter。
@@ -58,7 +58,8 @@
 apps/
 ├── wiki/
 ├── workshop/
-└── scripts/
+├── scripts/
+└── check-ip/
 
 packages/
 ├── auth/
@@ -214,7 +215,29 @@ DAOYUAN_SCRIPTS_ZONE_ENABLED = true | false
 
 关闭时，页面、测试静态资源与 Functions 全部返回 404。启用时允许匿名只读访问，但所有测试响应必须 `no-store`、`noindex`。任何 Vercel build/deploy 都不得自动发布 CDN。
 
-### 4.4 App Router 与 Route Shell 边界
+### 4.4 Check IP
+
+`apps/check-ip` 是独立 Next.js/Vercel 交付单元，不属于 Wiki Multi-Zone，也不由
+Wiki rewrite。它在 Production 使用 `https://check-ip.mayuworld.com`，拥有：
+
+```text
+/
+/check-ip-zh-blue
+```
+
+两个路径返回同一份按请求生成的 Shields 风格 SVG，展示请求到达 `mayuworld.com`
+域名链路时观察到的出口 IP 与中文国家名。Vercel 直连使用
+`@vercel/functions` 的 IP 与 geolocation headers；Cloudflare 代理链路仅在同时
+存在 Cloudflare request marker 时优先使用 `CF-Connecting-IP` /
+`CF-Connecting-IPv6` 与 `CF-IPCountry`。所有 IP 在进入 SVG 前由
+`ipaddr.js` 验证和规范化，SVG 由 `badge-maker` 生成。
+
+该结果只用于用户自助诊断，不能作为鉴权、限流、审计或其它安全事实。服务不读取
+Cookie、不持久化数据、不调用外部 IP 数据库，也不导入其它 app source。成功与失败
+都返回可显示的 SVG；所有响应必须 `no-store`、`noindex`、允许跨源作为图片嵌入并
+发送 `X-Content-Type-Options: nosniff`。
+
+### 4.5 App Router 与 Route Shell 边界
 
 详细动机、取舍、实施范围与验收规则见
 [`2026-07-28-route-owned-app-router-boundaries.md`](../decisions/2026-07-28-route-owned-app-router-boundaries.md)
@@ -271,6 +294,7 @@ Wiki 只有在 enable flag 为 `true` 且 origin 有效时才注册 rewrite。
 Wiki       http://127.0.0.1:3000
 Workshop   http://127.0.0.1:3001
 Scripts    http://127.0.0.1:3002
+Check IP   http://127.0.0.1:3003
 ```
 
 Preview：
@@ -287,16 +311,19 @@ Production：
 Wiki       https://daoyuan.mayuworld.com
 Workshop   https://workshop.daoyuan.mayuworld.com
 Scripts    https://scripts.daoyuan.mayuworld.com
+Check IP   https://check-ip.mayuworld.com
 ```
 
-用户可见 canonical 始终使用 Wiki 域名。Zone origin 不进入 metadata、分享链接或 sitemap。
+Wiki 用户可见 canonical 始终使用 Wiki 域名。Zone origin 不进入 metadata、分享链接或 sitemap。
+Check IP 是可直接嵌入 `status.mayuworld.com` 的独立图片 origin，不参与 canonical
+或 sitemap。
 
 跨 zone 链接必须是普通 anchor；共享组件通过 render slot、`asChild` 或 app adapter 接收链接实现，不导入 Next router。
 
-每个 zone 返回：
+每个交付单元返回：
 
 ```text
-X-Daoyuan-Zone: wiki | workshop | scripts
+X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 ```
 
 ## 6. Packages
@@ -573,10 +600,11 @@ Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/c
 根命令：
 
 ```text
-pnpm dev             # Wiki + Workshop + Scripts
+pnpm dev             # Wiki + Workshop + Scripts + Check IP
 pnpm dev:wiki        # Wiki 3000
 pnpm dev:workshop    # Workshop 3001
 pnpm dev:scripts     # Scripts 3002
+pnpm dev:check-ip    # Check IP 3003
 pnpm build           # 完整仓库
 pnpm test            # Turbo：各 workspace unit/integration + Workshop Workflow
 pnpm test:workflow   # 只执行 Workshop Local World integration suite
@@ -629,18 +657,20 @@ Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typec
 
 ## 11. Vercel
 
-三个 Projects 的 Root Directory：
+四个 Projects 的 Root Directory：
 
 ```text
 apps/wiki
 apps/workshop
 apps/scripts
+apps/check-ip
 ```
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-质量整改期间，Wiki、Workshop 与 Scripts 的 `vercel.json` 使用同一
+质量整改期间，四个 app 的 `vercel.json` 都使用 fail-closed
 `deploymentEnabled` policy：`"**": false` 拒绝所有未允许分支，
+Wiki、Workshop 与 Scripts 另以
 `"codex/workshop-release-hardening": false` 显式拒绝当前含 `/` 的 PR branch，
 `"dev": true` 是唯一允许的 Git 自动 Preview，`"main": false` 禁止自动
 Production。[Vercel 分支规则](https://vercel.com/docs/project-configuration/git-configuration)
@@ -655,7 +685,7 @@ Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployme
 尚未存在或未运行时，Registry 初始化和维护依赖显式 Preview 命令，不能仅凭
 仓库中的 Cron 配置推断远端状态。
 
-三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
+四个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的对应端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
 ## 12. Tests 与边界
 
@@ -706,11 +736,12 @@ apps/scripts/e2e
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
 5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。
+7. Check IP 已作为第四个独立 Vercel app 接入，不改变既有 Multi-Zone route ownership。
 
 ## 14. 完成不变量
 
 - 根目录不再是 Next app。
-- 三个 app 可独立 filtered build。
+- 四个 app 可独立 filtered build。
 - Wiki 的外部行为与迁移前一致。
 - 关闭的 Workshop/Scripts 不能从 Wiki 或 direct origin 访问业务路径。
 - Scripts deployment 永不自动发布 CDN。
