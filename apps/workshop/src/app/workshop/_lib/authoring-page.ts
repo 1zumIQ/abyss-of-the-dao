@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { z } from 'zod';
 
 import {
+  createUnprovisionedAuthoringDashboard,
   workshopAuthoringDashboardSchemaV1,
 } from '@/modules/authoring/domain';
 import {
@@ -12,7 +13,11 @@ import {
 } from '@/modules/authoring/server/runtime';
 import {
   hasWorkshopSession,
+  readWorkshopSessionKey,
 } from '@/modules/identity/server/request-actor';
+import type {
+  AuthoringDashboardInitialState,
+} from '@/modules/authoring/domain/dashboard-initial-state';
 import {
   assertWorkshopBrowserJsonSize,
   parseWorkshopBrowserJsonForRsc,
@@ -58,6 +63,27 @@ export const loadAuthoringDashboard = privateWorkshopPageLoader(cache(async () =
     workshopAuthoringDashboardSchemaV1,
   )
 )));
+
+export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
+  cache(async (): Promise<AuthoringDashboardInitialState> => {
+    const request = await pageRequest('/workshop/dashboard');
+    const [dashboard, sessionKey] = await Promise.all([
+      readOptional(
+        authoringRuntime().readModelRequestService.getDashboard(request),
+        workshopAuthoringDashboardSchemaV1,
+      ),
+      readWorkshopSessionKey(request),
+    ]);
+    if (sessionKey === null) {
+      return { kind: 'unauthenticated', sessionKey: null };
+    }
+    return {
+      kind: 'ready',
+      sessionKey,
+      dashboard: dashboard ?? createUnprovisionedAuthoringDashboard(),
+    };
+  }),
+);
 
 export const loadAuthoringSessionPresence = privateWorkshopPageLoader(cache(async () => (
   hasWorkshopSession(await pageRequest('/workshop/dashboard'))

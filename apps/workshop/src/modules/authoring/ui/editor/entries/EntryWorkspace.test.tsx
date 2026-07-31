@@ -34,7 +34,16 @@ const api = vi.hoisted(() => ({
   uploadAndAttachImage: vi.fn(),
 }));
 
-vi.mock('../../api', () => api);
+vi.mock('../../api/entries', () => api);
+vi.mock('../../api/assets', () => ({
+  getAssets: api.getAssets,
+}));
+vi.mock('../../api/asset-preview', () => ({
+  draftAssetPreviewPath: api.draftAssetPreviewPath,
+}));
+vi.mock('../../api/image-upload', () => ({
+  uploadAndAttachImage: api.uploadAndAttachImage,
+}));
 vi.mock('../AuthoringIssues', () => ({ useAuthoringFieldIssues: () => [] }));
 vi.mock('./EntryFields', () => ({
   RegexFields: () => <div data-testid="regex-fields" />,

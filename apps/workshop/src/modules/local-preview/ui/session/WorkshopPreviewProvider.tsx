@@ -2,7 +2,7 @@
 
 import {
   type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
@@ -22,14 +22,18 @@ import {
 import type {
   WorkshopArtifactCapabilityFetch,
   WorkshopPrivateArtifactClient,
+} from '@/modules/local-preview/client/private-artifact-fetch';
+import type {
   WorkshopTavernApplyStateV1,
   WorkshopTavernBridgeClient,
   WorkshopTavernPreparedApplyV1,
   WorkshopTavernCapturedSnapshotV1,
+} from '@/modules/local-preview/client/tavern-bridge';
+import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
   WorkshopPreviewSession,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/workshop-preview-session';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewSessionTerminatedError,
@@ -38,7 +42,7 @@ import {
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewWorkerViewStateV4,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model/empty-projection';

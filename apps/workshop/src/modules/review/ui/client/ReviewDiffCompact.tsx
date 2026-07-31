@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react';
 
-import { ReviewBadge as Badge } from '@/modules/review/ui';
+import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
 import type {
   AuthorVisibleAssetChange,
   AuthorVisibleEntryChange,
@@ -15,8 +15,10 @@ import type {
   AuthorVisibleValueChange,
   DiffSectionVisibility,
   ReviewDiffDisplayData,
-} from '@/modules/review/ui';
+} from '@/modules/review/ui/display/ReviewDiff';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+
+import './ReviewDiffCompact.css';
 
 type ChangeKind = 'added' | 'removed' | 'changed';
 

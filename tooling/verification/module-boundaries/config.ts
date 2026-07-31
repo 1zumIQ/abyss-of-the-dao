@@ -563,7 +563,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       id: 'catalog.modal.embed.protocol',
       sourceRoot: 'src/modules/catalog/modal/embed/protocol',
       entryFile: 'src/modules/catalog/modal/embed/protocol/index.ts',
-      importPath: '@daoyuan/catalog/embed/protocol',
+      importPath: '@daoyuan/catalog/embed/protocol/messages',
       runtimeKind: 'browser-safe',
     },
     {
@@ -1090,11 +1090,33 @@ const catalogPackageLocations: Readonly<Record<string, {
 }>> = {
   'catalog.modal.embed.protocol': {
     sourceRoot: 'packages/catalog/src/embed/protocol',
-    entryFile: 'packages/catalog/src/embed/protocol/index.ts',
-    additionalEntries: [{
-      entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/markdown-link-policy.ts',
-      importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy',
-    }],
+    entryFile: 'packages/catalog/src/embed/protocol/embed-messages.ts',
+    additionalEntries: [
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-tavern.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-tavern',
+      },
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/contracts.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts',
+      },
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/markdown-link-policy.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy',
+      },
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/resource-inspector.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector',
+      },
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/tavern-projector.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector',
+      },
+      {
+        entryFile: 'packages/catalog/src/embed/protocol/workshop-dymod/transport-verifier.ts',
+        importPath: '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier',
+      },
+    ],
   },
   'catalog.versioning': {
     sourceRoot: 'packages/catalog/src/versioning',
@@ -1459,6 +1481,58 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/authoring/domain',
     entryFile: 'apps/workshop/src/modules/authoring/domain/index.ts',
     importPath: '@/modules/authoring/domain',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/asset-mutations.ts',
+        importPath: '@/modules/authoring/domain/asset-mutations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/contracts.ts',
+        importPath: '@/modules/authoring/domain/contracts',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/dashboard.ts',
+        importPath: '@/modules/authoring/domain/dashboard',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/dashboard-initial-state.ts',
+        importPath:
+          '@/modules/authoring/domain/dashboard-initial-state',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/draft-diff.ts',
+        importPath: '@/modules/authoring/domain/draft-diff',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/editor-navigation.ts',
+        importPath:
+          '@/modules/authoring/domain/editor-navigation',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/editor-read-model.ts',
+        importPath:
+          '@/modules/authoring/domain/editor-read-model',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/entry-mutations.ts',
+        importPath:
+          '@/modules/authoring/domain/entry-mutations',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/domain/resolution-preview.ts',
+        importPath:
+          '@/modules/authoring/domain/resolution-preview',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -1525,14 +1599,124 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.authoring.ui',
     sourceRoot: 'apps/workshop/src/modules/authoring/ui',
-    entryFile: 'apps/workshop/src/modules/authoring/ui/index.ts',
-    importPath: '@/modules/authoring/ui',
+    entryFile:
+      'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
+    importPath:
+      '@/modules/authoring/ui/state/workshop-history-tracker',
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
+          'apps/workshop/src/modules/authoring/ui/state/draft-editor-provider.tsx',
         importPath:
-          '@/modules/authoring/ui/state/workshop-history-tracker',
+          '@/modules/authoring/ui/state/draft-editor-provider',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/state/draft-mutation-coordinator.ts',
+        importPath:
+          '@/modules/authoring/ui/state/draft-mutation-coordinator',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/create/PackageCreateForm.tsx',
+        importPath:
+          '@/modules/authoring/ui/create/PackageCreateForm',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/create/create.css',
+        importPath:
+          '@/modules/authoring/ui/create/create.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/dashboard/AuthoringDashboardData.tsx',
+        importPath:
+          '@/modules/authoring/ui/dashboard/AuthoringDashboardData',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/DraftEditorShell.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/DraftEditorShell',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/editor.css',
+        importPath:
+          '@/modules/authoring/ui/editor/editor.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/assets/AssetStylesWorkspace.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/assets/AssetStylesWorkspace',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/assets/assets.css',
+        importPath:
+          '@/modules/authoring/ui/editor/assets/assets.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/basic/BasicInformationForm.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/basic/BasicInformationForm',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/basic/basic.css',
+        importPath:
+          '@/modules/authoring/ui/editor/basic/basic.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/entries/EntryWorkspace.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/entries/EntryWorkspace',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/entries/entries.css',
+        importPath:
+          '@/modules/authoring/ui/editor/entries/entries.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/readme/ReadmeEditor.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/readme/ReadmeEditor',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/readme/readme.css',
+        importPath:
+          '@/modules/authoring/ui/editor/readme/readme.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/relations/RelationsEditor.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/relations/RelationsEditor',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/relations/relations.css',
+        importPath:
+          '@/modules/authoring/ui/editor/relations/relations.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/release/VersionSubmissionWorkspace.tsx',
+        importPath:
+          '@/modules/authoring/ui/editor/release/VersionSubmissionWorkspace',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/authoring/ui/editor/release/release.css',
+        importPath:
+          '@/modules/authoring/ui/editor/release/release.css',
       },
     ],
     runtimeKind: 'client',
@@ -1789,6 +1973,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/local-preview/client/workshop-preview-errors',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/client/workshop-preview-session.ts',
+        importPath:
+          '@/modules/local-preview/client/workshop-preview-session',
+      },
     ],
     runtimeKind: 'client',
   },
@@ -1858,12 +2048,38 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/local-preview/ui/panel',
     entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/index.ts',
     importPath: '@/modules/local-preview/ui/panel',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
-      importPath:
-        '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
-    }],
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewFilePicker.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopPreviewFilePicker',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
+        importPath:
+          '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile.ts',
+        importPath:
+          '@/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile',
+      },
+    ],
     runtimeKind: 'client',
   },
   {
@@ -2351,6 +2567,18 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile: 'apps/workshop/src/modules/review/ui/publication-http.ts',
         importPath: '@/modules/review/ui/publication-http',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewBadge.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewBadge',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/display/ReviewDiff.tsx',
+        importPath:
+          '@/modules/review/ui/display/ReviewDiff',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2366,6 +2594,14 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/review/ui/client',
     entryFile: 'apps/workshop/src/modules/review/ui/client/index.ts',
     importPath: '@/modules/review/ui/client',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/review/ui/client/ReviewDiffCompact.tsx',
+        importPath:
+          '@/modules/review/ui/client/ReviewDiffCompact',
+      },
+    ],
     runtimeKind: 'client',
   },
   {
@@ -2373,6 +2609,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/shell/static-ui',
     entryFile: 'apps/workshop/src/modules/shell/static-ui/index.ts',
     importPath: '@/modules/shell/static-ui',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/static-ui/StatePanel.tsx',
+        importPath: '@/modules/shell/static-ui/StatePanel',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -2385,6 +2628,26 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/shell/ui/WorkshopOverlay.tsx',
         importPath: '@/modules/shell/ui/WorkshopOverlay',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/ConfirmDialog.tsx',
+        importPath: '@/modules/shell/ui/ConfirmDialog',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/HighRiskConfirmDialog.tsx',
+        importPath: '@/modules/shell/ui/HighRiskConfirmDialog',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx',
+        importPath: '@/modules/shell/ui/WorkshopDataScopeBridge',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopLoginAction.tsx',
+        importPath: '@/modules/shell/ui/WorkshopLoginAction',
       },
       {
         entryFile:
@@ -3017,6 +3280,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'workshop.review.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.review.ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.review.ui.client' },
+  { from: 'workshop.authoring.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.blob.server', to: 'workshop.blob' },

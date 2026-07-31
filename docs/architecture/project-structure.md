@@ -393,7 +393,12 @@ Workshop 不读取 Catalog 搜索资源。
 @daoyuan/catalog/lore/domain
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
-@daoyuan/catalog/embed/protocol
+@daoyuan/catalog/embed/protocol/messages
+@daoyuan/catalog/embed/protocol/workshop-tavern
+@daoyuan/catalog/embed/protocol/workshop-dymod/contracts
+@daoyuan/catalog/embed/protocol/workshop-dymod/resource-inspector
+@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector
+@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier
 @daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
 @daoyuan/catalog/terms/domain
@@ -407,7 +412,10 @@ Workshop 不读取 Catalog 搜索资源。
 
 只有出现两个真实 app 消费者的业务 UI 才进入对应 `<capability>/ui`。
 
-公开入口必须显式注册；不提供 `@daoyuan/catalog` 根入口。Domain/contracts/protocol 不读取 env，不导入 React、Next、Node 或 server-only 文件。
+公开入口必须显式注册；不提供 `@daoyuan/catalog` 或 protocol 根入口。
+消息、Tavern contract、dymod contract、投影、资源检查与 transport verifier 必须从各自子路径导入；
+transport verifier 只进入实际消费 `.dymod` artifact 的 Scripts apply runtime。Domain/contracts/protocol
+不读取 env，不导入 React、Next、Node 或 server-only 文件。
 
 ### 6.6 `@daoyuan/catalog-data`
 

@@ -5,7 +5,7 @@ import {
   type WorkshopTavernRegexV1,
   type WorkshopTavernSnapshotV1,
   type WorkshopTavernWorldbookEntryV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { decodeBoundedLocalJsonBytes, type LocalJsonObject } from './bounded-json';
 import { LocalSnapshotDecodeError } from './errors';

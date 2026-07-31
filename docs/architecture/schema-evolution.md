@@ -121,8 +121,8 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
-| Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol` |
-| Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol` |
+| Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
+| Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |

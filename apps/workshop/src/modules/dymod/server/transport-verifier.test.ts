@@ -5,13 +5,17 @@ import {
   workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   createWorkshopDymodTransportVerifier,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import {
   projectWorkshopDymodWorldbookToTavernV1,
-  type WorkshopDymodPublicKeyRegistryEnvelopeV1,
-  type WorkshopReleaseDocumentV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import type {
+  WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  WorkshopReleaseDocumentV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it } from 'vitest';
 

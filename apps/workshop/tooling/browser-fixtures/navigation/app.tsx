@@ -17,14 +17,18 @@ import { z } from 'zod';
 
 import {
   DraftEditorProvider,
-  DraftRevisionConflictError,
-  WorkshopHistoryTracker,
   useDraftCoordinatorSnapshot,
   useDraftSection,
+} from '@/modules/authoring/ui/state/draft-editor-provider';
+import {
+  DraftRevisionConflictError,
   type DraftSectionAdapter,
   type DraftSectionRead,
   type DraftSectionSaveResult,
-} from '@/modules/authoring/ui';
+} from '@/modules/authoring/ui/state/draft-mutation-coordinator';
+import {
+  WorkshopHistoryTracker,
+} from '@/modules/authoring/ui/state/workshop-history-tracker';
 
 const routePaths = ['/a', '/b', '/c'] as const;
 type RoutePath = (typeof routePaths)[number];
