@@ -8,7 +8,7 @@ import {
   createEmbedCloseRequestMessage,
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/messages';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 
 type LegacyTermIndexV2 = TermIndex & { schemaVersion: 2 };

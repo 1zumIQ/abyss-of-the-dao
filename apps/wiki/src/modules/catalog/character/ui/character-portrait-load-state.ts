@@ -78,6 +78,25 @@ export function rememberCharacterPortraitThumbnail(originalUrl: string, thumbnai
   ));
 }
 
+export function rememberCharacterPortraitThumbnailFromImage(
+  originalUrl: string,
+  image: HTMLImageElement,
+) {
+  const currentSrc = image.currentSrc || image.src;
+  if (!currentSrc) return;
+
+  // Keep the exact browser-selected resource so every consumer reuses the
+  // optimized thumbnail without asking Next.js to resolve the source again.
+  rememberCharacterPortraitThumbnail(
+    originalUrl,
+    new URL(currentSrc, window.location.href).href,
+  );
+}
+
+export function isCharacterPortraitThumbnailLoaded(url: string) {
+  return Boolean(portraitLoadStateFor(url).thumbnailUrl);
+}
+
 export function markOriginalCharacterPortraitLoaded(url: string) {
   updatePortraitLoadState(url, (current) => (
     current.originalLoaded

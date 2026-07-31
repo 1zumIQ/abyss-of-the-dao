@@ -10,7 +10,7 @@ import {
   type WorkshopTavernFailureDiagnosticV2,
   type WorkshopTavernRegexV1,
   type WorkshopTavernSnapshotCoverageV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
 import {

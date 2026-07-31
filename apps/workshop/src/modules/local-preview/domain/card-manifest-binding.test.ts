@@ -4,7 +4,7 @@ import {
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernObservableHashPayloadV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   encodeRegistryCanonicalJson,

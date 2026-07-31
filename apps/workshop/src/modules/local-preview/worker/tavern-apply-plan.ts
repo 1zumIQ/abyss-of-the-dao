@@ -2,12 +2,14 @@ import {
   formatWorkshopManagedEntryMarkerV1,
   workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import {
   workshopReleaseDocumentSchemaV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
 import type {
   HydratedReleaseDocumentClosureV1,

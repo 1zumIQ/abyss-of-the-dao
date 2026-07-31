@@ -1,7 +1,5 @@
 'use client';
 
-import { css } from '@codemirror/lang-css';
-import { markdown } from '@codemirror/lang-markdown';
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import CodeMirror from '@uiw/react-codemirror';
@@ -49,6 +47,7 @@ export interface TextCodeEditorProps {
   value: string;
   onChange(value: string): void;
   language?: TextCodeEditorLanguage;
+  syntaxExtensions?: readonly Extension[];
   disabled?: boolean;
   readOnly?: boolean;
   className?: string;
@@ -67,19 +66,7 @@ export interface TextCodeEditorProps {
   'aria-invalid'?: boolean | 'grammar' | 'spelling';
 }
 
-function languageExtension(language: TextCodeEditorLanguage): Extension[] {
-  switch (language) {
-    case 'css':
-      return [css()];
-    case 'markdown':
-      return [markdown()];
-    case 'regex':
-    case 'text':
-      // Regex and text remain deliberately inert. Validation belongs to the
-      // owning field and no entered content is ever evaluated in the editor.
-      return [];
-  }
-}
+const EMPTY_SYNTAX_EXTENSIONS: readonly Extension[] = [];
 
 function clampInteger(value: number, minimum: number, maximum: number): number {
   if (!Number.isFinite(value)) {
@@ -103,6 +90,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       value,
       onChange,
       language = 'text',
+      syntaxExtensions = EMPTY_SYNTAX_EXTENSIONS,
       disabled = false,
       readOnly = false,
       className,
@@ -139,7 +127,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       const wrapping = wrap ? [EditorView.lineWrapping] : [];
 
       return [
-        ...languageExtension(language),
+        ...syntaxExtensions,
         ...wrapping,
         EditorView.contentAttributes.of(contentAttributes),
       ];
@@ -153,6 +141,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       isReadOnly,
       language,
       lineWrapping,
+      syntaxExtensions,
     ]);
 
     const handleCreateEditor = useCallback((view: EditorView) => {

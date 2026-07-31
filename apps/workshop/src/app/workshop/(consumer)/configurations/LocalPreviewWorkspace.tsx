@@ -6,16 +6,22 @@ import {
   LocalPreviewUnifiedDiff,
 } from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
 import {
-  useEphemeralWorkshopPreviewFile,
   WorkshopPreviewFilePicker,
+} from '@/modules/local-preview/ui/panel/WorkshopPreviewFilePicker';
+import {
   WorkshopPreviewGraphExplorer,
+} from '@/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer';
+import {
   WorkshopTavernSnapshotPicker,
+} from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
+import {
+  useEphemeralWorkshopPreviewFile,
   type EphemeralWorkshopPreviewFileSelection,
-} from '@/modules/local-preview/ui/panel';
+} from '@/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
-} from '@/modules/local-preview/ui/session';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   useWorkshopEmbedMode,
   type WorkshopEmbedMode,

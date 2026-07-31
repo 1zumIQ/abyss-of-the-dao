@@ -1,10 +1,8 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import type { ComponentProps } from 'react';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
 import {
   WORKSHOP_EDITOR_README_MAX_BYTES,
@@ -15,42 +13,33 @@ import {
 
 import {
   getReadmeSection,
-  draftAssetPreviewPath,
   saveReadmeSection,
-} from '../../api';
+} from '../../api/readme';
+import { draftAssetPreviewPath } from '../../api/asset-preview';
 import {
-  TextCodeEditor,
-  type TextCodeEditorHandle,
-} from '../../components/text-code-editor';
+  MarkdownCodeEditor,
+} from '../../components/text-code-editor/MarkdownCodeEditor';
+import type {
+  TextCodeEditorHandle,
+} from '../../components/text-code-editor/TextCodeEditor';
 import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 
-import './readme.css';
 
-function normalizedAssetPath(source: string | undefined): string | null {
-  if (!source) return null;
-  const normalized = source.startsWith('./') ? source.slice(2) : source;
-  if (
-    normalized.startsWith('/')
-    || normalized.includes('://')
-    || normalized.includes('?')
-    || normalized.includes('#')
-    || normalized.split('/').includes('..')
-  ) return null;
-  return normalized;
-}
+const ReadmePreview = dynamic(
+  () => import('./ReadmePreview').then((module) => module.ReadmePreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="c-readme__preview" aria-label="README 安全预览">
+        <p className="c-readme__empty">正在准备安全预览…</p>
+      </div>
+    ),
+  },
+);
 
 function previewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
   return draftAssetPreviewPath(asset.previewTarget.draftId, asset.previewTarget.assetId);
-}
-
-function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
-  const external = href?.startsWith('https://') || href?.startsWith('http://');
-  return (
-    <a {...props} href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-      {children}
-    </a>
-  );
 }
 
 export interface ReadmeEditorProps {
@@ -82,35 +71,10 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   const [view, setView] = useState<ReadmeView>('source');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
   const bytes = new TextEncoder().encode(controller.snapshot.value).byteLength;
-  const assetByPath = useMemo(() => new Map(assets.map((asset) => [asset.path, asset])), [assets]);
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;
   const activeView: ReadmeView = textPositionKey && appliedTextPosition !== textPositionKey ? 'source' : view;
-  const markdownComponents = useMemo<Components>(() => ({
-    a: SafeLink,
-    img: ({ src, alt }) => {
-      const path = normalizedAssetPath(typeof src === 'string' ? src : undefined);
-      const asset = path ? assetByPath.get(path) : undefined;
-      if (!asset) {
-        return <span className="c-readme__blocked" role="note">{alt ? `未授权图片：${alt}` : '未授权图片已隐藏'}</span>;
-
-      }
-      return (
-        // The authenticated Workshop endpoint must receive the browser session directly.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={previewPath(asset)}
-          alt={alt ?? ''}
-          width={asset.width}
-          height={asset.height}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
-      );
-    },
-  }), [assetByPath]);
-
   useEffect(() => {
     if (!textPosition || !textPositionKey) return undefined;
     const frame = window.requestAnimationFrame(() => {
@@ -140,13 +104,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   }
 
   const sourceEditor = (
-    <TextCodeEditor
+    <MarkdownCodeEditor
       ref={editorRef}
       id="readme-source"
       className="c-readme__source"
       value={controller.snapshot.value}
       disabled={!editable}
-      language="markdown"
       aria-label="README Markdown 源文"
       aria-describedby={readmeIssueDescription}
       aria-invalid={readmeIssues.some((issue) => issue.severity === 'error')}
@@ -154,13 +117,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     />
   );
   const previewPane = (
-    <div className="c-readme__preview" aria-label="README 安全预览">
-      {controller.snapshot.value.length === 0 ? <p className="c-readme__empty">README 尚为空。</p> : (
-        <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkGfm]} skipHtml>
-          {controller.snapshot.value}
-        </ReactMarkdown>
-      )}
-    </div>
+    <ReadmePreview assets={assets} value={controller.snapshot.value} />
   );
 
   return (

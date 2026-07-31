@@ -5,7 +5,7 @@ import {
   workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernReleaseIdentityV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
 import {

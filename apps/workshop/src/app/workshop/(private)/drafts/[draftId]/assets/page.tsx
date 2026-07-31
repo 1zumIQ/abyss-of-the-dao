@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { AssetStylesWorkspace } from '@/modules/authoring/ui';
 import {
   decodeEditorNavigationSearchParams,
-  type WorkshopAuthoringStyleListV1,
-} from '@/modules/authoring/domain';
+} from '@/modules/authoring/domain/editor-navigation';
+import type {
+  WorkshopAuthoringStyleListV1,
+} from '@/modules/authoring/domain/editor-read-model';
+import {
+  AssetStylesWorkspace,
+} from '@/modules/authoring/ui/editor/assets/AssetStylesWorkspace';
+
+import '@/modules/authoring/ui/editor/assets/assets.css';
 
 import {
   assertAuthoringBrowserProps,

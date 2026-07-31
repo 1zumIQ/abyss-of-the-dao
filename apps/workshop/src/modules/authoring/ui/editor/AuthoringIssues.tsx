@@ -22,7 +22,7 @@ import {
   WorkshopDataError,
 } from '@/modules/client-data';
 
-import { getValidationFindings } from '../api';
+import { getValidationFindings } from '../api/validation-findings';
 import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,

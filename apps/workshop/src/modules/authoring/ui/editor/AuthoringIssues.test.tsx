@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
   getValidationFindings: vi.fn(),
 }));
 
-vi.mock('../api', () => api);
+vi.mock('../api/validation-findings', () => api);
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a00';
 const firstRunId = '01890d57-02d8-7cc1-98a1-123456789a01';

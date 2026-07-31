@@ -9,20 +9,44 @@ import {
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
+import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
 import {
-  StatePanel,
-  WorkshopLoginAction,
-} from '@/modules/shell/ui';
+  useWorkshopBrowserAuth,
+} from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
-import { getAuthoringDashboard } from '../api';
+import { getAuthoringDashboard } from '../api/dashboard';
 import {
   authoringDashboardRefreshInterval,
   AuthoringDashboard,
 } from './AuthoringDashboard';
+import type {
+  AuthoringDashboardInitialState,
+} from '@/modules/authoring/domain/dashboard-initial-state';
 
 const dashboardKey = workshopDataKeys.authoringDashboard();
 
-export function AuthoringDashboardData() {
+function initialStateMatchesAuthority(
+  initial: AuthoringDashboardInitialState,
+  snapshot: ReturnType<typeof useWorkshopBrowserAuth>['snapshot'],
+): boolean {
+  if (snapshot.session) {
+    return initial.kind === 'ready'
+      && initial.sessionKey === snapshot.session.sessionKey;
+  }
+  if (snapshot.status === 'unauthenticated') {
+    return initial.kind === 'unauthenticated';
+  }
+  return true;
+}
+
+export function AuthoringDashboardData({
+  initial,
+}: Readonly<{
+  initial: AuthoringDashboardInitialState;
+}>) {
+  const { snapshot } = useWorkshopBrowserAuth();
+  const initialActive = initialStateMatchesAuthority(initial, snapshot);
   const {
     data,
     error,
@@ -35,12 +59,20 @@ export function AuthoringDashboardData() {
     dashboardKey,
     getAuthoringDashboard,
     {
+      fallbackData: initialActive && initial.kind === 'ready'
+        ? initial.dashboard
+        : undefined,
+      revalidateOnMount: initialActive ? false : undefined,
       refreshInterval: authoringDashboardRefreshInterval,
     },
   );
   const access = workshopDataAccessKind(error);
 
-  if (access === 'authentication') {
+  if (
+    access === 'authentication'
+    || snapshot.status === 'unauthenticated'
+    || (initialActive && initial.kind === 'unauthenticated')
+  ) {
     return (
       <StatePanel
         title="登录后管理你的作品"

@@ -7,7 +7,7 @@ import {
   type ConcreteVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
-import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol';
+import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {

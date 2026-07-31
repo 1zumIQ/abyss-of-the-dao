@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 
-import { getAssets } from '../api';
+import { getAssets } from '../api/assets';
 import { useDraftSection } from '../state';
 
 /**

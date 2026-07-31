@@ -5,7 +5,7 @@ import {
   workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernReleaseIdentityV1,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   workshopTavernApplyWorkerResponseDataSchemaV1,

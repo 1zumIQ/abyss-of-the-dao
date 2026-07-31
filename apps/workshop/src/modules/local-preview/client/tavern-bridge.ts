@@ -8,7 +8,7 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnosticV2,
   type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol';
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   cancelGlobalTimeout,
