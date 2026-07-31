@@ -47,13 +47,8 @@ const character = {
   cardSummary: '玉灵宫圣女',
 } satisfies GalleryCharacter;
 
-function expectOptimizedPortrait(name: string, expectedUrl: string) {
-  const source = screen.getByRole('img', { name }).getAttribute('src') ?? '';
-  const parsed = new URL(source, window.location.origin);
-
-  expect(parsed.pathname).toBe('/_next/image');
-  expect(parsed.searchParams.get('url')).toBe(expectedUrl);
-  expect(parsed.searchParams.get('q')).toBe('75');
+function expectPortraitSource(name: string, expectedUrl: string) {
+  expect(screen.getByRole('img', { name })).toHaveAttribute('src', expectedUrl);
 }
 
 describe('CharacterCard', () => {
@@ -72,7 +67,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expectOptimizedPortrait('林若悠', character.portrait.url);
+    expectPortraitSource('林若悠', character.portrait.url);
   });
 
   it('keeps applause standalone until the weekly rank is available', () => {
@@ -190,7 +185,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expectOptimizedPortrait('韩立', '/portraits/han-female.webp');
+    expectPortraitSource('韩立', '/portraits/han-female.webp');
 
     fireEvent.error(screen.getByRole('img', { name: '韩立' }));
 
@@ -209,7 +204,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expectOptimizedPortrait('林若悠', character.portrait.url);
+    expectPortraitSource('林若悠', character.portrait.url);
   });
 
   it('uses a special portrait when requested and falls back when unavailable', () => {
@@ -233,7 +228,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expectOptimizedPortrait('林若悠', characterWithSpecialPortrait.specialPortrait.url);
+    expectPortraitSource('林若悠', characterWithSpecialPortrait.specialPortrait.url);
     expect(screen.getByRole('img', { name: '林若悠' }).getAttribute('sizes'))
       .toContain('2.666667');
 
@@ -247,7 +242,7 @@ describe('CharacterCard', () => {
         portraitPreferences={{ female: false, special: true }}
       />,
     );
-    expectOptimizedPortrait('林若悠', character.portrait.url);
+    expectPortraitSource('林若悠', character.portrait.url);
   });
 
   it('uses special before female for a character that supports both variants', () => {
@@ -280,7 +275,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expectOptimizedPortrait('双立绘角色', characterWithBothPortraits.specialPortrait.url);
+    expectPortraitSource('双立绘角色', characterWithBothPortraits.specialPortrait.url);
   });
 
   it('falls back to the text avatar when the canonical portrait fails', () => {
@@ -324,14 +319,14 @@ describe('CharacterCard', () => {
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
     expect(window.IntersectionObserver).not.toHaveBeenCalled();
     expect(link).toHaveAttribute('data-prefetch', 'false');
-    expectOptimizedPortrait('林若悠', character.portrait.url);
+    expectPortraitSource('林若悠', character.portrait.url);
 
     fireEvent.mouseEnter(link);
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
     expect(link).toHaveAttribute('data-prefetch', 'null');
-    expectOptimizedPortrait('林若悠', character.portrait.url);
+    expectPortraitSource('林若悠', character.portrait.url);
   });
 
   it('can prefetch hidden modal routes while preserving the canonical browser href', () => {

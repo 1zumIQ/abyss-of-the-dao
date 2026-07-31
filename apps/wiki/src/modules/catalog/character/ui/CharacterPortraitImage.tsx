@@ -1,11 +1,14 @@
 'use client';
 
-import Image, { type ImageProps } from 'next/image';
 import { forwardRef, useState } from 'react';
 import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
+import {
+  WikiImage as Image,
+  type WikiImageProps as ImageProps,
+} from '@/platform/image/client';
 import { coverAdjustedImageSizes } from './cover-image-sizes';
 import {
   forgetOriginalCharacterPortraitLoaded,
@@ -98,7 +101,7 @@ export const CharacterPortraitImage = forwardRef<
     : { fill: true as const };
   const deliveryProps = delivery === 'thumbnail'
     ? {
-        quality: 75,
+        quality: 75 as const,
         sizes: coverAdjustedImageSizes(sizes, portrait, coverAspectRatio),
       }
     : { unoptimized: true };

@@ -1,0 +1,161 @@
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import {
+  handleWikiImageOptimization,
+  type WikiImageOptimizationEnvironment,
+} from './image-optimization';
+
+const privateSource = [
+  '/_daoyuan/image/characters/images/v1/',
+  '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+].join('');
+
+function imageRequest(options: Readonly<{
+  source?: string;
+  width?: string;
+  quality?: string;
+  method?: string;
+}> = {}): Request {
+  const url = new URL('/_next/image', 'https://wiki.example');
+  url.searchParams.set('url', options.source ?? privateSource);
+  if (options.width !== undefined) url.searchParams.set('w', options.width);
+  url.searchParams.set('q', options.quality ?? '75');
+  return new Request(url, { method: options.method });
+}
+
+function imageEnvironment() {
+  const output = vi.fn(async (_options: Readonly<{
+    format: 'image/webp';
+    quality: 75;
+    anim: false;
+  }>) => ({
+    response: () => new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+      headers: {
+        'Content-Type': 'image/webp',
+        'Set-Cookie': 'unexpected=image',
+      },
+    }),
+  }));
+  const transform = vi.fn((_options: Readonly<{
+    width: number;
+    fit: 'scale-down';
+  }>) => ({ output }));
+  const input = vi.fn((_stream: ReadableStream<Uint8Array>) => ({ transform }));
+  const environment = {
+    DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
+    IMAGES: { input },
+  } satisfies WikiImageOptimizationEnvironment;
+  return {
+    environment,
+    input,
+    output,
+    transform,
+  };
+}
+
+describe('Cloudflare Wiki image optimization', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches the fixed asset origin and returns a cached WebP transformation', async () => {
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn(async (_request: Request) => new Response(
+      new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      { headers: { 'Content-Type': 'image/webp' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handleWikiImageOptimization(
+      imageRequest({ width: '750' }),
+      provider.environment,
+    );
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const upstream = fetchMock.mock.calls[0]?.[0];
+    expect(upstream?.url).toBe(
+      'https://assets.example/characters/images/v1/'
+      + '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+    );
+    expect(upstream?.redirect).toBe('manual');
+    expect(upstream?.headers.get('Authorization')).toBeNull();
+    expect(upstream?.headers.get('Cookie')).toBeNull();
+    expect(provider.transform).toHaveBeenCalledWith({
+      width: 750,
+      fit: 'scale-down',
+    });
+    expect(provider.output).toHaveBeenCalledWith({
+      format: 'image/webp',
+      quality: 75,
+      anim: false,
+    });
+
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get('Content-Type')).toBe('image/webp');
+    expect(response?.headers.get('Cache-Control')).toBe(
+      'public, max-age=31536000, immutable',
+    );
+    expect(response?.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
+      'public, s-maxage=31536000, immutable',
+    );
+    expect(response?.headers.get('Set-Cookie')).toBeNull();
+    expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('delegates unrelated image requests to vinext without becoming a remote proxy', async () => {
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(handleWikiImageOptimization(
+      imageRequest({ source: 'https://untrusted.example/image.webp', width: '640' }),
+      provider.environment,
+    )).resolves.toBeUndefined();
+    await expect(handleWikiImageOptimization(
+      new Request('https://wiki.example/favicon.png'),
+      provider.environment,
+    )).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed for malformed private paths, parameters, and methods', async () => {
+    const provider = imageEnvironment();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const requests = [
+      imageRequest(),
+      imageRequest({
+        source: '/_daoyuan/image/characters/images/v1/%2e%2e',
+        width: '640',
+      }),
+      imageRequest({ width: '0' }),
+      imageRequest({ width: '641' }),
+      imageRequest({ width: '640', quality: '80' }),
+      new Request(
+        `https://wiki.example/_next/image?q=75&w=640&url=${
+          encodeURIComponent(privateSource)
+        }`,
+      ),
+    ];
+    for (const request of requests) {
+      const response = await handleWikiImageOptimization(request, provider.environment);
+      expect(response?.status).toBe(400);
+      expect(response?.headers.get('Cache-Control')).toBe('no-store');
+    }
+
+    const methodResponse = await handleWikiImageOptimization(
+      imageRequest({ width: '640', method: 'POST' }),
+      provider.environment,
+    );
+    expect(methodResponse?.status).toBe(405);
+    expect(methodResponse?.headers.get('Allow')).toBe('GET');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

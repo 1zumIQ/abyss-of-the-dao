@@ -2887,6 +2887,20 @@ migratedPublicEntries.push(
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'platform.image',
+    sourceRoot: 'apps/wiki/src/platform/image',
+    entryFile: 'apps/wiki/src/platform/image/index.ts',
+    importPath: '@/platform/image',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'platform.image.client',
+    sourceRoot: 'apps/wiki/src/platform/image/client',
+    entryFile: 'apps/wiki/src/platform/image/client/index.ts',
+    importPath: '@/platform/image/client',
+    runtimeKind: 'client',
+  },
+  {
     id: 'platform.providers.server',
     sourceRoot: 'apps/wiki/src/platform/providers',
     entryFile: 'apps/wiki/src/platform/providers/index.ts',
@@ -2901,6 +2915,11 @@ migratedPublicEntries.push(
         entryFile:
           'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
         importPath: '#wiki/provider/cache-headers',
+      },
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/image-optimization.ts',
+        importPath: '#wiki/provider/image-optimization',
       },
       {
         entryFile:
@@ -2919,6 +2938,14 @@ migratedPublicEntries.push(
       },
     ],
     runtimeKind: 'server',
+  },
+  {
+    id: 'platform.providers.client',
+    sourceRoot: 'apps/wiki/src/platform/providers/client',
+    entryFile:
+      'apps/wiki/src/platform/providers/client/cloudflare/image.tsx',
+    importPath: '#wiki/provider/image',
+    runtimeKind: 'client',
   },
 );
 
@@ -3627,11 +3654,16 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'auth.discord-oauth.server', to: 'platform.providers.server' },
   { from: 'auth.server', to: 'platform.providers.server' },
   { from: 'catalog.applause.server', to: 'platform.providers.server' },
+  { from: 'catalog.character.ui', to: 'platform.image.client' },
   { from: 'catalog.character.query', to: 'platform.providers.server' },
   { from: 'platform.http.server', to: 'platform.providers.server' },
+  { from: 'platform.image.client', to: 'platform.image' },
+  { from: 'platform.image.client', to: 'platform.providers.client' },
+  { from: 'platform.providers.client', to: 'platform.image' },
   { from: 'platform.providers.server', to: 'catalog.applause.server' },
   { from: 'platform.providers.server', to: 'platform.assets' },
   { from: 'platform.providers.server', to: 'platform.http' },
+  { from: 'platform.providers.server', to: 'platform.image' },
 ];
 const searchAllowedEdges = [
   { from: 'shared.ui', to: 'search.query' },

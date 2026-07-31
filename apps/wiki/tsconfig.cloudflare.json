@@ -9,10 +9,19 @@
     }
   },
   "include": [
+    "vinext-worker-entry.d.ts",
+    "worker-configuration.d.ts",
     "src/platform/providers/cloudflare/**/*.ts",
+    "src/platform/providers/client/cloudflare/**/*.ts",
+    "src/platform/providers/client/cloudflare/**/*.tsx",
     "src/app/composition/providers/cloudflare/**/*.ts",
+    "src/app/cloudflare-worker.ts",
     "src/proxy.ts",
     "vite.config.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
 }

@@ -30,7 +30,10 @@ export default createNextEslintConfig(
   {
     nextFiles,
     typeCheckedFiles,
-    typeCheckedIgnores: ["**/*.test.{ts,tsx,mts,cts}"],
+    typeCheckedIgnores: [
+      "**/*.test.{ts,tsx,mts,cts}",
+      "apps/wiki/src/app/cloudflare-worker.ts",
+    ],
     tsconfigRootDir: projectRoot,
   },
   {

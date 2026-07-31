@@ -23,6 +23,8 @@ flowchart LR
   Wiki --> Static["Worker Static Assets"]
   Wiki --> State["V1: Upstash Redis REST<br/>后续 CF state: 另立 ADR"]
   Wiki --> Cache["Cloudflare cache adapter"]
+  Wiki --> Images["Images binding<br/>responsive WebP variants"]
+  Wiki --> AssetOrigin["Configured asset origin<br/>immutable Catalog images"]
   Wiki --> Discord["Discord OAuth / API"]
   Wiki --> Analytics["Cloudflare Web Analytics"]
 ```
@@ -50,6 +52,7 @@ Cloudflare public entry 使用 Custom Domains：
 - Cloudflare bindings 的运行时解码；
 - Wiki static assets、routes 与 headers；
 - Auth、Sharing、Applause、cache、analytics 和 monitoring 的 Cloudflare adapters；
+- 构建期 Image Provider、Cloudflare 图片转换 endpoint 与缓存策略；
 - Wiki provider migration、readiness 与回滚 tooling。
 
 不拥有：
@@ -191,6 +194,35 @@ TTL。
 V1 不使用 KV、D1、Durable Objects 或 data-center-local Cache API 保存 rankings
 materialization。写入不主动 purge；短 TTL、period/key fingerprint 与 deployment
 version 是正常失效路径，tag 只用于显式运维 purge。
+
+### 6.1 图片交付
+
+Character UI 只依赖 `@/platform/image/client`，由 `#wiki/provider/image` 在构建期选择
+平台 adapter：
+
+- Vercel adapter 继续把同一 props contract 委托给 `next/image`，保留现有
+  `/_next/image`、remote pattern、responsive sizes、placeholder 与 original
+  `unoptimized` 行为；
+- Cloudflare adapter 使用 `@unpic/react` 生成响应式 `srcset`，但 source 只投影为
+  `/_daoyuan/image/characters/images/v1/<immutable-file>` 私有 namespace，不把任意远程 URL
+  暴露给 Worker。不符合该不可变 Catalog 契约的 legacy/local source 安全直出，不进入
+  优化 endpoint；original/handoff 同样直接使用已配置的 asset URL。
+
+Cloudflare custom Worker entry 先于 vinext handler 处理上述私有 `/_next/image` 请求：
+
+1. Unpic adapter 先把请求宽度上取整到与 Next 配置一致的有限断点并生成 canonical
+   `url`、`w`、`q=75` 顺序；Worker 再精确验证该完整 URL 与 hash-versioned WebP 文件名，
+   非 canonical 宽度、参数或编码均失败关闭；
+2. 只向 `DAOYUAN_ASSET_ORIGIN` 对应 path 发匿名 `GET`，禁用 redirect，不转发 Cookie、
+   Authorization 或客户端 header，并要求成功的 image content type；
+3. 经 `IMAGES` binding 以 `scale-down`、WebP、quality 75、禁动画输出；
+4. 成功响应使用一年 `immutable` 的浏览器与 Cloudflare CDN cache policy；
+   `wrangler.jsonc` 的 Workers Cache 根据完整 URL 缓存变体。任何校验、origin 或转换失败
+   都返回 `no-store`。
+
+Cloudflare 构建不再注册 vinext `imagesOptimizer()`，避免同一 Catalog 图片存在两套转换
+与缓存 authority；非私有请求仍交回 vinext route/static handling。真实 Preview 必须验证
+首个 miss、后续 hit/`Age`、内容类型、尺寸与源站失败路径。
 
 ## 7. Analytics 与 observability
 
@@ -337,7 +369,7 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
 
 2026-07-29 的本地证据：
 
-- `vinext check` 96%，0 blocker；`next/font/google` 与 `next/image` 两项 partial 已评审；
+- `vinext check` 96%，0 blocker；`next/font/google` 与 `images` config 两项 partial 已评审；
 - Preview production build 成功，生成独立 `daoyuan-wiki-preview` Worker 配置；
 - Wrangler dry-run 成功，产物约 10.4 MiB、1740 Worker modules、145 static assets，
   bindings 仅包含 `IMAGES` 与 `ASSETS`；
@@ -352,6 +384,16 @@ Next build 与 vinext build 的 route、headers、static assets、RSC navigation
 时仍为 404；启用后只把 `GET`/`HEAD` 向严格验证的 Scripts origin 转发，非只读 method
 不产生上游请求，并剥离 Wiki 凭证、边缘身份、hop-by-hop 与 `Set-Cookie` headers。
 Workshop 404 边界不变。
+
+2026-07-31 的 Image Provider 本地证据：
+
+- Cloudflare 与 Vercel 根级 production build 均成功；Vercel 客户端只包含
+  `next/image` adapter，Cloudflare 客户端包含 Unpic adapter；
+- Cloudflare Worker 产物先处理私有 image namespace，再委托 vinext；物化 Wrangler
+  配置保留 `IMAGES` binding 与 `cache.enabled`，产物不包含 vinext `imagesOptimizer()`；
+- Wiki 1388 项 tests、双目标 typecheck、lint 与全仓模块边界通过；image contract tests
+  覆盖响应式 URL、固定 origin 匿名读取、宽度规范化、WebP 转换、immutable cache header
+  以及非法请求/任意远程代理失败关闭。
 
 真实 Upstash、Discord OAuth、Cloudflare Images/Cache、Custom Domain 和浏览器 E2E 尚未
 验证；未执行任何 Cloudflare 或 Vercel 远端写入。
@@ -390,3 +432,4 @@ Workshop 404 边界不变。
 | 2026-07-30 | credential/HMAC/token 经 `--secrets-file` 上传为 Secrets；vars 只保留非敏感配置 | Accepted |
 | 2026-07-30 | Rankings 缓存按 Provider 单选：Vercel 恢复 Runtime Cache；Cloudflare 无缓存直读 | Accepted |
 | 2026-07-30 | 请求身份、vercel.com origin 适配与 VERCEL\_\* origins 由 `#wiki/provider/request-identity` 构建期烧入 | Accepted |
+| 2026-07-31 | 图片按 Provider 单选：Vercel 保留 `next/image`；Cloudflare 使用 Unpic + 私有 Worker endpoint + Images binding/Workers Cache | Accepted |

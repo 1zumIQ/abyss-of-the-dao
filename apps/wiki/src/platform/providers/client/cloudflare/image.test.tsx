@@ -1,0 +1,150 @@
+import { createRef } from 'react';
+import {
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { WikiImage } from './image';
+
+const portraitUrl = [
+  'https://assets.example/characters/images/v1/',
+  '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+].join('');
+const alternatePortraitUrl = portraitUrl.replace('0123456789', 'abcdef0123');
+
+function srcsetEntries(image: HTMLImageElement): readonly URL[] {
+  return (image.getAttribute('srcset') ?? '')
+    .split(',')
+    .map((entry) => entry.trim().split(/\s+/u)[0])
+    .filter((url): url is string => Boolean(url))
+    .map((url) => new URL(url, window.location.href));
+}
+
+function renderedImage(name: string): HTMLImageElement {
+  const image = screen.getByRole('img', { name });
+  if (!(image instanceof HTMLImageElement)) {
+    throw new TypeError('Expected an HTML image element.');
+  }
+  return image;
+}
+
+describe('Cloudflare Wiki image adapter', () => {
+  it('generates responsive Unpic URLs for the private Worker image source', () => {
+    const ref = createRef<HTMLImageElement>();
+    const { rerender } = render(
+      <WikiImage
+        ref={ref}
+        src={portraitUrl}
+        alt="林若悠"
+        width={1024}
+        height={1536}
+        quality={75}
+        sizes="(max-width: 40rem) 50vw, 12rem"
+        placeholder="blur"
+        blurDataURL="data:image/webp;base64,UklGRg=="
+      />,
+    );
+
+    const image = renderedImage('林若悠');
+    expect(ref.current).toBe(image);
+    expect(image).toHaveAttribute('width', '1024');
+    expect(image).toHaveAttribute('height', '1536');
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('decoding', 'async');
+    expect(image).toHaveAttribute('sizes', '(max-width: 40rem) 50vw, 12rem');
+    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
+
+    const fallback = new URL(image.src);
+    expect(fallback.pathname).toBe('/_next/image');
+    expect(fallback.searchParams.get('w')).toBe('1080');
+
+    const entries = srcsetEntries(image);
+    expect(entries.length).toBeGreaterThan(1);
+    expect(entries.map((entry) => entry.searchParams.get('w'))).toContain('640');
+    for (const entry of entries) {
+      expect(entry.pathname).toBe('/_next/image');
+      expect(entry.searchParams.get('q')).toBe('75');
+      expect(entry.searchParams.get('url')).toBe(
+        '/_daoyuan/image/characters/images/v1/'
+        + '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+      );
+    }
+
+    fireEvent.load(image);
+    expect(image.style.backgroundImage).toBe('');
+
+    rerender(
+      <WikiImage
+        src={alternatePortraitUrl}
+        alt="林若悠"
+        width={1024}
+        height={1536}
+        quality={75}
+        sizes="(max-width: 40rem) 50vw, 12rem"
+        placeholder="blur"
+        blurDataURL="data:image/webp;base64,UklGRg=="
+      />,
+    );
+    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
+  });
+
+  it('keeps original and legacy delivery direct and forwards the image ref', () => {
+    const ref = createRef<HTMLImageElement>();
+    const { rerender } = render(
+      <WikiImage
+        ref={ref}
+        src={portraitUrl}
+        alt="林若悠"
+        width={1024}
+        height={1536}
+        unoptimized
+        loading="eager"
+        fetchPriority="high"
+      />,
+    );
+
+    const image = renderedImage('林若悠');
+    expect(ref.current).toBe(image);
+    expect(image).toHaveAttribute('src', portraitUrl);
+    expect(image).not.toHaveAttribute('srcset');
+    expect(image).toHaveAttribute('fetchpriority', 'high');
+
+    rerender(
+      <WikiImage
+        ref={ref}
+        src="/legacy-portrait.webp"
+        alt="林若悠"
+        width={1024}
+        height={1536}
+      />,
+    );
+    expect(image).toHaveAttribute('src', '/legacy-portrait.webp');
+    expect(image).not.toHaveAttribute('srcset');
+  });
+
+  it('preserves fill positioning when historical portraits lack dimensions', () => {
+    render(
+      <WikiImage
+        src={portraitUrl}
+        alt="林若悠"
+        fill
+        quality={75}
+        sizes="3.5rem"
+      />,
+    );
+
+    const image = renderedImage('林若悠');
+    expect(image).not.toHaveAttribute('width');
+    expect(image).not.toHaveAttribute('height');
+    expect(image).toHaveStyle({
+      position: 'absolute',
+      width: '100%',
+      height: '100%',
+      inset: '0',
+    });
+    expect(new URL(image.src).searchParams.get('w')).toBe('3840');
+    expect(srcsetEntries(image).map((entry) => entry.searchParams.get('w'))).toContain('32');
+  });
+});

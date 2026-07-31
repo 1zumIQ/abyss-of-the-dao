@@ -3,7 +3,7 @@
   "name": "daoyuan-wiki",
   "compatibility_date": "2026-07-29",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "vinext/server/fetch-handler",
+  "main": "src/app/cloudflare-worker.ts",
   "workers_dev": false,
   "preview_urls": true,
   "routes": [
