@@ -41,6 +41,7 @@ const vercelConfigs = [
   readJson<VercelConfig>('apps/wiki/vercel.json'),
   readJson<VercelConfig>('apps/workshop/vercel.json'),
   readJson<VercelConfig>('apps/scripts/vercel.json'),
+  readJson<VercelConfig>('apps/check-ip/vercel.json'),
 ];
 
 function scriptValues(pkg: PackageJson): string[] {

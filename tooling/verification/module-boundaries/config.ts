@@ -1375,6 +1375,16 @@ const monitoringEntries: PublicEntryDefinition[] = [
   },
 ];
 
+const checkIpEntries: PublicEntryDefinition[] = [
+  {
+    id: 'check-ip.badge.server',
+    sourceRoot: 'apps/check-ip/src/modules/ip-badge/server',
+    entryFile: 'apps/check-ip/src/modules/ip-badge/server/index.ts',
+    importPath: '@/modules/ip-badge/server',
+    runtimeKind: 'server',
+  },
+];
+
 const sharedAuthEntries: PublicEntryDefinition[] = [
   {
     id: 'shared-auth.browser',
@@ -3061,6 +3071,7 @@ const knownIds = new Set([
   ...uiEntries.map(({ id }) => id),
   ...schemaEntries.map(({ id }) => id),
   ...monitoringEntries.map(({ id }) => id),
+  ...checkIpEntries.map(({ id }) => id),
   ...searchEntries.map(({ id }) => id),
   ...sharedAuthEntries.map(({ id }) => id),
   ...workshopEntries.map(({ id }) => id),
@@ -3624,6 +3635,8 @@ const schemaAllowedEdges = [
 
 export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   srcTopLevelRoots: [
+    'apps/check-ip/src/app',
+    'apps/check-ip/src/modules',
     'apps/wiki/src/app',
     'apps/wiki/src/modules',
     'apps/wiki/src/platform',
@@ -3646,6 +3659,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/config/testing',
   ],
   strictSourceRoots: [
+    'apps/check-ip/src/modules',
     'apps/wiki/src/modules',
     'apps/wiki/src/platform',
     'apps/wiki/src/shared',
@@ -3671,6 +3685,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...schemaEntries,
     ...searchEntries,
     ...monitoringEntries,
+    ...checkIpEntries,
     ...sharedAuthEntries,
     ...uiEntries,
     ...workshopEntries,
