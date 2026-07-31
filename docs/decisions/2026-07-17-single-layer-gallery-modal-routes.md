@@ -83,7 +83,11 @@ Gallery 内部导航改为：
 本决策不合并或修改以下入口：
 
 - 根级 canonical interception：`app/@modal/(.)[version]/**`
-- Changelog modal：`app/changelog/@modal/(..)[version]/**`
+- Changelog modal：2026-07-31 起改为复用 Gallery 的根级 `/modal/[version]/**`
+  （`app/@modal/modal/**`）路由契约；原 `app/changelog/@modal/(..)[version]/**` 拦截
+  路由已删除——vinext 的 client router 不解析 `(..)` marker URL，拦截内容在所有实测
+  vinext 版本均不渲染（见 `docs/architecture/wiki-cloudflare-runtime.md` 的 vinext
+  版本基线）
 - Share modal：`app/@modal/share/**`
 - Embed modal：`app/embed/[version]/**`
 

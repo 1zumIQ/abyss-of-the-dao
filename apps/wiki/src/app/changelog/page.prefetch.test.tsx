@@ -41,7 +41,6 @@ vi.mock('next/link', async () => {
 async function renderChangelogLayout() {
   const tree = await ChangelogLayout({
     children: <div data-testid="changelog-content-slot" />,
-    modal: <div data-testid="changelog-modal-slot" />,
   });
   return render(tree);
 }
@@ -78,7 +77,6 @@ describe('Changelog route chrome', () => {
     expect(screen.getByText('更新日志')).toBeInTheDocument();
     expect(screen.getByText('版本目录')).toBeInTheDocument();
     expect(screen.getByTestId('changelog-content-slot')).toBeInTheDocument();
-    expect(screen.getByTestId('changelog-modal-slot')).toBeInTheDocument();
   });
 
 });

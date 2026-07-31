@@ -29,6 +29,7 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
+  onIntentPrefetch?: (character: GalleryCharacter) => void;
   routeTarget?: {
     href: import('next').Route;
     displayPath?: import('next').Route;
@@ -56,6 +57,7 @@ function CharacterCardComponent({
   favorite,
   onToggleFavorite,
   onOpen,
+  onIntentPrefetch,
   routeTarget,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   deferImage = false,
@@ -76,6 +78,7 @@ function CharacterCardComponent({
         as={displayHref}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
+        onIntentPrefetch={onIntentPrefetch ? () => onIntentPrefetch(character) : undefined}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 

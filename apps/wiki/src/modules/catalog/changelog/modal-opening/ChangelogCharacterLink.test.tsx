@@ -86,7 +86,7 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
       <RouteModalCoordinatorProvider>
         <ModalInteractionSnapshot />
         <ChangelogCharacterLink
-          href="/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
+          href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           portrait={changelogPortrait}
           label="正在打开 林若悠 详情"
@@ -126,12 +126,16 @@ describe('ChangelogCharacterLink', () => {
 
     expect(link).toHaveAttribute('data-prefetch', 'null');
     expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
-    expect(prefetchMock).not.toHaveBeenCalled();
+    expect(prefetchMock).toHaveBeenCalledWith(
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
 
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
     expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(0);
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('opens through the route modal coordinator on click so the optimistic shell appears immediately', () => {
@@ -140,11 +144,11 @@ describe('ChangelogCharacterLink', () => {
     fireEvent.click(screen.getByRole('link', { name: '林若悠' }));
 
     expect(pushMock).toHaveBeenCalledWith(
-      '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();

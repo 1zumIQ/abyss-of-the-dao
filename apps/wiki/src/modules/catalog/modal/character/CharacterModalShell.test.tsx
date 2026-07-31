@@ -1262,7 +1262,7 @@ describe('CharacterModalShell', () => {
 
     await user.click(screen.getAllByRole('button', { name: '下一个角色' })[0]);
 
-    expect(replaceMock).toHaveBeenLastCalledWith('/changelog/(..)v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
   });
 
@@ -1697,9 +1697,10 @@ describe('CharacterModalShell', () => {
       scrollToSpy.mockClear();
 
       scrollY = 252;
-      fireEvent.scroll(window);
 
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 240, left: window.scrollX, behavior: 'auto' });
+      await waitFor(() => {
+        expect(scrollToSpy).toHaveBeenCalledWith({ top: 240, left: window.scrollX, behavior: 'instant' });
+      });
       expect(scrollY).toBe(240);
     } finally {
       scrollToSpy.mockRestore();
@@ -1884,7 +1885,7 @@ describe('CharacterModalShell', () => {
     await user.click(screen.getByRole('combobox', { name: '详情版本' }));
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
-    expect(replaceMock).toHaveBeenLastCalledWith('/changelog/(..)v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).toHaveBeenLastCalledWith('/modal/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalSequenceVersion');
     expect(pushMock).not.toHaveBeenCalled();

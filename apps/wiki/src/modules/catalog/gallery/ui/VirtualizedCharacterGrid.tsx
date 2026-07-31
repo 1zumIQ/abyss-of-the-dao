@@ -26,6 +26,7 @@ interface VirtualizedCharacterGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
+  onPrefetchCharacter?: (character: GalleryCharacter) => void;
   freezeMeasurements?: boolean;
   portraitPreferences?: PortraitPreferences;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
@@ -69,6 +70,7 @@ interface CharacterRowGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
+  onPrefetchCharacter?: (character: GalleryCharacter) => void;
   portraitPreferences: PortraitPreferences;
   getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
 }
@@ -204,6 +206,7 @@ function CharacterRowGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
+  onPrefetchCharacter,
   portraitPreferences,
   getRouteTarget,
 }: CharacterRowGridProps) {
@@ -248,6 +251,7 @@ function CharacterRowGrid({
               favorite={favoriteNames.has(character.name)}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
+              onIntentPrefetch={onPrefetchCharacter}
               portraitPreferences={portraitPreferences}
               routeTarget={getRouteTarget?.(character)}
               imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
@@ -297,6 +301,7 @@ export function VirtualizedCharacterGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
+  onPrefetchCharacter,
   freezeMeasurements = false,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   getRouteTarget,
@@ -447,6 +452,7 @@ export function VirtualizedCharacterGrid({
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
+              onPrefetchCharacter={onPrefetchCharacter}
               portraitPreferences={portraitPreferences}
               getRouteTarget={getRouteTarget}
             />
@@ -491,6 +497,7 @@ export function VirtualizedCharacterGrid({
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen}
+                onPrefetchCharacter={onPrefetchCharacter}
                 portraitPreferences={portraitPreferences}
                 getRouteTarget={getRouteTarget}
               />
