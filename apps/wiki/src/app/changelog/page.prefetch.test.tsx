@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import ChangelogLayout from './layout';
+import ChangelogPage from './page';
+
+vi.mock('@/modules/catalog/changelog/ui', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    ChangelogTimeline: () => React.createElement('div', { 'data-testid': 'changelog-timeline' }),
+  };
+});
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
@@ -38,16 +47,14 @@ vi.mock('next/link', async () => {
   };
 });
 
-async function renderChangelogLayout() {
-  const tree = await ChangelogLayout({
-    children: <div data-testid="changelog-content-slot" />,
-  });
+async function renderChangelogPage() {
+  const tree = await ChangelogPage();
   return render(tree);
 }
 
 describe('Changelog route chrome', () => {
-  it('keeps top navigation prefetching in the layout chrome', async () => {
-    await renderChangelogLayout();
+  it('keeps top navigation prefetching in the page chrome', async () => {
+    await renderChangelogPage();
 
     expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
 
@@ -70,13 +77,14 @@ describe('Changelog route chrome', () => {
       .not.toHaveAttribute('data-next-link');
   });
 
-  it('renders changelog sidebar and route children from the layout', async () => {
-    await renderChangelogLayout();
+  it('renders the changelog shell with sidebar and timeline from the page', async () => {
+    await renderChangelogPage();
 
     expect(screen.getByRole('banner')).toBeInTheDocument();
-    expect(screen.getByText('更新日志')).toBeInTheDocument();
+    expect(screen.getByRole('main', { name: '更新日志' })).toBeInTheDocument();
     expect(screen.getByText('版本目录')).toBeInTheDocument();
-    expect(screen.getByTestId('changelog-content-slot')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '版本更新日志' })).toBeInTheDocument();
+    expect(screen.getByTestId('changelog-timeline')).toBeInTheDocument();
   });
 
 });
