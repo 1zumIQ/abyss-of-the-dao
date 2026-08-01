@@ -500,6 +500,13 @@ generated/catalog/{version}/search/fortunes.legacy.json
 /api/v1/catalog/{version}/search/fortunes.legacy.{searchRevision}.json
 ```
 
+仓库生成路径不是公开 locator，也不要求不同 server runtime 使用同一种文件读取机制。
+Vercel Wiki adapter 通过 Catalog Data Node loader 读取这些生成物；Cloudflare Wiki adapter
+在 dev/build 前把同一字节闭包物化到 deployment-local ASSETS 私有 namespace，再由
+`env.ASSETS` 读取。该 namespace 对外固定 `404 no-store`，只有上述七个 API URL 是公开
+交付契约。两个 adapter 必须复用 `@daoyuan/catalog/search` 的同一有界字节、UTF-8/JSON、
+schema、revision 与 payload hash 校验，不能在 provider 叶子复制 decoder。
+
 Catalog Data 同时生成 client-safe 的 `sourceVersion → searchRevision` deployment
 metadata，由 Wiki 客户端 bundle 直接携带。owning surface 已知当前
 `sourceVersion` 和静态 scope，据此构造 manifest locator；不把

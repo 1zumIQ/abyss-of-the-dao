@@ -63,6 +63,18 @@ function currentCleanModalPath(): string {
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
 }
 
+function replaceModalDisplayUrl(displayPath: import('next').Route) {
+  // The hidden `/modal/**` route remains the router's source of truth. This is
+  // only a canonical address-bar projection, so it must not notify framework
+  // history patches and advance their route-cache commit state.
+  History.prototype.replaceState.call(
+    window.history,
+    window.history.state,
+    '',
+    displayPath,
+  );
+}
+
 export function scheduleModalDisplayPath(
   displayPath: import('next').Route | undefined,
   activePath?: import('next').Route,
@@ -82,7 +94,7 @@ export function scheduleModalDisplayPath(
   const replacePath = (attempt = 0) => {
     const currentPath = currentCleanModalPath();
     if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
-      window.history.replaceState(window.history.state, '', displayPath);
+      replaceModalDisplayUrl(displayPath);
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath && attempt < 30) {
@@ -90,11 +102,11 @@ export function scheduleModalDisplayPath(
       return;
     }
     if (!expectedActivePath && currentPath === scheduledFromPath) {
-      window.history.replaceState(window.history.state, '', displayPath);
+      replaceModalDisplayUrl(displayPath);
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath) {
-      window.history.replaceState(window.history.state, '', displayPath);
+      replaceModalDisplayUrl(displayPath);
     }
   };
   scheduleNext(() => replacePath());

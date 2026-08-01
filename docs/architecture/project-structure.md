@@ -134,6 +134,9 @@ turbo.json
 - `/api/auth/**`、`/api/v1/**` 与其它全局公开 API。
 - Catalog Gallery、Character Detail、Modal、Changelog、Publishing 与 Wiki 专属 UI。
 - 版本化 Catalog client-data 使用 Wiki app-local SWR provider、cache 与 fetcher；带内容 revision 的资源 URL 同时作为唯一 cache key，避免另维护一套平行身份。本阶段不得导入或复用 Workshop client-data，只有出现第二个真实交付单元消费者后才可提取共享 package。
+- Catalog 搜索 API 使用 Wiki app-local `#wiki/provider/catalog-search` 交付边界：Vercel 从
+  Catalog Data Node loader 读取生成物，Cloudflare 从 build-local ASSETS 投影读取相同字节，
+  两者复用 Catalog 的同一资源校验器；内部 ASSETS pathname 不构成公开 API。
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
@@ -463,6 +466,9 @@ Lore 与 Fortune 共享该 Catalog contract；Workshop Registry Search 不依赖
 Registry Index substring 查询做 provider 形状适配。Wiki 的 Gallery、Lore 与
 Fortune 已使用 Orama primary 与同一文档闭包的 deterministic substring fallback；
 Workshop 不读取 Catalog 搜索资源。
+该入口同时拥有 browser/workerd-safe 的有限字节解码与 SHA-256 校验 primitive，供
+Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接收字节与显式
+版本/revision，不读取 env、文件系统或 app provider。
 
 公开入口：
 
@@ -516,7 +522,9 @@ src/workshop/card-manifests/
 
 依赖 `@daoyuan/catalog` 的 domain、versioning 与 Catalog Search codec。
 Catalog 搜索投影、`pinyin-pro` 构建和 Orama snapshot producer 位于这里；生成物继续
-提交 Git。普通 build 不访问网络，不读取部署 secret。
+提交 Git。Wiki consumer-owned sync 在 Cloudflare dev/build 前把这些事实物化为 ignored 的
+私有 ASSETS 投影，并在 Vercel dev/build 前清理该投影；Vercel server loader 仍直接读取
+Catalog Data 生成物。普通 build 不访问网络，不读取部署 secret。
 
 公开入口：
 

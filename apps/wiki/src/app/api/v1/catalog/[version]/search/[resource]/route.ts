@@ -7,9 +7,9 @@ type CatalogSearchRouteContext = Readonly<{
 }>;
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: CatalogSearchRouteContext,
 ): Promise<Response> {
   const { version, resource } = await context.params;
-  return getCatalogSearchResourceResponse(version, resource);
+  return getCatalogSearchResourceResponse(version, resource, request);
 }

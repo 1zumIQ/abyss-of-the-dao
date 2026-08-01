@@ -119,6 +119,11 @@ const nextConfig = {
   ],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+    },
+  },
   images: {
     dangerouslyAllowLocalIP: process.env.NODE_ENV === 'development',
     remotePatterns: assetRemotePatterns,

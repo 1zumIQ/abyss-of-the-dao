@@ -4,10 +4,12 @@ import { normalizeRegisteredVersionKey } from '@daoyuan/catalog/versioning';
 import {
   loadCatalogSearchArtifact,
   loadCatalogSearchManifest,
-  type CatalogSearchResource,
-} from '@daoyuan/catalog-data/server';
+} from '#wiki/provider/catalog-search';
 import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
-import type { CatalogSearchScope } from '@daoyuan/catalog/search';
+import type {
+  CatalogSearchResource,
+  CatalogSearchScope,
+} from '@daoyuan/catalog/search';
 
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';
@@ -69,6 +71,7 @@ function resourceResponse(resource: CatalogSearchResource): Response {
 export async function getCatalogSearchResourceResponse(
   versionInput: unknown,
   resourceInput: unknown,
+  request?: Request,
 ): Promise<Response> {
   const version = normalizeRegisteredVersionKey(versionInput);
   const target = typeof resourceInput === 'string'
@@ -81,7 +84,12 @@ export async function getCatalogSearchResourceResponse(
   }
 
   const resource = target.kind === 'manifest'
-    ? (await loadCatalogSearchManifest(version)).resource
-    : await loadCatalogSearchArtifact(version, target.scope, target.artifact);
+    ? (await loadCatalogSearchManifest(version, request)).resource
+    : await loadCatalogSearchArtifact(
+      version,
+      target.scope,
+      target.artifact,
+      request,
+    );
   return resourceResponse(resource);
 }

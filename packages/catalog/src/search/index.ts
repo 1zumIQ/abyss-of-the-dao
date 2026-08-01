@@ -34,3 +34,9 @@ export {
   normalizeSearchQuery,
   searchMatchPriority,
 } from './substring-search';
+export {
+  decodeCatalogSearchArtifactResource,
+  decodeCatalogSearchManifestResource,
+  type CatalogSearchArtifactKind,
+  type CatalogSearchResource,
+} from './search-resource';

@@ -42,6 +42,10 @@ export default defineConfig({
         find: /^server-only$/u,
         replacement: serverOnlyMarkerPath,
       },
+      {
+        find: /^cloudflare:workers$/u,
+        replacement: fromProjectRoot('./tooling/testing/cloudflare-workers.ts'),
+      },
     ],
     tsconfigPaths: true,
   },

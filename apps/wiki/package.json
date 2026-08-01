@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
     "dev": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext dev --hostname 127.0.0.1 --port 3000",
+    "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
     "build": "tsx tooling/platform/run-build.ts",
     "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
@@ -51,6 +53,10 @@
     "#wiki/provider/cache-headers": {
       "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
       "default": "./src/platform/providers/vercel/cache-headers.ts"
+    },
+    "#wiki/provider/catalog-search": {
+      "cloudflare": "./src/platform/providers/cloudflare/catalog-search.ts",
+      "default": "./src/platform/providers/vercel/catalog-search.ts"
     },
     "#wiki/provider/image": {
       "cloudflare": "./src/platform/providers/client/cloudflare/image.tsx",
