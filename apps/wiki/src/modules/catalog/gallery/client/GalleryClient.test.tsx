@@ -969,7 +969,7 @@ describe('GalleryClient', () => {
     expect(window.location.search).not.toContain('portrait');
   });
 
-  it('prefetches the exact gallery modal href before opening from a filtered background', async () => {
+  it('opens the exact gallery modal href without starting a redundant click-time prefetch', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?q=%E6%9E%97');
 
@@ -981,10 +981,7 @@ describe('GalleryClient', () => {
     await user.click(screen.getByTestId('open-林若悠'));
 
     const href = '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97';
-    expect(prefetchMock).toHaveBeenCalledWith(
-      href,
-      { kind: 'full', onInvalidate: expect.any(Function) },
-    );
+    expect(prefetchMock).not.toHaveBeenCalled();
     expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
   });
 

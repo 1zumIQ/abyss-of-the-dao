@@ -1,15 +1,14 @@
 'use client';
 
 import type { ComponentProps, MouseEvent } from 'react';
-import { useRouter } from 'next/navigation';
-import { prefetchFullModalRoute, useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
-import { IntentPrefetchLink } from '@/shared/ui';
+import { IntentLink } from '@/shared/ui';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 
 type ChangelogCharacterLinkProps = Omit<
-  ComponentProps<typeof IntentPrefetchLink>,
-  'href' | 'as' | 'onNavigate' | 'onIntentPrefetch'
+  ComponentProps<typeof IntentLink>,
+  'as' | 'href' | 'onIntent' | 'onNavigate' | 'prefetch'
 > & {
   href: import('next').Route;
   as: import('next').Route;
@@ -26,16 +25,19 @@ export function ChangelogCharacterLink({
   onClick,
   ...props
 }: ChangelogCharacterLinkProps) {
-  const router = useRouter();
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
+  const routeTarget = {
+    href: modalHref,
+    displayPath: canonicalHref,
+  };
 
   return (
-    <IntentPrefetchLink
+    <IntentLink
       {...props}
-      href={modalHref}
-      as={canonicalHref}
+      href={canonicalHref}
+      prefetch={false}
+      onIntent={() => prefetchRouteModal(routeTarget)}
       scroll={scroll}
-      onIntentPrefetch={() => prefetchFullModalRoute(router, modalHref)}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -43,10 +45,7 @@ export function ChangelogCharacterLink({
         event.preventDefault();
         openRouteModal({
           source: 'changelog',
-          targetRoute: {
-            href: modalHref,
-            displayPath: canonicalHref,
-          },
+          targetRoute: routeTarget,
           backgroundPath: '/changelog',
           context: {
             variant: 'changelog',

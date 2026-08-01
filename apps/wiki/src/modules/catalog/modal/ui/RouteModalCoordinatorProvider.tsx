@@ -14,14 +14,18 @@ function RouteModalOpeningStateView() {
   const state = useRouteModalOpeningState();
   if (!state) return null;
 
-  return state.targetKind === 'lore' ? (
-    <LoreModalLoadingState label={state.label} onCancel={state.onCancel} />
-  ) : (
-    <CharacterModalLoadingState
-      label={state.label}
-      portrait={state.portrait}
-      onCancel={state.onCancel}
-    />
+  return (
+    <div className="c-route-modal-opening">
+      {state.targetKind === 'lore' ? (
+        <LoreModalLoadingState label={state.label} onCancel={state.onCancel} />
+      ) : (
+        <CharacterModalLoadingState
+          label={state.label}
+          portrait={state.portrait}
+          onCancel={state.onCancel}
+        />
+      )}
+    </div>
   );
 }
 

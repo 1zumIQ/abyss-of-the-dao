@@ -7,6 +7,7 @@ import {
   resetPrefetchedRoutes,
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockPrefetch = vi.hoisted(() => vi.fn());
@@ -123,8 +124,10 @@ function ModalInteractionSnapshot() {
 function renderChangelogTimeline(items: ChangelogItem[]) {
   return render(
     <ModalInteractionProvider>
-      <ChangelogTimeline items={items} />
-      <ModalInteractionSnapshot />
+      <RouteModalCoordinatorProvider>
+        <ChangelogTimeline items={items} />
+        <ModalInteractionSnapshot />
+      </RouteModalCoordinatorProvider>
     </ModalInteractionProvider>,
   );
 }
@@ -176,7 +179,7 @@ describe('ChangelogTimeline', () => {
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
   });
 
-  it('enables prefetch for each duplicated changelog link only after user intent', () => {
+  it('prefetches each duplicated changelog route only after user intent', () => {
     const intersectionObserverMock = vi.fn();
     vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
 
@@ -193,7 +196,7 @@ describe('ChangelogTimeline', () => {
 
     fireEvent.mouseEnter(links[0]);
 
-    expect(links[0]).toHaveAttribute('data-prefetch', 'null');
+    expect(links[0]).toHaveAttribute('data-prefetch', 'false');
     expect(links[1]).toHaveAttribute('data-prefetch', 'false');
     expect(mockPrefetch).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B20',
@@ -202,8 +205,8 @@ describe('ChangelogTimeline', () => {
 
     fireEvent.focus(links[1]);
 
-    expect(links[0]).toHaveAttribute('data-prefetch', 'null');
-    expect(links[1]).toHaveAttribute('data-prefetch', 'null');
+    expect(links[0]).toHaveAttribute('data-prefetch', 'false');
+    expect(links[1]).toHaveAttribute('data-prefetch', 'false');
     expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
 

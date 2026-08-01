@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
-import { CharacterCard } from './CharacterCard';
+import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useHydrated, useWikiWindowVirtualizer } from '@/shared/ui';
@@ -15,21 +15,16 @@ import type {
   GalleryFeaturedRow,
 } from '@/modules/catalog/gallery/contracts';
 
-type CharacterRouteTarget = {
-  href: import('next').Route;
-  displayPath?: import('next').Route;
-};
-
 interface VirtualizedCharacterGridProps {
   characters: GalleryCharacter[];
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onPrefetchCharacter?: (character: GalleryCharacter) => void;
+  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   freezeMeasurements?: boolean;
   portraitPreferences?: PortraitPreferences;
-  getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
   featuredRow?: GalleryFeaturedRow;
   onColumnCountChange?: (columns: number) => void;
 }
@@ -70,9 +65,9 @@ interface CharacterRowGridProps {
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onPrefetchCharacter?: (character: GalleryCharacter) => void;
+  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   portraitPreferences: PortraitPreferences;
-  getRouteTarget?: (character: GalleryCharacter) => CharacterRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
 }
 
 const INITIAL_STATIC_CARD_COUNT = 12;
@@ -206,7 +201,7 @@ function CharacterRowGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onPrefetchCharacter,
+  onRouteIntent,
   portraitPreferences,
   getRouteTarget,
 }: CharacterRowGridProps) {
@@ -251,7 +246,7 @@ function CharacterRowGrid({
               favorite={favoriteNames.has(character.name)}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onIntentPrefetch={onPrefetchCharacter}
+              onRouteIntent={onRouteIntent}
               portraitPreferences={portraitPreferences}
               routeTarget={getRouteTarget?.(character)}
               imageLoading={row.characterRowIndex === 0 ? 'eager' : 'lazy'}
@@ -301,7 +296,7 @@ export function VirtualizedCharacterGrid({
   favoriteNames,
   onToggleFavorite,
   onOpen,
-  onPrefetchCharacter,
+  onRouteIntent,
   freezeMeasurements = false,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   getRouteTarget,
@@ -452,7 +447,7 @@ export function VirtualizedCharacterGrid({
               favoriteNames={favoriteNames}
               onToggleFavorite={onToggleFavorite}
               onOpen={onOpen}
-              onPrefetchCharacter={onPrefetchCharacter}
+              onRouteIntent={onRouteIntent}
               portraitPreferences={portraitPreferences}
               getRouteTarget={getRouteTarget}
             />
@@ -497,7 +492,7 @@ export function VirtualizedCharacterGrid({
                 favoriteNames={favoriteNames}
                 onToggleFavorite={onToggleFavorite}
                 onOpen={onOpen}
-                onPrefetchCharacter={onPrefetchCharacter}
+                onRouteIntent={onRouteIntent}
                 portraitPreferences={portraitPreferences}
                 getRouteTarget={getRouteTarget}
               />
