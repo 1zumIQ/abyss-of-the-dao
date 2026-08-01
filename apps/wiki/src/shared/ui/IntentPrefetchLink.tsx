@@ -1,30 +1,23 @@
 'use client';
 
-import Link from 'next/link';
 import {
   useCallback,
   useRef,
   useState,
-  type ComponentPropsWithoutRef,
-  type FocusEvent,
-  type MouseEvent,
-  type TouchEvent,
 } from 'react';
+import { IntentLink, type IntentLinkProps } from './IntentLink';
 
-type IntentPrefetchLinkProps = Omit<ComponentPropsWithoutRef<typeof Link>, 'prefetch'> & {
+type IntentPrefetchLinkProps = Omit<IntentLinkProps, 'onIntent' | 'prefetch'> & {
   onIntentPrefetch?: () => void;
 };
 
-function intentTargetKey(href: ComponentPropsWithoutRef<typeof Link>['href']): string {
+function intentTargetKey(href: IntentLinkProps['href']): string {
   return typeof href === 'string' ? `string:${href}` : `object:${JSON.stringify(href)}`;
 }
 
 export function IntentPrefetchLink({
   href,
   onIntentPrefetch,
-  onFocus,
-  onMouseEnter,
-  onTouchStart,
   ...props
 }: IntentPrefetchLinkProps) {
   const targetKey = intentTargetKey(href);
@@ -38,22 +31,11 @@ export function IntentPrefetchLink({
   }, [onIntentPrefetch, targetKey]);
 
   return (
-    <Link
+    <IntentLink
       {...props}
       href={href}
       prefetch={activatedTarget === targetKey ? null : false}
-      onFocus={(event: FocusEvent<HTMLAnchorElement>) => {
-        enablePrefetch();
-        onFocus?.(event);
-      }}
-      onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
-        enablePrefetch();
-        onMouseEnter?.(event);
-      }}
-      onTouchStart={(event: TouchEvent<HTMLAnchorElement>) => {
-        enablePrefetch();
-        onTouchStart?.(event);
-      }}
+      onIntent={enablePrefetch}
     />
   );
 }
