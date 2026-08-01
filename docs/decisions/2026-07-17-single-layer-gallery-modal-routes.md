@@ -87,7 +87,10 @@ Gallery 内部导航改为：
   （`app/@modal/modal/**`）路由契约；原 `app/changelog/@modal/(..)[version]/**` 拦截
   路由已删除——vinext 的 client router 不解析 `(..)` marker URL，拦截内容在所有实测
   vinext 版本均不渲染（见 `docs/architecture/wiki-cloudflare-runtime.md` 的 vinext
-  版本基线）
+  版本基线）。与 Gallery page 一样，`app/changelog/page.tsx` 自己渲染完整 shell
+  （header、app-shell、版本目录），不依赖 segment layout：vinext client router 在
+  `/modal/**` 导航中只保留背景 page 叶子、丢弃其上方 layout（2026-08-01 实测）；
+  原 `changelog/layout.tsx` 与拦截时代遗留的 `changelog/default.tsx` 已合并/删除。
 - Share modal：`app/@modal/share/**`
 - Embed modal：`app/embed/[version]/**`
 

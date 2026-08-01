@@ -77,14 +77,24 @@ Cloudflare public entry 使用 Custom Domains：
   永远不被导航消费，同一 modal 每次打开都重新请求并播放 skeleton。
 
 即使在 `dc054592` 上，modal 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
-Wiki 侧的 modal 滚动锁在打开意图时同步捕获滚动偏移，并在锁定期间逐帧以 `instant` 重钉
-（`src/modules/catalog/modal/client/modal-page-scroll-lock.ts`），将该抖动吸收到不可见。
-该残留差异适合向上游报 issue；上游根治后滚动锁可作为冗余防线保留。
+且 popstate 的滚动恢复（`retryScrollTo`）在全局 `scroll-behavior: smooth` CSS 下会以平滑
+动画从钳位位置滚回。Wiki 侧的 modal 滚动锁（`src/modules/catalog/modal/client/
+modal-page-scroll-lock.ts`）在打开意图时同步捕获滚动偏移，锁定期间给 `body` 设置
+`min-height` 使塌缩的文档始终能容纳锁定偏移（浏览器不再钳位）、把根元素
+`scroll-behavior` 临时置为 `auto`（恢复与重钉永不播放动画），并在 scroll 事件与逐帧
+双重重钉；解锁后再保留约 400ms 的 settle 窗口，覆盖关闭提交后的异步恢复。该残留差异
+适合向上游报 issue；上游根治后滚动锁可作为冗余防线保留。
 
 changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到与 gallery 相同的根级
 `/modal/` 路由契约：`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
 preview.cf）都不渲染，modal 永远停在 skeleton，而 Vercel/Next 正常。迁移后 Wiki 不再
 使用 intercepting routes，上游该缺陷与 Wiki 无关。
+
+另一个实测差异：导航到根级 `/modal/**` 时，vinext client router 保留背景 slot 的 page
+叶子，但会丢弃其上方的 segment layout（gallery 的 `[version]/layout.tsx` 是透传所以不受
+影响）。因此所有可能成为 modal 背景的页面必须自己渲染完整 shell：`app/changelog/page.tsx`
+已合并原 `changelog/layout.tsx` 的 header/app-shell/版本目录结构（layout 与遗留的
+`default.tsx` 一并删除），否则桌面端打开 modal 时背景会丢layout、宽度占满全屏。
 
 pkg.pr.new tarball 以 URL 形式引用 sibling 依赖 `@vinext/types`，会被 pnpm 11 默认开启的
 `blockExoticSubdeps` 拒绝；该包只有类型声明，因此在根 overrides 中解析到 registry
