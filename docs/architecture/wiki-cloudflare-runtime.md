@@ -82,8 +82,13 @@ Cloudflare public entry 使用 Custom Domains：
 modal-page-scroll-lock.ts`）在打开意图时同步捕获滚动偏移，锁定期间给 `body` 设置
 `min-height` 使塌缩的文档始终能容纳锁定偏移（浏览器不再钳位）、把根元素
 `scroll-behavior` 临时置为 `auto`（恢复与重钉永不播放动画），并在 scroll 事件与逐帧
-双重重钉；解锁后再保留约 400ms 的 settle 窗口，覆盖关闭提交后的异步恢复。该残留差异
-适合向上游报 issue；上游根治后滚动锁可作为冗余防线保留。
+双重重钉；根页面以 `scrollbar-gutter: stable` 保留滚动条槽，锁定时使用不会创建滚动容器的
+`overflow: clip`，因此背景宽度与 sticky 导航/目录的参照系保持不变。modal presence 在
+背景完整绘制后释放，滚动锁再覆盖随后一轮 router scroll restore paint，覆盖关闭提交时的
+slot 重排且不依赖固定延时。
+根元素默认使用即时滚动，只在 changelog 页面为锚点导航启用 smooth，避免普通路由加载
+继承旧页面滚动位置并把 skeleton 平滑扫过视口。该残留差异适合向上游报 issue；上游
+根治后滚动锁可作为冗余防线保留。
 
 changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到与 gallery 相同的根级
 `/modal/` 路由契约：`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
