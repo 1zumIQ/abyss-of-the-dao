@@ -220,7 +220,7 @@ describe('LoreCatalogShell full-text data', () => {
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
   });
 
-  it('keeps the light directory usable and waits for the final full-text result', async () => {
+  it('keeps the current page visible while waiting for the first search result', async () => {
     let resolveFetch: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
       resolveFetch = resolve;
@@ -230,16 +230,13 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('淬体');
 
-    const loadingState = (await screen.findByText('正在加载全文索引'))
+    const loadingState = (await screen.findByText('全文索引加载中', { selector: 'span' }))
       .closest('[role="status"]');
     expect(loadingState).not.toBeNull();
-    expect(loadingState).toHaveClass(
-      'c-catalog-results-state',
-      'c-empty-state',
-    );
+    expect(loadingState).toHaveClass('sr-only');
     expect(loadingState?.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
-    expect(screen.queryByText('原始设定内容')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(screen.getByText('原始设定内容')).toBeInTheDocument();
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0]!;
     expect(within(directory).getByRole('link', { name: '境界' })).toBeInTheDocument();
@@ -273,11 +270,17 @@ describe('LoreCatalogShell full-text data', () => {
 
     renderShell();
     searchFor('淬体');
-    expect(await screen.findByText('正在加载全文索引')).toBeInTheDocument();
+    expect(await screen.findByText(
+      '全文索引加载中',
+      { selector: 'span' },
+    )).toBeInTheDocument();
 
     searchFor('');
     expect(await screen.findByText('原始设定内容')).toBeInTheDocument();
-    expect(screen.queryByText('正在加载全文索引')).not.toBeInTheDocument();
+    expect(screen.queryByText(
+      '全文索引加载中',
+      { selector: 'span' },
+    )).not.toBeInTheDocument();
 
     await act(async () => {
       resolveFetch?.(searchIndexResponse(completeSearchEntries));

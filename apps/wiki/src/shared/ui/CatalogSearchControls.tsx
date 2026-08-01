@@ -37,6 +37,14 @@ export function CatalogSearchField({
   );
 }
 
+export function CatalogSearchProgressStatus({ label }: { label?: string }) {
+  return label ? (
+    <span className="sr-only" role="status" aria-live="polite">
+      {label}
+    </span>
+  ) : null;
+}
+
 type CatalogStickyPanelProps = ComponentPropsWithoutRef<'aside'> & {
   label: string;
   children: ReactNode;

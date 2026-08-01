@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   ActionDrawer,
+  CatalogSearchProgressStatus,
   useHydrated,
   useToast,
   WikiMainNavigationLink,
@@ -66,6 +67,7 @@ import {
 import { useApplauseStore, useApplauseWeeklyConsumer } from '@/modules/catalog/applause/client';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
 import { useGalleryClient } from './gallery-client-context';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client';
 
 export interface GalleryClientProps {
   initialData: GalleryData;
@@ -254,13 +256,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const canResetFilters = activeFilterCount > 0;
-  const searchStatusLabel = searchIndexState.status === 'loading'
-    ? '全文索引加载中'
-    : searchIndexState.status === 'error'
-      ? '搜索暂不可用'
-      : undefined;
-  const hasResultsState = searchIndexState.status === 'loading'
-    || searchIndexState.status === 'error'
+  const searchProgress = getCatalogSearchProgress(searchIndexState);
+  const searchStatusLabel = searchProgress === 'initial-loading'
+    ? '人物全文索引加载中'
+    : searchProgress === 'updating'
+      ? '人物搜索结果更新中'
+      : searchIndexState.status === 'error'
+        ? '搜索暂不可用'
+        : undefined;
+  const hasResultsState = searchIndexState.status === 'error'
     || candidates.length === 0;
 
   if (!hydrated) {
@@ -273,6 +277,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
   return (
     <main className="l-app-shell">
+      <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title="人物小全"
         search={{
@@ -490,9 +495,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
         <div
           className={`l-results-panel${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
-          {searchIndexState.status === 'loading' ? (
-            <GalleryResultsState state="loading" />
-          ) : searchIndexState.status === 'error' ? (
+          {searchIndexState.status === 'error' ? (
             <GalleryResultsState
               state="error"
               recoverable={searchIndexState.recoverable}

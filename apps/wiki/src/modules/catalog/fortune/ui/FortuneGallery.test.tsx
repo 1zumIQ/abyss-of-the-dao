@@ -13,6 +13,22 @@ import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
 
+const catalogSearchStateOverride = vi.hoisted(() => ({
+  current: null as null
+    | { status: 'loading' }
+    | {
+        status: 'ready';
+        provider: 'substring';
+        isUpdating: boolean;
+        hits: Array<{
+          key: string;
+          matchTier: 0 | 1 | 2 | 3 | 4;
+          score: number;
+          provider: 'substring';
+        }>;
+      },
+}));
+
 vi.mock('@/modules/catalog/search/client', async (importOriginal) => {
   const actual = await importOriginal<
     typeof import('@/modules/catalog/search/client')
@@ -22,9 +38,10 @@ vi.mock('@/modules/catalog/search/client', async (importOriginal) => {
     useCatalogSearch: ({ query, enabled }: { query: string; enabled: boolean }) => ({
       state: !enabled
         ? { status: 'idle' as const }
-        : {
+        : catalogSearchStateOverride.current ?? {
             status: 'ready' as const,
             provider: 'substring' as const,
+            isUpdating: false,
             hits: query.includes('稳定')
               ? [{
                   key: 'fortune:2',
@@ -136,6 +153,7 @@ async function renderFortunePage(
 
 describe('FortuneGallery', () => {
   afterEach(() => {
+    catalogSearchStateOverride.current = null;
     vi.unstubAllGlobals();
   });
 
@@ -179,6 +197,51 @@ describe('FortuneGallery', () => {
     const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
     fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
+  });
+
+  it('keeps the full fortune grid visible while the first search loads', async () => {
+    catalogSearchStateOverride.current = { status: 'loading' };
+
+    await renderFortunePage(
+      vi.fn(async () => descriptionResponse()),
+      '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
+    );
+
+    const progress = screen.getByText('气运全文索引加载中');
+    expect(progress).toHaveAttribute('role', 'status');
+    expect(progress).toHaveClass('sr-only');
+    expect(screen.getByText('索引加载中')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+    expect(screen.queryByText('正在载入搜索索引…')).not.toBeInTheDocument();
+  });
+
+  it('keeps completed fortune results visible while the next query updates', async () => {
+    catalogSearchStateOverride.current = {
+      status: 'ready',
+      provider: 'substring',
+      isUpdating: true,
+      hits: [{
+        key: 'fortune:2',
+        matchTier: 1,
+        score: 0,
+        provider: 'substring',
+      }],
+    };
+
+    await renderFortunePage(
+      vi.fn(async () => descriptionResponse()),
+      '?q=%E6%96%B0%E6%9F%A5%E8%AF%A2',
+    );
+
+    const progress = screen.getByText('气运搜索结果更新中');
+    expect(progress).toHaveAttribute('role', 'status');
+    expect(progress).toHaveClass('sr-only');
+    expect(screen.getByText('结果更新中')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '桃花照命' })).not.toBeInTheDocument();
   });
 
   it('restores fortune search and highlights from q on hydration', async () => {

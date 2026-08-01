@@ -16,12 +16,23 @@ export type CatalogSearchState =
       status: 'ready';
       hits: readonly SearchHit<string, 'orama' | 'substring'>[];
       provider: 'orama' | 'substring';
+      isUpdating: boolean;
     }>
   | Readonly<{
       status: 'error';
       recoverable: boolean;
       reason: 'stale-resource' | 'provider-failed';
     }>;
+
+export type CatalogSearchProgress = 'initial-loading' | 'updating' | null;
+
+export function getCatalogSearchProgress(
+  state: CatalogSearchState,
+): CatalogSearchProgress {
+  if (state.status === 'loading') return 'initial-loading';
+  if (state.status === 'ready' && state.isUpdating) return 'updating';
+  return null;
+}
 
 export function useCatalogSearch({
   identity,
@@ -71,6 +82,7 @@ export function useCatalogSearch({
             status: 'ready',
             hits: outcome.hits,
             provider: outcome.provider,
+            isUpdating: false,
           },
         });
         return;
@@ -106,11 +118,16 @@ export function useCatalogSearch({
     setAttempt((value) => value + 1);
   }, [identity]);
 
-  const state: CatalogSearchState = !enabled
-    ? { status: 'idle' }
-    : result?.provider === provider && result.query === query
-      ? result.state
-      : { status: 'loading' };
+  const state = useMemo<CatalogSearchState>(() => {
+    if (!enabled) return { status: 'idle' };
+    if (result?.provider === provider && result.query === query) {
+      return result.state;
+    }
+    if (result?.provider === provider && result.state.status === 'ready') {
+      return { ...result.state, isUpdating: true };
+    }
+    return { status: 'loading' };
+  }, [enabled, provider, query, result]);
 
   return { state, preload, retry };
 }

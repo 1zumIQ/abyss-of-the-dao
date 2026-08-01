@@ -1,10 +1,12 @@
 # Cloudflare Git 云端构建与部署规格
 
-> 状态：Draft；核心分支模型已确认，配置细节在逐项评审
+> 状态：Frozen / Accepted（待实施）
 >
 > 创建日期：2026-08-01
 >
 > 最近更新：2026-08-01
+>
+> 冻结日期：2026-08-01。后续只允许补充验收证据和无语义勘误；改变本规格必须先有新 ADR。
 >
 > 决策依据：
 > [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
@@ -42,6 +44,8 @@
    写 R2 业务对象、同步 WAF/DNS 或发布 Scripts CDN。
 12. 每个 Workers Build 在部署前运行目标 delivery unit 及其依赖闭包的 typecheck、lint、
     test、Cloudflare build 与 artifact validation；不重复完整 `pnpm verify:local`。
+13. V1 不增加部署后 smoke 编排、自动 rollback、通知系统、跨 Worker 原子层或远端配置
+    drift 系统；现有 health/readiness endpoints 不改变，也不成为 Workers Builds 新依赖。
 
 ## 2. 用户工作流
 
@@ -71,6 +75,8 @@ HTTP/schema/runtime 契约保证。
   Upstash credential、Cron identity 或 Custom Domain route。
 - GitHub App 只授权目标仓库。Build token 只允许目标 Worker build/deploy；手动 Builds API
   使用独立 user-scoped token，不进入 build variables 或 Worker runtime。
+- Cloudflare 是云端 build variables、build secrets、runtime secrets 和 bindings 的唯一
+  authority；GitHub 不保存这些值，也不通过 workflow 转发。
 - runtime secret 不写入 Git、Wrangler plaintext `vars`、build artifact、Turbo cache、日志、
   PR comment 或 Preview URL。
 - build command 可以编译；deploy command 可以上传/切换目标 Worker，但不得运行 database
@@ -117,6 +123,7 @@ HTTP/schema/runtime 契约保证。
 - Production build 使用 Production resource graph，不从 Preview variables 或 artifacts 回退。
 - Build/deploy metadata 可以关联 Git branch、commit SHA、Worker version 与 deployment。
 - 单 Worker rollback 不要求重建另一 Worker，也不回滚外部数据或非 versioned resource state。
+- 回滚直接使用 Cloudflare 现有 version rollback；仓库不再包一层自动恢复状态机。
 
 ### 5.4 手动触发
 
@@ -129,8 +136,6 @@ HTTP/schema/runtime 契约保证。
   UUID，不支持 `--all` 或跨 Worker 成功假象。
 - 发出手动 Production 请求前必须读取并展示当前活动 version、目标 SHA 与 SHA 来源；默认
   要求确认。非交互调用缺少显式 `--yes` 时失败关闭。
-- 实施 canary 必须证明 Production trigger 是否接受不位于 `main-cf` 的精确 commit；若平台
-  实际限制与文档接口能力不一致，必须在本规格中收紧行为，不能静默回退到本地 deploy。
 - V1 不创建 Deploy Hook，不维护相关 bearer URL、轮换或调用入口。
 - 旧 commit 重建产生新 artifact/version；恢复完全相同的已发布 artifact 使用 Worker
   version rollback，不能把两种操作显示为同一种“回退”。
@@ -141,20 +146,20 @@ HTTP/schema/runtime 契约保证。
   dependency graph。
 - Wiki/Workshop 各自的 typecheck、lint、test、Cloudflare build 与 artifact validation
   任一步失败时，不执行该 Worker 的 deploy command。
-- Workers Builds 不依赖开发机 `.env.cloudflare.*`、`.env.local` 或 `.vercel` 状态。
+- Workers Builds 不读取或依赖开发机 `.env.cloudflare.*`、`.env.local` 或 `.vercel` 状态；
+  这些本地文件只可服务本地诊断/应急命令。
 - Git-triggered deploy 不执行 Neon migration、registry publication、WAF/DNS sync 或 CDN
   release。
 - 本地 `pnpm build:cloudflare` 和完整项目门禁继续通过。
 
-## 6. 待决策登记
+## 6. 冻结后的实施参数
 
-以下项目必须逐项确认后才能进入实施，不在草案中隐式选择：
+以下项目由实施按仓库与 Provider 约束选择最简单的兼容实现，不构成开放设计决策，也不得
+改变前五节的行为：
 
-1. Workers Builds 的 root directory，以及目标级 install/build/deploy command 的精确名称。
-2. Wiki/Workshop 的 build watch paths 与共享 workspace 触发策略。
-3. Preview/Production build variables、runtime secrets 和 token 的管理入口。
-4. 手动 Builds API 的仓库命令、token 保存位置和 Production 授权交互。
-5. `main-cf` 是否增加防误 push 保护，以及保护是否影响“自由 push/PR”的目标。
-6. 自动部署后的 smoke/readiness、失败通知和是否需要自动 rollback。
-7. Build cache、Node/pnpm 版本和依赖安装策略。
-8. 旧本地 Wrangler upload/deploy/rollback 命令保留、降级或删除的范围。
+1. Workers Builds root directory 与目标级 install/build/deploy command 的精确名称。
+2. Wiki/Workshop build watch paths 与共享 workspace 触发规则。
+3. Preview/Production build/runtime key inventory 与 Cloudflare 配置映射。
+4. 手动 Builds API 命令名称和本地 token 输入。
+5. Build image 支持的 Node/pnpm 版本与依赖缓存。
+6. 旧本地 Wrangler commands 与新云端入口的最小兼容调整。
