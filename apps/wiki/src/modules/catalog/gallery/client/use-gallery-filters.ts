@@ -266,9 +266,16 @@ export function useGalleryFilters({
     query: effectiveQuery,
     enabled: searchActive,
   });
-  const searchHits = searchIndex.state.status === 'ready'
-    ? searchIndex.state.hits
-    : undefined;
+  const searchedCharacters = useMemo(
+    () => searchIndex.state.status === 'ready'
+      ? rankCatalogSearchItems(
+        characters,
+        searchIndex.state.hits,
+        (character) => `character:${character.id}`,
+      )
+      : characters,
+    [characters, searchIndex.state],
+  );
   const galleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
     query: effectiveQuery,
     genders: effectiveGenders,
@@ -287,17 +294,9 @@ export function useGalleryFilters({
     effectiveWorlds,
   ]);
   const candidates = useMemo(() => (
-    searchActive && !searchHits
-      ? []
-      : filterCharacters(
-        searchHits
-          ? rankCatalogSearchItems(
-            characters,
-            searchHits,
-            (character) => `character:${character.id}`,
-          )
-          : characters,
-        {
+    filterCharacters(
+      searchedCharacters,
+      {
         query: effectiveQuery,
         genders: effectiveGenders,
         worlds: effectiveWorlds,
@@ -305,10 +304,9 @@ export function useGalleryFilters({
         affiliations: effectiveAffiliations,
         favoritesOnly: effectiveFavoritesOnly,
         favoriteNames,
-        },
-      )
+      },
+    )
   ), [
-    characters,
     effectiveAffiliations,
     effectiveFavoritesOnly,
     effectiveGenders,
@@ -316,8 +314,7 @@ export function useGalleryFilters({
     effectiveRealms,
     effectiveWorlds,
     favoriteNames,
-    searchActive,
-    searchHits,
+    searchedCharacters,
   ]);
   const activeFilterCount = useMemo(() => [
     searchActive,

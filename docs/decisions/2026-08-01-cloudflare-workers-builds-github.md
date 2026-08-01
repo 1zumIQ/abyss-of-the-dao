@@ -1,8 +1,11 @@
 # ADR：Cloudflare 线路采用 Workers Builds 与 GitHub 集成
 
-> 状态：Accepted（核心发布模型已确认；配置细节继续收敛，远端尚未执行）
+> 状态：Accepted / Frozen（远端尚未执行）
 >
 > 日期：2026-08-01
+>
+> 冻结日期：2026-08-01。后续只允许补充实施证据和无语义勘误；任何发布行为、权限边界或
+> 分支模型变更必须新建 ADR。
 >
 > 交付规格：
 > [`../architecture/cloudflare-git-deployment-spec.md`](../architecture/cloudflare-git-deployment-spec.md)
@@ -77,9 +80,9 @@ bindings 和 deployment history。普通分支只进入 Preview 项目，Product
    `main-cf` 到达。调用者必须显式选择 `wiki` 或 `workshop`，一次只触发一个 Production
    Worker；V1 不提供 `--all`。触发前显示目标 Worker、精确 SHA、HEAD/`--commit` 来源和
    当前活动 version，并要求二次确认；只有显式 `--yes` 才可跳过。手动触发的身份、命令和
-   审计细节在交付规格中继续收敛。
+   审计边界以冻结交付规格为准。
 9. 日常 branch、push 与 PR 不增加仓库级强制审批。任何直接 push 到 `main-cf` 都具有
-   Production 发布语义；是否增加独立保护规则留给后续决策。
+   Production 发布语义；V1 不增加额外 branch protection 或 required approval。
 10. 旧 `cf-main` 是已过时的非 monorepo Cloudflare 代码线。实施时删除本地与远端
    `cf-main`，从当前 Cloudflare monorepo 基线建立 `main-cf`；删除远端分支和首次连接
    GitHub App 仍是独立、可审计的外部写入。
@@ -91,6 +94,13 @@ bindings 和 deployment history。普通分支只进入 Preview 项目，Product
     typecheck、lint、test、Cloudflare build 与 artifact validation，不在四个环境级项目中
     重复完整 `pnpm verify:local`。数据库、浏览器、WASM 与全仓门禁继续由本地 pre-push
     承担。
+13. Cloudflare 独占云端 build variables、build secrets、runtime secrets 与 Worker bindings。
+    GitHub 只提供源码、checks 和 PR comment，不保存 Cloudflare token 或业务 secret。仓库只
+    保存 key schema、类型和环境映射；本地 `.env.cloudflare.*` 只服务本地诊断/应急入口，
+    不参与 Workers Builds。
+14. V1 使用 Workers Builds 原生 build/deploy 状态与 Cloudflare 原生 version rollback，
+    不新增部署后 smoke 编排、自动 rollback、通知系统、Deploy Hook、跨 Worker 原子发布层
+    或远端配置 drift 系统。现有 health/readiness routes 保持运行时职责，不接入新发布流程。
 
 ## Consequences
 
@@ -102,9 +112,12 @@ bindings 和 deployment history。普通分支只进入 Preview 项目，Product
 - `main-cf` 成功 push 将成为 Production 外部写入，不再需要人工 version UUID promotion。
 - 手动构建 API token、Build token、runtime secrets 与 Worker bindings 是不同权限面，
   实施时不得混用或提交 Git。
+- Preview/Production 的云端 secret value 只存在于对应 Cloudflare project/trigger 权限面，
+  不复制到 GitHub Secrets。
 - Production 的旧 commit SHA 重建会创建新 version，不等价于恢复历史 Worker artifact；
   精确 artifact 恢复继续使用 Cloudflare version rollback。
 - Wiki 与 Workshop 的手动 Production 操作保持独立，不伪装成跨 Worker 原子发布。
+- 发布流程保持平台原生和最小；后续只有出现真实故障证据时才单独增加恢复自动化。
 - GitHub Actions Quality 继续停用；Workers Builds 的 build/deploy checks 只证明对应
   delivery unit 的目标级门禁、Cloudflare artifact 和 deployment，不自动等价于完整
   `pnpm verify:local`。

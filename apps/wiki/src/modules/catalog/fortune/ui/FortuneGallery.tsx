@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/ui/sheet';
 import {
   CatalogResultsState,
+  CatalogSearchProgressStatus,
   CatalogStickyPanel,
   LoadingSkeleton,
   SearchHighlightedText,
@@ -24,7 +25,10 @@ import {
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/client';
+import {
+  getCatalogSearchProgress,
+  rankCatalogSearchItems,
+} from '@/modules/catalog/search/client';
 
 export function FortuneGallery() {
   const {
@@ -43,16 +47,20 @@ export function FortuneGallery() {
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
 
   const searchActive = Boolean(query.trim());
+  const searchProgress = getCatalogSearchProgress(search);
+  const searchProgressLabel = searchProgress === 'initial-loading'
+    ? '气运全文索引加载中'
+    : searchProgress === 'updating'
+      ? '气运搜索结果更新中'
+      : undefined;
   const filtered = useMemo(() => {
-    const searchedFortunes = !searchActive
-      ? data.fortunes
-      : search.status === 'ready'
-        ? rankCatalogSearchItems(
-          data.fortunes,
-          search.hits,
-          (fortune) => `fortune:${fortune.id}`,
-        )
-        : [];
+    const searchedFortunes = search.status === 'ready'
+      ? rankCatalogSearchItems(
+        data.fortunes,
+        search.hits,
+        (fortune) => `fortune:${fortune.id}`,
+      )
+      : data.fortunes;
     return selectedCategory === 'all'
       ? searchedFortunes
       : searchedFortunes.filter(
@@ -60,7 +68,6 @@ export function FortuneGallery() {
       );
   }, [
     data.fortunes,
-    searchActive,
     search,
     selectedCategory,
   ]);
@@ -81,9 +88,6 @@ export function FortuneGallery() {
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
-  const searchPending = searchActive
-    && search.status !== 'ready'
-    && search.status !== 'error';
 
   function resetFilters() {
     setQuery('');
@@ -92,6 +96,7 @@ export function FortuneGallery() {
 
   return (
     <div className="c-fortune-gallery">
+      <CatalogSearchProgressStatus label={searchProgressLabel} />
       <MobileShellChrome
         title="气运库"
         search={{
@@ -133,9 +138,8 @@ export function FortuneGallery() {
             <SheetDescription>
               {searchActive && search.status === 'error'
                 ? '搜索索引加载失败，搜索暂不可用'
-                : searchPending
-                ? '正在准备搜索结果…'
-                : `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
+                : searchProgressLabel
+                  ?? `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
             </SheetDescription>
           </SheetHeader>
           <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region">
@@ -164,9 +168,7 @@ export function FortuneGallery() {
         </SheetContent>
       </Sheet>
       <div className="c-fortune-gallery__groups">
-        {searchPending ? (
-          <FortuneSearchResultsState state="loading" />
-        ) : searchActive && search.status === 'error' ? (
+        {searchActive && search.status === 'error' ? (
           <FortuneSearchResultsState
             state="error"
             recoverable={search.recoverable}
@@ -249,7 +251,7 @@ export function FortuneGallery() {
 }
 
 type FortuneSearchResultsStateProps =
-  | { state: 'loading' | 'empty' }
+  | { state: 'empty' }
   | {
       state: 'error';
       recoverable: boolean;
@@ -259,18 +261,14 @@ type FortuneSearchResultsStateProps =
 
 function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
   const isError = props.state === 'error';
-  const title = props.state === 'loading'
-    ? '正在载入搜索索引…'
-    : isError
-      ? '气运搜索暂不可用'
-      : '没有匹配的气运';
-  const description = props.state === 'loading'
-    ? '搜索结果会在索引校验完成后一次显示。'
-    : isError
-      ? props.recoverable
-        ? '搜索索引加载失败，暂时无法完成搜索。'
-        : '搜索索引与当前页面不一致，请刷新页面后再试。'
-      : '换一个关键词或选择其他分类。';
+  const title = isError
+    ? '气运搜索暂不可用'
+    : '没有匹配的气运';
+  const description = isError
+    ? props.recoverable
+      ? '搜索索引加载失败，暂时无法完成搜索。'
+      : '搜索索引与当前页面不一致，请刷新页面后再试。'
+    : '换一个关键词或选择其他分类。';
 
   return (
     <CatalogResultsState

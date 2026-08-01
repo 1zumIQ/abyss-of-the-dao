@@ -34,7 +34,8 @@ type LoreSearchResultsPageProps = {
   entries: LoreIndexEntry[];
   totalCount: number;
   query: string;
-  state: 'loading' | 'error' | 'ready';
+  state: 'error' | 'ready';
+  isUpdating: boolean;
   errorRecoverable: boolean;
   isRetrying: boolean;
   onRetry: () => void;
@@ -164,16 +165,17 @@ export function LoreSearchResultsPage({
   totalCount,
   query,
   state,
+  isUpdating,
   errorRecoverable,
   isRetrying,
   onRetry,
   onReload,
 }: LoreSearchResultsPageProps) {
   const trimmedQuery = query.trim();
-  const resultCountLabel = state === 'loading'
-    ? '全文索引加载中'
-    : state === 'error'
-      ? '搜索暂不可用'
+  const resultCountLabel = state === 'error'
+    ? '搜索暂不可用'
+    : isUpdating
+      ? `正在更新 · ${entries.length} / ${totalCount} 条词条`
       : `${entries.length} / ${totalCount} 条词条`;
 
   return (
@@ -193,16 +195,7 @@ export function LoreSearchResultsPage({
 
       <LorePageSeparator />
 
-      {state === 'loading' ? (
-        <CatalogResultsState
-          className="c-empty-state"
-          role="status"
-          ariaLive="polite"
-          titleId="lore-search-loading-title"
-          title="正在加载全文索引"
-          description="搜索结果会在全文索引加载完成后一次显示。"
-        />
-      ) : state === 'error' ? (
+      {state === 'error' ? (
         <CatalogResultsState
           className="c-empty-state"
           role="alert"

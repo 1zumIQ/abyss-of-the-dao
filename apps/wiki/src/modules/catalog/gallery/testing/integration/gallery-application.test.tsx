@@ -51,12 +51,17 @@ vi.mock('@/modules/catalog/gallery/client/use-gallery-search-index', async () =>
       const [state, setState] = React.useState<
         | { status: 'idle' | 'loading' }
         | { status: 'error'; recoverable: boolean }
-        | { status: 'ready'; hits: Array<{
-          key: string;
-          matchTier: 0 | 1 | 2 | 3 | 4;
-          score: number;
-          provider: 'substring';
-        }> }
+        | {
+            status: 'ready';
+            provider: 'substring';
+            isUpdating: boolean;
+            hits: Array<{
+              key: string;
+              matchTier: 0 | 1 | 2 | 3 | 4;
+              score: number;
+              provider: 'substring';
+            }>;
+          }
       >({ status: 'idle' });
       const load = React.useCallback(() => {
         promise.current ??= fetch('test:gallery-search').then(async (response) => {
@@ -78,13 +83,17 @@ vi.mock('@/modules/catalog/gallery/client/use-gallery-search-index', async () =>
           return;
         }
         let current = true;
-        setState({ status: 'loading' });
+        setState((current) => current.status === 'ready'
+          ? { ...current, isUpdating: true }
+          : { status: 'loading' });
         void load().then((value) => {
           if (!current) return;
           const normalized = query.trim().toLocaleLowerCase('zh-CN');
           const entries = value as Array<{ id: number; searchText: string }>;
           setState({
             status: 'ready',
+            provider: 'substring',
+            isUpdating: false,
             hits: entries
               .filter(({ searchText }) => (
                 searchText.toLocaleLowerCase('zh-CN').includes(normalized)
@@ -526,16 +535,13 @@ describe('Gallery application integration', () => {
     );
 
     const loadingState = await screen.findByRole('status');
-    expect(loadingState).toHaveTextContent('正在加载人物全文索引');
-    expect(loadingState).toHaveClass(
-      'c-catalog-results-state',
-      'c-state-view--empty',
-    );
-    expect(loadingState.closest('.l-results-panel')).toHaveClass(
-      'l-results-panel--empty',
-    );
+    expect(loadingState).toHaveTextContent('人物全文索引加载中');
+    expect(loadingState).toHaveClass('sr-only');
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.queryByRole('region', { name: '人物列表' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '人物列表' })).toBeInTheDocument();
+    expect(screen.getByTestId('character-card-林若悠')).toBeInTheDocument();
+    expect(screen.getByTestId('character-card-乔梦玉')).toBeInTheDocument();
+    expect(loadingState.closest('.l-results-panel')).toBeNull();
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('test:gallery-search');
 

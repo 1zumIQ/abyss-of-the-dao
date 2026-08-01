@@ -39,6 +39,19 @@ const prefetchMock = vi.hoisted(() => vi.fn());
 const pendingMainNavigationHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
+const gallerySearchStateOverride = vi.hoisted(() => ({
+  current: null as null | {
+    status: 'ready';
+    provider: 'substring';
+    isUpdating: boolean;
+    hits: Array<{
+      key: string;
+      matchTier: 0 | 1 | 2 | 3 | 4;
+      score: number;
+      provider: 'substring';
+    }>;
+  },
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -315,12 +328,17 @@ vi.mock('./use-gallery-search-index', async () => {
       const [state, setState] = React.useState<
         | { status: 'idle' | 'loading' }
         | { status: 'error'; recoverable: boolean }
-        | { status: 'ready'; hits: Array<{
-          key: string;
-          matchTier: 0 | 1 | 2 | 3 | 4;
-          score: number;
-          provider: 'substring';
-        }> }
+        | {
+            status: 'ready';
+            provider: 'substring';
+            isUpdating: boolean;
+            hits: Array<{
+              key: string;
+              matchTier: 0 | 1 | 2 | 3 | 4;
+              score: number;
+              provider: 'substring';
+            }>;
+          }
       >({ status: 'idle' });
       const load = React.useCallback(() => {
         promise.current ??= fetch('test:gallery-search').then(async (response) => {
@@ -342,13 +360,17 @@ vi.mock('./use-gallery-search-index', async () => {
           return;
         }
         let current = true;
-        setState({ status: 'loading' });
+        setState((current) => current.status === 'ready'
+          ? { ...current, isUpdating: true }
+          : { status: 'loading' });
         void load().then((value) => {
           if (!current) return;
           const normalized = query.trim().toLocaleLowerCase('zh-CN');
           const entries = value as Array<{ id: number; searchText: string }>;
           setState({
             status: 'ready',
+            provider: 'substring',
+            isUpdating: false,
             hits: entries
               .filter(({ searchText }) => (
                 searchText.toLocaleLowerCase('zh-CN').includes(normalized)
@@ -373,7 +395,7 @@ vi.mock('./use-gallery-search-index', async () => {
         };
       }, [attempt, enabled, load, query]);
       return {
-        state,
+        state: gallerySearchStateOverride.current ?? state,
         preload: () => {
           void load().catch(() => undefined);
         },
@@ -569,6 +591,7 @@ describe('GalleryClient', () => {
     pushMock.mockClear();
     prefetchMock.mockClear();
     pendingMainNavigationHref.current = undefined;
+    gallerySearchStateOverride.current = null;
     resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
@@ -597,6 +620,33 @@ describe('GalleryClient', () => {
     expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-total-count', '3');
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+  });
+
+  it('keeps completed character results visible while the next query updates', async () => {
+    window.history.replaceState({}, '', '/v51?q=%E4%B8%8B%E4%B8%80%E6%9D%A1%E6%9F%A5%E8%AF%A2');
+    gallerySearchStateOverride.current = {
+      status: 'ready',
+      provider: 'substring',
+      isUpdating: true,
+      hits: [{
+        key: `character:${qiao.id}`,
+        matchTier: 1,
+        score: 0,
+        provider: 'substring',
+      }],
+    };
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute(
+        'data-result-status',
+        '人物搜索结果更新中',
+      );
+    });
+    expect(screen.getByText('人物搜索结果更新中')).toHaveClass('sr-only');
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
   });
 
   it('clears preserved modal background filters without changing sorting on canonical detail URLs', async () => {

@@ -30,6 +30,7 @@ describe('LoreSearchResultsPage', () => {
         totalCount={1}
         query="城池"
         state="ready"
+        isUpdating={false}
         errorRecoverable
         isRetrying={false}
         onRetry={vi.fn()}

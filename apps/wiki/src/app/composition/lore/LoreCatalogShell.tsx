@@ -4,7 +4,6 @@ import {
   useCallback,
   useDeferredValue,
   useMemo,
-  useSyncExternalStore,
   type MouseEvent,
   type ReactNode,
 } from 'react';
@@ -22,12 +21,14 @@ import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import {
+  getCatalogSearchProgress,
   rankCatalogSearchItems,
 } from '@/modules/catalog/search/client';
 import {
-  CATALOG_SEARCH_LOCATION_EVENT,
+  CatalogSearchProgressStatus,
   replaceCatalogSearchQuery,
   SearchHighlightProvider,
+  useCatalogLocationSearch,
 } from '@/shared/ui';
 
 type LoreCatalogShellProps = {
@@ -46,7 +47,7 @@ export function LoreCatalogShell({
   children,
 }: LoreCatalogShellProps) {
   const pathname = usePathname();
-  const locationSearch = useLocationSearch();
+  const locationSearch = useCatalogLocationSearch();
   const query = useMemo(
     () => readLoreSearchQuery(locationSearch),
     [locationSearch],
@@ -97,12 +98,18 @@ export function LoreCatalogShell({
     [filteredEntries, groups, searchState],
   );
   const totalCount = baseEntries.length;
-  const showSearchPage = isSearching && !isEntryRoute;
+  const searchProgress = getCatalogSearchProgress(searchIndex.state);
+  const isSearchUpdating = searchProgress === 'updating';
+  const showSearchPage = isSearching
+    && !isEntryRoute
+    && searchState !== 'loading';
   const directoryStatusLabel = searchState === 'loading'
     ? '全文索引加载中'
-    : searchState === 'error'
-      ? '搜索暂不可用'
-      : undefined;
+    : isSearchUpdating
+      ? '搜索结果更新中'
+      : searchState === 'error'
+        ? '搜索暂不可用'
+        : undefined;
   const inlineSearchState = isEntryRoute
     && (searchState === 'loading' || searchState === 'error')
     ? searchState
@@ -138,6 +145,11 @@ export function LoreCatalogShell({
             className="c-character-detail__reader-panel c-lore-page__reader"
             aria-label="设定正文"
           >
+            <CatalogSearchProgressStatus
+              label={searchProgress && (!isEntryRoute || isSearchUpdating)
+                ? directoryStatusLabel
+                : undefined}
+            />
             {inlineSearchState ? (
               <LoreSearchInlineState
                 state={inlineSearchState}
@@ -153,13 +165,14 @@ export function LoreCatalogShell({
                 entries={filteredEntries}
                 totalCount={totalCount}
                 query={deferredQuery}
-                state={searchState === 'idle' ? 'loading' : searchState}
+                state={searchState === 'error' ? 'error' : 'ready'}
+                isUpdating={isSearchUpdating}
                 errorRecoverable={searchErrorRecoverable}
                 isRetrying={searchIndex.state.status === 'loading'}
                 onRetry={retrySearchIndex}
                 onReload={() => window.location.reload()}
               />
-            ) : (!isSearching || isEntryRoute) ? children : null}
+            ) : children}
             <LoreMobileControls
               version={version}
               query={query}
@@ -222,30 +235,6 @@ function LoreSearchInlineState({
       ) : null}
     </div>
   );
-}
-
-function useLocationSearch() {
-  return useSyncExternalStore(subscribeToLocationSearch, getLocationSearchSnapshot, getServerLocationSearchSnapshot);
-}
-
-function subscribeToLocationSearch(onStoreChange: () => void) {
-  if (typeof window === 'undefined') return () => {};
-
-  window.addEventListener('popstate', onStoreChange);
-  window.addEventListener(CATALOG_SEARCH_LOCATION_EVENT, onStoreChange);
-
-  return () => {
-    window.removeEventListener('popstate', onStoreChange);
-    window.removeEventListener(CATALOG_SEARCH_LOCATION_EVENT, onStoreChange);
-  };
-}
-
-function getLocationSearchSnapshot() {
-  return typeof window === 'undefined' ? '' : window.location.search;
-}
-
-function getServerLocationSearchSnapshot() {
-  return '';
 }
 
 function isLoreEntryPath(pathname: string): boolean {

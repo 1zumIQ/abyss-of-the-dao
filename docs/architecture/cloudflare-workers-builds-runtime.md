@@ -1,10 +1,13 @@
 # Cloudflare Workers Builds / GitHub 目标架构
 
-> 状态：Draft；已确认拓扑，远端尚未配置
+> 状态：Frozen / Accepted（远端尚未配置）
 >
 > 创建日期：2026-08-01
 >
 > 最近更新：2026-08-01
+>
+> 冻结日期：2026-08-01。后续只允许补充实施事实和无语义勘误；拓扑、trigger、权限或发布
+> 语义变更必须先有新 ADR。
 >
 > ADR：
 > [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
@@ -67,9 +70,10 @@ Cloudflare 为 Git-connected Worker 自动提供 GitHub check runs；PR comment 
 - Wiki/Workshop 不能复用彼此的 dist、generated Wrangler config 或 deployment manifest；
 - 普通 build 不运行 migrations、registry/data publication、WAF/DNS sync 或 CDN release。
 
-精确 root directory、install/build/deploy commands 尚未决定。Workers Builds 当前不读取
-Wrangler `Custom Builds` 配置，因此最终命令必须进入 Worker Build settings/API trigger，
-并由仓库脚本提供稳定、可本地验证的入口。
+Wiki projects 的 root directory 是 `apps/wiki`，Workshop projects 的 root directory 是
+`apps/workshop`。Workers Builds 当前不读取 Wrangler `Custom Builds` 配置，因此最终命令
+进入 Worker Build settings/API trigger，并调用各 workspace 稳定、可本地验证的目标级入口。
+精确 script 名称属于实施细节，不得改变本节 build/deploy 边界。
 
 完整 `pnpm verify:local` 不在 Workers Builds 中执行。数据库、浏览器、Resolver/WASM、
 Production browser 与全仓检查继续归本地 Husky pre-push；Workers Builds check 只证明精确
@@ -86,13 +90,17 @@ delivery unit 的目标级 source gate、artifact 与 deploy 结果。
 ### 4.2 Build variables
 
 Build variables 只用于选择 provider/target、构建公开配置和定位 artifact。Preview 与
-Production triggers 分别配置，不从另一个环境继承或回退。
+Production triggers 分别配置，不从另一个环境继承或回退。Cloudflare 是这些云端值的唯一
+authority；GitHub Secrets 和本地 dotenv 不参与 Workers Builds。
 
 ### 4.3 Runtime secrets 与 bindings
 
 Runtime secrets 必须作为目标 Worker 的 secret/version 输入进入部署，不能变成 plaintext
 build variables。Wiki/Workshop 现有 Zod allowlist、target manifest、Worker name 和
 environment identity 校验继续失败关闭；本地 `.env.cloudflare.*` 不能成为云端隐式事实源。
+
+仓库只保存 key name、类型、环境归属和静态配置 schema，不保存 value。GitHub App
+只提供 source revision 与 check/comment 回写，不持有 Cloudflare token 或业务 secret。
 
 Production Worker projects 不创建 preview trigger，从结构上阻止普通分支 build 进入
 Production secret/binding plane。Preview projects 的 PR versions 可以使用 Preview runtime
@@ -125,7 +133,8 @@ Workers Builds API trigger
 Dashboard retry 只能重跑既有 build。V1 不创建 Deploy Hook；手动能力不增加固定分支的
 bearer URL、轮换或调用入口。
 
-手动 API 命令名称和 token storage 仍待决定。
+手动 API token 只从显式 process environment 的
+`DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN` 读取，不由仓库命令持久化或自动加载 dotenv。
 
 手动 Production 在发出 API 请求前必须读取当前活动 deployment，并显示：
 
@@ -150,22 +159,22 @@ token、secret 或 binding value。
 - 以历史 commit SHA 触发 Workers Build 是重新构建并部署一个新 version；它可能使用当前
   trigger variables，不是历史 artifact 的 byte-identical rollback。精确恢复已发布 artifact
   使用 Cloudflare version rollback。
-- 自动部署后的 smoke、通知和 rollback policy 尚未决定。
+- V1 不增加部署后 smoke、通知或自动 rollback 编排。现有 health/readiness endpoints 继续供
+  runtime monitoring 使用，但不成为 Workers Builds deploy command 的新依赖。需要恢复时
+  直接使用 Cloudflare 原生 version rollback。
 
 ## 7. Repository source of truth
 
-仓库必须保存并验证：
+仓库保存并验证：
 
 - 每个 delivery unit 的稳定 cloud build/deploy script；
 - Wrangler names、environments、bindings 和 artifact schema；
-- branch/Worker/watch-path/command 的期望 manifest；
+- branch/Worker/watch-path/command 的静态期望配置；
 - 对 manifest 与实际生成 artifact 的本地验证。
 
 Cloudflare Dashboard/API 保存 provider-owned repo connection、trigger UUID、Build token、
-secret value 和 build history。仓库中的期望 manifest 是审计与 drift detection 的事实源，
-但不能包含 provider-generated credential 或把 secret value 拉回 Git。
-
-是否通过仓库脚本读取 Cloudflare API 做 readback/drift verification，尚未决定。
+secret value 和 build history。V1 不新增远端配置 drift 系统，也不把 provider-generated
+credential 或 secret value 拉回 Git。
 
 ## 8. Branch lifecycle
 
@@ -188,5 +197,4 @@ checks 与失败归属。
 - [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/)
 - [Build branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/)
 - [Advanced monorepo and Wrangler environment setups](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/)
-- [Deploy Hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/)
 - [Workers Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/)

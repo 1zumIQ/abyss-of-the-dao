@@ -4,6 +4,7 @@ import { useFortunePage } from './FortunePageProvider';
 import type { FortuneCategorySummary } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { CatalogSearchField } from '@/shared/ui';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client';
 
 export function FortuneDirectory() {
   const {
@@ -12,20 +13,27 @@ export function FortuneDirectory() {
     setSelectedCategory,
     query,
     setQuery,
-    preloadDescriptions,
+    search,
+    preloadSearch,
   } = useFortunePage();
+  const searchProgress = getCatalogSearchProgress(search);
+  const countLabel = searchProgress === 'initial-loading'
+    ? '索引加载中'
+    : searchProgress === 'updating'
+      ? '结果更新中'
+      : `${data.stats.fortuneCount} 条`;
 
   return (
     <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
       <div className="c-fortune-directory__heading">
         <span>气运分类</span>
-        <small>{data.stats.fortuneCount} 条</small>
+        <small>{countLabel}</small>
       </div>
       <CatalogSearchField
         label="搜索气运"
         value={query}
         onValueChange={setQuery}
-        onSearchIntent={preloadDescriptions}
+        onSearchIntent={preloadSearch}
         placeholder="搜索名称或效果"
         className="c-fortune-directory__search"
       />

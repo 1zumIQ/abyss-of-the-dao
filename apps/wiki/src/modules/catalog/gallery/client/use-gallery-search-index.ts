@@ -2,21 +2,12 @@
 
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useMemo } from 'react';
-import { useCatalogSearch } from '@/modules/catalog/search/client';
-import type { SearchHit } from '@daoyuan/search/ranking';
+import {
+  useCatalogSearch,
+  type CatalogSearchState,
+} from '@/modules/catalog/search/client';
 
-export type GallerySearchIndexState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | {
-      status: 'error';
-      recoverable: boolean;
-      reason: 'stale-resource' | 'provider-failed';
-    }
-  | {
-      status: 'ready';
-      hits: readonly SearchHit<string, 'orama' | 'substring'>[];
-    };
+export type GallerySearchIndexState = CatalogSearchState;
 
 export function useGallerySearchIndex({
   version,
@@ -39,17 +30,10 @@ export function useGallerySearchIndex({
     () => expectedCharacterIds.map((id) => `character:${id}`),
     [expectedCharacterIds],
   );
-  const search = useCatalogSearch({
+  return useCatalogSearch({
     identity: { sourceVersion: version, generatedAt, scope: 'characters' },
     expectedKeys,
     query,
     enabled,
   });
-  return {
-    state: search.state.status === 'ready'
-      ? { status: 'ready', hits: search.state.hits }
-      : search.state,
-    preload: search.preload,
-    retry: search.retry,
-  };
 }
