@@ -1,12 +1,13 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useModalInteraction, type ModalInteractionState } from './ModalInteractionProvider';
 import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 import { prefetchFullModalRoute } from './prefetch';
 import { primeModalPageScrollLock } from './modal-page-scroll-lock';
+import { afterNextPaint } from './after-next-paint';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
@@ -114,7 +115,13 @@ export function RouteModalCoordinatorStateProvider({
   const [activeRouteModalKeys, setActiveRouteModalKeys] = useState<Set<string>>(() => new Set());
   const openingRef = useRef<OpeningRouteModal | null>(null);
   const cancelledRef = useRef<CancelledRouteModal | null>(null);
+  const pendingPresenceRemovalsRef = useRef(new Map<string, () => void>());
   const sequenceRef = useRef(0);
+
+  useEffect(() => () => {
+    pendingPresenceRemovalsRef.current.forEach((cancel) => cancel());
+    pendingPresenceRemovalsRef.current.clear();
+  }, []);
 
   const setOpeningState = useCallback((nextOpening: OpeningRouteModal | null) => {
     openingRef.current = nextOpening;
@@ -187,6 +194,9 @@ export function RouteModalCoordinatorStateProvider({
     const presenceKey = routeModalPresenceKey(targets);
     if (!presenceKey) return () => undefined;
 
+    pendingPresenceRemovalsRef.current.get(presenceKey)?.();
+    pendingPresenceRemovalsRef.current.delete(presenceKey);
+
     setActiveRouteModalKeys((current) => {
       if (current.has(presenceKey)) return current;
       const next = new Set(current);
@@ -195,12 +205,16 @@ export function RouteModalCoordinatorStateProvider({
     });
 
     return () => {
-      setActiveRouteModalKeys((current) => {
-        if (!current.has(presenceKey)) return current;
-        const next = new Set(current);
-        next.delete(presenceKey);
-        return next;
+      const cancelRemoval = afterNextPaint(() => {
+        pendingPresenceRemovalsRef.current.delete(presenceKey);
+        setActiveRouteModalKeys((current) => {
+          if (!current.has(presenceKey)) return current;
+          const next = new Set(current);
+          next.delete(presenceKey);
+          return next;
+        });
       });
+      pendingPresenceRemovalsRef.current.set(presenceKey, cancelRemoval);
     };
   }, []);
 

@@ -12,9 +12,16 @@
 
 html {
   background: var(--bg);
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
   scroll-padding-top: 5.75rem;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Document-level smooth scrolling is reserved for changelog hash links. */
+  html:has(.c-changelog-page) {
+    scroll-behavior: smooth;
+  }
 }
 
 @media (max-width: 48rem) {
