@@ -3191,6 +3191,11 @@ migratedPublicEntries.push(
       },
       {
         entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/catalog-search.ts',
+        importPath: '#wiki/provider/catalog-search',
+      },
+      {
+        entryFile:
           'apps/wiki/src/platform/providers/cloudflare/image-optimization.ts',
         importPath: '#wiki/provider/image-optimization',
       },
@@ -3452,8 +3457,8 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.search.client', to: 'search.substring' },
   { from: 'catalog.search.server', to: 'catalog.search' },
   { from: 'catalog.search.server', to: 'catalog.versioning' },
-  { from: 'catalog.search.server', to: 'catalog.data.server' },
   { from: 'catalog.search.server', to: 'catalog-data.search-metadata' },
+  { from: 'catalog.search.server', to: 'platform.providers.server' },
   { from: 'catalog.gallery.client', to: 'catalog.search.client' },
   { from: 'catalog.gallery.client', to: 'search.ranking' },
   { from: 'catalog.lore.client', to: 'catalog.search.client' },
@@ -3936,6 +3941,10 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'platform.image.client', to: 'platform.providers.client' },
   { from: 'platform.providers.client', to: 'platform.image' },
   { from: 'platform.providers.server', to: 'catalog.applause.server' },
+  { from: 'platform.providers.server', to: 'catalog.data.server' },
+  { from: 'platform.providers.server', to: 'catalog.search' },
+  { from: 'platform.providers.server', to: 'catalog.versioning' },
+  { from: 'platform.providers.server', to: 'catalog-data.search-metadata' },
   { from: 'platform.providers.server', to: 'platform.assets' },
   { from: 'platform.providers.server', to: 'platform.http' },
   { from: 'platform.providers.server', to: 'platform.image' },

@@ -84,7 +84,6 @@
 
 .c-gallery-loading__page {
   opacity: 0.42;
-  filter: saturate(0.72) brightness(0.78);
 }
 
 .c-gallery-loading__stage {

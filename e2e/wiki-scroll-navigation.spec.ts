@@ -44,8 +44,22 @@ function maximumBackgroundScrollDelta(
   ]));
 }
 
-test('gallery loading does not replay the previous route scroll position', async ({ page }) => {
-  await page.setViewportSize({ width: 1_280, height: 720 });
+test('gallery loading stays viewport-aligned without replaying the previous scroll position', async ({
+  context,
+  page,
+}) => {
+  let navigationStarted = false;
+  await page.route((url) => (
+    url.pathname === '/v53' && url.searchParams.has('_rsc')
+  ), async (route) => {
+    if (!navigationStarted) {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.setViewportSize({ width: 2_048, height: 1_100 });
   await page.goto('/changelog');
   await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
   await expect(page.locator('.c-changelog__virtual-row').first()).toBeAttached();
@@ -56,10 +70,38 @@ test('gallery loading does not replay the previous route scroll position', async
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
 
   const mainNavigation = page.getByRole('navigation', { name: 'Main' });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 100,
+    downloadThroughput: 48 * 1_024,
+    uploadThroughput: 48 * 1_024,
+  });
+  navigationStarted = true;
   await mainNavigation.getByRole('link', { name: '人物列表' }).evaluate((link) => {
     (link as HTMLAnchorElement).click();
   });
-  await page.waitForURL(/\/v53$/u);
+  const loadingFilter = page.locator('.c-filter-panel--loading');
+  await expect(loadingFilter).toBeVisible();
+
+  const filterGeometry = await loadingFilter.evaluate((filter) => {
+    const rect = filter.getBoundingClientRect();
+    const style = getComputedStyle(filter);
+    return {
+      left: rect.left,
+      top: rect.top,
+      viewportBottom: window.innerHeight - rect.bottom,
+      expectedLeft: Number.parseFloat(style.left),
+      expectedTop: Number.parseFloat(style.top),
+      expectedBottom: Number.parseFloat(style.bottom),
+    };
+  });
+  expect(Math.abs(filterGeometry.left - filterGeometry.expectedLeft)).toBeLessThanOrEqual(1);
+  expect(Math.abs(filterGeometry.top - filterGeometry.expectedTop)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(filterGeometry.viewportBottom - filterGeometry.expectedBottom),
+  ).toBeLessThanOrEqual(1);
 
   const transitionFrames = await page.evaluate(async () => {
     const frames: Array<{ loadingTop: number | null; scrollY: number }> = [];
@@ -87,11 +129,102 @@ test('gallery loading does not replay the previous route scroll position', async
       .map(Math.abs),
   )).toBeLessThanOrEqual(1);
 
+  await cdp.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+
+  await page.waitForURL(/\/v53$/u);
   await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('reopening the same route modal reuses its RSC payload without a visible skeleton', async ({ page }) => {
+  await page.setViewportSize({ width: 1_280, height: 720 });
+  let targetRscPath: string | null = null;
+  let repeatedTargetRequests = 0;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (
+      targetRscPath
+      && url.pathname === targetRscPath
+      && url.searchParams.has('_rsc')
+    ) {
+      repeatedTargetRequests += 1;
+    }
+  });
+
+  await page.goto('/v53');
+  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+  await expect(characterLink).toBeVisible();
+  const characterLinkLabel = await characterLink.getAttribute('aria-label');
+  if (!characterLinkLabel) throw new Error('Gallery character link is missing its accessible label');
+  await characterLink.evaluate((link) => {
+    (link as HTMLAnchorElement).click();
+  });
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+
+  const displayPath = new URL(page.url()).pathname;
+  targetRscPath = `/modal${displayPath}`;
+  await page.getByRole('button', { name: '关闭详情' }).click();
+  await expect(page).toHaveURL(/\/v53$/u);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const reopeningLink = page.getByRole('link', {
+    name: characterLinkLabel,
+    exact: true,
+  });
+  await expect(reopeningLink).toBeVisible();
+  const reopening = await reopeningLink.evaluate(async (link) => {
+    const isEffectivelyVisible = (element: Element) => {
+      let opacity = 1;
+      let current: Element | null = element;
+      while (current) {
+        opacity *= Number.parseFloat(getComputedStyle(current).opacity || '1');
+        current = current.parentElement;
+      }
+      const rect = element.getBoundingClientRect();
+      return opacity > 0.01 && rect.width > 0 && rect.height > 0;
+    };
+
+    (link as HTMLAnchorElement).click();
+    let visibleFrames = 0;
+    let settledFrames = 0;
+    const visibleSources = new Set<string>();
+    for (let frame = 0; frame < 120; frame += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const loadingDialogs = document.querySelectorAll('.c-character-modal--loading');
+      [...loadingDialogs].filter(isEffectivelyVisible).forEach((dialog) => {
+        visibleFrames += 1;
+        visibleSources.add(
+          dialog.closest('.c-route-modal-opening')?.className
+            ?? dialog.closest('.l-modal-backdrop')?.parentElement?.className
+            ?? 'route-loading',
+        );
+      });
+
+      const settled = document.querySelector(
+        '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+      );
+      settledFrames = settled ? settledFrames + 1 : 0;
+      if (settledFrames >= 2) break;
+    }
+    return { visibleFrames, visibleSources: [...visibleSources] };
+  });
+
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+  await page.waitForTimeout(150);
+  expect(repeatedTargetRequests).toBe(0);
+  expect(reopening).toEqual({ visibleFrames: 0, visibleSources: [] });
 });
 
 test('route modal preserves changelog background geometry and sticky chrome', async ({ page }) => {

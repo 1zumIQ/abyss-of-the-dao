@@ -73,8 +73,17 @@ Cloudflare public entry 使用 Custom Domains：
   identity 翻转，React 被迫拆换背景 `main.l-app-shell` 节点——文档瞬间塌缩、浏览器把滚动
   钳到顶部附近，表现为打开 modal 背景闪烁置顶、关闭后滚动动画重播。该修复无法小补丁化：
   曾按 beta.4 dist 回植 3 处 hunk，Chromium 实测背景拆换与滚动钳位仍然存在；
-- `cloudflare/vinext#2709`：导航复用 `router.prefetch` payload。beta.4 下 full prefetch
-  永远不被导航消费，同一 modal 每次打开都重新请求并播放 skeleton。
+- `cloudflare/vinext#2709`：导航具备复用 `router.prefetch` payload 的能力。beta.4 下 full
+  prefetch 永远不被导航消费；main 已可缓存，但缓存是否保持可重放仍取决于客户端 history
+  提交身份。
+
+Wiki 将 `experimental.staleTimes.dynamic` 设为 30 秒，使访问过的动态 modal RSC 在
+Next/vinext 的 Router Cache 中拥有同一短期复用窗口。隐藏 `/modal/**` 路由提交后，canonical
+详情 URL 只是地址栏投影：`scheduleModalDisplayPath` 通过原生 `History.prototype.replaceState`
+更新 URL，不触发框架安装在 `window.history.replaceState` 上的路由通知。若走框架补丁，vinext
+会把这次 cosmetic URL 投影计为新的 visible commit，使刚保存的 modal payload reuse proof
+过期；再次打开虽然能查到缓存，提交仍被拒绝并退回 RSC 请求。浏览器回归必须同时证明同一
+modal 二次打开不请求目标 RSC，且不显示 loading skeleton。
 
 即使在 `dc054592` 上，modal 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
 且 popstate 的滚动恢复（`retryScrollTo`）在全局 `scroll-behavior: smooth` CSS 下会以平滑
@@ -89,6 +98,10 @@ slot 重排且不依赖固定延时。
 根元素默认使用即时滚动，只在 changelog 页面为锚点导航启用 smooth，避免普通路由加载
 继承旧页面滚动位置并把 skeleton 平滑扫过视口。该残留差异适合向上游报 issue；上游
 根治后滚动锁可作为冗余防线保留。
+
+Gallery loading shell 的桌面 filter panel 使用 viewport-fixed 定位；其祖先不得应用 CSS
+`filter`，因为 filtered ancestor 会成为 fixed descendant 的 containing block，令左侧
+skeleton 被约束到内容列并产生细长错位。Loading 视觉弱化只调整 opacity，不改变定位参照系。
 
 changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到与 gallery 相同的根级
 `/modal/` 路由契约：`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
@@ -215,6 +228,25 @@ Workshop/Scripts。该失败关闭是用户明确接受的 CF-only route 差异�
 Cloudflare-native 数据迁移不属于 V1。当前实现不预建 migration tooling、目标 binding
 或双写 hook。未来若立项，必须先用独立 ADR 从现有原子域、热点、TTL、备份、验证和回滚
 需求推导拓扑与 cutover 协议。
+
+### 5.4 Catalog 搜索资源交付
+
+`packages/catalog-data/generated/catalog/*/search` 是提交 Git 的生成事实，但 workerd 的
+`node:fs` 只能看到 Worker 虚拟文件系统，不能按仓库绝对路径读取这些文件。Wiki 搜索 API
+因此通过 `#wiki/provider/catalog-search` 在构建期单选交付 adapter：
+
+- Vercel adapter 继续使用 `@daoyuan/catalog-data/server` 的 Node loader；
+- Cloudflare dev/build 在启动或构建前把全部注册版本的搜索目录同步到 Wiki ignored 的
+  `/_daoyuan/catalog-search` ASSETS 投影，route handler 通过 `env.ASSETS.fetch` 读取字节；
+- 两个 adapter 都复用 `@daoyuan/catalog/search` 的 Web Crypto 字节预算、UTF-8/JSON、Zod、
+  revision 与 payload SHA-256 校验，不复制边界规则；
+- custom Worker 对该内部 namespace 执行 worker-first 并直接返回 `404 no-store`，浏览器只能
+  通过带 revision 的 `/api/v1/catalog/**/search/**` 契约读取已验证响应；
+- Vercel 同步会先清理该 ASSETS 投影而不物化它，避免把 Cloudflare 私有交付副本打入历史
+  Next deployment。
+
+manifest、artifact、API URL、ETag 与 immutable cache 契约保持不变；ASSETS 只是
+Cloudflare delivery adapter，不是新的搜索 authority 或公开 URL。
 
 ## 6. Cache plane
 

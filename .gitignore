@@ -39,6 +39,9 @@ blob-report/
 # Generated Scripts zone channel assets
 /apps/scripts/public/scripts/*/latest/
 
+# Generated Wiki-private Catalog search delivery assets
+/apps/wiki/public/_daoyuan/catalog-search/
+
 # Generated Workshop Workflow SDK routes
 /apps/workshop/src/app/.well-known/workflow/
 /apps/workshop/.swc/

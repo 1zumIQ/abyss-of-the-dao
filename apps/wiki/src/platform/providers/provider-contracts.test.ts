@@ -12,6 +12,9 @@ import {
   WIKI_MONITORING_CACHE_OPTIONS as CLOUDFLARE_MONITORING_OPTIONS,
 } from './cloudflare/cache-headers';
 import {
+  rejectDirectCatalogSearchAssetRequest,
+} from '#wiki/provider/catalog-search';
+import {
   createWikiProviderRankingCache as createCloudflareRankingCache,
 } from './cloudflare/ranking-cache';
 import {
@@ -110,6 +113,19 @@ describe('Wiki provider leaf contracts', () => {
     expect(cloudflare.status).toBe(404);
     expect(cloudflare.headers.get('Cache-Control')).toBe('no-store');
     expect(vercel.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('keeps Catalog search delivery assets behind the verified API route', () => {
+    const privateAsset = rejectDirectCatalogSearchAssetRequest(new Request(
+      'https://wiki.example/_daoyuan/catalog-search/v53/manifest.json',
+    ));
+    const publicRoute = rejectDirectCatalogSearchAssetRequest(new Request(
+      'https://wiki.example/api/v1/catalog/v53/search/manifest.revision.json',
+    ));
+
+    expect(privateAsset?.status).toBe(404);
+    expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
+    expect(publicRoute).toBeNull();
   });
 
   it('proxies enabled scripts GET requests to the configured origin', async () => {
