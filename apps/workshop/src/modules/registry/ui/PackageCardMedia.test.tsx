@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-/* eslint-disable @next/next/no-img-element -- This img is the next/image test double. */
+/* eslint-disable @next/next/no-img-element -- This img is the Image adapter test double. */
 
 import { fireEvent, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -17,8 +17,8 @@ type MockImageProps = ComponentProps<'img'> & Readonly<{
   sizes?: string;
 }>;
 
-vi.mock('next/image', () => ({
-  default: ({
+vi.mock('#workshop/image', () => ({
+  Image: ({
     alt,
     blurDataURL,
     fill,
@@ -32,7 +32,7 @@ vi.mock('next/image', () => ({
         alt={alt}
         data-blur-data-url={blurDataURL}
         data-fill={String(fill)}
-        data-testid="mock-next-image"
+        data-testid="mock-image"
         data-placeholder={placeholder}
         data-quality={quality}
         data-sizes={sizes}
@@ -56,7 +56,7 @@ describe('PackageCardMedia', () => {
         title="Snow"
       />,
     );
-    const image = view.getByTestId('mock-next-image');
+    const image = view.getByTestId('mock-image');
 
     expect(image).toHaveAttribute('alt', '');
     expect(image.hidden).toBe(false);
@@ -77,7 +77,7 @@ describe('PackageCardMedia', () => {
     );
     const lines = [...view.container.querySelectorAll('tspan')];
 
-    expect(view.queryByTestId('mock-next-image')).toBeNull();
+    expect(view.queryByTestId('mock-image')).toBeNull();
     expect(lines).toHaveLength(2);
     expect(lines[1]?.textContent).toMatch(/…$/u);
   });

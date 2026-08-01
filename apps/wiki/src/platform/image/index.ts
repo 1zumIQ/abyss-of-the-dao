@@ -1,10 +1,13 @@
-export type { WikiImageProps } from './contracts';
+export type {
+  ImageProps,
+  ImageRequest,
+  ImageRequestOptions,
+} from '@daoyuan/ui/image';
 export {
   buildCloudflareWikiImageUrl,
   catalogImagePathFromCloudflareSource,
   normalizeWikiImageWidth,
   resolveCloudflareWikiImageSource,
-  responsiveWikiImageWidths,
   WIKI_CATALOG_IMAGE_PATH_PREFIX,
   WIKI_CLOUDFLARE_IMAGE_ROUTE,
   WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,

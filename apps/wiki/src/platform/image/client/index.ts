@@ -1,4 +1,8 @@
 'use client';
 
-export { WikiImage } from '#wiki/provider/image';
-export type { WikiImageProps } from '@/platform/image';
+export { getImageRequest, Image } from '#wiki/provider/image';
+export type {
+  ImageProps,
+  ImageRequest,
+  ImageRequestOptions,
+} from '@daoyuan/ui/image';

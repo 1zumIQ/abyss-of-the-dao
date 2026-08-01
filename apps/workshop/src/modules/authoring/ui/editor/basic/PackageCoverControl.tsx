@@ -1,11 +1,11 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import Image from 'next/image';
 import { useState } from 'react';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
+import { Image } from '#workshop/image';
 import {
   WorkshopModal,
   WorkshopModalContent,

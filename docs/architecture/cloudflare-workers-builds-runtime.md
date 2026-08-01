@@ -1,0 +1,192 @@
+# Cloudflare Workers Builds / GitHub 目标架构
+
+> 状态：Draft；已确认拓扑，远端尚未配置
+>
+> 创建日期：2026-08-01
+>
+> 最近更新：2026-08-01
+>
+> ADR：
+> [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
+>
+> 交付规格：
+> [`cloudflare-git-deployment-spec.md`](./cloudflare-git-deployment-spec.md)
+
+本文是 Cloudflare Workers Builds、GitHub triggers、环境级 Worker projects、build identity
+与 deploy 权限的单一架构事实源。Wiki/Workshop runtime bindings 仍分别由
+[`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md) 与
+[`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md) 维护。
+
+## 1. 控制面拓扑
+
+```text
+GitHub: 1zumIQ/abyss-of-the-dao
+├── dev-cf
+│   ├── daoyuan-wiki-preview       → active Wiki Preview
+│   └── daoyuan-workshop-preview   → active Workshop Preview
+├── main-cf
+│   ├── daoyuan-wiki               → active Wiki Production
+│   └── daoyuan-workshop           → active Workshop Production
+└── other branches / pull requests
+    ├── daoyuan-wiki-preview       → isolated preview version + URL
+    └── daoyuan-workshop-preview   → isolated preview version + URL
+```
+
+四个 Worker projects 分别连接同一 GitHub repository。这里的“Preview/Production”是
+resource、secret、route 与 deployment-history 边界；不能只靠一个 build variable 在同一
+Worker project 内切换。
+
+## 2. Git trigger matrix
+
+| Worker project | Delivery unit | Production branch | Production deploy | Non-production builds |
+| :--- | :--- | :--- | :--- | :--- |
+| `daoyuan-wiki-preview` | Wiki | `dev-cf` | 更新活动 Preview | 启用；只上传 Preview version |
+| `daoyuan-workshop-preview` | Workshop | `dev-cf` | 更新活动 Preview | 启用；只上传 Preview version |
+| `daoyuan-wiki` | Wiki | `main-cf` | 更新活动 Production | 禁用 |
+| `daoyuan-workshop` | Workshop | `main-cf` | 更新活动 Production | 禁用 |
+
+Preview projects 的 non-production trigger 必须排除 `dev-cf` 与 `main-cf`：`dev-cf` 由
+Preview project 的 Production trigger 拥有，`main-cf` 只触发 Production projects，避免
+同一 Production revision 冗余产生两个 Preview builds。
+
+Cloudflare 为 Git-connected Worker 自动提供 GitHub check runs；PR comment 与 Preview URL
+只在实际执行 `wrangler versions upload` 的 build 上成立。watch paths 跳过某个 Worker 时，
+该 Worker 不产生虚假的成功 check。
+
+## 3. Delivery-unit build boundary
+
+每个 Worker 的 Workers Builds root、build command 和 deploy command 必须满足：
+
+- 从 monorepo 单一根 lockfile 安装 pinned pnpm 依赖；
+- 只选择 Wiki 或 Workshop 及其完整 Turbo dependency closure；
+- 部署前依次通过目标 closure 的 typecheck、lint、test、Cloudflare build 与 artifact
+  validation；任一步失败都不调用 deploy command；
+- 明确设置 `DAOYUAN_*_PLATFORM_PROVIDER=cloudflare` 和目标 environment；
+- build 阶段不上传 version、不读取 deploy token、不修改 Provider；
+- deploy 阶段只发布当前 build 生成且通过 target manifest 校验的 artifact；
+- Wiki/Workshop 不能复用彼此的 dist、generated Wrangler config 或 deployment manifest；
+- 普通 build 不运行 migrations、registry/data publication、WAF/DNS sync 或 CDN release。
+
+精确 root directory、install/build/deploy commands 尚未决定。Workers Builds 当前不读取
+Wrangler `Custom Builds` 配置，因此最终命令必须进入 Worker Build settings/API trigger，
+并由仓库脚本提供稳定、可本地验证的入口。
+
+完整 `pnpm verify:local` 不在 Workers Builds 中执行。数据库、浏览器、Resolver/WASM、
+Production browser 与全仓检查继续归本地 Husky pre-push；Workers Builds check 只证明精确
+delivery unit 的目标级 source gate、artifact 与 deploy 结果。
+
+## 4. Environment 与 secret plane
+
+### 4.1 Build authentication
+
+- Cloudflare GitHub App：只读取目标 Git repository revision 和回写 check/comment。
+- Build token：Workers Builds 用于上传/部署该精确 Worker，不进入 Worker runtime。
+- Builds API user token：仅供手动触发与读取 build 状态，和 Build token 分离。
+
+### 4.2 Build variables
+
+Build variables 只用于选择 provider/target、构建公开配置和定位 artifact。Preview 与
+Production triggers 分别配置，不从另一个环境继承或回退。
+
+### 4.3 Runtime secrets 与 bindings
+
+Runtime secrets 必须作为目标 Worker 的 secret/version 输入进入部署，不能变成 plaintext
+build variables。Wiki/Workshop 现有 Zod allowlist、target manifest、Worker name 和
+environment identity 校验继续失败关闭；本地 `.env.cloudflare.*` 不能成为云端隐式事实源。
+
+Production Worker projects 不创建 preview trigger，从结构上阻止普通分支 build 进入
+Production secret/binding plane。Preview projects 的 PR versions 可以使用 Preview runtime
+bindings，但不得拥有跨环境 credential 或 route。
+
+## 5. 手动云端构建
+
+正式手动入口基于 Workers Builds API。调用者显式选择 `wiki` 或 `workshop` 与
+Preview/Production trigger；Preview 可以提交 branch/commit，Production 不接收 branch 参数，默认解析
+`main-cf` HEAD，可选提交精确 commit SHA。Production SHA 必须经远端 ref 验证可从
+`main-cf` 到达。每次调用只触发一个 Worker，不提供 `--all`；返回的 build UUID 是后续
+状态、日志和审计主键。
+
+```text
+operator intent
+      │
+      ├── exact target: wiki or workshop + environment
+      ├── Preview: branch + optional exact commit SHA
+      ├── Production: main-cf HEAD or optional exact commit SHA
+      ▼
+Workers Builds API trigger
+      │
+      ├── build command
+      └── trigger-owned deploy command
+              │
+              ├── Preview trigger    → version upload only
+              └── Production trigger → active deployment
+```
+
+Dashboard retry 只能重跑既有 build。V1 不创建 Deploy Hook；手动能力不增加固定分支的
+bearer URL、轮换或调用入口。
+
+手动 API 命令名称和 token storage 仍待决定。
+
+手动 Production 在发出 API 请求前必须读取当前活动 deployment，并显示：
+
+- 精确目标 `wiki` 或 `workshop`；
+- Production environment；
+- 将构建的完整 commit SHA；
+- SHA 来自 `main-cf` HEAD 还是显式 `--commit`；
+- 当前活动 version ID。
+
+交互模式默认要求确认；非交互模式必须显式提供 `--yes`，否则失败关闭。确认内容不能显示
+token、secret 或 binding value。
+
+## 6. Version、deployment 与 rollback
+
+- 每次成功 build 生成可关联 Git branch/commit 的 Worker version。
+- Preview trigger 只上传 version，不改变活动 deployment。
+- `dev-cf` / `main-cf` 的 Production trigger 在 build 与 deploy command 成功后更新对应活动
+  Preview/Production deployment。
+- Wiki 与 Workshop 不做跨 Worker transaction；一方失败不回滚另一方。
+- Worker rollback 只恢复 versioned code/assets/config，不回滚 Neon、Upstash、R2 objects、
+  KV content、WAF、DNS、routes/triggers 或其它非 versioned state。
+- 以历史 commit SHA 触发 Workers Build 是重新构建并部署一个新 version；它可能使用当前
+  trigger variables，不是历史 artifact 的 byte-identical rollback。精确恢复已发布 artifact
+  使用 Cloudflare version rollback。
+- 自动部署后的 smoke、通知和 rollback policy 尚未决定。
+
+## 7. Repository source of truth
+
+仓库必须保存并验证：
+
+- 每个 delivery unit 的稳定 cloud build/deploy script；
+- Wrangler names、environments、bindings 和 artifact schema；
+- branch/Worker/watch-path/command 的期望 manifest；
+- 对 manifest 与实际生成 artifact 的本地验证。
+
+Cloudflare Dashboard/API 保存 provider-owned repo connection、trigger UUID、Build token、
+secret value 和 build history。仓库中的期望 manifest 是审计与 drift detection 的事实源，
+但不能包含 provider-generated credential 或把 secret value 拉回 Git。
+
+是否通过仓库脚本读取 Cloudflare API 做 readback/drift verification，尚未决定。
+
+## 8. Branch lifecycle
+
+- `dev-cf` 保留并作为 Cloudflare Preview 长期分支。
+- 新建 `main-cf`，初始内容来自当前 Cloudflare monorepo 基线。
+- 旧 `cf-main` 不参与任何 Workers Builds trigger；实施时删除本地与远端引用。
+- 删除旧分支、创建/推送 `main-cf`、安装 GitHub App、连接 Workers 和首次 build/deploy 都是
+  独立外部写入，必须在执行前解析精确目标并记录结果。
+
+## 9. 与 GitHub Quality 的关系
+
+Workers Builds checks 证明精确 Worker 的 cloud build/deploy 结果，不替代完整源码 Quality。
+GitHub Actions Quality 继续按既有决策停用；本地 `pnpm verify:local` 与 Husky pre-push 仍是
+当前完整门禁。未来恢复 remote Quality 必须单独决定 runner 资源、密钥、超时、required
+checks 与失败归属。
+
+## 10. Provider references
+
+- [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)
+- [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/)
+- [Build branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/)
+- [Advanced monorepo and Wrangler environment setups](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/)
+- [Deploy Hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/)
+- [Workers Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/)

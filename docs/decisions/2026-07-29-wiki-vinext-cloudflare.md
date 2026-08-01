@@ -4,6 +4,11 @@
 >
 > 日期：2026-07-29
 >
+> 后续修订：第 16 节“V1 禁止 Git 自动部署”与第 17 节中人工 UUID promotion
+> 作为唯一发布入口的决策，已由
+> [`2026-08-01-cloudflare-workers-builds-github.md`](./2026-08-01-cloudflare-workers-builds-github.md)
+> 取代。其余 runtime、数据、路由与 Provider 边界继续有效。
+>
 > 规格：[`../architecture/wiki-vinext-cloudflare-migration-spec.md`](../architecture/wiki-vinext-cloudflare-migration-spec.md)
 >
 > 目标架构：[`../architecture/wiki-cloudflare-runtime.md`](../architecture/wiki-cloudflare-runtime.md)

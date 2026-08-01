@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#workshop/image": "./src/platform/image/client/index.ts",
     "#workshop/provider/artifact-signer": {
       "cloudflare": "./src/platform/providers/cloudflare/artifact-signer.ts",
       "default": "./src/platform/providers/vercel/artifact-signer.ts"

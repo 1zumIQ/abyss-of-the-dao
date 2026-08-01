@@ -5,6 +5,9 @@
 >
 > 日期：2026-07-30
 >
+> Git 部署控制面：
+> [`2026-08-01-cloudflare-workers-builds-github.md`](./2026-08-01-cloudflare-workers-builds-github.md)
+>
 > 迁移规格：
 > [`../architecture/workshop-vinext-cloudflare-migration-spec.md`](../architecture/workshop-vinext-cloudflare-migration-spec.md)
 >

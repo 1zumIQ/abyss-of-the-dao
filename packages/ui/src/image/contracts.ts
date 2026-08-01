@@ -3,14 +3,12 @@ import type {
   ReactEventHandler,
 } from 'react';
 
-import type { WIKI_IMAGE_QUALITY } from './policy';
-
 type NativeImageProps = Omit<
   ImgHTMLAttributes<HTMLImageElement>,
   'alt' | 'height' | 'onError' | 'onLoad' | 'src' | 'srcSet' | 'width'
 >;
 
-type WikiImageSizing =
+type ImageSizing =
   | {
     width: number;
     height: number;
@@ -22,10 +20,10 @@ type WikiImageSizing =
     height?: never;
   };
 
-export type WikiImageProps = NativeImageProps & WikiImageSizing & {
+export type ImageProps = NativeImageProps & ImageSizing & {
   src: string;
   alt: string;
-  quality?: typeof WIKI_IMAGE_QUALITY;
+  quality?: number;
   unoptimized?: boolean;
   placeholder?: 'empty' | 'blur';
   blurDataURL?: string;
@@ -34,3 +32,15 @@ export type WikiImageProps = NativeImageProps & WikiImageSizing & {
   onLoad?: ReactEventHandler<HTMLImageElement>;
   onError?: ReactEventHandler<HTMLImageElement>;
 };
+
+export type ImageRequestOptions = Readonly<{
+  src: string;
+  width: number;
+  height: number;
+}>;
+
+export type ImageRequest = Readonly<{
+  src: string;
+  srcSet?: string;
+  sizes?: string;
+}>;

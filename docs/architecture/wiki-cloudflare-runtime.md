@@ -1,12 +1,15 @@
 # Wiki Cloudflare 目标运行时架构
 
-> 状态：Implemented on `dev-cf`；远端发布待授权
+> 状态：Implemented on `dev-cf`；Workers Builds 目标已接受，远端尚未连接
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-07-31
+> 最近更新：2026-08-01
 >
 > ADR：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
+>
+> Git 部署架构：
+> [`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)
 >
 > 迁移规格：[`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
 
@@ -276,7 +279,8 @@ version 是正常失效路径，tag 只用于显式运维 purge。
 ### 6.1 图片交付
 
 Character UI 只依赖 `@/platform/image/client`，由 `#wiki/provider/image` 在构建期选择
-平台 adapter：
+平台 adapter。中性的 props、请求生成与 decode 后加载交接由 Wiki、Workshop 共同消费的
+`@daoyuan/ui/image` 提供；Wiki adapter 只注入下述私有资源与优化策略：
 
 - Vercel adapter 继续把同一 props contract 委托给 `next/image`，保留现有
   `/_next/image`、remote pattern、responsive sizes、placeholder 与 original
@@ -346,7 +350,7 @@ budget、query cache 与环境隔离。
 迁移期使用临时双轨，但不修改线上 Vercel：
 
 - 线上 Vercel 保持当前 deployment、domain、environment、canonical、redirect 与代码；
-- `dev-cf` 只产生 Cloudflare build/deployment，不能触发任何 Vercel deploy；
+- `dev-cf` 与 `main-cf` 只产生 Cloudflare build/deployment，不能触发任何 Vercel deploy；
 - 同 revision Next/vinext 对照仅在本地建立 build/route/browser 基线；
 - Cloudflare Preview 验收完成后，本分支公开命令一次切换到 vinext，不保留永久双构建；
 - 线上 Vercel 的后续生命周期、迁移或下线不属于本分支。
@@ -378,20 +382,20 @@ configuration 使用未加密 Text/JSON variables；credential/HMAC/token 类值
 `--keep-vars=false` 会删除 config 中不存在的 vars，因此首次 upload 自动清除早期以
 明文 vars 写入的同名变量。
 
-按环境区分、被 Git 忽略的本地 deploy input 提供实际值。Wiki-owned deploy tooling 必须
-验证精确 key set、类型、environment 与内容形状，生成 workspace 外的临时 Wrangler config，
-调用 Wrangler 后删除临时文件；stdout/stderr、命令摘要、build metadata 与审计日志都不得
-包含值。该输入只补全 Wiki-owned deploy schema，不成为第二套 IaC，也不允许 Dashboard
-配置成为隐式 authority。
+现有本地 deploy input 继续从按环境区分、被 Git 忽略的文件提供实际值。Wiki-owned deploy
+tooling 验证精确 key set、类型、environment 与内容形状，生成 workspace 外的临时 Wrangler
+config，调用 Wrangler 后删除临时文件；stdout/stderr、命令摘要、build metadata 与审计日志
+都不得包含值。
 
-Cloudflare 不启用 Git 自动部署。Push/PR/普通 CI 只执行 build/check；deploy、version
-upload/promotion、rollback、triggers、variables 与 Custom Domain 变更使用独立显式 Wrangler
-命令，不能由 Turbo 缓存或普通 lifecycle 间接触发。所有外部写入继续需要单独授权。
+Workers Builds 实施后，云端 build 不能读取开发机文件。Preview/Production Worker projects
+分别保存 provider-owned build variables、runtime secrets 与 bindings；仓库保存允许的 key
+schema、Worker identity、artifact manifest 与可 readback 的期望配置，不保存 secret value。
+具体控制面只见
+[`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)。
 
-Preview/Production 都使用严格的两阶段命令：先 `versions upload --strict` 并生成
-candidate version preview，smoke test 通过后再以精确 UUID 执行
-`versions deploy <UUID>@100% --yes`。V1 不做 gradual rollout、traffic split 或
-version affinity。
+`dev-cf` 与 `main-cf` 的成功 build 分别自动更新 Preview 与 Production 活动 deployment；
+其它 branch/PR 只上传 Preview version。所有环境保持单版本活动 deployment，不做 gradual
+rollout、traffic split 或 version affinity。
 
 Rollback 把目标 Worker 恢复为指定单版本 100% deployment。它只覆盖 Worker version 中的
 代码、静态资产与 versioned 配置，不回滚共享 Upstash、vars、routes/triggers 或其它
@@ -484,6 +488,7 @@ Workshop 404 边界不变。
 | 2026-07-29 | Vercel Cache/Analytics/env/deploy 迁出；Upstash 迁出是长期目标 | Accepted |
 | 2026-07-29 | Neon 保持现有 provider 与数据 authority | Accepted |
 | 2026-07-29 | 临时双轨仅新增 Cloudflare；`dev-cf` 不部署或修改线上 Vercel | Accepted |
+| 2026-08-01 | Workers Builds 连接 GitHub；`dev-cf` 自动 Preview，`main-cf` 自动 Production | Accepted；远端待实施 |
 | 2026-07-29 | V1 继续使用 Upstash Redis REST，Cloudflare-native state 后置 | Accepted |
 | 2026-07-29 | Cloudflare 与保持不变的 Vercel 按环境共用现有 Upstash authority | Accepted |
 | 2026-07-29 | Rankings 使用 Upstash materialization + Cloudflare CDN 短缓存 | Superseded |

@@ -1,8 +1,8 @@
 'use client';
 
-import Image from 'next/image';
 
 import type { PublicThumbnailV1 } from '@/modules/registry/domain';
+import { Image } from '#workshop/image';
 
 const PLACEHOLDER_PALETTES = Object.freeze([
   { background: '#302719', accent: '#b9924a', text: '#f4e8cf' },

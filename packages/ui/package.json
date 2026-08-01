@@ -13,6 +13,9 @@
     "./field": "./src/components/field.tsx",
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
+    "./image": "./src/image/contracts.ts",
+    "./image/client": "./src/image/client.tsx",
+    "./image/next": "./src/image/next.ts",
     "./label": "./src/components/label.tsx",
     "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./native-select": "./src/components/native-select.tsx",
@@ -35,9 +38,11 @@
     "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
+    "@unpic/react": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
+    "next": "catalog:",
     "radix-ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
