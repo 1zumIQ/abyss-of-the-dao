@@ -21,7 +21,12 @@ import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
 } from '@/modules/catalog/preferences/domain';
-import { IntentPrefetchLink } from '@/shared/ui';
+import { IntentLink } from '@/shared/ui';
+
+export type CharacterCardRouteTarget = {
+  href: import('next').Route;
+  displayPath?: import('next').Route;
+};
 
 interface CharacterCardProps {
   character: GalleryCharacter;
@@ -29,11 +34,8 @@ interface CharacterCardProps {
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
   onOpen: (character: GalleryCharacter) => void;
-  onIntentPrefetch?: (character: GalleryCharacter) => void;
-  routeTarget?: {
-    href: import('next').Route;
-    displayPath?: import('next').Route;
-  };
+  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
+  routeTarget?: CharacterCardRouteTarget;
   portraitPreferences?: PortraitPreferences;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
@@ -57,7 +59,7 @@ function CharacterCardComponent({
   favorite,
   onToggleFavorite,
   onOpen,
-  onIntentPrefetch,
+  onRouteIntent,
   routeTarget,
   portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
   deferImage = false,
@@ -70,15 +72,16 @@ function CharacterCardComponent({
   const canonicalHref = characterPath(version, character.name) as import('next').Route;
   const href = routeTarget?.href ?? canonicalHref;
   const displayHref = routeTarget?.displayPath ?? canonicalHref;
+  const resolvedRouteTarget = { href, displayPath: displayHref };
 
   return (
     <article className="c-character-card" data-testid={`character-card-${character.name}`}>
-      <IntentPrefetchLink
-        href={href}
-        as={displayHref}
+      <IntentLink
+        href={displayHref}
+        prefetch={false}
+        onIntent={() => onRouteIntent?.(resolvedRouteTarget)}
         className="c-character-card__open-btn"
         aria-label={`查看 ${character.name} 详情`}
-        onIntentPrefetch={onIntentPrefetch ? () => onIntentPrefetch(character) : undefined}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
@@ -116,7 +119,7 @@ function CharacterCardComponent({
             <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
           </div>
         </div>
-      </IntentPrefetchLink>
+      </IntentLink>
       <CharacterCardApplausePill character={character} />
       <FavoriteButton
         characterName={character.name}

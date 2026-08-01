@@ -9,6 +9,7 @@
     "dev:wiki": "pnpm --filter @daoyuan/wiki dev",
     "dev:workshop": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev",
     "dev:scripts": "DAOYUAN_SCRIPTS_ZONE_ENABLED=true pnpm --filter @daoyuan/scripts dev:vercel",
+    "dev:check-ip": "pnpm --filter @daoyuan/check-ip dev:vercel",
     "build:data": "pnpm --filter @daoyuan/catalog-data build:data && pnpm --filter @daoyuan/catalog-data sync:wiki-public",
     "generate:redis-scripts": "pnpm --filter @daoyuan/wiki generate:redis-scripts",
     "validate:redis-scripts": "pnpm --filter @daoyuan/wiki validate:redis-scripts",
@@ -69,7 +70,7 @@
     "verify:local": "pnpm audit:prod && pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop db:verify:pg17 && pnpm validate:architecture-baselines && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm --filter @daoyuan/wiki verify:route-runtime-boundaries && pnpm --filter @daoyuan/workshop verify:next-build-budgets && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
-    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev && pnpm dev"
+    "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm kill 3003 && rm -rf apps/wiki/.next/dev apps/workshop/.next/dev apps/scripts/.next/dev apps/check-ip/.next/dev && pnpm dev"
   },
   "devDependencies": {
     "@daoyuan/auth": "workspace:*",

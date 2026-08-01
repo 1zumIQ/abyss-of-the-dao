@@ -294,7 +294,8 @@ describe('CharacterCard', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveTextContent('林若');
   });
 
-  it('enables route prefetch only after intent without observing the viewport or switching portraits', () => {
+  it('reports the exact route only after intent without observing the viewport or switching portraits', () => {
+    const onRouteIntent = vi.fn();
     vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver() {
       return {
         disconnect: vi.fn(),
@@ -313,6 +314,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
+        onRouteIntent={onRouteIntent}
       />,
     );
 
@@ -325,11 +327,16 @@ describe('CharacterCard', () => {
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
-    expect(link).toHaveAttribute('data-prefetch', 'null');
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onRouteIntent).toHaveBeenCalledWith({
+      href: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
     expectPortraitSource('林若悠', character.portrait.url);
   });
 
-  it('can prefetch hidden modal routes while preserving the canonical browser href', () => {
+  it('reports hidden modal routes while preserving the canonical browser href', () => {
+    const onRouteIntent = vi.fn();
     render(
       <CharacterCard
         character={character}
@@ -337,6 +344,7 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
+        onRouteIntent={onRouteIntent}
         routeTarget={{
           href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
           displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -344,19 +352,29 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toHaveAttribute(
+    const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
+    expect(link).toHaveAttribute(
       'href',
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
+
+    fireEvent.mouseEnter(link);
+
+    expect(onRouteIntent).toHaveBeenCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
   });
 
   it('waits for fresh intent when a reused card receives a new route target', () => {
+    const onRouteIntent = vi.fn();
     const props = {
       character,
       version: 'v51' as const,
       favorite: false,
       onToggleFavorite: vi.fn(),
       onOpen: vi.fn(),
+      onRouteIntent,
     };
     const { rerender } = render(
       <CharacterCard
@@ -369,7 +387,10 @@ describe('CharacterCard', () => {
     );
 
     fireEvent.mouseEnter(screen.getByRole('link', { name: '查看 林若悠 详情' }));
-    expect(screen.getByRole('link', { name: '查看 林若悠 详情' })).toHaveAttribute('data-prefetch', 'null');
+    expect(onRouteIntent).toHaveBeenLastCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+    });
 
     rerender(
       <CharacterCard
@@ -386,6 +407,9 @@ describe('CharacterCard', () => {
 
     fireEvent.focus(updatedLink);
 
-    expect(updatedLink).toHaveAttribute('data-prefetch', 'null');
+    expect(onRouteIntent).toHaveBeenLastCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+    });
   });
 });

@@ -55,6 +55,7 @@ catalog:
   '@vinext/cloudflare': https://pkg.pr.new/cloudflare/vinext/@vinext/cloudflare@dc054592
   '@zip.js/zip.js': 2.8.31
   aws4fetch: 1.0.20
+  badge-maker: ^6.0.0
   class-variance-authority: ^0.7.1
   cli-progress: ^3.12.0
   clsx: ^2.1.1

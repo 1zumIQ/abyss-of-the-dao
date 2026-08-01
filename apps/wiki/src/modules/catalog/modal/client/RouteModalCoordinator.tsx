@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useModalInteraction, type ModalInteractionState } from './ModalInteractionProvider';
 import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
-import { prefetchFullModalRoute } from './prefetch';
 import { primeModalPageScrollLock } from './modal-page-scroll-lock';
 import { afterNextPaint } from './after-next-paint';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import { prefetchFullModalRoute } from './prefetch';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
@@ -44,6 +44,7 @@ export type OpenRouteModalInput = {
 };
 
 type RouteModalCoordinatorValue = {
+  prefetchRouteModal: (targetRoute: ScopedModalRouteTarget) => void;
   openRouteModal: (input: OpenRouteModalInput) => void;
   cancelRouteModalOpen: () => void;
   completeRouteModalOpen: (...targets: Array<string | undefined>) => boolean;
@@ -54,6 +55,7 @@ type RouteModalCoordinatorValue = {
 };
 
 const noopCoordinator: RouteModalCoordinatorValue = {
+  prefetchRouteModal: () => undefined,
   openRouteModal: () => undefined,
   cancelRouteModalOpen: () => undefined,
   completeRouteModalOpen: () => true,
@@ -128,6 +130,10 @@ export function RouteModalCoordinatorStateProvider({
     setOpening(nextOpening);
   }, []);
 
+  const prefetchRouteModal = useCallback<RouteModalCoordinatorValue['prefetchRouteModal']>((targetRoute) => {
+    prefetchFullModalRoute(router, targetRoute.href);
+  }, [router]);
+
   const openRouteModal = useCallback<RouteModalCoordinatorValue['openRouteModal']>((input) => {
     const key = `${input.source}:${++sequenceRef.current}:${input.targetRoute.href}`;
     const nextOpening: OpeningRouteModal = {
@@ -156,7 +162,6 @@ export function RouteModalCoordinatorStateProvider({
         ...openingPortraitPatch,
       });
     }
-    prefetchFullModalRoute(router, input.targetRoute.href);
     // Capture the background scroll offset before the route commit can clamp it.
     primeModalPageScrollLock();
     setOpeningState(nextOpening);
@@ -232,6 +237,7 @@ export function RouteModalCoordinatorStateProvider({
   }, [setOpeningState]);
 
   const value = useMemo<RouteModalCoordinatorValue>(() => ({
+    prefetchRouteModal,
     openRouteModal,
     cancelRouteModalOpen,
     completeRouteModalOpen,
@@ -246,6 +252,7 @@ export function RouteModalCoordinatorStateProvider({
     isRouteModalOpeningCancelled,
     openRouteModal,
     opening,
+    prefetchRouteModal,
     trackMountedRouteModal,
   ]);
   const openingState = useMemo<RouteModalOpeningState | null>(() => (

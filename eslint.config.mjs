@@ -13,6 +13,7 @@ const nextFiles = [
   "apps/wiki/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
   "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
   "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+  "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
 ];
 const typeCheckedFiles = [
   "apps/*/src/**/*.{ts,tsx,mts,cts}",

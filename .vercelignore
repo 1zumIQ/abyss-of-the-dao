@@ -1,5 +1,7 @@
 # Local-only dependency, build, test, and deployment state
 .vercel/
+.env*
+**/.env*
 **/node_modules/
 **/.next/
 **/.turbo/

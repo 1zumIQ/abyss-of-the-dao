@@ -441,8 +441,22 @@ async function waitForPreferenceHydration(expectedVersion: VersionKey = 'v51') {
   });
 }
 
+async function waitForAnimationFrames(count: number) {
+  for (let index = 0; index < count; index += 1) {
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  }
+}
+
 describe('CharacterModalShell', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    if (
+      document.documentElement.style.overflow === 'clip'
+      || document.body.style.overflow === 'clip'
+    ) {
+      await waitForAnimationFrames(4);
+    }
     backMock.mockClear();
     replaceMock.mockClear();
     pushMock.mockClear();
@@ -1468,8 +1482,8 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       await waitFor(() => {
-        expect(document.documentElement.style.overflow).toBe('hidden');
-        expect(document.body.style.overflow).toBe('hidden');
+        expect(document.documentElement.style.overflow).toBe('clip');
+        expect(document.body.style.overflow).toBe('clip');
       });
       expect(document.body.style.position).toBe('relative');
       expect(document.body.style.top).toBe('1rem');
@@ -1498,8 +1512,8 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v49');
 
     await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('hidden');
-      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.documentElement.style.overflow).toBe('clip');
+      expect(document.body.style.overflow).toBe('clip');
     });
     expect(document.body.style.position).toBe('relative');
     expect(document.body.style.top).toBe('1rem');
@@ -1633,8 +1647,8 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration('v49');
 
       expect(openerFocusSpy).not.toHaveBeenCalled();
-      expect(document.documentElement.style.overflow).toBe('hidden');
-      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.documentElement.style.overflow).toBe('clip');
+      expect(document.body.style.overflow).toBe('clip');
       expect(document.body.style.position).toBe('');
       expect(document.body.style.top).toBe('');
       expect(document.body.style.width).toBe('');
@@ -1665,8 +1679,8 @@ describe('CharacterModalShell', () => {
       await waitForPreferenceHydration();
 
       expect(openerFocusSpy).not.toHaveBeenCalled();
-      expect(document.documentElement.style.overflow).toBe('hidden');
-      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.documentElement.style.overflow).toBe('clip');
+      expect(document.body.style.overflow).toBe('clip');
     } finally {
       openerFocusSpy.mockRestore();
       opener.remove();
@@ -1743,8 +1757,8 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration();
 
     await waitFor(() => {
-      expect(document.documentElement.style.overflow).toBe('hidden');
-      expect(document.body.style.overflow).toBe('hidden');
+      expect(document.documentElement.style.overflow).toBe('clip');
+      expect(document.body.style.overflow).toBe('clip');
     });
 
     rendered.unmount();

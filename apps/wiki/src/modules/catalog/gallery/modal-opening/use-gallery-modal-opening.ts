@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import {
   normalizePortraitVariant,
@@ -11,7 +10,6 @@ import { characterPath } from '@daoyuan/catalog/character/routes';
 import { versionPath } from '@daoyuan/catalog/versioning';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import { prefetchFullModalRoute } from '@/modules/catalog/modal/client';
 import {
   galleryPreferredPortraitVariant,
   galleryPortraitFor,
@@ -73,8 +71,7 @@ export function useGalleryModalOpening({
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
   const { patchModalInteractionState } = useModalInteraction();
-  const { openRouteModal } = useRouteModalCoordinator();
-  const router = useRouter();
+  const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
   const characterSequenceEntries = useMemo(() => (
     filteredCharacters.map((character) => ({ version, name: character.name }))
   ), [filteredCharacters, version]);
@@ -143,17 +140,11 @@ export function useGalleryModalOpening({
     return resolveGalleryRoute(path);
   }, [portraitPreferences, resolveGalleryRoute, version]);
 
-  // Warm the modal route on hover/focus/touch intent so opening a card reuses
-  // the prefetched payload instead of falling back to the loading state.
-  const prefetchCharacterModal = useCallback((character: GalleryCharacter) => {
-    prefetchFullModalRoute(router, buildCharacterRouteTarget(character).href);
-  }, [buildCharacterRouteTarget, router]);
-
   return {
     characterSequenceEntries,
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
-    prefetchCharacterModal,
+    prefetchCharacterRoute: prefetchRouteModal,
   };
 }
