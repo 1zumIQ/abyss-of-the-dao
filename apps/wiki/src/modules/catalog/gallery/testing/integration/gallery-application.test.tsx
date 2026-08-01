@@ -460,7 +460,10 @@ describe('Gallery application integration', () => {
 
     fireEvent.mouseEnter(openLink);
 
-    expect(prefetchMock).not.toHaveBeenCalled();
+    expect(prefetchMock).toHaveBeenCalledWith(
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
   });
 

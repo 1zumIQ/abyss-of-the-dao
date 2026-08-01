@@ -111,7 +111,7 @@ describe('ChangelogCharacterLink', () => {
     document.head.innerHTML = '';
   });
 
-  it('waits for user intent before enabling route prefetch without preloading an image', () => {
+  it('prefetches the hidden modal route on intent without preloading an image', () => {
     const intersectionObserverMock = vi.fn();
     vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
     renderChangelogLink();
@@ -124,17 +124,21 @@ describe('ChangelogCharacterLink', () => {
 
     fireEvent.mouseEnter(link);
 
-    expect(link).toHaveAttribute('data-prefetch', 'null');
+    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
-    expect(prefetchMock).not.toHaveBeenCalled();
+    expect(prefetchMock).toHaveBeenCalledWith(
+      '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
 
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
+    expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(0);
   });
 
-  it('opens through the route modal coordinator on click so the optimistic shell appears immediately', () => {
+  it('opens through the route modal coordinator without starting a redundant click-time prefetch', () => {
     renderChangelogLink();
 
     fireEvent.click(screen.getByRole('link', { name: '林若悠' }));
@@ -143,10 +147,7 @@ describe('ChangelogCharacterLink', () => {
       '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
-    expect(prefetchMock).toHaveBeenCalledWith(
-      '/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      { kind: 'full', onInvalidate: expect.any(Function) },
-    );
+    expect(prefetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
     expect(JSON.parse(screen.getByLabelText('modal interaction').textContent ?? '{}')).toEqual({
       closeStrategy: 'history-first',

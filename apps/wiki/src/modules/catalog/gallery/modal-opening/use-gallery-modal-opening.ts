@@ -71,7 +71,7 @@ export function useGalleryModalOpening({
   galleryBackgroundSearch,
 }: UseGalleryModalOpeningInput) {
   const { patchModalInteractionState } = useModalInteraction();
-  const { openRouteModal } = useRouteModalCoordinator();
+  const { openRouteModal, prefetchRouteModal } = useRouteModalCoordinator();
   const characterSequenceEntries = useMemo(() => (
     filteredCharacters.map((character) => ({ version, name: character.name }))
   ), [filteredCharacters, version]);
@@ -145,5 +145,6 @@ export function useGalleryModalOpening({
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
+    prefetchCharacterRoute: prefetchRouteModal,
   };
 }

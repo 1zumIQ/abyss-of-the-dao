@@ -1,3 +1,19 @@
+.c-route-modal-opening {
+  display: contents;
+}
+
+.c-route-modal-opening > .l-modal-backdrop {
+  /* Router Cache hits usually settle before this threshold, avoiding a skeleton flash. */
+  opacity: 0;
+  animation: c-route-modal-opening-reveal 0s linear 100ms forwards;
+}
+
 .c-character-modal--loading {
   pointer-events: none;
+}
+
+@keyframes c-route-modal-opening-reveal {
+  to {
+    opacity: 1;
+  }
 }
