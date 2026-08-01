@@ -1,13 +1,15 @@
 # Workshop vinext / Cloudflare 迁移规格
 
-> 状态：Accepted；本地实现完成，远端资源与 Preview 验收待执行
+> 状态：Accepted；本地实现完成，Workers Builds 目标已接受，远端待执行
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-07-31
+> 最近更新：2026-08-01
 >
 > 决策依据：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
+> 与
+> [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
 >
 > 目标架构：
 > [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)

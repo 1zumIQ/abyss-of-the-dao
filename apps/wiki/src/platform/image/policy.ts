@@ -48,19 +48,6 @@ function decodeCatalogImageFilename(filename: string): string | null {
   }
 }
 
-export function responsiveWikiImageWidths(sizes: string | undefined): readonly number[] {
-  if (!sizes) return WIKI_IMAGE_WIDTHS;
-
-  const viewportPercentages = [...sizes.matchAll(/(^|\s)(1?\d?\d)vw/gu)]
-    .map((match) => Number.parseInt(match[2]!, 10))
-    .filter(Number.isFinite);
-  if (viewportPercentages.length === 0) return WIKI_IMAGE_WIDTHS;
-
-  const smallestRatio = Math.min(...viewportPercentages) / 100;
-  const minimumWidth = WIKI_IMAGE_DEVICE_WIDTHS[0] * smallestRatio;
-  return WIKI_IMAGE_WIDTHS.filter((width) => width >= minimumWidth);
-}
-
 export function resolveCloudflareWikiImageSource(src: string): string | null {
   let source: URL;
   try {

@@ -1,14 +1,11 @@
 'use client';
 
-import NextImage from 'next/image';
-import { forwardRef } from 'react';
+import {
+  createNextImageRequest,
+  Image,
+} from '@daoyuan/ui/image/next';
 
-import type { WikiImageProps } from '@/platform/image';
+import { WIKI_IMAGE_QUALITY } from '@/platform/image';
 
-export const WikiImage = forwardRef<HTMLImageElement, WikiImageProps>(
-  function WikiImage(props, ref) {
-    return <NextImage {...props} ref={ref} />;
-  },
-);
-
-WikiImage.displayName = 'VercelWikiImage';
+export { Image };
+export const getImageRequest = createNextImageRequest(WIKI_IMAGE_QUALITY);

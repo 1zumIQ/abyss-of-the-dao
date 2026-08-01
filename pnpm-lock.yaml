@@ -592,9 +592,6 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@unpic/react':
-        specifier: 'catalog:'
-        version: 1.0.2(next@16.2.12(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@upstash/redis':
         specifier: 'catalog:'
         version: 1.38.0
@@ -1381,6 +1378,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@unpic/react':
+        specifier: 'catalog:'
+        version: 1.0.2(next@16.2.12(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1390,6 +1390,9 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.2.7)
+      next:
+        specifier: 'catalog:'
+        version: 16.2.12(@babel/core@7.29.7(supports-color@8.1.1))(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       radix-ui:
         specifier: 'catalog:'
         version: 1.5.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

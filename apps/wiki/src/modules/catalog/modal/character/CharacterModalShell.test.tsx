@@ -645,31 +645,15 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
   });
 
-  it('renders one original portrait without blur or a custom decode lifecycle', async () => {
-    const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
-    const decodeMock = vi.fn();
-    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
-      configurable: true,
-      value: decodeMock,
-    });
+  it('renders one original portrait without legacy blur layers', async () => {
+    renderShell();
+    await waitForPreferenceHydration();
 
-    try {
-      renderShell();
-      await waitForPreferenceHydration();
-
-      expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
-      expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-      expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
-      expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
-      expect(document.querySelector('.c-character-modal__media-image--large')).not.toBeInTheDocument();
-      expect(decodeMock).not.toHaveBeenCalled();
-    } finally {
-      if (decodeDescriptor) {
-        Object.defineProperty(HTMLImageElement.prototype, 'decode', decodeDescriptor);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
-      }
-    }
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-character-modal__media-image--large')).not.toBeInTheDocument();
   });
 
   it('uses portrait query for modal media, preview, and URL replacement', async () => {
@@ -737,20 +721,20 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
   });
 
-  it('shows a prefetched thumbnail while a switched portrait loads its original', async () => {
+  it('shows a decoded prefetched thumbnail until the switched portrait decode completes', async () => {
     const user = userEvent.setup();
     const malePortrait = portrait(
-      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.webp',
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.image.0123456789.webp',
       900,
       1200,
     );
     const femalePortrait = portrait(
-      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-female.webp',
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-female.image.123456789a.webp',
       900,
       1200,
     );
     const specialPortrait = portrait(
-      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-special.webp',
+      'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-special.image.23456789ab.webp',
       900,
       1200,
     );
@@ -774,6 +758,7 @@ describe('CharacterModalShell', () => {
       sizes = '';
       src = '';
       srcset = '';
+      decode = vi.fn(async () => undefined);
 
       get currentSrc() {
         return this.src ? new URL(this.src, window.location.href).href : '';
@@ -802,7 +787,10 @@ describe('CharacterModalShell', () => {
 
       expect(prefetchedImages.map((image) => (
         new URL(image.src, window.location.href).searchParams.get('url')
-      ))).toEqual([femalePortrait.url, specialPortrait.url]);
+      ))).toEqual([
+        '/_daoyuan/image/characters/images/v1/handoff-prefetch-female.image.123456789a.webp',
+        '/_daoyuan/image/characters/images/v1/handoff-prefetch-special.image.23456789ab.webp',
+      ]);
 
       const femaleThumbnail = prefetchedImages[0];
       expect(femaleThumbnail).toMatchObject({
@@ -815,6 +803,7 @@ describe('CharacterModalShell', () => {
       await act(async () => {
         femaleThumbnail.onload?.();
       });
+      expect(femaleThumbnail.decode).toHaveBeenCalledOnce();
       await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
       const original = screen.getByRole('img', { name: character.name });
@@ -824,8 +813,22 @@ describe('CharacterModalShell', () => {
       expect(original).toHaveAttribute('src', femalePortrait.url);
       expect(thumbnail).toHaveAttribute('src', femaleThumbnail.currentSrc);
 
+      let finishOriginalDecode: (() => void) | undefined;
+      const originalDecode = vi.fn(() => new Promise<void>((resolve) => {
+        finishOriginalDecode = resolve;
+      }));
+      Object.defineProperty(original, 'decode', {
+        configurable: true,
+        value: originalDecode,
+      });
       await act(async () => {
         fireEvent.load(original);
+      });
+      expect(originalDecode).toHaveBeenCalledOnce();
+      expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toBeInTheDocument();
+
+      await act(async () => {
+        finishOriginalDecode?.();
       });
       await waitFor(() => {
         expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();

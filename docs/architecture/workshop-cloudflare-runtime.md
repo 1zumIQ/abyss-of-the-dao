@@ -1,13 +1,15 @@
 # Workshop Cloudflare 目标运行时架构
 
-> 状态：Accepted；本地双 Provider 实现完成，远端资源与 Preview 验收待执行
+> 状态：Accepted；本地双 Provider 实现完成，Workers Builds 目标已接受，远端待执行
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-07-31
+> 最近更新：2026-08-01
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
+> 与
+> [`../decisions/2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
 >
 > 迁移规格：
 > [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
@@ -129,6 +131,10 @@ Cloudflare aliases，确保 client、RSC、SSR 与 custom Worker environment 选
 `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 或值不匹配就直接失败。Cloudflare source
 preparation 只清理 WDK 拥有的 ignored route tree 与互不兼容的 generated route
 types，不改业务源码。
+
+平台图片也遵守该边界：Workshop UI 只依赖 `#workshop/image`，与 Wiki 共享
+`@daoyuan/ui/image` 的中性 contract 与 Next adapter；Vercel 使用原生 `next/image`，
+Cloudflare 由 vinext shim 接管同一入口，不复用 Wiki 私有 Catalog source endpoint。
 
 部署 composition root 复用同一个严格选择器，不再维护第二套平台判断：
 
@@ -480,9 +486,12 @@ DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=production \
 pnpm deploy:workshop
 ```
 
-Cloudflare Builds 将相同的两个选择变量配置为 build variables，Build command 使用
+Cloudflare Builds 将相同的两个选择变量配置为 build variables；Preview project 监听
+`dev-cf` 和其它 branch/PR，Production project 只监听 `main-cf`。Build command 使用
 `pnpm deploy:workshop:prepare`，Deploy command 使用
-`pnpm deploy:workshop:publish`。Vercel Git deployment 由
+`pnpm deploy:workshop:publish`；最终 root、commands 与 watch paths 由
+[`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md) 收敛并验证。
+Vercel Git deployment 由
 `apps/workshop/vercel.json` 固定注入 `vercel`，并通过 Turbo
 `--filter=@daoyuan/workshop...` 恢复完整依赖构建图。两边都不依赖运行时自动探测。
 

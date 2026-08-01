@@ -1,12 +1,12 @@
 # Wiki vinext / Cloudflare 迁移规格
 
-> 状态：Implemented locally；Cloudflare Preview/Production 验收待单独授权
+> 状态：Implemented locally；Workers Builds 目标已接受，远端连接与验收待执行
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-07-31
+> 最近更新：2026-08-01
 >
-> 决策依据：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
+> 决策依据：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
 >
 > 目标架构：[`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)
 
@@ -307,15 +307,17 @@ schema、adapter interface、migration command 或占位实现。
 
 - `dev-cf` 及其产物只部署到 Cloudflare；不得触发 Vercel Git integration、CLI deploy、
   promote、domain/env 修改或 redirect。
-- Cloudflare Workers Builds/Git integration 不连接或保持禁用；push、PR、普通 CI、
-  `pnpm build` 与 `pnpm check` 只验证，不上传 version、不更新 triggers、不创建 deployment。
-- Preview/Production deploy、version upload/promotion、rollback、variable 与 Custom Domain
-  变更只能由独立、显式、不可缓存的 Wrangler command 执行，并继续受外部写入授权约束。
-- Preview/Production 都先使用 `wrangler versions upload --strict` 上传候选 version，
-  通过 candidate version preview smoke test 后，再用精确 version UUID 执行
-  `wrangler versions deploy <UUID>@100% --yes`。
-- V1 不使用 gradual deployment、traffic split 或 version affinity。每个上传版本记录
-  Git SHA/tag/message，Production 只发布通过门禁的精确版本 ID。
+- Cloudflare Workers Builds 连接现有 GitHub 仓库：`dev-cf` 成功 push 自动更新活动 Preview，
+  `main-cf` 成功 push 自动更新活动 Production；两条 branch 都不得触发 Vercel deployment。
+- 其它 branch/PR 只在 Wiki Preview Worker 项目执行 non-production build，以 version upload
+  生成独立 Preview URL，不更新活动 Preview 或 Production，也不进入 Production secret/
+  binding plane。
+- Workers Builds API 支持按 branch/commit 手动触发云端 build；现有显式 Wrangler
+  build/upload/deploy/rollback command 在职责重新评审前保留为本地诊断与应急入口。
+- 自动 Preview/Production deploy 都保持单版本活动 deployment，不使用 gradual deployment、
+  traffic split 或 version affinity。
+- 每个上传版本记录 Git branch/commit/message，Production 只激活成功完成目标
+  build/deploy command 的精确版本。
 - 回滚通过 `wrangler rollback <VERSION_ID>` 把对应 Worker 恢复为单版本 100% deployment。
   回滚不恢复 Upstash 数据、vars、Custom Domain、trigger 或其它非 versioned resource；
   这些变更必须有独立兼容/回退步骤。
@@ -323,6 +325,10 @@ schema、adapter interface、migration command 或占位实现。
   新 Cloudflare canonical 修改旧站。
 - 同一 Git revision、Catalog 生成物和无 credential/HMAC/key build 输入可以在本地分别产生 Next 与
   vinext 基线，用于差异分析；本地 Next build 不授权远端 Vercel deploy。
+
+跨 Wiki/Workshop 的 trigger、secret、手动 build 和 branch lifecycle 只见
+[`cloudflare-git-deployment-spec.md`](./cloudflare-git-deployment-spec.md) 与
+[`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)。
 - Wiki workspace build 必须显式选择
   `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare`；Vercel 组合 `next build`、
   Multi-Zone、既有 assets/cache/analytics，Cloudflare 组合 vinext、Workshop zone 404、

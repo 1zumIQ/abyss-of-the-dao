@@ -6,8 +6,8 @@ import {
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
 import {
-  WikiImage as Image,
-  type WikiImageProps as ImageProps,
+  Image,
+  type ImageProps,
 } from '@/platform/image/client';
 import { coverAdjustedImageSizes } from './cover-image-sizes';
 import {

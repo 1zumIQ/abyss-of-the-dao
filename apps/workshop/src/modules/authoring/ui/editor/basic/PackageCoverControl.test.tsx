@@ -41,10 +41,10 @@ vi.mock('../use-draft-assets', () => ({
   }),
 }));
 
-vi.mock('next/image', () => ({
-  default: (props: Readonly<Record<string, unknown>>) => {
+vi.mock('#workshop/image', () => ({
+  Image: (props: Readonly<Record<string, unknown>>) => {
     mockedImage.props = props;
-    return <span data-testid="next-image" />;
+    return <span data-testid="image" />;
   },
 }));
 
@@ -174,7 +174,7 @@ describe('PackageCoverControl', () => {
   it('previews privately without optimization and replaces or removes the same asset', async () => {
     render(<PackageCoverControl editable initial={assets(true)} />);
 
-    expect(screen.getByTestId('next-image')).toBeTruthy();
+    expect(screen.getByTestId('image')).toBeTruthy();
     expect(mockedImage.props).toMatchObject({
       src: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
       alt: '',

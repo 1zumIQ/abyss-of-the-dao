@@ -4,25 +4,30 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-31
+> 最近更新：2026-08-01
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)、[`2026-07-31-independent-check-ip-app.md`](../decisions/2026-07-31-independent-check-ip-app.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)、[`2026-07-31-independent-check-ip-app.md`](../decisions/2026-07-31-independent-check-ip-app.md)、[`2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
 本文是仓库当前稳定架构的事实源。后续演进不得重新讨论已确认边界；实现与文档不一致时，先修正文档，再扩大边界。
 
-Wiki 迁移到 vinext/Cloudflare Workers 的决策已接受并在 `dev-cf` 完成本地实现；远端
-Cloudflare Preview/Production 尚未发布。在完成远端迁移门禁前，本文后续记录的
+Wiki 与 Workshop 迁移到 vinext/Cloudflare Workers 的决策已接受并在 `dev-cf` 完成本地
+实现；Workers Builds/GitHub 发布控制面已接受但尚未连接，远端 Cloudflare
+Preview/Production 尚未发布。在完成远端迁移门禁前，本文后续记录的
 Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边界分别见
 [`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
-和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)。
-`dev-cf` 只用于独立 Cloudflare 线路，不部署或修改任何现有 Vercel deployment、domain、
-environment、canonical 或 redirect，也不迁移旧 Wiki 域名和浏览器本地数据。
-Cloudflare 线路只部署 Wiki，不部署或组合现有 Workshop 与 Scripts；Workshop paths
-不 proxy、不 redirect。Scripts 保持 Vercel-only：CF Wiki 在显式启用并配置
+和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)，Workshop 对应文档，
+以及跨 app 的
+[`cloudflare-git-deployment-spec.md`](./cloudflare-git-deployment-spec.md) 与
+[`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)。
+`dev-cf` 只用于 Cloudflare Preview，`main-cf` 只用于 Cloudflare Production；两者都不
+部署或修改任何现有 Vercel deployment、domain、environment、canonical 或 redirect，
+也不迁移旧 Wiki 域名和浏览器本地数据。Cloudflare 线路分别部署独立 Wiki 与 Workshop
+Workers，由 Workshop 更具体的 paths 在 ingress 分流；两个 app 不互相 source import 或
+application proxy。Scripts 保持 Vercel-only：CF Wiki 在显式启用并配置
 `SCRIPTS_ZONE_ORIGIN` 时仅把 `/scripts/**`、`/scripts-static/**` 的 `GET`/`HEAD`
 匿名只读 proxy 到该 origin，否则失败关闭 404；两个 zone 都不进入 CF Wiki
 readiness/runtime graph。
@@ -140,8 +145,10 @@ turbo.json
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
-- Wiki app-local Image Provider；Vercel 保留 `next/image`，Cloudflare 使用
-  Unpic + Images binding/Workers Cache，不能提取为尚无第二消费者的共享 package。
+- Wiki 与 Workshop 通过 `@daoyuan/ui/image` 共享中性的客户端 Image contract、
+  responsive adapter primitive 与 Next/vinext adapter；两 app 的中性图片入口不再
+  暴露 delivery unit 名称。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、
+  Images binding、Workers Cache 与 modal decode 后加载交接仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
 - 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
 
@@ -756,7 +763,7 @@ Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*
 
 Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。
 
-GitHub 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
+GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
 contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
@@ -768,7 +775,10 @@ Navigation Playwright、全仓 Production build、Next build budgets、真实 HT
 这些路径不接收产品用户 glob 输入，因此本地门禁暂时显式忽略该公告，并把
 旧 major 固定到各自可用的最新补丁。依赖方发布兼容升级后必须删除该例外。
 该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
-deployment、release 或其它外部写入。GitHub CI 若恢复，必须重新建立独立决策
+deployment、release 或其它外部写入。Cloudflare Workers Builds 的 Git deployment
+独立遵守
+[`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)，不代表恢复
+GitHub Actions Quality。GitHub Quality 若恢复，必须重新建立独立决策
 和资源预算；历史决定见
 [`2026-07-27-secretless-ci-quality-gate.md`](../decisions/2026-07-27-secretless-ci-quality-gate.md)。
 

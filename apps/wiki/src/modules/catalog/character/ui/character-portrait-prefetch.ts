@@ -1,10 +1,10 @@
 'use client';
 
-import { getImageProps } from 'next/image';
 import type {
   CharacterPortraits,
   PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
+import { getImageRequest } from '@/platform/image/client';
 import {
   isCharacterPortraitThumbnailLoaded,
   isOriginalCharacterPortraitLoaded,
@@ -33,13 +33,11 @@ function thumbnailRequestProps(portrait: PortraitAsset, url: string) {
     Math.round(PREFETCH_THUMBNAIL_WIDTH * portrait.height / portrait.width),
   );
 
-  return getImageProps({
+  return getImageRequest({
     src: url,
-    alt: '',
     width: PREFETCH_THUMBNAIL_WIDTH,
     height,
-    quality: 75,
-  }).props;
+  });
 }
 
 function settleThumbnailPrefetch(
@@ -51,6 +49,17 @@ function settleThumbnailPrefetch(
 
   pendingThumbnails.delete(url);
   if (loaded) rememberCharacterPortraitThumbnailFromImage(url, image);
+}
+
+async function settleLoadedThumbnail(url: string, image: HTMLImageElement) {
+  if (typeof image.decode === 'function') {
+    try {
+      await image.decode();
+    } catch {
+      // A successful load remains usable when an eager decode is unavailable.
+    }
+  }
+  settleThumbnailPrefetch(url, image, true);
 }
 
 export function prefetchCharacterPortraitThumbnails(
@@ -74,7 +83,9 @@ export function prefetchCharacterPortraitThumbnails(
     const request = thumbnailRequestProps(portrait, url);
     image.decoding = 'async';
     image.fetchPriority = 'low';
-    image.onload = () => settleThumbnailPrefetch(url, image, true);
+    image.onload = () => {
+      void settleLoadedThumbnail(url, image);
+    };
     image.onerror = () => settleThumbnailPrefetch(url, image, false);
     pendingThumbnails.set(url, image);
 

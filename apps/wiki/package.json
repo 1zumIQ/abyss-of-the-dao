@@ -85,7 +85,6 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
-    "@unpic/react": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/analytics": "catalog:",
     "@vercel/functions": "catalog:",

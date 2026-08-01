@@ -1,12 +1,14 @@
 import { createRef } from 'react';
 import {
+  act,
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { WikiImage } from './image';
+import { getImageRequest, Image } from './image';
 
 const portraitUrl = [
   'https://assets.example/characters/images/v1/',
@@ -30,11 +32,11 @@ function renderedImage(name: string): HTMLImageElement {
   return image;
 }
 
-describe('Cloudflare Wiki image adapter', () => {
-  it('generates responsive Unpic URLs for the private Worker image source', () => {
+describe('Cloudflare image adapter', () => {
+  it('generates responsive Unpic URLs for the private Worker image source', async () => {
     const ref = createRef<HTMLImageElement>();
     const { rerender } = render(
-      <WikiImage
+      <Image
         ref={ref}
         src={portraitUrl}
         alt="林若悠"
@@ -73,10 +75,12 @@ describe('Cloudflare Wiki image adapter', () => {
     }
 
     fireEvent.load(image);
-    expect(image.style.backgroundImage).toBe('');
+    await waitFor(() => {
+      expect(image.style.backgroundImage).toBe('');
+    });
 
     rerender(
-      <WikiImage
+      <Image
         src={alternatePortraitUrl}
         alt="林若悠"
         width={1024}
@@ -90,10 +94,70 @@ describe('Cloudflare Wiki image adapter', () => {
     expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
   });
 
+  it('builds fixed thumbnail requests through the private Worker optimizer', () => {
+    const request = getImageRequest({
+      src: portraitUrl,
+      width: 256,
+      height: 384,
+    });
+    const fallback = new URL(request.src, window.location.href);
+    const candidates = (request.srcSet ?? '')
+      .split(',')
+      .map((entry) => new URL(entry.trim().split(/\s+/u)[0]!, window.location.href));
+
+    expect(fallback.pathname).toBe('/_next/image');
+    expect(fallback.searchParams.get('w')).toBe('640');
+    expect(fallback.searchParams.get('url')).toBe(
+      '/_daoyuan/image/characters/images/v1/'
+      + '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+    );
+    expect(candidates.map((candidate) => candidate.searchParams.get('w')))
+      .toEqual(['256', '640']);
+  });
+
+  it('keeps the placeholder mounted until the loaded image finishes decoding', async () => {
+    let finishDecode: (() => void) | undefined;
+    const decode = vi.fn(() => new Promise<void>((resolve) => {
+      finishDecode = resolve;
+    }));
+    const onLoad = vi.fn();
+
+    render(
+      <Image
+        src={portraitUrl}
+        alt="林若悠"
+        width={1024}
+        height={1536}
+        placeholder="blur"
+        blurDataURL="data:image/webp;base64,UklGRg=="
+        onLoad={onLoad}
+      />,
+    );
+    const image = renderedImage('林若悠');
+    Object.defineProperty(image, 'decode', {
+      configurable: true,
+      value: decode,
+    });
+
+    fireEvent.load(image);
+
+    expect(decode).toHaveBeenCalledOnce();
+    expect(onLoad).not.toHaveBeenCalled();
+    expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
+
+    await act(async () => {
+      finishDecode?.();
+    });
+
+    expect(onLoad).toHaveBeenCalledOnce();
+    expect(onLoad.mock.calls[0]?.[0].currentTarget).toBe(image);
+    expect(image.style.backgroundImage).toBe('');
+  });
+
   it('keeps original and legacy delivery direct and forwards the image ref', () => {
     const ref = createRef<HTMLImageElement>();
     const { rerender } = render(
-      <WikiImage
+      <Image
         ref={ref}
         src={portraitUrl}
         alt="林若悠"
@@ -112,7 +176,7 @@ describe('Cloudflare Wiki image adapter', () => {
     expect(image).toHaveAttribute('fetchpriority', 'high');
 
     rerender(
-      <WikiImage
+      <Image
         ref={ref}
         src="/legacy-portrait.webp"
         alt="林若悠"
@@ -126,7 +190,7 @@ describe('Cloudflare Wiki image adapter', () => {
 
   it('preserves fill positioning when historical portraits lack dimensions', () => {
     render(
-      <WikiImage
+      <Image
         src={portraitUrl}
         alt="林若悠"
         fill
