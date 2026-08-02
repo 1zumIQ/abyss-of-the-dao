@@ -110,7 +110,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     );
     expect(response.headers.get('content-length')).toBe(String(bytes.byteLength));
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=0, must-revalidate',
+      'public, max-age=0, must-revalidate, no-transform',
     );
     expect(response.headers.get('vercel-cdn-cache-control')).toBe(
       'public, s-maxage=60',
@@ -154,7 +154,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     await expect(response.text()).resolves.toBe('');
     expect(response.headers.get('etag')).toBe(etag);
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=0, must-revalidate',
+      'public, max-age=0, must-revalidate, no-transform',
     );
     expect(response.headers.get('vercel-cdn-cache-control')).toBe(
       'public, s-maxage=60',

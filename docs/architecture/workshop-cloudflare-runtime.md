@@ -200,11 +200,13 @@ bucket。两个环境使用相同 logical binding names，但指向不同资源�
 
 public immutable objects 通过 environment-specific canonical HTTPS origin 对外。
 public bucket 使用 R2 custom domain，不使用 `r2.dev`。private bucket 不配置任何
-public endpoint。
+public endpoint。public bucket CORS 仅允许同环境 canonical Workshop origin 的
+`GET`，用于浏览器直接读取 content-addressed Index 与公开对象。
 
 Registry `current.json` 的稳定公开 path 继续由 Workshop Route Handler 拥有；它读取
 private pointer、验证 descriptor，再返回受控 cache headers。不能直接把 private
-pointer bucket 暴露为 public origin。
+pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical bytes identity，
+因此使用 `no-transform` 禁止 CDN 压缩或其它 representation 转换将其弱化。
 
 ### 5.3 Browser upload
 
