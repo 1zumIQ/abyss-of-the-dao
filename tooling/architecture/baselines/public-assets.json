@@ -16,6 +16,13 @@
       "urlPath": "/apple-touch-icon.png"
     },
     {
+      "contentType": "image/png",
+      "sources": [
+        "wiki-public"
+      ],
+      "urlPath": "/daoyuan-logo.png"
+    },
+    {
       "contentType": "image/x-icon",
       "sources": [
         "wiki-public"
