@@ -15,7 +15,15 @@ const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
 
 const deploymentTargetSchema = z.enum(['preview', 'production']);
-const actionSchema = z.enum(['build', 'upload', 'check', 'deploy', 'rollback']);
+const actionSchema = z.enum([
+  'build',
+  'upload',
+  'check',
+  'deploy',
+  'rollback',
+  'builds-build',
+  'builds-deploy',
+]);
 const nonEmptyStringSchema = z.string().min(1).refine((value) => value.trim() === value);
 const customDomainRoutesSchema = z.tuple([
   z.strictObject({
@@ -43,6 +51,19 @@ const readinessSecretSchema = z.base64url().superRefine((value, context) => {
   }
 });
 
+const workersBuildInputSchema = z.strictObject({
+  CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
+  DAOYUAN_ENVIRONMENT: deploymentTargetSchema,
+  DAOYUAN_WIKI_PLATFORM_PROVIDER: z.literal('cloudflare'),
+  DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
+  DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
+  NEXT_PUBLIC_SITE_URL: bareHttpsOriginSchema,
+  NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
+  NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
+  APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
+  CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
+});
+
 const deploymentInputSchema = z.strictObject({
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
   DAOYUAN_ENVIRONMENT: deploymentTargetSchema,
@@ -67,6 +88,7 @@ const deploymentInputSchema = z.strictObject({
 
 type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
 type DeploymentInput = z.infer<typeof deploymentInputSchema>;
+type WorkersBuildInput = z.infer<typeof workersBuildInputSchema>;
 type WranglerConfig = Record<string, unknown> & {
   env?: Record<string, Record<string, unknown>>;
   assets?: Record<string, unknown>;
@@ -154,6 +176,45 @@ export const SECRET_VARIABLES = [
 
 const secretVariableNames: ReadonlySet<string> = new Set(SECRET_VARIABLES);
 
+function requiredSecretVariables(target: DeploymentTarget): readonly string[] {
+  return target === 'production'
+    ? SECRET_VARIABLES
+    : SECRET_VARIABLES.filter(
+      (name) => name !== 'DAOYUAN_PRODUCTION_READINESS_SECRET',
+    );
+}
+
+export function parseWorkersBuildInput(
+  target: DeploymentTarget,
+  environment: Readonly<Record<string, string | undefined>>,
+): WorkersBuildInput {
+  const parsed = workersBuildInputSchema.safeParse({
+    CLOUDFLARE_ACCOUNT_ID: environment.CLOUDFLARE_ACCOUNT_ID,
+    DAOYUAN_ENVIRONMENT: environment.DAOYUAN_ENVIRONMENT,
+    DAOYUAN_WIKI_PLATFORM_PROVIDER:
+      environment.DAOYUAN_WIKI_PLATFORM_PROVIDER,
+    DAOYUAN_ASSET_ORIGIN: environment.DAOYUAN_ASSET_ORIGIN,
+    DAOYUAN_ENABLE_AGENT_FRIENDLY:
+      environment.DAOYUAN_ENABLE_AGENT_FRIENDLY,
+    NEXT_PUBLIC_SITE_URL: environment.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_CANONICAL_ORIGIN:
+      environment.NEXT_PUBLIC_CANONICAL_ORIGIN,
+    NEXT_PUBLIC_LEGACY_ORIGINS: environment.NEXT_PUBLIC_LEGACY_ORIGINS,
+    APPLAUSE_ALLOWED_ORIGINS: environment.APPLAUSE_ALLOWED_ORIGINS,
+    CLOUDFLARE_WEB_ANALYTICS_TOKEN:
+      environment.CLOUDFLARE_WEB_ANALYTICS_TOKEN,
+  });
+  if (
+    !parsed.success
+    || parsed.data.DAOYUAN_ENVIRONMENT !== target
+    || parsed.data.NEXT_PUBLIC_SITE_URL
+      !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN
+  ) {
+    throw new Error('Invalid Cloudflare Workers Builds input');
+  }
+  return parsed.data;
+}
+
 function commandEnvVars(input: DeploymentInput): Record<string, string> {
   return Object.fromEntries(
     Object.entries(input).filter((entry): entry is [string, string] => (
@@ -208,6 +269,45 @@ async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, 
     }
   }
   return env;
+}
+
+async function isolatedWorkersBuildEnv(
+  input: WorkersBuildInput,
+): Promise<Record<string, string>> {
+  const environment: Record<string, string> = {
+    ...Object.fromEntries(Object.entries(process.env).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    )),
+    ...input,
+    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+  };
+  for (const name of [
+    ...SECRET_VARIABLES,
+    'DAOYUAN_AUTH_ORIGIN',
+    'DAOYUAN_DISCORD_CLIENT_ID',
+    'KV_REST_API_URL',
+  ]) {
+    environment[name] = '';
+  }
+  for (const filename of [
+    '.env.production.local',
+    '.env.local',
+    '.env.production',
+    '.env',
+  ]) {
+    try {
+      const fileValues = parseEnv(await readFile(resolve(projectRoot, filename), 'utf8'));
+      for (const name of Object.keys(fileValues)) {
+        if (!(name in input)) environment[name] = '';
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return environment;
 }
 
 function containsSecretVariable(value: unknown): boolean {
@@ -340,6 +440,103 @@ async function build(input: DeploymentInput): Promise<void> {
   );
 }
 
+async function readWranglerConfig(path: string): Promise<WranglerConfig> {
+  const errors: Array<{ error: number; offset: number; length: number }> = [];
+  const decoded = parseJsonc(
+    await readFile(path, 'utf8'),
+    errors,
+    { allowTrailingComma: true },
+  ) as WranglerConfig;
+  if (errors.length > 0 || !decoded || typeof decoded !== 'object') {
+    throw new Error('Wrangler config is invalid.');
+  }
+  return decoded;
+}
+
+async function assertWorkersBuildArtifact(
+  target: DeploymentTarget,
+): Promise<void> {
+  const source = await readWranglerConfig(resolve(projectRoot, 'wrangler.jsonc'));
+  const builtDirectory = resolve(projectRoot, 'dist/server');
+  const built = await readWranglerConfig(resolve(builtDirectory, 'wrangler.json'));
+  const expectedName = target === 'preview'
+    ? 'daoyuan-wiki-preview'
+    : 'daoyuan-wiki';
+  const expectedSecrets = requiredSecretVariables(target);
+  const declaredSecrets = z.strictObject({
+    required: z.array(z.string()),
+  }).safeParse(built.secrets);
+  if (
+    built.name !== expectedName
+    || built.keep_vars !== true
+    || deploymentOriginFromWranglerConfig(target, source)
+      !== customDomainOrigin(built)
+    || !declaredSecrets.success
+    || declaredSecrets.data.required.length !== expectedSecrets.length
+    || expectedSecrets.some(
+      (name) => !declaredSecrets.data.required.includes(name),
+    )
+    || typeof built.main !== 'string'
+    || typeof built.assets?.directory !== 'string'
+    || containsSecretVariable(built.vars)
+  ) {
+    throw new Error('Cloudflare Workers Builds artifact is invalid.');
+  }
+  await Promise.all([
+    access(resolve(builtDirectory, built.main), constants.R_OK),
+    access(resolve(builtDirectory, built.assets.directory), constants.R_OK),
+  ]).catch(() => {
+    throw new Error('Cloudflare Workers Builds artifact files are unavailable.');
+  });
+}
+
+async function buildForWorkersBuilds(
+  target: DeploymentTarget,
+  input: WorkersBuildInput,
+): Promise<void> {
+  const environment = await isolatedWorkersBuildEnv(input);
+  await runCommand(
+    resolve(monorepoRoot, 'node_modules/.bin/tsx'),
+    [resolve(monorepoRoot, 'packages/catalog-data/src/public/sync-wiki-public.ts')],
+    environment,
+  );
+  await runCommand(
+    resolve(projectRoot, 'node_modules/.bin/vinext'),
+    ['build'],
+    environment,
+  );
+  await assertWorkersBuildArtifact(target);
+}
+
+export function workersBuildsDeployArguments(): string[] {
+  return [
+    'deploy',
+    '--config',
+    resolve(projectRoot, 'dist/server/wrangler.json'),
+    '--cwd',
+    projectRoot,
+    '--strict',
+    '--keep-vars',
+  ];
+}
+
+async function deployFromWorkersBuilds(
+  target: DeploymentTarget,
+  input: WorkersBuildInput,
+): Promise<void> {
+  await assertWorkersBuildArtifact(target);
+  await runCommand(
+    resolve(projectRoot, 'node_modules/.bin/wrangler'),
+    workersBuildsDeployArguments(),
+    {
+      CLOUDFLARE_ACCOUNT_ID: input.CLOUDFLARE_ACCOUNT_ID,
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+      WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+    },
+  );
+}
+
 export function wranglerArguments(
   action: 'upload' | 'check' | 'deploy' | 'rollback',
   directory: string,
@@ -434,6 +631,12 @@ async function wrangler(
 async function main(): Promise<void> {
   const target = deploymentTargetSchema.parse(process.argv[2]);
   const action = actionSchema.parse(process.argv[3]);
+  if (action === 'builds-build' || action === 'builds-deploy') {
+    const input = parseWorkersBuildInput(target, process.env);
+    if (action === 'builds-build') await buildForWorkersBuilds(target, input);
+    else await deployFromWorkersBuilds(target, input);
+    return;
+  }
   const input = await readDeploymentInput(target);
 
   if (action === 'build') await build(input);

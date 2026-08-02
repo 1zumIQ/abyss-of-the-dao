@@ -10,6 +10,7 @@ import {
   formatCloudflareDevelopmentSecrets,
 } from '../../environment/cloudflare-environment';
 import {
+  cloudflareBuildsDeployArguments,
   cloudflareRuntimeSecretNames,
   parseCloudflareDeploymentInput,
 } from './cloudflare';
@@ -51,6 +52,14 @@ function deploymentEnvironment(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('deploys Workers Builds artifacts without re-uploading runtime secrets', () => {
+    const args = cloudflareBuildsDeployArguments('/workspace/apps/workshop');
+
+    expect(args).toContain('--keep-vars');
+    expect(args).toContain('--strict');
+    expect(args).not.toContain('--secrets-file');
+  });
+
   it('projects only the selected Preview runtime bindings', () => {
     const input = parseCloudflareDeploymentInput(
       'preview',
