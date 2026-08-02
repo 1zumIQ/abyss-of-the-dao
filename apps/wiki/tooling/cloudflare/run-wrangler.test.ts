@@ -5,9 +5,7 @@ import {
   materializeWranglerConfig,
   parseDeploymentInput,
   runtimeSecrets,
-  parseWorkersBuildInput,
   SECRET_VARIABLES,
-  workersBuildsDeployArguments,
   wranglerArguments,
 } from './run-wrangler';
 
@@ -45,52 +43,6 @@ function deploymentInput(target: 'preview' | 'production') {
 }
 
 describe('Cloudflare Wrangler command boundary', () => {
-  it('decodes the exact Preview Workers Builds selection', () => {
-    expect(parseWorkersBuildInput('preview', {
-      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
-      DAOYUAN_ENVIRONMENT: 'preview',
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
-      DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
-      DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
-      NEXT_PUBLIC_SITE_URL: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_CANONICAL_ORIGIN: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_LEGACY_ORIGINS: '',
-      APPLAUSE_ALLOWED_ORIGINS: '',
-      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
-    })).toEqual({
-      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
-      DAOYUAN_ENVIRONMENT: 'preview',
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
-      DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
-      DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
-      NEXT_PUBLIC_SITE_URL: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_CANONICAL_ORIGIN: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_LEGACY_ORIGINS: '',
-      APPLAUSE_ALLOWED_ORIGINS: '',
-      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
-    });
-    expect(() => parseWorkersBuildInput('preview', {
-      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
-      DAOYUAN_ENVIRONMENT: 'production',
-      DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
-      DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
-      DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
-      NEXT_PUBLIC_SITE_URL: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_CANONICAL_ORIGIN: TARGET_ORIGINS.preview,
-      NEXT_PUBLIC_LEGACY_ORIGINS: '',
-      APPLAUSE_ALLOWED_ORIGINS: '',
-      CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
-    })).toThrow('Invalid Cloudflare Workers Builds input');
-  });
-
-  it('deploys Workers Builds artifacts without re-uploading runtime secrets', () => {
-    const args = workersBuildsDeployArguments();
-
-    expect(args).toContain('--keep-vars');
-    expect(args).toContain('--strict');
-    expect(args).not.toContain('--secrets-file');
-  });
-
   it('derives each public origin from its Wrangler custom domain route', () => {
     const config = {
       routes: [{ pattern: 'cf.daoyuan.mayuworld.com', custom_domain: true }],

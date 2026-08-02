@@ -6,11 +6,13 @@ import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import {
+  cloudflareWorkersBuildEnvironment,
   cloudflareDevelopmentEnvironment,
   formatCloudflareDevelopmentSecrets,
+  parseCloudflareWorkersBuildInput,
 } from '../../environment/cloudflare-environment';
 import {
-  cloudflareBuildsDeployArguments,
+  cloudflareWorkersDeployArguments,
   cloudflareRuntimeSecretNames,
   parseCloudflareDeploymentInput,
 } from './cloudflare';
@@ -52,12 +54,45 @@ function deploymentEnvironment(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
-  it('deploys Workers Builds artifacts without re-uploading runtime secrets', () => {
-    const args = cloudflareBuildsDeployArguments('/workspace/apps/workshop');
+  it('isolates the public Workers Builds input from runtime secrets', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-builds-env-'));
+    const input = parseCloudflareWorkersBuildInput({
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: '{"schemaVersion":1}',
+      DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://objects.example',
+      PUBLIC_SITE_ORIGIN: 'https://preview.example',
+    });
+    try {
+      const environment = await cloudflareWorkersBuildEnvironment(projectRoot, {
+        NODE_ENV: 'production',
+        DAOYUAN_ENVIRONMENT: 'production',
+        PATH: '/bin',
+        DAOYUAN_AUTH_SESSION_SECRET: 'must-not-survive',
+        STORAGE_PROD_DATABASE_URL: 'must-not-survive',
+        VERCEL_ENV: 'production',
+      }, input);
 
-    expect(args).toContain('--keep-vars');
-    expect(args).toContain('--strict');
-    expect(args).not.toContain('--secrets-file');
+      expect(environment).toMatchObject(input);
+      expect(environment.DAOYUAN_AUTH_SESSION_SECRET).toBe('');
+      expect(environment.STORAGE_PROD_DATABASE_URL).toBe('');
+      expect(environment.VERCEL_ENV).toBe('');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves dashboard runtime bindings in Workers Builds deploys', () => {
+    for (const action of ['deploy', 'upload'] as const) {
+      const arguments_ = cloudflareWorkersDeployArguments(
+        '/workspace/apps/workshop',
+        action,
+      );
+      expect(arguments_).toContain('--keep-vars');
+      expect(arguments_).toContain('--strict');
+      expect(arguments_).not.toContain('--secrets-file');
+    }
   });
 
   it('projects only the selected Preview runtime bindings', () => {

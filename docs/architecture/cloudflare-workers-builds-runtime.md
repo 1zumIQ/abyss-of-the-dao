@@ -176,6 +176,36 @@ Cloudflare Dashboard/API 保存 provider-owned repo connection、trigger UUID、
 secret value 和 build history。V1 不新增远端配置 drift 系统，也不把 provider-generated
 credential 或 secret value 拉回 Git。
 
+### 7.1 V1 static expected configuration
+
+| Delivery unit | Root directory | Build command | Production deploy command | Non-production deploy command |
+| :--- | :--- | :--- | :--- | :--- |
+| Wiki | `apps/wiki` | `pnpm cloudflare-builds:prepare` | `pnpm cloudflare-builds:deploy` | `pnpm cloudflare-builds:upload` |
+| Workshop | `apps/workshop` | `pnpm cloudflare-builds:prepare` | `pnpm cloudflare-builds:deploy` | `pnpm cloudflare-builds:upload` |
+
+两个 Preview project 的 production branch 都是 `dev-cf`；non-production branch builds
+启用并排除 `dev-cf`、`main-cf`。两个 Production project 的 production branch 都是
+`main-cf`，non-production branch builds 禁用。Build watch paths 按 delivery unit 配置：
+
+- Wiki：`apps/wiki/*`、`packages/*`、`package.json`、`pnpm-lock.yaml`、
+  `pnpm-workspace.yaml`、`turbo.json`、`.node-version`；
+- Workshop：`apps/workshop/*`、`packages/*`、`package.json`、`pnpm-lock.yaml`、
+  `pnpm-workspace.yaml`、`turbo.json`、`.node-version`。
+
+共同 build variables 为 `NODE_VERSION`、`PNPM_VERSION` 和显式目标
+`DAOYUAN_ENVIRONMENT`。Wiki 另有 `DAOYUAN_WIKI_PLATFORM_PROVIDER`、
+`DAOYUAN_ASSET_ORIGIN`、`DAOYUAN_ENABLE_AGENT_FRIENDLY`、`NEXT_PUBLIC_SITE_URL`、
+`NEXT_PUBLIC_CANONICAL_ORIGIN`、`CLOUDFLARE_WEB_ANALYTICS_TOKEN`；禁用的 legacy/applause
+origin list 缺省为空，不需要在 trigger 中保存空值。Workshop 另有
+`DAOYUAN_WORKSHOP_PLATFORM_PROVIDER`、`DAOYUAN_WORKSHOP_ZONE_ENABLED`、
+`DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`、
+`DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`、`PUBLIC_SITE_ORIGIN`。
+
+Runtime secret key inventory 继续由各 delivery unit 的 Wrangler schema 和对应 runtime
+文档维护。Workers Builds 入口不接收 runtime secret value；Wrangler 使用
+`secrets.required` 失败关闭，并以 `keep_vars` 保留 Dashboard 管理的 runtime vars、secrets
+与 bindings。
+
 ## 8. Branch lifecycle
 
 - `dev-cf` 保留并作为 Cloudflare Preview 长期分支。
