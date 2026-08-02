@@ -9,6 +9,7 @@ import {
 import type {
   WorkshopValidationExecutionDispatcher,
 } from '@/modules/validation/server/request-service';
+import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
 
 const KNOWN_STATUSES = new Set([
   'queued',
@@ -25,7 +26,10 @@ export const workshopValidationExecutionDispatcher:
 WorkshopValidationExecutionDispatcher = Object.freeze({
   async enqueueValidationRun(rawValidationRunId) {
     const validationRunId = validationRunIdSchema.parse(rawValidationRunId);
-    const workflowRunId = `validation:${validationRunId}`;
+    const workflowRunId = cloudflareWorkflowInstanceId(
+      'validation',
+      validationRunId,
+    );
     const input = validationExecutionWorkflowInputCodec.encode({ validationRunId });
     try {
       const instance = await env.WORKSHOP_VALIDATION_WORKFLOW.create({
