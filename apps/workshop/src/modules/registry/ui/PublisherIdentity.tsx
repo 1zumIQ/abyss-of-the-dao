@@ -3,8 +3,8 @@ import Link from 'next/link';
 import {
   publisherInitial,
   publisherPageRoute,
-  type PublicPublisherSummaryV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
+import type { PublicPublisherSummaryV1 } from '@/modules/registry/domain/contracts';
 
 export interface PublisherIdentityProps {
   publisher: PublicPublisherSummaryV1 | null;

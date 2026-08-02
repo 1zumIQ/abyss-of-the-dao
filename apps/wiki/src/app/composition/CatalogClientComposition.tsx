@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, type ReactNode } from 'react';
-import {
-  ApplauseProvider, type ApplauseActionButtonComponent, } from '@/modules/catalog/applause/client';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
+import type { ApplauseActionButtonComponent } from '@/modules/catalog/applause/client/ui-dependencies';
+import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client/provider';
 import { CharacterActionButton } from '@/modules/catalog/preferences/ui/CharacterActionButton';
-import { useToast } from '@/shared/ui';
+import { useToast } from '@/shared/ui/ToastProvider';
 import { AuthClientComposition } from './AuthClientComposition';
 import { GalleryClientComposition } from './GalleryClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';

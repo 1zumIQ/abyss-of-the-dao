@@ -5,7 +5,7 @@ import { useAuth } from '@/modules/auth/client';
 import {
   GalleryClientProvider,
   type GalleryClientDependencies,
-} from '@/modules/catalog/gallery/client';
+} from '@/modules/catalog/gallery/client/gallery-client-context';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { consumeShareModalPendingTarget } from '@/modules/catalog/sharing/modal-opening';

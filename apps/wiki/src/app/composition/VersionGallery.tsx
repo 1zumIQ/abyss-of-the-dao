@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { GalleryClient } from '@/modules/catalog/gallery/client';
+import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { loadVersionGalleryData } from '@/modules/catalog/gallery/server';
 
 export type VersionGalleryProps = {

@@ -205,7 +205,14 @@ export type ClientChunkMeasurement = Readonly<{
 }>;
 
 export type ClientChunkMarkerViolation = Readonly<{
-  dependency: 'PostCSS' | 'transport verifier' | 'zip.js';
+  dependency:
+    | 'CodeMirror'
+    | 'Dagre'
+    | 'PostCSS'
+    | 'react-markdown'
+    | 'transport verifier'
+    | 'XYFlow'
+    | 'zip.js';
   chunk: string;
 }>;
 
@@ -230,6 +237,8 @@ export type WorkshopNextBuildReport = Readonly<{
   configurationsRoute: ClientChunkMeasurement;
   configurationForbiddenDependencies:
     readonly ClientChunkMarkerViolation[];
+  directoryRoute: ClientChunkMeasurement;
+  directoryForbiddenDependencies: readonly ClientChunkMarkerViolation[];
   functionTraceHighWater: FunctionTraceMeasurement;
   functionTraces: readonly FunctionTraceMeasurement[];
   tracesOverTwentyMebibytes: number;
@@ -252,6 +261,7 @@ const PRIVATE_AUTHORING_EDITOR_ROUTES = Object.freeze([
 
 const CONFIGURATIONS_ROUTE =
   'workshop/(consumer)/configurations/page';
+const DIRECTORY_ROUTE = 'workshop/(consumer)/page';
 
 const CONFIGURATION_FORBIDDEN_MARKERS = Object.freeze([
   {
@@ -265,6 +275,28 @@ const CONFIGURATION_FORBIDDEN_MARKERS = Object.freeze([
   {
     dependency: 'transport verifier',
     patterns: ['workshop-dymod/transport-verifier'],
+  },
+] as const satisfies readonly Readonly<{
+  dependency: ClientChunkMarkerViolation['dependency'];
+  patterns: readonly string[];
+}>[]);
+
+const DIRECTORY_FORBIDDEN_MARKERS = Object.freeze([
+  {
+    dependency: 'react-markdown',
+    patterns: ['github.com/remarkjs/react-markdown', '/react-markdown@'],
+  },
+  {
+    dependency: 'XYFlow',
+    patterns: ['/@xyflow/', '@xyflow+react'],
+  },
+  {
+    dependency: 'CodeMirror',
+    patterns: ['/@codemirror/', '@codemirror+'],
+  },
+  {
+    dependency: 'Dagre',
+    patterns: ['/@dagrejs/', '@dagrejs+'],
   },
 ] as const satisfies readonly Readonly<{
   dependency: ClientChunkMarkerViolation['dependency'];
@@ -424,14 +456,18 @@ function measureClientEntry(
   };
 }
 
-function findForbiddenConfigurationDependencies(
+function findForbiddenDependencies(
   buildRoot: string,
   measurement: ClientChunkMeasurement,
+  markers: readonly Readonly<{
+    dependency: ClientChunkMarkerViolation['dependency'];
+    patterns: readonly string[];
+  }>[],
 ): ClientChunkMarkerViolation[] {
   const violations: ClientChunkMarkerViolation[] = [];
   for (const chunk of measurement.chunks) {
     const source = readFileSync(path.join(buildRoot, chunk), 'utf8');
-    for (const marker of CONFIGURATION_FORBIDDEN_MARKERS) {
+    for (const marker of markers) {
       if (marker.patterns.some((pattern) => source.includes(pattern))) {
         violations.push({
           dependency: marker.dependency,
@@ -657,6 +693,14 @@ export function readWorkshopNextBuildReport(
       }`,
     );
   }
+  const directoryRoute = publicRoutes.find(({ route }) => (
+    route === DIRECTORY_ROUTE
+  ));
+  if (!directoryRoute) {
+    throw new Error(
+      `The Next build is missing directory route manifest: ${DIRECTORY_ROUTE}`,
+    );
+  }
 
   const traces = listFiles(
     appBuildRoot,
@@ -677,7 +721,17 @@ export function readWorkshopNextBuildReport(
     privateAuthoringEditorRoutes,
     configurationsRoute,
     configurationForbiddenDependencies:
-      findForbiddenConfigurationDependencies(buildRoot, configurationsRoute),
+      findForbiddenDependencies(
+        buildRoot,
+        configurationsRoute,
+        CONFIGURATION_FORBIDDEN_MARKERS,
+      ),
+    directoryRoute,
+    directoryForbiddenDependencies: findForbiddenDependencies(
+      buildRoot,
+      directoryRoute,
+      DIRECTORY_FORBIDDEN_MARKERS,
+    ),
     functionTraceHighWater: traces[0],
     functionTraces: traces,
     tracesOverTwentyMebibytes: traces.filter(({ bytes }) => (
@@ -742,6 +796,13 @@ export function collectWorkshopNextBuildBudgetViolations(
   for (const violation of report.configurationForbiddenDependencies) {
     violations.push(
       `configurations initial JS contains ${violation.dependency} (${
+        violation.chunk
+      })`,
+    );
+  }
+  for (const violation of report.directoryForbiddenDependencies) {
+    violations.push(
+      `directory initial JS contains ${violation.dependency} (${
         violation.chunk
       })`,
     );
@@ -895,6 +956,13 @@ export function formatWorkshopNextBuildReport(
       report.configurationForbiddenDependencies.length === 0
         ? 'none'
         : report.configurationForbiddenDependencies.map((violation) => (
+          `${violation.dependency} (${violation.chunk})`
+        )).join(', ')
+    }`,
+    `Workshop directory forbidden initial dependencies: ${
+      report.directoryForbiddenDependencies.length === 0
+        ? 'none'
+        : report.directoryForbiddenDependencies.map((violation) => (
           `${violation.dependency} (${violation.chunk})`
         )).join(', ')
     }`,

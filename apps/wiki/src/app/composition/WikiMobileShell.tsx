@@ -18,10 +18,10 @@ import {
   type MobileShellTab,
 } from '@daoyuan/ui/mobile-shell';
 
-import { useAuth } from '@/modules/auth/client';
+import { useAuth } from '@/modules/auth/client/AuthProvider';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { WikiMainNavigationLink } from '@/shared/ui';
+import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <WikiMainNavigationLink href={href as Route} {...props} />;

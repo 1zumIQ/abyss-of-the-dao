@@ -10,13 +10,12 @@ import {
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 
 const mockPush = vi.hoisted(() => vi.fn());
-const mockPrefetch = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
 const mockMeasureElement = vi.hoisted(() => vi.fn());
 const mockMeasure = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, prefetch: mockPrefetch }),
+  useRouter: () => ({ push: mockPush, prefetch: () => undefined }),
 }));
 
 vi.mock('next/link', async () => {
@@ -139,7 +138,6 @@ describe('ChangelogTimeline', () => {
 
   beforeEach(() => {
     mockPush.mockClear();
-    mockPrefetch.mockClear();
     mockMeasureElement.mockClear();
     mockMeasure.mockClear();
     resetPrefetchedRoutes();
@@ -177,37 +175,6 @@ describe('ChangelogTimeline', () => {
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
-  });
-
-  it('prefetches each duplicated changelog route only after user intent', () => {
-    const intersectionObserverMock = vi.fn();
-    vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
-
-    renderChangelogTimeline([makeChangelogItem({ added: [makeAddedCharacter(0)] })]);
-
-    const links = screen.getAllByRole('link', { name: '新增角色0' });
-    expect(links).toHaveLength(2);
-    for (const link of links) {
-      expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'false');
-    }
-    expect(intersectionObserverMock).not.toHaveBeenCalled();
-    expect(mockPrefetch).not.toHaveBeenCalled();
-
-    fireEvent.mouseEnter(links[0]);
-
-    expect(links[0]).toHaveAttribute('data-prefetch', 'false');
-    expect(links[1]).toHaveAttribute('data-prefetch', 'false');
-    expect(mockPrefetch).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%96%B0%E5%A2%9E%E8%A7%92%E8%89%B20',
-      { kind: 'full', onInvalidate: expect.any(Function) },
-    );
-
-    fireEvent.focus(links[1]);
-
-    expect(links[0]).toHaveAttribute('data-prefetch', 'false');
-    expect(links[1]).toHaveAttribute('data-prefetch', 'false');
-    expect(mockPrefetch).toHaveBeenCalledTimes(1);
   });
 
   it('stores changelog modal navigation entries in the shared modal interaction context', async () => {

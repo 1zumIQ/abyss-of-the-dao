@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type {
   PublicPackageListItemV2,
   PublicPublisherDetailV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/contracts';
 import { PageIntro } from '@/modules/shell/static-ui';
 
 import { PackageDirectory } from './PackageDirectory';

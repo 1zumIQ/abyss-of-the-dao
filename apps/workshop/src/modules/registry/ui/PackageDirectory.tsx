@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { PublicPackageListItemV2 } from '@/modules/registry/domain';
+import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
 
 import { PackageCard } from './PackageCard';
 

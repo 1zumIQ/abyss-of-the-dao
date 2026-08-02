@@ -1,7 +1,6 @@
 'use client';
 
-
-import type { PublicThumbnailV1 } from '@/modules/registry/domain';
+import type { PublicThumbnailV1 } from '@/modules/registry/domain/contracts';
 import { Image } from '#workshop/image';
 
 const PLACEHOLDER_PALETTES = Object.freeze([

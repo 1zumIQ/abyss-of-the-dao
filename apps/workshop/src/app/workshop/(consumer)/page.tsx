@@ -4,10 +4,10 @@ import { notFound } from 'next/navigation';
 import {
   parseDirectorySearchParams,
   type DirectorySearchParams,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
 import {
   WorkshopPreviewConsumerDirectoryPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

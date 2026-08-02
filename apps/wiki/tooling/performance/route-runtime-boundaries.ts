@@ -17,6 +17,17 @@ const RUNTIME_CHROME_CLIENT_MODULE =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
 const DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE =
   '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
+const ROOT_LAYOUT_ENTRY = '[project]/apps/wiki/src/app/layout';
+const rootLayoutForbiddenMarkers = [
+  {
+    dependency: 'Orama',
+    patterns: ['orama/orama', '@orama+orama', 'github.com/oramasearch'],
+  },
+  {
+    dependency: 'ApplauseStore',
+    patterns: ['class ApplauseStore', 'ApplauseStore='],
+  },
+] as const;
 
 const routeRuntimeExpectations = [
   {
@@ -65,6 +76,10 @@ export type WikiRouteRuntimeMeasurement = Readonly<{
 
 export type WikiRouteRuntimeBoundaryReport = Readonly<{
   routes: readonly WikiRouteRuntimeMeasurement[];
+  rootLayoutForbiddenDependencies: readonly Readonly<{
+    chunk: string;
+    dependency: 'ApplauseStore' | 'Orama';
+  }>[];
 }>;
 
 export class WikiRouteRuntimeBoundaryError extends Error {
@@ -88,7 +103,12 @@ export function readWikiRouteRuntimeBoundaryReport(
   const routes = routeRuntimeExpectations.map((expectation) => (
     readRouteRuntimeMeasurement(buildRoot, expectation)
   ));
-  return Object.freeze({ routes: Object.freeze(routes) });
+  return Object.freeze({
+    routes: Object.freeze(routes),
+    rootLayoutForbiddenDependencies: Object.freeze(
+      readRootLayoutForbiddenDependencies(buildRoot),
+    ),
+  });
 }
 
 export function verifyWikiRouteRuntimeBoundaries(
@@ -109,6 +129,9 @@ export function verifyWikiRouteRuntimeBoundaries(
     resolveProjectLocalBuildRoot(appRoot, distDir),
   );
   const violations = [...runtimeViolations, ...clientReferenceViolations];
+  violations.push(...report.rootLayoutForbiddenDependencies.map((violation) => (
+    `root layout initial JS contains ${violation.dependency} (${violation.chunk})`
+  )));
 
   if (violations.length > 0) {
     throw new WikiRouteRuntimeBoundaryError(violations);
@@ -121,12 +144,50 @@ export function formatWikiRouteRuntimeBoundaryReport(
 ): string {
   return [
     'Wiki production route runtime boundaries:',
+    `- root layout forbidden dependencies: ${
+      report.rootLayoutForbiddenDependencies.length === 0
+        ? 'none'
+        : report.rootLayoutForbiddenDependencies.map((violation) => (
+          `${violation.dependency} (${violation.chunk})`
+        )).join(', ')
+    }`,
     ...report.routes.map((route) => (
       `- ${route.pathname}: react-markdown ${
         route.includesReactMarkdown ? 'present' : 'absent'
       } (${route.initialChunkCount} initial chunks)`
     )),
   ].join('\n');
+}
+
+function readRootLayoutForbiddenDependencies(
+  buildRoot: string,
+): WikiRouteRuntimeBoundaryReport['rootLayoutForbiddenDependencies'] {
+  const manifestPath = path.join(
+    buildRoot,
+    'server',
+    'app',
+    'page_client-reference-manifest.js',
+  );
+  const manifest = parseClientReferenceManifest(manifestPath);
+  const chunks = manifest.entryJSFiles[ROOT_LAYOUT_ENTRY];
+  if (!chunks) {
+    throw new Error(`Next root layout entry is missing: ${manifestPath}`);
+  }
+  return [...new Set(chunks)].flatMap((chunk) => {
+    const chunkPath = resolveBuildFile(buildRoot, chunk);
+    if (!existsSync(chunkPath)) {
+      throw new Error(`Next client chunk does not exist: ${chunkPath}`);
+    }
+    const source = readFileSync(chunkPath, 'utf8');
+    return rootLayoutForbiddenMarkers.flatMap((marker) => (
+      marker.patterns.some((pattern) => source.includes(pattern))
+        ? [{ dependency: marker.dependency, chunk }]
+        : []
+    ));
+  }).sort((left, right) => (
+    left.dependency.localeCompare(right.dependency, 'en')
+    || left.chunk.localeCompare(right.chunk, 'en')
+  ));
 }
 
 function readRouteRuntimeMeasurement(

@@ -3,7 +3,7 @@
 import {
   RouteModalCoordinatorStateProvider,
   useRouteModalOpeningState,
-} from '@/modules/catalog/modal/client';
+} from '@/modules/catalog/modal/client/RouteModalCoordinator';
 import {
   CharacterModalLoadingState,
   LoreModalLoadingState,

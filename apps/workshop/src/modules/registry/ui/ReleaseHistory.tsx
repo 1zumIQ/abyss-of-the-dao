@@ -4,7 +4,7 @@ import {
   exactReleasePageRoute,
   formatPublishedDate,
   packagePageRoute,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
 
 import { RegistryBadge } from './RegistryBadge';
 

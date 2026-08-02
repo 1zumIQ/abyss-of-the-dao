@@ -36,8 +36,8 @@ import {
   resolvePreferredPortraitVariant,
 } from '@/modules/catalog/preferences/domain';
 import { ApplauseButton, ApplauseStatsPopover } from '@/modules/catalog/applause/ui';
-import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
+import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 import { ProgressiveImage } from '@/platform/image/client';
 
 type StandaloneCharacterPageProps = {

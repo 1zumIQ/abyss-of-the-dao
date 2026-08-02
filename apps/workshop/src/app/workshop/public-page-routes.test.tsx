@@ -29,13 +29,20 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages',
-  () => ({
-    WorkshopPreviewConsumerDirectoryPage: () => null,
-    WorkshopPreviewConsumerExactReleasePage: () => null,
-    WorkshopPreviewConsumerPackagePage: () => null,
-    WorkshopPreviewConsumerPublisherPage: () => null,
-  }),
+  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
+  () => ({ WorkshopPreviewConsumerDirectoryPage: () => null }),
+);
+vi.mock(
+  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage',
+  () => ({ WorkshopPreviewConsumerExactReleasePage: () => null }),
+);
+vi.mock(
+  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage',
+  () => ({ WorkshopPreviewConsumerPackagePage: () => null }),
+);
+vi.mock(
+  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage',
+  () => ({ WorkshopPreviewConsumerPublisherPage: () => null }),
 );
 
 vi.mock('./_lib/public-registry', () => ({

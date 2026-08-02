@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { consumerExactReleasePageCodec } from '@/modules/registry/domain/public-index-query';
 import {
-  consumerExactReleasePageCodec,
   decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/routes';
 import {
   WorkshopPreviewConsumerExactReleasePage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

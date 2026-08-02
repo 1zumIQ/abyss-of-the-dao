@@ -1,6 +1,6 @@
 import {
   publisherDirectoryPath,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
 import { RegistryPagination } from './RegistryPagination';
 
 export interface PublisherPaginationProps {

@@ -61,8 +61,8 @@ import { prefetchFullModalRoute } from '@/modules/catalog/modal/client';
 import { resolveModalCharacterSequence } from '@/modules/catalog/modal/contracts';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
-import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
+import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 
 const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;

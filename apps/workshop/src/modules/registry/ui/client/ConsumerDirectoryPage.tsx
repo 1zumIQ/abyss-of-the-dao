@@ -2,16 +2,14 @@
 
 import { useMemo } from 'react';
 
+import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 import {
-  packageListQueryCodec,
   workshopDirectoryPath,
   type PublicDirectoryQuery,
-} from '@/modules/registry/domain';
-import {
-  DirectoryFilters,
-  DirectoryPagination,
-  PackageDirectory,
-} from '@/modules/registry/ui';
+} from '@/modules/registry/domain/presentation';
+import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
+import { DirectoryPagination } from '@/modules/registry/ui/DirectoryPagination';
+import { PackageDirectory } from '@/modules/registry/ui/PackageDirectory';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';

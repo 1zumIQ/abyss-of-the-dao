@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import {
   formatPublishedDate,
   packagePageRoute,
-  type PublicPackageListItemV2,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
+import type { PublicPackageListItemV2 } from '@/modules/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
 import { PackageTypeBadge } from './PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';

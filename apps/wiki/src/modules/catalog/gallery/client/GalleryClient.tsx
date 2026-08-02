@@ -64,8 +64,11 @@ import {
   useGalleryModalOpening,
   useGalleryPendingModalTargetOpening,
 } from '@/modules/catalog/gallery/modal-opening';
-import { useApplauseStore, useApplauseWeeklyConsumer } from '@/modules/catalog/applause/client';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
+import {
+  useApplauseStore,
+  useApplauseWeeklyConsumer,
+} from '@/modules/catalog/applause/client/ApplauseProvider';
+import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 import { useGalleryClient } from './gallery-client-context';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client';
 

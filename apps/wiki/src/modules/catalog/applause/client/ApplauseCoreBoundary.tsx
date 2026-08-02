@@ -1,7 +1,6 @@
 'use client';
 
-import { useLayoutEffect, type ReactNode } from 'react';
-import { ApplauseStore } from './client-store';
+import { useEffect, type ReactNode } from 'react';
 import { useActivateApplauseStore } from './ApplauseProvider';
 
 export function ApplauseCoreBoundary({
@@ -15,9 +14,17 @@ export function ApplauseCoreBoundary({
 }) {
   const activate = useActivateApplauseStore();
 
-  useLayoutEffect(() => {
-    if (!enabled) return;
-    activate(() => new ApplauseStore(undefined, publishedVersionKeys));
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let active = true;
+    void import('./client-store').then(({ ApplauseStore }) => {
+      if (active) {
+        activate(() => new ApplauseStore(undefined, publishedVersionKeys));
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [activate, enabled, publishedVersionKeys]);
 
   return children;
