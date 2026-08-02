@@ -43,7 +43,8 @@
 11. 本次不恢复 GitHub Actions Quality，不改变 Vercel deployments，也不运行 Neon migration、
    写 R2 业务对象、同步 WAF/DNS 或发布 Scripts CDN。
 12. 每个 Workers Build 在部署前运行目标 delivery unit 及其依赖闭包的 typecheck、lint、
-    test、Cloudflare build 与 artifact validation；不重复完整 `pnpm verify:local`。
+    Cloudflare build 与 artifact validation；test 与需要 Rust/Cargo、数据库或浏览器的质量门
+    归本地 pre-push，不在托管 build 环境重复执行。
 13. V1 不增加部署后 smoke 编排、自动 rollback、通知系统、跨 Worker 原子层或远端配置
     drift 系统；现有 health/readiness endpoints 不改变，也不成为 Workers Builds 新依赖。
 
@@ -144,7 +145,7 @@ HTTP/schema/runtime 契约保证。
 
 - 目标级 build commands 在干净 checkout 中使用根 `pnpm-lock.yaml` 成功构建所需 workspace
   dependency graph。
-- Wiki/Workshop 各自的 typecheck、lint、test、Cloudflare build 与 artifact validation
+- Wiki/Workshop 各自的 typecheck、lint、Cloudflare build 与 artifact validation
   任一步失败时，不执行该 Worker 的 deploy command。
 - Workers Builds 不读取或依赖开发机 `.env.cloudflare.*`、`.env.local` 或 `.vercel` 状态；
   这些本地文件只可服务本地诊断/应急命令。

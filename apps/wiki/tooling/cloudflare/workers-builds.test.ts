@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   parseWikiWorkersBuildInput,
+  resolveWikiWorkersBuildArtifactPath,
+  wikiWorkersBuildCheckArguments,
   wikiWorkersBuildEnvironment,
   wikiWorkersDeployArguments,
 } from './workers-builds';
@@ -60,5 +62,21 @@ describe('Wiki Workers Builds boundary', () => {
       expect(arguments_).toContain('--strict');
       expect(arguments_).not.toContain('--secrets-file');
     }
+  });
+
+  it('keeps test-only toolchains outside the hosted build', () => {
+    expect(wikiWorkersBuildCheckArguments()).toEqual([
+      'run',
+      'typecheck',
+      'lint',
+      '--filter=@daoyuan/wiki...',
+    ]);
+  });
+
+  it('accepts Vinext sibling assets without allowing dist traversal', () => {
+    expect(resolveWikiWorkersBuildArtifactPath('../client', 'dist'))
+      .toMatch(/\/apps\/wiki\/dist\/client$/);
+    expect(() => resolveWikiWorkersBuildArtifactPath('../../outside', 'dist'))
+      .toThrow('Generated Wiki Workers Builds artifact path is invalid');
   });
 });

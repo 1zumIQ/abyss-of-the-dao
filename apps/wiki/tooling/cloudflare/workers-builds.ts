@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
-import { constants } from 'node:fs';
-import { access, readFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -139,21 +138,34 @@ export async function assertWikiWorkersBuildArtifact(
   ) {
     throw new Error('Generated Wiki artifact targets another Workers Builds project');
   }
-  const serverRoot = resolve(projectRoot, 'dist/server');
-  const artifactPath = (path: string): string => {
-    const absolutePath = resolve(serverRoot, path);
-    const relativePath = relative(serverRoot, absolutePath);
-    if (relativePath === '' || relativePath.startsWith('..')) {
-      throw new Error('Generated Wiki Workers Builds artifact path is invalid');
-    }
-    return absolutePath;
-  };
-  await Promise.all([
-    access(artifactPath(config.main), constants.R_OK),
-    access(artifactPath(config.assets.directory), constants.R_OK),
+  const [main, assets] = await Promise.all([
+    stat(resolveWikiWorkersBuildArtifactPath(config.main, 'server')),
+    stat(resolveWikiWorkersBuildArtifactPath(config.assets.directory, 'dist')),
   ]).catch(() => {
     throw new Error('Generated Wiki Workers Builds artifact is unavailable');
   });
+  if (!main.isFile() || !assets.isDirectory()) {
+    throw new Error('Generated Wiki Workers Builds artifact is unavailable');
+  }
+}
+
+export function resolveWikiWorkersBuildArtifactPath(
+  path: string,
+  boundary: 'dist' | 'server',
+): string {
+  const distRoot = resolve(projectRoot, 'dist');
+  const serverRoot = resolve(distRoot, 'server');
+  const boundaryRoot = boundary === 'server' ? serverRoot : distRoot;
+  const absolutePath = resolve(serverRoot, path);
+  const relativePath = relative(boundaryRoot, absolutePath);
+  if (
+    relativePath === '..'
+    || relativePath.startsWith(`..${sep}`)
+    || isAbsolute(relativePath)
+  ) {
+    throw new Error('Generated Wiki Workers Builds artifact path is invalid');
+  }
+  return absolutePath;
 }
 
 async function runCommand(
@@ -186,12 +198,16 @@ async function prepare(
 ): Promise<void> {
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
-    ['run', 'typecheck', 'lint', 'test', '--filter=@daoyuan/wiki...'],
+    wikiWorkersBuildCheckArguments(),
     monorepoRoot,
     environment,
   );
   await runWikiBuild(environment);
   await assertWikiWorkersBuildArtifact(target);
+}
+
+export function wikiWorkersBuildCheckArguments(): readonly string[] {
+  return ['run', 'typecheck', 'lint', '--filter=@daoyuan/wiki...'];
 }
 
 export function wikiWorkersDeployArguments(

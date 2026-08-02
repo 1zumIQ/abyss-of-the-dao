@@ -91,9 +91,9 @@ bindings 和 deployment history。普通分支只进入 Preview 项目，Product
     第 16 节“V1 禁止 Git 自动部署”以及第 17 节中“人工 UUID promotion 是唯一发布入口”的
     决策。其余 runtime、数据、路由、Provider 和回滚边界继续有效。
 12. 每次 Workers Build 只运行目标 delivery unit 及其 workspace dependency closure 的
-    typecheck、lint、test、Cloudflare build 与 artifact validation，不在四个环境级项目中
-    重复完整 `pnpm verify:local`。数据库、浏览器、WASM 与全仓门禁继续由本地 pre-push
-    承担。
+    typecheck、lint、Cloudflare build 与 artifact validation，不在托管 build 环境运行 test
+    或重复完整 `pnpm verify:local`。数据库、浏览器、Rust/Cargo、WASM 与全仓门禁继续由本地
+    pre-push 承担。
 13. Cloudflare 独占云端 build variables、build secrets、runtime secrets 与 Worker bindings。
     GitHub 只提供源码、checks 和 PR comment，不保存 Cloudflare token 或业务 secret。仓库只
     保存 key schema、类型和环境映射；本地 `.env.cloudflare.*` 只服务本地诊断/应急入口，

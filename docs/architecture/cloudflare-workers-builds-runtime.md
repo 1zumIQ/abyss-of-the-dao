@@ -62,8 +62,8 @@ Cloudflare 为 Git-connected Worker 自动提供 GitHub check runs；PR comment 
 
 - 从 monorepo 单一根 lockfile 安装 pinned pnpm 依赖；
 - 只选择 Wiki 或 Workshop 及其完整 Turbo dependency closure；
-- 部署前依次通过目标 closure 的 typecheck、lint、test、Cloudflare build 与 artifact
-  validation；任一步失败都不调用 deploy command；
+- 部署前依次通过目标 closure 的 typecheck、lint、Cloudflare build 与 artifact validation；
+  任一步失败都不调用 deploy command；
 - 明确设置 `DAOYUAN_*_PLATFORM_PROVIDER=cloudflare` 和目标 environment；
 - build 阶段不上传 version、不读取 deploy token、不修改 Provider；
 - deploy 阶段只发布当前 build 生成且通过 target manifest 校验的 artifact；
@@ -75,9 +75,9 @@ Wiki projects 的 root directory 是 `apps/wiki`，Workshop projects 的 root di
 进入 Worker Build settings/API trigger，并调用各 workspace 稳定、可本地验证的目标级入口。
 精确 script 名称属于实施细节，不得改变本节 build/deploy 边界。
 
-完整 `pnpm verify:local` 不在 Workers Builds 中执行。数据库、浏览器、Resolver/WASM、
-Production browser 与全仓检查继续归本地 Husky pre-push；Workers Builds check 只证明精确
-delivery unit 的目标级 source gate、artifact 与 deploy 结果。
+test 和完整 `pnpm verify:local` 不在 Workers Builds 中执行。数据库、浏览器、Resolver/WASM、
+Production browser、Rust/Cargo 与全仓检查继续归本地 Husky pre-push；Workers Builds check
+只证明精确 delivery unit 的目标级 source gate、artifact 与 deploy 结果。
 
 ## 4. Environment 与 secret plane
 
