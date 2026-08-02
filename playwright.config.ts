@@ -2,11 +2,20 @@ import { defineConfig, devices } from '@playwright/test';
 
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
+const wikiProvider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const webServerCommand = wikiProvider === 'cloudflare'
+  ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
+  : wikiProvider === 'vercel'
+    ? 'pnpm --filter @daoyuan/wiki dev:vercel:preview'
+    : 'pnpm dev';
 
 export default defineConfig({
   testDir: './e2e',
   // Streaming-perf harness uses its own static server via playwright.streaming-perf.config.ts
-  testIgnore: ['**/streaming-perf-harness.spec.ts'],
+  testIgnore: [
+    '**/streaming-perf-harness.spec.ts',
+    ...(wikiProvider ? [] : ['**/wiki-auth-runtime.spec.ts']),
+  ],
   outputDir: '/tmp/daoyuan-playwright-results',
   timeout: 30_000,
   expect: {
@@ -20,7 +29,7 @@ export default defineConfig({
   webServer: externalBaseUrl
     ? undefined
     : {
-        command: 'pnpm dev',
+        command: webServerCommand,
         url: 'http://127.0.0.1:3000/v51',
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,

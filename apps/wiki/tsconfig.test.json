@@ -7,7 +7,6 @@
   "include": [
     "next-env.d.ts",
     "vitest.config.ts",
-    "vitest.auth-runtime.config.ts",
     "src/**/*.d.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
