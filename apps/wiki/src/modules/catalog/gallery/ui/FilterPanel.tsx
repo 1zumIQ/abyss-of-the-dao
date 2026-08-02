@@ -20,7 +20,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
+import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   GALLERY_ORDER_MODES,
   type GalleryOrderMode,

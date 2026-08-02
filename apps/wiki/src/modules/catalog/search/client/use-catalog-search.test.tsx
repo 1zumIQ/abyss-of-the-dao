@@ -1,22 +1,26 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCatalogSearch } from './use-catalog-search';
 
-const search = vi.hoisted(() => vi.fn());
-const preload = vi.hoisted(() => vi.fn());
+const providerMocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  preload: vi.fn(),
+  reset: vi.fn(),
+  search: vi.fn(),
+}));
 
 vi.mock('./provider', () => ({
-  getWikiCatalogSearchProvider: () => ({ search, preload }),
-  resetWikiCatalogSearchProvider: vi.fn(),
+  getWikiCatalogSearchProvider: providerMocks.get,
+  resetWikiCatalogSearchProvider: providerMocks.reset,
 }));
 
 const identity = {
-  sourceVersion: 'v53' as const,
+  sourceVersion: 'v53',
   generatedAt: '2026-08-01T00:00:00.000Z',
-  scope: 'lore' as const,
-};
-const expectedKeys = ['lore:1', 'lore:2'];
+  scope: 'lore',
+} as const;
+const expectedKeys = ['lore:1', 'lore:2'] as const;
 
 function successfulSearch(key: string) {
   return {
@@ -32,15 +36,56 @@ function successfulSearch(key: string) {
 }
 
 describe('useCatalogSearch', () => {
-  afterEach(() => {
-    search.mockReset();
-    preload.mockReset();
+  beforeEach(() => {
+    providerMocks.preload.mockReset();
+    providerMocks.reset.mockReset();
+    providerMocks.search.mockReset().mockResolvedValue({
+      status: 'success',
+      provider: 'orama',
+      hits: [],
+    });
+    providerMocks.get.mockReset().mockReturnValue({
+      preload: providerMocks.preload,
+      search: providerMocks.search,
+    });
+  });
+
+  it('defers provider construction until search intent and reuses it for the query', async () => {
+    const { result, rerender } = renderHook(
+      ({ enabled, query }) => useCatalogSearch({
+        identity,
+        expectedKeys,
+        enabled,
+        query,
+      }),
+      { initialProps: { enabled: false, query: '' } },
+    );
+
+    expect(result.current.state).toEqual({ status: 'idle' });
+    expect(providerMocks.get).not.toHaveBeenCalled();
+
+    act(() => result.current.preload());
+    await waitFor(() => expect(providerMocks.preload).toHaveBeenCalledOnce());
+
+    rerender({ enabled: true, query: '林若悠' });
+    await waitFor(() => expect(result.current.state).toEqual({
+      status: 'ready',
+      provider: 'orama',
+      isUpdating: false,
+      hits: [],
+    }));
+
+    expect(providerMocks.get).toHaveBeenCalledOnce();
+    expect(providerMocks.search).toHaveBeenCalledWith(
+      '林若悠',
+      expect.any(AbortSignal),
+    );
   });
 
   it('keeps the last ready result visible while the next query is pending', async () => {
     let resolveFirst: ((value: ReturnType<typeof successfulSearch>) => void) | undefined;
     let resolveSecond: ((value: ReturnType<typeof successfulSearch>) => void) | undefined;
-    search
+    providerMocks.search
       .mockImplementationOnce(() => new Promise((resolve) => {
         resolveFirst = resolve;
       }))
@@ -59,6 +104,7 @@ describe('useCatalogSearch', () => {
     );
 
     expect(result.current.state).toEqual({ status: 'loading' });
+    await waitFor(() => expect(providerMocks.search).toHaveBeenCalledOnce());
 
     await act(async () => {
       resolveFirst?.(successfulSearch('lore:1'));
@@ -76,6 +122,7 @@ describe('useCatalogSearch', () => {
       isUpdating: true,
       hits: [expect.objectContaining({ key: 'lore:1' })],
     });
+    await waitFor(() => expect(providerMocks.search).toHaveBeenCalledTimes(2));
 
     await act(async () => {
       resolveSecond?.(successfulSearch('lore:2'));

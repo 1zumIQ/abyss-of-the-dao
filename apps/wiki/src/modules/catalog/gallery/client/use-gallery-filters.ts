@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { parseAsArrayOf, parseAsBoolean, parseAsString, parseAsStringLiteral, throttle, useQueryState } from 'nuqs';
-import { type VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -20,11 +20,11 @@ import {
   type GalleryCharacter,
   type GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
-import { versionPath } from '@daoyuan/catalog/versioning';
+import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import { filterCharacters } from './filter-characters';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
-import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
+import type { ModalInteractionVariant } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
 import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';

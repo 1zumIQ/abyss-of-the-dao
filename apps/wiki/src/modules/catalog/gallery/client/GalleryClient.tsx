@@ -16,9 +16,9 @@ import {
   ActionDrawer,
   CatalogSearchProgressStatus,
   useHydrated,
-  useToast,
-  WikiMainNavigationLink,
 } from '@/shared/ui';
+import { useToast } from '@/shared/ui/ToastProvider';
+import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
@@ -44,19 +44,21 @@ import {
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
 import {
-  PUBLISHED_VERSION_KEYS,
   VERSION_LABELS,
+} from '@daoyuan/catalog/versioning/registry';
+import {
+  PUBLISHED_VERSION_KEYS,
   VERSION_SELECTOR_ORDER,
-  versionPath,
-} from '@daoyuan/catalog/versioning';
-import { type VersionKey } from '@daoyuan/catalog/versioning';
+  type VersionKey,
+} from '@daoyuan/catalog/versioning/policy';
+import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import type {
   GalleryData,
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { useModalInteraction } from '@/modules/catalog/modal/client';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { useModalInteraction } from '@/modules/catalog/modal/client/ModalInteractionProvider';
+import { useRouteModalCoordinator } from '@/modules/catalog/modal/client/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGalleryFilters } from './use-gallery-filters';
 import { useGalleryOrdering } from './use-gallery-ordering';
