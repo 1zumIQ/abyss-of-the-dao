@@ -33,6 +33,41 @@ function renderedImage(name: string): HTMLImageElement {
 }
 
 describe('Cloudflare image adapter', () => {
+  it('settles a decoded image that completed before its load handler mounted', async () => {
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get')
+      .mockReturnValue(true);
+    const naturalWidth = vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get')
+      .mockReturnValue(64);
+    const onLoad = vi.fn();
+
+    try {
+      render(
+        <Image
+          src={portraitUrl}
+          alt="林若悠"
+          width={1024}
+          height={1536}
+          placeholder="blur"
+          blurDataURL="data:image/webp;base64,UklGRg=="
+          onLoad={onLoad}
+        />,
+      );
+      const image = renderedImage('林若悠');
+
+      await waitFor(() => {
+        expect(onLoad).toHaveBeenCalledOnce();
+      });
+      expect(image.style.backgroundImage).toBe('');
+
+      fireEvent.load(image);
+      await act(async () => undefined);
+      expect(onLoad).toHaveBeenCalledOnce();
+    } finally {
+      complete.mockRestore();
+      naturalWidth.mockRestore();
+    }
+  });
+
   it('generates responsive Unpic URLs for the private Worker image source', async () => {
     const ref = createRef<HTMLImageElement>();
     const { rerender } = render(

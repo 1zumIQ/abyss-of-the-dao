@@ -14,16 +14,17 @@ import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
-  CharacterPortraitHandoff,
   InfoGrid,
   PortraitIndexToggle,
   PortraitVariantToggle,
+  TextAvatar,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui';
+import { ProgressiveImage } from '@/platform/image/client';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -151,12 +152,17 @@ export function CharacterDetailContent({
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
-    <CharacterPortraitHandoff
-      portrait={portrait}
+    <ProgressiveImage
+      source={portrait}
       alt={character.name}
-      fallbackText={character.name.slice(0, 2)}
-      fallbackClassName="c-text-avatar--large"
       className="c-character-modal__media-image"
+      fallback={(
+        <TextAvatar
+          alt={character.name}
+          text={character.name.slice(0, 2)}
+          className="c-character-modal__media-image c-text-avatar--large"
+        />
+      )}
       onError={() => {
         if (portrait) setFailedPortraitUrl(portrait.url);
       }}

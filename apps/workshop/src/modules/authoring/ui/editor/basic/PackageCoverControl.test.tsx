@@ -41,8 +41,8 @@ vi.mock('../use-draft-assets', () => ({
   }),
 }));
 
-vi.mock('#workshop/image', () => ({
-  Image: (props: Readonly<Record<string, unknown>>) => {
+vi.mock('#workshop/image-components', () => ({
+  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
     mockedImage.props = props;
     return <span data-testid="image" />;
   },
@@ -176,7 +176,11 @@ describe('PackageCoverControl', () => {
 
     expect(screen.getByTestId('image')).toBeTruthy();
     expect(mockedImage.props).toMatchObject({
-      src: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+      source: {
+        url: `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+        width: 1_600,
+        height: 900,
+      },
       alt: '',
       fill: true,
       sizes: '10rem',

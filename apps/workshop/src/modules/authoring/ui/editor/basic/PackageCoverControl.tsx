@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
-import { Image } from '#workshop/image';
+import { ThumbnailImage } from '#workshop/image-components';
 import {
   WorkshopModal,
   WorkshopModalContent,
@@ -129,12 +129,17 @@ export function PackageCoverControl({
       <div className="c-basic-cover__body">
         <div className="c-basic-cover__preview">
           {cover ? (
-            <Image
-              src={draftAssetPreviewPath(initial.draftId, cover.assetId)}
+            <ThumbnailImage
+              source={{
+                url: draftAssetPreviewPath(initial.draftId, cover.assetId),
+                width: cover.width,
+                height: cover.height,
+              }}
               alt=""
               fill
               sizes="10rem"
               unoptimized
+              fallback={<span>封面加载失败</span>}
             />
           ) : (
             <span>未设置显式封面</span>

@@ -8,9 +8,10 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
-  CharacterPortraitImage,
+  TextAvatar,
 } from '@/modules/catalog/character/ui';
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
+import { ThumbnailImage } from '@/platform/image/client';
 import {
   galleryHasFemalePortrait,
   galleryPreferredPortraitVariant,
@@ -89,14 +90,15 @@ function CharacterCardComponent({
           onOpen(character);
         }}
       >
-        <CharacterPortraitImage
+        <ThumbnailImage
           key={portrait?.url ?? `deferred:${character.id}`}
-          portrait={portrait}
-          delivery="thumbnail"
+          source={portrait}
           sizes={GALLERY_PORTRAIT_SIZES}
           coverAspectRatio={GALLERY_PORTRAIT_ASPECT_RATIO}
           alt={character.name}
-          fallbackText={character.name.slice(0, 2)}
+          fallback={(
+            <TextAvatar alt={character.name} text={character.name.slice(0, 2)} />
+          )}
           loading={imageLoading}
           decoding="async"
         />

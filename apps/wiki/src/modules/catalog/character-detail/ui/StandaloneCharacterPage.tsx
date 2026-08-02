@@ -24,9 +24,9 @@ import {
 import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import {
   CharacterGenderSymbol,
-  CharacterPortraitImage,
   InfoGrid,
   PortraitVariantToggle,
+  TextAvatar,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
@@ -38,6 +38,7 @@ import {
 import { ApplauseButton, ApplauseStatsPopover } from '@/modules/catalog/applause/ui';
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client';
+import { ProgressiveImage } from '@/platform/image/client';
 
 type StandaloneCharacterPageProps = {
   character: CharacterRecord;
@@ -153,14 +154,13 @@ function StandaloneCharacterPageContent({
                       style={{ backgroundImage: `url(${portrait.blurDataURL})` }}
                     />
                   ) : null}
-                  <CharacterPortraitImage
+                  <ProgressiveImage
                     key={portrait?.url ?? `missing:${character.id}`}
-                    portrait={portrait}
-                    delivery="original"
+                    source={portrait}
                     alt={character.name}
-                    fallbackText={character.name.slice(0, 2)}
-                    loading="eager"
-                    fetchPriority="high"
+                    fallback={(
+                      <TextAvatar alt={character.name} text={character.name.slice(0, 2)} />
+                    )}
                   />
                 </>
               ) : (

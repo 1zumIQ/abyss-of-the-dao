@@ -384,13 +384,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
-    const thumbnailUrl = '/_next/image?url=%2Ffresh-lin.webp&w=640&q=75';
-    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     const thumbnail = within(linCard).getByRole('img', { name: '林若悠' });
-    Object.defineProperty(thumbnail, 'currentSrc', {
-      configurable: true,
-      value: resolvedThumbnailUrl,
-    });
     await act(async () => {
       fireEvent.load(thumbnail);
     });
@@ -403,12 +397,20 @@ describe('Gallery application integration', () => {
       'src',
       '/fresh-lin.webp',
     );
-    expect(openingMedia?.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
-      'src',
-      resolvedThumbnailUrl,
+    const modalThumbnail = openingMedia?.querySelector<HTMLImageElement>(
+      '[data-image-layer="thumbnail"]',
     );
+    expect(modalThumbnail).toBeInTheDocument();
+    expect(modalThumbnail).not.toBe(thumbnail);
     expect(openingMedia?.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-    expect(openingMedia?.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
+    expect(openingMedia?.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.load(modalThumbnail!);
+    });
+    await waitFor(() => {
+      expect(openingMedia?.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
 

@@ -146,9 +146,10 @@ turbo.json
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
 - Wiki 与 Workshop 通过 `@daoyuan/ui/image` 共享中性的客户端 Image contract、
-  responsive adapter primitive 与 Next/vinext adapter；两 app 的中性图片入口不再
-  暴露 delivery unit 名称。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、
-  Images binding、Workers Cache 与 modal decode 后加载交接仍归 Wiki app-local。
+  responsive adapter primitive、thumbnail/progressive 组件与 Next/vinext adapter；
+  底层 `Image` 只加载单个资源，`ProgressiveImage` 负责 thumbnail 到 original 的
+  decode 后交接。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、Images
+  binding、Workers Cache 与 modal 画像缩略图预取仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
 - 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
 

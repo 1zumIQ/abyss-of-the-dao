@@ -1,0 +1,296 @@
+'use client';
+
+import {
+  forwardRef,
+  useState,
+  type CSSProperties,
+  type ForwardRefExoticComponent,
+  type ReactNode,
+  type RefAttributes,
+} from 'react';
+
+import type { ImageProps } from '@daoyuan/ui/image';
+
+export type ImageSource = Readonly<{
+  url: string;
+  width?: number;
+  height?: number;
+  blurDataURL?: string;
+}>;
+
+type ImageComponent = ForwardRefExoticComponent<
+  ImageProps & RefAttributes<HTMLImageElement>
+>;
+
+type ImageResourceProp =
+  | 'src'
+  | 'width'
+  | 'height'
+  | 'fill'
+  | 'quality'
+  | 'placeholder'
+  | 'blurDataURL'
+  | 'onError';
+
+export type ThumbnailImageProps = Omit<ImageProps, ImageResourceProp> & {
+  source?: ImageSource;
+  fill?: boolean;
+  quality?: number;
+  coverAspectRatio?: number;
+  fallback?: ReactNode;
+  onError?: ImageProps['onError'];
+};
+
+type ProgressiveControlledProp = ImageResourceProp
+  | 'loading'
+  | 'decoding'
+  | 'fetchPriority'
+  | 'sizes'
+  | 'priority'
+  | 'preload'
+  | 'onLoad';
+
+export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> & {
+  source?: ImageSource;
+  fill?: boolean;
+  fallback?: ReactNode;
+  loadingFallback?: ReactNode;
+  onLoad?: ImageProps['onLoad'];
+  onError?: ImageProps['onError'];
+};
+
+export const PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH = 256;
+const DEFAULT_THUMBNAIL_QUALITY = 75;
+const SIZE_SCALE_PRECISION = 1_000_000;
+
+function hasImageDimensions(
+  source: ImageSource | undefined,
+): source is ImageSource & { width: number; height: number } {
+  if (!source) return false;
+  return (
+    typeof source.width === 'number'
+    && Number.isFinite(source.width)
+    && source.width > 0
+    && typeof source.height === 'number'
+    && Number.isFinite(source.height)
+    && source.height > 0
+  );
+}
+
+function sourceSizing(source: ImageSource, fill: boolean) {
+  return fill || !hasImageDimensions(source)
+    ? { fill: true as const }
+    : { width: source.width, height: source.height };
+}
+
+function placeholderFor(source: ImageSource) {
+  const blurDataURL = source.blurDataURL?.trim();
+  return blurDataURL
+    ? { placeholder: 'blur' as const, blurDataURL }
+    : {};
+}
+
+function splitSourceSizeList(sizes: string): string[] {
+  const clauses: string[] = [];
+  let clauseStart = 0;
+  let parenthesisDepth = 0;
+
+  for (let index = 0; index < sizes.length; index += 1) {
+    const character = sizes[index];
+    if (character === '(') {
+      parenthesisDepth += 1;
+    } else if (character === ')') {
+      parenthesisDepth = Math.max(0, parenthesisDepth - 1);
+    } else if (character === ',' && parenthesisDepth === 0) {
+      clauses.push(sizes.slice(clauseStart, index));
+      clauseStart = index + 1;
+    }
+  }
+
+  clauses.push(sizes.slice(clauseStart));
+  return clauses;
+}
+
+function scaleSourceSizeClause(clause: string, scale: number): string {
+  const trimmedClause = clause.trim();
+  let parenthesisDepth = 0;
+  let sourceSizeStart = 0;
+
+  for (let index = 0; index < trimmedClause.length; index += 1) {
+    const character = trimmedClause[index];
+    if (character === '(') {
+      parenthesisDepth += 1;
+    } else if (character === ')') {
+      parenthesisDepth = Math.max(0, parenthesisDepth - 1);
+    } else if (/\s/u.test(character ?? '') && parenthesisDepth === 0) {
+      while (/\s/u.test(trimmedClause[index + 1] ?? '')) index += 1;
+      sourceSizeStart = index + 1;
+    }
+  }
+
+  const sourceSize = trimmedClause.slice(sourceSizeStart);
+  if (!sourceSize || sourceSize === 'auto') return trimmedClause;
+
+  return [
+    trimmedClause.slice(0, sourceSizeStart),
+    `calc(${sourceSize} * ${scale})`,
+  ].join('');
+}
+
+function coverAdjustedSizes(
+  sizes: string | undefined,
+  source: ImageSource,
+  coverAspectRatio: number | undefined,
+): string | undefined {
+  if (
+    !sizes
+    || !hasImageDimensions(source)
+    || coverAspectRatio === undefined
+    || !Number.isFinite(coverAspectRatio)
+    || coverAspectRatio <= 0
+  ) {
+    return sizes;
+  }
+
+  const scale = source.width / source.height / coverAspectRatio;
+  if (scale <= 1) return sizes;
+
+  const roundedScale = Math.ceil(scale * SIZE_SCALE_PRECISION) / SIZE_SCALE_PRECISION;
+  return splitSourceSizeList(sizes)
+    .map((clause) => scaleSourceSizeClause(clause, roundedScale))
+    .join(', ');
+}
+
+export function progressiveImageThumbnailDimensions(
+  source: ImageSource,
+): Readonly<{ width: number; height: number }> | undefined {
+  if (!hasImageDimensions(source)) return undefined;
+  return {
+    width: PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH,
+    height: Math.max(
+      1,
+      Math.round(PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH * source.height / source.width),
+    ),
+  };
+}
+
+export function createImageComponents(Image: ImageComponent) {
+  const ThumbnailImage = forwardRef<HTMLImageElement, ThumbnailImageProps>(
+    function ThumbnailImage({
+      source,
+      fill = false,
+      quality = DEFAULT_THUMBNAIL_QUALITY,
+      coverAspectRatio,
+      fallback = null,
+      sizes,
+      onError,
+      ...imageProps
+    }, ref) {
+      const [failedSource, setFailedSource] = useState<string>();
+      const sourceUrl = source?.url.trim();
+
+      if (!source || !sourceUrl || failedSource === sourceUrl) return fallback;
+
+      return (
+        <Image
+          {...imageProps}
+          {...sourceSizing(source, fill)}
+          {...placeholderFor(source)}
+          ref={ref}
+          src={sourceUrl}
+          sizes={coverAdjustedSizes(sizes, source, coverAspectRatio)}
+          quality={quality}
+          onError={(event) => {
+            setFailedSource(sourceUrl);
+            onError?.(event);
+          }}
+        />
+      );
+    },
+  );
+
+  const ProgressiveImage = forwardRef<HTMLImageElement, ProgressiveImageProps>(
+    function ProgressiveImage({
+      source,
+      fill = false,
+      fallback = null,
+      loadingFallback = null,
+      className,
+      style,
+      alt,
+      onLoad,
+      onError,
+      ...imageProps
+    }, ref) {
+      const [loadedThumbnailSource, setLoadedThumbnailSource] = useState<string>();
+      const [failedThumbnailSource, setFailedThumbnailSource] = useState<string>();
+      const [loadedOriginalSource, setLoadedOriginalSource] = useState<string>();
+      const [failedOriginalSource, setFailedOriginalSource] = useState<string>();
+      const sourceUrl = source?.url.trim();
+
+      if (!source || !sourceUrl || failedOriginalSource === sourceUrl) return fallback;
+
+      const thumbnailDimensions = progressiveImageThumbnailDimensions(source);
+      const originalLoaded = loadedOriginalSource === sourceUrl;
+      const thumbnailLoaded = loadedThumbnailSource === sourceUrl;
+      const thumbnailFailed = failedThumbnailSource === sourceUrl;
+      const originalStyle: CSSProperties | undefined = originalLoaded
+        ? style
+        : { ...style, opacity: 0 };
+
+      return (
+        <>
+          {!originalLoaded && !thumbnailFailed ? (
+            <Image
+              {...(thumbnailDimensions ?? { fill: true as const })}
+              {...placeholderFor(source)}
+              key={`thumbnail:${sourceUrl}`}
+              src={sourceUrl}
+              alt=""
+              aria-hidden="true"
+              className={className}
+              style={style}
+              sizes={thumbnailDimensions ? undefined : '16rem'}
+              quality={DEFAULT_THUMBNAIL_QUALITY}
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
+              data-image-layer="thumbnail"
+              onLoad={() => setLoadedThumbnailSource(sourceUrl)}
+              onError={() => setFailedThumbnailSource(sourceUrl)}
+            />
+          ) : null}
+          {!originalLoaded && !thumbnailLoaded ? loadingFallback : null}
+          <Image
+            {...imageProps}
+            {...sourceSizing(source, fill)}
+            ref={ref}
+            key={`original:${sourceUrl}`}
+            src={sourceUrl}
+            alt={alt}
+            className={className}
+            style={originalStyle}
+            unoptimized
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            data-image-layer="original"
+            onLoad={(event) => {
+              setLoadedOriginalSource(sourceUrl);
+              onLoad?.(event);
+            }}
+            onError={(event) => {
+              setFailedOriginalSource(sourceUrl);
+              onError?.(event);
+            }}
+          />
+        </>
+      );
+    },
+  );
+
+  ThumbnailImage.displayName = 'ThumbnailImage';
+  ProgressiveImage.displayName = 'ProgressiveImage';
+
+  return Object.freeze({ ThumbnailImage, ProgressiveImage });
+}

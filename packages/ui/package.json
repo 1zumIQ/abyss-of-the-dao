@@ -15,6 +15,7 @@
     "./input-group": "./src/components/input-group.tsx",
     "./image": "./src/image/contracts.ts",
     "./image/client": "./src/image/client.tsx",
+    "./image/components": "./src/image/components.tsx",
     "./image/next": "./src/image/next.ts",
     "./label": "./src/components/label.tsx",
     "./mobile-shell": "./src/components/mobile-shell.tsx",

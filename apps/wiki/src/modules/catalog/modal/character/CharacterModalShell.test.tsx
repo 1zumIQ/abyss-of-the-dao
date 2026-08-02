@@ -645,13 +645,13 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.25');
   });
 
-  it('renders one original portrait without legacy blur layers', async () => {
+  it('renders the progressive portrait without legacy blur layers', async () => {
     renderShell();
     await waitForPreferenceHydration();
 
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', linPortrait.url);
     expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__media-image--large')).not.toBeInTheDocument();
   });
@@ -721,7 +721,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
   });
 
-  it('shows a decoded prefetched thumbnail until the switched portrait decode completes', async () => {
+  it('prefetches alternate thumbnails and keeps one visible until the switched original decodes', async () => {
     const user = userEvent.setup();
     const malePortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.image.0123456789.webp',
@@ -808,10 +808,12 @@ describe('CharacterModalShell', () => {
 
       const original = screen.getByRole('img', { name: character.name });
       const thumbnail = document.querySelector<HTMLImageElement>(
-        '.c-character-portrait-handoff__thumbnail',
+        '[data-image-layer="thumbnail"]',
       );
       expect(original).toHaveAttribute('src', femalePortrait.url);
-      expect(thumbnail).toHaveAttribute('src', femaleThumbnail.currentSrc);
+      expect(thumbnail).toBeInTheDocument();
+      expect(thumbnail?.srcset).toContain('w=256');
+      expect(thumbnail?.srcset).toContain('w=640');
 
       let finishOriginalDecode: (() => void) | undefined;
       const originalDecode = vi.fn(() => new Promise<void>((resolve) => {
@@ -825,13 +827,13 @@ describe('CharacterModalShell', () => {
         fireEvent.load(original);
       });
       expect(originalDecode).toHaveBeenCalledOnce();
-      expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toBeInTheDocument();
+      expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
 
       await act(async () => {
         finishOriginalDecode?.();
       });
       await waitFor(() => {
-        expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+        expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
       });
     } finally {
       for (const image of prefetchedImages) image.onerror?.();
@@ -871,7 +873,7 @@ describe('CharacterModalShell', () => {
     expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).toBe('1.333');
   });
 
-  it('switches directly to the keyed canonical portrait without stale media', async () => {
+  it('switches directly to the keyed portrait with its progressive thumbnail', async () => {
     const user = userEvent.setup();
     renderShell({
       character: han,
@@ -886,7 +888,7 @@ describe('CharacterModalShell', () => {
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
     expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__portrait-fallback-image')).not.toBeInTheDocument();
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
     expect(document.querySelector('.c-character-modal__media-image--thumb')).not.toBeInTheDocument();
   });
 

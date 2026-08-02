@@ -153,11 +153,11 @@
   object-fit: contain;
 }
 
-.c-character-modal__media .c-character-portrait-handoff__thumbnail {
+.c-character-modal__media [data-image-layer='thumbnail'] {
   z-index: var(--z-local-bg);
 }
 
-.c-character-modal__media .c-character-portrait-handoff__original {
+.c-character-modal__media [data-image-layer='original'] {
   z-index: var(--z-local-fg);
 }
 

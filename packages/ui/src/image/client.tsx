@@ -3,6 +3,8 @@
 import { Image as UnpicImage } from '@unpic/react/base';
 import {
   forwardRef,
+  useCallback,
+  useRef,
   useState,
   type CSSProperties,
   type ForwardRefExoticComponent,
@@ -210,6 +212,16 @@ export function createImageAdapter(
     ...imageProps
   }, ref) {
     const [loadedSource, setLoadedSource] = useState<string>();
+    const onLoadRef = useRef(onLoad);
+    const pendingLoadRef = useRef<{
+      image: HTMLImageElement;
+      resource: string;
+    } | undefined>(undefined);
+    const settledLoadRef = useRef<{
+      image: HTMLImageElement;
+      resource: string;
+    } | undefined>(undefined);
+    onLoadRef.current = onLoad;
     const important = priority || preload;
     const resolvedLoading = loading ?? (important ? 'eager' : 'lazy');
     const resolvedDecoding = decoding ?? 'async';
@@ -220,20 +232,43 @@ export function createImageAdapter(
       blurDataURL,
       style,
     );
-    const handleLoad: NonNullable<ImageProps['onLoad']> = (event) => {
-      const image = event.currentTarget;
+    const settleImageLoad = useCallback((image: HTMLImageElement) => {
       const loadedResource = image.currentSrc || image.src;
+      const settledLoad = settledLoadRef.current;
+      if (
+        !loadedResource
+        || (settledLoad?.image === image && settledLoad.resource === loadedResource)
+      ) return;
+
+      const pendingLoad = pendingLoadRef.current;
+      if (pendingLoad?.image === image && pendingLoad.resource === loadedResource) return;
+      const nextPendingLoad = { image, resource: loadedResource };
+      pendingLoadRef.current = nextPendingLoad;
 
       void decodeLoadedImage(image).then(() => {
+        if (pendingLoadRef.current !== nextPendingLoad) return;
+        pendingLoadRef.current = undefined;
         if (
           !image.isConnected
           || loadedResource !== (image.currentSrc || image.src)
         ) return;
 
+        settledLoadRef.current = nextPendingLoad;
         setLoadedSource(src);
-        onLoad?.(createSyntheticLoadEvent(image));
+        onLoadRef.current?.(createSyntheticLoadEvent(image));
       });
+    }, [src]);
+    const handleLoad: NonNullable<ImageProps['onLoad']> = (event) => {
+      settleImageLoad(event.currentTarget);
     };
+    const setImageRef = useCallback((image: HTMLImageElement | null) => {
+      if (typeof ref === 'function') ref(image);
+      else if (ref) ref.current = image;
+
+      // Cached images can be complete before React observes a native load event.
+      // Decode them through the same path so placeholders and consumers still settle.
+      if (image?.complete && image.naturalWidth > 0) settleImageLoad(image);
+    }, [ref, settleImageLoad]);
     const optimizedSource = unoptimized
       ? null
       : optimization?.resolveSource(src) ?? null;
@@ -242,7 +277,7 @@ export function createImageAdapter(
       return (
         <img
           {...imageProps}
-          ref={ref}
+          ref={setImageRef}
           src={src}
           alt={alt}
           width={fill ? undefined : width}
@@ -259,7 +294,7 @@ export function createImageAdapter(
 
     const unpicProps = {
       ...imageProps,
-      ref,
+      ref: setImageRef,
       src: optimizedSource,
       alt,
       transformer,

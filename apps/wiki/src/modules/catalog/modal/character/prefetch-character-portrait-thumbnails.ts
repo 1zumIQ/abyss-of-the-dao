@@ -4,15 +4,13 @@ import type {
   CharacterPortraits,
   PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
-import { getImageRequest } from '@/platform/image/client';
 import {
-  isCharacterPortraitThumbnailLoaded,
-  isOriginalCharacterPortraitLoaded,
-  rememberCharacterPortraitThumbnailFromImage,
-} from './character-portrait-load-state';
+  getImageRequest,
+  progressiveImageThumbnailDimensions,
+} from '@/platform/image/client';
 
-const PREFETCH_THUMBNAIL_WIDTH = 256;
 const pendingThumbnails = new Map<string, HTMLImageElement>();
+const prefetchedThumbnails = new Set<string>();
 
 function uniqueCharacterPortraits(portraits: CharacterPortraits) {
   const uniquePortraits = new Map<string, PortraitAsset>();
@@ -27,19 +25,6 @@ function uniqueCharacterPortraits(portraits: CharacterPortraits) {
   return uniquePortraits.values();
 }
 
-function thumbnailRequestProps(portrait: PortraitAsset, url: string) {
-  const height = Math.max(
-    1,
-    Math.round(PREFETCH_THUMBNAIL_WIDTH * portrait.height / portrait.width),
-  );
-
-  return getImageRequest({
-    src: url,
-    width: PREFETCH_THUMBNAIL_WIDTH,
-    height,
-  });
-}
-
 function settleThumbnailPrefetch(
   url: string,
   image: HTMLImageElement,
@@ -48,7 +33,7 @@ function settleThumbnailPrefetch(
   if (pendingThumbnails.get(url) !== image) return;
 
   pendingThumbnails.delete(url);
-  if (loaded) rememberCharacterPortraitThumbnailFromImage(url, image);
+  if (loaded) prefetchedThumbnails.add(url);
 }
 
 async function settleLoadedThumbnail(url: string, image: HTMLImageElement) {
@@ -56,7 +41,7 @@ async function settleLoadedThumbnail(url: string, image: HTMLImageElement) {
     try {
       await image.decode();
     } catch {
-      // A successful load remains usable when an eager decode is unavailable.
+      // A loaded thumbnail remains cacheable when eager decode is unavailable.
     }
   }
   settleThumbnailPrefetch(url, image, true);
@@ -67,20 +52,23 @@ export function prefetchCharacterPortraitThumbnails(
   activeOriginalUrl?: string,
 ) {
   if (typeof window === 'undefined') return;
+  const activeUrl = activeOriginalUrl?.trim();
 
   for (const portrait of uniqueCharacterPortraits(portraits)) {
     const url = portrait.url.trim();
     if (
-      url === activeOriginalUrl
-      || isOriginalCharacterPortraitLoaded(url)
-      || isCharacterPortraitThumbnailLoaded(url)
+      url === activeUrl
+      || prefetchedThumbnails.has(url)
       || pendingThumbnails.has(url)
     ) {
       continue;
     }
 
+    const dimensions = progressiveImageThumbnailDimensions(portrait);
+    if (!dimensions) continue;
+
     const image = new window.Image();
-    const request = thumbnailRequestProps(portrait, url);
+    const request = getImageRequest({ src: url, ...dimensions });
     image.decoding = 'async';
     image.fetchPriority = 'low';
     image.onload = () => {
@@ -91,7 +79,6 @@ export function prefetchCharacterPortraitThumbnails(
 
     if (request.sizes) image.sizes = request.sizes;
     if (request.srcSet) image.srcset = request.srcSet;
-    // Assign src last so responsive candidates are available before discovery.
     image.src = request.src;
   }
 }

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { SearchHighlightProvider } from '@/shared/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
@@ -102,12 +101,10 @@ describe('CharacterDetailContent', () => {
     vi.unstubAllGlobals();
   });
 
-  it('hands a decoded thumbnail to the original without replaying the transition', async () => {
+  it('loads its current thumbnail before the original without a gallery handoff', async () => {
     const handoffPortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/modal-handoff.webp',
     );
-    const thumbnailUrl = '/_next/image?url=modal-handoff.webp&w=640&q=75';
-    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
     const handoffCharacter = {
       ...lin,
       id: 101,
@@ -119,44 +116,6 @@ describe('CharacterDetailContent', () => {
       },
     } satisfies CharacterRecord;
 
-    const thumbnailRender = render(
-      <CharacterPortraitImage
-        portrait={handoffPortrait}
-        delivery="thumbnail"
-        sizes="12rem"
-        alt={handoffCharacter.name}
-      />,
-    );
-    const thumbnail = screen.getByRole('img', { name: handoffCharacter.name });
-    Object.defineProperty(thumbnail, 'currentSrc', {
-      configurable: true,
-      value: resolvedThumbnailUrl,
-    });
-    await act(async () => {
-      fireEvent.load(thumbnail);
-    });
-    thumbnailRender.unmount();
-
-    const { unmount } = render(
-      <CharacterDetailContent
-        character={handoffCharacter}
-        version="v51"
-        favorite={false}
-        showDesktopActions={false}
-      />,
-    );
-
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
-      'src',
-      resolvedThumbnailUrl,
-    );
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-    await act(async () => {
-      fireEvent.load(screen.getByRole('img', { name: handoffCharacter.name }));
-    });
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
-    unmount();
-
     render(
       <CharacterDetailContent
         character={handoffCharacter}
@@ -166,11 +125,18 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: handoffCharacter.name })).toHaveAttribute(
-      'src',
-      handoffPortrait.url,
-    );
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).not.toBeInTheDocument();
+    const thumbnail = document.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
+    const original = screen.getByRole('img', { name: handoffCharacter.name });
+    expect(thumbnail).toBeInTheDocument();
+    expect(original).toHaveAttribute('src', handoffPortrait.url);
+    expect(original).toHaveStyle({ opacity: '0' });
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
+
+    fireEvent.load(original);
+    await waitFor(() => {
+      expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
+    });
+    expect(original).not.toHaveStyle({ opacity: '0' });
   });
 
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import { ThumbnailImage } from '@/platform/image/client';
 import {
   ModalInteractionProvider,
   resetPrefetchedRoutes,
@@ -159,34 +159,34 @@ describe('ChangelogCharacterLink', () => {
     );
     expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
     expect(document.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
   });
 
-  it('reuses a decoded changelog thumbnail while the original opens', async () => {
-    const thumbnailUrl = '/_next/image?url=changelog-link.webp&w=256&q=75';
-    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
+  it('keeps the list thumbnail independent from the modal progressive lifecycle', async () => {
     renderChangelogLink(
-      <CharacterPortraitImage
-        portrait={changelogPortrait}
-        delivery="thumbnail"
+      <ThumbnailImage
+        source={changelogPortrait}
         sizes="3.5rem"
         alt="林若悠"
       />,
     );
-    const thumbnail = screen.getByRole('img', { name: '林若悠' });
-    Object.defineProperty(thumbnail, 'currentSrc', {
-      configurable: true,
-      value: resolvedThumbnailUrl,
-    });
+    const listThumbnail = screen.getByRole('img', { name: '林若悠' });
     await act(async () => {
-      fireEvent.load(thumbnail);
+      fireEvent.load(listThumbnail);
     });
 
     fireEvent.click(screen.getByRole('link', { name: '林若悠' }));
 
-    expect(document.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
-      'src',
-      resolvedThumbnailUrl,
+    const modalThumbnail = document.querySelector<HTMLImageElement>(
+      '.c-character-modal__media--opening [data-image-layer="thumbnail"]',
     );
+    expect(modalThumbnail).toBeInTheDocument();
+    expect(modalThumbnail).not.toBe(listThumbnail);
+    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.load(modalThumbnail!);
+    });
     expect(document.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
   });
 });

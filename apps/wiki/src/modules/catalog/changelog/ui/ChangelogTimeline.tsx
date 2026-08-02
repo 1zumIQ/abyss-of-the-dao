@@ -21,7 +21,8 @@ import {
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import { characterPath } from '@daoyuan/catalog/character/routes';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
+import { TextAvatar } from '@/modules/catalog/character/ui';
+import { ThumbnailImage } from '@/platform/image/client';
 import {
   getPreviousChangelogVersion,
   type ChangelogItem,
@@ -282,12 +283,17 @@ function AddedCharacterCard({
           label={`正在打开 ${character.name} 详情`}
           className="block w-full h-full"
         >
-          <CharacterPortraitImage
-            portrait={character.portrait}
-            delivery="thumbnail"
+          <ThumbnailImage
+            source={character.portrait}
             sizes="3.5rem"
             alt={character.name}
             className="c-changelog__card-img transition-opacity hover:opacity-85"
+            fallback={(
+              <TextAvatar
+                alt={character.name}
+                className="c-changelog__card-img transition-opacity hover:opacity-85"
+              />
+            )}
             loading="lazy"
           />
         </ChangelogCharacterLink>
@@ -413,12 +419,17 @@ function UpdatedCharacterCard({
           label={`正在打开 ${character.name} 详情`}
           className="block w-full h-full"
         >
-          <CharacterPortraitImage
-            portrait={character.portrait}
-            delivery="thumbnail"
+          <ThumbnailImage
+            source={character.portrait}
             sizes="3.5rem"
             alt={character.name}
             className="c-changelog__update-img transition-opacity hover:opacity-85"
+            fallback={(
+              <TextAvatar
+                alt={character.name}
+                className="c-changelog__update-img transition-opacity hover:opacity-85"
+              />
+            )}
             loading="lazy"
           />
         </ChangelogCharacterLink>
@@ -482,22 +493,26 @@ function UpdatedCharacterCard({
                       title={`在 ${previousVersion ? VERSION_LABELS[previousVersion] : ''} 版本中查看`}
                       className="block w-full h-full"
                     >
-                      <CharacterPortraitImage
-                        portrait={oldComparisonPortrait}
-                        delivery="thumbnail"
+                      <ThumbnailImage
+                        source={oldComparisonPortrait}
                         sizes="2.5rem"
                         alt="旧版原画"
                         className="c-changelog__compare-img"
+                        fallback={(
+                          <TextAvatar alt="旧版原画" className="c-changelog__compare-img" />
+                        )}
                         loading="lazy"
                       />
                     </ChangelogCharacterLink>
                   ) : (
-                    <CharacterPortraitImage
-                      portrait={oldComparisonPortrait}
-                      delivery="thumbnail"
+                    <ThumbnailImage
+                      source={oldComparisonPortrait}
                       sizes="2.5rem"
                       alt="旧版原画"
                       className="c-changelog__compare-img"
+                      fallback={(
+                        <TextAvatar alt="旧版原画" className="c-changelog__compare-img" />
+                      )}
                       loading="lazy"
                     />
                   )}
@@ -512,12 +527,14 @@ function UpdatedCharacterCard({
                     title={`在 ${VERSION_LABELS[version]} 版本中查看`}
                     className="block w-full h-full"
                   >
-                    <CharacterPortraitImage
-                      portrait={newComparisonPortrait}
-                      delivery="thumbnail"
+                    <ThumbnailImage
+                      source={newComparisonPortrait}
                       sizes="2.5rem"
                       alt="新版原画"
                       className="c-changelog__compare-img"
+                      fallback={(
+                        <TextAvatar alt="新版原画" className="c-changelog__compare-img" />
+                      )}
                       loading="lazy"
                     />
                   </ChangelogCharacterLink>
