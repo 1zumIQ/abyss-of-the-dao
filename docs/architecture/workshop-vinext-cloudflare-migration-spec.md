@@ -1,7 +1,7 @@
 # Workshop vinext / Cloudflare 迁移规格
 
-> 状态：Accepted；本地实现与 Cloudflare Preview compute 已完成，Registry 重建、
-> 完整 Preview E2E、Production 与切换待执行
+> 状态：Accepted；本地实现、Cloudflare Preview compute 与空 Registry 重建已完成，
+> Workflow/Images 业务 E2E、WAF、Production 与切换待执行
 >
 > 创建日期：2026-07-30
 >
@@ -407,10 +407,14 @@ contract 负责。
 
 2026-08-02 已部署 Cloudflare Preview Worker 与其 KV、R2 bindings、Images、Assets、
 Cron、Workflow triggers、secrets 和两条 path Routes；基础 HTTP readback 通过。
-Preview R2 按规格保持空启动，Registry maintenance 因历史 Vercel Blob durable head
-与空 R2 pointer 不一致而以 `REGISTRY_CURRENT_POINTER_DIVERGED` 失败关闭。Registry
-重建、真实 Workflow/Images 业务 E2E、WAF、Production 与正式切换仍待独立授权；本轮
-没有迁移 Blob/Neon、停止或部署 Vercel、修改 WAF/DNS，也没有部署 Production。
+Preview 核心业务表与两只 R2 bucket 经精确核对均为空后，受保护的 Preview-only
+运维命令在事务锁内清理旧空 Registry 派生账本、重置两条 Registry 序列，再由已部署
+maintenance 从 Neon 当前权威事实生成 generation `1`。最终 R2 对象闭包严格为一个
+public Index 与一个 private pointer，Index `packages` 为 `0`；Neon 严格为一组
+succeeded request、verified object、current snapshot 与 head，重复 maintenance
+幂等返回 `descriptor_fresh`。没有修改 Neon schema/migration lineage 或核心业务数据，
+没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS，也没有部署 Production。
+真实 Workflow/Images 业务 E2E、WAF、Production 与正式切换仍待独立授权。
 
 ## 12. 决策日志
 

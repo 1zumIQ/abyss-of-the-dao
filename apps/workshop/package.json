@@ -122,6 +122,7 @@
     "env:run:production": "tsx tooling/environment/run-vercel-workshop-command.ts production",
     "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
+    "registry:rebuild-empty:preview": "node --conditions=react-server --import tsx tooling/registry/rebuild-empty-cloudflare-registry.ts",
     "publish:registry:preview": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare tsx tooling/registry/publish-registry.ts preview",
     "publish:registry:prod": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel tsx tooling/registry/publish-registry.ts prod",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",

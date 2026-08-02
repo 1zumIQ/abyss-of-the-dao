@@ -1,7 +1,7 @@
 # Workshop Cloudflare 目标运行时架构
 
-> 状态：Accepted；本地双 Provider 与 Cloudflare Preview compute 已完成，Registry
-> 重建、完整 Preview E2E、Production 与正式切换待独立执行
+> 状态：Accepted；本地双 Provider、Cloudflare Preview compute 与空 Registry 重建已完成，
+> Workflow/Images 业务 E2E、WAF、Production 与正式切换待独立执行
 >
 > 创建日期：2026-07-30
 >
@@ -16,12 +16,13 @@
 > [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
 
 本文描述 Workshop 的双 Provider 源码结构，以及 Cloudflare 构建选中的 runtime
-ownership 与 dependency direction。尚未实施的 Production、Registry 重建与正式切换
+ownership 与 dependency direction。尚未实施的 Production 与正式切换
 只记录目标约束，不伪装成当前事实。
 
 当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
 production build 已落地。Cloudflare Preview Worker、KV、两个 R2 bindings、Images、
-Assets、Cron 与两条 Workflow triggers 已部署；真实 Registry/Workflow/Images 业务 E2E、
+Assets、Cron 与两条 Workflow triggers 已部署，空 Registry 已从 Neon 权威事实重建；
+真实 Workflow/Images 业务 E2E、
 WAF contract、Production 与正式切换仍待独立授权和迁移窗口。
 
 ## 1. 目标拓扑
@@ -607,8 +608,14 @@ idempotency、fencing、retry、recovery 与失败关闭。
 - 匿名 HTTP readback：`/workshop` 为 `200`、`/workshop/api/healthz` 为 `204`、
   Worker static asset 为 `200`；未授权 maintenance 为 `401`，Preview `readyz` 按契约
   为 `404`。
-- Preview R2 保持空启动，`current.json` 为 `404`。幂等 Registry maintenance 已命中
-  Cloudflare Worker，但因现有 Preview Neon durable head 仍属于历史 Vercel Blob
-  authority，以 `REGISTRY_CURRENT_POINTER_DIVERGED` 失败关闭。解除该阻碍需要后续
-  离线 Registry 对象重建与 durable authority 切换；本次没有复制 Blob、修改 Neon、
-  停止 Vercel、修改 WAF/DNS 或部署 Production。
+- Preview 核心业务表经逐表核对均为 `0` 行，两只 Preview R2 bucket 均为 `0` 对象；
+  受保护的 `workshop:rebuild-empty-registry:preview` 命令只在这些条件成立且没有 active
+  Registry work/non-bootstrap history 时，事务锁内清理 5 张 Registry 派生表并重置
+  generation/queue 序列。执行结果为旧派生账本 `7 -> 0`，没有修改 schema、migration
+  lineage 或核心业务数据。
+- Cloudflare maintenance 随后从当前 Neon 权威事实生成 generation `1`：public R2 仅有
+  一个 641890-byte Index，private R2 仅有一个 596-byte `current.json`；Neon 仅有一组
+  succeeded request、verified object、current snapshot 与 revision `0` head。公开
+  `current.json`、Index 和 `/workshop` 均为 `200`，Index `packages` 为 `0`；重复
+  maintenance 返回 `descriptor_fresh`，没有产生重复对象或账本。
+- 本轮没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS 或部署 Production。

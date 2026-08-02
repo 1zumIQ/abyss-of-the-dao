@@ -25,6 +25,7 @@
     "release:script:preview": "pnpm --filter @daoyuan/scripts release:script:preview",
     "publish:registry:preview": "pnpm --filter @daoyuan/workshop publish:registry:preview",
     "publish:registry:prod": "pnpm --filter @daoyuan/workshop publish:registry:prod",
+    "workshop:rebuild-empty-registry:preview": "pnpm --filter @daoyuan/workshop registry:rebuild-empty:preview",
     "workshop:bootstrap-admin:preview": "pnpm --filter @daoyuan/workshop env:run:preview db:bootstrap-admin --environment preview",
     "workshop:bootstrap-admin:production": "pnpm --filter @daoyuan/workshop env:run:production db:bootstrap-admin --environment production",
     "workshop:grant-moderator:preview": "pnpm --filter @daoyuan/workshop env:run:preview db:grant-moderator --environment preview",

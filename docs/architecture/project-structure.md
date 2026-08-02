@@ -682,6 +682,7 @@ pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 pnpm publish:registry:preview # 显式维护稳定 Preview Registry
 pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
+pnpm workshop:rebuild-empty-registry:preview [-- --apply]
 pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
 pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
 pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
@@ -692,7 +693,19 @@ pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
 
-本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
+Registry 只提供 Preview 与 Production 两个显式 maintenance 命令。它们调用各自固定的
+HTTPS endpoint，执行与自动维护相同的幂等决策，不是强制重建命令。Cloudflare Preview
+从精确的 `apps/workshop/.env.cloudflare.preview` 读取独立 maintenance secret，不发送
+Vercel Protection bypass；历史 Vercel Production 命令继续读取 `CRON_SECRET` 并保留其
+Preview relay 契约。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式
+生命周期。
+
+Cloudflare Preview 的空 Registry 重建使用独立的 Preview-only 运维命令。命令默认
+dry-run，只有显式 `--apply` 才会写入；执行前与事务锁内都要求所有核心业务表为 `0`
+行、public/private R2 均为 `0` 对象、Registry 没有 active work 或非 bootstrap history。
+它只清理 Registry 派生表并重置 Registry generation/queue 序列，不修改 schema、
+migration lineage 或其它业务表；重置后仍由正常 maintenance 生成 signed Registry，
+不能把该命令用于非空 Registry、Production 或常规发布。
 
 Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应
 Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。
