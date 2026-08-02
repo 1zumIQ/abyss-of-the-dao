@@ -1,3 +1,5 @@
+import 'server-only';
+
 const CLOUDFLARE_WORKFLOW_INSTANCE_ID_PATTERN =
   /^[A-Za-z0-9_][A-Za-z0-9-_]{0,99}$/u;
 
