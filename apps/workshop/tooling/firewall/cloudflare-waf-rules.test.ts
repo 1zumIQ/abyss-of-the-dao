@@ -12,8 +12,10 @@ import {
   type CloudflareWafRuleState,
 } from './cloudflare-waf-rules';
 
-const ARTIFACT_PATH =
-  '^/workshop/api/registry/packages/[^/]+/releases/[^/]+/artifact/?$';
+const ARTIFACT_PATH = '(http.request.uri.path strict wildcard '
+  + '"/workshop/api/registry/packages/*/releases/*/artifact" or '
+  + 'http.request.uri.path strict wildcard '
+  + '"/workshop/api/registry/packages/*/releases/*/artifact/")';
 const HOSTS = '{"cf.daoyuan.mayuworld.com" "legacy-preview.example.com"}';
 
 function desiredByRef(ref: string) {
@@ -45,8 +47,8 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
       ref: 'daoyuan_workshop_artifact_method_deny',
       phase: 'http_request_firewall_custom',
       description: 'Deny unsupported methods on the canonical artifact route',
-      expression: `(http.host in ${HOSTS} and http.request.uri.path matches `
-        + `"${ARTIFACT_PATH}" and (not http.request.method in {"GET" "HEAD"}))`,
+      expression: `(http.host in ${HOSTS} and ${ARTIFACT_PATH} and `
+        + `(not http.request.method in {"GET" "HEAD"}))`,
       action: 'block',
       enabled: true,
     });
@@ -58,7 +60,7 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
       phase: 'http_ratelimit',
       description: 'Rate limit artifact entry requests per IP and JA4',
       expression: `(http.host in ${HOSTS} and http.request.method in `
-        + `{"GET" "HEAD"} and http.request.uri.path matches "${ARTIFACT_PATH}")`,
+        + `{"GET" "HEAD"} and ${ARTIFACT_PATH})`,
       action: 'block',
       enabled: true,
       ratelimit: {
@@ -76,7 +78,7 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
       phase: 'http_request_firewall_custom',
       description: 'Inactive emergency deny for the Preview artifact route',
       expression: '(http.host eq "legacy-preview.example.com" and '
-        + `http.request.uri.path matches "${ARTIFACT_PATH}")`,
+        + `${ARTIFACT_PATH})`,
       action: 'block',
       enabled: false,
     });
@@ -85,7 +87,7 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
         ref: 'daoyuan_workshop_artifact_production_emergency_stop',
         phase: 'http_request_firewall_custom',
         expression: '(http.host eq "cf.daoyuan.mayuworld.com" and '
-          + `http.request.uri.path matches "${ARTIFACT_PATH}")`,
+          + `${ARTIFACT_PATH})`,
         enabled: false,
       });
   });

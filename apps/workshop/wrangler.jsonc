@@ -82,7 +82,8 @@
       ],
       "kv_namespaces": [
         {
-          "binding": "WORKSHOP_ACCESS"
+          "binding": "WORKSHOP_ACCESS",
+          "id": "f3051d28b5cd452fab15f4672fc1857e"
         }
       ],
       "workflows": [
