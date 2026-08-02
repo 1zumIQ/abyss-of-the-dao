@@ -91,10 +91,10 @@ catalog:
   postcss: 8.5.23
   postcss-value-parser: ^4.2.0
   radix-ui: ^1.5.0
-  react: ^19.0.0
-  react-dom: ^19.0.0
+  react: 19.2.8
+  react-dom: 19.2.8
   react-markdown: ^10.1.0
-  react-server-dom-webpack: 19.2.7
+  react-server-dom-webpack: 19.2.8
   remark-breaks: ^4.0.0
   remark-gfm: ^4.0.1
   remark-parse: ^11.0.0
