@@ -10,7 +10,10 @@ import {
   getLoreEntryData,
   findLoreSummary,
 } from '@/modules/catalog/lore/query';
-import { absoluteAgentUrl, loreMarkdownPath } from '@/modules/catalog/publishing/server';
+import {
+  absoluteAgentUrl,
+  loreMarkdownPath,
+} from '@/modules/catalog/publishing/server/agent-markdown-paths';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type LoreEntryPageParams = {

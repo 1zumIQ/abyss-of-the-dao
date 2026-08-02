@@ -9,7 +9,7 @@ import {
   handleLoreMarkdownRoute as handleLoreRoute,
   type CharacterMarkdownParams,
   type LoreMarkdownParams,
-} from '@/modules/catalog/publishing/server';
+} from '@/modules/catalog/publishing/server/agent-markdown-routes';
 
 export type { CharacterMarkdownParams, LoreMarkdownParams };
 

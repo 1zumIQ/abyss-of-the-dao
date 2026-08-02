@@ -27,6 +27,14 @@ const rootLayoutForbiddenMarkers = [
     dependency: 'ApplauseStore',
     patterns: ['class ApplauseStore', 'ApplauseStore='],
   },
+  {
+    dependency: 'SemVer',
+    patterns: [
+      'SEMVER_SPEC_VERSION',
+      'github.com/npm/node-semver',
+      'node_modules/semver',
+    ],
+  },
 ] as const;
 
 const routeRuntimeExpectations = [
@@ -78,7 +86,7 @@ export type WikiRouteRuntimeBoundaryReport = Readonly<{
   routes: readonly WikiRouteRuntimeMeasurement[];
   rootLayoutForbiddenDependencies: readonly Readonly<{
     chunk: string;
-    dependency: 'ApplauseStore' | 'Orama';
+    dependency: 'ApplauseStore' | 'Orama' | 'SemVer';
   }>[];
 }>;
 

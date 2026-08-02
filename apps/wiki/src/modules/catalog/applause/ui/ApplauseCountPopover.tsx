@@ -13,8 +13,8 @@ import { createPortal } from 'react-dom';
 import { Heart } from 'lucide-react';
 import {
   type ApplauseDisplayValue,
-  type ApplauseQuotaSnapshot,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/display';
+import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
 import {
   ApplauseRankBadge,
   type ApplauseRankBadgeVisual,

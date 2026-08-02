@@ -18,7 +18,7 @@ import {
 import {
   useCatalogSearch,
   type CatalogSearchState,
-} from '@/modules/catalog/search/client';
+} from '@/modules/catalog/search/client/use-catalog-search';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   replaceCatalogSearchQuery,

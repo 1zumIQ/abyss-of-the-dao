@@ -9,7 +9,7 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning/policy';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const store = useApplauseStore();

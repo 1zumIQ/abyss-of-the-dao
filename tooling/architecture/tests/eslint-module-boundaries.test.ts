@@ -19,14 +19,17 @@ const vitestModuleLoaderMethods = [
 const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
   name: `Vitest ${method} loader deep import`,
   file: `tooling/architecture/tests/fixtures/deep-${method}.test.ts`,
-  code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/catalog/applause/domain/periods');\n`,
+  code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/catalog/applause/domain/character-registry.json');\n`,
 }));
+
+const applauseDomainPublicEntryMessage =
+  'Use an exact public entry: @daoyuan/catalog/applause/domain, @daoyuan/catalog/applause/domain/contracts, @daoyuan/catalog/applause/domain/periods, @daoyuan/catalog/applause/domain/ranking, @daoyuan/catalog/applause/domain/registry.';
 
 const fixtures: LintFixture[] = [
   {
     name: 'external test deep import',
     file: 'tooling/architecture/tests/fixtures/external-consumer.test.ts',
-    code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';\nvoid getBeijingPeriods;\n",
+    code: "import registry from '@daoyuan/catalog/applause/domain/character-registry.json';\nvoid registry;\n",
   },
   {
     name: 'external test private import',
@@ -42,7 +45,7 @@ const fixtures: LintFixture[] = [
     name: 'production deep import',
     // Type-aware ESLint requires lintText paths to belong to the active TS project.
     file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
-    code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';\nvoid getBeijingPeriods;\n",
+    code: "import registry from '@daoyuan/catalog/applause/domain/character-registry.json';\nvoid registry;\n",
   },
   ...vitestDeepImportFixtures,
   {
@@ -98,7 +101,7 @@ const fixtures: LintFixture[] = [
 ];
 
 const expectedViolations = new Map([
-  ['external test deep import', 'Use the exact public entry @daoyuan/catalog/applause/domain.'],
+  ['external test deep import', applauseDomainPublicEntryMessage],
   [
     'external test private import',
     'External consumer imports private area catalog.applause.server.redis.scripts.',
@@ -107,14 +110,14 @@ const expectedViolations = new Map([
     'external test app import',
     'Only tests and composition code under apps/wiki/src/app may import app implementation files.',
   ],
-  ['production deep import', 'Use the exact public entry @daoyuan/catalog/applause/domain.'],
+  ['production deep import', applauseDomainPublicEntryMessage],
   [
     'external unowned package import',
     'External consumer imports unowned source path packages/catalog-data/src/images/sync-r2-images.ts.',
   ],
   ...vitestDeepImportFixtures.map(({ name }) => [
     name,
-    'Use the exact public entry @daoyuan/catalog/applause/domain.',
+    applauseDomainPublicEntryMessage,
   ] as const),
 ]);
 

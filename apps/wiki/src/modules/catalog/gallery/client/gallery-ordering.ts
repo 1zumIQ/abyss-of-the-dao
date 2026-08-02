@@ -1,13 +1,13 @@
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTopSource,
-} from '@/modules/catalog/applause/client';
+} from '@daoyuan/catalog/applause/domain/contracts';
 import {
   compareWeeklyCharacters,
   realmSortWeight,
   selectTopWeeklyCharacters,
 } from '@daoyuan/catalog/character/domain';
-import { normalizeSearchQuery } from '@daoyuan/catalog/search';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,

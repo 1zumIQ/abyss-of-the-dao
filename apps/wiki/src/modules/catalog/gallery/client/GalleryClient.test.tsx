@@ -14,11 +14,11 @@ import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
-import { ApplauseStore } from '@/modules/catalog/applause/client';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
+import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
+import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import { ApplauseProvider } from '@/modules/catalog/applause/client';
 import { ToastProvider, useToast } from '@/shared/ui';
 import type {
   GalleryCharacter,

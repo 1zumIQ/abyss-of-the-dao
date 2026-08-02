@@ -1,3 +1,5 @@
+'use client';
+
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
@@ -21,12 +23,15 @@ import {
   parseApplauseWeeklyResponse,
   parseCanonicalIsoTimestamp,
 } from '@daoyuan/catalog/applause/protocol';
-import { getApplausePeriodEndMs } from '@daoyuan/catalog/applause/domain';
+import { getApplausePeriodEndMs } from '@daoyuan/catalog/applause/domain/periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterById,
-} from '@daoyuan/catalog/applause/domain';
-import { rankApplauseCounts, rankApplauseDimension } from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/catalog/applause/domain/registry';
+import {
+  rankApplauseCounts,
+  rankApplauseDimension,
+} from '@daoyuan/catalog/applause/domain/ranking';
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
   APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,

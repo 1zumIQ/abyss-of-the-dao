@@ -1,7 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useApplauseStore, useApplauseWeeklyRanking } from '@/modules/catalog/applause/client';
+import {
+  useApplauseStore,
+  useApplauseWeeklyRanking,
+} from '@/modules/catalog/applause/client/ApplauseProvider';
 import {
   resolveApplauseRankBadgeVisual,
   type ApplauseRankBadgeVisual,

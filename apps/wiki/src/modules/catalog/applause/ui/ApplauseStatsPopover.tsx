@@ -11,18 +11,23 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { APPLAUSE_PERIOD_KEYS, type ApplausePeriodKey } from '@daoyuan/catalog/applause/domain';
+import {
+  APPLAUSE_PERIOD_KEYS,
+  type ApplausePeriodKey,
+} from '@daoyuan/catalog/applause/domain/contracts';
 import {
   APPLAUSE_FEEDBACK_OPEN_EVENT,
   closeApplauseFeedback,
   eventTargetsApplauseFeedbackTrigger,
-  formatFullApplauseCount,
+} from '@/modules/catalog/applause/client/feedback-events';
+import { formatFullApplauseCount } from '@/modules/catalog/applause/client/display';
+import {
   useApplauseCharacter,
   useApplauseRanking,
   useApplauseRankingConsumer,
   useApplauseStore,
   useApplauseWeeklyRanking,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/ApplauseProvider';
 import {
   ApplauseRankBadge,
   applauseRankBadgeLabel,

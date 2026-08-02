@@ -10,11 +10,11 @@ import {
   catalogSearchManifestCodec,
   catalogSearchOramaSnapshotSchema,
   createCatalogSearchRevisionDescriptor,
-  matchCatalogSearchDocumentsSubstring,
   validateCatalogSearchDocumentClosure,
   type CatalogSearchManifest,
   type CatalogSearchScope,
-} from '@daoyuan/catalog/search';
+} from '@daoyuan/catalog/search/contracts';
+import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/catalog/search/substring';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';

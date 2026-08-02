@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import { mergeImportedFavoriteLists } from '@/modules/catalog/preferences/migration';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,

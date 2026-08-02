@@ -1,4 +1,4 @@
-import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning';
+import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
 
 export type CardNameVersionFailureReason =
   | 'missing_marker'

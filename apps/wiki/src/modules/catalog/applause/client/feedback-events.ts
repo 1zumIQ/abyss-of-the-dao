@@ -1,3 +1,5 @@
+'use client';
+
 export const APPLAUSE_FEEDBACK_OPEN_EVENT = 'daoyuan:applause-feedback-open';
 export const APPLAUSE_FEEDBACK_CLOSE_EVENT = 'daoyuan:applause-feedback-close';
 export const APPLAUSE_FEEDBACK_ANNOUNCE_EVENT = 'daoyuan:applause-feedback-announce';

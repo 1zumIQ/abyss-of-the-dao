@@ -7,7 +7,7 @@ import {
   loadDatasetIndex,
   loadLoreIndex,
 } from '@daoyuan/catalog-data/server';
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = resolveMetadataBaseUrl().origin;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
+import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client/client-store-contract';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   useGalleryOrdering,

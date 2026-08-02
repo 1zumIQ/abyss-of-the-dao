@@ -1,4 +1,5 @@
-import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY, type VersionKey } from '@daoyuan/catalog/versioning/policy';
+import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
 import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
 
 export const FAVORITES_STORAGE_KEY = 'daoyuan_character_gallery_favorites';

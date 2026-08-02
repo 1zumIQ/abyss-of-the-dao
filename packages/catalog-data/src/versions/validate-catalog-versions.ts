@@ -8,8 +8,8 @@ import { z } from 'zod';
 import {
   CATALOG_VERSION_POLICY,
   CATALOG_VERSION_REGISTRY,
-  extractDaoYuanCoreVersion,
 } from '@daoyuan/catalog/versioning';
+import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
 import { decodePortraitsJson } from '../images/portrait-sources';
 

@@ -8,8 +8,8 @@ import {
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
-import {
-  ApplauseProvider, ApplauseStore, } from '@/modules/catalog/applause/client';
+import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
+import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@/shared/ui';

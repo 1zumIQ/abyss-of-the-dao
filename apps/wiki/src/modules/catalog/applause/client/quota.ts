@@ -1,3 +1,5 @@
+'use client';
+
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
@@ -6,12 +8,12 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/catalog/applause/domain/contracts';
 import {
-  getActiveApplauseCharacterById,
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/catalog/applause/domain/periods';
+import { getActiveApplauseCharacterById } from '@daoyuan/catalog/applause/domain/registry';
 
 export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 4 as const;
 export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota';

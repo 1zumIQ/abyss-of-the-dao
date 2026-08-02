@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
+import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client/client-store-contract';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {

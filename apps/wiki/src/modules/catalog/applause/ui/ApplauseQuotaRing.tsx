@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client';
+import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
 
 type QuotaRingStyle = CSSProperties & {
   '--applause-account-quota-offset': number;
