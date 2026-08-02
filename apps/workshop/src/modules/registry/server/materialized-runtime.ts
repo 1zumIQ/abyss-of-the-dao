@@ -20,9 +20,13 @@ import {
   readWorkshopBlobWithinLimit,
   type WorkshopRegistryCurrentPointerStorePort,
 } from '@/platform/blob';
+import type { WorkshopRegistryFetch } from '@/platform/providers';
 import {
   createWorkshopRegistryCurrentPointerStore,
 } from '#workshop/provider/blob';
+import {
+  fetchWorkshopRegistryObject,
+} from '#workshop/provider/registry-fetch';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   resolveWorkshopRuntimeEnvironment,
@@ -69,13 +73,7 @@ export class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error
   }
 }
 
-export type WorkshopMaterializedRegistryFetch = (
-  input: string,
-  init: Readonly<{
-    cache: RequestCache;
-    signal: AbortSignal;
-  }>,
-) => Promise<Response>;
+export type WorkshopMaterializedRegistryFetch = WorkshopRegistryFetch;
 
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
@@ -255,7 +253,7 @@ function resolveImmutableObjectTimeoutMilliseconds(input: number | undefined): n
 async function fetchBoundedRegistryObject(
   fetchImplementation: WorkshopMaterializedRegistryFetch,
   url: string,
-  cache: RequestCache,
+  cache: 'force-cache' | 'no-store',
   maximumByteLength: number,
   timeoutMilliseconds: number,
   expectedByteLength?: number,
@@ -361,7 +359,7 @@ export function createWorkshopMaterializedRegistryRuntime(
   options: WorkshopMaterializedRegistryRuntimeOptions = {},
 ): WorkshopMaterializedRegistryRuntime {
   const environment = options.environment ?? process.env;
-  const fetchImplementation = options.fetch ?? globalThis.fetch;
+  const fetchImplementation = options.fetch ?? fetchWorkshopRegistryObject;
   if (typeof fetchImplementation !== 'function') {
     throw new TypeError('Workshop materialized Registry fetch is unavailable');
   }

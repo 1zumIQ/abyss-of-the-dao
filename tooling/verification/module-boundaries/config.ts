@@ -3033,6 +3033,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/registry-fetch.ts',
+        importPath: '#workshop/provider/registry-fetch',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
         importPath: '#workshop/provider/runtime-environment',
       },

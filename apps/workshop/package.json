@@ -58,6 +58,10 @@
       "cloudflare": "./src/platform/providers/cloudflare/request-identity.ts",
       "default": "./src/platform/providers/vercel/request-identity.ts"
     },
+    "#workshop/provider/registry-fetch": {
+      "cloudflare": "./src/platform/providers/cloudflare/registry-fetch.ts",
+      "default": "./src/platform/providers/vercel/registry-fetch.ts"
+    },
     "#workshop/provider/scheduled-maintenance": {
       "cloudflare": "./src/app/workshop/api/internal/maintenance/_lib/providers/cloudflare/scheduled-maintenance.ts",
       "default": "./src/app/workshop/api/internal/maintenance/_lib/providers/vercel/scheduled-maintenance.ts"

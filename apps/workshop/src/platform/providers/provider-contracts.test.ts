@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createWorkshopProviderCacheHeaders as createCloudflareCacheHeaders,
@@ -7,6 +7,9 @@ import {
 import {
   readWorkshopProviderRequestId as readCloudflareRequestIdentity,
 } from './cloudflare/request-identity';
+import {
+  fetchWorkshopRegistryObject as fetchCloudflareRegistryObject,
+} from './cloudflare/registry-fetch';
 import {
   resolveWorkshopRuntimeEnvironment as resolveCloudflareEnvironment,
 } from './cloudflare/runtime-environment';
@@ -21,6 +24,9 @@ import {
   readWorkshopProviderRequestId as readVercelRequestIdentity,
 } from './vercel/request-identity';
 import {
+  fetchWorkshopRegistryObject as fetchVercelRegistryObject,
+} from './vercel/registry-fetch';
+import {
   resolveWorkshopRuntimeEnvironment as resolveVercelEnvironment,
 } from './vercel/runtime-environment';
 import {
@@ -28,6 +34,10 @@ import {
 } from './vercel/workflow-machine-route';
 
 describe('Workshop provider leaf contracts', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('emits only the selected CDN headers', () => {
     expect(CLOUDFLARE_CDN_PROVIDER).toBe('cloudflare');
     expect(createCloudflareCacheHeaders('public, max-age=60', 'registry')).toEqual({
@@ -67,5 +77,28 @@ describe('Workshop provider leaf contracts', () => {
       .toBe(false);
     expect(isVercelWorkflowMachineRoute('/.well-known/workflow/v1/step'))
       .toBe(true);
+  });
+
+  it('maps Registry fetch cache semantics to each runtime', async () => {
+    const response = new Response(null, { status: 204 });
+    const fetchImplementation = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue(response);
+    const input = 'https://registry.example/generations/1/index.json';
+    const signal = new AbortController().signal;
+
+    await fetchCloudflareRegistryObject(input, { cache: 'force-cache', signal });
+    expect(fetchImplementation).toHaveBeenLastCalledWith(input, { signal });
+
+    await fetchCloudflareRegistryObject(input, { cache: 'no-store', signal });
+    expect(fetchImplementation).toHaveBeenLastCalledWith(input, {
+      cache: 'no-store',
+      signal,
+    });
+
+    await fetchVercelRegistryObject(input, { cache: 'force-cache', signal });
+    expect(fetchImplementation).toHaveBeenLastCalledWith(input, {
+      cache: 'force-cache',
+      signal,
+    });
   });
 });
