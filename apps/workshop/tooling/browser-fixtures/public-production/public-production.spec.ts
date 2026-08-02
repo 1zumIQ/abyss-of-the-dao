@@ -126,10 +126,12 @@ test('the no-JavaScript public path filters and navigates with real HTTP pages',
     page.getByRole('heading', { level: 1 }).filter({ hasText: '公开目录' }),
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByText(
-    '当前目录内容可浏览；启用 JavaScript 后可检查并调整本地方案。',
-    { exact: true },
-  )).toBeVisible();
+  const progressiveEnhancementStatus = page.getByRole('status').filter({
+    hasText: '当前目录内容可以浏览',
+  });
+  await expect(progressiveEnhancementStatus).toContainText(
+    '启用 JavaScript 后可检查并调整本地方案。',
+  );
   await expectHealthyViewport(page);
 
   const search = page.getByRole(
