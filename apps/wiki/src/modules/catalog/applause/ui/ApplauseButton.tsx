@@ -12,28 +12,32 @@ import {
   type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
-import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain';
+import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain/contracts';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   applauseDisplayEquals,
   formatApplauseAnnouncement,
   getApplauseDisplayValue,
   type ApplauseDisplayValue,
-  type ApplauseFeedbackPresentation,
-  type ApplauseQuotaSnapshot,
+} from '@/modules/catalog/applause/client/display';
+import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
+import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
+import {
   useApplauseActionButton,
+  type ApplauseActionButtonSize,
+} from '@/modules/catalog/applause/client/ui-dependencies';
+import {
   useApplauseCharacter,
   useApplauseQuota,
   useApplauseStore,
-  type ApplauseActionButtonSize,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/ApplauseProvider';
 import {
   APPLAUSE_FEEDBACK_CLOSE_EVENT,
   APPLAUSE_FEEDBACK_OPEN_EVENT,
   announceApplauseFeedback,
   openApplauseFeedback,
   type ApplauseFeedbackOpenDetail,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/feedback-events';
 import {
   ApplauseCountPopover,
   type ApplauseCountDirection,

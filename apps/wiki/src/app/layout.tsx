@@ -9,13 +9,13 @@ import { ToastProvider } from '@/shared/ui/ToastProvider';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import './globals.css';
 
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
-export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server';
+import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
 const notoSans = Noto_Sans_SC({
   display: 'swap',

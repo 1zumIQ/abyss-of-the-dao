@@ -7,7 +7,7 @@ import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/doma
 import {
   decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/catalog/lore/routes';
 import { filterLoreGroups } from './lore-filtering';
-import { normalizeSearchQuery } from '@daoyuan/catalog/search';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,

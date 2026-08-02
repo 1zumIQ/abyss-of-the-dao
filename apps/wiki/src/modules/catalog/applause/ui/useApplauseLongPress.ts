@@ -17,13 +17,13 @@ import {
   APPLAUSE_LONG_PRESS_CLAIM_EVENT,
   claimApplauseLongPress,
   type ApplauseLongPressClaimDetail,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/long-press-events';
 import type {
   ApplauseLongPressUpdate,
   ApplauseQuotaPrefetchResult,
   ApplauseStorePort,
-} from '@/modules/catalog/applause/client';
-import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain';
+} from '@/modules/catalog/applause/client/client-store-contract';
+import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain/contracts';
 
 const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;

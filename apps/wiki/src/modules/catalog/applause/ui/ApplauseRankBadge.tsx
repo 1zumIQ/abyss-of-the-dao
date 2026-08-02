@@ -1,7 +1,10 @@
 /* eslint-disable @next/next/no-img-element -- These pre-sized transparent lossless WebPs are tiny UI glyphs served directly from public/. */
 
-import type { ApplauseReadState } from '@/modules/catalog/applause/client';
-import type { ApplauseBadgeTier, ApplauseRankedCount } from '@daoyuan/catalog/applause/domain';
+import type { ApplauseReadState } from '@/modules/catalog/applause/client/client-store-contract';
+import type {
+  ApplauseBadgeTier,
+  ApplauseRankedCount,
+} from '@daoyuan/catalog/applause/domain/ranking';
 
 export type ApplauseRankBadgeVisual =
   | { state: 'ranked'; tier: ApplauseBadgeTier; rank: number }

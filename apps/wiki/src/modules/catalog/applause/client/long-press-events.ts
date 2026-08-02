@@ -1,3 +1,5 @@
+'use client';
+
 export const APPLAUSE_LONG_PRESS_CLAIM_EVENT = 'daoyuan:applause-long-press-claim';
 
 export type ApplauseLongPressClaimDetail = {

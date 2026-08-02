@@ -10,9 +10,9 @@ import {
 } from 'react';
 import {
   APPLAUSE_SURFACE_DISMISS_EVENT,
-  useApplauseCharacterConsumer,
-  type ApplauseFeedbackPresentation,
-} from '@/modules/catalog/applause/client';
+} from '@/modules/catalog/applause/client/auth-events';
+import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
+import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
 import {
   createApplauseEmbedActionMessage,
   createApplauseEmbedReadyMessage,

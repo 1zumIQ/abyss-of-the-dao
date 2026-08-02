@@ -14,7 +14,7 @@ import {
   groupRankedLoreEntries,
 } from './lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/catalog/lore/routes';
-import { normalizeSearchQuery } from '@daoyuan/catalog/search';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
@@ -23,7 +23,7 @@ import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSear
 import {
   getCatalogSearchProgress,
   rankCatalogSearchItems,
-} from '@/modules/catalog/search/client';
+} from '@/modules/catalog/search/client/ranking';
 import {
   CatalogSearchProgressStatus,
   replaceCatalogSearchQuery,

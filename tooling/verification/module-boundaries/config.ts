@@ -225,6 +225,24 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/versioning',
       entryFile: 'src/modules/catalog/versioning/index.ts',
       importPath: '@daoyuan/catalog/versioning',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/versioning/registry.ts',
+          importPath: '@daoyuan/catalog/versioning/registry',
+        },
+        {
+          entryFile: 'src/modules/catalog/versioning/policy.ts',
+          importPath: '@daoyuan/catalog/versioning/policy',
+        },
+        {
+          entryFile: 'src/modules/catalog/versioning/normalization.ts',
+          importPath: '@daoyuan/catalog/versioning/normalization',
+        },
+        {
+          entryFile: 'src/modules/catalog/versioning/core-version.ts',
+          importPath: '@daoyuan/catalog/versioning/core-version',
+        },
+      ],
       runtimeKind: 'browser-safe',
     },
     {
@@ -330,6 +348,16 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/search',
       entryFile: 'src/modules/catalog/search/index.ts',
       importPath: '@daoyuan/catalog/search',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/search/search-contract.ts',
+          importPath: '@daoyuan/catalog/search/contracts',
+        },
+        {
+          entryFile: 'src/modules/catalog/search/substring-search.ts',
+          importPath: '@daoyuan/catalog/search/substring',
+        },
+      ],
       runtimeKind: 'browser-safe',
     },
     {
@@ -365,6 +393,24 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/applause/domain',
       entryFile: 'src/modules/catalog/applause/domain/index.ts',
       importPath: '@daoyuan/catalog/applause/domain',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/applause/domain/contracts.ts',
+          importPath: '@daoyuan/catalog/applause/domain/contracts',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/domain/periods.ts',
+          importPath: '@daoyuan/catalog/applause/domain/periods',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/domain/ranking.ts',
+          importPath: '@daoyuan/catalog/applause/domain/ranking',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/domain/registry.ts',
+          importPath: '@daoyuan/catalog/applause/domain/registry',
+        },
+      ],
       runtimeKind: 'browser-safe',
     },
     {
@@ -384,16 +430,12 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.applause.client',
       sourceRoot: 'src/modules/catalog/applause/client',
-      entryFile: 'src/modules/catalog/applause/client/index.ts',
-      importPath: '@/modules/catalog/applause/client',
+      entryFile: 'src/modules/catalog/applause/client/ApplauseProvider.tsx',
+      importPath: '@/modules/catalog/applause/client/ApplauseProvider',
       additionalEntries: [
         {
           entryFile: 'src/modules/catalog/applause/client/ApplauseCoreBoundary.tsx',
           importPath: '@/modules/catalog/applause/client/ApplauseCoreBoundary',
-        },
-        {
-          entryFile: 'src/modules/catalog/applause/client/ApplauseProvider.tsx',
-          importPath: '@/modules/catalog/applause/client/ApplauseProvider',
         },
         {
           entryFile: 'src/modules/catalog/applause/client/auth-events.ts',
@@ -404,8 +446,36 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
           importPath: '@/modules/catalog/applause/client/client-store-contract',
         },
         {
+          entryFile: 'src/modules/catalog/applause/client/client-store.ts',
+          importPath: '@/modules/catalog/applause/client/client-store',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/inert-client-store.ts',
+          importPath: '@/modules/catalog/applause/client/inert-client-store',
+        },
+        {
           entryFile: 'src/modules/catalog/applause/client/ui-dependencies.tsx',
           importPath: '@/modules/catalog/applause/client/ui-dependencies',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/display.ts',
+          importPath: '@/modules/catalog/applause/client/display',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/feedback-events.ts',
+          importPath: '@/modules/catalog/applause/client/feedback-events',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/feedback-presentation.ts',
+          importPath: '@/modules/catalog/applause/client/feedback-presentation',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/long-press-events.ts',
+          importPath: '@/modules/catalog/applause/client/long-press-events',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/quota.ts',
+          importPath: '@/modules/catalog/applause/client/quota',
         },
       ],
       runtimeKind: 'client',
@@ -737,8 +807,30 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     {
       id: 'catalog.publishing.server',
       sourceRoot: 'src/modules/catalog/publishing/server',
-      entryFile: 'src/modules/catalog/publishing/server/index.ts',
-      importPath: '@/modules/catalog/publishing/server',
+      entryFile: 'src/modules/catalog/publishing/server/site-url.ts',
+      importPath: '@/modules/catalog/publishing/server/site-url',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/publishing/server/agent-markdown.ts',
+          importPath: '@/modules/catalog/publishing/server/agent-markdown',
+        },
+        {
+          entryFile: 'src/modules/catalog/publishing/server/agent-markdown-routes.ts',
+          importPath: '@/modules/catalog/publishing/server/agent-markdown-routes',
+        },
+        {
+          entryFile: 'src/modules/catalog/publishing/server/agent-markdown-paths.ts',
+          importPath: '@/modules/catalog/publishing/server/agent-markdown-paths',
+        },
+        {
+          entryFile: 'src/modules/catalog/publishing/server/og-assets.ts',
+          importPath: '@/modules/catalog/publishing/server/og-assets',
+        },
+        {
+          entryFile: 'src/modules/catalog/publishing/server/og-render.tsx',
+          importPath: '@/modules/catalog/publishing/server/og-render',
+        },
+      ],
       runtimeKind: 'server',
     },
     {
@@ -832,6 +924,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.gallery.client', to: 'catalog.versioning' },
     { from: 'catalog.gallery.client', to: 'catalog.character.domain' },
     { from: 'catalog.gallery.client', to: 'catalog.search' },
+    { from: 'catalog.gallery.client', to: 'catalog.applause.domain' },
     { from: 'catalog.gallery.client', to: 'catalog.applause.client' },
     { from: 'catalog.gallery.client', to: 'catalog.preferences.client' },
     { from: 'catalog.gallery.client', to: 'catalog.modal.client' },
@@ -840,6 +933,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.gallery.client', to: 'catalog.gallery.ui' },
     { from: 'catalog.gallery.client', to: 'catalog.gallery.modal-opening' },
     { from: 'catalog.gallery.client', to: 'shared.ui' },
+    { from: 'catalog.gallery.client', to: 'search.query' },
     { from: 'catalog.gallery.ui', to: 'catalog.versioning' },
     { from: 'catalog.gallery.ui', to: 'catalog.character.domain' },
     { from: 'catalog.gallery.ui', to: 'catalog.character.routes' },
@@ -1212,6 +1306,24 @@ const catalogPackageLocations: Readonly<Record<string, {
   'catalog.versioning': {
     sourceRoot: 'packages/catalog/src/versioning',
     entryFile: 'packages/catalog/src/versioning/index.ts',
+    additionalEntries: [
+      {
+        entryFile: 'packages/catalog/src/versioning/registry.ts',
+        importPath: '@daoyuan/catalog/versioning/registry',
+      },
+      {
+        entryFile: 'packages/catalog/src/versioning/policy.ts',
+        importPath: '@daoyuan/catalog/versioning/policy',
+      },
+      {
+        entryFile: 'packages/catalog/src/versioning/normalization.ts',
+        importPath: '@daoyuan/catalog/versioning/normalization',
+      },
+      {
+        entryFile: 'packages/catalog/src/versioning/core-version.ts',
+        importPath: '@daoyuan/catalog/versioning/core-version',
+      },
+    ],
   },
   'catalog.character.domain': {
     sourceRoot: 'packages/catalog/src/character/domain',
@@ -1236,6 +1348,16 @@ const catalogPackageLocations: Readonly<Record<string, {
   'catalog.search': {
     sourceRoot: 'packages/catalog/src/search',
     entryFile: 'packages/catalog/src/search/index.ts',
+    additionalEntries: [
+      {
+        entryFile: 'packages/catalog/src/search/search-contract.ts',
+        importPath: '@daoyuan/catalog/search/contracts',
+      },
+      {
+        entryFile: 'packages/catalog/src/search/substring-search.ts',
+        importPath: '@daoyuan/catalog/search/substring',
+      },
+    ],
   },
   'catalog.terms.domain': {
     sourceRoot: 'packages/catalog/src/terms/domain',
@@ -1256,6 +1378,24 @@ const catalogPackageLocations: Readonly<Record<string, {
   'catalog.applause.domain': {
     sourceRoot: 'packages/catalog/src/applause/domain',
     entryFile: 'packages/catalog/src/applause/domain/index.ts',
+    additionalEntries: [
+      {
+        entryFile: 'packages/catalog/src/applause/domain/contracts.ts',
+        importPath: '@daoyuan/catalog/applause/domain/contracts',
+      },
+      {
+        entryFile: 'packages/catalog/src/applause/domain/periods.ts',
+        importPath: '@daoyuan/catalog/applause/domain/periods',
+      },
+      {
+        entryFile: 'packages/catalog/src/applause/domain/ranking.ts',
+        importPath: '@daoyuan/catalog/applause/domain/ranking',
+      },
+      {
+        entryFile: 'packages/catalog/src/applause/domain/registry.ts',
+        importPath: '@daoyuan/catalog/applause/domain/registry',
+      },
+    ],
   },
   'catalog.applause.protocol': {
     sourceRoot: 'packages/catalog/src/applause/protocol',
@@ -3481,8 +3621,18 @@ migratedPublicEntries.push(
   {
     id: 'catalog.search.client',
     sourceRoot: 'apps/wiki/src/modules/catalog/search/client',
-    entryFile: 'apps/wiki/src/modules/catalog/search/client/index.ts',
-    importPath: '@/modules/catalog/search/client',
+    entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts',
+    importPath: '@/modules/catalog/search/client/provider',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/search/client/ranking.ts',
+        importPath: '@/modules/catalog/search/client/ranking',
+      },
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts',
+        importPath: '@/modules/catalog/search/client/use-catalog-search',
+      },
+    ],
     runtimeKind: 'client',
   },
   {

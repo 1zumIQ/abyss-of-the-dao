@@ -5,7 +5,15 @@ import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-  APPLAUSE_AUTH_REQUIRED_EVENT, ApplauseProvider, ApplauseStore, InertApplauseStore, claimApplauseLongPress, useApplauseStore, type ApplauseQuotaSnapshot, type ApplauseStorePort, } from '@/modules/catalog/applause/client';
+  ApplauseProvider,
+  useApplauseStore,
+} from '@/modules/catalog/applause/client/ApplauseProvider';
+import { APPLAUSE_AUTH_REQUIRED_EVENT } from '@/modules/catalog/applause/client/auth-events';
+import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
+import type { ApplauseStorePort } from '@/modules/catalog/applause/client/client-store-contract';
+import { InertApplauseStore } from '@/modules/catalog/applause/client/inert-client-store';
+import { claimApplauseLongPress } from '@/modules/catalog/applause/client/long-press-events';
+import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/client/quota';
 import {
   APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods, } from '@daoyuan/catalog/applause/domain';
 import { ApplauseButton } from '@/modules/catalog/applause/ui';

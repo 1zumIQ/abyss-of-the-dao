@@ -1,3 +1,5 @@
+'use client';
+
 import type { ApplauseCharacterSnapshot } from './client-store-contract';
 import type { ApplauseQuotaSnapshot } from './quota';
 

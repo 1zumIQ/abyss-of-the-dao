@@ -1,5 +1,9 @@
 import type { LoreCategory } from '@daoyuan/catalog/lore/domain';
-import { buildSearchText, matchesSearchText, searchMatchPriority } from '@daoyuan/catalog/search';
+import {
+  buildSearchText,
+  matchesSearchText,
+  searchMatchPriority,
+} from '@daoyuan/catalog/search/substring';
 
 export type SearchableLoreEntry = {
   id: number;

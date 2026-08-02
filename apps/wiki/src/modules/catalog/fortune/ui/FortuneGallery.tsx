@@ -25,10 +25,8 @@ import {
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
-import {
-  getCatalogSearchProgress,
-  rankCatalogSearchItems,
-} from '@/modules/catalog/search/client';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';
 
 export function FortuneGallery() {
   const {

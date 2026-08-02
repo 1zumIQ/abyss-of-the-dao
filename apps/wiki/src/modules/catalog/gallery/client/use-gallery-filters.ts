@@ -22,12 +22,12 @@ import {
 } from '@/modules/catalog/gallery/contracts';
 import { versionPath } from '@daoyuan/catalog/versioning';
 import { filterCharacters } from './filter-characters';
-import { normalizeSearchQuery } from '@daoyuan/catalog/search';
+import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/client';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];

@@ -17,6 +17,7 @@ export const CATALOG_VERSION_POLICY = {
 } as const satisfies CatalogVersionPolicy;
 
 export type PublishedVersionKey = (typeof CATALOG_VERSION_POLICY.published)[number];
+export type VersionKey = PublishedVersionKey;
 type CatalogVersionRegistration = (typeof CATALOG_VERSION_REGISTRY)[number];
 export type PublishedCoreVersion = Extract<
   CatalogVersionRegistration,

@@ -29,9 +29,9 @@ const catalogSearchStateOverride = vi.hoisted(() => ({
       },
 }));
 
-vi.mock('@/modules/catalog/search/client', async (importOriginal) => {
+vi.mock('@/modules/catalog/search/client/use-catalog-search', async (importOriginal) => {
   const actual = await importOriginal<
-    typeof import('@/modules/catalog/search/client')
+    typeof import('@/modules/catalog/search/client/use-catalog-search')
   >();
   return {
     ...actual,

@@ -4,9 +4,10 @@ import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, Breadcr
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from '@daoyuan/ui/navigation-menu';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import { decodeCharacterRouteName } from '@daoyuan/catalog/character/routes';
-import { versionPath } from '@daoyuan/catalog/versioning';
+import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';

@@ -1,3 +1,5 @@
+'use client';
+
 import type {
   ApplauseCharacterSnapshot,
   ApplauseGlobalSnapshot,
@@ -11,7 +13,7 @@ import type {
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/catalog/applause/domain/contracts';
 import type { ApplauseQuotaSnapshot } from './quota';
 
 const NOOP = () => undefined;

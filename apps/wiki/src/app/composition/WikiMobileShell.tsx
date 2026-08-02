@@ -9,8 +9,8 @@ import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import {
   normalizeVersionKey,
   versionPath,
-  type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/catalog/versioning/normalization';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,

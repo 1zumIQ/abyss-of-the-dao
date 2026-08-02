@@ -2,7 +2,7 @@
 
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useMemo } from 'react';
-import { useCatalogSearch } from '@/modules/catalog/search/client';
+import { useCatalogSearch } from '@/modules/catalog/search/client/use-catalog-search';
 
 export function useLoreSearchIndex(
   version: VersionKey,

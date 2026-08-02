@@ -24,13 +24,8 @@ export {
   type CatalogVersionPolicy,
   type PublishedCoreVersion,
   type PublishedVersionKey,
-  type PublishedVersionKey as VersionKey,
+  type VersionKey,
 } from './policy';
-export {
-  extractDaoYuanCoreVersion,
-  type DaoYuanCoreVersionExtractionFailureReason,
-  type DaoYuanCoreVersionExtractionResult,
-} from './core-version';
 export {
   isConcreteVersionKey,
   normalizeVersionKey,

@@ -6,9 +6,9 @@ import {
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import {
   REGISTERED_VERSION_KEYS,
-  extractDaoYuanCoreVersion,
   getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
+import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
 import semver from 'semver';
 import { z } from 'zod';
 

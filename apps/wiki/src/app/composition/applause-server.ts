@@ -12,7 +12,7 @@ import {
 import {
   PUBLISHED_VERSION_KEYS,
   type PublishedVersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/catalog/versioning/policy';
 
 const catalogRuntime = {
   publishedVersionKeys: PUBLISHED_VERSION_KEYS,

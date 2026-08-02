@@ -483,6 +483,10 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 
 ```text
 @daoyuan/catalog/versioning
+@daoyuan/catalog/versioning/registry
+@daoyuan/catalog/versioning/policy
+@daoyuan/catalog/versioning/normalization
+@daoyuan/catalog/versioning/core-version
 @daoyuan/catalog/character/domain
 @daoyuan/catalog/character/routes
 @daoyuan/catalog/lore/domain
@@ -496,12 +500,18 @@ Catalog Data Node loader 和 Wiki Cloudflare ASSETS adapter 复用；它只接�
 @daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier
 @daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
+@daoyuan/catalog/search/contracts
+@daoyuan/catalog/search/substring
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
 @daoyuan/catalog/terms/popover
 @daoyuan/catalog/terms/popover/markdown
 @daoyuan/catalog/terms/popover/markdown.css
 @daoyuan/catalog/applause/domain
+@daoyuan/catalog/applause/domain/contracts
+@daoyuan/catalog/applause/domain/periods
+@daoyuan/catalog/applause/domain/ranking
+@daoyuan/catalog/applause/domain/registry
 @daoyuan/catalog/applause/protocol
 ```
 

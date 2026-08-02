@@ -105,12 +105,16 @@ describe('Wiki production route runtime boundaries', () => {
     );
   });
 
-  it('rejects search and Applause core runtimes in the root layout', () => {
+  it('rejects search, Applause core, and SemVer runtimes in the root layout', () => {
     const appRoot = writeBuild({
       fortuneChunks: ['static/chunks/shared.js'],
       loreIndexChunks: ['static/chunks/shared.js'],
       entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
-      rootChunkSource: 'github.com/oramasearch\nclass ApplauseStore',
+      rootChunkSource: [
+        'github.com/oramasearch',
+        'class ApplauseStore',
+        'SEMVER_SPEC_VERSION',
+      ].join('\n'),
     });
 
     expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(

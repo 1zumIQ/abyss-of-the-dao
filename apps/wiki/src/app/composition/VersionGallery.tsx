@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { loadVersionGalleryData } from '@/modules/catalog/gallery/server';
 
