@@ -3,9 +3,9 @@ import { constants } from 'node:fs';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
+import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -199,7 +199,9 @@ async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, 
     '.env',
   ]) {
     try {
-      const fileValues = parseEnv(await readFile(resolve(projectRoot, filename), 'utf8'));
+      const fileValues = parseDotenv(
+        await readFile(resolve(projectRoot, filename), 'utf8'),
+      );
       for (const name of Object.keys(fileValues)) {
         if (!(name in env)) env[name] = '';
       }
@@ -266,7 +268,7 @@ async function readDeploymentInput(target: DeploymentTarget): Promise<Deployment
   if (configErrors.length > 0 || !config || typeof config !== 'object') {
     throw new Error('Wrangler config is invalid.');
   }
-  const input = parseEnv(await readFile(inputPath, 'utf8'));
+  const input = parseDotenv(await readFile(inputPath, 'utf8'));
   return parseDeploymentInput(
     target,
     input,

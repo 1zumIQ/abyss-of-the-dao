@@ -99,8 +99,10 @@ export function resolveWorkshopDeploymentRequest(
   );
   if (!provider.success) invalidSelection('provider');
 
-  const rawTarget = arguments_[2];
-  const target = action.data === 'build'
+  const rawTarget = isWorkspaceBuildTask
+    ? environment.DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET
+    : arguments_[2];
+  const target = rawTarget === undefined || rawTarget === ''
     ? null
     : workshopDeploymentTargetSchema.safeParse(rawTarget);
   if (target !== null && !target.success) invalidSelection('target');

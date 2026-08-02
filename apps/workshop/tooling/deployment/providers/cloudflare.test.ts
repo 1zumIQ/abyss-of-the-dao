@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
 
+import { parse as parseDotenv } from 'dotenv';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -126,11 +126,18 @@ describe('Cloudflare Workshop deployment input', () => {
   it('runs development with the isolated Preview trust and secret set', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cloudflare-env-'));
     const preview = deploymentEnvironment('preview');
+    preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY = JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        trustDomain: 'preview',
+        keys: [{ keyId: 'preview-v1', algorithm: 'Ed25519' }],
+      },
+    });
     try {
       await writeFile(
         join(projectRoot, '.env.cloudflare.preview'),
         Object.entries(preview).map(([name, value]) => (
-          `${name}=${JSON.stringify(value)}`
+          `${name}="${value}"`
         )).join('\n'),
         'utf8',
       );
@@ -166,7 +173,7 @@ describe('Cloudflare Workshop deployment input', () => {
       );
       expect(devVars).not.toContain('CLOUDFLARE_API_TOKEN');
       expect(devVars).not.toContain('CRON_SECRET');
-      expect(parseEnv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
+      expect(parseDotenv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
         .toBe(preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
