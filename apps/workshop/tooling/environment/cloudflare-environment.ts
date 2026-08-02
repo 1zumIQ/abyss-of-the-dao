@@ -89,6 +89,18 @@ const pooledPostgresUrlSchema = z.string().superRefine((value, context) => {
     context.addIssue({ code: 'custom', message: 'Expected a pooled PostgreSQL URL' });
   }
 });
+const workersBuildInputSchema = z.strictObject({
+  DAOYUAN_ENVIRONMENT: z.enum(['preview', 'production']),
+  DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: z.literal('cloudflare'),
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: z.literal('true'),
+  DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: nonEmptyValueSchema,
+  DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: canonicalHttpsOriginSchema,
+  PUBLIC_SITE_ORIGIN: canonicalHttpsOriginSchema,
+});
+
+export type CloudflareWorkersBuildInput = z.infer<
+  typeof workersBuildInputSchema
+>;
 
 const cloudflareVariablePrefixes = Object.freeze([
   'APPLAUSE_',
@@ -180,6 +192,31 @@ export function parseCloudflareDeploymentInput(
       ? apiToken
       : null,
     runtimeSecrets: Object.freeze(runtimeSecrets),
+  });
+}
+
+export function parseCloudflareWorkersBuildInput(
+  values: Readonly<Record<string, string | undefined>>,
+): CloudflareWorkersBuildInput {
+  const parsed = workersBuildInputSchema.safeParse(Object.fromEntries(
+    Object.keys(workersBuildInputSchema.shape).map((name) => [name, values[name]]),
+  ));
+  if (!parsed.success) {
+    throw new Error('Invalid Cloudflare Workshop Workers Builds input');
+  }
+  return parsed.data;
+}
+
+export async function cloudflareWorkersBuildEnvironment(
+  projectRoot: string,
+  source: Readonly<NodeJS.ProcessEnv>,
+  input: CloudflareWorkersBuildInput,
+): Promise<NodeJS.ProcessEnv> {
+  return Object.assign(await cleanCloudflareEnvironment(projectRoot, source), input, {
+    DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: input.DAOYUAN_ENVIRONMENT,
+    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT,
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
   });
 }
 

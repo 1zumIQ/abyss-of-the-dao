@@ -32,17 +32,6 @@ describe('Workshop deployment selection', () => {
     });
   });
 
-  it('supports provider- and target-explicit Workers Builds artifacts', () => {
-    expect(resolveWorkshopDeploymentRequest(
-      ['build', 'cloudflare', 'preview'],
-      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel' },
-    )).toEqual({
-      action: 'build',
-      provider: 'cloudflare',
-      target: 'preview',
-    });
-  });
-
   it.each([
     [
       'missing internal build provider',
@@ -68,7 +57,12 @@ describe('Workshop deployment selection', () => {
       {},
       'target',
     ],
-    ['unknown build target', ['build', 'cloudflare', 'development'], {}, 'target'],
+    [
+      'extra build target',
+      ['build', 'cloudflare', 'preview'],
+      {},
+      'arguments',
+    ],
   ])('fails closed for %s', (_label, arguments_, environment, selection) => {
     expect(() => resolveWorkshopDeploymentRequest(arguments_, environment))
       .toThrow(selection);

@@ -1,0 +1,241 @@
+import { spawn } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, readFile } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parse as parseJsonc } from 'jsonc-parser';
+import { z } from 'zod';
+
+import { runWikiBuild } from '../platform/run-build';
+import { SECRET_VARIABLES } from './run-wrangler';
+
+const projectRoot = resolve(import.meta.dirname, '../..');
+const monorepoRoot = resolve(projectRoot, '../..');
+const actionSchema = z.enum(['prepare', 'deploy', 'upload']);
+const targetSchema = z.enum(['preview', 'production']);
+const bareHttpsOriginSchema = z.url().superRefine((value, context) => {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:'
+    || url.origin !== value
+    || url.username !== ''
+    || url.password !== ''
+  ) {
+    context.addIssue({ code: 'custom', message: 'Expected one HTTPS origin' });
+  }
+});
+const buildInputSchema = z.strictObject({
+  DAOYUAN_ENVIRONMENT: targetSchema,
+  DAOYUAN_WIKI_PLATFORM_PROVIDER: z.literal('cloudflare'),
+  DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
+  DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
+  NEXT_PUBLIC_SITE_URL: bareHttpsOriginSchema,
+  NEXT_PUBLIC_CANONICAL_ORIGIN: bareHttpsOriginSchema,
+  NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
+  APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
+  CLOUDFLARE_WEB_ANALYTICS_TOKEN: z.string().min(1),
+});
+const generatedConfigSchema = z.looseObject({
+  name: z.string(),
+  keep_vars: z.literal(true),
+  main: z.string(),
+  assets: z.looseObject({ directory: z.string() }),
+  secrets: z.strictObject({ required: z.array(z.string()) }),
+  vars: z.record(z.string(), z.unknown()).optional(),
+  env: z.never().optional(),
+});
+
+type WorkersBuildInput = z.infer<typeof buildInputSchema>;
+type WorkersBuildTarget = z.infer<typeof targetSchema>;
+
+const applicationVariablePrefixes = Object.freeze([
+  'APPLAUSE_',
+  'CLOUDFLARE_',
+  'DAOYUAN_',
+  'KV_',
+  'NEXT_PUBLIC_',
+  'SCRIPTS_',
+  'VERCEL_',
+  'WORKSHOP_',
+]);
+
+function expectedWorkerName(target: WorkersBuildTarget): string {
+  return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
+}
+
+function requiredSecrets(target: WorkersBuildTarget): readonly string[] {
+  return target === 'production'
+    ? SECRET_VARIABLES
+    : SECRET_VARIABLES.filter(
+      (name) => name !== 'DAOYUAN_PRODUCTION_READINESS_SECRET',
+    );
+}
+
+export function parseWikiWorkersBuildInput(
+  environment: Readonly<Record<string, string | undefined>>,
+): WorkersBuildInput {
+  const input = Object.fromEntries(
+    Object.keys(buildInputSchema.shape).map((name) => [name, environment[name]]),
+  );
+  input.NEXT_PUBLIC_LEGACY_ORIGINS ??= '';
+  input.APPLAUSE_ALLOWED_ORIGINS ??= '';
+  const parsed = buildInputSchema.safeParse(input);
+  if (
+    !parsed.success
+    || parsed.data.NEXT_PUBLIC_SITE_URL
+      !== parsed.data.NEXT_PUBLIC_CANONICAL_ORIGIN
+  ) {
+    throw new Error('Invalid Wiki Workers Builds input');
+  }
+  return parsed.data;
+}
+
+export function wikiWorkersBuildEnvironment(
+  source: Readonly<NodeJS.ProcessEnv>,
+  input: WorkersBuildInput,
+): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...source };
+  for (const name of Object.keys(environment)) {
+    if (applicationVariablePrefixes.some((prefix) => name.startsWith(prefix))) {
+      delete environment[name];
+    }
+  }
+  return Object.assign(environment, input, {
+    CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+  });
+}
+
+async function readGeneratedConfig(): Promise<z.infer<typeof generatedConfigSchema>> {
+  const path = resolve(projectRoot, 'dist/server/wrangler.json');
+  const errors: Array<{ error: number; offset: number; length: number }> = [];
+  const decoded: unknown = parseJsonc(
+    await readFile(path, 'utf8'),
+    errors,
+    { allowTrailingComma: true },
+  );
+  const parsed = generatedConfigSchema.safeParse(decoded);
+  if (errors.length > 0 || !parsed.success) {
+    throw new Error('Generated Wiki Workers Builds configuration is invalid');
+  }
+  return parsed.data;
+}
+
+export async function assertWikiWorkersBuildArtifact(
+  target: WorkersBuildTarget,
+): Promise<void> {
+  const config = await readGeneratedConfig();
+  const expectedSecrets = requiredSecrets(target);
+  if (
+    config.name !== expectedWorkerName(target)
+    || config.secrets.required.length !== expectedSecrets.length
+    || new Set(config.secrets.required).size !== expectedSecrets.length
+    || expectedSecrets.some((name) => !config.secrets.required.includes(name))
+    || Object.keys(config.vars ?? {}).some((name) => (
+      (SECRET_VARIABLES as readonly string[]).includes(name)
+    ))
+  ) {
+    throw new Error('Generated Wiki artifact targets another Workers Builds project');
+  }
+  const serverRoot = resolve(projectRoot, 'dist/server');
+  const artifactPath = (path: string): string => {
+    const absolutePath = resolve(serverRoot, path);
+    const relativePath = relative(serverRoot, absolutePath);
+    if (relativePath === '' || relativePath.startsWith('..')) {
+      throw new Error('Generated Wiki Workers Builds artifact path is invalid');
+    }
+    return absolutePath;
+  };
+  await Promise.all([
+    access(artifactPath(config.main), constants.R_OK),
+    access(artifactPath(config.assets.directory), constants.R_OK),
+  ]).catch(() => {
+    throw new Error('Generated Wiki Workers Builds artifact is unavailable');
+  });
+}
+
+async function runCommand(
+  command: string,
+  arguments_: readonly string[],
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+): Promise<void> {
+  await new Promise<void>((resolvePromise, reject) => {
+    const child = spawn(command, [...arguments_], {
+      cwd,
+      env: environment,
+      stdio: 'inherit',
+    });
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolvePromise();
+      else reject(new Error(
+        signal
+          ? `Wiki Workers Build terminated by ${signal}`
+          : `Wiki Workers Build failed with exit code ${code ?? 'unknown'}`,
+      ));
+    });
+  });
+}
+
+async function prepare(
+  target: WorkersBuildTarget,
+  environment: NodeJS.ProcessEnv,
+): Promise<void> {
+  await runCommand(
+    resolve(monorepoRoot, 'node_modules/.bin/turbo'),
+    ['run', 'typecheck', 'lint', 'test', '--filter=@daoyuan/wiki...'],
+    monorepoRoot,
+    environment,
+  );
+  await runWikiBuild(environment);
+  await assertWikiWorkersBuildArtifact(target);
+}
+
+export function wikiWorkersDeployArguments(
+  action: 'deploy' | 'upload',
+): readonly string[] {
+  return [
+    ...(action === 'deploy' ? ['deploy'] : ['versions', 'upload']),
+    '--config',
+    resolve(projectRoot, 'dist/server/wrangler.json'),
+    '--cwd',
+    projectRoot,
+    '--strict',
+    '--keep-vars',
+  ];
+}
+
+async function publish(
+  action: 'deploy' | 'upload',
+  target: WorkersBuildTarget,
+): Promise<void> {
+  await assertWikiWorkersBuildArtifact(target);
+  await runCommand(
+    resolve(projectRoot, 'node_modules/.bin/wrangler'),
+    wikiWorkersDeployArguments(action),
+    projectRoot,
+    Object.assign({ ...process.env }, {
+      CLOUDFLARE_ENV: '',
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    }),
+  );
+}
+
+async function main(): Promise<void> {
+  const action = actionSchema.parse(process.argv[2]);
+  const input = parseWikiWorkersBuildInput(process.env);
+  const environment = wikiWorkersBuildEnvironment(process.env, input);
+  if (action === 'prepare') await prepare(input.DAOYUAN_ENVIRONMENT, environment);
+  else await publish(action, input.DAOYUAN_ENVIRONMENT);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : 'Wiki Workers Build failed');
+    process.exitCode = 1;
+  });
+}

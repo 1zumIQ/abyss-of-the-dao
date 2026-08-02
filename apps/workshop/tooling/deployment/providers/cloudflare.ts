@@ -65,9 +65,12 @@ function generatedWranglerConfigPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
-export function cloudflareBuildsDeployArguments(projectRoot: string): string[] {
+export function cloudflareWorkersDeployArguments(
+  projectRoot: string,
+  action: 'deploy' | 'upload',
+): readonly string[] {
   return [
-    'deploy',
+    ...(action === 'deploy' ? ['deploy'] : ['versions', 'upload']),
     '--config',
     generatedWranglerConfigPath(projectRoot),
     '--cwd',
@@ -236,16 +239,11 @@ async function publishCloudflareArtifact(
   }
 }
 
-export async function publishCloudflareBuildsArtifact(
+export async function publishCloudflareWorkersBuildArtifact(
   context: WorkshopDeploymentContext,
   target: WorkshopDeploymentTarget,
+  action: 'deploy' | 'upload',
 ): Promise<void> {
-  const accountId = z.string().regex(/^[a-f0-9]{32}$/u).safeParse(
-    context.environment.CLOUDFLARE_ACCOUNT_ID,
-  );
-  if (!accountId.success) {
-    throw new Error('Cloudflare Workers Builds account selection is invalid');
-  }
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
@@ -254,16 +252,15 @@ export async function publishCloudflareBuildsArtifact(
   await assertCloudflareDeploymentArtifact(context.projectRoot, target);
   await context.runCommand(
     resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
-    cloudflareBuildsDeployArguments(context.projectRoot),
+    cloudflareWorkersDeployArguments(context.projectRoot, action),
     {
       cwd: context.projectRoot,
-      environment: {
-        ...context.environment,
-        CLOUDFLARE_ACCOUNT_ID: accountId.data,
+      environment: Object.assign({ ...context.environment }, {
+        CLOUDFLARE_ENV: '',
         CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
         CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
         WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-      },
+      }),
     },
   );
 }

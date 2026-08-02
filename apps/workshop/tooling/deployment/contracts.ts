@@ -87,13 +87,8 @@ export function resolveWorkshopDeploymentRequest(
   if (!action.success) invalidSelection('action');
 
   const isWorkspaceBuildTask = action.data === 'build' && arguments_.length === 1;
-  const hasExplicitBuildSelection = action.data === 'build'
-    && (arguments_.length === 2 || arguments_.length === 3);
-  if (
-    !isWorkspaceBuildTask
-    && !hasExplicitBuildSelection
-    && arguments_.length !== 3
-  ) {
+  const expectedArgumentCount = action.data === 'build' ? 2 : 3;
+  if (!isWorkspaceBuildTask && arguments_.length !== expectedArgumentCount) {
     invalidSelection('arguments');
   }
 
@@ -105,7 +100,7 @@ export function resolveWorkshopDeploymentRequest(
   if (!provider.success) invalidSelection('provider');
 
   const rawTarget = arguments_[2];
-  const target = action.data === 'build' && rawTarget === undefined
+  const target = action.data === 'build'
     ? null
     : workshopDeploymentTargetSchema.safeParse(rawTarget);
   if (target !== null && !target.success) invalidSelection('target');
