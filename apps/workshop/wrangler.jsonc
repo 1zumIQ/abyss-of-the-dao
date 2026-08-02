@@ -45,7 +45,8 @@
     }
   ],
   "vars": {
-    "DAOYUAN_ENVIRONMENT": "development"
+    "DAOYUAN_ENVIRONMENT": "development",
+    "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
   },
   "observability": {
     "enabled": true

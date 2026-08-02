@@ -43,7 +43,7 @@
     "deploy:workshop:prepare": "pnpm --filter @daoyuan/workshop deploy:prepare",
     "deploy:workshop:publish": "pnpm --filter @daoyuan/workshop deploy:publish",
     "deploy:workshop:check": "pnpm --filter @daoyuan/workshop deploy:check",
-    "deploy:workshop": "pnpm --filter @daoyuan/workshop deploy",
+    "deploy:workshop": "pnpm --filter @daoyuan/workshop run deploy",
     "deploy:wiki:preview": "pnpm --filter @daoyuan/wiki cf:deploy:preview",
     "deploy:wiki:production": "pnpm --filter @daoyuan/wiki cf:deploy:production",
     "deploy:wiki:check:preview": "pnpm --filter @daoyuan/wiki cf:check:preview",

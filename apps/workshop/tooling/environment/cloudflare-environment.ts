@@ -1,0 +1,342 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+
+import { z } from 'zod';
+
+import type { WorkshopDeploymentTarget } from '../deployment/contracts';
+
+const sharedRuntimeSecretNames = Object.freeze([
+  'APPLAUSE_IP_HMAC_SECRET',
+  'DAOYUAN_AUTH_ORIGIN',
+  'DAOYUAN_AUTH_SESSION_SECRET',
+  'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+  'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+  'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+  'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+  'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+  'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
+  'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
+  'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
+  'DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY',
+  'KV_REST_API_TOKEN',
+  'KV_REST_API_URL',
+  'PUBLIC_SITE_ORIGIN',
+] as const);
+
+export const cloudflareRuntimeSecretNames = Object.freeze({
+  preview: Object.freeze([
+    ...sharedRuntimeSecretNames,
+    'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+    'STORAGE_PREVIEW_DATABASE_URL',
+  ]),
+  production: Object.freeze([
+    ...sharedRuntimeSecretNames,
+    'CRON_SECRET',
+    'DAOYUAN_PRODUCTION_READINESS_SECRET',
+    'STORAGE_PROD_DATABASE_URL',
+  ]),
+} as const);
+
+type CloudflareRuntimeSecretName =
+  typeof cloudflareRuntimeSecretNames[
+    keyof typeof cloudflareRuntimeSecretNames
+  ][number];
+
+export type CloudflareDeploymentInput = Readonly<{
+  accountId: string;
+  apiToken: string | null;
+  runtimeSecrets: Readonly<Record<string, string>>;
+}>;
+
+const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
+const nonEmptyValueSchema = z.string()
+  .min(1)
+  .max(65_536)
+  .refine((value) => !value.includes('\0'));
+const canonicalHttpsOriginSchema = z.url().max(2_048).superRefine(
+  (value, context) => {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:'
+      || url.origin !== value
+      || url.username !== ''
+      || url.password !== ''
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Expected one canonical HTTPS origin',
+      });
+    }
+  },
+);
+const pooledPostgresUrlSchema = z.string().superRefine((value, context) => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL URL' });
+    return;
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol)
+    || !url.username
+    || !url.password
+    || !url.hostname.includes('-pooler.')
+    || url.pathname === '/'
+    || url.hash
+  ) {
+    context.addIssue({ code: 'custom', message: 'Expected a pooled PostgreSQL URL' });
+  }
+});
+
+const cloudflareVariablePrefixes = Object.freeze([
+  'APPLAUSE_',
+  'BLOB_',
+  'CLOUDFLARE_',
+  'DAOYUAN_',
+  'KV_',
+  'STORAGE_',
+  'VERCEL_',
+  'WORKSHOP_',
+]);
+
+function formatInvalidVariables(variables: readonly string[]): string {
+  return `Invalid Cloudflare Workshop deployment input:\n${
+    [...new Set(variables)].sort().map((name) => `- ${name}`).join('\n')
+  }`;
+}
+
+function parseRequiredValue(
+  values: Readonly<Record<string, string | undefined>>,
+  name: CloudflareRuntimeSecretName,
+  invalidVariables: string[],
+): string {
+  const parsed = nonEmptyValueSchema.safeParse(values[name]);
+  if (!parsed.success) {
+    invalidVariables.push(name);
+    return '';
+  }
+  return parsed.data;
+}
+
+export function parseCloudflareDeploymentInput(
+  target: WorkshopDeploymentTarget,
+  values: Readonly<Record<string, string | undefined>>,
+): CloudflareDeploymentInput {
+  const invalidVariables: string[] = [];
+  const accountId = accountIdSchema.safeParse(values.CLOUDFLARE_ACCOUNT_ID);
+  if (!accountId.success) invalidVariables.push('CLOUDFLARE_ACCOUNT_ID');
+  const exactAccountId = accountId.success ? accountId.data : '';
+
+  const runtimeSecrets = Object.fromEntries(
+    cloudflareRuntimeSecretNames[target].map((name) => [
+      name,
+      parseRequiredValue(values, name, invalidVariables),
+    ]),
+  ) as Record<CloudflareRuntimeSecretName, string>;
+
+  const runtimeEnvironment = values.DAOYUAN_ENVIRONMENT;
+  if (
+    runtimeEnvironment !== undefined
+    && runtimeEnvironment !== ''
+    && runtimeEnvironment !== target
+  ) {
+    invalidVariables.push('DAOYUAN_ENVIRONMENT');
+  }
+
+  for (const name of [
+    'DAOYUAN_AUTH_ORIGIN',
+    'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+    'KV_REST_API_URL',
+    'PUBLIC_SITE_ORIGIN',
+  ] as const) {
+    if (!canonicalHttpsOriginSchema.safeParse(runtimeSecrets[name]).success) {
+      invalidVariables.push(name);
+    }
+  }
+  if (runtimeSecrets.DAOYUAN_AUTH_ORIGIN !== runtimeSecrets.PUBLIC_SITE_ORIGIN) {
+    invalidVariables.push('DAOYUAN_AUTH_ORIGIN', 'PUBLIC_SITE_ORIGIN');
+  }
+  if (runtimeSecrets.DAOYUAN_WORKSHOP_R2_ACCOUNT_ID !== exactAccountId) {
+    invalidVariables.push('DAOYUAN_WORKSHOP_R2_ACCOUNT_ID');
+  }
+
+  const databaseVariable = target === 'production'
+    ? 'STORAGE_PROD_DATABASE_URL'
+    : 'STORAGE_PREVIEW_DATABASE_URL';
+  if (!pooledPostgresUrlSchema.safeParse(runtimeSecrets[databaseVariable]).success) {
+    invalidVariables.push(databaseVariable);
+  }
+
+  if (invalidVariables.length > 0) {
+    throw new Error(formatInvalidVariables(invalidVariables));
+  }
+
+  const apiToken = values.CLOUDFLARE_API_TOKEN;
+  return Object.freeze({
+    accountId: exactAccountId,
+    apiToken: typeof apiToken === 'string' && apiToken.length > 0
+      ? apiToken
+      : null,
+    runtimeSecrets: Object.freeze(runtimeSecrets),
+  });
+}
+
+async function readOptionalEnvironmentFile(
+  path: string,
+  required: boolean,
+): Promise<Record<string, string>> {
+  try {
+    return Object.fromEntries(
+      Object.entries(parseEnv(await readFile(path, 'utf8'))).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !required) {
+      return {};
+    }
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Cloudflare deployment input file is unavailable: ${path}`);
+    }
+    throw error;
+  }
+}
+
+export async function readCloudflareDeploymentInput(
+  projectRoot: string,
+  target: WorkshopDeploymentTarget,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<CloudflareDeploymentInput> {
+  const configuredPath = environment.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE;
+  const inputPath = configuredPath
+    ? resolve(projectRoot, configuredPath)
+    : resolve(projectRoot, `.env.cloudflare.${target}`);
+  const fileEnvironment = await readOptionalEnvironmentFile(
+    inputPath,
+    configuredPath !== undefined && configuredPath !== '',
+  );
+  const processEnvironment = Object.fromEntries(
+    Object.entries(environment).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+  return parseCloudflareDeploymentInput(target, {
+    ...fileEnvironment,
+    ...processEnvironment,
+  });
+}
+
+export function isCloudflareVariable(name: string): boolean {
+  return cloudflareVariablePrefixes.some((prefix) => name.startsWith(prefix));
+}
+
+async function namesFromLocalEnvironmentFiles(
+  projectRoot: string,
+): Promise<ReadonlySet<string>> {
+  const names = new Set<string>();
+  await Promise.all([
+    '.env.production.local',
+    '.env.local',
+    '.env.production',
+    '.env',
+  ].map(async (filename) => {
+    try {
+      const values = parseEnv(await readFile(resolve(projectRoot, filename), 'utf8'));
+      for (const name of Object.keys(values)) names.add(name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }));
+  return names;
+}
+
+export async function cleanCloudflareEnvironment(
+  projectRoot: string,
+  source: Readonly<NodeJS.ProcessEnv>,
+): Promise<NodeJS.ProcessEnv> {
+  const environment: NodeJS.ProcessEnv = { ...source };
+  const localNames = await namesFromLocalEnvironmentFiles(projectRoot);
+  for (const name of new Set([
+    ...Object.keys(environment).filter(isCloudflareVariable),
+    ...localNames,
+  ])) {
+    environment[name] = '';
+  }
+  return environment;
+}
+
+export async function isolatedCloudflareBuildEnvironment(
+  projectRoot: string,
+  source: Readonly<NodeJS.ProcessEnv>,
+  target: WorkshopDeploymentTarget,
+  input?: CloudflareDeploymentInput,
+): Promise<NodeJS.ProcessEnv> {
+  const environment = await cleanCloudflareEnvironment(projectRoot, source);
+  const selectedValues = input?.runtimeSecrets ?? Object.fromEntries(
+    cloudflareRuntimeSecretNames[target].flatMap((name) => {
+      const value = source[name];
+      return typeof value === 'string' ? [[name, value]] : [];
+    }),
+  );
+  Object.assign(environment, selectedValues, {
+    DAOYUAN_ENVIRONMENT: target,
+    DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: target,
+    DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+    CLOUDFLARE_ENV: target,
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+  });
+  return environment;
+}
+
+export async function localCloudflareBuildEnvironment(
+  projectRoot: string,
+  source: Readonly<NodeJS.ProcessEnv>,
+): Promise<NodeJS.ProcessEnv> {
+  return Object.assign(await cleanCloudflareEnvironment(projectRoot, source), {
+    DAOYUAN_ENVIRONMENT: 'development',
+    DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false',
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+  });
+}
+
+export async function cloudflareDevelopmentEnvironment(
+  projectRoot: string,
+  source: Readonly<NodeJS.ProcessEnv>,
+): Promise<NodeJS.ProcessEnv> {
+  const input = await readCloudflareDeploymentInput(projectRoot, 'preview', {
+    DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE:
+      source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE,
+  });
+  return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
+    input.runtimeSecrets,
+    {
+      DAOYUAN_ENVIRONMENT: 'development',
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      CLOUDFLARE_ENV: '',
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    });
+}
+
+export function formatCloudflareDevelopmentSecrets(
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  return `${cloudflareRuntimeSecretNames.preview.map((name) => {
+    const value = nonEmptyValueSchema.parse(environment[name]);
+    if (value.includes('\r') || value.includes('\n')) {
+      throw new Error(`Cloudflare development secret is not dotenv-safe: ${name}`);
+    }
+    if (!value.includes("'")) return `${name}='${value}'`;
+    if (!value.includes('"') && !value.includes('\\')) {
+      return `${name}="${value}"`;
+    }
+    throw new Error(`Cloudflare development secret is not dotenv-safe: ${name}`);
+  }).join('\n')}\n`;
+}

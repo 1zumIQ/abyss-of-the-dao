@@ -6,6 +6,11 @@ import type * as NextEnv from '@next/env';
 import { z } from 'zod';
 
 import {
+  platformProviderSchema,
+  type PlatformProvider,
+} from '@daoyuan/schema/platform-provider';
+
+import {
   workshopRegistryMaintenanceSummaryCodec,
   workshopRegistryMaintenanceSummarySchemaV2,
   type WorkshopRegistryMaintenanceExecution,
@@ -14,6 +19,7 @@ import {
   workshopMaintenanceProtectionBypassSecretSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
+import { readCloudflareDeploymentInput } from '../environment/cloudflare-environment';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 const workshopAppRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -24,21 +30,24 @@ export type WorkshopRegistryPublishTarget = z.infer<
   typeof workshopRegistryPublishTargetSchema
 >;
 
-const targets = Object.freeze({
-  prod: Object.freeze({
-    label: 'Production',
-    endpointUrl: `https://workshop.daoyuan.mayuworld.com${maintenancePath}`,
-    secretVariable: 'CRON_SECRET',
+const targetLabels = Object.freeze({ prod: 'Production', preview: 'Preview' });
+const targetOrigins = Object.freeze({
+  cloudflare: Object.freeze({
+    prod: 'https://cf.daoyuan.mayuworld.com',
+    preview: 'https://preview.cf.daoyuan.mayuworld.com',
   }),
-  preview: Object.freeze({
-    label: 'Preview',
-    endpointUrl: `https://preview.workshop.daoyuan.mayuworld.com${maintenancePath}`,
-    secretVariable: 'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+  vercel: Object.freeze({
+    prod: 'https://workshop.daoyuan.mayuworld.com',
+    preview: 'https://preview.workshop.daoyuan.mayuworld.com',
   }),
-} as const);
+} satisfies Readonly<Record<PlatformProvider, Readonly<Record<
+  WorkshopRegistryPublishTarget,
+  string
+>>>>);
 
 type WorkshopRegistryPublishConfiguration = Readonly<{
   target: WorkshopRegistryPublishTarget;
+  provider: PlatformProvider;
   endpointUrl: string;
   maintenanceSecret: string;
   protectionBypassSecret: string | null;
@@ -59,13 +68,16 @@ export function parseWorkshopRegistryPublishTarget(
 
 export function resolveWorkshopRegistryPublishConfiguration(
   target: WorkshopRegistryPublishTarget,
+  provider: PlatformProvider,
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopRegistryPublishConfiguration {
-  const targetConfig = targets[target];
+  const secretVariable = target === 'prod'
+    ? 'CRON_SECRET'
+    : 'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET';
   const maintenanceSecret = workshopMaintenanceSecretSchema.safeParse(
-    environment[targetConfig.secretVariable],
+    environment[secretVariable],
   );
-  const protectionBypassSecret = target === 'preview'
+  const protectionBypassSecret = provider === 'vercel' && target === 'preview'
     ? workshopMaintenanceProtectionBypassSecretSchema.safeParse(
         environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET,
       )
@@ -78,7 +90,8 @@ export function resolveWorkshopRegistryPublishConfiguration(
   }
   return Object.freeze({
     target,
-    endpointUrl: targetConfig.endpointUrl,
+    provider,
+    endpointUrl: `${targetOrigins[provider][target]}${maintenancePath}`,
     maintenanceSecret: maintenanceSecret.data,
     protectionBypassSecret: protectionBypassSecret?.data ?? null,
   });
@@ -129,10 +142,12 @@ export async function publishWorkshopRegistry(
   if (!decoded.success) return fail(`${configuration.target} response is invalid`);
 
   const expectedEnvironment = configuration.target === 'prod' ? 'production' : 'preview';
+  const expectsPreviewRelay = configuration.provider === 'vercel'
+    && configuration.target === 'prod';
   if (
     decoded.data.data.environment !== expectedEnvironment
-    || (configuration.target === 'prod' && decoded.data.data.relayedPreview === null)
-    || (configuration.target === 'preview' && decoded.data.data.relayedPreview !== null)
+    || (expectsPreviewRelay && decoded.data.data.relayedPreview === null)
+    || (!expectsPreviewRelay && decoded.data.data.relayedPreview !== null)
   ) {
     return fail(`${configuration.target} response target is invalid`);
   }
@@ -153,18 +168,30 @@ export function formatWorkshopRegistryMaintenanceExecution(
 }
 
 async function main(): Promise<void> {
-  loadEnvConfig(workshopAppRoot, true, console, true);
   const target = parseWorkshopRegistryPublishTarget(process.argv.slice(2));
+  const provider = platformProviderSchema.parse(
+    process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
+  );
+  const environment = provider === 'cloudflare'
+    ? (await readCloudflareDeploymentInput(
+      workshopAppRoot,
+      target === 'prod' ? 'production' : 'preview',
+      process.env,
+    )).runtimeSecrets
+    : (() => {
+      loadEnvConfig(workshopAppRoot, true, console, true);
+      return process.env;
+    })();
   const response = await publishWorkshopRegistry(
-    resolveWorkshopRegistryPublishConfiguration(target, process.env),
+    resolveWorkshopRegistryPublishConfiguration(target, provider, environment),
   );
   console.log(formatWorkshopRegistryMaintenanceExecution(
-    targets[target].label,
+    targetLabels[target],
     response.data.local,
   ));
   if (response.data.relayedPreview !== null) {
     console.log(formatWorkshopRegistryMaintenanceExecution(
-      targets.preview.label,
+      targetLabels.preview,
       response.data.relayedPreview,
     ));
   }

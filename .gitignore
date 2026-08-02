@@ -32,6 +32,7 @@ blob-report/
 .env.*
 !.env.example
 !.env.*.example
+.dev.vars*
 .vercel/
 .wrangler/
 .DS_Store

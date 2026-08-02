@@ -74,7 +74,7 @@
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
   },
   "scripts": {
-    "dev": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext dev --hostname 127.0.0.1 --port 3001",
+    "dev": "node --import tsx tooling/environment/run-cloudflare-development.ts",
     "dev:vercel": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3001",
     "build": "tsx tooling/deployment/run.ts build",
     "build:cloudflare": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare tsx tooling/deployment/run.ts build",
@@ -122,8 +122,8 @@
     "env:run:production": "tsx tooling/environment/run-vercel-workshop-command.ts production",
     "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
-    "publish:registry:preview": "tsx tooling/registry/publish-registry.ts preview",
-    "publish:registry:prod": "tsx tooling/registry/publish-registry.ts prod",
+    "publish:registry:preview": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare tsx tooling/registry/publish-registry.ts preview",
+    "publish:registry:prod": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel tsx tooling/registry/publish-registry.ts prod",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
     "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"
   },

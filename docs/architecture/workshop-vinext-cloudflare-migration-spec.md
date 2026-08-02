@@ -1,6 +1,7 @@
 # Workshop vinext / Cloudflare 迁移规格
 
-> 状态：Accepted；本地实现完成，Workers Builds 目标已接受，远端待执行
+> 状态：Accepted；本地实现与 Cloudflare Preview compute 已完成，Registry 重建、
+> 完整 Preview E2E、Production 与切换待执行
 >
 > 创建日期：2026-07-30
 >
@@ -404,9 +405,12 @@ contract 负责。
 - `apps/workshop/drizzle/**` 与 `apps/workshop/src/platform/database/schema/**`
   没有变更。
 
-远端 deployment command 本轮没有执行。Worker、Workflow、R2、KV、Images、
-WAF、DNS/Routes、secrets 与 Preview 端到端仍待独立授权后应用和 readback；这些
-外部结果不属于上述本地完成证据。
+2026-08-02 已部署 Cloudflare Preview Worker 与其 KV、R2 bindings、Images、Assets、
+Cron、Workflow triggers、secrets 和两条 path Routes；基础 HTTP readback 通过。
+Preview R2 按规格保持空启动，Registry maintenance 因历史 Vercel Blob durable head
+与空 R2 pointer 不一致而以 `REGISTRY_CURRENT_POINTER_DIVERGED` 失败关闭。Registry
+重建、真实 Workflow/Images 业务 E2E、WAF、Production 与正式切换仍待独立授权；本轮
+没有迁移 Blob/Neon、停止或部署 Vercel、修改 WAF/DNS，也没有部署 Production。
 
 ## 12. 决策日志
 

@@ -47,19 +47,40 @@ describe('Workshop Registry publication CLI', () => {
       DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
       DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET: bypassSecret,
     };
-    expect(resolveWorkshopRegistryPublishConfiguration('preview', environment)).toEqual({
+    expect(resolveWorkshopRegistryPublishConfiguration(
+      'preview',
+      'vercel',
+      environment,
+    )).toEqual({
       target: 'preview',
+      provider: 'vercel',
       endpointUrl: 'https://preview.workshop.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
       maintenanceSecret: previewSecret,
       protectionBypassSecret: bypassSecret,
     });
-    expect(resolveWorkshopRegistryPublishConfiguration('prod', environment)).toEqual({
+    expect(resolveWorkshopRegistryPublishConfiguration(
+      'prod',
+      'vercel',
+      environment,
+    )).toEqual({
       target: 'prod',
+      provider: 'vercel',
       endpointUrl: 'https://workshop.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
       maintenanceSecret: cronSecret,
       protectionBypassSecret: null,
     });
-    expect(() => resolveWorkshopRegistryPublishConfiguration('preview', {
+    expect(resolveWorkshopRegistryPublishConfiguration(
+      'preview',
+      'cloudflare',
+      environment,
+    )).toEqual({
+      target: 'preview',
+      provider: 'cloudflare',
+      endpointUrl: 'https://preview.cf.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
+      maintenanceSecret: previewSecret,
+      protectionBypassSecret: null,
+    });
+    expect(() => resolveWorkshopRegistryPublishConfiguration('preview', 'vercel', {
       DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
     })).toThrow('preview credentials are invalid');
   });
@@ -68,7 +89,7 @@ describe('Workshop Registry publication CLI', () => {
     const fetchImplementation = vi.fn<typeof fetch>(async () => (
       maintenanceResponse('preview', null)
     ));
-    const configuration = resolveWorkshopRegistryPublishConfiguration('preview', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('preview', 'vercel', {
       DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
       DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET: bypassSecret,
     });
@@ -91,7 +112,7 @@ describe('Workshop Registry publication CLI', () => {
   });
 
   it('requires Production to report its Preview relay', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     await expect(publishWorkshopRegistry(
@@ -104,8 +125,20 @@ describe('Workshop Registry publication CLI', () => {
     )).rejects.toThrow('response target is invalid');
   });
 
+  it('accepts an isolated Cloudflare Production execution without a relay', async () => {
+    const configuration = resolveWorkshopRegistryPublishConfiguration(
+      'prod',
+      'cloudflare',
+      { CRON_SECRET: cronSecret },
+    );
+    await expect(publishWorkshopRegistry(
+      configuration,
+      async () => maintenanceResponse('production', null),
+    )).resolves.toMatchObject({ data: { relayedPreview: null } });
+  });
+
   it('migrates a historical V1 response through the owned CLI codec', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     const historicalExecution = {
@@ -133,7 +166,7 @@ describe('Workshop Registry publication CLI', () => {
   });
 
   it('rejects HTTP failures and unknown future responses', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     await expect(publishWorkshopRegistry(

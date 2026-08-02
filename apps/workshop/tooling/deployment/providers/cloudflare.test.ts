@@ -1,5 +1,14 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+
 import { describe, expect, it } from 'vitest';
 
+import {
+  cloudflareDevelopmentEnvironment,
+  formatCloudflareDevelopmentSecrets,
+} from '../../environment/cloudflare-environment';
 import {
   cloudflareRuntimeSecretNames,
   parseCloudflareDeploymentInput,
@@ -68,5 +77,55 @@ describe('Cloudflare Workshop deployment input', () => {
     })).toThrow(
       /DAOYUAN_ENVIRONMENT[\s\S]*DAOYUAN_WORKSHOP_R2_ACCOUNT_ID/u,
     );
+  });
+
+  it('runs development with the isolated Preview trust and secret set', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cloudflare-env-'));
+    const preview = deploymentEnvironment('preview');
+    try {
+      await writeFile(
+        join(projectRoot, '.env.cloudflare.preview'),
+        Object.entries(preview).map(([name, value]) => (
+          `${name}=${JSON.stringify(value)}`
+        )).join('\n'),
+        'utf8',
+      );
+      await writeFile(
+        join(projectRoot, '.env.local'),
+        'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY="contaminated"\nCRON_SECRET="production-only"\n',
+        'utf8',
+      );
+
+      const environment = await cloudflareDevelopmentEnvironment(projectRoot, {
+        ...process.env,
+        DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: 'inherited',
+        VERCEL_ENV: 'production',
+      });
+
+      expect(environment).toMatchObject({
+        DAOYUAN_ENVIRONMENT: 'development',
+        DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY:
+          preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+        CLOUDFLARE_ENV: '',
+        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+        CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+      });
+      expect(environment.CRON_SECRET).toBe('');
+      expect(environment.VERCEL_ENV).toBe('');
+      const devVars = formatCloudflareDevelopmentSecrets(environment);
+      expect(devVars).toContain(
+        `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN='${
+          preview.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN
+        }'`,
+      );
+      expect(devVars).not.toContain('CLOUDFLARE_API_TOKEN');
+      expect(devVars).not.toContain('CRON_SECRET');
+      expect(parseEnv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
+        .toBe(preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
   });
 });
