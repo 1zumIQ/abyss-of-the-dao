@@ -15,6 +15,7 @@ import {
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'Cache-Control': 'private, no-store',
   ...createWikiProviderCacheHeaders('no-store'),
+  'X-Daoyuan-Zone': 'wiki',
 });
 
 type AuthJsonBody = SchemaEnvelope<
