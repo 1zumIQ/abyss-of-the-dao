@@ -60,10 +60,64 @@ describe('monorepo operational safety', () => {
       'sync:script:cdn-cache',
       'release:script:preview',
       'release:script:prod',
-      'publish:registry:preview',
-      'publish:registry:prod',
+      'workshop:registry:publish:cloudflare:preview',
+      'workshop:registry:publish:vercel:production',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
+    }
+  });
+
+  it('makes every Workshop deployment command provider- and target-explicit', () => {
+    const actions = {
+      prepare: 'prepare',
+      publish: 'publish',
+      check: 'verify',
+      deploy: 'deploy',
+    } as const;
+
+    for (const provider of ['cloudflare', 'vercel'] as const) {
+      for (const target of ['preview', 'production'] as const) {
+        for (const [commandAction, runnerAction] of Object.entries(actions)) {
+          const workspaceName = commandAction === 'deploy'
+            ? `deploy:${provider}:${target}`
+            : `deploy:${commandAction}:${provider}:${target}`;
+          const rootName = `workshop:${workspaceName}`;
+
+          expect(workshopPackage.scripts?.[workspaceName]).toBe(
+            `tsx tooling/deployment/run.ts ${runnerAction} ${provider} ${target}`,
+          );
+          expect(rootPackage.scripts?.[rootName]).toBe(
+            `pnpm --filter @daoyuan/workshop ${workspaceName}`,
+          );
+        }
+      }
+    }
+
+    for (const ambiguousName of [
+      'deploy:workshop',
+      'deploy:workshop:prepare',
+      'deploy:workshop:publish',
+      'deploy:workshop:check',
+    ]) {
+      expect(rootPackage.scripts).not.toHaveProperty(ambiguousName);
+    }
+  });
+
+  it('makes Workshop Registry writes provider- and target-explicit', () => {
+    expect(rootPackage.scripts).toMatchObject({
+      'workshop:registry:publish:cloudflare:preview':
+        'pnpm --filter @daoyuan/workshop registry:publish:cloudflare:preview',
+      'workshop:registry:publish:vercel:production':
+        'pnpm --filter @daoyuan/workshop registry:publish:vercel:production',
+      'workshop:registry:rebuild-empty:cloudflare:preview':
+        'pnpm --filter @daoyuan/workshop registry:rebuild-empty:cloudflare:preview',
+    });
+    for (const ambiguousName of [
+      'publish:registry:preview',
+      'publish:registry:prod',
+      'workshop:rebuild-empty-registry:preview',
+    ]) {
+      expect(rootPackage.scripts).not.toHaveProperty(ambiguousName);
     }
   });
 
@@ -103,7 +157,13 @@ describe('monorepo operational safety', () => {
   it('keeps privileged Workshop operations out of build and development commands', () => {
     const forbidden = /db:migrate|run-migrations|db:bootstrap-admin|grant-role|publish-registry/u;
 
-    for (const name of ['build', 'dev', 'dev:vercel', 'preview']) {
+    for (const name of [
+      'build',
+      'dev:cloudflare',
+      'dev:vercel',
+      'preview:cloudflare',
+      'preview:vercel',
+    ]) {
       expect(workshopPackage.scripts?.[name] ?? '').not.toMatch(forbidden);
     }
     for (const config of vercelConfigs) {
@@ -226,11 +286,29 @@ describe('monorepo operational safety', () => {
     expect(wikiPackage.scripts?.['build:vercel']).toContain(
       'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
     );
+    expect(workshopPackage.scripts?.['build:cloudflare']).toBe(
+      'tsx tooling/deployment/run.ts build cloudflare',
+    );
+    expect(workshopPackage.scripts?.['build:vercel']).toBe(
+      'tsx tooling/deployment/run.ts build vercel',
+    );
 
     const wikiVercel = readJson<VercelConfig>('apps/wiki/vercel.json');
     expect(wikiVercel.buildCommand).toContain(
       'DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel',
     );
+  });
+
+  it('makes standalone Workshop development commands provider-explicit', () => {
+    expect(rootPackage.scripts).toMatchObject({
+      'dev:workshop:cloudflare':
+        'DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:cloudflare',
+      'dev:workshop:vercel':
+        'DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:vercel',
+    });
+    expect(rootPackage.scripts).not.toHaveProperty('dev:workshop');
+    expect(workshopPackage.scripts).not.toHaveProperty('dev');
+    expect(workshopPackage.scripts).not.toHaveProperty('preview');
   });
 
   it('routes Wiki Cloudflare deploy commands through the workspace runner', () => {

@@ -43,7 +43,8 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 ```bash
 pnpm dev             # Wiki 3000 + Workshop 3001 + Scripts 3002
 pnpm dev:wiki        # 仅 Wiki
-pnpm dev:workshop    # 仅 Workshop，并启用该 zone
+pnpm dev:workshop:cloudflare # 仅 Workshop，Cloudflare runtime
+pnpm dev:workshop:vercel     # 仅 Workshop，Vercel runtime
 pnpm dev:scripts     # 仅 Scripts，并启用该 zone
 ```
 

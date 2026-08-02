@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { resolveWorkshopDeploymentRequest } from './contracts';
 
 describe('Workshop deployment selection', () => {
-  it('keeps an ordinary build provider-explicit without requiring a target', () => {
-    expect(resolveWorkshopDeploymentRequest('build', {
+  it('accepts the provider from the internal Turbo build task', () => {
+    expect(resolveWorkshopDeploymentRequest(['build'], {
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
     })).toEqual({
       action: 'build',
@@ -13,47 +13,58 @@ describe('Workshop deployment selection', () => {
     });
   });
 
-  it('selects exactly one provider and deployment target', () => {
-    expect(resolveWorkshopDeploymentRequest('deploy', {
-      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
-      DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: 'production',
-    })).toEqual({
+  it('selects an explicit provider and deployment target from the command', () => {
+    expect(resolveWorkshopDeploymentRequest(
+      ['deploy', 'vercel', 'production'],
+      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare' },
+    )).toEqual({
       action: 'deploy',
       provider: 'vercel',
       target: 'production',
     });
   });
 
+  it('supports provider-explicit standalone builds without a target', () => {
+    expect(resolveWorkshopDeploymentRequest(['build', 'vercel'], {})).toEqual({
+      action: 'build',
+      provider: 'vercel',
+      target: null,
+    });
+  });
+
   it.each([
     [
-      'missing provider',
-      'build',
+      'missing internal build provider',
+      ['build'],
       {},
-      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+      'provider',
     ],
     [
       'unknown provider',
-      'build',
-      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'auto' },
-      'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
+      ['build', 'auto'],
+      {},
+      'provider',
     ],
     [
       'missing deployment target',
-      'deploy',
-      { DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare' },
-      'DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET',
+      ['deploy', 'cloudflare'],
+      {},
+      'arguments',
     ],
     [
       'unknown deployment target',
-      'publish',
-      {
-        DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
-        DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: 'development',
-      },
-      'DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET',
+      ['publish', 'cloudflare', 'development'],
+      {},
+      'target',
     ],
-  ])('fails closed for %s', (_label, action, environment, variableName) => {
-    expect(() => resolveWorkshopDeploymentRequest(action, environment))
-      .toThrow(variableName);
+    [
+      'extra build target',
+      ['build', 'cloudflare', 'preview'],
+      {},
+      'arguments',
+    ],
+  ])('fails closed for %s', (_label, arguments_, environment, selection) => {
+    expect(() => resolveWorkshopDeploymentRequest(arguments_, environment))
+      .toThrow(selection);
   });
 });

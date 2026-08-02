@@ -385,9 +385,8 @@ contract 负责。
 ### 11.1 本地实现证据（2026-07-30）
 
 - `pnpm check`、`pnpm build` 与独立 `build:vercel` 通过；
-- workspace build 与 deployment lifecycle 共用
-  `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 严格单选；部署另以
-  `DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET` 严格选择 Preview/Production；
+- Turbo workspace build 以 `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 严格单选；deployment
+  lifecycle 的公开命令和 CLI 参数显式包含 Provider 与 Preview/Production target；
 - Vercel deployment 使用 `pull → build → deploy --prebuilt`，Cloudflare deployment
   使用 target-aware Turbo/vinext build → generated Wrangler artifact →
   `deploy --secrets-file`；两端都支持 prepare/publish 分阶段和一体化 deploy；

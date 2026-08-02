@@ -251,12 +251,14 @@ shadcn 配置使用 `rsc: true`。每个 Next app 保留自己的 `globals.css` 
 
 ### 12. Tasks、缓存与命令兼容
 
-现有公开 pnpm command 名称保持兼容，根命令转发到 Turbo 或精确 workspace filter。
+公开 pnpm command 由根命令转发到 Turbo 或精确 workspace filter；Workshop 独立开发入口
+显式包含 Provider，避免同名命令受隐含环境变量影响。
 
 ```text
 pnpm dev
 pnpm dev:wiki
-pnpm dev:workshop
+pnpm dev:workshop:cloudflare
+pnpm dev:workshop:vercel
 pnpm dev:scripts
 pnpm build
 pnpm build:data

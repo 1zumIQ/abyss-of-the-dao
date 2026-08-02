@@ -47,7 +47,7 @@ export type EmptyCloudflareRegistryRebuildOutcome = Readonly<{
   privateObjectCount: number;
 }>;
 
-const USAGE = 'Usage: pnpm registry:rebuild-empty:preview [--apply]';
+const USAGE = 'Usage: pnpm registry:rebuild-empty:cloudflare:preview [--apply]';
 
 export function parseEmptyCloudflareRegistryRebuildArguments(
   arguments_: readonly string[],
