@@ -38,14 +38,6 @@
     },
     {
       "fallback": null,
-      "route": "/changelog/(..)[version]/characters/[name]"
-    },
-    {
-      "fallback": null,
-      "route": "/changelog/(..)[version]/lore/[category]/[entry]"
-    },
-    {
-      "fallback": null,
       "route": "/embed/[version]/characters/[name]"
     },
     {
@@ -645,26 +637,6 @@
       "routePath": "/api/v1/characters/applause"
     },
     {
-      "appPath": "/changelog/@modal/(..)[version]/characters/[name]/page",
-      "kind": "page",
-      "routePath": "/changelog/(..)[version]/characters/[name]"
-    },
-    {
-      "appPath": "/changelog/@modal/(..)[version]/lore/[category]/[entry]/page",
-      "kind": "page",
-      "routePath": "/changelog/(..)[version]/lore/[category]/[entry]"
-    },
-    {
-      "appPath": "/changelog/@modal/[...catchAll]/page",
-      "kind": "page",
-      "routePath": "/changelog/[...catchAll]"
-    },
-    {
-      "appPath": "/changelog/@modal/page",
-      "kind": "page",
-      "routePath": "/changelog"
-    },
-    {
       "appPath": "/changelog/page",
       "kind": "page",
       "routePath": "/changelog"
@@ -853,28 +825,6 @@
         false
       ],
       "sourceRoute": "/changelog",
-      "statuses": [
-        200
-      ]
-    },
-    {
-      "count": 880,
-      "pathsSha256": "ecfaa7f46cb36ae31c486c4f4125cd27ea14899f70db3ae80d670db75480e1ba",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/changelog/(..)[version]/characters/[name]",
-      "statuses": [
-        200
-      ]
-    },
-    {
-      "count": 667,
-      "pathsSha256": "2a60f4419c9844ed9334919a89d9e44cc9efcf4ed9edbb08c9701e60056207a6",
-      "revalidate": [
-        false
-      ],
-      "sourceRoute": "/changelog/(..)[version]/lore/[category]/[entry]",
       "statuses": [
         200
       ]
