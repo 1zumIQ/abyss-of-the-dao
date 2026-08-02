@@ -20,7 +20,7 @@ import {
   type ConsumerExactReleasePageV1,
   type ConsumerPackagePageV1,
   type ConsumerPublisherPageV2,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/public-index-query';
 
 import {
   readPinnedConsumerRoute,

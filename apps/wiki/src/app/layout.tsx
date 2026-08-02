@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { ToastProvider } from '@/shared/ui';
+import { UserPreferencesProvider } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { ToastProvider } from '@/shared/ui/ToastProvider';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { WikiMobileShell } from './composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';

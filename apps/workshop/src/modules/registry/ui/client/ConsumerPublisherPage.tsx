@@ -4,11 +4,13 @@ import { useMemo } from 'react';
 
 import {
   opaqueRegistryCursorSchemaV1,
+  publisherPackageListQueryCodec,
+} from '@/modules/registry/domain/contracts';
+import {
   publisherDirectoryPath,
   publisherPageRoute,
-  publisherPackageListQueryCodec,
-} from '@/modules/registry/domain';
-import { PublisherProfile } from '@/modules/registry/ui';
+} from '@/modules/registry/domain/presentation';
+import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';

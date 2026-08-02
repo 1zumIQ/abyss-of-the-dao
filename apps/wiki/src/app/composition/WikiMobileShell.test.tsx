@@ -20,11 +20,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
 }));
 
-vi.mock('@/modules/auth/client', () => ({
+vi.mock('@/modules/auth/client/AuthProvider', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
 
-vi.mock('@/modules/catalog/preferences/client', () => ({
+vi.mock('@/modules/catalog/preferences/client/UserPreferencesProvider', () => ({
   useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
 }));
 

@@ -2,11 +2,11 @@
 
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-  entryKindLabels,
   type ConsumerReleaseEntryDetailPageV1,
   type ConsumerReleaseEntryPageV1,
-} from '@/modules/registry/domain';
-import { RegistryBadge } from '@/modules/registry/ui';
+} from '@/modules/registry/domain/release-document-presentation';
+import { entryKindLabels } from '@/modules/registry/domain/presentation';
+import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 

@@ -16,7 +16,7 @@ import {
   type WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];

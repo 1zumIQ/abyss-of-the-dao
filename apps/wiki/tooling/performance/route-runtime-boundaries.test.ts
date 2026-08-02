@@ -56,6 +56,7 @@ describe('Wiki production route runtime boundaries', () => {
         includesReactMarkdown: true,
       },
     ]);
+    expect(report.rootLayoutForbiddenDependencies).toEqual([]);
   });
 
   it('rejects both leakage and removal of the required Markdown runtime', () => {
@@ -103,6 +104,19 @@ describe('Wiki production route runtime boundaries', () => {
       WikiRouteRuntimeBoundaryError,
     );
   });
+
+  it('rejects search and Applause core runtimes in the root layout', () => {
+    const appRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
+      rootChunkSource: 'github.com/oramasearch\nclass ApplauseStore',
+    });
+
+    expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(
+      WikiRouteRuntimeBoundaryError,
+    );
+  });
 });
 
 function writeBuild({
@@ -111,16 +125,18 @@ function writeBuild({
   entryChunks,
   rootClientModules = [runtimeChrome],
   migrateClientModules = [runtimeChrome, domainMigrationImport],
+  rootChunkSource = 'shared client runtime',
 }: {
   fortuneChunks: readonly string[];
   loreIndexChunks: readonly string[];
   entryChunks: readonly string[];
   rootClientModules?: readonly string[];
   migrateClientModules?: readonly string[];
+  rootChunkSource?: string;
 }): string {
   const appRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
   temporaryRoots.push(appRoot);
-  writeChunk(appRoot, 'static/chunks/shared.js', 'shared client runtime');
+  writeChunk(appRoot, 'static/chunks/shared.js', rootChunkSource);
   writeChunk(appRoot, 'static/chunks/markdown.js', reactMarkdownRuntime);
   writeClientManifest(appRoot, '[version]/fortunes/page', fortuneChunks);
   writeClientManifest(appRoot, '[version]/lore/page', loreIndexChunks);

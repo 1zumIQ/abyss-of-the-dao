@@ -2,10 +2,10 @@
 
 import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-  formatBytes,
   type ConsumerReleaseAssetPageV1,
-} from '@/modules/registry/domain';
-import { RegistryBadge } from '@/modules/registry/ui';
+} from '@/modules/registry/domain/release-document-presentation';
+import { formatBytes } from '@/modules/registry/domain/presentation';
+import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 
 export function ConsumerReleaseAssetsSection({

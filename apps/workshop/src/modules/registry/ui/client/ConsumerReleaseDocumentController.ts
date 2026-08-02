@@ -15,7 +15,7 @@ import {
   type ConsumerReleaseReadmePageV1,
   type ConsumerReleaseStyleDetailPageV1,
   type ConsumerReleaseStylePageV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/release-document-presentation';
 import {
   useWorkshopConsumerRegistry,
 } from '@/modules/registry/ui/client/session';

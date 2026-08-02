@@ -1,13 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import {
-  consumerPublisherPageCodec,
-  workshopPublisherPagePath,
-} from '@/modules/registry/domain';
+import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
+import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
 import {
   WorkshopPreviewConsumerPublisherPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

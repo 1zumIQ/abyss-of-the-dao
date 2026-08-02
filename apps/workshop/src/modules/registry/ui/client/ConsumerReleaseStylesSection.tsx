@@ -2,11 +2,11 @@
 
 import {
   CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
-  formatBytes,
   type ConsumerReleaseStyleDetailPageV1,
   type ConsumerReleaseStylePageV1,
-} from '@/modules/registry/domain';
-import { RegistryBadge } from '@/modules/registry/ui';
+} from '@/modules/registry/domain/release-document-presentation';
+import { formatBytes } from '@/modules/registry/domain/presentation';
+import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 

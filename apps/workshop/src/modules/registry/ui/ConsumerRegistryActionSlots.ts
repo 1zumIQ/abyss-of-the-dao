@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
 
 export type ConsumerRegistryProjectionStatus =
   | 'loading'

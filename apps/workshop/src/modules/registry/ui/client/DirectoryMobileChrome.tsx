@@ -26,7 +26,7 @@ import {
 import {
   workshopDirectoryPath,
   type PublicDirectoryQuery,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 const DIRECTORY_TYPE_OPTIONS = [

@@ -1,7 +1,7 @@
 import Form from 'next/form';
 import Link from 'next/link';
 
-import type { PublicDirectoryQuery } from '@/modules/registry/domain';
+import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 
 export interface DirectoryFiltersProps {
   query: PublicDirectoryQuery;

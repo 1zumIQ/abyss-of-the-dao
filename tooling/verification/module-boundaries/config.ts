@@ -91,6 +91,16 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/shared/ui',
       entryFile: 'src/shared/ui/index.ts',
       importPath: '@/shared/ui',
+      additionalEntries: [
+        {
+          entryFile: 'src/shared/ui/ToastProvider.tsx',
+          importPath: '@/shared/ui/ToastProvider',
+        },
+        {
+          entryFile: 'src/shared/ui/WikiMainNavigationLink.tsx',
+          importPath: '@/shared/ui/WikiMainNavigationLink',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -140,6 +150,12 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/auth/client',
       entryFile: 'src/modules/auth/client/index.ts',
       importPath: '@/modules/auth/client',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/auth/client/AuthProvider.tsx',
+          importPath: '@/modules/auth/client/AuthProvider',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -147,6 +163,12 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/auth/ui',
       entryFile: 'src/modules/auth/ui/index.ts',
       importPath: '@/modules/auth/ui',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/auth/ui/DiscordAuthDialogs.tsx',
+          importPath: '@/modules/auth/ui/DiscordAuthDialogs',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -364,6 +386,28 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/applause/client',
       entryFile: 'src/modules/catalog/applause/client/index.ts',
       importPath: '@/modules/catalog/applause/client',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/applause/client/ApplauseCoreBoundary.tsx',
+          importPath: '@/modules/catalog/applause/client/ApplauseCoreBoundary',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/ApplauseProvider.tsx',
+          importPath: '@/modules/catalog/applause/client/ApplauseProvider',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/auth-events.ts',
+          importPath: '@/modules/catalog/applause/client/auth-events',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/client-store-contract.ts',
+          importPath: '@/modules/catalog/applause/client/client-store-contract',
+        },
+        {
+          entryFile: 'src/modules/catalog/applause/client/ui-dependencies.tsx',
+          importPath: '@/modules/catalog/applause/client/ui-dependencies',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -419,6 +463,12 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/sharing/client',
       entryFile: 'src/modules/catalog/sharing/client/index.ts',
       importPath: '@/modules/catalog/sharing/client',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/sharing/client/sharing-client-context.tsx',
+          importPath: '@/modules/catalog/sharing/client/sharing-client-context',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -461,6 +511,14 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/preferences/client',
       entryFile: 'src/modules/catalog/preferences/client/index.ts',
       importPath: '@/modules/catalog/preferences/client',
+      additionalEntries: [
+        {
+          entryFile:
+            'src/modules/catalog/preferences/client/UserPreferencesProvider.tsx',
+          importPath:
+            '@/modules/catalog/preferences/client/UserPreferencesProvider',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -507,6 +565,18 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/gallery/client',
       entryFile: 'src/modules/catalog/gallery/client/index.ts',
       importPath: '@/modules/catalog/gallery/client',
+      additionalEntries: [
+        {
+          entryFile: 'src/modules/catalog/gallery/client/GalleryClient.tsx',
+          importPath: '@/modules/catalog/gallery/client/GalleryClient',
+        },
+        {
+          entryFile:
+            'src/modules/catalog/gallery/client/gallery-client-context.tsx',
+          importPath:
+            '@/modules/catalog/gallery/client/gallery-client-context',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -556,6 +626,20 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/modal/client',
       entryFile: 'src/modules/catalog/modal/client/index.ts',
       importPath: '@/modules/catalog/modal/client',
+      additionalEntries: [
+        {
+          entryFile:
+            'src/modules/catalog/modal/client/ModalInteractionProvider.tsx',
+          importPath:
+            '@/modules/catalog/modal/client/ModalInteractionProvider',
+        },
+        {
+          entryFile:
+            'src/modules/catalog/modal/client/RouteModalCoordinator.tsx',
+          importPath:
+            '@/modules/catalog/modal/client/RouteModalCoordinator',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -2113,6 +2197,30 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage.tsx',
+        importPath:
+          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage.tsx',
+        importPath:
+          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage.tsx',
+        importPath:
+          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage.tsx',
+        importPath:
+          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot.tsx',
         importPath:
           '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot',
@@ -2396,6 +2504,29 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/domain/snapshot-verification.ts',
         importPath: '@/modules/registry/domain/snapshot-verification',
       },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/domain/contracts.ts',
+        importPath: '@/modules/registry/domain/contracts',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/domain/presentation.ts',
+        importPath: '@/modules/registry/domain/presentation',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/public-index-query.ts',
+        importPath: '@/modules/registry/domain/public-index-query',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/release-document-presentation.ts',
+        importPath:
+          '@/modules/registry/domain/release-document-presentation',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/domain/routes.ts',
+        importPath: '@/modules/registry/domain/routes',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2522,6 +2653,50 @@ const workshopEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
         importPath: '@/modules/registry/ui/registry.css',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/DirectoryFilters.tsx',
+        importPath: '@/modules/registry/ui/DirectoryFilters',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/DirectoryPagination.tsx',
+        importPath: '@/modules/registry/ui/DirectoryPagination',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/PackageDirectory.tsx',
+        importPath: '@/modules/registry/ui/PackageDirectory',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
+        importPath: '@/modules/registry/ui/PackageTypeBadge',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/PublisherIdentity.tsx',
+        importPath: '@/modules/registry/ui/PublisherIdentity',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
+        importPath: '@/modules/registry/ui/PublisherProfile',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/RegistryBadge.tsx',
+        importPath: '@/modules/registry/ui/RegistryBadge',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/ReleaseHistory.tsx',
+        importPath: '@/modules/registry/ui/ReleaseHistory',
+      },
+      {
+        entryFile: 'apps/workshop/src/modules/registry/ui/SafeReadme.tsx',
+        importPath: '@/modules/registry/ui/SafeReadme',
       },
     ],
     runtimeKind: 'browser-safe',
@@ -3287,6 +3462,13 @@ migratedPublicEntries.push(
     sourceRoot: 'apps/wiki/src/modules/catalog/client-data/client',
     entryFile: 'apps/wiki/src/modules/catalog/client-data/client/index.ts',
     importPath: '@/modules/catalog/client-data/client',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/wiki/src/modules/catalog/client-data/client/provider.tsx',
+        importPath: '@/modules/catalog/client-data/client/provider',
+      },
+    ],
     runtimeKind: 'client',
   },
   {

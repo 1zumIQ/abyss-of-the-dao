@@ -1,7 +1,7 @@
 import {
   workshopDirectoryPath,
   type PublicDirectoryQuery,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/presentation';
 import { RegistryPagination } from './RegistryPagination';
 
 export interface DirectoryPaginationProps {

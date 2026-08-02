@@ -412,6 +412,33 @@ describe('Workshop Next build budgets', () => {
       ]));
   });
 
+  it('rejects editor and Markdown runtimes in the public directory', () => {
+    const appRoot = temporaryAppRoot();
+    writeMinimalBuild(appRoot);
+    writeChunk(
+      appRoot,
+      'static/chunks/public.js',
+      [
+        'github.com/remarkjs/react-markdown',
+        '/@xyflow/react/',
+        '/@codemirror/view/',
+        '/@dagrejs/dagre/',
+      ].join('\n'),
+    );
+
+    const report = readWorkshopNextBuildReport(appRoot);
+
+    expect(report.directoryForbiddenDependencies.map(({ dependency }) => dependency))
+      .toEqual(['CodeMirror', 'Dagre', 'react-markdown', 'XYFlow']);
+    expect(collectWorkshopNextBuildBudgetViolations(report, roomyBudgets))
+      .toEqual(expect.arrayContaining([
+        'directory initial JS contains CodeMirror (static/chunks/public.js)',
+        'directory initial JS contains Dagre (static/chunks/public.js)',
+        'directory initial JS contains react-markdown (static/chunks/public.js)',
+        'directory initial JS contains XYFlow (static/chunks/public.js)',
+      ]));
+  });
+
   it('fails raw, gzip, public trace, lightweight trace and high-water budgets', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);

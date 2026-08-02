@@ -4,7 +4,7 @@ import type { Components } from 'react-markdown';
 import * as remarkGfmModule from 'remark-gfm';
 import type { PluggableList } from 'unified';
 
-import { MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES } from '@/modules/registry/domain';
+import { MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES } from '@/modules/registry/domain/contracts';
 
 function unwrapDefault<Value>(value: unknown): Value {
   let current = value;

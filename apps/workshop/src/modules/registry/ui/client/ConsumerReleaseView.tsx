@@ -6,15 +6,15 @@ import type { ReactNode } from 'react';
 import {
   formatBytes,
   formatPublishedDate,
-  type ConsumerExactReleaseV1,
-  type ConsumerPackagePageV1,
-} from '@/modules/registry/domain';
-import {
-  PackageTypeBadge,
-  PublisherIdentity,
-  RegistryBadge,
-  ReleaseHistory,
-} from '@/modules/registry/ui';
+} from '@/modules/registry/domain/presentation';
+import type {
+  ConsumerExactReleaseV1,
+  ConsumerPackagePageV1,
+} from '@/modules/registry/domain/public-index-query';
+import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
+import { PublisherIdentity } from '@/modules/registry/ui/PublisherIdentity';
+import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
+import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
 import { PageIntro } from '@/modules/shell/static-ui';
 
 import { ConsumerReleaseDocument } from './ConsumerReleaseDocument';
