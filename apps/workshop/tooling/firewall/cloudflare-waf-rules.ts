@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  WORKSHOP_ARTIFACT_FIREWALL_PATH,
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
   WORKSHOP_ARTIFACT_FIREWALL_RULES,
   rawFirewallFingerprint,
@@ -169,6 +170,20 @@ function wireStringSet(values: readonly string[]): string {
   return `{${values.map(wireString).join(' ')}}`;
 }
 
+const CLOUDFLARE_ARTIFACT_PATH_PATTERNS = Object.freeze([
+  '/workshop/api/registry/packages/*/releases/*/artifact',
+  '/workshop/api/registry/packages/*/releases/*/artifact/',
+]);
+
+function cloudflarePathCondition(value: string): string {
+  if (value !== WORKSHOP_ARTIFACT_FIREWALL_PATH) {
+    throw new Error(`Unsupported Firewall path expression for Cloudflare: ${value}`);
+  }
+  return `(${CLOUDFLARE_ARTIFACT_PATH_PATTERNS.map((pattern) => (
+    `http.request.uri.path strict wildcard ${wireString(pattern)}`
+  )).join(' or ')})`;
+}
+
 function cloudflareCondition(condition: FirewallCondition): string {
   const value = condition.value;
   if (condition.type === 'environment') {
@@ -185,7 +200,7 @@ function cloudflareCondition(condition: FirewallCondition): string {
     && condition.op === 're'
     && typeof value === 'string'
   ) {
-    return `http.request.uri.path matches ${wireString(value)}`;
+    return cloudflarePathCondition(value);
   }
   if (condition.type === 'method') {
     if (condition.op === 'eq' && typeof value === 'string') {

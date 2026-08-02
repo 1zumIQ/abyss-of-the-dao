@@ -244,7 +244,9 @@ checks 与失败归属。
   `keep_vars` 保留其 Provider ownership；
 - Production Workers、`main-cf`、Vercel deployments、Neon migrations 与 R2 业务对象均未改动。
 
-Cloudflare 当前原生 Branch control 只提供 production branch 与“所有 non-production
-branches”开关，不提供单独的 non-production branch exclude 列表。因此 Preview projects
-暂时保留原生 non-production builds；7.1 节要求的 `main-cf` 排除仍是 Production 接入前必须
-解决的 Provider 能力差异，不能用 Deploy Hook、GitHub Actions 或应用内分支判断伪装实现。
+Cloudflare Dashboard 的 Branch control 仍只展示 production branch 与“所有
+non-production branches”开关；2026-07-03 更新的 Workers Builds API 已正式提供
+`branch_includes` / `branch_excludes`。因此 Preview projects 保留原生 non-production
+builds，并通过其 preview trigger 的 `branch_excludes` 精确排除 `dev-cf` 与 `main-cf`；
+Dashboard 不展示该字段，实施与回读使用 user-scoped Builds API token，不能用 Deploy Hook、
+GitHub Actions 或应用内分支判断伪装实现。
