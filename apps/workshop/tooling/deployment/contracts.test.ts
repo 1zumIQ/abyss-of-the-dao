@@ -13,6 +13,17 @@ describe('Workshop deployment selection', () => {
     });
   });
 
+  it('preserves a validated target for an internal deployment build', () => {
+    expect(resolveWorkshopDeploymentRequest(['build'], {
+      DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+      DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: 'production',
+    })).toEqual({
+      action: 'build',
+      provider: 'cloudflare',
+      target: 'production',
+    });
+  });
+
   it('selects an explicit provider and deployment target from the command', () => {
     expect(resolveWorkshopDeploymentRequest(
       ['deploy', 'vercel', 'production'],
@@ -55,6 +66,15 @@ describe('Workshop deployment selection', () => {
       'unknown deployment target',
       ['publish', 'cloudflare', 'development'],
       {},
+      'target',
+    ],
+    [
+      'unknown internal build target',
+      ['build'],
+      {
+        DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
+        DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: 'development',
+      },
       'target',
     ],
     [

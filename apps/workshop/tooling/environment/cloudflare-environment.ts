@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
 
+import { parse as parseDotenv } from 'dotenv';
 import { z } from 'zod';
 
 import type { WorkshopDeploymentTarget } from '../deployment/contracts';
@@ -226,7 +226,7 @@ async function readOptionalEnvironmentFile(
 ): Promise<Record<string, string>> {
   try {
     return Object.fromEntries(
-      Object.entries(parseEnv(await readFile(path, 'utf8'))).filter(
+      Object.entries(parseDotenv(await readFile(path, 'utf8'))).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
       ),
     );
@@ -280,7 +280,9 @@ async function namesFromLocalEnvironmentFiles(
     '.env',
   ].map(async (filename) => {
     try {
-      const values = parseEnv(await readFile(resolve(projectRoot, filename), 'utf8'));
+      const values = parseDotenv(
+        await readFile(resolve(projectRoot, filename), 'utf8'),
+      );
       for (const name of Object.keys(values)) names.add(name);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

@@ -222,6 +222,7 @@
     "@types/react-dom": "catalog:",
     "@types/semver": "catalog:",
     "@types/ws": "catalog:",
+    "dotenv": "catalog:",
     "drizzle-kit": "catalog:",
     "esbuild": "catalog:",
     "eslint": "catalog:",
