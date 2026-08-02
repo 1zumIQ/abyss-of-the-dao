@@ -190,12 +190,13 @@ I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的 deplo
 公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
 build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。
 
-Workshop 的 workspace build 与远端 deployment 共用
-`DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare` 严格单选；远端阶段另要求
-`DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview|production`。根级 `build` 显式选择
-Cloudflare 作为当前主验证 artifact，Vercel `vercel.json` 显式选择历史 Vercel
-Provider，两者都通过 Turbo 构建 `@daoyuan/workshop...` 完整依赖图。根级
-`deploy:workshop:{prepare,publish,check}` 与 `deploy:workshop` 是唯一部署编排入口；
+Workshop 的 Turbo workspace build 使用
+`DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare` 严格单选；远端 deployment CLI
+则从命令参数严格解码 Provider 与 `preview|production`，不读取隐含 deployment selection。
+根级 `build` 显式选择 Cloudflare 作为当前主验证 artifact，Vercel `vercel.json` 显式选择
+历史 Vercel Provider，两者都通过 Turbo 构建 `@daoyuan/workshop...` 完整依赖图。根级
+`workshop:deploy:{prepare,publish,check}:<provider>:<target>` 与
+`workshop:deploy:<provider>:<target>` 是唯一部署编排入口；
 普通 build 不读取平台 token、不发布远端资源，也不运行 Neon migration。详细 lifecycle
 与 secret boundary 只维护在
 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)。
@@ -671,7 +672,8 @@ Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/c
 ```text
 pnpm dev             # Wiki + Workshop + Scripts + Check IP
 pnpm dev:wiki        # Wiki 3000
-pnpm dev:workshop    # Workshop 3001
+pnpm dev:workshop:cloudflare # Workshop Cloudflare runtime，3001
+pnpm dev:workshop:vercel     # Workshop Vercel runtime，3001
 pnpm dev:scripts     # Scripts 3002
 pnpm dev:check-ip    # Check IP 3003
 pnpm build           # 完整仓库
@@ -680,9 +682,9 @@ pnpm test:workflow   # 只执行 Workshop Local World integration suite
 pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
-pnpm publish:registry:preview # 显式维护稳定 Preview Registry
-pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
-pnpm workshop:rebuild-empty-registry:preview [-- --apply]
+pnpm workshop:registry:publish:cloudflare:preview # 显式维护 Cloudflare Preview Registry
+pnpm workshop:registry:publish:vercel:production # 显式维护 Vercel Production，并 relay Preview
+pnpm workshop:registry:rebuild-empty:cloudflare:preview [-- --apply]
 pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
 pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
 pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]

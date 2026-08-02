@@ -284,12 +284,12 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 
 Production 的维护请求并行处理 Production，并通过固定内部 relay 处理稳定 Preview；Vercel Cron 只从 Production Deployment 发起。当前 Workshop 仍禁止 `main` 自动部署，因此在获得上线授权并恢复 Production Deployment 前，不应把自动 Cron 视为已经生效。需要显式初始化或维护时使用根命令：
 
-| 命令 | 作用域 | 本地 `apps/workshop/.env.local` 凭据 |
+| 命令 | 作用域 | 本地凭据来源 |
 | --- | --- | --- |
-| `pnpm publish:registry:preview` | 只调用稳定 Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，所以不再提供 `dev` 命令 | `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET`、`DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET` |
-| `pnpm publish:registry:prod` | 调用 Production；Production 服务端同时 relay 稳定 Preview | `CRON_SECRET` |
+| `pnpm workshop:registry:publish:cloudflare:preview` | 只调用 Cloudflare Preview；本地 `development` 与 Preview 共用同一 Neon/R2，所以不再提供 `dev` 命令 | `.env.cloudflare.preview` 中的 `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET` |
+| `pnpm workshop:registry:publish:vercel:production` | 调用 Vercel Production；Production 服务端同时 relay 稳定 Preview | `apps/workshop/.env.local` 中的 `CRON_SECRET` |
 
-两个命令都调用固定 HTTPS maintenance endpoint，并从版本化 V1 Zod response envelope 解码结果；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
+两个命令都调用固定 HTTPS maintenance endpoint，并用版本化 Zod codec 解码当前 V2、显式迁移受支持的 V1 response；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
 
 `/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 

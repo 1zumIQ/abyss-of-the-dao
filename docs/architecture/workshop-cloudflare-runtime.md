@@ -138,13 +138,12 @@ types，不改业务源码。
 `@daoyuan/ui/image` 的中性 contract 与 Next adapter；Vercel 使用原生 `next/image`，
 Cloudflare 由 vinext shim 接管同一入口，不复用 Wiki 私有 Catalog source endpoint。
 
-部署 composition root 复用同一个严格选择器，不再维护第二套平台判断：
+部署 composition root 复用同一个严格 schema，不再维护第二套平台判断：
 
-- `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare` 选择且只选择一个
-  build/deploy Provider；
-- `DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview|production` 选择远端环境；
-- 普通 workspace `build` 只要求 Provider；`prepare`、`publish`、`verify` 与
-  `deploy` 还必须提供 target；
+- Turbo workspace `build` 由 `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel|cloudflare`
+  选择且只选择一个 Provider；
+- 独立 build 命令显式传入 Provider；`prepare`、`publish`、`verify` 与 `deploy` 必须
+  同时显式传入 Provider 和 `preview|production` target；
 - 缺失、空值、`auto`、`development` 或其它未知值都失败关闭，不检测 hostname、
   token、binding 或 CI vendor。
 
@@ -456,7 +455,8 @@ availability；不能把其中一层当作其它层的长期 authority。
 目标本地命令保持用户意图：
 
 ```text
-dev:workshop     → local vinext/Workers runtime
+dev:workshop:cloudflare → local vinext/Workers runtime
+dev:workshop:vercel     → local Vercel runtime
 build            → deterministic Cloudflare build（根命令显式选择 cloudflare）
 preview          → local production artifact
 verify:local     → existing Workshop gates + Workers/R2/Workflow verification
@@ -467,31 +467,30 @@ Workshop 部署生命周期由一个 Provider contract 和两个实现组成：
 | 阶段 | Vercel Provider | Cloudflare Provider |
 | :--- | :--- | :--- |
 | workspace `build` | `next build` | target-aware `vinext build` |
-| `deploy:prepare` | `vercel pull` + `vercel build` | Turbo dependency graph + target-aware `vinext build` |
-| `deploy:publish` | `vercel deploy --prebuilt` | generated Wrangler config + `wrangler deploy` |
-| `deploy:check` | 完整 Vercel prebuilt build | 完整 build + `wrangler deploy --dry-run` |
-| `deploy` | `prepare` 后 `publish` | `prepare` 后 `publish` |
+| `deploy:prepare:<provider>:<target>` | `vercel pull` + `vercel build` | Turbo dependency graph + target-aware `vinext build` |
+| `deploy:publish:<provider>:<target>` | `vercel deploy --prebuilt` | generated Wrangler config + `wrangler deploy` |
+| `deploy:check:<provider>:<target>` | 完整 Vercel prebuilt build | 完整 build + `wrangler deploy --dry-run` |
+| `deploy:<provider>:<target>` | `prepare` 后 `publish` | `prepare` 后 `publish` |
 
 统一手动入口示例：
 
 ```bash
-DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare \
-DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview \
-pnpm deploy:workshop:check
-
-DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare \
-DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=preview \
-pnpm deploy:workshop
-
-DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel \
-DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET=production \
-pnpm deploy:workshop
+pnpm workshop:deploy:check:cloudflare:preview
+pnpm workshop:deploy:cloudflare:preview
+pnpm workshop:deploy:check:vercel:preview
 ```
 
-Cloudflare Builds 将相同的两个选择变量配置为 build variables；Preview project 监听
-`dev-cf` 和其它 branch/PR，Production project 只监听 `main-cf`。Build command 使用
-`pnpm deploy:workshop:prepare`，Deploy command 使用
-`pnpm deploy:workshop:publish`；最终 root、commands 与 watch paths 由
+公开命令名和底层 CLI 参数都显式携带 Provider 与 target；终端中残留的另一个平台变量
+不会改变选择。Turbo 的 workspace `build` 是唯一保留环境变量选择的平台生命周期任务，
+只能由已经显式选择 Provider 的根 `build:cloudflare` / `build:vercel` 或平台 Build
+Command 调用。
+
+Cloudflare Builds 的 Preview project 监听 `dev-cf` 和其它 branch/PR，Production project
+只监听 `main-cf`。Preview/Production project 的 Build command 分别使用
+workspace 入口 `pnpm deploy:prepare:cloudflare:preview` 与
+`pnpm deploy:prepare:cloudflare:production`，Deploy command 分别使用
+`pnpm deploy:publish:cloudflare:preview` 与
+`pnpm deploy:publish:cloudflare:production`；最终 root、commands 与 watch paths 由
 [`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md) 收敛并验证。
 Vercel Git deployment 由
 `apps/workshop/vercel.json` 固定注入 `vercel`，并通过 Turbo
@@ -505,8 +504,9 @@ Wrangler authentication，绝不进入 Worker binding。构建产物写入无密
 Provider/target manifest，发布前同时核对 manifest、Worker name、runtime identity、
 required secrets 与 artifact paths，防止跨 Provider 或跨环境发布旧产物。
 
-普通 `build`、`deploy:prepare` 和 `deploy:check` 不发布远端 deployment；
-`deploy:publish` 与 `deploy` 是仅有的应用部署外部写入口。任何阶段都不运行 Neon
+普通 `build`、`workshop:deploy:prepare:*` 和 `workshop:deploy:check:*` 不发布远端
+deployment；`workshop:deploy:publish:*` 与 `workshop:deploy:<provider>:<target>` 是仅有的
+应用部署外部写入口。任何阶段都不运行 Neon
 migration、不改 schema/table、不写 R2 业务对象，也不隐式执行停机切流、WAF 或 DNS
 变更。
 
@@ -609,7 +609,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
   Worker static asset 为 `200`；未授权 maintenance 为 `401`，Preview `readyz` 按契约
   为 `404`。
 - Preview 核心业务表经逐表核对均为 `0` 行，两只 Preview R2 bucket 均为 `0` 对象；
-  受保护的 `workshop:rebuild-empty-registry:preview` 命令只在这些条件成立且没有 active
+  受保护的 `workshop:registry:rebuild-empty:cloudflare:preview` 命令只在这些条件成立且没有 active
   Registry work/non-bootstrap history 时，事务锁内清理 5 张 Registry 派生表并重置
   generation/queue 序列。执行结果为旧派生账本 `7 -> 0`，没有修改 schema、migration
   lineage 或核心业务数据。

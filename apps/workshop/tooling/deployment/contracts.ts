@@ -80,29 +80,30 @@ function invalidSelection(variableName: string): never {
 }
 
 export function resolveWorkshopDeploymentRequest(
-  actionValue: unknown,
+  arguments_: readonly unknown[],
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopDeploymentRequest {
-  const action = workshopDeploymentActionSchema.safeParse(actionValue);
+  const action = workshopDeploymentActionSchema.safeParse(arguments_[0]);
   if (!action.success) invalidSelection('action');
 
-  const provider = workshopPlatformProviderSchema.safeParse(
-    environment.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
-  );
-  if (!provider.success) {
-    invalidSelection('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER');
+  const isWorkspaceBuildTask = action.data === 'build' && arguments_.length === 1;
+  const expectedArgumentCount = action.data === 'build' ? 2 : 3;
+  if (!isWorkspaceBuildTask && arguments_.length !== expectedArgumentCount) {
+    invalidSelection('arguments');
   }
 
-  const rawTarget = environment.DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET;
-  const target = rawTarget === undefined || rawTarget === ''
+  const provider = workshopPlatformProviderSchema.safeParse(
+    isWorkspaceBuildTask
+      ? environment.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER
+      : arguments_[1],
+  );
+  if (!provider.success) invalidSelection('provider');
+
+  const rawTarget = arguments_[2];
+  const target = action.data === 'build'
     ? null
     : workshopDeploymentTargetSchema.safeParse(rawTarget);
-  if (target !== null && !target.success) {
-    invalidSelection('DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET');
-  }
-  if (action.data !== 'build' && target === null) {
-    invalidSelection('DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET');
-  }
+  if (target !== null && !target.success) invalidSelection('target');
 
   return Object.freeze({
     action: action.data,

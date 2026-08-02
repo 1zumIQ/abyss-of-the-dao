@@ -138,7 +138,7 @@ V1 一个公开目录 mutation 对应一个 generation，不做时间窗口批�
 
 V1 descriptor 固定有效期为 7 天并由浏览器每会话重新验证。Production Deployment 上的 Vercel Cron 每 15 分钟调用同一个幂等维护入口；入口只在 descriptor 剩余有效期不超过 24 小时时轻量续签，所以没有目录变化时通常约每 6 天产生新的 generation、时间戳和签名，并复用相同 `indexSha256`，不重建 ReleaseDocument 或 artifact，也不增加运行时签名 API。Production 请求还通过固定内部 relay 同时维护稳定 Preview；Preview Deployment 自身不承担 Cron。浏览器不持久化最大 generation，因此不宣称完整 TUF rollback/freeze protection。未来 V2 插件安装/应用前必须持久化最大已接受 generation，或经新 ADR 采用等价方案。
 
-ReleasePublication Workflow 直接完成正式 release 对应的 Registry mutation；其它公开 metadata mutation 进入持久化队列，并由相同维护入口排空。CardManifest 变化、首次初始化和续签也复用该入口。根命令 `pnpm publish:registry:preview` 只调用稳定 Preview，`pnpm publish:registry:prod` 调用 Production 并由服务端同时 relay Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，因此没有第三个 dev 发布命令。两个命令都是显式外部写操作，只触发幂等决策而不提供 `force`。缺失的 `current.json` 表示该 trust domain 尚未初始化；合法的空目录也必须先发布一份 signed RegistrySnapshot。
+ReleasePublication Workflow 直接完成正式 release 对应的 Registry mutation；其它公开 metadata mutation 进入持久化队列，并由相同维护入口排空。CardManifest 变化、首次初始化和续签也复用该入口。根命令 `pnpm workshop:registry:publish:cloudflare:preview` 只调用 Cloudflare Preview，`pnpm workshop:registry:publish:vercel:production` 调用 Vercel Production 并由服务端同时 relay Preview；本地 `development` 与 Preview 共用同一 Neon/R2，因此没有第三个 dev 发布命令。两个命令都是 Provider/target 显式外部写操作，只触发幂等决策而不提供 `force`。缺失的 `current.json` 表示该 trust domain 尚未初始化；合法的空目录也必须先发布一份 signed RegistrySnapshot。
 
 ### 6. CDN locator、缓存与 last-known-good
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   formatWorkshopRegistryMaintenanceExecution,
-  parseWorkshopRegistryPublishTarget,
+  parseWorkshopRegistryPublishSelection,
   publishWorkshopRegistry,
   resolveWorkshopRegistryPublishConfiguration,
 } from './publish-registry';
@@ -32,11 +32,19 @@ function maintenanceResponse(
 
 describe('Workshop Registry publication CLI', () => {
   it('accepts only one explicit target', () => {
-    expect(parseWorkshopRegistryPublishTarget(['preview'])).toBe('preview');
-    expect(parseWorkshopRegistryPublishTarget(['prod'])).toBe('prod');
-    for (const arguments_ of [[], ['development'], ['prod', 'preview']]) {
-      expect(() => parseWorkshopRegistryPublishTarget(arguments_)).toThrow(
-        'requires one prod or preview target',
+    expect(parseWorkshopRegistryPublishSelection(['cloudflare', 'preview']))
+      .toEqual({ provider: 'cloudflare', target: 'preview' });
+    expect(parseWorkshopRegistryPublishSelection(['vercel', 'production']))
+      .toEqual({ provider: 'vercel', target: 'production' });
+    for (const arguments_ of [
+      [],
+      ['preview'],
+      ['auto', 'preview'],
+      ['vercel', 'prod'],
+      ['vercel', 'production', 'preview'],
+    ]) {
+      expect(() => parseWorkshopRegistryPublishSelection(arguments_)).toThrow(
+        'requires one provider and one preview or production target',
       );
     }
   });
@@ -59,11 +67,11 @@ describe('Workshop Registry publication CLI', () => {
       protectionBypassSecret: bypassSecret,
     });
     expect(resolveWorkshopRegistryPublishConfiguration(
-      'prod',
+      'production',
       'vercel',
       environment,
     )).toEqual({
-      target: 'prod',
+      target: 'production',
       provider: 'vercel',
       endpointUrl: 'https://workshop.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
       maintenanceSecret: cronSecret,
@@ -112,7 +120,7 @@ describe('Workshop Registry publication CLI', () => {
   });
 
   it('requires Production to report its Preview relay', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('production', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     await expect(publishWorkshopRegistry(
@@ -127,7 +135,7 @@ describe('Workshop Registry publication CLI', () => {
 
   it('accepts an isolated Cloudflare Production execution without a relay', async () => {
     const configuration = resolveWorkshopRegistryPublishConfiguration(
-      'prod',
+      'production',
       'cloudflare',
       { CRON_SECRET: cronSecret },
     );
@@ -138,7 +146,7 @@ describe('Workshop Registry publication CLI', () => {
   });
 
   it('migrates a historical V1 response through the owned CLI codec', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('production', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     const historicalExecution = {
@@ -166,7 +174,7 @@ describe('Workshop Registry publication CLI', () => {
   });
 
   it('rejects HTTP failures and unknown future responses', async () => {
-    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', 'vercel', {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('production', 'vercel', {
       CRON_SECRET: cronSecret,
     });
     await expect(publishWorkshopRegistry(

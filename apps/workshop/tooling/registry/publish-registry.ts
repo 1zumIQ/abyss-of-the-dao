@@ -25,20 +25,26 @@ const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof 
 const workshopAppRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const maintenancePath = '/workshop/api/internal/maintenance/registry';
 
-export const workshopRegistryPublishTargetSchema = z.enum(['prod', 'preview']);
+export const workshopRegistryPublishTargetSchema = z.enum([
+  'preview',
+  'production',
+]);
 export type WorkshopRegistryPublishTarget = z.infer<
   typeof workshopRegistryPublishTargetSchema
 >;
 
-const targetLabels = Object.freeze({ prod: 'Production', preview: 'Preview' });
+const targetLabels = Object.freeze({
+  preview: 'Preview',
+  production: 'Production',
+});
 const targetOrigins = Object.freeze({
   cloudflare: Object.freeze({
-    prod: 'https://cf.daoyuan.mayuworld.com',
     preview: 'https://preview.cf.daoyuan.mayuworld.com',
+    production: 'https://cf.daoyuan.mayuworld.com',
   }),
   vercel: Object.freeze({
-    prod: 'https://workshop.daoyuan.mayuworld.com',
     preview: 'https://preview.workshop.daoyuan.mayuworld.com',
+    production: 'https://workshop.daoyuan.mayuworld.com',
   }),
 } satisfies Readonly<Record<PlatformProvider, Readonly<Record<
   WorkshopRegistryPublishTarget,
@@ -57,13 +63,21 @@ function fail(message: string): never {
   throw new Error(`Workshop Registry publication ${message}`);
 }
 
-export function parseWorkshopRegistryPublishTarget(
+export function parseWorkshopRegistryPublishSelection(
   arguments_: readonly string[],
-): WorkshopRegistryPublishTarget {
-  if (arguments_.length !== 1) return fail('requires one prod or preview target');
-  const target = workshopRegistryPublishTargetSchema.safeParse(arguments_[0]);
-  if (!target.success) return fail('requires one prod or preview target');
-  return target.data;
+): Readonly<{
+  provider: PlatformProvider;
+  target: WorkshopRegistryPublishTarget;
+}> {
+  if (arguments_.length !== 2) {
+    return fail('requires one provider and one preview or production target');
+  }
+  const provider = platformProviderSchema.safeParse(arguments_[0]);
+  const target = workshopRegistryPublishTargetSchema.safeParse(arguments_[1]);
+  if (!provider.success || !target.success) {
+    return fail('requires one provider and one preview or production target');
+  }
+  return Object.freeze({ provider: provider.data, target: target.data });
 }
 
 export function resolveWorkshopRegistryPublishConfiguration(
@@ -71,7 +85,7 @@ export function resolveWorkshopRegistryPublishConfiguration(
   provider: PlatformProvider,
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopRegistryPublishConfiguration {
-  const secretVariable = target === 'prod'
+  const secretVariable = target === 'production'
     ? 'CRON_SECRET'
     : 'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET';
   const maintenanceSecret = workshopMaintenanceSecretSchema.safeParse(
@@ -141,9 +155,9 @@ export async function publishWorkshopRegistry(
   const decoded = workshopRegistryMaintenanceSummaryCodec.safeDecode(payload);
   if (!decoded.success) return fail(`${configuration.target} response is invalid`);
 
-  const expectedEnvironment = configuration.target === 'prod' ? 'production' : 'preview';
+  const expectedEnvironment = configuration.target;
   const expectsPreviewRelay = configuration.provider === 'vercel'
-    && configuration.target === 'prod';
+    && configuration.target === 'production';
   if (
     decoded.data.data.environment !== expectedEnvironment
     || (expectsPreviewRelay && decoded.data.data.relayedPreview === null)
@@ -168,14 +182,13 @@ export function formatWorkshopRegistryMaintenanceExecution(
 }
 
 async function main(): Promise<void> {
-  const target = parseWorkshopRegistryPublishTarget(process.argv.slice(2));
-  const provider = platformProviderSchema.parse(
-    process.env.DAOYUAN_WORKSHOP_PLATFORM_PROVIDER,
+  const { provider, target } = parseWorkshopRegistryPublishSelection(
+    process.argv.slice(2),
   );
   const environment = provider === 'cloudflare'
     ? (await readCloudflareDeploymentInput(
       workshopAppRoot,
-      target === 'prod' ? 'production' : 'preview',
+      target,
       process.env,
     )).runtimeSecrets
     : (() => {

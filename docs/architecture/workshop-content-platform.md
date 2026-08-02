@@ -928,7 +928,7 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wi
 - public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一套物化 Index schema 和发布事实。公开 SSR 可按请求读取当时的当前 generation；浏览器消费者会话则在目录、package/release 详情、预览和配置详情之间统一固定另一代。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影；浏览器会话不通过 Lease、URL、Cookie 或 session 与 SSR 强制共用 generation。
 - descriptor、Index 和 ReleaseDocument 都使用独立 strict 版本化 schema、确定性编码、hash/signature 链与固定资源预算；未知未来版本失败关闭。
 
-Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm publish:registry:preview` 与 `pnpm publish:registry:prod` 只是这个入口的显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/Blob，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
+Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm workshop:registry:publish:cloudflare:preview` 与 `pnpm workshop:registry:publish:vercel:production` 只是这个入口的 Provider/target 显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/R2，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
 
 ### 12.2 Neon PostgreSQL
 

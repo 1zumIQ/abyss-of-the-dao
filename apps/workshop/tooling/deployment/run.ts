@@ -19,11 +19,11 @@ const deploymentProviders = Object.freeze({
 }) satisfies Readonly<Record<string, WorkshopDeploymentProvider>>;
 
 export async function runWorkshopDeployment(
-  actionValue: unknown,
+  arguments_: readonly unknown[],
   context: WorkshopDeploymentContext,
 ): Promise<void> {
   const request = resolveWorkshopDeploymentRequest(
-    actionValue,
+    arguments_,
     context.environment,
   );
   const provider = deploymentProviders[request.provider];
@@ -51,7 +51,7 @@ export async function runWorkshopDeployment(
 }
 
 async function main(): Promise<void> {
-  await runWorkshopDeployment(process.argv[2], {
+  await runWorkshopDeployment(process.argv.slice(2), {
     environment: process.env,
     projectRoot,
     monorepoRoot,
