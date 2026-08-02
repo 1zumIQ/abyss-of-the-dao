@@ -69,6 +69,7 @@ function productionServerEnvironment(
     NEXT_TELEMETRY_DISABLED: '1',
     __NEXT_PROCESSED_ENV: 'true',
     DAOYUAN_ENVIRONMENT: 'production',
+    DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'vercel',
     DAOYUAN_WORKSHOP_ZONE_ENABLED: zoneEnabled ? 'true' : 'false',
   };
 }
