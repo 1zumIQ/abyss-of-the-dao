@@ -13,7 +13,7 @@ import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
-import { SearchHighlightedText } from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
 type LoreModalShellProps = {
   version: VersionKey;

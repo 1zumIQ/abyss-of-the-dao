@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from '@/shared/ui';
+import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 interface CharacterCardSkeletonProps {
   index?: number;

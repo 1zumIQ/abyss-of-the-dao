@@ -1,3 +1,5 @@
+'use client';
+
 import { afterNextPaint } from './after-next-paint';
 
 export type DeferredModalCleanup = {

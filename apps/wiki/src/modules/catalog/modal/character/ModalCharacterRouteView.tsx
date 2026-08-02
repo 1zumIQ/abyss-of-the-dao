@@ -11,7 +11,7 @@ import {
   MissingCharacterModalShell,
 } from './CharacterModalShell';
 import type { ModalSurfaceName } from '../ui/modal-surface';
-import { SearchHighlightLocationProvider } from '@/shared/ui';
+import { SearchHighlightLocationProvider } from '@/shared/ui/SearchHighlight';
 
 type ModalCharacterRouteViewData =
   | {

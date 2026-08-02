@@ -12,11 +12,9 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import {
-  ActionDrawer,
-  CatalogSearchProgressStatus,
-  useHydrated,
-} from '@/shared/ui';
+import { ActionDrawer } from '@/shared/ui/ActionDrawer';
+import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
+import { useHydrated } from '@/shared/ui/useHydrated';
 import { useToast } from '@/shared/ui/ToastProvider';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 import {
@@ -72,7 +70,7 @@ import {
 } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 import { useGalleryClient } from './gallery-client-context';
-import { getCatalogSearchProgress } from '@/modules/catalog/search/client';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
 
 export interface GalleryClientProps {
   initialData: GalleryData;

@@ -24,7 +24,7 @@ import {
   replaceCatalogSearchQuery,
   SearchHighlightProvider,
   useCatalogLocationSearch,
-} from '@/shared/ui';
+} from '@/shared/ui/SearchHighlight';
 
 type FortunePageContextValue = {
   version: VersionKey;

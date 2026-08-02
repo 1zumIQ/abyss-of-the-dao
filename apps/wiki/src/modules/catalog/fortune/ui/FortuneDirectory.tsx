@@ -3,8 +3,8 @@
 import { useFortunePage } from './FortunePageProvider';
 import type { FortuneCategorySummary } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
-import { CatalogSearchField } from '@/shared/ui';
-import { getCatalogSearchProgress } from '@/modules/catalog/search/client';
+import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
 
 export function FortuneDirectory() {
   const {

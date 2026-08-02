@@ -93,12 +93,48 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       importPath: '@/shared/ui',
       additionalEntries: [
         {
+          entryFile: 'src/shared/ui/ActionDrawer.tsx',
+          importPath: '@/shared/ui/ActionDrawer',
+        },
+        {
+          entryFile: 'src/shared/ui/CatalogResultsState.tsx',
+          importPath: '@/shared/ui/CatalogResultsState',
+        },
+        {
+          entryFile: 'src/shared/ui/CatalogSearchControls.tsx',
+          importPath: '@/shared/ui/CatalogSearchControls',
+        },
+        {
+          entryFile: 'src/shared/ui/IntentLink.tsx',
+          importPath: '@/shared/ui/IntentLink',
+        },
+        {
+          entryFile: 'src/shared/ui/IntentPrefetchLink.tsx',
+          importPath: '@/shared/ui/IntentPrefetchLink',
+        },
+        {
+          entryFile: 'src/shared/ui/LoadingSkeleton.tsx',
+          importPath: '@/shared/ui/LoadingSkeleton',
+        },
+        {
+          entryFile: 'src/shared/ui/SearchHighlight.tsx',
+          importPath: '@/shared/ui/SearchHighlight',
+        },
+        {
           entryFile: 'src/shared/ui/ToastProvider.tsx',
           importPath: '@/shared/ui/ToastProvider',
         },
         {
           entryFile: 'src/shared/ui/WikiMainNavigationLink.tsx',
           importPath: '@/shared/ui/WikiMainNavigationLink',
+        },
+        {
+          entryFile: 'src/shared/ui/useHydrated.ts',
+          importPath: '@/shared/ui/useHydrated',
+        },
+        {
+          entryFile: 'src/shared/ui/useWikiWindowVirtualizer.ts',
+          importPath: '@/shared/ui/useWikiWindowVirtualizer',
         },
       ],
       runtimeKind: 'client',
@@ -654,6 +690,14 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       sourceRoot: 'src/modules/catalog/gallery/ui',
       entryFile: 'src/modules/catalog/gallery/ui/index.ts',
       importPath: '@/modules/catalog/gallery/ui',
+      additionalEntries: [
+        {
+          entryFile:
+            'src/modules/catalog/gallery/ui/GalleryLoadingState.tsx',
+          importPath:
+            '@/modules/catalog/gallery/ui/GalleryLoadingState',
+        },
+      ],
       runtimeKind: 'client',
     },
     {
@@ -708,6 +752,20 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
             'src/modules/catalog/modal/client/RouteModalCoordinator.tsx',
           importPath:
             '@/modules/catalog/modal/client/RouteModalCoordinator',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/client/ModalBackdrop.tsx',
+          importPath: '@/modules/catalog/modal/client/ModalBackdrop',
+        },
+        {
+          entryFile: 'src/modules/catalog/modal/client/modal-media.ts',
+          importPath: '@/modules/catalog/modal/client/modal-media',
+        },
+        {
+          entryFile:
+            'src/modules/catalog/modal/client/modal-page-scroll-lock.ts',
+          importPath:
+            '@/modules/catalog/modal/client/modal-page-scroll-lock',
         },
       ],
       runtimeKind: 'client',

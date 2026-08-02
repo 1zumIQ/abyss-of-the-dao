@@ -5,7 +5,7 @@ import {
   type CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
 import { CollapsibleText } from './CollapsibleText';
-import { SearchHighlightedText } from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
 export function InfoGrid({ character }: { character: CharacterRecord }) {
   const aliases = character.aliases;

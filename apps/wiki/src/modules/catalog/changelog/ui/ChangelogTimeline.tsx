@@ -15,7 +15,8 @@ import {
   resolveChangelogModalRoute,
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
-import { useHydrated, useWikiWindowVirtualizer } from '@/shared/ui';
+import { useHydrated } from '@/shared/ui/useHydrated';
+import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import {
   VERSION_LABELS,
   type VersionKey,

@@ -4,10 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
-import {
-  SearchHighlightedText,
-  useWikiWindowVirtualizer,
-} from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {

@@ -20,16 +20,14 @@ import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
+import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
+import { rankCatalogSearchItems } from '@/modules/catalog/search/client/ranking';
+import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
 import {
-  getCatalogSearchProgress,
-  rankCatalogSearchItems,
-} from '@/modules/catalog/search/client/ranking';
-import {
-  CatalogSearchProgressStatus,
   replaceCatalogSearchQuery,
   SearchHighlightProvider,
   useCatalogLocationSearch,
-} from '@/shared/ui';
+} from '@/shared/ui/SearchHighlight';
 
 type LoreCatalogShellProps = {
   version: VersionKey;

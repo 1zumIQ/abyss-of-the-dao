@@ -5,7 +5,8 @@ import { Flame } from 'lucide-react';
 import { CharacterCard, type CharacterCardRouteTarget } from './CharacterCard';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { useHydrated, useWikiWindowVirtualizer } from '@/shared/ui';
+import { useHydrated } from '@/shared/ui/useHydrated';
+import { useWikiWindowVirtualizer } from '@/shared/ui/useWikiWindowVirtualizer';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,

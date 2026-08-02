@@ -23,7 +23,7 @@ import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
-import { SearchHighlightedText } from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import { ProgressiveImage } from '@/platform/image/client';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];

@@ -15,13 +15,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
+import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 import {
-  CatalogResultsState,
   CatalogSearchProgressStatus,
   CatalogStickyPanel,
-  LoadingSkeleton,
-  SearchHighlightedText,
-} from '@/shared/ui';
+} from '@/shared/ui/CatalogSearchControls';
+import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';

@@ -2,20 +2,20 @@
 
 import { useEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
+import { ModalBackdrop } from '@/modules/catalog/modal/client/ModalBackdrop';
+import { useModalInteractionContext } from '@/modules/catalog/modal/client/ModalInteractionProvider';
+import { getModalMediaStyle } from '@/modules/catalog/modal/client/modal-media';
 import {
   deferModalCleanup,
-  getModalMediaStyle,
   lockModalPageScrollWithReplayGuard,
-  ModalBackdrop,
-  useModalInteractionContext,
   type DeferredModalCleanup,
-} from '@/modules/catalog/modal/client';
+} from '@/modules/catalog/modal/client/modal-page-scroll-lock';
 import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
 import { ProgressiveImage } from '@/platform/image/client';
-import { LoadingSkeleton } from '@/shared/ui';
+import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);

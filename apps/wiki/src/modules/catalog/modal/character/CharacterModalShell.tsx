@@ -4,7 +4,7 @@ import { Button } from '@daoyuan/ui/button';
 import { type CSSProperties, type MouseEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { ActionDrawer } from '@/shared/ui';
+import { ActionDrawer } from '@/shared/ui/ActionDrawer';
 import {
   PUBLISHED_VERSION_KEYS,
   VERSION_LABELS,

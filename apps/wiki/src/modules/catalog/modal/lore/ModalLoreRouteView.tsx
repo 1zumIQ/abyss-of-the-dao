@@ -5,7 +5,7 @@ import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { LoreModalShell } from './LoreModalShell';
 import type { ModalSurfaceName } from '../ui/modal-surface';
-import { SearchHighlightLocationProvider } from '@/shared/ui';
+import { SearchHighlightLocationProvider } from '@/shared/ui/SearchHighlight';
 
 type ModalLoreRouteViewData = {
   entry: LoreRecord;
