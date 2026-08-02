@@ -228,3 +228,21 @@ checks 与失败归属。
 - [Build branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/)
 - [Advanced monorepo and Wrangler environment setups](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/)
 - [Workers Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/)
+
+## 11. Preview implementation evidence
+
+2026-08-02 已将现有 `daoyuan-wiki-preview` 与 `daoyuan-workshop-preview` 连接到
+`1zumIQ/abyss-of-the-dao`：
+
+- 两个 Preview project 的 production branch 均为 `dev-cf`，non-production branch builds
+  已启用；
+- root、build/deploy/version command 与本文件 7.1 节一致；
+- Wiki 与 Workshop 分别保存 7.1 节列出的 build variable key 和 delivery-unit watch paths；
+- 现有 runtime vars、secrets、bindings 与 Preview domains 未迁移，deploy command 继续通过
+  `keep_vars` 保留其 Provider ownership；
+- Production Workers、`main-cf`、Vercel deployments、Neon migrations 与 R2 业务对象均未改动。
+
+Cloudflare 当前原生 Branch control 只提供 production branch 与“所有 non-production
+branches”开关，不提供单独的 non-production branch exclude 列表。因此 Preview projects
+暂时保留原生 non-production builds；7.1 节要求的 `main-cf` 排除仍是 Production 接入前必须
+解决的 Provider 能力差异，不能用 Deploy Hook、GitHub Actions 或应用内分支判断伪装实现。
