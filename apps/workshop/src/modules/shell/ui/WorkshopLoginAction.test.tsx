@@ -28,7 +28,9 @@ vi.mock('next/navigation', () => ({
   useRouter: vi.fn(),
 }));
 
-const mockUseRouter = useRouter as MockedFunction<typeof useRouter>;
+type WorkshopRouter = Pick<ReturnType<typeof useRouter>, 'refresh'>;
+
+const mockUseRouter = useRouter as unknown as MockedFunction<() => WorkshopRouter>;
 
 function authenticatedSessionResponse(): Response {
   return new Response(JSON.stringify({
@@ -57,13 +59,7 @@ describe('WorkshopLoginAction', () => {
   it('keeps the Workshop document alive and refreshes data after authoritative session confirmation', async () => {
     const refresh = vi.fn();
     mockUseRouter.mockReturnValue({
-      back: vi.fn(),
-      bfcacheId: 'test-bfcache-id',
-      forward: vi.fn(),
-      prefetch: vi.fn(),
-      push: vi.fn(),
       refresh,
-      replace: vi.fn(),
     });
     const popup = {
       closed: false,
