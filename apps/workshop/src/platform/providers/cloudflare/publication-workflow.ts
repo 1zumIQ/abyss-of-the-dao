@@ -11,6 +11,7 @@ import {
   createWorkshopPublicationWorkflowDispatcher as createDispatcher,
   type WorkshopPublicationWorkflowDispatcher,
 } from '@/modules/publication/workflow/dispatcher-core';
+import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
 
 const KNOWN_STATUSES = new Set([
   'queued',
@@ -31,7 +32,10 @@ async function startPublicationWorkflow(
     throw new Error('Publication Workflow input is invalid');
   }
 
-  const runId = `publication:${decoded.data.data.attemptId}`;
+  const runId = cloudflareWorkflowInstanceId(
+    'publication',
+    decoded.data.data.attemptId,
+  );
   try {
     const instance = await env.WORKSHOP_PUBLICATION_WORKFLOW.create({
       id: runId,
