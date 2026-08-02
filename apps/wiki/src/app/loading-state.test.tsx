@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
 import FortuneLoading from './[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
-import { CharacterPortraitImage } from '@/modules/catalog/character/ui';
 import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
@@ -41,33 +40,13 @@ describe('route loading states', () => {
     expect(container.querySelector('.c-character-modal__mobile-scroll-arrow-container--loading')).not.toBeNull();
   });
 
-  it('hands an already-loaded thumbnail to the canonical opening image', async () => {
+  it('loads the opening thumbnail even without a mounted gallery image', async () => {
     const portrait = {
       url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/loading-handoff.webp',
       width: 900,
       height: 1200,
       blurDataURL: 'data:image/webp;base64,UklGRg==',
     };
-    const thumbnailUrl = '/_next/image?url=loading-handoff.webp&w=640&q=75';
-    const resolvedThumbnailUrl = new URL(thumbnailUrl, window.location.href).href;
-    const thumbnailRender = render(
-      <CharacterPortraitImage
-        portrait={portrait}
-        delivery="thumbnail"
-        sizes="12rem"
-        alt="林若悠"
-      />,
-    );
-    const thumbnail = screen.getByRole('img', { name: '林若悠' });
-    Object.defineProperty(thumbnail, 'currentSrc', {
-      configurable: true,
-      value: resolvedThumbnailUrl,
-    });
-    await act(async () => {
-      fireEvent.load(thumbnail);
-    });
-    thumbnailRender.unmount();
-
     const { container } = render(
       <CharacterModalLoadingState
         portrait={portrait}
@@ -87,21 +66,27 @@ describe('route loading states', () => {
       '--modal-image-height-ratio': '1.333',
     });
     expect(media).toHaveClass('c-character-modal__media--opening');
-    expect(container.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
-      'src',
-      portrait.url,
-    );
-    expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toHaveAttribute(
-      'src',
-      resolvedThumbnailUrl,
-    );
+    const thumbnail = container.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
+    const original = container.querySelector<HTMLImageElement>('[data-image-layer="original"]');
+    expect(thumbnail).toBeInTheDocument();
+    expect(thumbnail).toHaveAttribute('src', portrait.url);
+    expect(original).toHaveAttribute('src', portrait.url);
     expect(container.querySelector('.c-character-modal__media-blur-bg')).toBeNull();
-    expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();
+    expect(container.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeNull();
 
     await act(async () => {
-      fireEvent.load(container.querySelector('.c-character-modal__media-image--opening')!);
+      fireEvent.load(thumbnail!);
     });
-    expect(container.querySelector('.c-character-portrait-handoff__thumbnail')).toBeNull();
+    await waitFor(() => {
+      expect(container.querySelector('.c-loading-skeleton--modal-portrait')).toBeNull();
+    });
+
+    await act(async () => {
+      fireEvent.load(original!);
+    });
+    await waitFor(() => {
+      expect(container.querySelector('[data-image-layer="thumbnail"]')).toBeNull();
+    });
   });
 
   it('cancels an optimistic modal only after a complete backdrop press', () => {

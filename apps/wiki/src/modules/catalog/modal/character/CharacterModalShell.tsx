@@ -26,11 +26,10 @@ import {
   type PortraitRouteState,
 } from '@daoyuan/catalog/character/routes';
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
-import {
-  CharacterPortraitImage,
-  prefetchCharacterPortraitThumbnails,
-} from '@/modules/catalog/character/ui';
+import { TextAvatar } from '@/modules/catalog/character/ui';
+import { ProgressiveImage } from '@/platform/image/client';
 import { CharacterDetailContent } from './CharacterDetailContent';
+import { prefetchCharacterPortraitThumbnails } from './prefetch-character-portrait-thumbnails';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
@@ -1349,14 +1348,18 @@ function CharacterModalShellContent({
               }
             }}
           >
-            <CharacterPortraitImage
+            <ProgressiveImage
               key={portrait.url}
-              portrait={portrait}
-              delivery="original"
+              source={portrait}
               alt={character.name}
-              fallbackText={character.name.slice(0, 2)}
-              fallbackClassName="c-text-avatar--large"
               className={`c-image-preview-overlay__img ${isZoomed ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
+              fallback={(
+                <TextAvatar
+                  alt={character.name}
+                  text={character.name.slice(0, 2)}
+                  className="c-image-preview-overlay__img c-text-avatar--large"
+                />
+              )}
               style={{
                 transform: isZoomed ? `translate(${pan.x}px, ${pan.y}px) scale(2)` : undefined,
               }}
@@ -1367,8 +1370,6 @@ function CharacterModalShellContent({
               onTouchMove={handlePreviewImageTouchMove}
               onTouchEnd={handlePreviewImageTouchEnd}
               draggable={false}
-              loading="eager"
-              fetchPriority="high"
             />
           </div>
 

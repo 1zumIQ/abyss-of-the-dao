@@ -14,7 +14,7 @@ import {
   hasWikiPortraitDimensions,
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
-import { CharacterPortraitHandoff } from '@/modules/catalog/character/ui';
+import { ProgressiveImage } from '@/platform/image/client';
 import { LoadingSkeleton } from '@/shared/ui';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -88,11 +88,13 @@ export function CharacterModalLoadingState({
             aria-hidden="true"
           >
             {portrait ? (
-              <CharacterPortraitHandoff
-                portrait={portrait}
+              <ProgressiveImage
+                source={portrait}
                 alt=""
-                fallbackText=""
                 className="c-character-modal__media-image--opening"
+                fallback={(
+                  <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
+                )}
                 loadingFallback={(
                   <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
                 )}
