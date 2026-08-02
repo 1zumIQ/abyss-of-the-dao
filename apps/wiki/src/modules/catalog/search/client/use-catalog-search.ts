@@ -2,12 +2,41 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SearchHit } from '@daoyuan/search/ranking';
-
-import {
-  getWikiCatalogSearchProvider,
-  resetWikiCatalogSearchProvider,
-  type CatalogSearchIdentity,
+import type {
+  CatalogSearchIdentity,
+  WikiCatalogSearchProvider,
 } from './provider';
+
+type CatalogSearchProviderModule = typeof import('./provider');
+
+function loadCatalogSearchProviderModule(): Promise<CatalogSearchProviderModule> {
+  return import('./provider');
+}
+
+type CatalogSearchProviderLoader = Readonly<{
+  load(): Promise<WikiCatalogSearchProvider>;
+  reset(): Promise<void>;
+}>;
+
+function createCatalogSearchProviderLoader(
+  identity: CatalogSearchIdentity,
+  expectedKeys: readonly string[],
+): CatalogSearchProviderLoader {
+  let providerPromise: Promise<WikiCatalogSearchProvider> | undefined;
+
+  return {
+    load() {
+      providerPromise ??= loadCatalogSearchProviderModule().then((providerModule) => (
+        providerModule.getWikiCatalogSearchProvider(identity, expectedKeys)
+      ));
+      return providerPromise;
+    },
+    async reset() {
+      const providerModule = await loadCatalogSearchProviderModule();
+      providerModule.resetWikiCatalogSearchProvider(identity);
+    },
+  };
+}
 
 export type CatalogSearchState =
   | Readonly<{ status: 'idle' }>
@@ -51,12 +80,12 @@ export function useCatalogSearch({
 }> {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Readonly<{
-    provider: object;
+    loader: CatalogSearchProviderLoader;
     query: string;
     state: Extract<CatalogSearchState, { status: 'ready' | 'error' }>;
   }> | null>(null);
-  const provider = useMemo(
-    () => getWikiCatalogSearchProvider(identity, expectedKeys),
+  const providerLoader = useMemo(
+    () => createCatalogSearchProviderLoader(identity, expectedKeys),
     // attempt intentionally replaces the sticky provider after an explicit retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -72,11 +101,14 @@ export function useCatalogSearch({
     if (!enabled) return;
 
     const controller = new AbortController();
-    void provider.search(query, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
+    void providerLoader.load().then((provider) => {
+      if (controller.signal.aborted) return undefined;
+      return provider.search(query, controller.signal);
+    }).then((outcome) => {
+      if (!outcome || controller.signal.aborted) return;
       if (outcome.status === 'success') {
         setResult({
-          provider,
+          loader: providerLoader,
           query,
           state: {
             status: 'ready',
@@ -88,7 +120,7 @@ export function useCatalogSearch({
         return;
       }
       setResult({
-        provider,
+        loader: providerLoader,
         query,
         state: {
           status: 'error',
@@ -99,7 +131,7 @@ export function useCatalogSearch({
     }).catch(() => {
       if (!controller.signal.aborted) {
         setResult({
-          provider,
+          loader: providerLoader,
           query,
           state: {
             status: 'error',
@@ -110,24 +142,30 @@ export function useCatalogSearch({
       }
     });
     return () => controller.abort();
-  }, [enabled, provider, query]);
+  }, [enabled, providerLoader, query]);
 
-  const preload = useCallback(() => provider.preload(), [provider]);
+  const preload = useCallback(() => {
+    void providerLoader.load()
+      .then((provider) => provider.preload())
+      .catch(() => undefined);
+  }, [providerLoader]);
   const retry = useCallback(() => {
-    resetWikiCatalogSearchProvider(identity);
-    setAttempt((value) => value + 1);
-  }, [identity]);
+    const startNextAttempt = () => {
+      setAttempt((value) => value + 1);
+    };
+    void providerLoader.reset().then(startNextAttempt, startNextAttempt);
+  }, [providerLoader]);
 
   const state = useMemo<CatalogSearchState>(() => {
     if (!enabled) return { status: 'idle' };
-    if (result?.provider === provider && result.query === query) {
+    if (result?.loader === providerLoader && result.query === query) {
       return result.state;
     }
-    if (result?.provider === provider && result.state.status === 'ready') {
+    if (result?.loader === providerLoader && result.state.status === 'ready') {
       return { ...result.state, isUpdating: true };
     }
     return { status: 'loading' };
-  }, [enabled, provider, query, result]);
+  }, [enabled, providerLoader, query, result]);
 
   return { state, preload, retry };
 }
