@@ -10,7 +10,9 @@ import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';
 import {
+  createWorkshopDatabaseExecutor,
   withWorkshopDb,
+  type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
@@ -39,6 +41,7 @@ WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
 
 export function createWorkshopValidationExecutionService(
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  runDatabaseOperation: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
   const { environment: blobEnvironment } =
     resolveWorkshopRuntimeDatabaseConfig(environment);
@@ -49,11 +52,20 @@ export function createWorkshopValidationExecutionService(
     }),
     catalog: createDrizzleWorkshopValidationCatalogPort(),
     registry: activeWorkshopValidationRuleset,
-    runTransaction: (operation) => withWorkshopDb(
+    runTransaction: (operation) => runDatabaseOperation(
       (database) => database.transaction(operation),
       environment,
     ),
   });
+}
+
+export function createWorkshopValidationWorkflowExecutionService(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): WorkshopValidationService<WorkshopDatabaseTransaction> {
+  return createWorkshopValidationExecutionService(
+    environment,
+    createWorkshopDatabaseExecutor(),
+  );
 }
 
 let executionService:
