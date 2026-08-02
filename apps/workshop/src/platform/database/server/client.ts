@@ -29,6 +29,7 @@ export type WorkshopDatabaseSessionFactory = (
 
 export type WorkshopDatabaseExecutor = <Result>(
   operation: (database: WorkshopDatabase) => Promise<Result>,
+  environment?: Readonly<Record<string, string | undefined>>,
 ) => Promise<Result>;
 
 /**
