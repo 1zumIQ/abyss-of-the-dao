@@ -1,10 +1,11 @@
 # Workshop Cloudflare 目标运行时架构
 
-> 状态：Accepted；本地双 Provider 实现完成，Workers Builds 目标已接受，远端待执行
+> 状态：Accepted；本地双 Provider 与 Cloudflare Preview compute 已完成，Registry
+> 重建、完整 Preview E2E、Production 与正式切换待独立执行
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-02
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -15,13 +16,13 @@
 > [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
 
 本文描述 Workshop 的双 Provider 源码结构，以及 Cloudflare 构建选中的 runtime
-ownership 与 dependency direction。尚未实施的远端资源和 ingress 细节只记录目标
-约束，不伪装成当前事实。
+ownership 与 dependency direction。尚未实施的 Production、Registry 重建与正式切换
+只记录目标约束，不伪装成当前事实。
 
 当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
-production build 已落地。Cloudflare resource provisioning、真实 Preview
-runtime/browser/WAF contract 与正式 ingress/deployment 尚未执行，也不属于本地实现的
-隐式授权。
+production build 已落地。Cloudflare Preview Worker、KV、两个 R2 bindings、Images、
+Assets、Cron 与两条 Workflow triggers 已部署；真实 Registry/Workflow/Images 业务 E2E、
+WAF contract、Production 与正式切换仍待独立授权和迁移窗口。
 
 ## 1. 目标拓扑
 
@@ -597,3 +598,17 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Accepted |
 | 2026-07-30 | Cloudflare Images 取代 Workshop runtime Sharp | Accepted |
 | 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |
+
+## 15. Preview 部署事实（2026-08-02）
+
+- `daoyuan-workshop-preview` 版本
+  `336772fc-ba0d-4a91-8c41-121fb544739e` 已部署；部署回读两条 path Route、
+  `10 */2 * * *` Cron 与 validation/publication Workflow triggers。
+- 匿名 HTTP readback：`/workshop` 为 `200`、`/workshop/api/healthz` 为 `204`、
+  Worker static asset 为 `200`；未授权 maintenance 为 `401`，Preview `readyz` 按契约
+  为 `404`。
+- Preview R2 保持空启动，`current.json` 为 `404`。幂等 Registry maintenance 已命中
+  Cloudflare Worker，但因现有 Preview Neon durable head 仍属于历史 Vercel Blob
+  authority，以 `REGISTRY_CURRENT_POINTER_DIVERGED` 失败关闭。解除该阻碍需要后续
+  离线 Registry 对象重建与 durable authority 切换；本次没有复制 Blob、修改 Neon、
+  停止 Vercel、修改 WAF/DNS 或部署 Production。
