@@ -15,7 +15,9 @@ export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 const WORKSHOP_REGISTRY_CURRENT_BODY_TIMEOUT_MS = 30_000;
 
 const PUBLIC_POINTER_CACHE_HEADERS = Object.freeze({
-  'Cache-Control': 'public, max-age=0, must-revalidate',
+  // Consumers use the strong ETag as the canonical-byte identity. Prevent an
+  // intermediary from transforming the representation and weakening the tag.
+  'Cache-Control': 'public, max-age=0, must-revalidate, no-transform',
   ...createWorkshopProviderCacheHeaders('public, s-maxage=60'),
 } satisfies Readonly<Record<string, string>>);
 
