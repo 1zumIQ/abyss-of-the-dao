@@ -33,7 +33,7 @@ export const workshopPrelaunchCatalogReference = {
     drizzleOrm: '0.45.2',
     lockfilePath: 'pnpm-lock.yaml',
     lockfileSha256:
-      '8f6e21b20a82b3b1e27d644f3c4d3642c36a512efebfc239fc46f6cc91b41227',
+      '679ab762e0621e1f07299b740d851300d09881892bc3fd13b0710748c9e0aafe',
   },
   summary: {
     namespace: {
