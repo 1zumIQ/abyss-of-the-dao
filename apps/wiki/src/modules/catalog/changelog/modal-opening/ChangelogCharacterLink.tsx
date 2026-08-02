@@ -3,7 +3,7 @@
 import type { ComponentProps, MouseEvent } from 'react';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
-import { IntentLink } from '@/shared/ui';
+import { IntentLink } from '@/shared/ui/IntentLink';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 
 type ChangelogCharacterLinkProps = Omit<

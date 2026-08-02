@@ -2,10 +2,8 @@
 
 import type { Route } from 'next';
 import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/catalog/terms/popover/markdown';
-import {
-  IntentPrefetchLink,
-  useSearchHighlightQuery,
-} from '@/shared/ui';
+import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
+import { useSearchHighlightQuery } from '@/shared/ui/SearchHighlight';
 
 function WikiIntentPrefetchLink({ href, ...props }: MarkdownLinkComponentProps) {
   return <IntentPrefetchLink {...props} href={href as Route} />;

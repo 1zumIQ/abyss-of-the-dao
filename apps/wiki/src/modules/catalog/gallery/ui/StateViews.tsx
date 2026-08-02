@@ -1,6 +1,6 @@
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, RotateCcw, SearchX } from 'lucide-react';
-import { CatalogResultsState } from '@/shared/ui';
+import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 
 type GalleryResultsStateProps =
   | {

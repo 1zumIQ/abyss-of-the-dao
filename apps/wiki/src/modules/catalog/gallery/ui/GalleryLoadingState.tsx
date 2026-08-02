@@ -1,6 +1,6 @@
 'use client';
 
-import { LoadingSkeleton } from '@/shared/ui';
+import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 
 const galleryLoadingCards = Array.from({ length: 8 }, (_, index) => index);

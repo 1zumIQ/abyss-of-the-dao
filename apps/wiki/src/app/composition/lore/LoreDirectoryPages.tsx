@@ -15,7 +15,8 @@ import {
   loreEntryPath,
   withLoreSearchQuery,
 } from '@daoyuan/catalog/lore/routes';
-import { CatalogResultsState, IntentPrefetchLink } from '@/shared/ui';
+import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
+import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
 import { LorePageSeparator } from './LorePageSeparator';
 
 type LoreIndexPageProps = {

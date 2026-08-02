@@ -1,3 +1,5 @@
+'use client';
+
 import type { CSSProperties } from 'react';
 import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 

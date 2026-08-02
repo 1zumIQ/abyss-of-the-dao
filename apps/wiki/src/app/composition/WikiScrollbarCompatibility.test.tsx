@@ -80,6 +80,7 @@ describe('WikiScrollbarCompatibility', () => {
     );
 
     window.dispatchEvent(new Event('load'));
+    await vi.dynamicImportSettled();
     await act(async () => {
       vi.runAllTimers();
     });

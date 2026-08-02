@@ -1,7 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from 'react';
-import { SearchHighlightedText } from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
 const OVERFLOW_TOLERANCE_PX = 1;
 

@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import {
-  OverlayScrollbars,
-  type OverlayScrollbars as OverlayScrollbarsInstance,
-  type PartialOptions,
+import type {
+  OverlayScrollbars as OverlayScrollbarsInstance,
+  PartialOptions,
 } from 'overlayscrollbars';
 
 const SCROLL_REGION_SELECTOR = '.c-scroll-region';
@@ -30,77 +29,93 @@ function isVerticalScrollRegion(target: HTMLElement): boolean {
 
 export function WikiScrollbarCompatibility() {
   useEffect(() => {
-    if (OverlayScrollbars.env().scrollbarsOverlaid.y) {
-      return;
-    }
+    let disposed = false;
+    let disposeEnhancement = () => {};
 
-    const instances = new Map<HTMLElement, OverlayScrollbarsInstance>();
-    let observer: MutationObserver | undefined;
-    let initializationFrame = 0;
-    let synchronizationFrame = 0;
+    const initializeEnhancement = async () => {
+      try {
+        const { OverlayScrollbars } = await import('overlayscrollbars');
+        if (disposed || OverlayScrollbars.env().scrollbarsOverlaid.y) return;
 
-    const scheduleSynchronization = () => {
-      cancelAnimationFrame(synchronizationFrame);
-      synchronizationFrame = requestAnimationFrame(synchronizeRegions);
-    };
+        const instances = new Map<HTMLElement, OverlayScrollbarsInstance>();
+        let observer: MutationObserver | undefined;
+        let initializationFrame = 0;
+        let synchronizationFrame = 0;
 
-    const initialize = (target: HTMLElement) => {
-      if (instances.has(target)) {
-        return;
+        const initialize = (target: HTMLElement) => {
+          if (instances.has(target)) return;
+
+          const existing = OverlayScrollbars(target);
+          const instance = existing ?? OverlayScrollbars(
+            {
+              target,
+              elements: {
+                viewport: target,
+              },
+              cancel: {
+                nativeScrollbarsOverlaid: true,
+                body: null,
+              },
+            },
+            SCROLLBAR_OPTIONS,
+          );
+
+          if (!instance.state().destroyed) {
+            instances.set(target, instance);
+          }
+        };
+
+        const synchronizeRegions = () => {
+          document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
+            if (isVerticalScrollRegion(target)) initialize(target);
+          });
+
+          for (const [target, instance] of instances) {
+            if (!target.isConnected) {
+              instance.destroy();
+              instances.delete(target);
+            }
+          }
+        };
+
+        const scheduleSynchronization = () => {
+          cancelAnimationFrame(synchronizationFrame);
+          synchronizationFrame = requestAnimationFrame(synchronizeRegions);
+        };
+
+        const handleResize = () => {
+          for (const [target, instance] of instances) {
+            instance.destroy();
+            instances.delete(target);
+          }
+          scheduleSynchronization();
+        };
+
+        initializationFrame = requestAnimationFrame(() => {
+          initializationFrame = requestAnimationFrame(() => {
+            if (disposed) return;
+            synchronizeRegions();
+            observer = new MutationObserver(scheduleSynchronization);
+            observer.observe(document.body, { childList: true, subtree: true });
+            window.addEventListener('resize', handleResize, { passive: true });
+          });
+        });
+
+        disposeEnhancement = () => {
+          window.removeEventListener('resize', handleResize);
+          observer?.disconnect();
+          cancelAnimationFrame(initializationFrame);
+          cancelAnimationFrame(synchronizationFrame);
+          instances.forEach((instance) => instance.destroy());
+          instances.clear();
+        };
+      } catch {
+        // Native scrollbars remain the progressive-enhancement fallback.
       }
-
-      const existing = OverlayScrollbars(target);
-      const instance = existing ?? OverlayScrollbars(
-        {
-          target,
-          elements: {
-            viewport: target,
-          },
-          cancel: {
-            nativeScrollbarsOverlaid: true,
-            body: null,
-          },
-        },
-        SCROLLBAR_OPTIONS,
-      );
-
-      if (!instance.state().destroyed) {
-        instances.set(target, instance);
-      }
-    };
-
-    const synchronizeRegions = () => {
-      document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
-        if (isVerticalScrollRegion(target)) {
-          initialize(target);
-        }
-      });
-
-      for (const [target, instance] of instances) {
-        if (!target.isConnected) {
-          instance.destroy();
-          instances.delete(target);
-        }
-      }
-    };
-
-    const handleResize = () => {
-      for (const [target, instance] of instances) {
-        instance.destroy();
-        instances.delete(target);
-      }
-      scheduleSynchronization();
     };
 
     const start = () => {
-      initializationFrame = requestAnimationFrame(() => {
-        initializationFrame = requestAnimationFrame(() => {
-          synchronizeRegions();
-          observer = new MutationObserver(scheduleSynchronization);
-          observer.observe(document.body, { childList: true, subtree: true });
-          window.addEventListener('resize', handleResize, { passive: true });
-        });
-      });
+      void initializeEnhancement();
     };
 
     if (document.readyState === 'complete') {
@@ -110,13 +125,9 @@ export function WikiScrollbarCompatibility() {
     }
 
     return () => {
+      disposed = true;
       window.removeEventListener('load', start);
-      window.removeEventListener('resize', handleResize);
-      observer?.disconnect();
-      cancelAnimationFrame(initializationFrame);
-      cancelAnimationFrame(synchronizationFrame);
-      instances.forEach((instance) => instance.destroy());
-      instances.clear();
+      disposeEnhancement();
     };
   }, []);
 

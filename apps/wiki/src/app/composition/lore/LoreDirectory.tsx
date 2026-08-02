@@ -19,10 +19,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import {
-  CatalogSearchField,
-  IntentPrefetchLink,
-} from '@/shared/ui';
+import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
+import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
 
 type LoreDirectoryProps = {
   version: VersionKey;

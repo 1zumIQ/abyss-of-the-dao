@@ -7,7 +7,7 @@ import { VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { LorePageSeparator } from './LorePageSeparator';
-import { SearchHighlightedText } from '@/shared/ui';
+import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
 type LoreEntryPageProps = {
   version: VersionKey;

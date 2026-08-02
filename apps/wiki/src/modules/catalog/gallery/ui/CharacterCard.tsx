@@ -22,7 +22,7 @@ import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
 } from '@/modules/catalog/preferences/domain';
-import { IntentLink } from '@/shared/ui';
+import { IntentLink } from '@/shared/ui/IntentLink';
 
 export type CharacterCardRouteTarget = {
   href: import('next').Route;

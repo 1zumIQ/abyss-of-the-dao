@@ -11,10 +11,8 @@ import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
-import {
-  IntentPrefetchLink,
-  WikiMainNavigationLink,
-} from '@/shared/ui';
+import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
+import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
