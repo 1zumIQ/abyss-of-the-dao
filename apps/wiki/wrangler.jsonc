@@ -25,6 +25,11 @@
   "cache": {
     "enabled": true
   },
+  "observability": {
+    "logs": {
+      "enabled": true
+    }
+  },
   "env": {
     "preview": {
       "name": "daoyuan-wiki-preview",
