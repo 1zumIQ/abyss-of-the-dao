@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applySourcePortraitOverrides,
+  appendSourcePortraitHistory,
   decodeLegacySourcePortraits,
   decodePortraitsJson,
   flattenSourcePortraits,
@@ -120,6 +121,28 @@ describe('source portrait overrides', () => {
     });
     expect(flattenSourcePortraits('v53', next).map(({ index }) => index))
       .toEqual([0, 1]);
+  });
+
+  it('appends history after current images and removes duplicate URLs', () => {
+    const portraits = decodePortraitsJson({
+      charPortraits: {
+        林若悠: 'https://example.com/current.png',
+      },
+      charPortraitsFemale: {},
+      specialPortraits: {},
+    });
+
+    expect(appendSourcePortraitHistory(portraits, {
+      default: {
+        林若悠: [
+          'https://example.com/current.png',
+          'https://example.com/history.png',
+        ],
+      },
+    }).default.林若悠).toEqual([
+      'https://example.com/current.png',
+      'https://example.com/history.png',
+    ]);
   });
 
   it('rejects scalar, delimited, duplicate, and data URL override values', () => {

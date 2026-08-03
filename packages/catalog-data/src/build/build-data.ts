@@ -30,6 +30,7 @@ import {
   buildCharacterData,
   buildLoreData,
   emptySourceImageOverrides,
+  emptyHistoryImages,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
   type CharacterOverlayMap,
@@ -56,6 +57,7 @@ import {
 import {
   PORTRAIT_TYPES,
   applySourcePortraitOverrides,
+  appendSourcePortraitHistory,
   discoverSourcePortraits,
   flattenSourcePortraits,
   resolveSourcePortraitCharacterNames,
@@ -264,7 +266,15 @@ export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
 }
 
 function readOptionalVersionedCharacterOverlay(pathname: string): VersionedCharacterOverlayMap {
-  if (!fs.existsSync(pathname)) return { all: {}, versions: {}, sourceImages: emptySourceImageOverrides(), textReplacements: {} };
+  if (!fs.existsSync(pathname)) {
+    return {
+      all: {},
+      versions: {},
+      sourceImages: emptySourceImageOverrides(),
+      historyImages: emptyHistoryImages(),
+      textReplacements: {},
+    };
+  }
   return parseVersionedCharacterOverlayMap(readJson(pathname), path.relative(monorepoRoot, pathname));
 }
 
@@ -912,7 +922,10 @@ async function main() {
     });
     return [
       version,
-      applySourcePortraitOverrides(discovered, manualOverlays.sourceImages[version]),
+      appendSourcePortraitHistory(
+        applySourcePortraitOverrides(discovered, manualOverlays.sourceImages[version]),
+        manualOverlays.historyImages[version],
+      ),
     ];
   })) as Record<ConcreteVersionKey, SourcePortraits>;
   const imageAssetManifest = readImageAssetManifest(imageAssetManifestPath);

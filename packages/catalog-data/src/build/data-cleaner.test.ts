@@ -771,6 +771,42 @@ describe('parseVersionedCharacterOverlayMap', () => {
     });
   });
 
+  it('parses history images as append-only image lists', () => {
+    const parsed = parseVersionedCharacterOverlayMap(
+      {
+        $historyImages: {
+          v53: {
+            default: {
+              林若悠: ['https://example.com/history.png'],
+            },
+          },
+        },
+      },
+      'test overrides',
+    );
+
+    expect(parsed.historyImages).toEqual({
+      v53: {
+        default: {
+          林若悠: ['https://example.com/history.png'],
+        },
+      },
+    });
+  });
+
+  it('rejects null history images', () => {
+    expect(() => parseVersionedCharacterOverlayMap(
+      {
+        $historyImages: {
+          v53: {
+            special: { 林若悠: null },
+          },
+        },
+      },
+      'test overrides',
+    )).toThrow('history images cannot be null');
+  });
+
   it('merges all-version and concrete-version overrides with concrete taking priority', () => {
     const parsed = parseVersionedCharacterOverlayMap(
       {
