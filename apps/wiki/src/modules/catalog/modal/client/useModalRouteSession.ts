@@ -25,6 +25,7 @@ import {
   type ModalNavigationSession,
 } from './modal-history';
 import {
+  restoreModalRouterHistoryPath,
   resolveModalRoute,
   scheduleModalDisplayPath,
 } from '@/modules/catalog/modal/routes';
@@ -93,6 +94,9 @@ export function useModalRouteSession({
   const modalRouteTarget = useMemo(() => (
     resolveSourceRoute(canonicalPath)
   ), [canonicalPath, resolveSourceRoute]);
+  const modalRouterPath = useMemo(() => (
+    routeAdapter?.resolveHref(canonicalPath) ?? modalRouteTarget.href
+  ), [canonicalPath, modalRouteTarget.href, routeAdapter]);
   const isOpeningCancelled = isRouteModalOpeningCancelled(
     modalRouteTarget.href,
     modalRouteTarget.displayPath,
@@ -209,8 +213,9 @@ export function useModalRouteSession({
       buildNextModalNavigationSession(routeHistoryPath),
       routeHistoryPath,
     );
+    restoreModalRouterHistoryPath(modalRouterPath);
     routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [interceptLinkedNavigation, reconcilePendingNavigation, resolveNavigationTarget, updateModalNavigationState]);
+  }, [interceptLinkedNavigation, modalRouterPath, reconcilePendingNavigation, resolveNavigationTarget, updateModalNavigationState]);
 
   const prefetchLinkedModalRoute = useCallback((path: string) => {
     const targetRoute = resolveNavigationTarget(path);

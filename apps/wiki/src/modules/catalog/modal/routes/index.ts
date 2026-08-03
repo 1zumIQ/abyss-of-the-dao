@@ -63,16 +63,26 @@ function currentCleanModalPath(): string {
   return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
 }
 
-function replaceModalDisplayUrl(displayPath: import('next').Route) {
-  // The hidden `/modal/**` route remains the router's source of truth. This is
-  // only a canonical address-bar projection, so it must not notify framework
-  // history patches and advance their route-cache commit state.
+function replaceModalHistoryUrl(path: import('next').Route) {
   History.prototype.replaceState.call(
     window.history,
     window.history.state,
     '',
-    displayPath,
+    path,
   );
+}
+
+export function restoreModalRouterHistoryPath(routerPath: import('next').Route) {
+  if (typeof window === 'undefined') return;
+  if (currentCleanModalPath() === cleanModalRoutePath(routerPath)) return;
+
+  // A root modal projects its canonical detail URL into the address bar while
+  // the framework still owns a hidden `/modal/**` route. Before adding another
+  // modal entry, restore that router URL on the current history entry. vinext
+  // otherwise restores the canonical standalone page on Back instead of the
+  // previous parallel-slot modal. Bypass framework history patches because the
+  // active route and its cache identity are intentionally unchanged.
+  replaceModalHistoryUrl(routerPath);
 }
 
 export function scheduleModalDisplayPath(
@@ -94,7 +104,7 @@ export function scheduleModalDisplayPath(
   const replacePath = (attempt = 0) => {
     const currentPath = currentCleanModalPath();
     if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
-      replaceModalDisplayUrl(displayPath);
+      replaceModalHistoryUrl(displayPath);
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath && attempt < 30) {
@@ -102,11 +112,11 @@ export function scheduleModalDisplayPath(
       return;
     }
     if (!expectedActivePath && currentPath === scheduledFromPath) {
-      replaceModalDisplayUrl(displayPath);
+      replaceModalHistoryUrl(displayPath);
       return;
     }
     if (expectedActivePath && currentPath === scheduledFromPath) {
-      replaceModalDisplayUrl(displayPath);
+      replaceModalHistoryUrl(displayPath);
     }
   };
   scheduleNext(() => replacePath());
