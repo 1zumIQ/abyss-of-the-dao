@@ -444,6 +444,20 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
   });
 
+  it('keeps the current root modal entry on its router path before a linked push', () => {
+    renderSessionProbe({ backgroundSearch: '?q=%E6%9E%97' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97',
+    );
+    expect(pushMock).toHaveBeenCalledWith(
+      '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?q=%E6%9E%97',
+      MODAL_ROUTE_NAVIGATION_OPTIONS,
+    );
+  });
+
   it('detours share-entry linked navigation through the stored close path', () => {
     window.history.replaceState({}, '', '/share/example');
     renderSessionProbe({

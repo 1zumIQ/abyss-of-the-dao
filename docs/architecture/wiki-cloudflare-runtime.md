@@ -89,6 +89,12 @@ Next/vinext 的 Router Cache 中拥有同一短期复用窗口。隐藏 `/modal/
 过期；再次打开虽然能查到缓存，提交仍被拒绝并退回 RSC 请求。浏览器回归必须同时证明同一
 modal 二次打开不请求目标 RSC，且不显示 loading skeleton。
 
+linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
+其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
+的 canonical URL 渲染独立详情页，而不是恢复根级 parallel modal；新一层提交后仍投影自己的
+canonical URL，因此当前地址栏、分享与刷新语义不变。Gallery、Changelog 与 Embed 继续复用
+同一 modal route session，其中 Embed 的真实 router URL 已是 `/embed/**`，恢复操作为 no-op。
+
 即使在 `dc054592` 上，modal 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
 且 popstate 的滚动恢复（`retryScrollTo`）在全局 `scroll-behavior: smooth` CSS 下会以平滑
 动画从钳位位置滚回。Wiki 侧的 modal 滚动锁（`src/modules/catalog/modal/client/
