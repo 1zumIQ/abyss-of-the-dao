@@ -27,18 +27,23 @@ const resetEvidence = Object.freeze({
 });
 
 describe('empty Cloudflare Registry rebuild', () => {
-  it('defaults to a read-only preview and requires an explicit apply flag', () => {
-    expect(parseEmptyCloudflareRegistryRebuildArguments([])).toBe('dry-run');
-    expect(parseEmptyCloudflareRegistryRebuildArguments(['--apply'])).toBe('apply');
-    expect(parseEmptyCloudflareRegistryRebuildArguments(['--', '--apply']))
-      .toBe('apply');
-    expect(() => parseEmptyCloudflareRegistryRebuildArguments(['preview']))
+  it('requires an explicit target and defaults to read-only mode', () => {
+    expect(parseEmptyCloudflareRegistryRebuildArguments(['preview']))
+      .toEqual({ target: 'preview', mode: 'dry-run' });
+    expect(parseEmptyCloudflareRegistryRebuildArguments(['production', '--apply']))
+      .toEqual({ target: 'production', mode: 'apply' });
+    expect(parseEmptyCloudflareRegistryRebuildArguments(['--', 'preview', '--apply']))
+      .toEqual({ target: 'preview', mode: 'apply' });
+    expect(() => parseEmptyCloudflareRegistryRebuildArguments([]))
       .toThrow('Usage:');
   });
 
   it('reports an empty-business rebuild without mutating in dry-run mode', async () => {
     const resetDatabase = vi.fn(async () => resetEvidence);
-    const outcome = await rebuildEmptyCloudflareRegistry('dry-run', {
+    const outcome = await rebuildEmptyCloudflareRegistry({
+      target: 'preview',
+      mode: 'dry-run',
+    }, {
       inspectDatabase: async () => emptyBusinessEvidence,
       inspectStorage: async () => ({
         publicObjectCount: 0,
@@ -57,7 +62,10 @@ describe('empty Cloudflare Registry rebuild', () => {
 
   it('resets only after every business, Registry, and R2 guard passes', async () => {
     const resetDatabase = vi.fn(async () => resetEvidence);
-    const outcome = await rebuildEmptyCloudflareRegistry('apply', {
+    const outcome = await rebuildEmptyCloudflareRegistry({
+      target: 'production',
+      mode: 'apply',
+    }, {
       inspectDatabase: async () => emptyBusinessEvidence,
       inspectStorage: async () => ({
         publicObjectCount: 0,
@@ -90,7 +98,10 @@ describe('empty Cloudflare Registry rebuild', () => {
     }],
   ])('fails closed when %s exists', async (_label, database, storage) => {
     const resetDatabase = vi.fn(async () => resetEvidence);
-    await expect(rebuildEmptyCloudflareRegistry('apply', {
+    await expect(rebuildEmptyCloudflareRegistry({
+      target: 'preview',
+      mode: 'apply',
+    }, {
       inspectDatabase: async () => database,
       inspectStorage: async () => storage,
       resetDatabase,

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { runWorkshopCommand } from '../deployment/contracts';
 import {
   cloudflareDevelopmentEnvironment,
-  formatCloudflareDevelopmentSecrets,
+  formatCloudflareDevelopmentVariables,
 } from './cloudflare-environment';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   try {
     await writeFile(
       devVarsPath,
-      formatCloudflareDevelopmentSecrets(environment),
+      formatCloudflareDevelopmentVariables(environment),
       { encoding: 'utf8', flag: 'wx', mode: 0o600 },
     );
   } catch (error) {

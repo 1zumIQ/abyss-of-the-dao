@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  workshopDeploymentTargetSchema,
+  type WorkshopDeploymentTarget,
+} from '../deployment/contracts';
+
 const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
 
 export const emptyCloudflareRegistryRebuildTableNames = Object.freeze([
@@ -15,6 +20,11 @@ const rebuildTableNames = new Set<string>(
 );
 
 export type EmptyCloudflareRegistryRebuildMode = 'apply' | 'dry-run';
+
+export type EmptyCloudflareRegistryRebuildCommand = Readonly<{
+  target: WorkshopDeploymentTarget;
+  mode: EmptyCloudflareRegistryRebuildMode;
+}>;
 
 export type EmptyCloudflareRegistryTableCount = Readonly<{
   table: string;
@@ -47,19 +57,25 @@ export type EmptyCloudflareRegistryRebuildOutcome = Readonly<{
   privateObjectCount: number;
 }>;
 
-const USAGE = 'Usage: pnpm registry:rebuild-empty:cloudflare:preview [--apply]';
+const USAGE = 'Usage: rebuild-empty-cloudflare-registry preview|production [--apply]';
 
 export function parseEmptyCloudflareRegistryRebuildArguments(
   arguments_: readonly string[],
-): EmptyCloudflareRegistryRebuildMode {
+): EmptyCloudflareRegistryRebuildCommand {
   const commandArguments = arguments_[0] === '--'
     ? arguments_.slice(1)
     : arguments_;
-  if (commandArguments.length === 0) return 'dry-run';
-  if (commandArguments.length === 1 && commandArguments[0] === '--apply') {
-    return 'apply';
+  const target = workshopDeploymentTargetSchema.safeParse(commandArguments[0]);
+  if (!target.success || commandArguments.length < 1 || commandArguments.length > 2) {
+    throw new Error(USAGE);
   }
-  throw new Error(USAGE);
+  const mode = commandArguments.length === 1
+    ? 'dry-run'
+    : commandArguments[1] === '--apply'
+      ? 'apply'
+      : null;
+  if (mode === null) throw new Error(USAGE);
+  return Object.freeze({ target: target.data, mode });
 }
 
 function safeCount(value: string): number {
@@ -73,6 +89,7 @@ function safeCount(value: string): number {
 export function validateEmptyCloudflareRegistryRebuildEvidence(
   database: EmptyCloudflareRegistryDatabaseEvidence,
   storage: EmptyCloudflareRegistryStorageEvidence,
+  target: WorkshopDeploymentTarget,
 ): Readonly<{ businessRowCount: number; registryRowCount: number }> {
   let businessRowCount = 0;
   let registryRowCount = 0;
@@ -111,23 +128,27 @@ export function validateEmptyCloudflareRegistryRebuildEvidence(
     throw new Error('Workshop R2 inventory is invalid');
   }
   if (storage.publicObjectCount !== 0 || storage.privateObjectCount !== 0) {
-    throw new Error('Workshop Preview R2 is not empty');
+    throw new Error(`Workshop ${target} R2 is not empty`);
   }
   return Object.freeze({ businessRowCount, registryRowCount });
 }
 
 export async function rebuildEmptyCloudflareRegistry(
-  mode: EmptyCloudflareRegistryRebuildMode,
+  command: EmptyCloudflareRegistryRebuildCommand,
   dependencies: EmptyCloudflareRegistryRebuildDependencies,
 ): Promise<EmptyCloudflareRegistryRebuildOutcome> {
   const [database, storage] = await Promise.all([
     dependencies.inspectDatabase(),
     dependencies.inspectStorage(),
   ]);
-  const before = validateEmptyCloudflareRegistryRebuildEvidence(database, storage);
-  if (mode === 'dry-run') {
+  const before = validateEmptyCloudflareRegistryRebuildEvidence(
+    database,
+    storage,
+    command.target,
+  );
+  if (command.mode === 'dry-run') {
     return Object.freeze({
-      mode,
+      mode: command.mode,
       businessRowCount: before.businessRowCount,
       registryRowCountBefore: before.registryRowCount,
       registryRowCountAfter: before.registryRowCount,
@@ -140,12 +161,13 @@ export async function rebuildEmptyCloudflareRegistry(
   const after = validateEmptyCloudflareRegistryRebuildEvidence(
     afterDatabase,
     storage,
+    command.target,
   );
   if (after.registryRowCount !== 0) {
     throw new Error('Workshop Registry rebuild reset did not complete');
   }
   return Object.freeze({
-    mode,
+    mode: command.mode,
     businessRowCount: after.businessRowCount,
     registryRowCountBefore: before.registryRowCount,
     registryRowCountAfter: after.registryRowCount,

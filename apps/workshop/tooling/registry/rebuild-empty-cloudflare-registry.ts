@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import WebSocket from 'ws';
 
-import { readCloudflareDeploymentInput } from '../environment/cloudflare-environment';
+import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import {
   emptyCloudflareRegistryRebuildTableNames,
   parseEmptyCloudflareRegistryRebuildArguments,
@@ -22,6 +22,29 @@ const r2ObjectListResponseSchema = z.object({
   success: z.literal(true),
   result: z.array(z.object({ key: z.string().min(1) })).max(1),
 });
+const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
+const apiTokenSchema = z.string().min(1).max(65_536).refine(
+  (value) => !value.includes('\0'),
+);
+const pooledPostgresUrlSchema = z.string().superRefine((value, context) => {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL URL' });
+    return;
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol)
+    || !url.username
+    || !url.password
+    || !url.hostname.includes('-pooler.')
+    || url.pathname === '/'
+    || url.hash
+  ) {
+    context.addIssue({ code: 'custom', message: 'Expected a pooled PostgreSQL URL' });
+  }
+});
 
 const registrySummarySql = `
 select
@@ -33,8 +56,8 @@ select
   (
     select (
       (select count(*) from public.workshop_registry_publication_requests where not (
-        environment = 'preview'
-        and trust_domain = 'preview'
+        environment::text = $1
+        and trust_domain::text = $1
         and kind in ('snapshot_renewal', 'card_manifests_changed')
         and status in ('failed', 'succeeded')
         and package_record_id is null
@@ -44,20 +67,20 @@ select
         and source_availability_revision is null
       ))
       + (select count(*) from public.workshop_registry_objects where not (
-        environment = 'preview'
-        and trust_domain = 'preview'
+        environment::text = $1
+        and trust_domain::text = $1
         and kind = 'index'
         and status in ('planned', 'written', 'verified')
         and release_publication_id is null
         and planned_release_id is null
       ))
       + (select count(*) from public.workshop_registry_snapshots where not (
-        environment = 'preview'
-        and trust_domain = 'preview'
+        environment::text = $1
+        and trust_domain::text = $1
         and status in ('current', 'superseded', 'failed')
       ))
       + (select count(*) from public.workshop_registry_heads where not (
-        environment = 'preview' and trust_domain = 'preview'
+        environment::text = $1 and trust_domain::text = $1
       ))
     )::text
   ) as "invalidRegistryRows"
@@ -70,6 +93,7 @@ const databaseSummaryRowSchema = z.object({
 
 async function inspectDatabase(
   client: PoolClient,
+  target: 'preview' | 'production',
 ): Promise<EmptyCloudflareRegistryDatabaseEvidence> {
   const catalog = await client.query(`
     select tablename
@@ -92,7 +116,7 @@ async function inspectDatabase(
       count: countRowSchema.parse(countResult.rows[0]).count,
     }));
   }
-  const summaryResult = await client.query(registrySummarySql);
+  const summaryResult = await client.query(registrySummarySql, [target]);
   if (summaryResult.rows.length !== 1) {
     throw new Error('Workshop empty Registry rebuild evidence is invalid');
   }
@@ -128,7 +152,7 @@ async function readR2BucketObjectCount(
   return r2ObjectListResponseSchema.parse(payload).result.length;
 }
 
-function createPool(connectionString: string): Pool {
+function createPool(connectionString: string, target: 'preview' | 'production'): Pool {
   neonConfig.webSocketConstructor = WebSocket;
   return new Pool({
     connectionString,
@@ -139,40 +163,47 @@ function createPool(connectionString: string): Pool {
     statement_timeout: 30_000,
     lock_timeout: 5_000,
     idle_in_transaction_session_timeout: 30_000,
-    application_name: 'daoyuan-workshop-empty-registry-rebuild-preview',
+    application_name: `daoyuan-workshop-empty-registry-rebuild-${target}`,
   });
 }
 
 async function main(): Promise<void> {
-  const mode = parseEmptyCloudflareRegistryRebuildArguments(
+  const command = parseEmptyCloudflareRegistryRebuildArguments(
     process.argv.slice(2),
   );
-  const input = await readCloudflareDeploymentInput(
+  const environment = await readCloudflareEnvironment(
     workshopAppRoot,
-    'preview',
+    command.target,
     process.env,
   );
-  if (input.apiToken === null) {
-    throw new Error('Workshop Cloudflare API token is unavailable');
-  }
-  const connectionString = input.runtimeSecrets.STORAGE_PREVIEW_DATABASE_URL;
-  const pool = createPool(connectionString);
+  const accountId = accountIdSchema.parse(environment.CLOUDFLARE_ACCOUNT_ID);
+  const apiToken = apiTokenSchema.parse(environment.CLOUDFLARE_API_TOKEN);
+  const connectionVariable = command.target === 'production'
+    ? 'STORAGE_PROD_DATABASE_URL'
+    : 'STORAGE_PREVIEW_DATABASE_URL';
+  const connectionString = pooledPostgresUrlSchema.parse(
+    environment[connectionVariable],
+  );
+  const bucketPrefix = command.target === 'production'
+    ? 'daoyuan-workshop'
+    : 'daoyuan-workshop-preview';
+  const pool = createPool(connectionString, command.target);
   let client: PoolClient | undefined;
   try {
     client = await pool.connect();
     const dependencies = {
-      inspectDatabase: () => inspectDatabase(client as PoolClient),
+      inspectDatabase: () => inspectDatabase(client as PoolClient, command.target),
       inspectStorage: async (): Promise<EmptyCloudflareRegistryStorageEvidence> => {
         const [publicObjectCount, privateObjectCount] = await Promise.all([
           readR2BucketObjectCount(
-            input.accountId,
-            input.apiToken as string,
-            'daoyuan-workshop-preview-public',
+            accountId,
+            apiToken,
+            `${bucketPrefix}-public`,
           ),
           readR2BucketObjectCount(
-            input.accountId,
-            input.apiToken as string,
-            'daoyuan-workshop-preview-private',
+            accountId,
+            apiToken,
+            `${bucketPrefix}-private`,
           ),
         ]);
         return Object.freeze({ publicObjectCount, privateObjectCount });
@@ -188,8 +219,9 @@ async function main(): Promise<void> {
           } in access exclusive mode`);
           const storage = await dependencies.inspectStorage();
           validateEmptyCloudflareRegistryRebuildEvidence(
-            await inspectDatabase(exactClient),
+            await inspectDatabase(exactClient, command.target),
             storage,
+            command.target,
           );
           await exactClient.query(`truncate table ${
             emptyCloudflareRegistryRebuildTableNames
@@ -202,7 +234,7 @@ async function main(): Promise<void> {
           await exactClient.query(
             'alter sequence public.workshop_registry_queue_ordinal_seq restart with 1',
           );
-          const evidence = await inspectDatabase(exactClient);
+          const evidence = await inspectDatabase(exactClient, command.target);
           await exactClient.query('commit');
           return evidence;
         } catch (error) {
@@ -211,7 +243,7 @@ async function main(): Promise<void> {
         }
       },
     };
-    const outcome = await rebuildEmptyCloudflareRegistry(mode, dependencies);
+    const outcome = await rebuildEmptyCloudflareRegistry(command, dependencies);
     process.stdout.write(`${JSON.stringify(outcome, null, 2)}\n`);
   } finally {
     client?.release();

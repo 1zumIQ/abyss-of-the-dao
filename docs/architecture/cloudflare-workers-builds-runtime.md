@@ -79,7 +79,7 @@ test 和完整 `pnpm verify:local` 不在 Workers Builds 中执行。数据库�
 Production browser、Rust/Cargo 与全仓检查继续归本地 Husky pre-push；Workers Builds check
 只证明精确 delivery unit 的目标级 source gate、artifact 与 deploy 结果。
 
-## 4. Environment 与 secret plane
+## 4. Environment 与 runtime configuration plane
 
 ### 4.1 Build authentication
 
@@ -93,17 +93,18 @@ Build variables 只用于选择 provider/target、构建公开配置和定位 ar
 Production triggers 分别配置，不从另一个环境继承或回退。Cloudflare 是这些云端值的唯一
 authority；GitHub Secrets 和本地 dotenv 不参与 Workers Builds。
 
-### 4.3 Runtime secrets 与 bindings
+### 4.3 Runtime variables 与 bindings
 
-Runtime secrets 必须作为目标 Worker 的 secret/version 输入进入部署，不能变成 plaintext
-build variables。Wiki/Workshop 现有 Zod allowlist、target manifest、Worker name 和
-environment identity 校验继续失败关闭；本地 `.env.cloudflare.*` 不能成为云端隐式事实源。
+Runtime configuration 必须作为目标 Worker version 的 Dashboard 可见 Text/JSON `vars`
+进入部署，不使用 Worker Secret，也不能与 build variables 混为一谈。Wiki/Workshop
+现有 Zod allowlist、target manifest、Worker name 和 environment identity 校验继续失败
+关闭；本地 `.env.cloudflare.*` 不能成为云端隐式事实源。
 
 仓库只保存 key name、类型、环境归属和静态配置 schema，不保存 value。GitHub App
-只提供 source revision 与 check/comment 回写，不持有 Cloudflare token 或业务 secret。
+只提供 source revision 与 check/comment 回写，不持有 Cloudflare token 或业务 runtime value。
 
 Production Worker projects 不创建 preview trigger，从结构上阻止普通分支 build 进入
-Production secret/binding plane。Preview projects 的 PR versions 可以使用 Preview runtime
+Production runtime/binding plane。Preview projects 的 PR versions 可以使用 Preview runtime
 bindings，但不得拥有跨环境 credential 或 route。
 
 ## 5. 手动云端构建
@@ -173,8 +174,8 @@ token、secret 或 binding value。
 - 对 manifest 与实际生成 artifact 的本地验证。
 
 Cloudflare Dashboard/API 保存 provider-owned repo connection、trigger UUID、Build token、
-secret value 和 build history。V1 不新增远端配置 drift 系统，也不把 provider-generated
-credential 或 secret value 拉回 Git。
+runtime Text/JSON variable value 和 build history。V1 不新增远端配置 drift 系统，也不把
+provider-managed runtime value 拉回 Git。
 
 ### 7.1 V1 static expected configuration
 
@@ -203,10 +204,10 @@ origin list 缺省为空，不需要在 trigger 中保存空值。Workshop 另�
 `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`、
 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`、`PUBLIC_SITE_ORIGIN`。
 
-Runtime secret key inventory 继续由各 delivery unit 的 Wrangler schema 和对应 runtime
-文档维护。Workers Builds 入口不接收 runtime secret value；Wrangler 使用
-`secrets.required` 失败关闭，并以 `keep_vars` 保留 Dashboard 管理的 runtime vars、secrets
-与 bindings。
+Runtime variable key inventory 继续由各 delivery unit 的 deployment schema 和对应 runtime
+文档维护。Workers Builds 入口不从 Git 接收 runtime value；Wrangler 以 `keep_vars` 保留
+Dashboard 管理的 runtime Text/JSON vars 与 bindings。运行时 credential、HMAC、keyring
+同样使用 Dashboard 可见的 plaintext vars，不使用 Worker Secret。
 
 ## 8. Branch lifecycle
 

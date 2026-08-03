@@ -9,7 +9,7 @@ import {
 
 export const CLOUDFLARE_WAF_HOSTS = Object.freeze({
   preview: 'preview.cf.daoyuan.mayuworld.com',
-  production: 'cf.daoyuan.mayuworld.com',
+  production: 'daoyuan.mayuworld.com',
 } as const);
 
 export const CLOUDFLARE_WAF_PHASES = Object.freeze({
@@ -173,6 +173,33 @@ function wireStringSet(values: readonly string[]): string {
   return `{${values.map(wireString).join(' ')}}`;
 }
 
+const WRITE_APPLAUSE_PATHS = Object.freeze([
+  '/api/v1/characters/applause',
+  '/api/v1/characters/applause/',
+]);
+const READ_APPLAUSE_PATHS = Object.freeze([
+  '/api/v1/characters/applause/quota',
+  '/api/v1/characters/applause/quota/',
+  '/api/v1/characters/applause/rankings',
+  '/api/v1/characters/applause/rankings/',
+  '/api/v1/characters/applause/rankings/weekly',
+  '/api/v1/characters/applause/rankings/weekly/',
+]);
+const CLOUDFLARE_PATHS_BY_VERCEL_REGEX: ReadonlyMap<
+  string,
+  readonly string[]
+> = new Map([
+  ['^/api/v1/characters/applause/?$', WRITE_APPLAUSE_PATHS],
+  [
+    '^/api/v1/characters/applause/(?:quota|rankings(?:/weekly)?)/?$',
+    READ_APPLAUSE_PATHS,
+  ],
+  [
+    '^/api/v1/characters/applause(?:/(?:quota|rankings(?:/weekly)?))?/?$',
+    [...WRITE_APPLAUSE_PATHS, ...READ_APPLAUSE_PATHS],
+  ],
+]);
+
 function cloudflareCondition(condition: FirewallCondition): string {
   const value = condition.value;
   if (condition.type === 'environment') {
@@ -189,7 +216,10 @@ function cloudflareCondition(condition: FirewallCondition): string {
     && condition.op === 're'
     && typeof value === 'string'
   ) {
-    return `http.request.uri.path matches ${wireString(value)}`;
+    const paths = CLOUDFLARE_PATHS_BY_VERCEL_REGEX.get(value);
+    if (paths) {
+      return `http.request.uri.path in ${wireStringSet([...paths].sort())}`;
+    }
   }
   if (condition.type === 'method') {
     if (condition.op === 'eq' && typeof value === 'string') {

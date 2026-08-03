@@ -8,12 +8,14 @@ import { describe, expect, it } from 'vitest';
 import {
   cloudflareWorkersBuildEnvironment,
   cloudflareDevelopmentEnvironment,
-  formatCloudflareDevelopmentSecrets,
+  formatCloudflareDevelopmentVariables,
   parseCloudflareWorkersBuildInput,
 } from '../../environment/cloudflare-environment';
 import {
+  cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
-  cloudflareRuntimeSecretNames,
+  cloudflareRuntimeVariableNames,
+  materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
 } from './cloudflare';
 
@@ -23,7 +25,7 @@ function deploymentEnvironment(
   target: 'preview' | 'production',
 ): Record<string, string> {
   const values = Object.fromEntries(
-    cloudflareRuntimeSecretNames[target].map((name) => [name, `${name}-value`]),
+    cloudflareRuntimeVariableNames[target].map((name) => [name, `${name}-value`]),
   );
   return {
     ...values,
@@ -54,7 +56,7 @@ function deploymentEnvironment(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
-  it('isolates the public Workers Builds input from runtime secrets', async () => {
+  it('isolates the public Workers Builds input from runtime variables', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-builds-env-'));
     const input = parseCloudflareWorkersBuildInput({
       DAOYUAN_ENVIRONMENT: 'preview',
@@ -95,6 +97,18 @@ describe('Cloudflare Workshop deployment input', () => {
     }
   });
 
+  it('allows the explicit secret-to-var binding type migration locally', () => {
+    const arguments_ = cloudflareDirectDeployArguments(
+      '/workspace/apps/workshop',
+      '/tmp/workshop/wrangler.json',
+      false,
+    );
+
+    expect(arguments_).not.toContain('--strict');
+    expect(arguments_).not.toContain('--keep-vars');
+    expect(arguments_).not.toContain('--secrets-file');
+  });
+
   it('projects only the selected Preview runtime bindings', () => {
     const input = parseCloudflareDeploymentInput(
       'preview',
@@ -103,14 +117,43 @@ describe('Cloudflare Workshop deployment input', () => {
 
     expect(input.accountId).toBe(ACCOUNT_ID);
     expect(input.apiToken).toBe('cloudflare-api-token');
-    expect(Object.keys(input.runtimeSecrets).sort()).toEqual(
-      [...cloudflareRuntimeSecretNames.preview].sort(),
+    expect(Object.keys(input.runtimeVariables).sort()).toEqual(
+      [...cloudflareRuntimeVariableNames.preview].sort(),
     );
-    expect(input.runtimeSecrets).not.toHaveProperty('CLOUDFLARE_API_TOKEN');
-    expect(input.runtimeSecrets).not.toHaveProperty('CRON_SECRET');
-    expect(input.runtimeSecrets).not.toHaveProperty(
+    expect(input.runtimeVariables).not.toHaveProperty('CLOUDFLARE_API_TOKEN');
+    expect(input.runtimeVariables).not.toHaveProperty('CRON_SECRET');
+    expect(input.runtimeVariables).not.toHaveProperty(
       'STORAGE_PROD_DATABASE_URL',
     );
+  });
+
+  it('materializes every selected runtime value as a plaintext Worker var', () => {
+    const input = parseCloudflareDeploymentInput(
+      'production',
+      deploymentEnvironment('production'),
+    );
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        vars: {
+          DAOYUAN_ENVIRONMENT: 'production',
+          DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        },
+      },
+      input,
+    );
+
+    expect(config).not.toHaveProperty('secrets');
+    expect(config).toHaveProperty('account_id', ACCOUNT_ID);
+    expect(config.vars).toMatchObject(input.runtimeVariables);
+    expect(config.main).toBe('/workspace/apps/workshop/dist/server/index.js');
+    expect(config.assets).toMatchObject({
+      directory: '/workspace/apps/workshop/dist/client',
+    });
   });
 
   it('rejects cross-account R2 credentials and mismatched runtime identity', () => {
@@ -165,7 +208,7 @@ describe('Cloudflare Workshop deployment input', () => {
       });
       expect(environment.CRON_SECRET).toBe('');
       expect(environment.VERCEL_ENV).toBe('');
-      const devVars = formatCloudflareDevelopmentSecrets(environment);
+      const devVars = formatCloudflareDevelopmentVariables(environment);
       expect(devVars).toContain(
         `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN='${
           preview.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN

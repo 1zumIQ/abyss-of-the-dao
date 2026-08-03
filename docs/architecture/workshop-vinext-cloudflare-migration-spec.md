@@ -1,11 +1,11 @@
 # Workshop vinext / Cloudflare 迁移规格
 
-> 状态：Accepted；本地实现、Cloudflare Preview compute 与空 Registry 重建已完成，
-> Workflow/Images 业务 E2E、WAF、Production 与切换待执行
+> 状态：Accepted；Cloudflare Preview/Production、空 Registry/R2 重建、
+> Workflow/Images E2E、WAF 可用规则与正式切换已完成
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-03
 >
 > 决策依据：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -334,17 +334,18 @@ contract 负责。
 - Workshop Wrangler 使用 custom Worker entry：同一 module 导出 `fetch`/`scheduled`
   handlers 与两个 `WorkflowEntrypoint` classes；普通 HTTP 委托
   `vinext/server/fetch-handler`。
-- Production 在 `cf.daoyuan.mayuworld.com`、Preview 在
+- Production 在 `daoyuan.mayuworld.com`、Preview 在
   `preview.cf.daoyuan.mayuworld.com` 使用更具体的 Worker Routes 接管
   `/workshop*` 与 `/workshop-static*`；Routes 优先于 Wiki Custom Domain Worker。
   Workshop 自身仍执行 exact pathname ownership 与 zone flag fail-closed，不能把
   edge route 当唯一防线。
-- Preview/Production 使用独立 Worker、Workflow bindings、R2 data、secrets 和
+- Preview/Production 使用独立 Worker、Workflow bindings、R2 data、runtime vars 和
   environment identity。
 - static assets 使用 Workers Assets binding；Next image optimization 使用 Images
   binding。Workers cache 在 Wrangler 中显式启用。
-- bindings、vars、routes、Cron 与 resource names 在每个 Wrangler env 显式声明；
-  secrets 只通过 Worker secrets/Secrets Store 注入，不写入 `vars`。
+- bindings、vars、routes、Cron 与 resource names 在每个 Wrangler env 显式声明；所有
+  runtime 值从未跟踪的 dotenv 输入读取并作为 Dashboard 可见的 Text/JSON `vars` 上传，
+  不使用 Worker Secret。
 - V1 使用 Wrangler-owned configuration；远端 provisioning 与 deployment 只通过
   显式、target-scoped 的 Provider deployment command 执行。
 - 任何 build/deploy 不得写 R2 业务对象、迁移数据、修改 WAF 或切换域名。
@@ -380,8 +381,7 @@ contract 负责。
 - R2、Cloudflare Workflows、cache/background、access、scheduler、WAF、environment 与
   observability 均有 owning adapter、配置和验收证据。
 - 所有行为保持契约与本地门禁通过。
-- Cloudflare Preview 端到端通过；Production deployment 和正式 ingress 修改分别
-  获得授权并完成验证。
+- Cloudflare Preview/Production 端到端通过；正式 ingress 已切换并完成验证。
 - 当前事实源同步更新；没有待定历史数据迁移问题。
 
 ### 11.1 本地实现证据（2026-07-30）
@@ -390,8 +390,8 @@ contract 负责。
 - Turbo workspace build 以 `DAOYUAN_WORKSHOP_PLATFORM_PROVIDER` 严格单选；deployment
   lifecycle 的公开命令和 CLI 参数显式包含 Provider 与 Preview/Production target；
 - Vercel deployment 使用 `pull → build → deploy --prebuilt`，Cloudflare deployment
-  使用 target-aware Turbo/vinext build → generated Wrangler artifact →
-  `deploy --secrets-file`；两端都支持 prepare/publish 分阶段和一体化 deploy；
+  使用 target-aware Turbo/vinext build → generated Wrangler artifact → 权限为 `0600`
+  的 dotenv/materialized Wrangler config；两端都支持 prepare/publish 分阶段和一体化 deploy；
 - Turbo hash 纳入 Provider、target 与 Cloudflare environment identity，Vercel
   build command 恢复 `@daoyuan/workshop...` dependency graph；不同 artifact 不共享
   cache identity；
@@ -414,8 +414,19 @@ maintenance 从 Neon 当前权威事实生成 generation `1`。最终 R2 对象�
 public Index 与一个 private pointer，Index `packages` 为 `0`；Neon 严格为一组
 succeeded request、verified object、current snapshot 与 head，重复 maintenance
 幂等返回 `descriptor_fresh`。没有修改 Neon schema/migration lineage 或核心业务数据，
-没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS，也没有部署 Production。
-真实 Workflow/Images 业务 E2E、WAF、Production 与正式切换仍待独立授权。
+没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS。
+
+2026-08-03 已在 `daoyuan.mayuworld.com` 完成 Cloudflare Production 正式部署，
+Production Workshop 业务数据经空状态门禁后归零，保留 schema/migration lineage；
+Production R2 重新生成一个 signed Index 与一个 private pointer，公开 Registry origin
+固定到 `workshop-objects.daoyuan.mayuworld.com`。真实 Workflow/Images E2E 已通过，
+三项 readiness 为 `204`，三项 maintenance 为 `200`，Registry 重复维护返回
+`descriptor_fresh`。Vercel Production deployment 版本未修改；正式 DNS/Worker ingress
+已切换。Workshop 的 3 条 custom WAF 与单条 artifact rate-limit 已生效；Free 套餐不允许
+同一 zone 增加更多 rate-limit rules，Wiki 继续以应用层 Redis limiter 作为权威限流。
+正式切换后的 `2026-08-03T04:10:28Z` Cron invocation 为 `outcome: ok`、无 exception，
+并完成三项 maintenance composition；旧部署因 shell/env 链路截断 JSON/keyring 而失败，
+当前 dotenv 读取链路已消除该错误。
 
 ## 12. 决策日志
 

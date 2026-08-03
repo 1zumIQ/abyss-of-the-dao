@@ -28,6 +28,7 @@ import {
 } from '@/modules/registry/domain/snapshot-common';
 import {
   buildRegistryCurrentBlobPathname,
+  isCanonicalWorkshopPrivateObjectUrl,
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobRead,
@@ -90,8 +91,11 @@ function settleWithinRegistryReadinessDeadline<Value>(
 
 function rejectRegistryBlob(
   blob: WorkshopBlobRead,
+  object: 'current pointer' | 'public Index',
 ): never {
-  const error = readinessError('Workshop Registry readiness object is invalid');
+  const error = readinessError(
+    `Workshop Registry readiness object is invalid: ${object}`,
+  );
   try {
     void blob.stream.cancel(error).catch(() => undefined);
   } catch {
@@ -122,24 +126,6 @@ function downloadUrlMatchesExpectedObject(
   }
 }
 
-function privateObjectUrlMatchesPathname(
-  objectUrl: string,
-  pathname: string,
-): boolean {
-  try {
-    const parsed = new URL(objectUrl);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.pathname === `/${pathname}`
-      && parsed.search === ''
-      && parsed.hash === ''
-      && parsed.toString() === objectUrl;
-  } catch {
-    return false;
-  }
-}
-
 type VerifiedCurrentRegistryPointer = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorHash: string;
@@ -163,12 +149,12 @@ async function readCurrentRegistryDescriptor(
   if (
     current.metadata.pathname !== buildRegistryCurrentBlobPathname()
     || current.metadata.contentType !== 'application/json'
-    || !privateObjectUrlMatchesPathname(
+    || !isCanonicalWorkshopPrivateObjectUrl(
       current.metadata.url,
       current.metadata.pathname,
     )
   ) {
-    return rejectRegistryBlob(current);
+    return rejectRegistryBlob(current, 'current pointer');
   }
   const bytes = await settleWithinRegistryReadinessDeadline(
     readWorkshopBlobWithinLimit(
@@ -221,7 +207,7 @@ async function readAuthenticatedRegistryIndex(
       index.metadata.downloadUrl,
     )
   ) {
-    return rejectRegistryBlob(index);
+    return rejectRegistryBlob(index, 'public Index');
   }
   return settleWithinRegistryReadinessDeadline(
     readWorkshopBlobWithinLimit(
@@ -388,6 +374,14 @@ export async function probeWorkshopRegistryReadiness(
       controller.signal,
     );
   } catch (error) {
+    if (options === undefined) {
+      console.error(JSON.stringify({
+        event: 'workshop_registry_readiness_failed',
+        reason: error instanceof WorkshopRegistryReadinessError
+          ? error.message
+          : 'Workshop Registry readiness verification failed',
+      }));
+    }
     if (error instanceof WorkshopRegistryReadinessError) {
       throw error;
     }

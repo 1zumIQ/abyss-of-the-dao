@@ -9,7 +9,7 @@
   "preview_urls": true,
   "routes": [
     {
-      "pattern": "cf.daoyuan.mayuworld.com",
+      "pattern": "daoyuan.mayuworld.com",
       "custom_domain": true
     }
   ],
@@ -25,15 +25,6 @@
   "cache": {
     "enabled": true
   },
-  "secrets": {
-    "required": [
-      "APPLAUSE_IP_HMAC_SECRET",
-      "DAOYUAN_AUTH_SESSION_SECRET",
-      "DAOYUAN_DISCORD_CLIENT_SECRET",
-      "DAOYUAN_PRODUCTION_READINESS_SECRET",
-      "KV_REST_API_TOKEN"
-    ]
-  },
   "env": {
     "preview": {
       "name": "daoyuan-wiki-preview",
@@ -45,14 +36,6 @@
       ],
       "images": {
         "binding": "IMAGES"
-      },
-      "secrets": {
-        "required": [
-          "APPLAUSE_IP_HMAC_SECRET",
-          "DAOYUAN_AUTH_SESSION_SECRET",
-          "DAOYUAN_DISCORD_CLIENT_SECRET",
-          "KV_REST_API_TOKEN"
-        ]
       }
     }
   }

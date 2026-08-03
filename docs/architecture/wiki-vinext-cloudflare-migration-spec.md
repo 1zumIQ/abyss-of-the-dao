@@ -1,18 +1,17 @@
 # Wiki vinext / Cloudflare 迁移规格
 
-> 状态：Implemented locally；Workers Builds 目标已接受，远端连接与验收待执行
+> 状态：Production 已切换；Workers Builds 目标已接受，远端连接待执行
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-03
 >
 > 决策依据：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
 >
 > 目标架构：[`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)
 
 本文定义 `apps/wiki` 从 Next.js/Vercel 迁移到 vinext/Cloudflare Workers 的产品与
-工程验收契约，并记录 `dev-cf` 的本地实现事实。远端资源、真实 Provider 与 OAuth 验收
-仍只有在获得独立外部写入授权后才能标记完成。
+工程验收契约，并记录已完成的 Cloudflare Production 切换事实。
 
 ## 1. 已确认目标
 
@@ -27,7 +26,7 @@
    Workshop 数据模型、migration lineage 或事务语义。
 5. 迁移只改变平台 adapter、构建与部署实现，不借机改变产品行为、公开协议或数据语义。
 6. Cloudflare Preview 使用 `preview.cf.daoyuan.mayuworld.com`，Production 使用
-   `cf.daoyuan.mayuworld.com`；环境相关域名由环境配置提供，应用和构建逻辑不得用硬编码
+   `daoyuan.mayuworld.com`；环境相关域名由环境配置提供，应用和构建逻辑不得用硬编码
    DaoYuan host 作为 fallback。
 7. Cloudflare 是独立新线路：`dev-cf` 不用于 Vercel deploy，不修改现有 Vercel
    Preview/Production deployment、domain、environment variable、canonical 或 redirect，
@@ -129,7 +128,7 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
   | 环境 | Worker | public origin |
   | :--- | :--- | :--- |
   | Preview | `daoyuan-wiki-preview` | `https://preview.cf.daoyuan.mayuworld.com` |
-  | Production | `daoyuan-wiki` | `https://cf.daoyuan.mayuworld.com` |
+  | Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 - Wrangler 顶层配置代表 Production Worker `daoyuan-wiki`，`env.preview` 代表独立的
   Preview Worker `daoyuan-wiki-preview`；不得把 Preview vars/bindings 部署为
@@ -231,7 +230,7 @@ schema、adapter interface、migration command 或占位实现。
 
   ```text
   https://preview.cf.daoyuan.mayuworld.com/api/auth/discord/callback
-  https://cf.daoyuan.mayuworld.com/api/auth/discord/callback
+  https://daoyuan.mayuworld.com/api/auth/discord/callback
   ```
 
 - callback 继续由对应 `DAOYUAN_AUTH_ORIGIN` 加固定 path 派生；不得从 request host 拼接。
@@ -365,7 +364,7 @@ schema、adapter interface、migration command 或占位实现。
 - V1 Upstash Worker adapter 通过真实 provider contract；REST URL/token 由 Workers Text
   variables 注入，Lua、keyspace、TTL 和 readiness 语义不变。
 - Preview 与 Production build/deploy 分别注入已验证的
-  `https://preview.cf.daoyuan.mayuworld.com` 和 `https://cf.daoyuan.mayuworld.com`；
+  `https://preview.cf.daoyuan.mayuworld.com` 和 `https://daoyuan.mayuworld.com`；
   运行时代码不存在旧 Vercel 或 DaoYuan production host fallback。
 - Preview 环境证明 Wiki URL/API/Auth/Redis-derived state/cache/analytics 行为等价，并
   证明 Workshop prefixes 404；Scripts prefixes 未启用 proxy 时 404，启用后只访问已配置的
@@ -373,7 +372,8 @@ schema、adapter interface、migration command 或占位实现。
 - 没有创建、修改或推广任何 Vercel deployment；旧 Vercel domains、env、canonical、
   redirects 与线上代码保持不变。迁移兼容代码仍可构建，但 Cloudflare 配置不激活 legacy
   origin 或迁移横幅。
-- 未经用户单独授权，不执行 Production deploy、DNS/route 切换或远端数据写入。
+- Production deploy、DNS/route 切换与远端数据重建均已获得用户授权并完成；后续外部写入
+  仍需独立授权。
 
 截至 2026-07-31，本地已完成 production-equivalent vinext build、Wrangler dry-run、
 Workers runtime 冒烟、Cloudflare Analytics beacon、Cloudflare no-store headers 以及
@@ -384,6 +384,15 @@ Preview OAuth、Upstash provider、Cloudflare Images、Cache 和浏览器 E2E �
 新增 Image Provider 后，Cloudflare/Vercel 根级构建、Wiki 全量 unit/integration tests、
 双 tsconfig、lint 与模块边界均通过；Cloudflare 产物已确认使用自定义 Worker entry、
 `IMAGES`/Workers Cache 且不包含 vinext `imagesOptimizer()`。
+
+2026-08-03，`daoyuan-wiki` 版本 `dc5e25ed-019f-4fa3-9966-737742fe76c4`
+已通过 Custom Domain 接管 `daoyuan.mayuworld.com`；Workshop 的更具体 path Routes
+继续优先。DNS 从原 Vercel CNAME 切到 Cloudflare edge，但没有部署、提升或替换 Vercel
+Production。正式 edge 上 Wiki 与 Workshop health 均为 `204`，真实 DPoP attempt 为
+`201` 且 start URL 使用正式 origin。Wiki 当前 18 个 runtime 字符串均为 `plain_text`
+binding，`secret_text` 为 `0`；3 条 custom WAF 已生效。Free 套餐唯一的 zone 级
+rate-limit rule 已由 Workshop artifact 使用，Wiki 两条 WAF rate-limit 无法创建，继续由
+现有 Redis application limiter 提供权威限流。
 
 ## 9. 未决问题
 

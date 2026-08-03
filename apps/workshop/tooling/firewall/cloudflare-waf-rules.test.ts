@@ -16,7 +16,7 @@ const ARTIFACT_PATH = '(http.request.uri.path strict wildcard '
   + '"/workshop/api/registry/packages/*/releases/*/artifact" or '
   + 'http.request.uri.path strict wildcard '
   + '"/workshop/api/registry/packages/*/releases/*/artifact/")';
-const HOSTS = '{"cf.daoyuan.mayuworld.com" "preview.cf.daoyuan.mayuworld.com"}';
+const HOSTS = '{"daoyuan.mayuworld.com" "preview.cf.daoyuan.mayuworld.com"}';
 
 function desiredByRef(ref: string) {
   const rule = createCloudflareWafRules().find((item) => item.ref === ref);
@@ -86,7 +86,7 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
       .toMatchObject({
         ref: 'daoyuan_workshop_artifact_production_emergency_stop',
         phase: 'http_request_firewall_custom',
-        expression: '(http.host eq "cf.daoyuan.mayuworld.com" and '
+        expression: '(http.host eq "daoyuan.mayuworld.com" and '
           + `${ARTIFACT_PATH})`,
         enabled: false,
       });
