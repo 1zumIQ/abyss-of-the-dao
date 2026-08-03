@@ -59,7 +59,7 @@ describe('Wiki Workers Builds boundary', () => {
     for (const action of ['deploy', 'upload'] as const) {
       const arguments_ = wikiWorkersDeployArguments(action);
       expect(arguments_).toContain('--keep-vars');
-      expect(arguments_).toContain('--strict');
+      expect(arguments_).not.toContain('--strict');
       expect(arguments_).not.toContain('--secrets-file');
     }
   });

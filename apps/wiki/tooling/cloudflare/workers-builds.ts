@@ -202,7 +202,6 @@ export function wikiWorkersDeployArguments(
     resolve(projectRoot, 'dist/server/wrangler.json'),
     '--cwd',
     projectRoot,
-    '--strict',
     '--keep-vars',
   ];
 }
@@ -220,6 +219,7 @@ async function publish(
       CLOUDFLARE_ENV: '',
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+      WRANGLER_LOG: 'error',
     }),
   );
 }
