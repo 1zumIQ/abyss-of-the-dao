@@ -220,6 +220,7 @@ class DaoTermElement extends HTMLElement {
           --dao-term-font: inherit;
           display: inline;
           font: var(--dao-term-font);
+          text-indent: 0;
         }
 
         :host([data-term-kind="character"]) {
@@ -245,6 +246,7 @@ class DaoTermElement extends HTMLElement {
           display: inline;
           font: inherit;
           line-height: inherit;
+          text-indent: 0;
           text-decoration: underline;
           text-decoration-color: var(--dao-term-decoration-color);
           text-decoration-style: var(--dao-term-decoration-style);
