@@ -52,6 +52,26 @@
       }
     }
   },
+  "$historyImages": {
+    "v53": {
+      "female": {
+        "袁战天": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E6%88%98%E5%A4%A9.image.59d8c9dc04.webp"
+        ]
+      },
+      "special": {
+        "陆雪琪": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.acf6a7e03b.webp"
+        ],
+        "百铃": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.238b2e3a06.webp"
+        ],
+        "樊月汐": [
+          "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.02781685bb.webp"
+        ]
+      }
+    }
+  },
   "$all": {
     "卡斯蒂利亚·哈布斯堡": {
       "gender": "女",

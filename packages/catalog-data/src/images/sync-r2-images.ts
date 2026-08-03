@@ -24,6 +24,7 @@ import { z } from 'zod';
 
 import {
   buildCharacterData,
+  emptyHistoryImages,
   emptySourceImageOverrides,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
@@ -42,6 +43,7 @@ import {
 } from './image-provider';
 import {
   applySourcePortraitOverrides,
+  appendSourcePortraitHistory,
   discoverSourcePortraits,
   flattenSourcePortraits,
   resolveSourcePortraitCharacterNames,
@@ -1241,6 +1243,7 @@ function readOptionalVersionedCharacterOverlay(
       all: {},
       versions: {},
       sourceImages: emptySourceImageOverrides(),
+      historyImages: emptyHistoryImages(),
       textReplacements: {},
     };
   }
@@ -1270,9 +1273,12 @@ export function readSourceImageEntries(
           }
         : {}),
     });
-    const portraits = applySourcePortraitOverrides(
-      discoveredPortraits,
-      manualOverlays.sourceImages[version],
+    const portraits = appendSourcePortraitHistory(
+      applySourcePortraitOverrides(
+        discoveredPortraits,
+        manualOverlays.sourceImages[version],
+      ),
+      manualOverlays.historyImages[version],
     );
     const characters = buildCharacterData(
       source,

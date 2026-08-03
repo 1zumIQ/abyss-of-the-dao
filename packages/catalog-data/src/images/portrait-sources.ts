@@ -14,6 +14,7 @@ export type SourcePortraitMap = Record<string, string[]>;
 export type SourcePortraits = Record<PortraitType, SourcePortraitMap>;
 export type SourcePortraitOverrideMap = Record<string, string[] | null>;
 export type SourcePortraitOverrides = Partial<Record<PortraitType, SourcePortraitOverrideMap>>;
+export type SourcePortraitHistory = Partial<Record<PortraitType, SourcePortraitMap>>;
 
 export interface SourcePortraitEntry {
   version: ConcreteVersionKey;
@@ -287,6 +288,26 @@ export function applySourcePortraitOverrides(
       } else {
         result[portraitType][name] = [...urls];
       }
+    }
+  }
+  return result;
+}
+
+export function appendSourcePortraitHistory(
+  portraits: SourcePortraits,
+  history: SourcePortraitHistory = {},
+): SourcePortraits {
+  const result: SourcePortraits = {
+    default: { ...portraits.default },
+    female: { ...portraits.female },
+    special: { ...portraits.special },
+  };
+
+  for (const portraitType of PORTRAIT_TYPES) {
+    for (const [name, urls] of Object.entries(history[portraitType] ?? {})) {
+      const target = [...(result[portraitType][name] ?? [])];
+      appendUniqueUrls(target, urls);
+      result[portraitType][name] = target;
     }
   }
   return result;

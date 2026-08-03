@@ -144,10 +144,19 @@ pnpm peers check
    ```text
    packages/catalog-data/data/catalog/versions/v53/source.json
    packages/catalog-data/data/catalog/versions/v53/term-summaries.json
+   packages/catalog-data/data/catalog/versions/v53/portraits.json
    packages/catalog-data/data/catalog/versions/v53/cover.png
    ```
 
    人物例外、提取规则和图片 sidecar 分别位于 `packages/catalog-data/data/catalog/character-overrides.json`、`extraction-settings.json` 与 `image-assets.json`。
+
+   v53 的 `portraits.json` 是人物立绘的版本快照。上游地址同时保存在
+   `source.json` 的面板脚本中；维护时从
+   `https://raw.githubusercontent.com/YttriumCarbide/Daoyuan/main/portraits.json`
+   重新拉取并覆盖该快照，确认 JSON 有效后再执行第 4 步图片同步与第 3 步数据重建。
+   上游替换但 Wiki 仍需展示的旧图追加到
+   `character-overrides.json` 的 `$historyImages.<version>.<portraitType>.<character>`；
+   当前图保持在前，历史图按配置顺序追加并去重，同时参与图片同步与数据生成。
 
 2. 在 `packages/catalog/src/versioning/registry.ts` 的 `CATALOG_VERSION_REGISTRY` 末尾注册版本。
 
