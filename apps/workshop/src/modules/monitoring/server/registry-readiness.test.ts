@@ -308,6 +308,32 @@ describe('Workshop Registry production readiness composition', () => {
     ).toBe(databaseSignal);
   });
 
+  it('accepts a canonical private pointer URL under a provider namespace', async () => {
+    const chain = await signedChain();
+    const blob = readinessBlob(chain, {
+      current: () => privateBlob(chain.descriptorBytes, {
+        url: 'https://account.r2.cloudflarestorage.com/private-bucket/workshop-static/registry/v1/current.json',
+      }),
+    });
+
+    await expect(probe(chain, blob)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    'http://private-provider.example/workshop-static/registry/v1/current.json',
+    'https://private-provider.example/workshop-static/registry/v1/current.json?version=1',
+    'https://private-provider.example/workshop-static/registry/v1/other.json',
+  ])('rejects a non-canonical private pointer URL: %s', async (url) => {
+    const chain = await signedChain();
+    const blob = readinessBlob(chain, {
+      current: () => privateBlob(chain.descriptorBytes, { url }),
+    });
+
+    await expect(probe(chain, blob)).rejects.toThrow(
+      'readiness object is invalid',
+    );
+  });
+
   it('starts the pointer read in parallel when the durable database has no current head', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain, { current: () => null });
@@ -617,7 +643,7 @@ describe('Workshop Registry production readiness composition', () => {
     expect(outcome).toMatchObject({
       kind: 'rejected',
       error: expect.objectContaining({
-        message: 'Workshop Registry readiness object is invalid',
+        message: 'Workshop Registry readiness object is invalid: public Index',
       }),
     });
     expect(cancel).toHaveBeenCalledOnce();

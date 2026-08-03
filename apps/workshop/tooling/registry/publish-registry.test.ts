@@ -88,6 +88,17 @@ describe('Workshop Registry publication CLI', () => {
       maintenanceSecret: previewSecret,
       protectionBypassSecret: null,
     });
+    expect(resolveWorkshopRegistryPublishConfiguration(
+      'production',
+      'cloudflare',
+      environment,
+    )).toEqual({
+      target: 'production',
+      provider: 'cloudflare',
+      endpointUrl: 'https://daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
+      maintenanceSecret: cronSecret,
+      protectionBypassSecret: null,
+    });
     expect(() => resolveWorkshopRegistryPublishConfiguration('preview', 'vercel', {
       DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
     })).toThrow('preview credentials are invalid');

@@ -7,7 +7,6 @@ import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
 import { runWikiBuild } from '../platform/run-build';
-import { SECRET_VARIABLES } from './run-wrangler';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -40,7 +39,6 @@ const generatedConfigSchema = z.looseObject({
   keep_vars: z.literal(true),
   main: z.string(),
   assets: z.looseObject({ directory: z.string() }),
-  secrets: z.strictObject({ required: z.array(z.string()) }),
   vars: z.record(z.string(), z.unknown()).optional(),
   env: z.never().optional(),
 });
@@ -61,14 +59,6 @@ const applicationVariablePrefixes = Object.freeze([
 
 function expectedWorkerName(target: WorkersBuildTarget): string {
   return target === 'preview' ? 'daoyuan-wiki-preview' : 'daoyuan-wiki';
-}
-
-function requiredSecrets(target: WorkersBuildTarget): readonly string[] {
-  return target === 'production'
-    ? SECRET_VARIABLES
-    : SECRET_VARIABLES.filter(
-      (name) => name !== 'DAOYUAN_PRODUCTION_READINESS_SECRET',
-    );
 }
 
 export function parseWikiWorkersBuildInput(
@@ -126,15 +116,8 @@ export async function assertWikiWorkersBuildArtifact(
   target: WorkersBuildTarget,
 ): Promise<void> {
   const config = await readGeneratedConfig();
-  const expectedSecrets = requiredSecrets(target);
   if (
     config.name !== expectedWorkerName(target)
-    || config.secrets.required.length !== expectedSecrets.length
-    || new Set(config.secrets.required).size !== expectedSecrets.length
-    || expectedSecrets.some((name) => !config.secrets.required.includes(name))
-    || Object.keys(config.vars ?? {}).some((name) => (
-      (SECRET_VARIABLES as readonly string[]).includes(name)
-    ))
   ) {
     throw new Error('Generated Wiki artifact targets another Workers Builds project');
   }

@@ -30,10 +30,11 @@ function serverRule(ref: string): CloudflareWafRuleState {
 
 describe('applause Cloudflare WAF rules', () => {
   it('maps rate limits to the Rulesets API characteristics and thresholds', () => {
-    expect(desiredByRef(CLOUDFLARE_WAF_RULE_REFS.readRateLimit)).toMatchObject({
+    const readRule = desiredByRef(CLOUDFLARE_WAF_RULE_REFS.readRateLimit);
+    expect(readRule).toMatchObject({
       phase: CLOUDFLARE_WAF_PHASES.ratelimit,
       expression: expect.stringContaining(
-        'http.host in {"cf.daoyuan.mayuworld.com" '
+        'http.host in {"daoyuan.mayuworld.com" '
           + '"legacy-preview.example.com"}',
       ),
       ratelimit: {
@@ -43,6 +44,10 @@ describe('applause Cloudflare WAF rules', () => {
         mitigation_timeout: 10,
       },
     });
+    expect(readRule.expression).not.toContain(' matches ');
+    expect(readRule.expression).toContain(
+      'http.request.uri.path in {"/api/v1/characters/applause/quota"',
+    );
     expect(desiredByRef(CLOUDFLARE_WAF_RULE_REFS.writeRateLimit))
       .toMatchObject({
         ratelimit: {

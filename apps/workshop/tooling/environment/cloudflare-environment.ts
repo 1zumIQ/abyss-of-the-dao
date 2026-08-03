@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import type { WorkshopDeploymentTarget } from '../deployment/contracts';
 
-const sharedRuntimeSecretNames = Object.freeze([
+const sharedRuntimeVariableNames = Object.freeze([
   'APPLAUSE_IP_HMAC_SECRET',
   'DAOYUAN_AUTH_ORIGIN',
   'DAOYUAN_AUTH_SESSION_SECRET',
@@ -24,29 +24,29 @@ const sharedRuntimeSecretNames = Object.freeze([
   'PUBLIC_SITE_ORIGIN',
 ] as const);
 
-export const cloudflareRuntimeSecretNames = Object.freeze({
+export const cloudflareRuntimeVariableNames = Object.freeze({
   preview: Object.freeze([
-    ...sharedRuntimeSecretNames,
+    ...sharedRuntimeVariableNames,
     'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
     'STORAGE_PREVIEW_DATABASE_URL',
   ]),
   production: Object.freeze([
-    ...sharedRuntimeSecretNames,
+    ...sharedRuntimeVariableNames,
     'CRON_SECRET',
     'DAOYUAN_PRODUCTION_READINESS_SECRET',
     'STORAGE_PROD_DATABASE_URL',
   ]),
 } as const);
 
-type CloudflareRuntimeSecretName =
-  typeof cloudflareRuntimeSecretNames[
-    keyof typeof cloudflareRuntimeSecretNames
+type CloudflareRuntimeVariableName =
+  typeof cloudflareRuntimeVariableNames[
+    keyof typeof cloudflareRuntimeVariableNames
   ][number];
 
 export type CloudflareDeploymentInput = Readonly<{
   accountId: string;
   apiToken: string | null;
-  runtimeSecrets: Readonly<Record<string, string>>;
+  runtimeVariables: Readonly<Record<string, string>>;
 }>;
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
@@ -121,7 +121,7 @@ function formatInvalidVariables(variables: readonly string[]): string {
 
 function parseRequiredValue(
   values: Readonly<Record<string, string | undefined>>,
-  name: CloudflareRuntimeSecretName,
+  name: CloudflareRuntimeVariableName,
   invalidVariables: string[],
 ): string {
   const parsed = nonEmptyValueSchema.safeParse(values[name]);
@@ -141,12 +141,12 @@ export function parseCloudflareDeploymentInput(
   if (!accountId.success) invalidVariables.push('CLOUDFLARE_ACCOUNT_ID');
   const exactAccountId = accountId.success ? accountId.data : '';
 
-  const runtimeSecrets = Object.fromEntries(
-    cloudflareRuntimeSecretNames[target].map((name) => [
+  const runtimeVariables = Object.fromEntries(
+    cloudflareRuntimeVariableNames[target].map((name) => [
       name,
       parseRequiredValue(values, name, invalidVariables),
     ]),
-  ) as Record<CloudflareRuntimeSecretName, string>;
+  ) as Record<CloudflareRuntimeVariableName, string>;
 
   const runtimeEnvironment = values.DAOYUAN_ENVIRONMENT;
   if (
@@ -163,21 +163,21 @@ export function parseCloudflareDeploymentInput(
     'KV_REST_API_URL',
     'PUBLIC_SITE_ORIGIN',
   ] as const) {
-    if (!canonicalHttpsOriginSchema.safeParse(runtimeSecrets[name]).success) {
+    if (!canonicalHttpsOriginSchema.safeParse(runtimeVariables[name]).success) {
       invalidVariables.push(name);
     }
   }
-  if (runtimeSecrets.DAOYUAN_AUTH_ORIGIN !== runtimeSecrets.PUBLIC_SITE_ORIGIN) {
+  if (runtimeVariables.DAOYUAN_AUTH_ORIGIN !== runtimeVariables.PUBLIC_SITE_ORIGIN) {
     invalidVariables.push('DAOYUAN_AUTH_ORIGIN', 'PUBLIC_SITE_ORIGIN');
   }
-  if (runtimeSecrets.DAOYUAN_WORKSHOP_R2_ACCOUNT_ID !== exactAccountId) {
+  if (runtimeVariables.DAOYUAN_WORKSHOP_R2_ACCOUNT_ID !== exactAccountId) {
     invalidVariables.push('DAOYUAN_WORKSHOP_R2_ACCOUNT_ID');
   }
 
   const databaseVariable = target === 'production'
     ? 'STORAGE_PROD_DATABASE_URL'
     : 'STORAGE_PREVIEW_DATABASE_URL';
-  if (!pooledPostgresUrlSchema.safeParse(runtimeSecrets[databaseVariable]).success) {
+  if (!pooledPostgresUrlSchema.safeParse(runtimeVariables[databaseVariable]).success) {
     invalidVariables.push(databaseVariable);
   }
 
@@ -191,7 +191,7 @@ export function parseCloudflareDeploymentInput(
     apiToken: typeof apiToken === 'string' && apiToken.length > 0
       ? apiToken
       : null,
-    runtimeSecrets: Object.freeze(runtimeSecrets),
+    runtimeVariables: Object.freeze(runtimeVariables),
   });
 }
 
@@ -246,6 +246,17 @@ export async function readCloudflareDeploymentInput(
   target: WorkshopDeploymentTarget,
   environment: Readonly<Record<string, string | undefined>>,
 ): Promise<CloudflareDeploymentInput> {
+  return parseCloudflareDeploymentInput(
+    target,
+    await readCloudflareEnvironment(projectRoot, target, environment),
+  );
+}
+
+export async function readCloudflareEnvironment(
+  projectRoot: string,
+  target: WorkshopDeploymentTarget,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<Readonly<Record<string, string>>> {
   const configuredPath = environment.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE;
   const inputPath = configuredPath
     ? resolve(projectRoot, configuredPath)
@@ -259,7 +270,7 @@ export async function readCloudflareDeploymentInput(
       (entry): entry is [string, string] => typeof entry[1] === 'string',
     ),
   );
-  return parseCloudflareDeploymentInput(target, {
+  return Object.freeze({
     ...fileEnvironment,
     ...processEnvironment,
   });
@@ -313,8 +324,8 @@ export async function isolatedCloudflareBuildEnvironment(
   input?: CloudflareDeploymentInput,
 ): Promise<NodeJS.ProcessEnv> {
   const environment = await cleanCloudflareEnvironment(projectRoot, source);
-  const selectedValues = input?.runtimeSecrets ?? Object.fromEntries(
-    cloudflareRuntimeSecretNames[target].flatMap((name) => {
+  const selectedValues = input?.runtimeVariables ?? Object.fromEntries(
+    cloudflareRuntimeVariableNames[target].flatMap((name) => {
       const value = source[name];
       return typeof value === 'string' ? [[name, value]] : [];
     }),
@@ -353,7 +364,7 @@ export async function cloudflareDevelopmentEnvironment(
       source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE,
   });
   return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
-    input.runtimeSecrets,
+    input.runtimeVariables,
     {
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
@@ -364,18 +375,18 @@ export async function cloudflareDevelopmentEnvironment(
     });
 }
 
-export function formatCloudflareDevelopmentSecrets(
+export function formatCloudflareDevelopmentVariables(
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
-  return `${cloudflareRuntimeSecretNames.preview.map((name) => {
+  return `${cloudflareRuntimeVariableNames.preview.map((name) => {
     const value = nonEmptyValueSchema.parse(environment[name]);
     if (value.includes('\r') || value.includes('\n')) {
-      throw new Error(`Cloudflare development secret is not dotenv-safe: ${name}`);
+      throw new Error(`Cloudflare development variable is not dotenv-safe: ${name}`);
     }
     if (!value.includes("'")) return `${name}='${value}'`;
     if (!value.includes('"') && !value.includes('\\')) {
       return `${name}="${value}"`;
     }
-    throw new Error(`Cloudflare development secret is not dotenv-safe: ${name}`);
+    throw new Error(`Cloudflare development variable is not dotenv-safe: ${name}`);
   }).join('\n')}\n`;
 }

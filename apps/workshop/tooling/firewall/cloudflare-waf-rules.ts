@@ -11,7 +11,7 @@ import {
 
 export const CLOUDFLARE_WAF_HOSTS = Object.freeze({
   preview: 'legacy-preview.example.com',
-  production: 'cf.daoyuan.mayuworld.com',
+  production: 'daoyuan.mayuworld.com',
 } as const);
 
 export const CLOUDFLARE_WAF_PHASES = Object.freeze({

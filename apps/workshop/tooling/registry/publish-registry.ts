@@ -19,7 +19,7 @@ import {
   workshopMaintenanceProtectionBypassSecretSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
-import { readCloudflareDeploymentInput } from '../environment/cloudflare-environment';
+import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 const workshopAppRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -40,7 +40,7 @@ const targetLabels = Object.freeze({
 const targetOrigins = Object.freeze({
   cloudflare: Object.freeze({
     preview: 'https://legacy-preview.example.com',
-    production: 'https://cf.daoyuan.mayuworld.com',
+    production: 'https://daoyuan.mayuworld.com',
   }),
   vercel: Object.freeze({
     preview: 'https://preview.workshop.example.com',
@@ -186,11 +186,11 @@ async function main(): Promise<void> {
     process.argv.slice(2),
   );
   const environment = provider === 'cloudflare'
-    ? (await readCloudflareDeploymentInput(
+    ? await readCloudflareEnvironment(
       workshopAppRoot,
       target,
       process.env,
-    )).runtimeSecrets
+    )
     : (() => {
       loadEnvConfig(workshopAppRoot, true, console, true);
       return process.env;

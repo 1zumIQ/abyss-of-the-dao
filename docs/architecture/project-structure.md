@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-03
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -14,10 +14,10 @@
 
 本文是仓库当前稳定架构的事实源。后续演进不得重新讨论已确认边界；实现与文档不一致时，先修正文档，再扩大边界。
 
-Wiki 与 Workshop 迁移到 vinext/Cloudflare Workers 的决策已接受并在 `dev-cf` 完成本地
-实现；Workers Builds/GitHub 发布控制面已接受但尚未连接，远端 Cloudflare
-Preview/Production 尚未发布。在完成远端迁移门禁前，本文后续记录的
-Next.js/Vercel/Redis 内容仍是当前线上运行事实。实现规格与边界分别见
+Wiki 与 Workshop 迁移到 vinext/Cloudflare Workers 的决策已接受并完成；Production
+ingress 已切换到 `daoyuan.mayuworld.com`，Workshop Registry 公开对象使用
+`workshop-objects.daoyuan.mayuworld.com`。Vercel Production deployment 保留原版本，
+但不再承接正式域名流量。Workers Builds/GitHub 发布控制面已接受但尚未连接。实现规格与边界分别见
 [`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
 和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)，Workshop 对应文档，
 以及跨 app 的
@@ -44,7 +44,8 @@ assets、cache headers、Web Analytics 与 Image Provider。Character UI 只依�
 变量缺失或非法时构建失败，运行时不存在平台 fallback，也不得把两组 adapter 同时打包。
 
 Workshop 迁移到独立 vinext/Cloudflare Worker、R2、Images 与 Cloudflare Workflows
-的本地双 Provider 实现已经落地，远端资源与 Preview 验收尚未执行。所有平台能力采用
+的本地双 Provider 实现已经落地；远端 Preview/Production 资源、Workflow/Images E2E、
+空 Production Registry/R2 重建与正式域名切换已经完成。所有平台能力采用
 Provider Pattern：业务层只依赖窄 capability ports，源码同时保留 Vercel 与
 Cloudflare adapters，构建入口必须显式单选一组实现。Vercel 只作为可构建的历史实现
 与行为参考；迁移允许停机，不设计双写、并行运行、线上任务搬迁或运行时 fallback。
@@ -693,8 +694,10 @@ pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 pnpm workshop:registry:publish:cloudflare:preview # 显式维护 Cloudflare Preview Registry
+pnpm workshop:registry:publish:cloudflare:production # 显式维护 Cloudflare Production Registry
 pnpm workshop:registry:publish:vercel:production # 显式维护 Vercel Production，并 relay Preview
 pnpm workshop:registry:rebuild-empty:cloudflare:preview [-- --apply]
+pnpm workshop:registry:rebuild-empty:cloudflare:production [-- --apply]
 pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
 pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
 pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
@@ -705,19 +708,24 @@ pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
 
-Registry 只提供 Preview 与 Production 两个显式 maintenance 命令。它们调用各自固定的
-HTTPS endpoint，执行与自动维护相同的幂等决策，不是强制重建命令。Cloudflare Preview
-从精确的 `apps/workshop/.env.cloudflare.preview` 读取独立 maintenance secret，不发送
-Vercel Protection bypass；历史 Vercel Production 命令继续读取 `CRON_SECRET` 并保留其
-Preview relay 契约。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式
-生命周期。
+Registry 为 Cloudflare Preview、Cloudflare Production 与历史 Vercel Production
+提供显式 maintenance 命令。它们调用目标固定的 HTTPS endpoint，执行与自动维护相同
+的幂等决策，不是强制重建命令。Cloudflare 命令从目标
+`apps/workshop/.env.cloudflare.<target>` 读取独立 maintenance secret，不发送 Vercel
+Protection bypass；历史 Vercel Production 命令继续读取 `CRON_SECRET` 并保留其 Preview
+relay 契约。所有命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
 
-Cloudflare Preview 的空 Registry 重建使用独立的 Preview-only 运维命令。命令默认
-dry-run，只有显式 `--apply` 才会写入；执行前与事务锁内都要求所有核心业务表为 `0`
-行、public/private R2 均为 `0` 对象、Registry 没有 active work 或非 bootstrap history。
+Cloudflare Preview 与 Production 的空 Registry 重建使用显式 target-scoped 运维命令。
+命令默认 dry-run，只有显式 `--apply` 才会写入；执行前与事务锁内都要求目标核心业务表
+为 `0` 行、目标 public/private R2 均为 `0` 对象、Registry 没有 active work 或非
+bootstrap history。
 它只清理 Registry 派生表并重置 Registry generation/queue 序列，不修改 schema、
 migration lineage 或其它业务表；重置后仍由正常 maintenance 生成 signed Registry，
-不能把该命令用于非空 Registry、Production 或常规发布。
+不能把该命令用于非空 Registry 或常规发布。
+
+Cloudflare environment 文件使用 `dotenv` 解析并与进程环境按显式优先级合并；禁止通过
+shell `source`/`eval` 读取 JSON keyring、public-key registry 或 HMAC 值，避免引号、空格
+和换行被 shell 重新解释或截断。
 
 Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应
 Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。

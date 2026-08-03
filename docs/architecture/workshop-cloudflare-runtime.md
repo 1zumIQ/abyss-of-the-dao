@@ -1,11 +1,11 @@
 # Workshop Cloudflare 目标运行时架构
 
-> 状态：Accepted；本地双 Provider、Cloudflare Preview compute 与空 Registry 重建已完成，
-> Workflow/Images 业务 E2E、WAF、Production 与正式切换待独立执行
+> 状态：Accepted；Cloudflare Preview/Production compute、R2 Registry 重建、
+> Workflow/Images E2E、WAF 可用规则与正式域名切换已完成
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-02
+> 最近更新：2026-08-03
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -16,14 +16,13 @@
 > [`workshop-vinext-cloudflare-migration-spec.md`](./workshop-vinext-cloudflare-migration-spec.md)
 
 本文描述 Workshop 的双 Provider 源码结构，以及 Cloudflare 构建选中的 runtime
-ownership 与 dependency direction。尚未实施的 Production 与正式切换
-只记录目标约束，不伪装成当前事实。
+ownership 与 dependency direction。Production 已部署在 `daoyuan.mayuworld.com`。
 
 当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
-production build 已落地。Cloudflare Preview Worker、KV、两个 R2 bindings、Images、
-Assets、Cron 与两条 Workflow triggers 已部署，空 Registry 已从 Neon 权威事实重建；
-真实 Workflow/Images 业务 E2E、
-WAF contract、Production 与正式切换仍待独立授权和迁移窗口。
+production build 已落地。Cloudflare Preview 与 Production Workers、KV、各自 R2
+bindings、Images、Assets、Cron 与两条 Workflow triggers 已部署；Workflow/Images
+真实业务 E2E 已通过，Production Registry/R2 已从空状态重建并通过 readiness。WAF
+免费套餐不能承载的规则仍是显式阻碍，正式域名切换仍待独立迁移窗口。
 
 ## 1. 目标拓扑
 
@@ -500,11 +499,11 @@ Vercel Git deployment 由
 
 Cloudflare target input 只从部署进程环境或未跟踪的
 `.env.cloudflare.preview` / `.env.cloudflare.production` 读取。Wrangler config
-声明每个环境的 required secret names；编排器只把当前 target 的白名单投影到权限为
-`0600` 的临时 secrets file，并与目标代码版本一起上传。Cloudflare API token 只用于
-Wrangler authentication，绝不进入 Worker binding。构建产物写入无密钥的
+声明每个环境的 runtime variable allowlist；编排器只把当前 target 的白名单投影到权限为
+`0600` 的临时 Wrangler config，并与目标代码版本一起上传为 Text/JSON `vars`。Cloudflare
+API token 只用于 Wrangler authentication，绝不进入 Worker binding。构建产物写入无值的
 Provider/target manifest，发布前同时核对 manifest、Worker name、runtime identity、
-required secrets 与 artifact paths，防止跨 Provider 或跨环境发布旧产物。
+runtime variable names 与 artifact paths，防止跨 Provider 或跨环境发布旧产物。
 
 普通 `build`、`workshop:deploy:prepare:*` 和 `workshop:deploy:check:*` 不发布远端
 deployment；`workshop:deploy:publish:*` 与 `workshop:deploy:<provider>:<target>` 是仅有的
@@ -521,7 +520,7 @@ Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 
 Vite 使用 vinext、Cloudflare Vite plugin、CDN adapter 与 Images optimizer；Wrangler
 启用 Workers Assets、Images 和 Cache。Production 在
-`cf.daoyuan.mayuworld.com`、Preview 在
+`daoyuan.mayuworld.com`、Preview 在
 `legacy-preview.example.com` 配置 `/workshop*` 与
 `/workshop-static*` Routes；这些 Route 比 Wiki Custom Domain 更具体。Workshop
 request plane 仍 exact-classify pathname，拒绝 `/workshop-evil` 等误匹配。
@@ -536,9 +535,10 @@ Preview/Production 至少隔离：
 - signing/encryption/HMAC keys；
 - scheduler、WAF 与 maintenance transport secrets。
 
-bindings、vars、routes、Cron、required secret names 与 resource names 必须在每个
-Wrangler env 重复显式声明；secret value 只通过 Worker secrets/Secrets Store 注入，
-不进入 `vars` 或仓库。
+bindings、vars、routes、Cron 与 resource names 必须在每个 Wrangler env 重复显式声明。
+部署输入从被 Git 忽略且权限为 `0600` 的 dotenv 文件读取；包括 credential、HMAC、keyring
+与 public-key registry 在内的运行时值都以 Dashboard 可见的 Text/JSON `vars` 上传，
+不使用 Worker Secret，也不进入 Git 或日志。
 
 ## 12. Offline replacement
 
@@ -621,3 +621,31 @@ idempotency、fencing、retry、recovery 与失败关闭。
   `current.json`、Index 和 `/workshop` 均为 `200`，Index `packages` 为 `0`；重复
   maintenance 返回 `descriptor_fresh`，没有产生重复对象或账本。
 - 本轮没有复制历史 Blob、停止或部署 Vercel、修改 WAF/DNS 或部署 Production。
+
+## 16. Production 正式部署事实（2026-08-03）
+
+- `daoyuan-workshop` 已部署到 `daoyuan.mayuworld.com/workshop*` 与
+  `/workshop-static*`，当前验证版本为
+  `47528c15-0d9e-443b-9917-b6c16f7174f5`；Vercel Production deployment 未部署、
+  提升或替换。
+- Production Workshop 业务表在确认无 package/release/publication/active work 后归零，
+  schema 与 Drizzle migration lineage 保留；public/private R2 从空状态重建为一个
+  641890-byte Index 与一个 `current.json`，descriptor `contentBaseUrl` 固定为
+  `https://workshop-objects.daoyuan.mayuworld.com/`。
+- `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 是公开 R2 信任边界；private R2 不存在 public
+  origin 变量或 custom domain，只通过 `WORKSHOP_PRIVATE_OBJECTS` binding 与 exact-object
+  S3 presigned capability 访问。
+- Registry、Authoring、Downloads 三项受保护 Production readiness 均为 `204`；assets、
+  publication-cleanup 与 registry 三条真实 maintenance route 均为 `200`，重复 Registry
+  maintenance 返回 `descriptor_fresh`。Cron Trigger 仍为 `10 */2 * * *`，scheduled
+  handler 复用同一组 service composition。
+- Production R2 私有对象 URL 带 provider namespace/bucket 前缀；readiness 复用统一
+  provider-neutral canonical private URL 校验，不再假设 Vercel Blob 的 pathname 形态。
+- Worker 当前 20 个运行时字符串均为 `plain_text` binding，`secret_text` 为 `0`；四个
+  JSON/keyring 值由 dotenv 原样解析，未经过 shell `source`/`eval`。Workshop 的 3 条
+  custom WAF 与 1 条 artifact rate-limit 已生效；Free 套餐的 zone 级 rate-limit 数量
+  上限不允许再增加 Wiki rate-limit，应用层 Redis limiter 仍是权威限流。
+- 正式切换后的首个真实 Cron 在 `2026-08-03T04:10:28Z` 执行，Cloudflare invocation
+  `outcome` 为 `ok`、无 exception，并记录 `workshop-maintenance completed`；空库下 assets
+  expiry、GC 与 publication cleanup 均领取 `0` 项。旧部署的连续 Cron 错误来自 shell/env
+  链路截断 JSON/keyring 后，scheduled composition 无法加载 Registry 签名配置。

@@ -144,15 +144,13 @@ export function parseDeploymentInput(
   return input;
 }
 
-export const SECRET_VARIABLES = [
+export const RUNTIME_VARIABLES = [
   'APPLAUSE_IP_HMAC_SECRET',
   'DAOYUAN_AUTH_SESSION_SECRET',
   'DAOYUAN_DISCORD_CLIENT_SECRET',
   'DAOYUAN_PRODUCTION_READINESS_SECRET',
   'KV_REST_API_TOKEN',
 ] as const satisfies readonly (keyof DeploymentInput)[];
-
-const secretVariableNames: ReadonlySet<string> = new Set(SECRET_VARIABLES);
 
 function commandEnvVars(input: DeploymentInput): Record<string, string> {
   return Object.fromEntries(
@@ -163,20 +161,7 @@ function commandEnvVars(input: DeploymentInput): Record<string, string> {
 }
 
 function runtimeVars(input: DeploymentInput): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(commandEnvVars(input)).filter(([name]) => (
-      !secretVariableNames.has(name)
-    )),
-  );
-}
-
-export function runtimeSecrets(input: DeploymentInput): Record<string, string> {
-  const secrets: Record<string, string> = {};
-  for (const name of SECRET_VARIABLES) {
-    const value = input[name];
-    if (value !== undefined) secrets[name] = value;
-  }
-  return secrets;
+  return commandEnvVars(input);
 }
 
 function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
@@ -186,6 +171,7 @@ function cloudflareCommandEnv(input: DeploymentInput): Record<string, string> {
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
     CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
     DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare',
+    WRANGLER_LOG: 'error',
     WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
   };
 }
@@ -212,13 +198,6 @@ async function isolatedBuildEnv(input: DeploymentInput): Promise<Record<string, 
   return env;
 }
 
-function containsSecretVariable(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(containsSecretVariable);
-  return value !== null && typeof value === 'object' && Object.entries(value).some(
-    ([key, child]) => secretVariableNames.has(key) || containsSecretVariable(child),
-  );
-}
-
 export function materializeWranglerConfig(
   target: DeploymentTarget,
   built: WranglerConfig,
@@ -237,7 +216,7 @@ export function materializeWranglerConfig(
   if (customDomainOrigin(built) !== input.NEXT_PUBLIC_SITE_URL) {
     throw new Error('Built Worker route does not match deployment input.');
   }
-  const materialized: WranglerConfig = {
+  return {
     ...built,
     account_id: input.CLOUDFLARE_ACCOUNT_ID,
     main: resolve(builtDirectory, built.main),
@@ -247,10 +226,6 @@ export function materializeWranglerConfig(
     },
     vars: runtimeVars(input),
   };
-  if (containsSecretVariable(built) || containsSecretVariable(materialized.vars)) {
-    throw new Error('Refusing to materialize secrets into plaintext Worker vars.');
-  }
-  return materialized;
 }
 
 async function readDeploymentInput(target: DeploymentTarget): Promise<DeploymentInput> {
@@ -360,8 +335,6 @@ export function wranglerArguments(
         '--strict',
         '--preview-alias',
         'candidate',
-        '--secrets-file',
-        join(directory, 'secrets.json'),
       ]
     : action === 'deploy' && !versionId
       // Initial deployment of a Worker that does not exist yet: `versions deploy`
@@ -372,8 +345,6 @@ export function wranglerArguments(
         configPath,
         '--cwd',
         projectRoot,
-        '--secrets-file',
-        join(directory, 'secrets.json'),
       ]
       : action === 'deploy'
         ? [
@@ -414,13 +385,6 @@ async function wrangler(
 
   const temporary = await createTemporaryConfig(target, input);
   try {
-    if (action === 'upload' || action === 'check' || (action === 'deploy' && !exactVersionId)) {
-      await writeFile(
-        join(temporary.directory, 'secrets.json'),
-        `${JSON.stringify(runtimeSecrets(input))}\n`,
-        { encoding: 'utf8', mode: 0o600 },
-      );
-    }
     await runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wranglerArguments(action, temporary.directory, exactVersionId),

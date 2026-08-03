@@ -1,10 +1,10 @@
 # Wiki Cloudflare 目标运行时架构
 
-> 状态：Implemented on `dev-cf`；Workers Builds 目标已接受，远端尚未连接
+> 状态：Production 已切换；Workers Builds 目标已接受，远端尚未连接
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-03
 >
 > ADR：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
@@ -13,8 +13,9 @@
 >
 > 迁移规格：[`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
 
-本文维护 Wiki 在 `dev-cf` 上已实现的组件、依赖与运行时边界。Cloudflare 远端资源尚未
-创建或修改；线上稳定架构仍以 [`project-structure.md`](./project-structure.md) 为准。
+本文维护 Wiki 已实现的组件、依赖与运行时边界。Production Worker 已通过
+`daoyuan.mayuworld.com` 承接正式流量；线上稳定架构以
+[`project-structure.md`](./project-structure.md) 为准。
 
 ## 1. 目标拓扑
 
@@ -41,7 +42,7 @@ Cloudflare public entry 使用 Custom Domains：
 | environment | Worker | public origin |
 | :--- | :--- | :--- |
 | Preview | `daoyuan-wiki-preview` | `https://legacy-preview.example.com` |
-| Production | `daoyuan-wiki` | `https://cf.daoyuan.mayuworld.com` |
+| Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 ## 2. Ownership
 
@@ -373,14 +374,10 @@ V1 使用 Wrangler-only IaC。`apps/wiki/wrangler.jsonc` 声明 Worker names、C
 Domain routes、bindings、compatibility 与 Worker 配置；Wiki-owned `run-wrangler.ts`
 声明 runtime variable/secret key schema、构建隔离与发布流程；不增加 Terraform/Pulumi。
 Custom Domain literals 只出现在该部署声明和事实文档中，runtime 继续消费已验证环境 origin。
-Preview/Production 对不继承配置显式声明相同 binding shape。非敏感 runtime
-configuration 使用未加密 Text/JSON variables；credential/HMAC/token 类值
-（`DAOYUAN_AUTH_SESSION_SECRET`、`DAOYUAN_DISCORD_CLIENT_SECRET`、`APPLAUSE_IP_HMAC_SECRET`、
-`KV_REST_API_TOKEN`、`DAOYUAN_PRODUCTION_READINESS_SECRET`）是 Cloudflare Secrets，
-经 `wrangler versions upload --secrets-file` 上传，不写入物化 Wrangler config 的
-`vars`；实际值不进入 Git。`--secrets-file` 按 additive 语义应用，而 Wrangler 默认
-`--keep-vars=false` 会删除 config 中不存在的 vars，因此首次 upload 自动清除早期以
-明文 vars 写入的同名变量。
+Preview/Production 对不继承配置显式声明相同 binding shape。包括 credential、HMAC 与
+token 在内的 runtime configuration 均使用 Dashboard 可见的 Text/JSON variables；不使用
+Worker Secret。实际值只从被 Git 忽略且权限为 `0600` 的 dotenv 文件读取，进入临时
+Wrangler config 的 `vars`，不进入 Git、构建产物或日志。
 
 现有本地 deploy input 继续从按环境区分、被 Git 忽略的文件提供实际值。Wiki-owned deploy
 tooling 验证精确 key set、类型、environment 与内容形状，生成 workspace 外的临时 Wrangler
@@ -388,8 +385,8 @@ config，调用 Wrangler 后删除临时文件；stdout/stderr、命令摘要、
 都不得包含值。
 
 Workers Builds 实施后，云端 build 不能读取开发机文件。Preview/Production Worker projects
-分别保存 provider-owned build variables、runtime secrets 与 bindings；仓库保存允许的 key
-schema、Worker identity、artifact manifest 与可 readback 的期望配置，不保存 secret value。
+分别保存 provider-owned build variables、runtime Text/JSON variables 与 bindings；仓库保存允许的 key
+schema、Worker identity、artifact manifest 与可 readback 的期望配置，不保存 runtime value。
 具体控制面只见
 [`cloudflare-workers-builds-runtime.md`](./cloudflare-workers-builds-runtime.md)。
 
@@ -402,7 +399,7 @@ Rollback 把目标 Worker 恢复为指定单版本 100% deployment。它只覆�
 外部资源；所有 data/config 变更必须跨相邻版本兼容。
 
 Preview 与 Production 分别绑定
-`legacy-preview.example.com`、`cf.daoyuan.mayuworld.com` Custom Domain。
+`legacy-preview.example.com`、`daoyuan.mayuworld.com` Custom Domain。
 Wrangler 顶层配置部署 `daoyuan-wiki`，`env.preview` 部署独立的
 `daoyuan-wiki-preview`；二者不共享 deployment history 或使用 traffic split。
 Cloudflare 把 legacy origins 留空，不主动展示旧域名迁移入口；`/migrate`、migration
@@ -429,10 +426,9 @@ pnpm --filter @daoyuan/wiki cf:rollback:production -- <VERSION_UUID>
 
 每个环境从被 Git 忽略的 `apps/wiki/.env.cloudflare.<environment>` 读取值（键位见
 `apps/wiki/.env.cloudflare.example`）。vinext 先生成 `dist/server/wrangler.json`；deploy
-tooling 再把其入口和 assets path 绝对化、注入 account ID 与非敏感 vars，并在系统临时
-目录生成 mode `0600` 的 Wrangler config 与同目录的 secrets JSON（仅 `versions upload`
-经 `--secrets-file` 使用）；物化 config 的 `vars` 不允许包含任何密钥名，tooling 对此
-失败关闭。
+tooling 再把其入口和 assets path 绝对化、注入 account ID 与全部 runtime Text/JSON vars，
+并在系统临时目录生成 mode `0600` 的 Wrangler config。tooling 只允许 target 白名单中的
+键，且将 Wrangler 日志限制为 error，避免值进入 stdout/stderr。
 
 ## 10. Verification
 
@@ -494,7 +490,8 @@ Workshop 404 边界不变。
 | 2026-07-29 | Rankings 使用 Upstash materialization + Cloudflare CDN 短缓存 | Superseded |
 | 2026-07-29 | V1 只使用 Web Analytics，删除自定义 modal 采样事件 | Accepted |
 | 2026-07-29 | Wiki 不连接 Neon/Hyperdrive；Workshop Neon 保持不变 | Accepted |
-| 2026-07-29 | Preview/Production Custom Domains 分别使用 `preview.cf` / `cf` | Accepted |
+| 2026-07-29 | Preview/Production Custom Domains 分别使用 `preview.cf` / `cf` | Superseded |
+| 2026-08-03 | Production Custom Domain 切换为 `daoyuan.mayuworld.com` | Accepted |
 | 2026-07-29 | Worker 使用 `daoyuan-wiki` 与独立 `daoyuan-wiki-preview` | Accepted |
 | 2026-07-29 | 环境相关 origin 通过类型化配置提供，不保留业务 host fallback | Accepted |
 | 2026-07-29 | 第三方固定端点、synthetic fixture 与文档 URL 不做环境变量化 | Accepted |
@@ -512,7 +509,8 @@ Workshop 404 边界不变。
 | 2026-07-29 | 同环境共用 Discord/Upstash/Applause identity；session/readiness 独立 | Accepted |
 | 2026-07-29 | credential/HMAC/key values 不进 Git，由忽略的 deploy input 注入 | Accepted |
 | 2026-07-29 | V1 不声明 KV/D1/DO state binding；Redis migration 留给独立 ADR | Accepted |
-| 2026-07-30 | credential/HMAC/token 经 `--secrets-file` 上传为 Secrets；vars 只保留非敏感配置 | Accepted |
+| 2026-07-30 | credential/HMAC/token 经 `--secrets-file` 上传为 Secrets；vars 只保留非敏感配置 | Superseded |
+| 2026-08-03 | 全部 runtime 值经 dotenv 读取并上传为 Dashboard 可见 Text/JSON vars | Accepted |
 | 2026-07-30 | Rankings 缓存按 Provider 单选：Vercel 恢复 Runtime Cache；Cloudflare 无缓存直读 | Accepted |
 | 2026-07-30 | 请求身份、vercel.com origin 适配与 VERCEL\_\* origins 由 `#wiki/provider/request-identity` 构建期烧入 | Accepted |
 | 2026-07-31 | 图片按 Provider 单选：Vercel 保留 `next/image`；Cloudflare 使用 Unpic + 私有 Worker endpoint + Images binding/Workers Cache | Accepted |

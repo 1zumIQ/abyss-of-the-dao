@@ -4,8 +4,7 @@ import {
   deploymentOriginFromWranglerConfig,
   materializeWranglerConfig,
   parseDeploymentInput,
-  runtimeSecrets,
-  SECRET_VARIABLES,
+  RUNTIME_VARIABLES,
   wranglerArguments,
 } from './run-wrangler';
 
@@ -14,7 +13,7 @@ const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 const READINESS_SECRET = Buffer.alloc(32, 9).toString('base64url');
 const TARGET_ORIGINS = {
   preview: 'https://legacy-preview.example.com',
-  production: 'https://cf.daoyuan.mayuworld.com',
+  production: 'https://daoyuan.mayuworld.com',
 } as const;
 
 function deploymentInput(target: 'preview' | 'production') {
@@ -45,7 +44,7 @@ function deploymentInput(target: 'preview' | 'production') {
 describe('Cloudflare Wrangler command boundary', () => {
   it('derives each public origin from its Wrangler custom domain route', () => {
     const config = {
-      routes: [{ pattern: 'cf.daoyuan.mayuworld.com', custom_domain: true }],
+      routes: [{ pattern: 'daoyuan.mayuworld.com', custom_domain: true }],
       env: {
         preview: {
           routes: [{
@@ -125,7 +124,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     });
   });
 
-  it('keeps every deployment secret out of plaintext Worker vars', () => {
+  it('materializes every runtime value as a plaintext Worker var', () => {
     const input = parseDeploymentInput(
       'production',
       deploymentInput('production'),
@@ -139,13 +138,13 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'cf.daoyuan.mayuworld.com',
+        pattern: 'daoyuan.mayuworld.com',
         custom_domain: true,
       }],
     }, input, '/tmp/wiki/dist/server');
 
-    for (const name of SECRET_VARIABLES) {
-      expect(config.vars).not.toHaveProperty(name);
+    for (const name of RUNTIME_VARIABLES) {
+      expect(config.vars).toHaveProperty(name);
     }
     expect(config.vars).toMatchObject({
       DAOYUAN_ENVIRONMENT: 'production',
@@ -155,13 +154,13 @@ describe('Cloudflare Wrangler command boundary', () => {
     });
   });
 
-  it('refuses to materialize a built Worker config that carries secrets', () => {
+  it('replaces stale built runtime values with the selected dotenv input', () => {
     const input = parseDeploymentInput(
       'preview',
       deploymentInput('preview'),
       TARGET_ORIGINS.preview,
     );
-    expect(() => materializeWranglerConfig('preview', {
+    const config = materializeWranglerConfig('preview', {
       name: 'daoyuan-wiki-preview',
       main: 'index.js',
       assets: {
@@ -173,45 +172,55 @@ describe('Cloudflare Wrangler command boundary', () => {
         custom_domain: true,
       }],
       vars: { DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value' },
-    }, input, '/tmp/wiki/dist/server')).toThrow(
-      'Refusing to materialize secrets into plaintext Worker vars.',
+    }, input, '/tmp/wiki/dist/server');
+
+    expect(config.vars).toHaveProperty(
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      SESSION_SECRET,
     );
+    expect(config).not.toHaveProperty('secrets');
   });
 
-  it('projects exactly the present secrets for the upload secrets file', () => {
-    expect(runtimeSecrets(parseDeploymentInput(
+  it('omits target-absent optional values from plaintext vars', () => {
+    const production = materializeWranglerConfig('production', {
+      name: 'daoyuan-wiki',
+      main: 'index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{ pattern: 'daoyuan.mayuworld.com', custom_domain: true }],
+    }, parseDeploymentInput(
       'production',
       deploymentInput('production'),
       TARGET_ORIGINS.production,
-    ))).toEqual({
-      APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
-      DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
-      DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
-      DAOYUAN_PRODUCTION_READINESS_SECRET: READINESS_SECRET,
-      KV_REST_API_TOKEN: 'redis-value',
-    });
-    expect(runtimeSecrets(parseDeploymentInput(
+    ), '/tmp/wiki/dist/server');
+    const preview = materializeWranglerConfig('preview', {
+      name: 'daoyuan-wiki-preview',
+      main: 'index.js',
+      assets: { binding: 'ASSETS', directory: '../client' },
+      routes: [{
+        pattern: 'legacy-preview.example.com',
+        custom_domain: true,
+      }],
+    }, parseDeploymentInput(
       'preview',
       deploymentInput('preview'),
       TARGET_ORIGINS.preview,
-    ))).toEqual({
-      APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
-      DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
-      DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
-      KV_REST_API_TOKEN: 'redis-value',
-    });
+    ), '/tmp/wiki/dist/server');
+
+    expect(production.vars).toHaveProperty(
+      'DAOYUAN_PRODUCTION_READINESS_SECRET',
+      READINESS_SECRET,
+    );
+    expect(preview.vars).not.toHaveProperty('DAOYUAN_PRODUCTION_READINESS_SECRET');
   });
 
-  it('uploads secrets through a file inside the temporary config directory', () => {
+  it('uploads the fully materialized temporary config without a secrets file', () => {
     const args = wranglerArguments('upload', '/tmp/daoyuan-wrangler-test');
 
     expect(args.slice(0, 2)).toEqual(['versions', 'upload']);
     expect(args[args.indexOf('--config') + 1]).toBe(
       '/tmp/daoyuan-wrangler-test/wrangler.json',
     );
-    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
-      '/tmp/daoyuan-wrangler-test/secrets.json',
-    );
+    expect(args).not.toContain('--secrets-file');
   });
 
   it('materializes the enabled scripts zone pair into plaintext Worker vars', () => {
@@ -261,7 +270,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     }, TARGET_ORIGINS.preview)).toThrow('SCRIPTS_ZONE_ORIGIN');
   });
 
-  it('checks a candidate version through a dry-run upload with the secrets file', () => {
+  it('checks a candidate version through a dry-run upload', () => {
     const args = wranglerArguments('check', '/tmp/daoyuan-wrangler-test');
 
     expect(args.slice(0, 3)).toEqual(['versions', 'upload', '--dry-run']);
@@ -270,9 +279,7 @@ describe('Cloudflare Wrangler command boundary', () => {
     );
     expect(args).toContain('--strict');
     expect(args[args.indexOf('--preview-alias') + 1]).toBe('candidate');
-    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
-      '/tmp/daoyuan-wrangler-test/secrets.json',
-    );
+    expect(args).not.toContain('--secrets-file');
   });
 
   it('deploys and rolls back without a secrets file', () => {
@@ -284,15 +291,13 @@ describe('Cloudflare Wrangler command boundary', () => {
       .not.toContain('--secrets-file');
   });
 
-  it('deploys a Worker that does not exist yet with the secrets file', () => {
+  it('deploys a Worker that does not exist yet from plaintext vars', () => {
     const args = wranglerArguments('deploy', '/tmp/daoyuan-wrangler-test');
 
     expect(args[0]).toBe('deploy');
     expect(args[args.indexOf('--config') + 1]).toBe(
       '/tmp/daoyuan-wrangler-test/wrangler.json',
     );
-    expect(args[args.indexOf('--secrets-file') + 1]).toBe(
-      '/tmp/daoyuan-wrangler-test/secrets.json',
-    );
+    expect(args).not.toContain('--secrets-file');
   });
 });

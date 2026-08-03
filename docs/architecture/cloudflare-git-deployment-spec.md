@@ -67,19 +67,19 @@ HTTP/schema/runtime 契约保证。
 
 ## 3. 安全与隔离契约
 
-- Production Worker projects 只配置 Production build variables、runtime secrets 和
+- Production Worker projects 只配置 Production build variables、runtime Text/JSON variables 和
   bindings，只监听 `main-cf` 的 Production trigger。
-- Preview Worker projects 只配置 Preview build variables、runtime secrets 和 bindings；
+- Preview Worker projects 只配置 Preview build variables、runtime Text/JSON variables 和 bindings；
   `dev-cf` 使用其 Production trigger 更新活动 Preview，其它分支使用其 preview trigger
   上传隔离 version。
 - Preview/Production 不共享 Workshop R2 buckets、KV namespaces、Workflow names、Neon URL、
   Upstash credential、Cron identity 或 Custom Domain route。
 - GitHub App 只授权目标仓库。Build token 只允许目标 Worker build/deploy；手动 Builds API
   使用独立 user-scoped token，不进入 build variables 或 Worker runtime。
-- Cloudflare 是云端 build variables、build secrets、runtime secrets 和 bindings 的唯一
+- Cloudflare 是云端 build variables、build secrets、runtime Text/JSON variables 和 bindings 的唯一
   authority；GitHub 不保存这些值，也不通过 workflow 转发。
-- runtime secret 不写入 Git、Wrangler plaintext `vars`、build artifact、Turbo cache、日志、
-  PR comment 或 Preview URL。
+- runtime 值不写入 Git、build artifact、Turbo cache、日志、PR comment 或 Preview URL；
+  它们作为 Dashboard 可见的 Wrangler plaintext Text/JSON `vars` 管理，不使用 Worker Secret。
 - build command 可以编译；deploy command 可以上传/切换目标 Worker，但不得运行 database
   migration、业务数据 publication、R2 cleanup、WAF/DNS mutation 或 Scripts CDN release。
 

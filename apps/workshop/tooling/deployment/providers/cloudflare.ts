@@ -12,7 +12,7 @@ import { join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 
 import {
-  cloudflareRuntimeSecretNames,
+  cloudflareRuntimeVariableNames,
   isCloudflareVariable,
   isolatedCloudflareBuildEnvironment,
   localCloudflareBuildEnvironment,
@@ -36,9 +36,6 @@ const generatedWranglerConfigSchema = z.looseObject({
     directory: z.string(),
   }),
   vars: z.record(z.string(), z.unknown()),
-  secrets: z.strictObject({
-    required: z.array(z.string()),
-  }),
   env: z.never().optional(),
 });
 
@@ -47,7 +44,7 @@ type GeneratedWranglerConfig = z.infer<
 >;
 
 export {
-  cloudflareRuntimeSecretNames,
+  cloudflareRuntimeVariableNames,
   parseCloudflareDeploymentInput,
 };
 
@@ -65,6 +62,27 @@ function generatedWranglerConfigPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
 }
 
+export function materializeCloudflareDeploymentConfig(
+  projectRoot: string,
+  generatedConfig: GeneratedWranglerConfig,
+  input: CloudflareDeploymentInput,
+): Record<string, unknown> {
+  const serverRoot = resolve(projectRoot, 'dist/server');
+  return {
+    ...generatedConfig,
+    account_id: input.accountId,
+    main: resolve(serverRoot, generatedConfig.main),
+    assets: {
+      ...generatedConfig.assets,
+      directory: resolve(serverRoot, generatedConfig.assets.directory),
+    },
+    vars: {
+      ...generatedConfig.vars,
+      ...input.runtimeVariables,
+    },
+  };
+}
+
 export function cloudflareWorkersDeployArguments(
   projectRoot: string,
   action: 'deploy' | 'upload',
@@ -77,6 +95,21 @@ export function cloudflareWorkersDeployArguments(
     projectRoot,
     '--strict',
     '--keep-vars',
+  ];
+}
+
+export function cloudflareDirectDeployArguments(
+  projectRoot: string,
+  configPath: string,
+  dryRun: boolean,
+): readonly string[] {
+  return [
+    'deploy',
+    '--config',
+    configPath,
+    '--cwd',
+    projectRoot,
+    ...(dryRun ? ['--dry-run'] : []),
   ];
 }
 
@@ -111,14 +144,10 @@ export async function assertCloudflareDeploymentArtifact(
     throw new Error('Generated Cloudflare Workshop configuration is invalid');
   }
   const config = parsed.data;
-  const expectedSecrets = cloudflareRuntimeSecretNames[target];
   if (
     config.name !== expectedWorkerName(target)
     || config.vars.DAOYUAN_ENVIRONMENT !== target
     || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-    || config.secrets.required.length !== expectedSecrets.length
-    || new Set(config.secrets.required).size !== expectedSecrets.length
-    || expectedSecrets.some((name) => !config.secrets.required.includes(name))
   ) {
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
@@ -158,6 +187,7 @@ function wranglerEnvironment(
   if (input.apiToken) environment.CLOUDFLARE_API_TOKEN = input.apiToken;
   environment.CLOUDFLARE_INCLUDE_PROCESS_ENV = 'false';
   environment.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = 'false';
+  environment.WRANGLER_LOG = 'error';
   environment.WRANGLER_LOG_PATH = join(tmpdir(), 'daoyuan-wrangler-logs');
   return environment;
 }
@@ -197,15 +227,22 @@ async function publishCloudflareArtifact(
     'cloudflare',
     target,
   );
-  await assertCloudflareDeploymentArtifact(context.projectRoot, target);
+  const generatedConfig = await assertCloudflareDeploymentArtifact(
+    context.projectRoot,
+    target,
+  );
 
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-cloudflare-'),
   );
-  const secretsPath = join(temporaryDirectory, 'secrets.json');
+  const configPath = join(temporaryDirectory, 'wrangler.json');
   await writeFile(
-    secretsPath,
-    `${JSON.stringify(input.runtimeSecrets)}\n`,
+    configPath,
+    `${JSON.stringify(materializeCloudflareDeploymentConfig(
+      context.projectRoot,
+      generatedConfig,
+      input,
+    ), null, 2)}\n`,
     { encoding: 'utf8', mode: 0o600 },
   );
 
@@ -221,17 +258,11 @@ async function publishCloudflareArtifact(
     }
     await context.runCommand(
       wrangler,
-      [
-        'deploy',
-        '--config',
-        generatedWranglerConfigPath(context.projectRoot),
-        '--cwd',
+      cloudflareDirectDeployArguments(
         context.projectRoot,
-        '--secrets-file',
-        secretsPath,
-        '--strict',
-        ...(dryRun ? ['--dry-run'] : []),
-      ],
+        configPath,
+        dryRun,
+      ),
       { cwd: context.projectRoot, environment },
     );
   } finally {
