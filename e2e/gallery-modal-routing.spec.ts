@@ -6,6 +6,7 @@ const BACKGROUND_PATH = `/v51?q=${TARGET_NAME_SEGMENT}`;
 const V51_CHARACTER_PATH = `/v51/characters/${TARGET_NAME_SEGMENT}`;
 const V50_CHARACTER_PATH = `/v50/characters/${TARGET_NAME_SEGMENT}`;
 const V49_CHARACTER_PATH = `/v49/characters/${TARGET_NAME_SEGMENT}`;
+const V51_LORE_PATH = '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V50_LORE_PATH = '/v50/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V49_LORE_PATH = '/v49/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 
@@ -143,6 +144,45 @@ test('linked modal history returns to the previous modal layer', async ({ page }
 
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+});
+
+test('linked modal navigation retains the current modal until the target is ready', async ({ page }) => {
+  await page.goto(BACKGROUND_PATH);
+  await page.getByRole('button', { name: '搜索人物' }).click();
+  await page.getByTestId(`character-card-${TARGET_NAME}`)
+    .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` })
+    .click();
+
+  const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
+  let releaseTargetResponse = () => {};
+  const targetResponseGate = new Promise<void>((resolve) => {
+    releaseTargetResponse = resolve;
+  });
+  let targetRequestStarted = false;
+
+  await page.route('**/modal/v51/lore/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (decodeURIComponent(url.pathname) !== '/modal/v51/lore/境界体系/10-境界') {
+      await route.continue();
+      return;
+    }
+
+    targetRequestStarted = true;
+    await targetResponseGate;
+    await route.continue();
+  });
+
+  try {
+    await characterDialog.getByRole('link', { name: '境界', exact: true }).tap();
+    await expect.poll(() => targetRequestStarted).toBe(true);
+
+    await expect(characterDialog).toBeVisible();
+    await expect(page.locator('[role="dialog"][aria-busy="true"]')).toHaveCount(0);
+  } finally {
+    releaseTargetResponse();
+  }
+
+  await expectModalRouteReady(page, '境界', V51_LORE_PATH);
 });
 
 test('embed linked history returns to the previous modal document', async ({ page }) => {
