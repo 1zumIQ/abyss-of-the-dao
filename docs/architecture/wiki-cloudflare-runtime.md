@@ -89,6 +89,11 @@ Next/vinext 的 Router Cache 中拥有同一短期复用窗口。隐藏 `/modal/
 过期；再次打开虽然能查到缓存，提交仍被拒绝并退回 RSC 请求。浏览器回归必须同时证明同一
 modal 二次打开不请求目标 RSC，且不显示 loading skeleton。
 
+隐藏 `/modal/**` 的人物与设定叶子不声明 route-level `loading.tsx`。首次从 Gallery 或
+Changelog 打开时由根级 `RouteModalCoordinator` 统一提供延迟 loading；已打开 modal 内的链接
+导航则保留当前 modal，直到下一目标就绪后原子替换。这样不会把完整 modal 先替换成不同尺寸的
+loading modal 再替换为目标内容，避免 vinext 在移动端产生整层闪烁。
+
 linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
 其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
 的 canonical URL 渲染独立详情页，而不是恢复根级 parallel modal；新一层提交后仍投影自己的
