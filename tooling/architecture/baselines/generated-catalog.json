@@ -1,5 +1,5 @@
 {
-  "aggregateSha256": "13b4920234983a88210f299fb57d31958932bdd3c70f3a07a6c032f2f165657e",
+  "aggregateSha256": "288f9d77489b60cd1d1ef694c36f2bec10aad9d36133fa4922fc1cbc9e636fec",
   "counts": {
     "changelog": 1,
     "dataset:v49:character": 135,
@@ -1139,7 +1139,7 @@
     },
     {
       "logicalKey": "dataset:v49:other:search/manifest",
-      "sha256": "9ce1b7e3a9190283af1b41084b66450e527b36789f0141effdd51f46bc33bfed"
+      "sha256": "3cc67efc555bce1528686c3a6d9a09c730dec0b3b5b30409ecaa46673f05e167"
     },
     {
       "logicalKey": "dataset:v49:other:term-summaries",
@@ -2299,7 +2299,7 @@
     },
     {
       "logicalKey": "dataset:v50:other:search/manifest",
-      "sha256": "fe4b28582f7d9b06764c061331bf7eb96681f17db33e5ae47efc37a5c6ed3bad"
+      "sha256": "05e536d1a23f9e429e9a78835058aec1d96c19d09307e494b09bc6c59e133eb1"
     },
     {
       "logicalKey": "dataset:v50:other:term-summaries",
@@ -3459,7 +3459,7 @@
     },
     {
       "logicalKey": "dataset:v51:other:search/manifest",
-      "sha256": "1600b26c2ee461f83caeac1712d85072df9b970d435b3df9dbb7cc35b185614b"
+      "sha256": "846dee2a47e136dfd603797b8f1f1983f17dca0cc82f789cbd889e846152fbd4"
     },
     {
       "logicalKey": "dataset:v51:other:term-summaries",
@@ -4707,7 +4707,7 @@
     },
     {
       "logicalKey": "dataset:v52:other:search/manifest",
-      "sha256": "118fa419ef72f5a34e99d7e77fbc015bccecdb8502de36116224c934638ee2c9"
+      "sha256": "e5f11699a9de016acc5f0f6ee4f3ca17c6c4b8f124d97647a7208fe079f4b2eb"
     },
     {
       "logicalKey": "dataset:v52:other:term-summaries",
@@ -4739,11 +4739,11 @@
     },
     {
       "logicalKey": "dataset:v53:character:119",
-      "sha256": "a316bbfa385125e8b62955de4b55ae51ddb68e241e08ee93cc682f374b45b50f"
+      "sha256": "e8b50e60a573324cb3a3001cc4fadd11db36fd192b8567d5123745f60d7e8ca7"
     },
     {
       "logicalKey": "dataset:v53:character:120",
-      "sha256": "daa7d43c0576b4d286b9ff911508c6c7cee87bdd6a8427e28af68e5bbcf9fe88"
+      "sha256": "4e36830155b749fd0bf0c4acb9a10c275bcdbb2b78b40fc80cdce69ce22cbd0d"
     },
     {
       "logicalKey": "dataset:v53:character:135",
@@ -5047,7 +5047,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:266",
-      "sha256": "dc894619ef80572ebc19385fbf690374779b64f5ad00f5c9a19cbdf69ce94222"
+      "sha256": "d3308e1a3b037f1c431c3199982f88a4603c2eb37b0dac0e36a95abccdaf1286"
     },
     {
       "logicalKey": "dataset:v53:character:267",
@@ -5111,11 +5111,11 @@
     },
     {
       "logicalKey": "dataset:v53:character:288",
-      "sha256": "16ab2ffa15f25d6e0c5031f2f65e1cf06c4b35a295abb22875bb31211ca562f5"
+      "sha256": "7c6c0771c012dd3e4e5751ba1c374c160a5e5653fd93b63d61b0f92c582ffa78"
     },
     {
       "logicalKey": "dataset:v53:character:289",
-      "sha256": "6b8d1200c5addf15791bddf3bee0169ffc80d8e8551057734b6fe0dffa5c6e84"
+      "sha256": "41ac539ceb6349f84a30bf3ffa08497a1702bc05babc3a15eccc581dfc578a15"
     },
     {
       "logicalKey": "dataset:v53:character:290",
@@ -5151,7 +5151,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:298",
-      "sha256": "a753bd694c25ad67c0648ca349af4884a6ee5a7021b9b20f69bf5c1cb333cc15"
+      "sha256": "5330fb933001b8f2e5af98eb1ec5f188dffe7e772f7e288600d0679d341b37d4"
     },
     {
       "logicalKey": "dataset:v53:character:299",
@@ -5163,11 +5163,11 @@
     },
     {
       "logicalKey": "dataset:v53:character:300",
-      "sha256": "07b453fbacbafd6b81c39e7482083dc50be7617af629b4fb9e19c1642792d3a4"
+      "sha256": "4b97bd0e8a7860fb9e585ec618b605e3a1f19b0fd30041f8d43c29dab4be714e"
     },
     {
       "logicalKey": "dataset:v53:character:301",
-      "sha256": "76a9433936d963cee1107d2b6e2b83f5fd5ecdbf2032fc836f19fa70b74c6623"
+      "sha256": "3f7a29489f1636c1a5a015222cbdcc68e5b52c63d9bbca66e94cd753bbe7de4a"
     },
     {
       "logicalKey": "dataset:v53:character:303",
@@ -5191,23 +5191,23 @@
     },
     {
       "logicalKey": "dataset:v53:character:310",
-      "sha256": "aea141a6abbc5dd7cc506b9453fecf081334e037c47e57bea07731d713f6fdff"
+      "sha256": "166266a46ae4251b46b6faebe3ac53a4397a319897f93ac357b879d8e50767d0"
     },
     {
       "logicalKey": "dataset:v53:character:311",
-      "sha256": "8b0300b0f97800aa27aeb9935022c0fa3eee7096e9a05c48a114ba353811c19c"
+      "sha256": "0331b804d33befcb8d1c9724aeb3079a0fb97b5182f49dc6d7f6f0f2f64fa43c"
     },
     {
       "logicalKey": "dataset:v53:character:312",
-      "sha256": "b207863e4cf1195de5b0536cc7b970a7c2353ce55dac2848d52cca14fd51b58b"
+      "sha256": "fe50dc6a9765255e4c79e9e13b27dae89437b76ae896eb0adcb128f56200b2a0"
     },
     {
       "logicalKey": "dataset:v53:character:313",
-      "sha256": "026cc026b1ba4938a6158f4eea2fd238c8f3150182777d8075f295fdc3a966a0"
+      "sha256": "5c0c7720f18c3086173e290d15a7b630c19f95a840358daf270245dba0747008"
     },
     {
       "logicalKey": "dataset:v53:character:314",
-      "sha256": "835ca3879e5a2dd1e442fcc03ed0d5ff950992c1cb4413ab1dd77e5ae37d77d4"
+      "sha256": "9418fe933a4da589bbfc08fb7c244bf9ebcc78946142acefbb665944b5df557c"
     },
     {
       "logicalKey": "dataset:v53:character:315",
@@ -5219,7 +5219,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:317",
-      "sha256": "06fc94b1438bfdbecfff839d86a2ca296dac9aa2a7ed931f6124778e6bd6ed5f"
+      "sha256": "80d6e895b014930dae8dc19373ca6f73202bb3fd253672de1dd08c02aa968712"
     },
     {
       "logicalKey": "dataset:v53:character:318",
@@ -5263,7 +5263,7 @@
     },
     {
       "logicalKey": "dataset:v53:character:46",
-      "sha256": "2e6846a3e3d196d8d0c1508fc119b21c667b6627c42a7e5be4f2ebbc805b6eb1"
+      "sha256": "f44cd039c1d949227b52a03f4a4c14a2baa9d973f9a35d845b94ba0fa823f29b"
     },
     {
       "logicalKey": "dataset:v53:character:47",
@@ -5423,7 +5423,7 @@
     },
     {
       "logicalKey": "dataset:v53:index",
-      "sha256": "30673154a43643f8f2432e73d290ee57e11a3ae73dd96cabecb6511ca6039284"
+      "sha256": "9e5942a128656ff39888ede247bd92e8f3daa3fad66a2748e5b6b62d807d9ab3"
     },
     {
       "logicalKey": "dataset:v53:lore-index",
@@ -6003,7 +6003,7 @@
     },
     {
       "logicalKey": "dataset:v53:other:search/manifest",
-      "sha256": "16c935350278210f46bb0acdeb0a9689cf0c00550c5ec37b86cfe042386228dd"
+      "sha256": "a53b45e829efdab7afc5ca94ab97084362e03dc4289171e398494c61ee196f7d"
     },
     {
       "logicalKey": "dataset:v53:other:term-summaries",

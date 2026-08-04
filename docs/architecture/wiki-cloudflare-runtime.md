@@ -94,6 +94,11 @@ Changelog 打开时由根级 `RouteModalCoordinator` 统一提供延迟 loading�
 导航则保留当前 modal，直到下一目标就绪后原子替换。这样不会把完整 modal 先替换成不同尺寸的
 loading modal 再替换为目标内容，避免 vinext 在移动端产生整层闪烁。
 
+Cloudflare Worker 将 `/modal/**` 视为仅供 RSC 导航使用的内部 transport：document 请求返回
+不可缓存的 `404`，RSC 请求继续交给 vinext；已删除的 `/{backgroundVersion}/modal/**` 无论
+请求类型都返回 `404`。根级 parallel slot 的 `[...catchAll]` 会被 vinext 合成为可匹配路由，
+因此这层入口约束同时防止隐藏 URL 硬加载落入空 children、空 modal 的 `200` shell。
+
 linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
 其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
 的 canonical URL 渲染独立详情页，而不是恢复根级 parallel modal；新一层提交后仍投影自己的

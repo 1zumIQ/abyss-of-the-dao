@@ -69,6 +69,7 @@
       "default": "./src/platform/providers/client/vercel/image.tsx"
     },
     "#wiki/provider/image-optimization": "./src/platform/providers/cloudflare/image-optimization.ts",
+    "#wiki/provider/modal-route-boundary": "./src/platform/providers/cloudflare/modal-route-boundary.ts",
     "#wiki/provider/ranking-cache": {
       "cloudflare": "./src/platform/providers/cloudflare/ranking-cache.ts",
       "default": "./src/platform/providers/vercel/ranking-cache.ts"

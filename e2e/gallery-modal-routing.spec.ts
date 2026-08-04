@@ -112,7 +112,12 @@ test('Gallery modal keeps background state across target routes and history', as
     `/v49/modal/v51/characters/${TARGET_NAME_SEGMENT}`,
     { maxRedirects: 0 },
   );
+  const currentHiddenRoute = await request.get(
+    `/modal/v51/characters/${TARGET_NAME_SEGMENT}`,
+    { maxRedirects: 0 },
+  );
   expect(oldHiddenRoute.status()).toBe(404);
+  expect(currentHiddenRoute.status()).toBe(404);
 });
 
 test('linked modal history returns to the previous modal layer', async ({ page }) => {
