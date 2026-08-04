@@ -3621,6 +3621,11 @@ migratedPublicEntries.push(
       },
       {
         entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
+        importPath: '#wiki/provider/modal-route-boundary',
+      },
+      {
+        entryFile:
           'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
         importPath: '#wiki/provider/ranking-cache',
       },

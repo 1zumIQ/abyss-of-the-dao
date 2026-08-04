@@ -15,6 +15,9 @@ import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
 import {
+  rejectDirectModalRouteRequest,
+} from '#wiki/provider/modal-route-boundary';
+import {
   createWikiProviderRankingCache as createCloudflareRankingCache,
 } from './cloudflare/ranking-cache';
 import {
@@ -126,6 +129,30 @@ describe('Wiki provider leaf contracts', () => {
     expect(privateAsset?.status).toBe(404);
     expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
     expect(publicRoute).toBeNull();
+  });
+
+  it('keeps modal slot routes private to RSC navigation', () => {
+    const currentDocument = rejectDirectModalRouteRequest(new Request(
+      'https://wiki.example/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    ));
+    const currentRsc = rejectDirectModalRouteRequest(new Request(
+      'https://wiki.example/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { headers: { RSC: '1' } },
+    ));
+    const legacyRsc = rejectDirectModalRouteRequest(new Request(
+      'https://wiki.example/v49/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      { headers: { RSC: '1' } },
+    ));
+    const canonicalDocument = rejectDirectModalRouteRequest(new Request(
+      'https://wiki.example/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    ));
+
+    expect(currentDocument?.status).toBe(404);
+    expect(currentDocument?.headers.get('Cache-Control')).toBe('no-store');
+    expect(currentDocument?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(currentRsc).toBeNull();
+    expect(legacyRsc?.status).toBe(404);
+    expect(canonicalDocument).toBeNull();
   });
 
   it('proxies enabled scripts GET requests to the configured origin', async () => {
