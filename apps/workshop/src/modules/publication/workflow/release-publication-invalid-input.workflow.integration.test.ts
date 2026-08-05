@@ -11,7 +11,7 @@ import {
 } from '../../../../tooling/testing/publication-workflow-fixture';
 import {
   resetWorkshopPublicationWorkflowStepService,
-} from '../../../../tooling/testing/publication-workflow-step-service';
+} from '../../../../tooling/testing/workflow-step-service';
 import {
   withExpectedWorkflowRuntimeError,
 } from '../../../../tooling/testing/with-expected-workflow-runtime-error';

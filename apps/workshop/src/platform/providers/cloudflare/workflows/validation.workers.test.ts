@@ -17,7 +17,7 @@ import {
 } from '../../../../../tooling/testing/validation-workflow-fixture';
 import {
   resetWorkshopValidationWorkflowStepService,
-} from '../../../../../tooling/testing/validation-workflow-step-service';
+} from '../../../../../tooling/testing/workflow-step-service';
 
 const instanceId = 'wf-validation-workers-test';
 

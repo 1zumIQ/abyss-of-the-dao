@@ -3,11 +3,8 @@ import { dirname, join } from 'node:path';
 
 import { defineConfig, type Plugin } from 'vitest/config';
 
-const publicationStepServiceDouble = fileURLToPath(
-  new URL('./tooling/testing/publication-workflow-step-service.ts', import.meta.url),
-);
-const validationStepServiceDouble = fileURLToPath(
-  new URL('./tooling/testing/validation-workflow-step-service.ts', import.meta.url),
+const workflowStepServiceDouble = fileURLToPath(
+  new URL('./tooling/testing/workflow-step-service.ts', import.meta.url),
 );
 const vinextFetchHandlerStub = fileURLToPath(
   new URL('./tooling/testing/vinext-fetch-handler-stub.ts', import.meta.url),
@@ -30,11 +27,11 @@ const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 const stepServiceDoubles: readonly (readonly [string, string])[] = [
   [
     join(workshopSource, 'modules/publication/workflow/step-service.ts'),
-    publicationStepServiceDouble,
+    workflowStepServiceDouble,
   ],
   [
     join(workshopSource, 'modules/validation/workflow/step-service.ts'),
-    validationStepServiceDouble,
+    workflowStepServiceDouble,
   ],
 ];
 
@@ -75,6 +72,14 @@ export default defineConfig({
   plugins: [workflowStepServiceDoublesPlugin()],
   resolve: {
     alias: [
+      {
+        find: /^@\/modules\/publication\/workflow\/step-service$/u,
+        replacement: workflowStepServiceDouble,
+      },
+      {
+        find: /^@\/modules\/validation\/workflow\/step-service$/u,
+        replacement: workflowStepServiceDouble,
+      },
       {
         find: /^cloudflare:workers$/u,
         replacement: cloudflareWorkersStub,
