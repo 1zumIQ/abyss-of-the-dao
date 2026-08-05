@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
 } from './build-script-assets';
@@ -82,38 +83,32 @@ export async function syncScriptCdnCacheRules(
 }
 
 function parseArgs(argv: readonly string[]): SyncArgs {
-  let apply = false;
-  let assetOrigin = DEFAULT_SCRIPT_CDN_ORIGIN;
-  let zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === '--apply') {
-      apply = true;
-    } else if (argument === '--asset-origin') {
-      assetOrigin = requireValue(argument, argv[++index]);
-    } else if (argument?.startsWith('--asset-origin=')) {
-      assetOrigin = argument.slice('--asset-origin='.length);
-    } else if (argument === '--zone-id') {
-      zoneId = requireValue(argument, argv[++index]);
-    } else if (argument?.startsWith('--zone-id=')) {
-      zoneId = argument.slice('--zone-id='.length);
-    } else {
-      throw new Error(
-        'Usage: pnpm sync:script:cdn-cache [--apply] '
-          + '[--asset-origin <origin>] [--zone-id <zone-id>]',
-      );
-    }
-  }
+  const options = parseCliOptions({
+    name: 'sync:script:cdn-cache',
+    args: argv,
+    options: [
+      '--apply',
+      '--asset-origin <assetOrigin>',
+      '--zone-id <zoneId>',
+    ],
+    unknownError: 'Usage: pnpm sync:script:cdn-cache [--apply] '
+      + '[--asset-origin <origin>] [--zone-id <zone-id>]',
+  });
+  const assetOrigin = stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!;
+  const zoneId = typeof options.zoneId === 'string'
+    ? options.zoneId
+    : process.env.CLOUDFLARE_ZONE_ID ?? '';
   if (!zoneId.trim()) {
     throw new Error('CDN Cache Rule sync requires --zone-id or CLOUDFLARE_ZONE_ID');
   }
-  return { apply, assetOrigin, zoneId: zoneId.trim() };
+  return { apply: options.apply === true, assetOrigin, zoneId: zoneId.trim() };
 }
 
-function requireValue(flag: string, value: string | undefined): string {
-  if (!value) throw new Error(`Missing value for ${flag}`);
-  return value;
+function stringValue(
+  value: unknown,
+  fallback: string | undefined,
+): string | undefined {
+  return typeof value === 'string' ? value : fallback;
 }
 
 function createCloudflareDependencies(

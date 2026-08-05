@@ -2,6 +2,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
+import {
+  assertNoFlagEquals,
+  assertNoRepeatedFlags,
+  parseCliOptions,
+} from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import { workshopRoleSchema, type WorkshopRole } from '@/modules/identity/domain';
@@ -32,50 +37,38 @@ function roleGrantEnvironment(value: string): WorkshopRoleGrantCliEnvironment | 
 export function parseWorkshopRoleGrantCliArgs(
   args: readonly string[],
 ): WorkshopRoleGrantCliOptions {
-  let apply = false;
-  let environment: WorkshopRoleGrantCliEnvironment | undefined;
-  let rawRole: string | undefined;
-  let rawTargetPublisherId: string | undefined;
-
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--apply') {
-      if (apply) throw new Error(USAGE);
-      apply = true;
-      continue;
-    }
-    if (argument === '--environment') {
-      const value = args[index + 1];
-      const parsed = value ? roleGrantEnvironment(value) : null;
-      if (environment || !parsed) throw new Error(USAGE);
-      environment = parsed;
-      index += 1;
-      continue;
-    }
-    if (argument === '--role') {
-      const value = args[index + 1];
-      if (rawRole || !value) throw new Error(USAGE);
-      rawRole = value;
-      index += 1;
-      continue;
-    }
-    if (argument === '--target') {
-      const value = args[index + 1];
-      if (rawTargetPublisherId || !value) throw new Error(USAGE);
-      rawTargetPublisherId = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(USAGE);
-  }
-
-  const role = workshopRoleSchema.safeParse(rawRole);
-  const targetPublisherId = publisherIdSchema.safeParse(rawTargetPublisherId);
-  if (!environment || !role.success || !targetPublisherId.success) {
+  assertNoFlagEquals(args, USAGE);
+  assertNoRepeatedFlags(args, USAGE);
+  const options = parseCliOptions({
+    name: 'db:grant-role',
+    args,
+    options: [
+      '--apply',
+      '--environment <environment>',
+      '--role <role>',
+      '--target <targetPublisherId>',
+    ],
+    unknownError: USAGE,
+    missingValueError: USAGE,
+  });
+  const environment = typeof options.environment === 'string'
+    ? roleGrantEnvironment(options.environment)
+    : null;
+  const role = typeof options.role === 'string'
+    ? workshopRoleSchema.safeParse(options.role)
+    : undefined;
+  const targetPublisherId = typeof options.target === 'string'
+    ? publisherIdSchema.safeParse(options.target)
+    : undefined;
+  if (
+    !environment
+    || !role?.success
+    || !targetPublisherId?.success
+  ) {
     throw new Error(USAGE);
   }
   return Object.freeze({
-    apply,
+    apply: options.apply === true,
     environment,
     role: role.data,
     targetPublisherId: targetPublisherId.data,

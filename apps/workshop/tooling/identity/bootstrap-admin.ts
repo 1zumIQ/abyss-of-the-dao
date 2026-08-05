@@ -2,6 +2,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
+import {
+  assertNoFlagEquals,
+  assertNoRepeatedFlags,
+  parseCliOptions,
+} from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import {
@@ -55,41 +60,31 @@ export function readWorkshopBootstrapAdminConfig(
 export function parseWorkshopBootstrapAdminCliArgs(
   args: readonly string[],
 ): WorkshopBootstrapAdminCliOptions {
-  let apply = false;
-  let environment: 'preview' | 'production' | undefined;
-  let rawTargetPublisherId: string | undefined;
-
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--apply') {
-      if (apply) throw new Error(USAGE);
-      apply = true;
-      continue;
-    }
-    if (argument === '--environment') {
-      const value = args[index + 1];
-      if (
-        environment
-        || (value !== 'preview' && value !== 'production')
-      ) throw new Error(USAGE);
-      environment = value;
-      index += 1;
-      continue;
-    }
-    if (argument === '--target') {
-      const value = args[index + 1];
-      if (rawTargetPublisherId || !value) throw new Error(USAGE);
-      rawTargetPublisherId = value;
-      index += 1;
-      continue;
-    }
+  assertNoFlagEquals(args, USAGE);
+  assertNoRepeatedFlags(args, USAGE);
+  const options = parseCliOptions({
+    name: 'db:bootstrap-admin',
+    args,
+    options: [
+      '--apply',
+      '--environment <environment>',
+      '--target <targetPublisherId>',
+    ],
+    unknownError: USAGE,
+    missingValueError: USAGE,
+  });
+  const environment = options.environment === 'preview'
+    || options.environment === 'production'
+    ? options.environment
+    : undefined;
+  const targetPublisherId = typeof options.target === 'string'
+    ? publisherIdSchema.safeParse(options.target)
+    : undefined;
+  if (!environment || !targetPublisherId?.success) {
     throw new Error(USAGE);
   }
-
-  const targetPublisherId = publisherIdSchema.safeParse(rawTargetPublisherId);
-  if (!environment || !targetPublisherId.success) throw new Error(USAGE);
   return Object.freeze({
-    apply,
+    apply: options.apply === true,
     environment,
     targetPublisherId: targetPublisherId.data,
   });
