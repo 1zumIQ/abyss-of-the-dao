@@ -12,8 +12,8 @@ import {
   WORKFLOW_TEST_ROOT_CONTEXT_KEY,
 } from './tooling/testing/cleanup-publication-workflow-runtime';
 
-const publicationStepServiceDouble = fileURLToPath(
-  new URL('./tooling/testing/publication-workflow-step-service.ts', import.meta.url),
+const workflowStepServiceDouble = fileURLToPath(
+  new URL('./tooling/testing/workflow-step-service.ts', import.meta.url),
 );
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 const workflowTempRoot = fileURLToPath(
@@ -30,7 +30,7 @@ export default defineConfig({
         preparePublicationWorkflowTestRuntime({
           runtimeRoot: workflowRuntimeRoot,
           sourceRoot: workshopSource,
-          stepServiceDouble: publicationStepServiceDouble,
+          stepServiceDouble: workflowStepServiceDouble,
           tempRoot: workflowTempRoot,
           testRoot: workflowTestRoot,
         });
@@ -45,7 +45,11 @@ export default defineConfig({
     alias: [
       {
         find: /^@\/modules\/publication\/workflow\/step-service$/u,
-        replacement: publicationStepServiceDouble,
+        replacement: workflowStepServiceDouble,
+      },
+      {
+        find: /^@\/modules\/validation\/workflow\/step-service$/u,
+        replacement: workflowStepServiceDouble,
       },
       {
         find: '@',

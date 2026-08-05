@@ -8,7 +8,7 @@ import type {
 import {
   installWorkshopRegistryPublicationWorkflowStepService,
   installWorkshopPublicationWorkflowStepService,
-} from './publication-workflow-step-service';
+} from './workflow-step-service';
 
 export const publicationWorkflowTestInput = Object.freeze({
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',
