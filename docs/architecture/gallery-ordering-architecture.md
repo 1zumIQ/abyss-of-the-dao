@@ -291,7 +291,6 @@ pnpm typecheck
 pnpm lint
 pnpm validate:module-boundaries
 pnpm build
-pnpm validate:architecture-baselines
 ```
 
 浏览器验收至少覆盖桌面与 375px CSS viewport；375px 是当前 Gallery 的最小移动端验收宽度：

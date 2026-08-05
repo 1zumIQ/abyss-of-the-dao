@@ -1460,20 +1460,7 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  tooling/architecture:
-    dependencies:
-      '@daoyuan/catalog':
-        specifier: workspace:*
-        version: link:../../packages/catalog
-      '@daoyuan/catalog-data':
-        specifier: workspace:*
-        version: link:../../packages/catalog-data
-      '@daoyuan/verification':
-        specifier: workspace:*
-        version: link:../verification
-      postcss:
-        specifier: 'catalog:'
-        version: 8.5.23
+  tooling/verification:
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1493,24 +1480,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.10(@edge-runtime/vm@3.2.0)(@types/node@22.19.20)(jsdom@29.1.1)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
-
-  tooling/verification:
-    devDependencies:
-      '@daoyuan/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.19.20
-      eslint:
-        specifier: 'catalog:'
-        version: 9.39.5(jiti@2.7.0)
-      tsx:
-        specifier: 'catalog:'
-        version: 4.22.4
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
 
 packages:
 

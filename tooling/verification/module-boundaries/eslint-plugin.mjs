@@ -270,7 +270,7 @@ function normalizeEntry(entry) {
 function isTestPath(file) {
   return isE2ePath(file)
     || file.startsWith('tests/')
-    || file.startsWith('tooling/architecture/tests/')
+    || file.startsWith('tooling/verification/tests/')
     || file.includes('/__tests__/')
     || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
 }

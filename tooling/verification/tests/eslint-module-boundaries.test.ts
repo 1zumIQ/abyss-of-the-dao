@@ -18,7 +18,7 @@ const vitestModuleLoaderMethods = [
 
 const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
   name: `Vitest ${method} loader deep import`,
-  file: `tooling/architecture/tests/fixtures/deep-${method}.test.ts`,
+  file: `tooling/verification/tests/fixtures/deep-${method}.test.ts`,
   code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/catalog/applause/domain/character-registry.json');\n`,
 }));
 
@@ -28,17 +28,17 @@ const applauseDomainPublicEntryMessage =
 const fixtures: LintFixture[] = [
   {
     name: 'external test deep import',
-    file: 'tooling/architecture/tests/fixtures/external-consumer.test.ts',
+    file: 'tooling/verification/tests/fixtures/external-consumer.test.ts',
     code: "import registry from '@daoyuan/catalog/applause/domain/character-registry.json';\nvoid registry;\n",
   },
   {
     name: 'external test private import',
-    file: 'tooling/architecture/tests/fixtures/external-private.test.ts',
+    file: 'tooling/verification/tests/fixtures/external-private.test.ts',
     code: "import { quotaScript } from '@/modules/catalog/applause/server/redis/scripts/quota';\nvoid quotaScript;\n",
   },
   {
     name: 'external test app import',
-    file: 'tooling/architecture/tests/fixtures/external-app.test.ts',
+    file: 'tooling/verification/tests/fixtures/external-app.test.ts',
     code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nvoid AuthClientComposition;\n",
   },
   {
@@ -50,7 +50,7 @@ const fixtures: LintFixture[] = [
   ...vitestDeepImportFixtures,
   {
     name: 'exact public entry from an external test',
-    file: 'tooling/architecture/tests/fixtures/public-consumer.test.ts',
+    file: 'tooling/verification/tests/fixtures/public-consumer.test.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
@@ -70,12 +70,12 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'external unowned package import',
-    file: 'tooling/architecture/tests/fixtures/unowned-package.test.ts',
+    file: 'tooling/verification/tests/fixtures/unowned-package.test.ts',
     code: "import type { ImageAssetManifest } from '@daoyuan/catalog-data/src/images/sync-r2-images';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
   {
     name: 'exact Catalog Data build entry',
-    file: 'tooling/architecture/tests/fixtures/catalog-data-paths.test.ts',
+    file: 'tooling/verification/tests/fixtures/catalog-data-paths.test.ts',
     code: "import { catalogDataPath } from '@daoyuan/catalog-data/paths';\nvoid catalogDataPath;\n",
   },
   {
@@ -90,7 +90,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'exact public entry from a Vitest loader',
-    file: 'tooling/architecture/tests/fixtures/public-mock.test.ts',
+    file: 'tooling/verification/tests/fixtures/public-mock.test.ts',
     code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/catalog/applause/domain');\n",
   },
   {
