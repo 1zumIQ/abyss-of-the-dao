@@ -226,7 +226,6 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitejs/plugin-rsc": "catalog:",
     "@workflow/vitest": "catalog:",
-    "cac": "catalog:",
     "dotenv": "catalog:",
     "drizzle-kit": "catalog:",
     "esbuild": "catalog:",

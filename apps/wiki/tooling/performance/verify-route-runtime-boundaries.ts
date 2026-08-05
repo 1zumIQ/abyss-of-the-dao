@@ -13,7 +13,7 @@ const options = parseCliOptions({
   name: 'verify:route-runtime-boundaries',
   args: process.argv.slice(2),
   options: ['--dist-dir <distDir>'],
-  unknownError: '--dist-dir requires a project-local path.',
+  unknownError: 'Usage: pnpm verify:route-runtime-boundaries [--dist-dir <project-local-path>]',
 });
 const distDir = typeof options.distDir === 'string' ? options.distDir : '.next';
 

@@ -48,13 +48,6 @@ export function cleanupPublicationWorkflowTestRoot(options: Readonly<{
  * @workflow/vitest bundles project-local step dependencies with its own
  * esbuild process, so Vite aliases do not reach the generated steps bundle.
  * Build from a fresh ignored source snapshot whose own tsconfig contains the
- * exact test port alias. Relative source paths remain `src/...`, preserving the
- * production workflow and step identities used by the Vitest client transform.
- */
-/**
- * @workflow/vitest bundles project-local step dependencies with its own
- * esbuild process, so Vite aliases do not reach the generated steps bundle.
- * Build from a fresh ignored source snapshot whose own tsconfig contains the
  * exact test port aliases. Relative source paths remain `src/...`, preserving
  * the production workflow and step identities used by the Vitest client
  * transform. (A symlinked source tree was attempted; the bundle resolves
