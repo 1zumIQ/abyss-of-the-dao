@@ -2,6 +2,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,17 +11,17 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  collectWorkshopNextBuildBudgetViolations,
+  assertNextBuildFresh,
+  collectWorkshopNextBuildViolations,
   readWorkshopNextBuildReport,
   verifyWorkshopNextBuild,
-  WorkshopNextBuildBudgetError,
-  type WorkshopNextBuildBudgets,
+  WorkshopNextBuildViolationError,
 } from './next-build-budgets';
 
 const temporaryRoots: string[] = [];
 
 function temporaryAppRoot(): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'workshop-next-budget-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'workshop-next-build-'));
   temporaryRoots.push(root);
   return root;
 }
@@ -35,9 +36,6 @@ function writeClientManifest(
   appRoot: string,
   route: string,
   entries: Record<string, readonly string[]>,
-  cssEntries: Record<string, readonly string[]> = Object.fromEntries(
-    Object.keys(entries).map((entry) => [entry, []]),
-  ),
 ): void {
   const pathname = path.join(
     appRoot,
@@ -51,15 +49,7 @@ function writeClientManifest(
     pathname,
     'globalThis.__RSC_MANIFEST = globalThis.__RSC_MANIFEST || {};\n'
       + `globalThis.__RSC_MANIFEST["/${route}"] = ${
-        JSON.stringify({
-          entryCSSFiles: Object.fromEntries(
-            Object.entries(cssEntries).map(([entry, chunks]) => [
-              entry,
-              chunks.map((cssPath) => ({ path: cssPath, inlined: false })),
-            ]),
-          ),
-          entryJSFiles: entries,
-        })
+        JSON.stringify({ entryJSFiles: entries })
       };`,
   );
 }
@@ -106,57 +96,11 @@ function writeTrace(
   writeFileSync(pathname, JSON.stringify({ version: 1, files: relativeFiles }));
 }
 
-const roomyBudgets: WorkshopNextBuildBudgets = {
-  rootLayout: {
-    js: { rawBytes: 10_000, gzipBytes: 10_000 },
-    css: { rawBytes: 10_000, gzipBytes: 10_000 },
-  },
-  publicRoute: {
-    js: { rawBytes: 10_000, gzipBytes: 10_000 },
-    css: { rawBytes: 10_000, gzipBytes: 10_000 },
-  },
-  privateAuthoringLightRoute: {
-    js: { rawBytes: 10_000, gzipBytes: 10_000 },
-    css: { rawBytes: 10_000, gzipBytes: 10_000 },
-  },
-  privateAuthoringEditorRoute: {
-    js: { rawBytes: 10_000, gzipBytes: 10_000 },
-    css: { rawBytes: 10_000, gzipBytes: 10_000 },
-  },
-  functionTraceCategories: {
-    lightweight: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-    public: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-    asset: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-    orchestration: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-    maintenance: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-    application: {
-      maximumBytes: 10_000,
-      maximumTracesOverTwentyMebibytes: 0,
-    },
-  },
-  functionTraceHighWaterBytes: 10_000,
-  requiredFunctionRoutes: {
-    'workshop/(consumer)/page': 'public',
-    'workshop/api/healthz/route': 'lightweight',
-  },
-  sharpTraceOwnerRoutes: [],
-  workflowTraceOwnerRoutes: [],
-};
+const SHARP_MODULE =
+  '../../../node_modules/.pnpm/sharp@1/node_modules/sharp/index.js';
+const WORKFLOW_MODULE =
+  '../../../node_modules/.pnpm/workflow@1/node_modules/workflow/index.js';
+const PLAIN_MODULE = '../../../chunks/plain.js';
 
 function writeMinimalBuild(appRoot: string): void {
   const frameworkChunk = 'static/chunks/framework.js';
@@ -165,16 +109,12 @@ function writeMinimalBuild(appRoot: string): void {
   const configurationChunk = 'static/chunks/configuration.js';
   const authoringChunk = 'static/chunks/authoring.js';
   const editorChunk = 'static/chunks/editor.js';
-  const globalCss = 'static/chunks/global.css';
-  const routeCss = 'static/chunks/route.css';
   writeChunk(appRoot, frameworkChunk, 'framework client runtime');
   writeChunk(appRoot, sharedChunk, 'shared client runtime');
   writeChunk(appRoot, publicChunk, 'public route client runtime');
   writeChunk(appRoot, configurationChunk, 'configuration client runtime');
   writeChunk(appRoot, authoringChunk, 'authoring client runtime');
   writeChunk(appRoot, editorChunk, 'editor client runtime');
-  writeChunk(appRoot, globalCss, 'global styles');
-  writeChunk(appRoot, routeCss, 'route styles');
   writeBuildManifest(appRoot, [], [frameworkChunk]);
 
   const rootLayoutEntry =
@@ -187,9 +127,6 @@ function writeMinimalBuild(appRoot: string): void {
     writeClientManifest(appRoot, route, {
       [rootLayoutEntry]: [sharedChunk],
       [routeEntry]: [sharedChunk, ...routeChunks],
-    }, {
-      [rootLayoutEntry]: [globalCss],
-      [routeEntry]: [globalCss, routeCss],
     });
   };
 
@@ -217,137 +154,167 @@ function writeMinimalBuild(appRoot: string): void {
   }
   writeClientManifest(appRoot, 'workshop/(consumer)/resource/route', {
     [rootLayoutEntry]: [sharedChunk],
-  }, {
-    [rootLayoutEntry]: [globalCss],
   });
+
   writeTrace(appRoot, 'workshop/(consumer)/page', {
-    '../../../../chunks/public.js': 'public server runtime',
+    [PLAIN_MODULE]: 'public server runtime',
   });
   writeTrace(appRoot, 'workshop/api/healthz/route', {
-    '../../../../chunks/health.js': 'health server runtime',
+    [PLAIN_MODULE]: 'health server runtime',
+  });
+  writeTrace(appRoot, '.well-known/workflow/v1/flow/route', {
+    [WORKFLOW_MODULE]: 'workflow flow',
+  });
+  writeTrace(appRoot, '.well-known/workflow/v1/step/route', {
+    [SHARP_MODULE]: 'sharp',
+    [WORKFLOW_MODULE]: 'workflow step',
+  });
+  writeTrace(appRoot, '.well-known/workflow/v1/webhook/[token]/route', {
+    [WORKFLOW_MODULE]: 'workflow webhook',
+  });
+  writeTrace(
+    appRoot,
+    'workshop/api/assets/upload-intents/[uploadIntentId]/normalize/route',
+    { [SHARP_MODULE]: 'sharp' },
+  );
+  writeTrace(appRoot, 'workshop/api/drafts/[draftId]/submissions/route', {
+    [WORKFLOW_MODULE]: 'workflow submissions',
+  });
+  writeTrace(appRoot, 'workshop/api/drafts/[draftId]/validation-runs/route', {
+    [WORKFLOW_MODULE]: 'workflow validation',
+  });
+  writeTrace(appRoot, 'workshop/api/internal/maintenance/assets/route', {
+    [PLAIN_MODULE]: 'maintenance assets',
+  });
+  writeTrace(
+    appRoot,
+    'workshop/api/internal/maintenance/publication-cleanup/route',
+    { [WORKFLOW_MODULE]: 'workflow cleanup' },
+  );
+  writeTrace(appRoot, 'workshop/api/internal/maintenance/registry/route', {
+    [PLAIN_MODULE]: 'maintenance registry',
+  });
+  writeTrace(appRoot, 'workshop/api/readyz/registry/route', {
+    [PLAIN_MODULE]: 'readiness',
+  });
+  writeTrace(
+    appRoot,
+    'workshop/api/review/publications/[releasePublicationId]/attempts/route',
+    { [WORKFLOW_MODULE]: 'workflow attempts' },
+  );
+  writeTrace(
+    appRoot,
+    'workshop/api/review/publications/[releasePublicationId]/route',
+    { [PLAIN_MODULE]: 'review publications' },
+  );
+  writeTrace(
+    appRoot,
+    'workshop/api/review/submissions/[submissionId]/decisions/route',
+    { [WORKFLOW_MODULE]: 'workflow decisions' },
+  );
+  writeTrace(
+    appRoot,
+    'workshop/api/review/submissions/[submissionId]/route',
+    { [PLAIN_MODULE]: 'review submissions' },
+  );
+  writeTrace(appRoot, 'workshop/api/validation-runs/[runId]/route', {
+    [PLAIN_MODULE]: 'validation run',
   });
 }
 
-describe('Workshop Next build budgets', () => {
-  it('measures real initial chunks and function traces deterministically', () => {
+describe('Workshop Next build structural invariants', () => {
+  it('reports real initial chunks and function traces deterministically', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
 
-    const report = verifyWorkshopNextBuild(appRoot, roomyBudgets);
+    const report = verifyWorkshopNextBuild(appRoot);
 
     expect(report.rootLayout).toMatchObject({
       chunks: [
         'static/chunks/framework.js',
         'static/chunks/shared.js',
       ],
-      rawBytes: Buffer.byteLength('framework client runtime')
-        + Buffer.byteLength('shared client runtime'),
-      cssChunks: ['static/chunks/global.css'],
-      cssRawBytes: Buffer.byteLength('global styles'),
     });
-    expect(report.publicRouteHighWater.rawBytes).toBe(
-      Buffer.byteLength('framework client runtime')
-      + Buffer.byteLength('shared client runtime')
-      + Buffer.byteLength('public route client runtime')
-      + Buffer.byteLength('configuration client runtime'),
-    );
-    expect(report.functionTraceHighWater).toMatchObject({
-      route: 'workshop/(consumer)/page',
+    expect(report.publicRoutes.map(({ route }) => route)).toEqual([
+      'workshop/(consumer)/configurations/page',
+      'workshop/(consumer)/page',
+    ]);
+    expect(report.functionTraces).toHaveLength(17);
+    expect(report.functionTraces.find(({ route }) => (
+      route === 'workshop/(consumer)/page'
+    ))).toMatchObject({
       category: 'public',
       includesSharp: false,
       includesWorkflow: false,
     });
+    expect(report.functionTraces.find(({ route }) => (
+      route === 'workshop/api/healthz/route'
+    ))).toMatchObject({ category: 'lightweight' });
+    expect(report.functionTraces.find(({ route }) => (
+      route
+      === 'workshop/api/assets/upload-intents/[uploadIntentId]/normalize/route'
+    ))).toMatchObject({ category: 'asset', includesSharp: true });
   });
 
   it('fails public and readiness traces that pull in Sharp or Workflow', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
     writeTrace(appRoot, 'workshop/api/readyz/registry/route', {
-      '../../../../../../../node_modules/.pnpm/sharp@1/node_modules/sharp/index.js':
-        'sharp',
-      '../../../../../../../node_modules/.pnpm/@workflow+utils@1/node_modules/@workflow/utils/index.js':
-        'workflow',
+      [SHARP_MODULE]: 'sharp',
+      [WORKFLOW_MODULE]: 'workflow',
     });
 
-    const report = readWorkshopNextBuildReport(appRoot);
-    const violations = collectWorkshopNextBuildBudgetViolations(
-      report,
-      roomyBudgets,
+    const violations = collectWorkshopNextBuildViolations(
+      readWorkshopNextBuildReport(appRoot),
     );
 
     expect(violations).toEqual(expect.arrayContaining([
       'public function workshop/api/readyz/registry/route traces Sharp',
       'public function workshop/api/readyz/registry/route traces Workflow',
     ]));
-    expect(() => verifyWorkshopNextBuild(appRoot, roomyBudgets)).toThrow(
-      WorkshopNextBuildBudgetError,
+    expect(() => verifyWorkshopNextBuild(appRoot)).toThrow(
+      WorkshopNextBuildViolationError,
     );
   });
 
-  it('requires enabled-build function traces and their exact categories', () => {
+  it('requires every declared function route to exist', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
+    rmSync(
+      path.join(
+        appRoot,
+        '.next',
+        'server',
+        'app',
+        '.well-known/workflow/v1/flow/route.js.nft.json',
+      ),
+    );
 
-    const report = readWorkshopNextBuildReport(appRoot);
-    const violations = collectWorkshopNextBuildBudgetViolations(report, {
-      ...roomyBudgets,
-      requiredFunctionRoutes: {
-        ...roomyBudgets.requiredFunctionRoutes,
-        '.well-known/workflow/v1/flow/route': 'orchestration',
-        'workshop/api/healthz/route': 'application',
-      },
-    });
+    const violations = collectWorkshopNextBuildViolations(
+      readWorkshopNextBuildReport(appRoot),
+    );
 
     expect(violations).toEqual(expect.arrayContaining([
       'required orchestration function .well-known/workflow/v1/flow/route is missing',
-      'required function workshop/api/healthz/route category lightweight != application',
     ]));
   });
 
   it('enforces exact Sharp and Workflow owner routes', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
-    const normalizeRoute =
-      'workshop/api/assets/upload-intents/[uploadIntentId]/normalize/route';
-    const decisionRoute =
-      'workshop/api/review/submissions/[submissionId]/decisions/route';
-    writeTrace(appRoot, normalizeRoute, {
-      '../../../../../../../../node_modules/.pnpm/sharp@1/node_modules/sharp/index.js':
-        'sharp',
-    });
-    writeTrace(appRoot, decisionRoute, {
-      '../../../../../../../../node_modules/.pnpm/workflow@1/node_modules/workflow/index.js':
-        'workflow',
-    });
-    const exactOwnerBudgets: WorkshopNextBuildBudgets = {
-      ...roomyBudgets,
-      requiredFunctionRoutes: {
-        ...roomyBudgets.requiredFunctionRoutes,
-        [normalizeRoute]: 'asset',
-        [decisionRoute]: 'orchestration',
-      },
-      sharpTraceOwnerRoutes: [normalizeRoute],
-      workflowTraceOwnerRoutes: [decisionRoute],
-    };
 
-    expect(verifyWorkshopNextBuild(appRoot, exactOwnerBudgets).functionTraces)
-      .toHaveLength(4);
+    expect(verifyWorkshopNextBuild(appRoot).functionTraces).toHaveLength(17);
 
     writeTrace(appRoot, 'workshop/api/assets/upload-intents/route', {
-      '../../../../../../node_modules/.pnpm/sharp@1/node_modules/sharp/index.js':
-        'sharp',
+      [SHARP_MODULE]: 'sharp',
     });
     writeTrace(
       appRoot,
       'workshop/api/review/submissions/[submissionId]/route',
-      {
-        '../../../../../../../node_modules/.pnpm/workflow@1/node_modules/workflow/index.js':
-          'workflow',
-      },
+      { [WORKFLOW_MODULE]: 'workflow' },
     );
-    const violations = collectWorkshopNextBuildBudgetViolations(
+    const violations = collectWorkshopNextBuildViolations(
       readWorkshopNextBuildReport(appRoot),
-      exactOwnerBudgets,
     );
 
     expect(violations).toEqual(expect.arrayContaining([
@@ -359,19 +326,23 @@ describe('Workshop Next build budgets', () => {
   it('fails when a declared heavy-dependency owner stops tracing it', () => {
     const appRoot = temporaryAppRoot();
     writeMinimalBuild(appRoot);
+    rmSync(
+      path.join(
+        appRoot,
+        '.next',
+        'server',
+        'app',
+        '.well-known/workflow/v1/step/route.js.nft.json',
+      ),
+    );
 
-    const violations = collectWorkshopNextBuildBudgetViolations(
+    const violations = collectWorkshopNextBuildViolations(
       readWorkshopNextBuildReport(appRoot),
-      {
-        ...roomyBudgets,
-        sharpTraceOwnerRoutes: ['workshop/(consumer)/page'],
-        workflowTraceOwnerRoutes: ['workshop/api/healthz/route'],
-      },
     );
 
     expect(violations).toEqual(expect.arrayContaining([
-      'expected Sharp owner workshop/(consumer)/page does not trace Sharp',
-      'expected Workflow owner workshop/api/healthz/route does not trace Workflow',
+      'expected Sharp owner .well-known/workflow/v1/step/route does not trace Sharp',
+      'expected Workflow owner .well-known/workflow/v1/step/route does not trace Workflow',
     ]));
   });
 
@@ -404,7 +375,7 @@ describe('Workshop Next build budgets', () => {
         chunk: 'static/chunks/configuration.js',
       },
     ]);
-    expect(collectWorkshopNextBuildBudgetViolations(report, roomyBudgets))
+    expect(collectWorkshopNextBuildViolations(report))
       .toEqual(expect.arrayContaining([
         'configurations initial JS contains PostCSS (static/chunks/configuration.js)',
         'configurations initial JS contains transport verifier (static/chunks/configuration.js)',
@@ -430,7 +401,7 @@ describe('Workshop Next build budgets', () => {
 
     expect(report.directoryForbiddenDependencies.map(({ dependency }) => dependency))
       .toEqual(['CodeMirror', 'Dagre', 'react-markdown', 'XYFlow']);
-    expect(collectWorkshopNextBuildBudgetViolations(report, roomyBudgets))
+    expect(collectWorkshopNextBuildViolations(report))
       .toEqual(expect.arrayContaining([
         'directory initial JS contains CodeMirror (static/chunks/public.js)',
         'directory initial JS contains Dagre (static/chunks/public.js)',
@@ -439,44 +410,38 @@ describe('Workshop Next build budgets', () => {
       ]));
   });
 
-  it('fails raw, gzip, public trace, lightweight trace and high-water budgets', () => {
-    const appRoot = temporaryAppRoot();
-    writeMinimalBuild(appRoot);
+  it('fails when the Next build output is stale or missing', () => {
+    const freshRoot = temporaryAppRoot();
+    writeMinimalBuild(freshRoot);
+    expect(() => assertNextBuildFresh(
+      freshRoot,
+      ['src', 'tooling', 'next.config.mjs'],
+      '.next/build-manifest.json',
+    )).not.toThrow();
 
-    const report = readWorkshopNextBuildReport(appRoot);
-    const tinyClientBudget = {
-      js: { rawBytes: 1, gzipBytes: 1 },
-      css: { rawBytes: 1, gzipBytes: 1 },
-    };
-    const violations = collectWorkshopNextBuildBudgetViolations(report, {
-      ...roomyBudgets,
-      rootLayout: tinyClientBudget,
-      publicRoute: tinyClientBudget,
-      privateAuthoringLightRoute: tinyClientBudget,
-      privateAuthoringEditorRoute: tinyClientBudget,
-      functionTraceCategories: Object.fromEntries(
-        Object.entries(roomyBudgets.functionTraceCategories).map((
-          [category, budget],
-        ) => [category, { ...budget, maximumBytes: 1 }]),
-      ) as WorkshopNextBuildBudgets['functionTraceCategories'],
-      functionTraceHighWaterBytes: 1,
-    });
+    const staleRoot = temporaryAppRoot();
+    writeMinimalBuild(staleRoot);
+    const sourcePath = path.join(staleRoot, 'src', 'app', 'page.ts');
+    mkdirSync(path.dirname(sourcePath), { recursive: true });
+    writeFileSync(sourcePath, 'export default function Page() {}');
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(sourcePath, future, future);
+    expect(() => assertNextBuildFresh(
+      staleRoot,
+      ['src'],
+      '.next/build-manifest.json',
+    )).toThrow(/stale/);
+    expect(() => assertNextBuildFresh(
+      staleRoot,
+      ['src'],
+      '.next/build-manifest.json',
+    )).toThrow(/build:vercel/);
 
-    expect(violations.join('\n')).toContain('root layout JS raw');
-    expect(violations.join('\n')).toContain('root layout CSS gzip');
-    expect(violations.join('\n')).toContain('public route high-water JS raw');
-    expect(violations.join('\n')).toContain(
-      'private authoring light route high-water CSS gzip',
-    );
-    expect(violations.join('\n')).toContain(
-      'private authoring editor route high-water JS raw',
-    );
-    expect(violations.join('\n')).toContain('function trace high-water');
-    expect(violations.join('\n')).toContain(
-      'public function workshop/(consumer)/page trace',
-    );
-    expect(violations.join('\n')).toContain(
-      'lightweight function workshop/api/healthz/route trace',
-    );
+    const missingRoot = temporaryAppRoot();
+    expect(() => assertNextBuildFresh(
+      missingRoot,
+      ['src'],
+      '.next/build-manifest.json',
+    )).toThrow(/is missing/);
   });
 });
