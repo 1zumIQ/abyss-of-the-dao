@@ -106,12 +106,14 @@ packages/
 ├── auth/
 ├── catalog/
 ├── catalog-data/
+├── cloudflare-waf/
 ├── config/
 ├── monitoring/
 ├── schema/
 └── ui/
 
 tooling/
+├── cli/
 ├── dev/
 └── verification/
 
@@ -128,6 +130,8 @@ turbo.json
 ```
 
 `packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。
+
+`packages/cloudflare-waf` 在 Wiki、Workshop 与 Scripts 三个交付单元共享 WAF fingerprint 引擎、Cloudflare rules 规划核心与 WAF client 时创建；各 app 的规则集、emergency 语义与 sync 编排保留在 app 内。`tooling/cli` 为 tooling 脚本提供基于 cac 的声明式参数解析（`@daoyuan/cli/parse`）；脚本自身的值校验与 usage 文案保留在脚本内。
 
 ## 4. Apps
 
