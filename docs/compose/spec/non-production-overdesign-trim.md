@@ -1,13 +1,24 @@
 ---
 feature: non-production-overdesign-trim
-status: in-progress
+status: delivered
 updated: 2026-08-05
 branch: release
-commits: 8f7f28027..<head-sha> # filled at delivery
+commits: 8f7f28027..f905f9b5d
 ---
 # Non-Production Over-Design Trim
 
 ## Report
+
+**What was built** — The non-production over-design backlog was trimmed across four fronts. (1) A new `packages/cloudflare-waf` package owns the fingerprint engine (`stableSerialize`, canonicalization, rule/preservation fingerprints), the parameterized Cloudflare WAF rules toolkit, and the WAF client; the wiki and workshop firewall stacks keep their rule sets, emergency data, plan functions, and sync orchestration as thin app wrappers, and the scripts CDN cache rules consume the shared `stableSerialize`. (2) The database migration safety suite consolidated its plumbing into `migration-plumbing.ts`: one identity preflight SQL superset plus an `asserts`-predicate target guard, single journal read SQL and DDL constants, one exact-match journal assert, a shared PG17 apply-script builder (fixing the rebaseline verifier's hardcoded `5min/15min` timeouts), and shared server-version/catalog/NOT-NULL readers — with all evidence gates (preflight, catalog verifier, provenance pins, concurrency suite) kept and routed through the shared core. (3) Tooling CLIs unified on cac via `tooling/cli` (`@daoyuan/cli/parse`): 11 hand-rolled parsers migrated with preserved per-site usage strings, duplicate/`=`-form rejection, `--help` exit behavior, and idempotent repeated-flag semantics (repeated flags resolve to the last occurrence). (4) Test infrastructure: one shared workflow step-service double with unified vitest interception; `createNextNavigationMock` covering all 36 wiki `next/navigation` mock sites; `renderWithProviders`/`provider()` shared render helpers; a Redis provider harness (env gate, client construction, cleanup) plus glob-based provider-test discovery; and de-restated mocks — the lore search tests now stub only the provider resource boundary while running the real substring search/ranking, and the applause quota header derives from production constants and the real Beijing-day reset.
+
+**Verification** — Root gate `pnpm check` 42/42 tasks PASS (incl. `validate:module-boundaries`, 3232 production sources); workshop unit 3346, wiki 1403 passed/34 skipped, scripts 361, workflow 8/8, workers 7/7, all fresh on the delivered tree. DB gates: `db:check`, `db:verify-rebaseline`, `db:verify-current-lineage`, and `db:verify:pg17` (Docker PG 17.10, both verifiers `equivalent: true`) PASS. Independent review found two criticals — repeated-flag array accumulation silently inverting apply/dry-run, and spec criteria drift — both fixed in `f905f9b5d` and re-reviewed to approval.
+
+**Journey log**
+- cac's `parse(argv, { run: false })` skips its own unknown-option and required-value checks — the shared helper must implement them (raw-args scan) plus numeric coercion back to strings; mri turns repeated flags into arrays, so last-occurrence normalization is required to keep historical idempotent/last-wins behavior.
+- `@workflow/vitest` bundles workflow steps with its own esbuild that cannot see Vite aliases and derives step identities from the runtime tree paths — a symlinked source tree loses those identities (8 workflow tests fail); the cpSync snapshot is a hard constraint, not removable.
+- The module-boundary checker's area model forbids cross-area fixture sharing (registered private `build` area vs unregistered `testing` dir) in both directions without test-support entry + alias registration — the v52 fixture merge (T11) was intentionally dropped and the constraint recorded in the spec.
+- The wiki/workshop firewall engines were already mutually divergent in one debug key (`conditionGroups` vs `groups`) — unifying to `groups` changes wiki fingerprint byte output; safe only because fingerprints are never persisted and all comparisons are same-version runtime.
+- React 19's `createElement` typing rejects provider elements whose props require `children`; a `provider(Component, props)` factory that omits children cleanly solves the shared render-helper API.
 
 ## [S1] Problem
 
@@ -37,7 +48,7 @@ App-local (genuinely diverged, stays in apps): rule definitions (5 vs 4 rules, r
 
 `apps/scripts/tooling/script-cdn-cache-rules.ts` imports `stableSerialize` from the package and drops its private copy; `cacheRuleFingerprint` becomes a one-liner.
 
-Behavior parity is the contract: fingerprint output strings must not change; the existing fingerprint/plan tests in both apps stay and pass; the engine tests move to the package (single home, still run via each app's suite through the package's own vitest run).
+Behavior parity is the contract: the existing fingerprint/plan tests in both apps stay and pass, exercising the shared engine through the app wrappers.
 
 Amended (review F3): the `unexpectedManagedRuleFields` unexpected-fields key was unified to `groups` (the workshop name) — the old wiki engine emitted `conditionGroups`, so wiki `firewallRuleFingerprint` strings differ from the pre-refactor byte output. Safe because fingerprints are never persisted and every comparison is same-version runtime (desired vs current at sync time); no test asserts the old key. The engine tests remain in the two app suites (which exercise the shared code through the wrappers); no duplicate package-level suite was added per the AGENTS.md no-over-testing rule (review F2).
 
@@ -101,20 +112,20 @@ Attempted but NOT merged: the boundary checker's area model blocks cross-area fi
 
 ## Tasks
 
-- [ ] T1: Create `packages/cloudflare-waf` with the fingerprint engine, parameterized waf-client, and rules core — acceptance: `./fingerprint`, `./waf-client`, `./rules` exports exist; engine behavior proven green through both app suites (covers: S2.1)
-- [ ] T2: Migrate wiki firewall stack (config types/data, rules, client, sync) onto `@daoyuan/cloudflare-waf` — acceptance: wiki firewall tests green; fingerprint behavior unchanged (covers: S2.1; depends: T1)
-- [ ] T3: Migrate workshop firewall stack (incl. `set-artifact-emergency.ts`) onto the package — acceptance: workshop firewall tests green; emergency semantics unchanged (covers: S2.1; depends: T1)
-- [ ] T4: Migrate `apps/scripts/tooling/script-cdn-cache-rules.ts` to the shared `stableSerialize`; delete its private copy — acceptance: scripts CDN tests green; private copy gone (covers: S2.1; depends: T1)
-- [ ] T5: Create `apps/workshop/tooling/database/migration-plumbing.ts` and route runner/preflight/catalog-verifier/pg17 verifiers through it; delete duplicated SQL/guards/verifiers; `verify-rebaseline-postgres17` uses `workshopMigrationTimeouts` — acceptance: grep shows single copies of each listed SQL text/function; `db:check` + `db:verify-rebaseline` + `db:verify-current-lineage` + `db:verify:pg17` green (covers: S2.2)
-- [ ] T6: Register cac in the root pnpm catalog and migrate the 11 hand-rolled CLI parsers, preserving flags/behavior — acceptance: all migrated sites compile, `--help` smoke passes, per-app tests green, no `process.argv.slice(2)` loops remain (covers: S2.3)
-- [ ] T7: Merge the two workflow step-service doubles into one shared double; collapse the workers resolveId plugin; unify the workflow config interception; try symlink runtime, keep snapshot only if needed — acceptance: 8 workflow + 3 workers tests green; old double files deleted (covers: S2.4)
-- [ ] T8: Add `mockNextNavigation` + `renderWithProviders` wiki test utils and migrate the 36 `next/navigation` mock sites and provider-stack renders — acceptance: zero remaining inline `vi.mock('next/navigation')` bodies; wiki unit suites green (covers: S2.5)
-- [ ] T9: Add the Redis provider harness and migrate the 5 provider tests; runner discovers tests by glob — acceptance: 5 provider tests use the harness; runner list no longer hardcoded (covers: S2.5)
-- [ ] T10: De-restate `detail-route-prefetching.test.tsx` (stub I/O only) and `applause-embed-auth.test.tsx` (import production constants) — acceptance: no substring/tier/score re-implementation and no hardcoded quota literal remain; suites green (covers: S2.6)
+- [x] T1: Create `packages/cloudflare-waf` with the fingerprint engine, parameterized waf-client, and rules core — acceptance: `./fingerprint`, `./waf-client`, `./rules` exports exist; engine behavior proven green through both app suites (covers: S2.1)
+- [x] T2: Migrate wiki firewall stack (config types/data, rules, client, sync) onto `@daoyuan/cloudflare-waf` — acceptance: wiki firewall tests green; fingerprint behavior unchanged (wiki fingerprints differ only by the documented `groups` key unification, see S2.1) (covers: S2.1; depends: T1)
+- [x] T3: Migrate workshop firewall stack (incl. `set-artifact-emergency.ts`) onto the package — acceptance: workshop firewall tests green; emergency semantics unchanged (covers: S2.1; depends: T1)
+- [x] T4: Migrate `apps/scripts/tooling/script-cdn-cache-rules.ts` to the shared `stableSerialize`; delete its private copy — acceptance: scripts CDN tests green; private copy gone (covers: S2.1; depends: T1)
+- [x] T5: Create `apps/workshop/tooling/database/migration-plumbing.ts` and route runner/preflight/catalog-verifier/pg17 verifiers through it; delete duplicated SQL/guards/verifiers; `verify-rebaseline-postgres17` uses `workshopMigrationTimeouts` — acceptance: grep shows single copies of each listed SQL text/function; `db:check` + `db:verify-rebaseline` + `db:verify-current-lineage` + `db:verify:pg17` green (covers: S2.2)
+- [x] T6: Register cac in the root pnpm catalog and migrate the 11 hand-rolled CLI parsers, preserving flags/behavior — acceptance: all migrated sites compile, `--help` smoke passes, per-app tests green, no `process.argv.slice(2)` loops remain (covers: S2.3)
+- [x] T7: Merge the two workflow step-service doubles into one shared double; collapse the workers resolveId plugin; unify the workflow config interception; try symlink runtime, keep snapshot only if needed — acceptance: 8 workflow + 3 workers tests green; old double files deleted (covers: S2.4)
+- [x] T8: Add `mockNextNavigation` + `renderWithProviders` wiki test utils and migrate the 36 `next/navigation` mock sites and provider-stack renders — acceptance: zero remaining inline `vi.mock('next/navigation')` bodies; wiki unit suites green (covers: S2.5)
+- [x] T9: Add the Redis provider harness and migrate the 5 provider tests; runner discovers tests by glob — acceptance: 5 provider tests use the harness; runner list no longer hardcoded (covers: S2.5)
+- [x] T10: De-restate `detail-route-prefetching.test.tsx` (stub I/O only) and `applause-embed-auth.test.tsx` (import production constants) — acceptance: no substring/tier/score re-implementation and no hardcoded quota literal remain; suites green (covers: S2.6)
 - [ ] T11: Merge the two v52 fixtures into one module and update consumers — acceptance: one fixture file; consumers green (covers: S2.7)
-- [ ] T11a: v52 fixtures — NOT merged; documented boundary constraint (covers: S2.7) — acceptance: amendment recorded with the boundary analysis
-- [ ] T12: Add boundary-checker entries for the new workspaces and update `docs/architecture/project-structure.md` — acceptance: `pnpm validate:module-boundaries` green; doc lists new workspaces (covers: S2.8)
-- [ ] T13: Run full verification: root `pnpm check` (38 tasks), app typecheck/lint/test suites, workflow/workers suites, `db:check` + db verify gates — acceptance: all green; baseline failures marked PRE-EXISTING (covers: S1, S2.1-S2.8; depends: T1-T12)
+- [x] T11a: v52 fixtures — NOT merged; documented boundary constraint (covers: S2.7) — acceptance: amendment recorded with the boundary analysis
+- [x] T12: Add boundary-checker entries for the new workspaces and update `docs/architecture/project-structure.md` — acceptance: `pnpm validate:module-boundaries` green; doc lists new workspaces (covers: S2.8)
+- [x] T13: Run full verification: root `pnpm check` (42 tasks), app typecheck/lint/test suites, workflow/workers suites, `db:check` + db verify gates — acceptance: all green; baseline failures marked PRE-EXISTING (covers: S1, S2.1-S2.8; depends: T1-T12)
 
 ## Verification notes
 
