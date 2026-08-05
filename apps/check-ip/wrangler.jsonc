@@ -1,0 +1,23 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "daoyuan-check-ip",
+  "compatibility_date": "2026-07-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/app/cloudflare-worker.ts",
+  "keep_vars": true,
+  "workers_dev": false,
+  "preview_urls": true,
+  "routes": [
+    { "pattern": "check-ip.mayuworld.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "dist/client",
+    "not_found_handling": "none",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "logs": {
+      "enabled": true
+    }
+  }
+}

@@ -64,6 +64,8 @@
     "deploy:wiki:production": "pnpm --filter @daoyuan/wiki cf:deploy:production",
     "deploy:wiki:check:preview": "pnpm --filter @daoyuan/wiki cf:check:preview",
     "deploy:wiki:check:production": "pnpm --filter @daoyuan/wiki cf:check:production",
+    "deploy:check-ip": "pnpm --filter @daoyuan/check-ip cf:deploy",
+    "deploy:check-ip:check": "pnpm --filter @daoyuan/check-ip cf:check",
     "preview": "pnpm --filter @daoyuan/wiki preview",
     "test": "turbo run test",
     "test:workflow": "pnpm --filter @daoyuan/workshop test:workflow",

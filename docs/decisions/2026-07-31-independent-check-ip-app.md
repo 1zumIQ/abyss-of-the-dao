@@ -1,6 +1,8 @@
 # ADR：新增独立 Check IP Vercel App
 
-> 状态：Implemented
+> 状态：Amended by [`2026-08-04-check-ip-vinext-cloudflare.md`](./2026-08-04-check-ip-vinext-cloudflare.md)
+> （Check IP 增加 Cloudflare Workers 线，生产域名改由 `daoyuan-check-ip` 承载；
+> 本 ADR 的 badge 语义、路由与安全边界继续有效，Vercel-only 与域名归属表述不再适用）
 >
 > 日期：2026-07-31
 >

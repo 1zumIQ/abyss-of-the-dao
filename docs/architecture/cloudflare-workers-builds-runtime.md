@@ -29,13 +29,16 @@ GitHub: 1zumIQ/abyss-of-the-dao
 │   └── daoyuan-workshop-preview   → active Workshop Preview
 ├── main-cf
 │   ├── daoyuan-wiki               → active Wiki Production
-│   └── daoyuan-workshop           → active Workshop Production
+│   ├── daoyuan-workshop           → active Workshop Production
+│   └── daoyuan-check-ip           → active Check IP Production
 └── other branches / pull requests
     ├── daoyuan-wiki-preview       → isolated preview version + URL
     └── daoyuan-workshop-preview   → isolated preview version + URL
 ```
 
-四个 Worker projects 分别连接同一 GitHub repository。这里的“Preview/Production”是
+五个 Worker projects 分别连接同一 GitHub repository（Check IP 由
+[`2026-08-04-check-ip-vinext-cloudflare.md`](../decisions/2026-08-04-check-ip-vinext-cloudflare.md)
+加入，只有 Production project，不设 Preview Worker）。这里的“Preview/Production”是
 resource、secret、route 与 deployment-history 边界；不能只靠一个 build variable 在同一
 Worker project 内切换。
 
@@ -47,6 +50,7 @@ Worker project 内切换。
 | `daoyuan-workshop-preview` | Workshop | `dev-cf` | 更新活动 Preview | 启用；只上传 Preview version |
 | `daoyuan-wiki` | Wiki | `main-cf` | 更新活动 Production | 禁用 |
 | `daoyuan-workshop` | Workshop | `main-cf` | 更新活动 Production | 禁用 |
+| `daoyuan-check-ip` | Check IP | `main-cf` | 更新活动 Production | 禁用 |
 
 Preview projects 的 non-production trigger 必须排除 `dev-cf` 与 `main-cf`：`dev-cf` 由
 Preview project 的 Production trigger 拥有，`main-cf` 只触发 Production projects，避免
@@ -61,17 +65,19 @@ Cloudflare 为 Git-connected Worker 自动提供 GitHub check runs；PR comment 
 每个 Worker 的 Workers Builds root、build command 和 deploy command 必须满足：
 
 - 从 monorepo 单一根 lockfile 安装 pinned pnpm 依赖；
-- 只选择 Wiki 或 Workshop 及其完整 Turbo dependency closure；
+- 只选择目标 delivery unit（Wiki、Workshop 或 Check IP）及其完整 Turbo dependency closure；
 - 部署前依次通过目标 closure 的 typecheck、lint、Cloudflare build 与 artifact validation；
   任一步失败都不调用 deploy command；
-- 明确设置 `DAOYUAN_*_PLATFORM_PROVIDER=cloudflare` 和目标 environment；
+- 明确设置 `DAOYUAN_*_PLATFORM_PROVIDER=cloudflare`（Check IP 无 platform provider，
+  不适用本项）和目标 environment；
 - build 阶段不上传 version、不读取 deploy token、不修改 Provider；
 - deploy 阶段只发布当前 build 生成且通过 target manifest 校验的 artifact；
 - Wiki/Workshop 不能复用彼此的 dist、generated Wrangler config 或 deployment manifest；
 - 普通 build 不运行 migrations、registry/data publication、WAF/DNS sync 或 CDN release。
 
 Wiki projects 的 root directory 是 `apps/wiki`，Workshop projects 的 root directory 是
-`apps/workshop`。Workers Builds 当前不读取 Wrangler `Custom Builds` 配置，因此最终命令
+`apps/workshop`，Check IP projects 的 root directory 是 `apps/check-ip`。Workers Builds
+当前不读取 Wrangler `Custom Builds` 配置，因此最终命令
 进入 Worker Build settings/API trigger，并调用各 workspace 稳定、可本地验证的目标级入口。
 精确 script 名称属于实施细节，不得改变本节 build/deploy 边界。
 
@@ -109,7 +115,7 @@ bindings，但不得拥有跨环境 credential 或 route。
 
 ## 5. 手动云端构建
 
-正式手动入口基于 Workers Builds API。调用者显式选择 `wiki` 或 `workshop` 与
+正式手动入口基于 Workers Builds API。调用者显式选择 `wiki`、`workshop` 或 `check-ip` 与
 Preview/Production trigger；Preview 可以提交 branch/commit，Production 不接收 branch 参数，默认解析
 `main-cf` HEAD，可选提交精确 commit SHA。Production SHA 必须经远端 ref 验证可从
 `main-cf` 到达。每次调用只触发一个 Worker，不提供 `--all`；返回的 build UUID 是后续
@@ -118,7 +124,7 @@ Preview/Production trigger；Preview 可以提交 branch/commit，Production 不
 ```text
 operator intent
       │
-      ├── exact target: wiki or workshop + environment
+      ├── exact target: wiki, workshop or check-ip + environment
       ├── Preview: branch + optional exact commit SHA
       ├── Production: main-cf HEAD or optional exact commit SHA
       ▼
@@ -139,7 +145,7 @@ bearer URL、轮换或调用入口。
 
 手动 Production 在发出 API 请求前必须读取当前活动 deployment，并显示：
 
-- 精确目标 `wiki` 或 `workshop`；
+- 精确目标 `wiki`、`workshop` 或 `check-ip`；
 - Production environment；
 - 将构建的完整 commit SHA；
 - SHA 来自 `main-cf` HEAD 还是显式 `--commit`；
@@ -183,18 +189,23 @@ provider-managed runtime value 拉回 Git。
 | :--- | :--- | :--- | :--- | :--- |
 | Wiki | `apps/wiki` | `pnpm cloudflare-builds:prepare` | `pnpm cloudflare-builds:deploy` | `pnpm cloudflare-builds:upload` |
 | Workshop | `apps/workshop` | `pnpm cloudflare-builds:prepare` | `pnpm cloudflare-builds:deploy` | `pnpm cloudflare-builds:upload` |
+| Check IP | `apps/check-ip` | `pnpm cloudflare-builds:prepare` | `pnpm cloudflare-builds:deploy` | 无（不设 Preview Worker） |
 
-两个 Preview project 的 production branch 都是 `dev-cf`；non-production branch builds
-启用并排除 `dev-cf`、`main-cf`。两个 Production project 的 production branch 都是
-`main-cf`，non-production branch builds 禁用。Build watch paths 按 delivery unit 配置：
+Wiki 与 Workshop 两个 Preview project 的 production branch 都是 `dev-cf`；non-production
+branch builds 启用并排除 `dev-cf`、`main-cf`。三个 Production project 的 production
+branch 都是 `main-cf`，non-production branch builds 禁用。Build watch paths 按
+delivery unit 配置：
 
 - Wiki：`apps/wiki/*`、`packages/*`、`package.json`、`pnpm-lock.yaml`、
   `pnpm-workspace.yaml`、`turbo.json`、`.node-version`；
 - Workshop：`apps/workshop/*`、`packages/*`、`package.json`、`pnpm-lock.yaml`、
+  `pnpm-workspace.yaml`、`turbo.json`、`.node-version`；
+- Check IP：`apps/check-ip/*`、`packages/*`、`package.json`、`pnpm-lock.yaml`、
   `pnpm-workspace.yaml`、`turbo.json`、`.node-version`。
 
 共同 build variables 为 `NODE_VERSION`、`PNPM_VERSION` 和显式目标
-`DAOYUAN_ENVIRONMENT`。Wiki 另有 `DAOYUAN_WIKI_PLATFORM_PROVIDER`、
+`DAOYUAN_ENVIRONMENT`。Check IP 只需要共同变量：无 platform provider、无公开 origin、
+无 runtime vars 或 bindings。Wiki 另有 `DAOYUAN_WIKI_PLATFORM_PROVIDER`、
 `DAOYUAN_ASSET_ORIGIN`、`DAOYUAN_ENABLE_AGENT_FRIENDLY`、`NEXT_PUBLIC_SITE_URL`、
 `NEXT_PUBLIC_CANONICAL_ORIGIN`、`CLOUDFLARE_WEB_ANALYTICS_TOKEN`；禁用的 legacy/applause
 origin list 缺省为空，不需要在 trigger 中保存空值。Workshop 另有
