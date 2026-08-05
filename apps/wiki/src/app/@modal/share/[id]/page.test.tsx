@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { provider } from '@/tooling/testing/render-with-providers';
+import { screen, waitFor } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
+import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 import {
@@ -16,11 +17,11 @@ import {
 const mockResolveCachedShortShareLanding = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 vi.mock('@/modules/catalog/sharing/server', async () => {
   const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
@@ -53,17 +54,13 @@ const readyResult = {
 } as ReadyShareLanding;
 
 function renderShareModal(node: React.ReactNode) {
-  return render(
-    <ToastProvider>
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider>
-            {node}
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>
-    </ToastProvider>,
-  );
+  return renderWithProviders(node, {
+    providers: [
+      provider(ToastProvider),
+      provider(UserPreferencesProvider, { initialVersion: 'v51' }),
+      provider(ModalInteractionProvider),
+    ],
+  });
 }
 
 async function waitForPreferenceHydration() {

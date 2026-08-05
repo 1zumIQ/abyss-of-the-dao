@@ -48,9 +48,9 @@ function readStoredScalar(key: string): string | null {
   return raw;
 }
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
-}));
+}); });
 
 function currentLinPath() {
   return '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';

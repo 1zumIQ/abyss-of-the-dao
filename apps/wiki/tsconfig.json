@@ -3,7 +3,8 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.tsbuildinfo",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@/tooling/*": ["./tooling/*"]
     }
   },
   "include": [

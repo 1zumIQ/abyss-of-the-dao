@@ -13,10 +13,10 @@ const pathname = vi.hoisted(() => vi.fn(
   () => '/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
 ));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: () => pathname(),
   useRouter: () => ({ replace }),
-}));
+}); });
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;

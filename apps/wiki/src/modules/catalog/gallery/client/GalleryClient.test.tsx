@@ -53,11 +53,11 @@ const gallerySearchStateOverride = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');

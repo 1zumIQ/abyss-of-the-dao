@@ -2,9 +2,14 @@
  * @vitest-environment node
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { Redis } from '@upstash/redis';
+import type { Redis } from '@upstash/redis';
+import {
+  assertRedisKeysCleaned,
+  createRedisProviderClient,
+  describeRedisProvider,
+} from '@/tooling/testing/redis-provider-harness';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
   getApplauseLegacyGlobalLimiterKey,
@@ -37,13 +42,7 @@ import {
   sourceLimiterStateCodec,
 } from './scripts/state-codecs';
 
-const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
-
-const describeProvider = providerEnabled ? describe : describe.skip;
-
-vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
-
-describeProvider('Upstash applause repository provider contract', () => {
+describeRedisProvider('DAOYUAN_TEST_APPLAUSE_REDIS', 'Upstash applause repository provider contract', () => {
   const periods = getBeijingPeriods(new Date('2026-07-10T12:00:00.000Z'));
   const sourceIdentifiers = [
     'concurrent-a',
@@ -85,13 +84,7 @@ describeProvider('Upstash applause repository provider contract', () => {
 
   beforeAll(() => {
     const config = readRedisRestConfig(process.env);
-    redis = new Redis({
-      ...config,
-      retry: { retries: 0 },
-      signal: () => AbortSignal.timeout(5_000),
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    });
+    redis = createRedisProviderClient(config);
     providerRoot = `applause:provider-test:${randomUUID()}`;
     keyspace = createApplauseStorageKeyspace('development', providerRoot);
     legacyGlobalLimitKey = getApplauseLegacyGlobalLimiterKey('development', providerRoot);
@@ -105,13 +98,7 @@ describeProvider('Upstash applause repository provider contract', () => {
       ...sourceIdentifiers.map((source) => keyspace.sourceLimit(source)),
       ...sourceIdentifiers.map((source) => keyspace.accountDayLimit(source)),
     ];
-    try {
-      await redis.del(...keys);
-      const remaining = await redis.exists(...keys);
-      if (remaining !== 0) throw new Error('Provider test keys remain');
-    } catch {
-      throw new Error(`Redis provider cleanup failed for namespace ${providerRoot}`);
-    }
+    await assertRedisKeysCleaned(redis, keys, `namespace ${providerRoot}`);
   });
 
   function repository(

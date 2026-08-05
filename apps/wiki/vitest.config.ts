@@ -19,6 +19,10 @@ export default defineConfig({
         replacement,
       })),
       {
+        find: /^@\/tooling\//u,
+        replacement: fromProjectRoot('./tooling/'),
+      },
+      {
         find: /^@\//u,
         replacement: fromProjectRoot('./src/'),
       },
