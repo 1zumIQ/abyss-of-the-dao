@@ -27,6 +27,7 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
