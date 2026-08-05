@@ -1,0 +1,23 @@
+{
+  "extends": "@daoyuan/config/tsconfig/next.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/check-ip-cloudflare-tsconfig.tsbuildinfo",
+    "customConditions": ["cloudflare"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "vinext-worker-entry.d.ts",
+    "worker-configuration.d.ts",
+    "src/app/cloudflare-worker.ts",
+    "vite.config.ts",
+    "tooling/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx"
+  ]
+}

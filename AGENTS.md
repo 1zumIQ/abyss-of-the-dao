@@ -39,5 +39,5 @@
 
 - Use `pnpm dev` for all zones or `pnpm dev:wiki`, `pnpm dev:workshop`, and `pnpm dev:scripts` for ports 3000, 3001, and 3002. Before starting a server, reuse a matching process identified by `X-Daoyuan-Zone` when available.
 - Run the narrowest relevant checks first; use `pnpm check`, `pnpm build:cloudflare` (the root `pnpm build` default), and `pnpm build:vercel` when the change crosses workspace, build, or deployment boundaries. Report what was and was not verified.
-- Use root `deploy:wiki:check:preview|production` for a dry-run Wiki upload and `deploy:wiki:preview|production` only after explicit deployment authorization.
+- Use root `deploy:wiki:check:preview|production` for a dry-run Wiki upload and `deploy:wiki:preview|production` only after explicit deployment authorization. The same rule applies to root `deploy:check-ip:check` and `deploy:check-ip`.
 - `dev` deploys Vercel Preview; `main` deploys Production. Do not push, deploy, or run release commands unless the user explicitly requests that external action.

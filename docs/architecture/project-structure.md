@@ -8,7 +8,7 @@
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)、[`2026-07-31-independent-check-ip-app.md`](../decisions/2026-07-31-independent-check-ip-app.md)、[`2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)、[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)、[`2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)、[`2026-07-31-independent-check-ip-app.md`](../decisions/2026-07-31-independent-check-ip-app.md)、[`2026-08-01-cloudflare-workers-builds-github.md`](../decisions/2026-08-01-cloudflare-workers-builds-github.md)、[`2026-08-04-check-ip-vinext-cloudflare.md`](../decisions/2026-08-04-check-ip-vinext-cloudflare.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -282,7 +282,7 @@ DAOYUAN_SCRIPTS_ZONE_ENABLED = true | false
 
 ### 4.4 Check IP
 
-`apps/check-ip` 是独立 Next.js/Vercel 交付单元，不属于 Wiki Multi-Zone，也不由
+`apps/check-ip` 是独立交付单元（Vercel/Cloudflare 双线），不属于 Wiki Multi-Zone，也不由
 Wiki rewrite。它在 Production 使用 `https://check-ip.mayuworld.com`，拥有：
 
 ```text
@@ -302,6 +302,14 @@ Wiki rewrite。它在 Production 使用 `https://check-ip.mayuworld.com`，拥�
 Cookie、不持久化数据、不调用外部 IP 数据库，也不导入其它 app source。成功与失败
 都返回可显示的 SVG；所有响应必须 `no-store`、`noindex`、允许跨源作为图片嵌入并
 发送 `X-Content-Type-Options: nosniff`。
+
+Check IP 保留 Vercel 与 Cloudflare 双线。Production 域名由 Cloudflare Worker
+`daoyuan-check-ip`（vinext 构建）经 custom domain 承载；Vercel Project `check-ip`
+保留但不再持有生产域名。Check IP 是轻量诊断服务，不设 Cloudflare Preview Worker。
+远程构建部署复用 Workers Builds GitHub 集成（`main-cf`→Production，见
+[`2026-08-04-check-ip-vinext-cloudflare.md`](../decisions/2026-08-04-check-ip-vinext-cloudflare.md)），
+远端入口为 `cloudflare-builds:{prepare,deploy}`；本地手动入口为根
+`deploy:check-ip:check`（dry-run）与 `deploy:check-ip`（需显式授权）。
 
 ### 4.5 App Router 与 Route Shell 边界
 
@@ -841,7 +849,7 @@ apps/scripts/e2e
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
 5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。
-7. Check IP 已作为第四个独立 Vercel app 接入，不改变既有 Multi-Zone route ownership。
+7. Check IP 已作为第四个独立 app 接入并保留 Vercel/Cloudflare 双线；生产域名由 Cloudflare Workers 承载，不改变既有 Multi-Zone route ownership。
 
 ## 14. 完成不变量
 

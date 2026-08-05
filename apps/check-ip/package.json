@@ -4,12 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 3003",
+    "dev": "pnpm dev:cloudflare",
+    "dev:cloudflare": "node node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3003",
     "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3003",
     "build": "next build",
+    "build:cloudflare": "vinext build",
     "preview": "next start --hostname 127.0.0.1 --port 3003",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src next.config.mjs vitest.config.ts --max-warnings=0",
+    "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3003",
+    "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
+    "cf:build": "CLOUDFLARE_ENV= vinext build",
+    "cf:check": "pnpm cf:build && wrangler versions upload --dry-run --config dist/server/wrangler.json --keep-vars",
+    "cf:deploy": "pnpm cf:build && wrangler deploy --config dist/server/wrangler.json --keep-vars",
+    "cloudflare-builds:prepare": "tsx tooling/cloudflare/workers-builds.ts prepare",
+    "cloudflare-builds:deploy": "tsx tooling/cloudflare/workers-builds.ts deploy",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
+    "lint": "eslint src tooling next.config.mjs vite.config.ts vitest.config.ts --max-warnings=0",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,18 +28,26 @@
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "server-only": "catalog:"
+    "server-only": "catalog:",
+    "vinext": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitejs/plugin-rsc": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
+    "jsonc-parser": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "vercel": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "catalog:",
+    "zod": "catalog:"
   }
 }

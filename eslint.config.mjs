@@ -34,6 +34,7 @@ export default createNextEslintConfig(
     typeCheckedIgnores: [
       "**/*.test.{ts,tsx,mts,cts}",
       "apps/wiki/src/app/cloudflare-worker.ts",
+      "apps/check-ip/src/app/cloudflare-worker.ts",
     ],
     tsconfigRootDir: projectRoot,
   },
