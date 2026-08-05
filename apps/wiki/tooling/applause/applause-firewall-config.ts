@@ -1,38 +1,21 @@
-export type FirewallCondition = {
-  type: string;
-  op: string;
-  value?: string | string[];
-  key?: string;
-  neg?: boolean;
-};
+import {
+  canonicalizeFirewallRule,
+  firewallPreservationFingerprint as sharedFirewallPreservationFingerprint,
+  firewallRuleFingerprint as sharedFirewallRuleFingerprint,
+  rawFirewallFingerprint,
+  type FirewallConfiguration,
+  type FirewallCondition,
+  type FirewallRule,
+  type FirewallRuleUpdate,
+} from '@daoyuan/cloudflare-waf/fingerprint';
 
-export type FirewallRule = {
-  id?: string;
-  name: string;
-  description?: string;
-  active: boolean;
-  conditionGroup: Array<{ conditions: FirewallCondition[] }>;
-  action: {
-    mitigate: {
-      action: string;
-      rateLimit?: {
-        algo: string;
-        window: number;
-        limit: number;
-        keys: string[];
-        action: string;
-      } | null;
-      [key: string]: unknown;
-    };
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
+export type {
+  FirewallCondition,
+  FirewallConfiguration,
+  FirewallRule,
+  FirewallRuleUpdate,
 };
-
-export type FirewallConfiguration = {
-  rules: FirewallRule[];
-  [key: string]: unknown;
-};
+export { canonicalizeFirewallRule, rawFirewallFingerprint };
 
 const DEPLOYED_ENVIRONMENTS: FirewallCondition = {
   type: 'environment',
@@ -138,154 +121,18 @@ export const APPLAUSE_FIREWALL_RULE_NAMES = new Set(
   APPLAUSE_FIREWALL_RULES.map((rule) => rule.name),
 );
 
-function canonicalCondition(condition: FirewallCondition): FirewallCondition {
-  return {
-    type: condition.type,
-    op: condition.op,
-    ...(condition.key === undefined ? {} : { key: condition.key }),
-    ...(condition.neg === undefined ? {} : { neg: condition.neg }),
-    ...(condition.value === undefined
-      ? {}
-      : { value: Array.isArray(condition.value) ? [...condition.value].sort() : condition.value }),
-  };
-}
-
-function stableSerialize(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record).sort().map((key) => (
-      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
-    )).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function unexpectedRecordFields(
-  value: unknown,
-  allowedKeys: ReadonlySet<string>,
-): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value).filter(([key]) => !allowedKeys.has(key)),
-  );
-}
-
-const RULE_FIELDS = new Set([
-  'id',
-  'name',
-  'description',
-  'active',
-  'conditionGroup',
-  'action',
-  'valid',
-  'validationErrors',
-]);
-const ACTION_FIELDS = new Set(['mitigate']);
-const MITIGATE_FIELDS = new Set(['action', 'rateLimit', 'redirect', 'actionDuration']);
-const RATE_LIMIT_FIELDS = new Set(['algo', 'window', 'limit', 'keys', 'action']);
-const CONDITION_GROUP_FIELDS = new Set(['conditions']);
-const CONDITION_FIELDS = new Set(['type', 'op', 'value', 'key', 'neg']);
-
-function unexpectedManagedRuleFields(rule: FirewallRule): unknown {
-  const mitigate = rule.action.mitigate;
-  const rateLimit = mitigate.rateLimit;
-  return {
-    rule: {
-      ...unexpectedRecordFields(rule, RULE_FIELDS),
-      ...(rule.valid === undefined || rule.valid === true ? {} : { valid: rule.valid }),
-      ...(rule.validationErrors === undefined || rule.validationErrors === null
-        ? {}
-        : { validationErrors: rule.validationErrors }),
-    },
-    action: unexpectedRecordFields(rule.action, ACTION_FIELDS),
-    mitigate: {
-      ...unexpectedRecordFields(mitigate, MITIGATE_FIELDS),
-      ...(mitigate.redirect === undefined || mitigate.redirect === null
-        ? {}
-        : { redirect: mitigate.redirect }),
-      ...(mitigate.actionDuration === undefined || mitigate.actionDuration === null
-        ? {}
-        : { actionDuration: mitigate.actionDuration }),
-    },
-    rateLimit: rateLimit == null
-      ? {}
-      : unexpectedRecordFields(rateLimit, RATE_LIMIT_FIELDS),
-    conditionGroups: rule.conditionGroup.map((group) => ({
-      group: unexpectedRecordFields(group, CONDITION_GROUP_FIELDS),
-      conditions: group.conditions.map((condition) => (
-        unexpectedRecordFields(condition, CONDITION_FIELDS)
-      )),
-    })),
-  };
-}
-
-export function canonicalizeFirewallRule(rule: FirewallRule): FirewallRule {
-  const groups = rule.conditionGroup.map(({ conditions }) => ({
-    conditions: conditions
-      .map(canonicalCondition)
-      .sort((left, right) => stableSerialize(left).localeCompare(stableSerialize(right))),
-  })).sort((left, right) => stableSerialize(left).localeCompare(stableSerialize(right)));
-  const rateLimit = rule.action.mitigate.rateLimit;
-
-  return {
-    name: rule.name,
-    ...(rule.description === undefined ? {} : { description: rule.description }),
-    active: rule.active,
-    conditionGroup: groups,
-    action: {
-      mitigate: {
-        action: rule.action.mitigate.action,
-        ...(rateLimit == null ? {} : {
-          rateLimit: {
-            algo: rateLimit.algo,
-            window: rateLimit.window,
-            limit: rateLimit.limit,
-            keys: [...rateLimit.keys].sort(),
-            action: rateLimit.action,
-          },
-        }),
-      },
-    },
-  };
-}
-
 export function firewallRuleFingerprint(rule: FirewallRule): string {
-  return stableSerialize({
-    rule: canonicalizeFirewallRule(rule),
-    unexpected: unexpectedManagedRuleFields(rule),
-  });
+  return sharedFirewallRuleFingerprint(rule);
 }
 
-export function rawFirewallFingerprint(value: unknown): string {
-  return stableSerialize(value);
-}
-
-// Active and draft configs have different server-owned identities and change journals.
-// Everything else, including future unknown fields, remains part of preservation checks.
-const FIREWALL_CONFIG_SERVER_METADATA_FIELDS = new Set([
-  'changes',
-  'id',
-  'projectKey',
-  'updatedAt',
-  'version',
-]);
-
-function semanticFirewallConfigFields(
+export function firewallPreservationFingerprint(
   config: FirewallConfiguration,
-): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(config).filter(([key]) => (
-      key !== 'rules' && !FIREWALL_CONFIG_SERVER_METADATA_FIELDS.has(key)
-    )),
+): string {
+  return sharedFirewallPreservationFingerprint(
+    config,
+    APPLAUSE_FIREWALL_RULE_NAMES,
   );
 }
-
-export type FirewallRuleUpdate = {
-  id: string;
-  current: FirewallRule;
-  desired: FirewallRule;
-};
 
 export function planApplauseFirewallRules(currentRules: FirewallRule[]): {
   add: FirewallRule[];
@@ -317,13 +164,4 @@ export function planApplauseFirewallRules(currentRules: FirewallRule[]): {
   }
 
   return { add, reuse, update };
-}
-
-export function firewallPreservationFingerprint(config: FirewallConfiguration): string {
-  return stableSerialize({
-    topLevel: semanticFirewallConfigFields(config),
-    rules: config.rules
-      .filter((rule) => !APPLAUSE_FIREWALL_RULE_NAMES.has(rule.name))
-      .map((rule) => rule),
-  });
 }

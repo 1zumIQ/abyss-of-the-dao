@@ -524,6 +524,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/cloudflare-waf':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare-waf
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -609,6 +612,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/cloudflare-waf':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare-waf
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
@@ -844,6 +850,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/cloudflare-waf':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare-waf
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
@@ -1295,6 +1304,25 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.115.0
+
+  packages/cloudflare-waf:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   packages/config:
     dependencies:

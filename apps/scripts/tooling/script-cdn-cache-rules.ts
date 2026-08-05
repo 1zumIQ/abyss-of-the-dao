@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from './build-script-assets';
 
 const cacheTtlSchema = z.object({
@@ -218,13 +219,3 @@ function cacheRuleFingerprint(rule: ScriptCdnCacheRule): string {
   return stableSerialize(scriptCdnCacheRuleInput(rule));
 }
 
-function stableSerialize(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const record = value as Readonly<Record<string, unknown>>;
-    return `{${Object.keys(record).sort().map((key) => (
-      `${JSON.stringify(key)}:${stableSerialize(record[key])}`
-    )).join(',')}}`;
-  }
-  return JSON.stringify(value);
-}

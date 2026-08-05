@@ -127,6 +127,14 @@ const sources: ExportSource[] = [
     runtimeKind: 'server',
     grouping: 'file',
   },
+  {
+    name: 'cloudflare-waf',
+    packageJsonPath: 'packages/cloudflare-waf/package.json',
+    idPrefix: 'cloudflare-waf',
+    importPrefix: '@daoyuan/cloudflare-waf',
+    runtimeKind: 'build',
+    grouping: 'file',
+  },
 ];
 
 type ExportKey = { key: string; target: string };

@@ -893,6 +893,7 @@ const {
   search: searchEntries,
   auth: sharedAuthEntries,
   monitoring: monitoringPackageEntries,
+  'cloudflare-waf': cloudflareWafEntries,
 } = derivePackageEntries();
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
@@ -931,6 +932,7 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
 
 const monitoringEntries: PublicEntryDefinition[] = [
   ...monitoringPackageEntries,
+  ...cloudflareWafEntries,
   {
     id: 'wiki.monitoring.server',
     sourceRoot: 'apps/wiki/src/modules/community-monitoring/server',
@@ -3141,6 +3143,11 @@ const uiAllowedEdges: AllowedEntryEdge[] = [
   ...uiEntries,
 ].flatMap(({ id: from }) => uiEntries.map(({ id: to }) => ({ from, to })));
 
+const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'cloudflare-waf.rules', to: 'cloudflare-waf.fingerprint' },
+  { from: 'cloudflare-waf.waf-client', to: 'cloudflare-waf.rules' },
+];
+
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.server', to: 'schema.runtime-environment' },
   { from: 'wiki.monitoring.server', to: 'catalog.applause.server' },
@@ -3794,6 +3801,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/cloudflare-waf/src',
     'packages/schema/src',
     'packages/search/src',
     'packages/ui/src',
@@ -3815,6 +3823,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/generated',
     'packages/auth/src',
     'packages/monitoring/src',
+    'packages/cloudflare-waf/src',
     'packages/schema/src',
     'packages/search/src',
     'packages/ui/src',
@@ -3840,6 +3849,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     ...legacyAllowedEntryEdges,
     ...uiAllowedEdges,
     ...monitoringAllowedEdges,
+    ...cloudflareWafAllowedEdges,
     ...termsUiAllowedEdges,
     ...wikiCatalogClientDataAllowedEdges,
     ...catalogDataAllowedEdges,
