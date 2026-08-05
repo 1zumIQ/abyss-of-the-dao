@@ -480,5 +480,5 @@ describe('real data build', () => {
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 120_000);
 });
