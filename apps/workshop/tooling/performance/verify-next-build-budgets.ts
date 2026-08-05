@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import {
+  assertNextBuildFresh,
   formatWorkshopNextBuildReport,
   readWorkshopNextBuildReport,
   verifyWorkshopNextBuild,
@@ -8,6 +9,13 @@ import {
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const reportOnly = process.argv.includes('--report-only');
+if (!reportOnly) {
+  assertNextBuildFresh(
+    appRoot,
+    ['src', 'tooling', 'next.config.mjs'],
+    '.next/build-manifest.json',
+  );
+}
 const report = reportOnly
   ? readWorkshopNextBuildReport(appRoot)
   : verifyWorkshopNextBuild(appRoot);

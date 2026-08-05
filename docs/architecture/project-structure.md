@@ -347,7 +347,8 @@ Check IP 保留 Vercel 与 Cloudflare 双线。Production 域名由 Cloudflare W
   编辑器、图、Worker/WASM 等按所属 route 或首次真实交互加载。实际修复的
   链路使用现有 import graph 与 fresh production build 检查建立精确门禁，
   不新增通用依赖图框架。import graph 断言随 `pnpm check` 运行；manifest
-  断言只在 fresh `pnpm build` 后的 `verify:local`/CI 构建验证中运行。Wiki
+  断言在 `verify:local` 构建验证中运行，并对 `.next` 产物做新鲜度检查
+  （源码晚于产物即失败并要求先跑 Vercel 线 `build:vercel`）。Wiki
   与 Workshop 分开实施；每个切片只处理一条已证明的链，优先处理页面专属
   重 runtime 误入，并在同一切片加入相应门禁。Markdown 隔离不自动触发
   服务端迁移；只有无客户端交互且能保持安全、DOM/CSS、可访问性与渲染语义
@@ -809,7 +810,8 @@ GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
 contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
-Navigation Playwright、全仓 Production build、Next build budgets、真实 HTTP
+Navigation Playwright、全仓 Production build、Next 构建结构不变量（路由
+专属重依赖与 Sharp/Workflow owner 断言）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
 `GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖

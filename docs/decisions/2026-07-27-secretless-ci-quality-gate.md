@@ -27,7 +27,7 @@ Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provide
 2. 删除仅为共享 runner 存在的 `check:ci`、`build:ci`、Workshop heap wrapper、
    Catalog 单 worker/file 串行设置和四个 300 秒 timeout。
 3. 保留正常本地 `pnpm check`、`pnpm build` 以及数据库、WASM、Playwright、
-   build budget、HTTP semantics 和 production browser owning commands。
+   Next 构建结构不变量、HTTP semantics 和 production browser owning commands。
 4. 根 `pnpm verify:local` 顺序组合完整发布前本地门禁，Husky `pre-push`
    强制执行该脚本；只有本地门禁通过后才允许 push。
 5. `verify:local` 不安装依赖，不读取远端 Provider 环境，不执行 migration、
@@ -50,7 +50,8 @@ Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provide
 - image normalizer 资源预算；
 - Navigation Playwright；
 - 全仓 `pnpm build`；
-- Workshop Next build budgets、真实 HTTP semantics；
+- Workshop Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner
+  断言）、真实 HTTP semantics；
 - desktop、320px、360px、no-JS、forced-colors/reduced-motion production flows。
 
 ## 后果

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import {
+  assertNextBuildFresh,
   formatWikiRouteRuntimeBoundaryReport,
   verifyWikiRouteRuntimeBoundaries,
 } from './route-runtime-boundaries';
@@ -14,6 +15,8 @@ const distDir = distDirArgument < 0
 if (!distDir) {
   throw new Error('--dist-dir requires a project-local path.');
 }
+
+assertNextBuildFresh(appRoot, ['src', 'tooling', 'next.config.mjs'], distDir);
 
 const report = verifyWikiRouteRuntimeBoundaries(appRoot, distDir);
 process.stdout.write(`${formatWikiRouteRuntimeBoundaryReport(report)}\n`);
