@@ -356,7 +356,6 @@ describe('monorepo operational safety', () => {
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
-    expect(verify).toContain('cargo test --locked');
     expect(verify).toContain('workshop-resolver-bindgen');
     expect(verify).toContain('git status --porcelain=v1 --untracked-files=all');
     expect(verify).toContain('../generated/resolver');

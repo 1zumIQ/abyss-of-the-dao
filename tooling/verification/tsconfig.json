@@ -5,5 +5,5 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/verification-tsconfig.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["module-boundaries"]
+  "include": ["module-boundaries", "tests", "vitest.config.ts"]
 }

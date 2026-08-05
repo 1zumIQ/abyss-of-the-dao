@@ -112,7 +112,6 @@ packages/
 └── ui/
 
 tooling/
-├── architecture/
 ├── dev/
 └── verification/
 
@@ -683,7 +682,7 @@ deploy。图片同步以精确 origin 识别自有 CDN source，默认先验证�
 @import "../modules/auth/ui/auth.css";
 ```
 
-Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`，并排除生成的架构 baseline。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
+Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
 
 ## 10. Tasks 与命令
 
@@ -809,7 +808,7 @@ Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pn
 GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
-contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
+contract/rebaseline/current-lineage、Resolver WASM drift、
 Navigation Playwright、全仓 Production build、Next 构建结构不变量（路由
 专属重依赖与 Sharp/Workflow owner 断言）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
@@ -849,7 +848,7 @@ apps/scripts/e2e
 2. Workshop 与 Scripts 已成为独立可构建、可关闭的 Next.js zone。
 3. Config、UI、Catalog、Catalog Data 与 Auth 已进入独立 workspace，并使用显式 exports。
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
-5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
+5. 本地/Vercel multi-zone、环境开关与任务图已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。
 7. Check IP 已作为第四个独立 app 接入并保留 Vercel/Cloudflare 双线；生产域名由 Cloudflare Workers 承载，不改变既有 Multi-Zone route ownership。
 
@@ -864,4 +863,4 @@ apps/scripts/e2e
 - Widget runtime 不进入共享 Catalog package。
 - Shared UI 不包含业务语义或 app layout。
 - 所有跨 workspace import 通过显式 `@daoyuan/*` exports。
-- 架构 baseline、模块边界与浏览器验证共同约束上述不变量。
+- 模块边界与浏览器验证共同约束上述不变量。

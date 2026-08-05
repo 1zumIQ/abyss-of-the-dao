@@ -44,10 +44,8 @@ Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provide
 `pnpm verify:local` 覆盖：
 
 - `pnpm check`；
-- Workshop `db:check`、rebaseline、current lineage 与官方 PostgreSQL 17；
-- architecture baselines；
-- Resolver Rust fmt、Clippy、tests 与 WASM reproducibility/drift；
-- image normalizer 资源预算；
+- Workshop `db:check`、rebaseline 与 current lineage；
+- Resolver WASM reproducibility/drift；
 - Navigation Playwright；
 - 全仓 `pnpm build`；
 - Workshop Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner

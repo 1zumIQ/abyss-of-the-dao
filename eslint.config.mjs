@@ -20,7 +20,6 @@ const typeCheckedFiles = [
   "apps/*/tooling/**/*.{ts,tsx,mts,cts}",
   "packages/*/src/**/*.{ts,tsx,mts,cts}",
   "packages/catalog-data/generated/**/*.{ts,mts,cts}",
-  "tooling/architecture/src/**/*.{ts,mts,cts}",
   "tooling/verification/**/*.{ts,mts,cts}",
   "tooling/dev/**/*.{ts,mts,cts}",
   "e2e/**/*.{ts,mts,cts}",

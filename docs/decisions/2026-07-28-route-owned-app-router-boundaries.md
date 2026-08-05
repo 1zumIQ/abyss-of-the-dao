@@ -186,7 +186,7 @@ build 仍能证明的链路。
 为实际实施并由 fresh production build 证明存在问题的 route 增加少量精确回归
 gate：
 
-- 源码层复用 `tooling/architecture` 已有的静态 import graph，断言目标 route
+- 源码层复用 `tooling/verification` 已有的静态 import graph，断言目标 route
   不再到达已确认的 sibling page、Markdown renderer 或无关编辑器 runtime；
 - 产物层复用现有临时 Next build、client-reference manifest 与 Workshop build
   budget 读取能力，断言选定的非 Markdown route 不包含 `react-markdown`、
