@@ -41,17 +41,21 @@ export function parseCliOptions(
     const argument = input.args[index];
     if (!argument.startsWith('-') || argument === '-') continue;
     const flag = argument.split('=')[0]!;
+    const equalsValue = argument.includes('=') ? argument.slice(flag.length + 1) : null;
     if (flag === '--') continue;
     if (!knownFlags.has(flag)) {
       throw new Error(input.unknownError.includes('%s')
         ? input.unknownError.replace('%s', flag)
         : input.unknownError);
     }
+    if (!requiredFlags.has(flag)) continue;
+    if (equalsValue !== null && equalsValue !== '') continue;
     const next = input.args[index + 1];
     if (
-      requiredFlags.has(flag)
-      && !argument.includes('=')
-      && (next === undefined || next.startsWith('-'))
+      equalsValue === ''
+      || next === undefined
+      || next === ''
+      || next.startsWith('-')
     ) {
       throw new Error(
         input.missingValueError
@@ -72,7 +76,11 @@ export function parseCliOptions(
 
   const normalized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(parsed)) {
-    normalized[key] = typeof value === 'number' ? String(value) : value;
+    // mri accumulates repeated flags into arrays; take the last occurrence so
+    // repeated boolean/value flags keep the historical idempotent/last-wins
+    // behavior instead of silently toggling off (e.g. `--apply --apply`).
+    const last = Array.isArray(value) ? value.at(-1) : value;
+    normalized[key] = typeof last === 'number' ? String(last) : last;
   }
   return normalized;
 }

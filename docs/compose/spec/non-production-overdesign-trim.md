@@ -39,6 +39,8 @@ App-local (genuinely diverged, stays in apps): rule definitions (5 vs 4 rules, r
 
 Behavior parity is the contract: fingerprint output strings must not change; the existing fingerprint/plan tests in both apps stay and pass; the engine tests move to the package (single home, still run via each app's suite through the package's own vitest run).
 
+Amended (review F3): the `unexpectedManagedRuleFields` unexpected-fields key was unified to `groups` (the workshop name) — the old wiki engine emitted `conditionGroups`, so wiki `firewallRuleFingerprint` strings differ from the pre-refactor byte output. Safe because fingerprints are never persisted and every comparison is same-version runtime (desired vs current at sync time); no test asserts the old key. The engine tests remain in the two app suites (which exercise the shared code through the wrappers); no duplicate package-level suite was added per the AGENTS.md no-over-testing rule (review F2).
+
 ### S2.2 Migration suite shared plumbing
 
 New internal module `apps/workshop/tooling/database/migration-plumbing.ts` (single consumer: workshop tooling; stays in-app, not `packages/*`). It consolidates:
@@ -99,7 +101,7 @@ Attempted but NOT merged: the boundary checker's area model blocks cross-area fi
 
 ## Tasks
 
-- [ ] T1: Create `packages/cloudflare-waf` with the fingerprint engine, parameterized waf-client, and rules core — acceptance: `./fingerprint`, `./waf-client`, `./rules` exports exist; engine tests moved into the package and green (covers: S2.1)
+- [ ] T1: Create `packages/cloudflare-waf` with the fingerprint engine, parameterized waf-client, and rules core — acceptance: `./fingerprint`, `./waf-client`, `./rules` exports exist; engine behavior proven green through both app suites (covers: S2.1)
 - [ ] T2: Migrate wiki firewall stack (config types/data, rules, client, sync) onto `@daoyuan/cloudflare-waf` — acceptance: wiki firewall tests green; fingerprint behavior unchanged (covers: S2.1; depends: T1)
 - [ ] T3: Migrate workshop firewall stack (incl. `set-artifact-emergency.ts`) onto the package — acceptance: workshop firewall tests green; emergency semantics unchanged (covers: S2.1; depends: T1)
 - [ ] T4: Migrate `apps/scripts/tooling/script-cdn-cache-rules.ts` to the shared `stableSerialize`; delete its private copy — acceptance: scripts CDN tests green; private copy gone (covers: S2.1; depends: T1)
