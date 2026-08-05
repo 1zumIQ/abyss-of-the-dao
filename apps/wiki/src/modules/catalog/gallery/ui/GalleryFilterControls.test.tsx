@@ -8,7 +8,7 @@ import {
   REALM_TIERS,
   WORLDS,
 } from '@daoyuan/catalog/character/domain';
-import { Sheet, SheetContent, SheetTitle } from '@daoyuan/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@daoyuan/ui/sheet';
 
 import {
   GalleryFilterControls,
@@ -22,6 +22,7 @@ describe('GalleryFilterControls', () => {
       <Sheet defaultOpen>
         <SheetContent showCloseButton={false} aria-label="人物筛选">
           <SheetTitle>人物筛选</SheetTitle>
+          <SheetDescription>当前显示 全部 位人物</SheetDescription>
           <div className="c-filter-sheet__body c-scroll-region">
             <GalleryFilterControls
               genders={new Set(GENDERS)}
