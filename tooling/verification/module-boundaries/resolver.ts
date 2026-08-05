@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { exports as resolveExports, imports as resolveImports } from 'resolve.exports';
 
 export type ProjectModuleResolver = {
   compilerOptions: ts.CompilerOptions;
@@ -161,19 +162,14 @@ function resolveWorkspacePackage(
   if (!workspacePackage) return null;
 
   const exportKey = parsed.subpath ? `./${parsed.subpath}` : '.';
-  const exportMatch = findPackageMapMatch(workspacePackage.exports, exportKey);
-  if (exportMatch) {
-    const target = selectRuntimeTarget(exportMatch.target);
-    if (target?.startsWith('./')) {
-      const substitutedTarget = exportMatch.patternValue === null
-        ? target
-        : target.replaceAll('*', exportMatch.patternValue);
-      const exportedFile = resolveFileCandidate(path.resolve(
-        workspacePackage.root,
-        substitutedTarget,
-      ));
-      if (exportedFile) return normalizeLocalPath(projectRoot, exportedFile);
-    }
+  const exportedTargets = resolvePackageTargets(workspacePackage.exports, exportKey);
+  for (const target of exportedTargets) {
+    if (!target.startsWith('./')) continue;
+    const exportedFile = resolveFileCandidate(path.resolve(
+      workspacePackage.root,
+      target,
+    ));
+    if (exportedFile) return normalizeLocalPath(projectRoot, exportedFile);
   }
 
   if (!parsed.subpath) return null;
@@ -208,72 +204,47 @@ function resolvePackageImport(
   imports: PackageImports,
   specifier: string,
 ): string | null | undefined {
-  const match = findPackageImportMatch(imports, specifier);
-  if (!match) return undefined;
-  const target = selectRuntimeTarget(match.target);
-  if (!target?.startsWith('./')) return null;
-  const substitutedTarget = match.patternValue === null
-    ? target
-    : target.replaceAll('*', match.patternValue);
-  const absoluteTarget = path.resolve(projectRoot, substitutedTarget);
-  if (!fs.existsSync(absoluteTarget) || !fs.statSync(absoluteTarget).isFile()) return null;
-  return normalizeLocalPath(projectRoot, absoluteTarget);
-}
-
-function findPackageImportMatch(
-  imports: PackageImports,
-  specifier: string,
-): { target: PackageImportTarget; patternValue: string | null } | null {
-  return findPackageMapMatch(imports, specifier);
-}
-
-function findPackageMapMatch(
-  entries: PackageImports,
-  specifier: string,
-): { target: PackageImportTarget; patternValue: string | null } | null {
-  const exact = entries[specifier];
-  if (exact !== undefined) return { target: exact, patternValue: null };
-
-  const patterns = Object.entries(entries)
-    .map(([key, target]) => {
-      const wildcardIndex = key.indexOf('*');
-      if (wildcardIndex === -1 || wildcardIndex !== key.lastIndexOf('*')) return null;
-      const prefix = key.slice(0, wildcardIndex);
-      const suffix = key.slice(wildcardIndex + 1);
-      if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) return null;
-      return {
-        key,
-        target,
-        patternValue: specifier.slice(prefix.length, specifier.length - suffix.length),
-      };
-    })
-    .filter((match): match is NonNullable<typeof match> => match !== null)
-    .sort((left, right) => right.key.length - left.key.length);
-  return patterns[0] ?? null;
-}
-
-function selectRuntimeTarget(target: PackageImportTarget): string | null {
-  if (typeof target === 'string') return target;
-  if (target === null) return null;
-  if (isPackageImportTargetArray(target)) {
-    for (const candidate of target) {
-      const selected = selectRuntimeTarget(candidate);
-      if (selected) return selected;
-    }
-    return null;
-  }
-  for (const [condition, candidate] of Object.entries(target)) {
-    if (condition === 'types' || candidate === null) continue;
-    const selected = selectRuntimeTarget(candidate);
-    if (selected) return selected;
+  const targets = resolvePackageImportsTargets(imports, specifier);
+  if (targets.length === 0) return undefined;
+  for (const target of targets) {
+    if (!target.startsWith('./')) continue;
+    const absoluteTarget = path.resolve(projectRoot, target);
+    if (!fs.existsSync(absoluteTarget) || !fs.statSync(absoluteTarget).isFile()) return null;
+    return normalizeLocalPath(projectRoot, absoluteTarget);
   }
   return null;
 }
 
-function isPackageImportTargetArray(
-  target: PackageImportTarget,
-): target is readonly PackageImportTarget[] {
-  return Array.isArray(target);
+const providerConditions = { conditions: ['cloudflare'] } as const;
+
+/**
+ * Provider variant maps ({ cloudflare, default }) select the cloudflare
+ * implementation, which is the file the registered boundary entries track.
+ */
+function resolvePackageTargets(
+  entries: PackageImports,
+  specifier: string,
+): readonly string[] {
+  if (Object.keys(entries).length === 0) return [];
+  try {
+    const output = resolveExports({ exports: entries }, specifier, providerConditions);
+    return output ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function resolvePackageImportsTargets(
+  entries: PackageImports,
+  specifier: string,
+): readonly string[] {
+  if (Object.keys(entries).length === 0) return [];
+  try {
+    const output = resolveImports({ imports: entries }, specifier, providerConditions);
+    return output ?? [];
+  } catch {
+    return [];
+  }
 }
 
 function fallbackResolve(

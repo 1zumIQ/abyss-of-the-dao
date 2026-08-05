@@ -1,0 +1,245 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ModuleRuntimeKind, PublicEntryDefinition } from './config';
+
+/**
+ * Public entries whose location is defined by a package exports map are
+ * derived from that package.json at module load, so the registered import
+ * surface cannot drift from what consumers can actually import. Adding an
+ * export to the package automatically registers it as a boundary entry here.
+ */
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+
+type ExportSource = {
+  /** key under which the derived entries are returned */
+  name: string;
+  packageJsonPath: string;
+  idPrefix: string;
+  importPrefix: string;
+  runtimeKind: ModuleRuntimeKind | ((key: string, target: string) => ModuleRuntimeKind);
+  toId?: (key: string) => string;
+  idMap?: Record<string, string>;
+  skip?: (key: string, target: string) => boolean;
+  /**
+   * 'file' registers every export key as its own entry.
+   * 'directory' groups a main export with sibling files under the same
+   * directory as additional entries, so one directory exposes one boundary
+   * entry with multiple import paths.
+   */
+  grouping: 'file' | 'directory';
+};
+
+const defaultToId = (prefix: string) => (key: string) =>
+  `${prefix}.${key.slice(2).replace(/\.[^./]*$/, '').replaceAll('/', '-')}`;
+
+const catalogKinds: Record<string, ModuleRuntimeKind> = {
+  './terms/popover/markdown': 'client',
+};
+
+const catalogDataKinds: Record<string, ModuleRuntimeKind> = {
+  './server': 'server',
+  './image-normalizer': 'server',
+  './paths': 'build',
+  './term-summaries': 'build',
+  './term-summary-prompt': 'build',
+};
+
+const sources: ExportSource[] = [
+  {
+    name: 'catalog',
+    packageJsonPath: 'packages/catalog/package.json',
+    idPrefix: 'catalog',
+    importPrefix: '@daoyuan/catalog',
+    runtimeKind: (key) => catalogKinds[key] ?? 'browser-safe',
+    toId: (key) => `catalog.${key.slice(2).replaceAll('/', '.')}`,
+    idMap: {
+      './embed/protocol/messages': 'catalog.modal.embed.protocol',
+    },
+    skip: (key) => key.endsWith('.css'),
+    grouping: 'directory',
+  },
+  {
+    name: 'catalog-data',
+    packageJsonPath: 'packages/catalog-data/package.json',
+    idPrefix: 'catalog-data',
+    importPrefix: '@daoyuan/catalog-data',
+    runtimeKind: (key) => catalogDataKinds[key] ?? 'browser-safe',
+    idMap: {
+      './server': 'catalog.data.server',
+    },
+    skip: (key) => key === './build',
+    grouping: 'file',
+  },
+  {
+    name: 'ui',
+    packageJsonPath: 'packages/ui/package.json',
+    idPrefix: 'ui',
+    importPrefix: '@daoyuan/ui',
+    runtimeKind: (_key, target) => {
+      if (target.includes('/src/components/')) return 'client';
+      if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
+      return 'browser-safe';
+    },
+    idMap: {
+      './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
+      './dialog.css': 'ui.dialog-styles',
+      './mobile-shell.css': 'ui.mobile-shell-styles',
+    },
+    grouping: 'file',
+  },
+  {
+    name: 'schema',
+    packageJsonPath: 'packages/schema/package.json',
+    idPrefix: 'schema',
+    importPrefix: '@daoyuan/schema',
+    runtimeKind: 'browser-safe',
+    grouping: 'file',
+  },
+  {
+    name: 'search',
+    packageJsonPath: 'packages/search/package.json',
+    idPrefix: 'search',
+    importPrefix: '@daoyuan/search',
+    runtimeKind: 'browser-safe',
+    grouping: 'file',
+  },
+  {
+    name: 'auth',
+    packageJsonPath: 'packages/auth/package.json',
+    idPrefix: 'shared-auth',
+    importPrefix: '@daoyuan/auth',
+    runtimeKind: (key) => {
+      const subpath = key.slice(2);
+      return subpath.startsWith('server/') || subpath.endsWith('/server') ? 'server' : 'browser-safe';
+    },
+    idMap: {
+      './server/dpop-consumer': 'shared-auth.dpop-consumer-server',
+      './server/principal': 'shared-auth.principal-server',
+    },
+    grouping: 'file',
+  },
+  {
+    name: 'monitoring',
+    packageJsonPath: 'packages/monitoring/package.json',
+    idPrefix: 'monitoring',
+    importPrefix: '@daoyuan/monitoring',
+    runtimeKind: 'server',
+    grouping: 'file',
+  },
+];
+
+type ExportKey = { key: string; target: string };
+
+function loadExports(source: ExportSource): ExportKey[] {
+  const packageJson = JSON.parse(
+    readFileSync(path.join(repoRoot, source.packageJsonPath), 'utf8'),
+  ) as { exports?: unknown };
+  if (typeof packageJson.exports !== 'object' || packageJson.exports === null) {
+    throw new Error(`No exports map in ${source.packageJsonPath}; cannot derive boundary entries.`);
+  }
+  const packageDir = path.posix.dirname(source.packageJsonPath);
+  const entries = Object.entries(packageJson.exports as Record<string, unknown>);
+  const seen = new Set<string>();
+  return entries
+    .filter(([key]) => key.startsWith('./'))
+    .filter(([key, target]) => !source.skip?.(key, target as string))
+    .map(([key, target]): ExportKey => {
+      if (typeof target !== 'string') {
+        throw new Error(`Export ${source.packageJsonPath} ${key} is not a plain file target; cannot derive a boundary entry.`);
+      }
+      if (seen.has(key)) throw new Error(`Duplicate export key ${key} in ${source.packageJsonPath}.`);
+      seen.add(key);
+      return { key, target: path.posix.join(packageDir, target.replace(/^\.\//, '')) };
+    });
+}
+
+function entryId(source: ExportSource, key: string): string {
+  return source.idMap?.[key] ?? source.toId?.(key) ?? defaultToId(source.idPrefix)(key);
+}
+
+function isIndexTarget(target: string): boolean {
+  return /^index\./.test(path.posix.basename(target));
+}
+
+function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
+  const exports = loadExports(source);
+  if (exports.length === 0) return [];
+
+  if (source.grouping === 'file') {
+    return exports.map(({ key, target }) => ({
+      id: entryId(source, key),
+      sourceRoot: isIndexTarget(target) ? path.posix.dirname(target) : target,
+      entryFile: target,
+      importPath: `${source.importPrefix}/${key.slice(2)}`,
+      runtimeKind: typeof source.runtimeKind === 'function' ? source.runtimeKind(key, target) : source.runtimeKind,
+    }));
+  }
+
+  const byDir = new Map<string, ExportKey[]>();
+  for (const entry of exports) {
+    const dir = path.posix.dirname(entry.target);
+    byDir.set(dir, [...(byDir.get(dir) ?? []), entry]);
+  }
+
+  const consumed = new Set<string>();
+  const entries: PublicEntryDefinition[] = [];
+  for (const [dir, members] of byDir) {
+    const indexMain = members.find((member) => isIndexTarget(member.target));
+    if (!indexMain) continue;
+    const additional = members
+      .filter((member) => member !== indexMain)
+      .map(({ key, target }) => ({
+        entryFile: target,
+        importPath: `${source.importPrefix}/${key.slice(2)}`,
+      }));
+    for (const member of members) consumed.add(member.key);
+    entries.push({
+      id: entryId(source, indexMain.key),
+      sourceRoot: dir,
+      entryFile: indexMain.target,
+      importPath: `${source.importPrefix}/${indexMain.key.slice(2)}`,
+      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
+      runtimeKind: typeof source.runtimeKind === 'function'
+        ? source.runtimeKind(indexMain.key, indexMain.target)
+        : source.runtimeKind,
+    });
+  }
+  for (const [dir, members] of byDir) {
+    const open = members.filter((member) => !consumed.has(member.key));
+    if (open.length === 0) continue;
+    const [main, ...sameDir] = open;
+    const sameDirKeys = new Set(sameDir.map(({ key }) => key));
+    const nested = exports.filter(
+      (entry) =>
+        !consumed.has(entry.key) &&
+        !sameDirKeys.has(entry.key) &&
+        entry.key !== main.key &&
+        entry.target.startsWith(`${dir}/`),
+    );
+    const additional = [...sameDir, ...nested].map(({ key, target }) => ({
+      entryFile: target,
+      importPath: `${source.importPrefix}/${key.slice(2)}`,
+    }));
+    for (const member of [...open, ...nested]) consumed.add(member.key);
+    entries.push({
+      id: entryId(source, main.key),
+      sourceRoot: dir,
+      entryFile: main.target,
+      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
+      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
+      runtimeKind: typeof source.runtimeKind === 'function'
+        ? source.runtimeKind(main.key, main.target)
+        : source.runtimeKind,
+    });
+  }
+  return entries;
+}
+
+export function derivePackageEntries(): Record<string, PublicEntryDefinition[]> {
+  const result: Record<string, PublicEntryDefinition[]> = {};
+  for (const source of sources) {
+    result[source.name] = deriveFromSource(source);
+  }
+  return result;
+}
