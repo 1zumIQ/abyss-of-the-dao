@@ -3580,6 +3580,13 @@ migratedPublicEntries.push(
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'platform.fonts',
+    sourceRoot: 'apps/wiki/src/platform/fonts',
+    entryFile: 'apps/wiki/src/platform/fonts/config.ts',
+    importPath: '@/platform/fonts/config',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'platform.image',
     sourceRoot: 'apps/wiki/src/platform/image',
     entryFile: 'apps/wiki/src/platform/image/index.ts',
@@ -3613,6 +3620,11 @@ migratedPublicEntries.push(
         entryFile:
           'apps/wiki/src/platform/providers/cloudflare/catalog-search.ts',
         importPath: '#wiki/provider/catalog-search',
+      },
+      {
+        entryFile:
+          'apps/wiki/src/platform/providers/cloudflare/fonts.ts',
+        importPath: '#wiki/provider/fonts',
       },
       {
         entryFile:
@@ -4390,7 +4402,10 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.loading', to: 'platform.image.client' },
   { from: 'catalog.modal.ui', to: 'platform.image.client' },
   { from: 'catalog.character.query', to: 'platform.providers.server' },
+  { from: 'catalog.publishing.server', to: 'platform.providers.server' },
+  { from: 'catalog.publishing.server', to: 'platform.fonts' },
   { from: 'platform.http.server', to: 'platform.providers.server' },
+  { from: 'platform.fonts', to: 'platform.assets' },
   { from: 'platform.image.client', to: 'platform.image' },
   { from: 'platform.image.client', to: 'platform.providers.client' },
   { from: 'platform.providers.client', to: 'platform.image' },
@@ -4400,6 +4415,7 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'platform.providers.server', to: 'catalog.versioning' },
   { from: 'platform.providers.server', to: 'catalog-data.search-metadata' },
   { from: 'platform.providers.server', to: 'platform.assets' },
+  { from: 'platform.providers.server', to: 'platform.fonts' },
   { from: 'platform.providers.server', to: 'platform.http' },
   { from: 'platform.providers.server', to: 'platform.image' },
 ];

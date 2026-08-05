@@ -8,6 +8,9 @@ import {
   parseWikiProviderAssetOriginConfig as parseCloudflareAssetOrigin,
 } from './cloudflare/assets';
 import {
+  parseWikiProviderFontOriginConfig as parseCloudflareFontOrigin,
+} from './cloudflare/fonts';
+import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
   WIKI_MONITORING_CACHE_OPTIONS as CLOUDFLARE_MONITORING_OPTIONS,
 } from './cloudflare/cache-headers';
@@ -31,6 +34,9 @@ import {
 import {
   parseWikiProviderAssetOriginConfig as parseVercelAssetOrigin,
 } from './vercel/assets';
+import {
+  parseWikiProviderFontOriginConfig as parseVercelFontOrigin,
+} from './vercel/fonts';
 import {
   createWikiProviderCacheHeaders as createVercelCacheHeaders,
   WIKI_MONITORING_CACHE_OPTIONS as VERCEL_MONITORING_OPTIONS,
@@ -104,6 +110,20 @@ describe('Wiki provider leaf contracts', () => {
       .toBe('https://cloudflare-assets.example');
     expect(parseVercelAssetOrigin(environment).origin)
       .toBe('https://vercel-assets.example');
+  });
+
+  it('reads only the selected font origin', () => {
+    const environment = {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      VERCEL_ENV: 'preview',
+      DAOYUAN_FONT_ORIGIN: 'https://cloudflare-fonts.example',
+      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://vercel-fonts.example',
+    };
+
+    expect(parseCloudflareFontOrigin(environment).origin)
+      .toBe('https://cloudflare-fonts.example');
+    expect(parseVercelFontOrigin(environment).origin)
+      .toBe('https://vercel-fonts.example');
   });
 
   it('fails closed only for Cloudflare zone paths', async () => {

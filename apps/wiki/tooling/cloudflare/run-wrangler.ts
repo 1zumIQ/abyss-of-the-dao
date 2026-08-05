@@ -61,6 +61,7 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_SCRIPTS_ZONE_ENABLED: z.literal('true').optional(),
   SCRIPTS_ZONE_ORIGIN: bareHttpsOriginSchema.optional(),
   DAOYUAN_ASSET_ORIGIN: bareHttpsOriginSchema,
+  DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
 });

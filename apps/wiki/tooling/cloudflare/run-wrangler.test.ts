@@ -36,6 +36,7 @@ function deploymentInput(target: 'preview' | 'production') {
     NEXT_PUBLIC_LEGACY_ORIGINS: '',
     APPLAUSE_ALLOWED_ORIGINS: '',
     DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
+    DAOYUAN_FONT_ORIGIN: 'https://fonts.example',
     DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
     CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
   };
