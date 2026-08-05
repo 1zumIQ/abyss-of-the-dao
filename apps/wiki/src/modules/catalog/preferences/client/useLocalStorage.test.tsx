@@ -36,9 +36,11 @@ describe('useLocalStorageState', () => {
     await waitFor(() => {
       expect(screen.getByTestId('stored-value')).toHaveTextContent('stored');
     });
-    expect(JSON.parse(window.localStorage.getItem('hydration-test-key') ?? 'null')).toEqual({
-      schemaVersion: 1,
-      data: 'stored',
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('hydration-test-key') ?? 'null')).toEqual({
+        schemaVersion: 1,
+        data: 'stored',
+      });
     });
   });
 });
