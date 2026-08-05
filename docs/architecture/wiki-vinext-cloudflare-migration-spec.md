@@ -270,6 +270,10 @@ schema、adapter interface、migration command 或占位实现。
   一致。Cloudflare 的 `DAOYUAN_AUTH_SESSION_SECRET` 与 readiness credential 独立生成；
   Preview 和 Production 的所有此类值彼此隔离。
 - `BLOB_READ_WRITE_TOKEN` 不进入 Worker bindings；字体上传继续是显式 tooling operation。
+  OG 分享图片的字体读取侧已接入 provider pattern：Cloudflare 选择
+  `DAOYUAN_FONT_ORIGIN`、Vercel 选择 `NEXT_PUBLIC_FONT_CDN_BASE_URL`（两者都是
+  必填的 bare HTTPS origin，字体字节继续留存在 Vercel Blob，直到 R2 侧提供等价物），
+  `og-render` 不再内置任何平台字体 URL。
 - Text/JSON variables 在 Cloudflare dashboard/API 中可读且不加密。这是用户明确接受的
   威胁模型偏离；任何日志、错误、build artifact 与审计摘要仍不得输出变量值。
 - Text/JSON variable 的实际 credential/HMAC/key 值不进入 Git。按环境区分、被 Git
