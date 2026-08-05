@@ -79,11 +79,11 @@ vi.mock('@/modules/catalog/lore/client', () => ({
   },
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
   useRouter: () => ({ replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
-}));
+}); });
 
 vi.mock('@daoyuan/catalog/terms/popover', async () => {
   const actual = await vi.importActual<typeof import('@daoyuan/catalog/terms/popover')>(

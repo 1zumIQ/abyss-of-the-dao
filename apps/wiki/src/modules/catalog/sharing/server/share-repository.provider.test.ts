@@ -2,9 +2,14 @@
  * @vitest-environment node
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Redis } from '@upstash/redis';
+import {
+  assertRedisKeysCleaned,
+  createRedisProviderClient,
+  describeRedisProvider,
+} from '@/tooling/testing/redis-provider-harness';
 import { randomUUID } from 'node:crypto';
-import { Redis } from '@upstash/redis';
 import {
   createUpstashRedisStoreFromClient,
   readRedisRestConfig,
@@ -14,36 +19,19 @@ import {
   createRedisShareStore,
 } from './share-repository';
 
-const providerEnabled = process.env.DAOYUAN_TEST_SHARING_REDIS === '1';
-const describeProvider = providerEnabled ? describe : describe.skip;
-
-vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
-
-describeProvider('Upstash sharing repository provider contract', () => {
+describeRedisProvider('DAOYUAN_TEST_SHARING_REDIS', 'Upstash sharing repository provider contract', () => {
   const namespace = randomUUID().replace(/-/g, '');
   const ids = [`provider_${namespace}_valid`, `provider_${namespace}_invalid`];
   const keys = ids.map((id) => `share:${id}`);
   let redis: Redis;
 
   beforeAll(() => {
-    redis = new Redis({
-      ...readRedisRestConfig(process.env),
-      retry: { retries: 0 },
-      signal: () => AbortSignal.timeout(5_000),
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    });
+    redis = createRedisProviderClient(readRedisRestConfig(process.env));
   });
 
   afterAll(async () => {
     if (!redis) return;
-    try {
-      await Promise.all(keys.map((key) => redis.del(key)));
-      const remaining = await redis.exists(...keys);
-      if (remaining !== 0) throw new Error('Provider test keys remain');
-    } catch {
-      throw new Error(`Redis provider cleanup failed for Sharing namespace ${namespace}`);
-    }
+    await assertRedisKeysCleaned(redis, keys, `Sharing namespace ${namespace}`);
   });
 
   it('preserves SET NX EX, the share keyspace, and stored payload parsing', async () => {

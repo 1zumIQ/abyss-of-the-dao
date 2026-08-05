@@ -131,11 +131,11 @@ vi.mock('@/modules/catalog/gallery/client/use-gallery-search-index', async () =>
   };
 });
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 const mockData: GalleryData = {
   sourceVersion: 'v51',

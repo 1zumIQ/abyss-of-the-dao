@@ -16,10 +16,10 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
-}));
+}); });
 
 describe('agent Markdown route handlers', () => {
   beforeEach(() => {

@@ -12,10 +12,10 @@ vi.mock('@/modules/catalog/changelog/ui', async () => {
   };
 });
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/changelog',
-}));
+}); });
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');

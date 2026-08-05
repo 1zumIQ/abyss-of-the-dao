@@ -16,10 +16,10 @@ import { ToastProvider } from '@/shared/ui';
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   __esModule: true,
   usePathname: () => '/embed/applause',
-}));
+}); });
 
 const CHANNEL_ID = 'fixture-channel-1234';
 const OWNER_ID = 'fixture-owner-1234';

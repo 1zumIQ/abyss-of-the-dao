@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { provider } from '@/tooling/testing/render-with-providers';
+import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { ToastProvider } from '@/shared/ui';
+import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 
@@ -16,12 +17,12 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 vi.mock('@/modules/catalog/sharing/server', async () => {
   const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
@@ -34,24 +35,21 @@ vi.mock('@/modules/catalog/sharing/server', async () => {
 });
 
 function renderSharePage(node: React.ReactNode) {
-  return render(
-    <ToastProvider>
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider>
-            <GalleryClientProvider dependencies={{
-              openSettings: vi.fn(),
-              consumePendingModalTarget: () => undefined,
-              resolveFortuneIndexPath: fortuneIndexPath,
-              resolveLoreIndexPath: loreIndexPath,
-            }}>
-              {node}
-            </GalleryClientProvider>
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>
-    </ToastProvider>,
-  );
+  return renderWithProviders(node, {
+    providers: [
+      provider(ToastProvider),
+      provider(UserPreferencesProvider, { initialVersion: 'v51' }),
+      provider(ModalInteractionProvider),
+      provider(GalleryClientProvider, {
+        dependencies: {
+          openSettings: vi.fn(),
+          consumePendingModalTarget: () => undefined,
+          resolveFortuneIndexPath: fortuneIndexPath,
+          resolveLoreIndexPath: loreIndexPath,
+        },
+      }),
+    ],
+  });
 }
 
 const readyResult = {

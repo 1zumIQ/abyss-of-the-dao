@@ -56,9 +56,9 @@ const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(
   'indexedDB',
 );
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: () => pathname,
-}));
+}); });
 
 const AUTHENTICATED_SESSION = {
   authenticated: true,

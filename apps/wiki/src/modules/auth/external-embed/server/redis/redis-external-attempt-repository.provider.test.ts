@@ -2,21 +2,21 @@
  * @vitest-environment node
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Redis } from '@upstash/redis';
+import {
+  assertRedisKeysCleaned,
+  createRedisProviderClient,
+  describeRedisProvider,
+} from '@/tooling/testing/redis-provider-harness';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Redis } from '@upstash/redis';
 import {
   createUpstashRedisStoreFromClient,
   readRedisRestConfig,
 } from '@/platform/redis/server';
 import { RedisExternalEmbedAttemptRepository } from './redis-external-attempt-repository';
 
-const providerEnabled = process.env.DAOYUAN_TEST_AUTH_EMBED_REDIS === '1';
-const describeProvider = providerEnabled ? describe : describe.skip;
-
-vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
-
-describeProvider('Upstash external embed Auth attempt provider contract', () => {
+describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed Auth attempt provider contract', () => {
   const environment = 'development' as const;
   const attemptId = randomBytes(24).toString('base64url');
   const namespace = randomUUID().replace(/-/gu, '');
@@ -26,13 +26,7 @@ describeProvider('Upstash external embed Auth attempt provider contract', () => 
   let repository: RedisExternalEmbedAttemptRepository;
 
   beforeAll(() => {
-    redis = new Redis({
-      ...readRedisRestConfig(process.env),
-      retry: { retries: 0 },
-      signal: () => AbortSignal.timeout(5_000),
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    });
+    redis = createRedisProviderClient(readRedisRestConfig(process.env));
     repository = new RedisExternalEmbedAttemptRepository(
       createUpstashRedisStoreFromClient(redis),
       { environment },
@@ -41,12 +35,7 @@ describeProvider('Upstash external embed Auth attempt provider contract', () => 
 
   afterAll(async () => {
     if (!redis) return;
-    try {
-      await redis.del(key);
-      if (await redis.exists(key)) throw new Error('Provider key remains');
-    } catch {
-      throw new Error(`Redis provider cleanup failed for external Auth namespace ${namespace}`);
-    }
+    await assertRedisKeysCleaned(redis, [key], `external Auth namespace ${namespace}`);
   });
 
   it('preserves TTL across CAS transitions and consumes the first result with GETDEL', async () => {

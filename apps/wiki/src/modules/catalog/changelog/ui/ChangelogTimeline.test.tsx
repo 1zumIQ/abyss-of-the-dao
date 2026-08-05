@@ -14,9 +14,9 @@ const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
 const mockMeasureElement = vi.hoisted(() => vi.fn());
 const mockMeasure = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: mockPush, prefetch: () => undefined }),
-}));
+}); });
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
