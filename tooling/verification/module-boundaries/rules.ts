@@ -5,8 +5,9 @@ import type {
   ModuleBoundaryConfig,
   ModuleRuntimeKind,
 } from './config';
-import type { ImportEdge, ImportGraph, ImportGraphNode } from './graph';
+import type { ImportGraph, ImportGraphNode } from './graph';
 import { projectRelativePath } from './graph';
+import { buildImportPolicy, checkImportPolicy, type ImportPolicyRuleId } from './import-policy';
 
 export type BoundaryRuleId =
   | 'route-inbound-import'
@@ -44,6 +45,17 @@ type SourceArea = {
     entryFile: string;
     importPath: string;
   }[];
+};
+
+const cliRuleByVerdict: Record<ImportPolicyRuleId, BoundaryRuleId> = {
+  'disallowed-entry-edge': 'disallowed-entry-edge',
+  'deep-import': 'deep-import',
+  'private-area-import': 'private-area-import',
+  'owned-source-imports-unowned': 'owned-source-imports-unowned',
+  'unregistered-strict-source': 'unregistered-strict-source',
+  'app-import': 'owned-source-imports-unowned',
+  'test-support': 'deep-import',
+  'unowned-source': 'owned-source-imports-unowned',
 };
 
 const serverSensitiveImports = new Set([
@@ -234,7 +246,7 @@ function findStrictArchitectureIssues(
 ): BoundaryIssue[] {
   const issues: BoundaryIssue[] = findUnownedSrcTopLevelRoots(graph, config);
   const areas = createSourceAreas(config);
-  const allowedEdges = new Set(config.allowedEntryEdges.map((edge) => `${edge.from}\0${edge.to}`));
+  const policy = buildImportPolicy(config);
 
   for (const entry of config.publicEntries) {
     for (const publicEntry of publicEntriesOf(entry)) {
@@ -274,50 +286,29 @@ function findStrictArchitectureIssues(
       if (!edge.to) continue;
       const targetPath = projectRelativePath(graph, edge.to);
       const targetArea = findArea(targetPath, areas);
-      if (!targetArea && !isStrictPath(targetPath, config)) {
-        const isAppLocalImport = sourceIsApp && isSameAppPath(sourcePath, targetPath);
-        if ((sourceArea || sourceIsApp) && !isAppLocalImport) {
-          issues.push({
-            rule: 'owned-source-imports-unowned',
-            from: sourcePath,
-            to: targetPath,
-            message: 'Registered architecture source imports an unowned implementation path.',
-          });
-        }
-        continue;
-      }
-      if (!targetArea) {
-        issues.push({
-          rule: 'unregistered-strict-source',
-          from: sourcePath,
-          to: targetPath,
-          message: 'Import reaches a source under a strict architecture root without a registered owner.',
-        });
-        continue;
+      if (targetArea) {
+        issues.push(...validateRuntimeEdge(node, sourceArea, targetArea, sourcePath, targetPath));
       }
 
-      issues.push(...validateRuntimeEdge(node, sourceArea, targetArea, sourcePath, targetPath));
-
-      if (!sourceArea) {
-        issues.push(...validatePublicTargetImport(sourcePath, targetPath, edge, targetArea, false));
-      } else if (sourceArea.id !== targetArea.id) {
-        const edgeAllowed = allowedEdges.has(`${sourceArea.id}\0${targetArea.id}`);
-        if (!edgeAllowed) {
-          issues.push({
-            rule: 'disallowed-entry-edge',
-            from: sourcePath,
-            to: targetPath,
-            message: `Dependency ${sourceArea.id} -> ${targetArea.id} is not registered.`,
-          });
-        }
-        issues.push(...validatePublicTargetImport(
-          sourcePath,
-          targetPath,
-          edge,
-          targetArea,
-          edgeAllowed,
-        ));
-      }
+      const verdict = checkImportPolicy(policy, {
+        sourcePath,
+        targetPath,
+        specifier: edge.specifier,
+        sourceIsTest: false,
+        sourceIsE2e: false,
+      });
+      if (verdict.allowed) continue;
+      const isUnownedExternalConsumer = !sourceArea && !sourceIsApp;
+      if (
+        (verdict.rule === 'unowned-source' || verdict.rule === 'app-import')
+        && isUnownedExternalConsumer
+      ) continue;
+      issues.push({
+        rule: cliRuleByVerdict[verdict.rule],
+        from: sourcePath,
+        to: targetPath,
+        message: verdict.detail,
+      });
     }
   }
   return issues;
@@ -421,37 +412,6 @@ function isRuntimeEdgeCompatible(
     case 'generated':
       return targetKind === 'browser-safe' || targetKind === 'generated';
   }
-}
-
-function validatePublicTargetImport(
-  sourcePath: string,
-  targetPath: string,
-  edge: ImportEdge,
-  targetArea: SourceArea,
-  allowPrivate: boolean,
-): BoundaryIssue[] {
-  if (!targetArea.publicEntries) {
-    if (allowPrivate) return [];
-    return [{
-      rule: 'private-area-import',
-      from: sourcePath,
-      to: targetPath,
-      message: `Cross-area import reaches private area ${targetArea.id}.`,
-    }];
-  }
-  if (!targetArea.publicEntries.some((entry) => (
-    edge.specifier === entry.importPath && targetPath === entry.entryFile
-  ))) {
-    return [{
-      rule: 'deep-import',
-      from: sourcePath,
-      to: targetPath,
-      message: `Use an exact public entry: ${targetArea.publicEntries
-        .map(({ importPath }) => importPath)
-        .join(', ')}.`,
-    }];
-  }
-  return [];
 }
 
 function validateAreaRuntime(
@@ -593,11 +553,6 @@ function isRetiredPath(file: string, config: ModuleBoundaryConfig): boolean {
 
 function isAppPath(file: string): boolean {
   return appSourceRoot(file) !== null;
-}
-
-function isSameAppPath(source: string, target: string): boolean {
-  const sourceRoot = appSourceRoot(source);
-  return sourceRoot !== null && sourceRoot === appSourceRoot(target);
 }
 
 function appSourceRoot(file: string): string | null {

@@ -97,6 +97,7 @@ catalog:
   react-markdown: ^10.1.0
   react-server-dom-webpack: 19.2.8
   remark-breaks: ^4.0.0
+  resolve.exports: ^2.0.3
   remark-gfm: ^4.0.1
   remark-parse: ^11.0.0
   remark-stringify: ^11.0.0

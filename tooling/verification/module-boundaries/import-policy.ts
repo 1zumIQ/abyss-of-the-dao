@@ -1,0 +1,282 @@
+/**
+ * Shared per-import boundary policy used by both enforcement paths:
+ * - the ESLint plugin (per file, in the editor and on lint),
+ * - the CLI graph evaluator (tsc project graph, in check).
+ *
+ * Both paths must agree on every verdict so a violation reported by one is
+ * never missed by the other.
+ */
+
+export type PolicyArea = {
+  id: string;
+  sourceRoot: string;
+  publicEntries?: readonly {
+    entryFile: string;
+    importPath: string;
+  }[];
+};
+
+export type ImportPolicyConfig = {
+  strictSourceRoots: readonly string[];
+  publicEntries: readonly {
+    id: string;
+    sourceRoot: string;
+    entryFile: string;
+    importPath: string;
+    additionalEntries?: readonly {
+      entryFile: string;
+      importPath: string;
+    }[];
+  }[];
+  privateAreas: readonly {
+    id: string;
+    sourceRoot: string;
+  }[];
+  testSupportEntries: readonly {
+    id: string;
+    entryFile: string;
+    importPath: string;
+  }[];
+  allowedEntryEdges: readonly {
+    from: string;
+    to: string;
+  }[];
+};
+
+export type ImportPolicyContext = {
+  sourcePath: string;
+  targetPath: string;
+  specifier: string;
+  sourceIsTest: boolean;
+  sourceIsE2e: boolean;
+};
+
+export type ImportPolicyRuleId =
+  | 'disallowed-entry-edge'
+  | 'deep-import'
+  | 'private-area-import'
+  | 'owned-source-imports-unowned'
+  | 'unregistered-strict-source'
+  | 'app-import'
+  | 'test-support'
+  | 'unowned-source';
+
+export type ImportPolicyVerdict =
+  | { allowed: true }
+  | { allowed: false; rule: ImportPolicyRuleId; detail: string };
+
+export type ImportPolicy = {
+  areas: readonly PolicyArea[];
+  strictSourceRoots: readonly string[];
+  allowedEdges: ReadonlySet<string>;
+  testSupportEntries: ReadonlyMap<string, { entryFile: string }>;
+};
+
+export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
+  return {
+    areas: [
+      ...config.publicEntries.map((entry) => ({
+        id: entry.id,
+        sourceRoot: normalizeProjectPath(entry.sourceRoot),
+        publicEntries: [{
+          entryFile: normalizeProjectPath(entry.entryFile),
+          importPath: entry.importPath,
+        }, ...(entry.additionalEntries ?? []).map((additional) => ({
+          entryFile: normalizeProjectPath(additional.entryFile),
+          importPath: additional.importPath,
+        }))],
+      })),
+      ...config.privateAreas.map((area) => ({
+        id: area.id,
+        sourceRoot: normalizeProjectPath(area.sourceRoot),
+      })),
+    ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length),
+    strictSourceRoots: config.strictSourceRoots.map(normalizeProjectPath),
+    allowedEdges: new Set(
+      config.allowedEntryEdges.map(({ from, to }) => `${from}\0${to}`),
+    ),
+    testSupportEntries: new Map(
+      config.testSupportEntries.map((entry) => [entry.importPath, {
+        entryFile: normalizeProjectPath(entry.entryFile),
+      }]),
+    ),
+  };
+}
+
+export function checkImportPolicy(
+  policy: ImportPolicy,
+  context: ImportPolicyContext,
+): ImportPolicyVerdict {
+  const { sourcePath, targetPath, specifier, sourceIsTest, sourceIsE2e } = context;
+  const sourceAppRoot = appSourceRoot(sourcePath);
+  const targetAppRoot = appSourceRoot(targetPath);
+  const sourceArea = findArea(sourcePath, policy.areas);
+  const targetArea = findArea(targetPath, policy.areas);
+  const testSupportEntry = policy.testSupportEntries.get(specifier);
+
+  if (testSupportEntry) {
+    if (targetPath !== testSupportEntry.entryFile) {
+      return denied('test-support', `Test support import ${specifier} must resolve to ${testSupportEntry.entryFile}.`);
+    }
+    return sourceIsTest && !sourceIsE2e
+      ? { allowed: true }
+      : denied('test-support', `Only unit tests may import test support ${specifier}.`);
+  }
+
+  if (targetAppRoot) {
+    if (sourceAppRoot === targetAppRoot) return { allowed: true };
+    return denied('app-import', `Only tests and composition code under ${targetAppRoot} may import app implementation files.`);
+  }
+
+  if (
+    !sourceArea
+    && !targetArea
+    && isSameNonStrictPackageSource(sourcePath, targetPath, policy.strictSourceRoots)
+  ) {
+    return { allowed: true };
+  }
+
+  if (sourceIsTest) {
+    const sourceScope = logicalModuleScope(sourcePath);
+    const targetScope = logicalModuleScope(targetPath);
+    if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };
+    if (!sourceIsE2e && sourceScope && sourceScope === targetScope) return { allowed: true };
+    return validateExternalConsumer(targetPath, specifier, targetArea);
+  }
+
+  if (sourceAppRoot) return validateExternalConsumer(targetPath, specifier, targetArea);
+  if (!sourceArea) return validateExternalConsumer(targetPath, specifier, targetArea);
+
+  if (!targetArea) {
+    if (isUnderAnyRoot(targetPath, policy.strictSourceRoots)) {
+      return denied('unregistered-strict-source', 'Import reaches a source under a strict architecture root without a registered owner.');
+    }
+    return denied('owned-source-imports-unowned', 'Registered architecture source imports an unowned implementation path.');
+  }
+  if (sourceArea.id === targetArea.id) return { allowed: true };
+
+  if (!policy.allowedEdges.has(`${sourceArea.id}\0${targetArea.id}`)) {
+    return denied('disallowed-entry-edge', `Dependency ${sourceArea.id} -> ${targetArea.id} is not registered.`);
+  }
+  if (!targetArea.publicEntries) return { allowed: true };
+  return validateExactPublicEntry(targetPath, specifier, targetArea);
+}
+
+function validateExternalConsumer(
+  targetPath: string,
+  specifier: string,
+  targetArea: PolicyArea | undefined,
+): ImportPolicyVerdict {
+  if (!targetArea) {
+    return denied('unowned-source', `External consumer imports unowned source path ${targetPath}.`);
+  }
+  if (!targetArea.publicEntries) {
+    return denied('private-area-import', `External consumer imports private area ${targetArea.id}.`);
+  }
+  return validateExactPublicEntry(targetPath, specifier, targetArea);
+}
+
+function validateExactPublicEntry(
+  targetPath: string,
+  specifier: string,
+  targetArea: PolicyArea,
+): ImportPolicyVerdict {
+  const publicEntries = targetArea.publicEntries;
+  if (!publicEntries) return { allowed: true };
+  if (publicEntries.some((entry) => (
+    specifier === entry.importPath && targetPath === entry.entryFile
+  ))) {
+    return { allowed: true };
+  }
+  if (publicEntries.length === 1) {
+    return denied('deep-import', `Use the exact public entry ${publicEntries[0].importPath}.`);
+  }
+  return denied('deep-import', `Use an exact public entry: ${publicEntries
+    .map(({ importPath }) => importPath)
+    .join(', ')}.`);
+}
+
+function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
+  return { allowed: false, rule, detail };
+}
+
+function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
+  return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
+}
+
+function isSameNonStrictPackageSource(
+  source: string,
+  target: string,
+  strictSourceRoots: readonly string[],
+): boolean {
+  const sourceRoot = packageSourceRoot(source);
+  const targetRoot = packageSourceRoot(target);
+  return sourceRoot !== null
+    && sourceRoot === targetRoot
+    && !isUnderAnyRoot(source, strictSourceRoots)
+    && !isUnderAnyRoot(target, strictSourceRoots);
+}
+
+function packageSourceRoot(file: string): string | null {
+  const match = normalizeProjectPath(file).match(/^(packages\/[^/]+\/src)(?:\/|$)/u);
+  return match?.[1] ?? null;
+}
+
+function isUnderAnyRoot(file: string, roots: readonly string[]): boolean {
+  return roots.some((root) => file === root || file.startsWith(`${root}/`));
+}
+
+function logicalModuleScope(file: string): string | null {
+  const source = sourcePathParts(file);
+  if (!source) return null;
+  const { root, parts } = source;
+  if (parts[0] === 'modules' && parts[1] === 'catalog' && parts[2]) {
+    return [...root, ...parts.slice(0, 3)].join('/');
+  }
+  if (parts[0] === 'modules' && parts[1] === 'auth') {
+    return [...root, 'modules', 'auth'].join('/');
+  }
+  if ((parts[0] === 'platform' || parts[0] === 'shared') && parts[1]) {
+    return [...root, ...parts.slice(0, 2)].join('/');
+  }
+  if (parts[0] === 'generated') return [...root, 'generated'].join('/');
+
+  const directoryParts = parts.slice(0, -1);
+  if (directoryParts.at(-1) === '__tests__') directoryParts.pop();
+  return directoryParts.length > 0 ? [...root, ...directoryParts].join('/') : null;
+}
+
+function sourcePathParts(file: string): { root: string[]; parts: string[] } | null {
+  const parts = normalizeProjectPath(file).split('/');
+  if (parts[0] === 'src') return { root: ['src'], parts: parts.slice(1) };
+  if ((parts[0] === 'apps' || parts[0] === 'packages') && parts[1] && parts[2] === 'src') {
+    return { root: parts.slice(0, 3), parts: parts.slice(3) };
+  }
+  if (parts[0] === 'packages' && parts[1] === 'catalog-data' && parts[2] === 'generated') {
+    return { root: parts.slice(0, 3), parts: parts.slice(3) };
+  }
+  return null;
+}
+
+function appSourceRoot(file: string): string | null {
+  const normalized = normalizeProjectPath(file);
+  if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
+  const match = normalized.match(/^(apps\/[^/]+\/src\/app)(?:\/|$)/u);
+  return match?.[1] ?? null;
+}
+
+export function isTestPath(file: string): boolean {
+  return isE2ePath(file)
+    || file.startsWith('tests/')
+    || file.startsWith('tooling/verification/tests/')
+    || file.includes('/__tests__/')
+    || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
+}
+
+export function isE2ePath(file: string): boolean {
+  return file.startsWith('e2e/') || /^apps\/[^/]+\/e2e\//u.test(file);
+}
+
+export function normalizeProjectPath(file: string): string {
+  return file.replaceAll('\\', '/').replace(/^\.\//u, '').replace(/\/$/u, '');
+}
