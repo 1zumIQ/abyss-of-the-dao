@@ -5,7 +5,6 @@ updated: 2026-08-05
 branch: release
 commits: e78184dbb..<head-sha> # filled at delivery
 ---
-
 # Non-Production Over-Design Trim
 
 ## Report
@@ -81,9 +80,9 @@ Zod-positional sites (`workers-builds.ts` ×2, `run-wrangler.ts:402-407`) are al
 - `detail-route-prefetching.test.tsx`: the `vi.mock('@/modules/catalog/lore/client')` re-implements substring normalization, tier scoring, and hit ordering (`:54-80`). Replace with a mock that stubs only the I/O boundary (e.g. `importActual` + stub of the store/cache call) so the real search/rank logic runs; delete the re-implementation.
 - `applause-embed-auth.test.tsx:50`: replace the hardcoded `RateLimit: '"applause-day";r=200;t=14400'` with the production `APPLAUSE_QUOTA_POLICY` / period-end helpers (the sibling `AuthClientComposition.test.tsx` already does this).
 
-### S2.7 v52 fixture merge
+### S2.7 v52 fixture merge (amended)
 
-Merge `packages/catalog-data/src/workshop/card-manifests/build/testing/v52-partial-source-plan.fixture.ts` and `.../card-manifests/testing/v52-partial-manifest.fixture.ts` into one fixture module exporting the source plan and the encoded manifest (single plan constant, manifest derived); update consumers; delete the second file.
+Attempted but NOT merged: the boundary checker's area model blocks cross-area fixture sharing — a merged fixture would have to live in either `card-manifests/build` (registered private area, cannot import the unregistered `contracts` codec) or `card-manifests/testing` (unregistered, cannot import the registered `build/source-builder` plan type) in either direction. Test-support registration plus a new path alias would be required for a ~60-line fixture. The two fixtures also have distinct roles: the source plan is builder input, while the manifest is a pinned encoding artifact (its `contentHash`/`sourceBinding` hashes are the contract the hash/integrity tests verify — deriving it from the builder would make those tests circular). Both files stay as-is; no test-support registration added.
 
 ### S2.8 Boundary config and docs
 
@@ -111,6 +110,7 @@ Merge `packages/catalog-data/src/workshop/card-manifests/build/testing/v52-parti
 - [ ] T9: Add the Redis provider harness and migrate the 5 provider tests; runner discovers tests by glob — acceptance: 5 provider tests use the harness; runner list no longer hardcoded (covers: S2.5)
 - [ ] T10: De-restate `detail-route-prefetching.test.tsx` (stub I/O only) and `applause-embed-auth.test.tsx` (import production constants) — acceptance: no substring/tier/score re-implementation and no hardcoded quota literal remain; suites green (covers: S2.6)
 - [ ] T11: Merge the two v52 fixtures into one module and update consumers — acceptance: one fixture file; consumers green (covers: S2.7)
+- [ ] T11a: v52 fixtures — NOT merged; documented boundary constraint (covers: S2.7) — acceptance: amendment recorded with the boundary analysis
 - [ ] T12: Add boundary-checker entries for the new workspaces and update `docs/architecture/project-structure.md` — acceptance: `pnpm validate:module-boundaries` green; doc lists new workspaces (covers: S2.8)
 - [ ] T13: Run full verification: root `pnpm check` (38 tasks), app typecheck/lint/test suites, workflow/workers suites, `db:check` + db verify gates — acceptance: all green; baseline failures marked PRE-EXISTING (covers: S1, S2.1-S2.8; depends: T1-T12)
 
