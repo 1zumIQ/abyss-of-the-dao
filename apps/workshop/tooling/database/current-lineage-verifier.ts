@@ -18,6 +18,7 @@ import {
   type WorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
+import { assertRecordedMigrationJournalExactMatch } from './migration-plumbing';
 import {
   readWorkshopMigrationPlan,
   workshopMigrationsFolder,
@@ -220,15 +221,14 @@ function verifyRecordedJournal(
   plan: WorkshopMigrationPlan,
   rows: readonly z.infer<typeof migrationJournalRowSchema>[],
 ): void {
-  const expected = plan.map((migration) => ({
-    hash: migration.hash,
-    createdAt: String(migration.folderMillis),
-  }));
-  if (JSON.stringify(rows) !== JSON.stringify(expected)) {
-    throw new Error(
-      'Workshop current-lineage migration journal is not an exact plan match',
-    );
-  }
+  assertRecordedMigrationJournalExactMatch(
+    rows.map(({ hash, createdAt }) => ({ hash, createdAt })),
+    plan.map((migration) => ({
+      hash: migration.hash,
+      createdAt: String(migration.folderMillis),
+    })),
+    'Workshop current-lineage migration journal is not an exact plan match',
+  );
 }
 
 export async function verifyPGliteCurrentLineage(
