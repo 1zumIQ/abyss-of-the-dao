@@ -8,6 +8,12 @@ import {
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
+import {
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_QUOTA_POLICY,
+  getApplausePeriodEndMs,
+} from '@daoyuan/catalog/applause/domain';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
@@ -42,12 +48,22 @@ function authenticatedSessionResponse(): Response {
   }));
 }
 
+const QUOTA_HEADER_DATE_MS = Date.parse('Fri, 10 Jul 2026 12:00:00 GMT');
+const QUOTA_DAY_PERIOD_ID = '2026-07-10';
+const QUOTA_RESET_SECONDS = Math.min(
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  Math.max(
+    1,
+    Math.ceil((getApplausePeriodEndMs('day', QUOTA_DAY_PERIOD_ID)! - QUOTA_HEADER_DATE_MS) / 1000),
+  ),
+);
+
 function quotaResponse(): Response {
   return new Response(null, {
     status: 204,
     headers: {
       Date: 'Fri, 10 Jul 2026 12:00:00 GMT',
-      RateLimit: '"applause-day";r=200;t=14400',
+      RateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${APPLAUSE_DAILY_QUOTA_THRESHOLD};t=${QUOTA_RESET_SECONDS}`,
     },
   });
 }
