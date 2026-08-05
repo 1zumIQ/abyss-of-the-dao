@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import pc from 'picocolors';
 import {
   decodeTermIndexJson,
@@ -83,64 +84,43 @@ type LocalPackageFile = {
 };
 
 export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    printHelp();
+    process.exit(0);
+  }
+  const options = parseCliOptions({
+    name: 'publish-script-assets',
+    args: argv,
+    options: [
+      '--channel <channel>',
+      '--app-origin <appOrigin>',
+      '--asset-origin <assetOrigin>',
+      '--bucket <bucket>',
+      '--zone-id <zoneId>',
+      '--release-id <releaseId>',
+      '--git-sha <gitSha>',
+      '--promote <promote>',
+      '--allow-dirty',
+      '--dry-run',
+    ],
+    unknownError: 'Unknown argument: %s',
+  });
   const args: PublishScriptArgs = {
-    channel: undefined as unknown as ScriptChannel,
-    assetOrigin: DEFAULT_SCRIPT_CDN_ORIGIN,
-    bucket: DEFAULT_BUCKET,
-    zoneId: process.env.CLOUDFLARE_ZONE_ID,
-    allowDirty: false,
-    dryRun: false,
+    channel: parseChannel(requiredChannel(options.channel)),
+    assetOrigin: stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!,
+    bucket: stringValue(options.bucket, DEFAULT_BUCKET)!,
+    zoneId: stringValue(options.zoneId, process.env.CLOUDFLARE_ZONE_ID),
+    allowDirty: options.allowDirty === true,
+    dryRun: options.dryRun === true,
   };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--channel') {
-      args.channel = parseChannel(requireValue(arg, argv[++index]));
-    } else if (arg.startsWith('--channel=')) {
-      args.channel = parseChannel(arg.slice('--channel='.length));
-    } else if (arg === '--app-origin') {
-      args.appOrigin = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--app-origin=')) {
-      args.appOrigin = arg.slice('--app-origin='.length);
-    } else if (arg === '--asset-origin') {
-      args.assetOrigin = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--asset-origin=')) {
-      args.assetOrigin = arg.slice('--asset-origin='.length);
-    } else if (arg === '--bucket') {
-      args.bucket = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--bucket=')) {
-      args.bucket = arg.slice('--bucket='.length);
-    } else if (arg === '--zone-id') {
-      args.zoneId = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--zone-id=')) {
-      args.zoneId = arg.slice('--zone-id='.length);
-    } else if (arg === '--release-id') {
-      args.releaseId = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--release-id=')) {
-      args.releaseId = arg.slice('--release-id='.length);
-    } else if (arg === '--git-sha') {
-      args.gitSha = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--git-sha=')) {
-      args.gitSha = arg.slice('--git-sha='.length);
-    } else if (arg === '--promote') {
-      args.promote = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--promote=')) {
-      args.promote = arg.slice('--promote='.length);
-    } else if (arg === '--allow-dirty') {
-      args.allowDirty = true;
-    } else if (arg === '--dry-run') {
-      args.dryRun = true;
-    } else if (arg === '--help' || arg === '-h') {
-      printHelp();
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  if (!args.channel) {
-    throw new Error('Script publishing requires --channel prod|preview');
-  }
+  const appOrigin = stringValue(options.appOrigin, undefined);
+  if (appOrigin !== undefined) args.appOrigin = appOrigin;
+  const releaseId = stringValue(options.releaseId, undefined);
+  if (releaseId !== undefined) args.releaseId = releaseId;
+  const gitSha = stringValue(options.gitSha, undefined);
+  if (gitSha !== undefined) args.gitSha = gitSha;
+  const promote = stringValue(options.promote, undefined);
+  if (promote !== undefined) args.promote = promote;
 
   if (args.channel === 'preview' && !args.promote && !args.appOrigin) {
     throw new Error('Preview script publishing requires --app-origin');
@@ -731,11 +711,18 @@ function parseChannel(value: string): ScriptChannel {
   throw new Error(`Invalid channel: ${value}`);
 }
 
-function requireValue(flag: string, value: string | undefined): string {
-  if (!value) {
-    throw new Error(`Missing value for ${flag}`);
+function requiredChannel(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error('Script publishing requires --channel prod|preview');
   }
   return value;
+}
+
+function stringValue(
+  value: unknown,
+  fallback: string | undefined,
+): string | undefined {
+  return typeof value === 'string' ? value : fallback;
 }
 
 function normalizeOrigin(origin: string): string {

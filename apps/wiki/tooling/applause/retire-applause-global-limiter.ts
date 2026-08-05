@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import {
+  assertNoFlagEquals,
+  assertNoRepeatedFlags,
+  parseCliOptions,
+} from '@daoyuan/cli/parse';
 import { Redis } from '@upstash/redis';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
@@ -35,28 +40,21 @@ function isApplauseEnvironment(
 export function parseApplauseGlobalLimiterMigrationArgs(
   args: readonly string[],
 ): ApplauseGlobalLimiterMigrationOptions {
-  let apply = false;
-  let environment: ApplauseGlobalLimiterEnvironment | undefined;
-
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--apply') {
-      if (apply) throw new Error(USAGE);
-      apply = true;
-      continue;
-    }
-    if (argument === '--environment') {
-      const value = args[index + 1];
-      if (environment || !value || !isApplauseEnvironment(value)) throw new Error(USAGE);
-      environment = value;
-      index += 1;
-      continue;
-    }
-    throw new Error(USAGE);
-  }
-
+  assertNoFlagEquals(args, USAGE);
+  assertNoRepeatedFlags(args, USAGE);
+  const options = parseCliOptions({
+    name: 'migrate:applause:global-limiter',
+    args,
+    options: ['--apply', '--environment <environment>'],
+    unknownError: USAGE,
+    missingValueError: USAGE,
+  });
+  const environment = typeof options.environment === 'string'
+    && isApplauseEnvironment(options.environment)
+    ? options.environment
+    : undefined;
   if (!environment) throw new Error(USAGE);
-  return Object.freeze({ apply, environment });
+  return Object.freeze({ apply: options.apply === true, environment });
 }
 
 export async function runApplauseGlobalLimiterMigration(

@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
+
 import {
   assertNextBuildFresh,
   formatWikiRouteRuntimeBoundaryReport,
@@ -7,10 +9,13 @@ import {
 } from './route-runtime-boundaries';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
-const distDirArgument = process.argv.indexOf('--dist-dir');
-const distDir = distDirArgument < 0
-  ? '.next'
-  : process.argv[distDirArgument + 1];
+const options = parseCliOptions({
+  name: 'verify:route-runtime-boundaries',
+  args: process.argv.slice(2),
+  options: ['--dist-dir <distDir>'],
+  unknownError: '--dist-dir requires a project-local path.',
+});
+const distDir = typeof options.distDir === 'string' ? options.distDir : '.next';
 
 if (!distDir) {
   throw new Error('--dist-dir requires a project-local path.');

@@ -6,6 +6,7 @@ import {
   resolvePlatformProvider,
   type PlatformProvider,
 } from '@daoyuan/schema/platform-provider';
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import { z } from 'zod';
 
 import {
@@ -439,28 +440,17 @@ export async function runWorkshopArtifactFirewallSync(
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  let apply = false;
-  let zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--apply') {
-      apply = true;
-    } else if (argument === '--zone-id') {
-      const value = args[index + 1];
-      if (!value) throw new Error('Missing value for --zone-id');
-      zoneId = value;
-      index += 1;
-    } else if (argument?.startsWith('--zone-id=')) {
-      zoneId = argument.slice('--zone-id='.length);
-    } else {
-      throw new Error(
-        'Usage: DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=<vercel|cloudflare> '
-          + 'pnpm sync:artifact:waf [--apply] [--zone-id <zone-id>]',
-      );
-    }
-  }
-  await runWorkshopArtifactFirewallSync(apply, zoneId.trim() || undefined);
+  const options = parseCliOptions({
+    name: 'sync:artifact:waf',
+    args: process.argv.slice(2),
+    options: ['--apply', '--zone-id <zoneId>'],
+    unknownError: 'Usage: DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=<vercel|cloudflare> '
+      + 'pnpm sync:artifact:waf [--apply] [--zone-id <zone-id>]',
+  });
+  const zoneId = typeof options.zoneId === 'string' && options.zoneId.length > 0
+    ? options.zoneId
+    : process.env.CLOUDFLARE_ZONE_ID ?? '';
+  await runWorkshopArtifactFirewallSync(options.apply === true, zoneId.trim() || undefined);
 }
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {

@@ -135,6 +135,14 @@ const sources: ExportSource[] = [
     runtimeKind: 'build',
     grouping: 'file',
   },
+  {
+    name: 'cli',
+    packageJsonPath: 'tooling/cli/package.json',
+    idPrefix: 'cli',
+    importPrefix: '@daoyuan/cli',
+    runtimeKind: 'build',
+    grouping: 'file',
+  },
 ];
 
 type ExportKey = { key: string; target: string };

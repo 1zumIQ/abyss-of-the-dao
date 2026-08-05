@@ -894,6 +894,7 @@ const {
   auth: sharedAuthEntries,
   monitoring: monitoringPackageEntries,
   'cloudflare-waf': cloudflareWafEntries,
+  cli: cliEntries,
 } = derivePackageEntries();
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
@@ -933,6 +934,7 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
 const monitoringEntries: PublicEntryDefinition[] = [
   ...monitoringPackageEntries,
   ...cloudflareWafEntries,
+  ...cliEntries,
   {
     id: 'wiki.monitoring.server',
     sourceRoot: 'apps/wiki/src/modules/community-monitoring/server',
@@ -3802,6 +3804,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/auth/src',
     'packages/monitoring/src',
     'packages/cloudflare-waf/src',
+    'tooling/cli/src',
     'packages/schema/src',
     'packages/search/src',
     'packages/ui/src',
@@ -3824,6 +3827,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/auth/src',
     'packages/monitoring/src',
     'packages/cloudflare-waf/src',
+    'tooling/cli/src',
     'packages/schema/src',
     'packages/search/src',
     'packages/ui/src',

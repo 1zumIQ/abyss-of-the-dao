@@ -5,6 +5,7 @@ import {
   resolvePlatformProvider,
   type PlatformProvider,
 } from '@daoyuan/schema/platform-provider';
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import { z } from 'zod';
 import {
   APPLAUSE_FIREWALL_RULES,
@@ -432,28 +433,17 @@ export async function runApplauseFirewallSync(
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  let apply = false;
-  let zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
-  for (let index = 0; index < args.length; index += 1) {
-    const argument = args[index];
-    if (argument === '--apply') {
-      apply = true;
-    } else if (argument === '--zone-id') {
-      const value = args[index + 1];
-      if (!value) throw new Error('Missing value for --zone-id');
-      zoneId = value;
-      index += 1;
-    } else if (argument?.startsWith('--zone-id=')) {
-      zoneId = argument.slice('--zone-id='.length);
-    } else {
-      throw new Error(
-        'Usage: DAOYUAN_WIKI_PLATFORM_PROVIDER=<vercel|cloudflare> '
-          + 'pnpm sync:applause:waf [--apply] [--zone-id <zone-id>]',
-      );
-    }
-  }
-  await runApplauseFirewallSync(apply, zoneId.trim() || undefined);
+  const options = parseCliOptions({
+    name: 'sync:applause:waf',
+    args: process.argv.slice(2),
+    options: ['--apply', '--zone-id <zoneId>'],
+    unknownError: 'Usage: DAOYUAN_WIKI_PLATFORM_PROVIDER=<vercel|cloudflare> '
+      + 'pnpm sync:applause:waf [--apply] [--zone-id <zone-id>]',
+  });
+  const zoneId = typeof options.zoneId === 'string' && options.zoneId.length > 0
+    ? options.zoneId
+    : process.env.CLOUDFLARE_ZONE_ID ?? '';
+  await runApplauseFirewallSync(options.apply === true, zoneId.trim() || undefined);
 }
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
