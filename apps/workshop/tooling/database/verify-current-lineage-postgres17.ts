@@ -9,11 +9,16 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 import {
+  assertRecordedMigrationJournalExactMatch,
+  buildPostgres17MigrationApplyScript,
+  postgres17RelationNotNullConstraintSql,
+  readPostgres17ServerVersion,
+  readPostgres17WorkshopCatalog,
+} from './migration-plumbing';
+import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
   summarizeWorkshopCatalog,
-  type WorkshopCatalog,
-  workshopCatalogQueries,
 } from '../testing/database-catalog';
 import {
   freezeWorkshopMigrationLineage,
@@ -29,7 +34,6 @@ import {
   queryPostgres17JsonRows as queryJsonRows,
   startLocalPostgres17,
   stopLocalPostgres17,
-  workshopPostgres17ServerVersionNumber,
 } from './local-postgres17';
 import type { WorkshopMigrationPlan } from './migration-contract';
 import { verifyPostgres17ConcurrentInvariants } from './postgres17-concurrency-suite';
@@ -40,12 +44,6 @@ const replicaDatabase = 'workshop_current_replica';
 const migrationSchema = 'drizzle';
 const migrationTable = '__workshop_migrations';
 
-const serverVersionSchema = z.object({
-  current_schema: z.literal('public'),
-  search_path: z.string().min(1),
-  server_version: z.string(),
-  server_version_num: z.number().int(),
-}).strict();
 const migrationJournalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
@@ -65,10 +63,6 @@ type JournalEvidence = Readonly<{
 
 function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
-}
-
-function sqlLiteral(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
 }
 
 async function readRecordedJournal(
@@ -96,25 +90,22 @@ function verifyRecordedJournal(
   plan: WorkshopMigrationPlan,
   rows: readonly z.infer<typeof migrationJournalRowSchema>[],
 ): void {
-  const expected = plan.map((migration, index) => ({
-    id: String(index + 1),
-    hash: migration.hash,
-    createdAt: String(migration.folderMillis),
-  }));
-  const actual = rows.map(({ id, hash, createdAt }) => ({
-    id,
-    hash,
-    createdAt,
-  }));
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    const mismatchIndex = actual.findIndex((row, index) =>
-      JSON.stringify(row) !== JSON.stringify(expected[index]));
-    throw new Error(
-      'PostgreSQL 17 migration journal is not an exact plan match at '
-      + `${mismatchIndex}: expected ${JSON.stringify(expected[mismatchIndex])}, `
-      + `received ${JSON.stringify(actual[mismatchIndex])}`,
-    );
-  }
+  rows.forEach((row, index) => {
+    if (row.id !== String(index + 1)) {
+      throw new Error(
+        'PostgreSQL 17 migration journal id sequence has gaps at '
+        + `${index}: expected ${index + 1}, received ${row.id}`,
+      );
+    }
+  });
+  assertRecordedMigrationJournalExactMatch(
+    rows.map(({ hash, createdAt }) => ({ hash, createdAt })),
+    plan.map((migration) => ({
+      hash: migration.hash,
+      createdAt: String(migration.folderMillis),
+    })),
+    'PostgreSQL 17 migration journal is not an exact plan match',
+  );
   if (new Set(rows.map(({ transactionId }) => transactionId)).size !== rows.length) {
     throw new Error(
       'PostgreSQL 17 did not record each Workshop migration in a distinct transaction',
@@ -147,29 +138,17 @@ select to_regclass('${migrationSchema}.${migrationTable}') is not null as exists
   const pending = plan.slice(recorded.length);
 
   for (const migration of pending) {
-    const timeout = workshopMigrationTimeouts[migration.phase];
-    const statements = [
-      'begin;',
-      'set local search_path to public, pg_catalog, pg_temp;',
-      "set local lock_timeout = '5s';",
-      `set local statement_timeout = ${sqlLiteral(timeout.statement)};`,
-      "set local idle_in_transaction_session_timeout = '30s';",
-      `set local transaction_timeout = ${sqlLiteral(timeout.transaction)};`,
-      `create schema if not exists ${migrationSchema};`,
-      `create table if not exists ${migrationSchema}.${migrationTable} (
-  id serial primary key,
-  hash text not null check (hash ~ '^[0-9a-f]{64}$'),
-  created_at bigint not null unique
-);`,
-      ...migration.statements,
-      `insert into ${migrationSchema}.${migrationTable} (hash, created_at)
-values (${sqlLiteral(migration.hash)}, ${migration.folderMillis});`,
-      'commit;',
-    ];
     await executeSql(
       containerId,
       database,
-      statements.join('\n'),
+      buildPostgres17MigrationApplyScript({
+        migrationSchema,
+        migrationTable,
+        statements: migration.statements,
+        hash: migration.hash,
+        createdAt: String(migration.folderMillis),
+        timeouts: workshopMigrationTimeouts[migration.phase],
+      }),
       `${database} migration ${migration.tag}`,
     );
   }
@@ -222,85 +201,6 @@ async function verifyMigrationApplication(
   };
 }
 
-async function readWorkshopCatalogFromPostgres(
-  containerId: string,
-  database: string,
-): Promise<WorkshopCatalog> {
-  const readCategory = async (
-    category: keyof typeof workshopCatalogQueries,
-  ): Promise<readonly string[]> => {
-    const rows = await queryJsonRows(
-      containerId,
-      database,
-      workshopCatalogQueries[category],
-      `${database} ${category} catalog query`,
-    );
-    return rows.map((row) => JSON.stringify(row));
-  };
-  const [
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
-  ] = await Promise.all([
-    readCategory('namespace'),
-    readCategory('enums'),
-    readCategory('sequences'),
-    readCategory('tables'),
-    readCategory('columns'),
-    readCategory('constraints'),
-    readCategory('indexes'),
-    readCategory('functions'),
-    readCategory('triggers'),
-    readCategory('defaultPrivileges'),
-  ]);
-  return {
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
-  };
-}
-
-async function readServerVersion(
-  containerId: string,
-): Promise<z.infer<typeof serverVersionSchema>> {
-  const rows = await queryJsonRows(
-    containerId,
-    'postgres',
-    `
-select
-  current_schema() as current_schema,
-  current_setting('search_path') as search_path,
-  current_setting('server_version') as server_version,
-  current_setting('server_version_num')::int as server_version_num
-`,
-    'PostgreSQL server version query',
-  );
-  const version = serverVersionSchema.parse(rows[0]);
-  if (
-    version.server_version_num
-    !== workshopPostgres17ServerVersionNumber
-  ) {
-    throw new Error(
-      `PostgreSQL server_version_num is ${version.server_version_num}, expected ${workshopPostgres17ServerVersionNumber}`,
-    );
-  }
-  return version;
-}
-
 async function readSingleCount(
   containerId: string,
   sql: string,
@@ -323,7 +223,7 @@ async function verify(
   const lineageDirectory = join(temporaryDirectory, 'current-lineage');
   const lineage = await freezeWorkshopMigrationLineage(lineageDirectory);
   const pglite = await verifyPGliteCurrentLineage(lineage);
-  const serverVersion = await readServerVersion(containerId);
+  const serverVersion = await readPostgres17ServerVersion(containerId);
 
   await createDatabase(containerId, currentDatabase);
   await createDatabase(containerId, replicaDatabase);
@@ -332,8 +232,8 @@ async function verify(
     verifyMigrationApplication(containerId, replicaDatabase, lineage.plan),
   ]);
   const [currentCatalog, replicaCatalog] = await Promise.all([
-    readWorkshopCatalogFromPostgres(containerId, currentDatabase),
-    readWorkshopCatalogFromPostgres(containerId, replicaDatabase),
+    readPostgres17WorkshopCatalog(containerId, currentDatabase),
+    readPostgres17WorkshopCatalog(containerId, replicaDatabase),
   ]);
   const currentManifest = createWorkshopCatalogManifest(currentCatalog);
   const replicaManifest = createWorkshopCatalogManifest(replicaCatalog);
@@ -361,15 +261,7 @@ async function verify(
   const catalogPolicy = verifyWorkshopCatalogPolicy(currentCatalog);
   const relationNotNullConstraintCount = await readSingleCount(
     containerId,
-    `
-select count(*)::int as count
-from pg_constraint constraint_row
-join pg_class relation on relation.oid = constraint_row.conrelid
-join pg_namespace namespace on namespace.oid = relation.relnamespace
-where namespace.nspname = 'public'
-  and relation.relname like 'workshop_%'
-  and constraint_row.contype = 'n'
-`,
+    postgres17RelationNotNullConstraintSql,
     'PostgreSQL 17 relation NOT NULL constraint query',
   );
   if (relationNotNullConstraintCount !== 0) {

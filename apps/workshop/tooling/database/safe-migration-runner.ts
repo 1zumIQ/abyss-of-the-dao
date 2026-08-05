@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 import {
+  assertWorkshopMigrationTargetSafe,
+  workshopMigrationJournalDdl,
+  workshopMigrationJournalSql,
+  workshopTargetIdentitySchema,
+  workshopTargetIdentitySql,
+} from './migration-plumbing';
+import {
   reconcileWorkshopMigrationJournal,
   WorkshopMigrationError,
   type WorkshopMigration,
@@ -29,17 +36,6 @@ export type WorkshopMigrationRunInput = Readonly<{
   plan: WorkshopMigrationPlan;
 }>;
 
-const targetPreflightSchema = z.object({
-  serverVersionNum: z.string().regex(/^[0-9]+$/u),
-  currentSchema: z.string().nullable(),
-  currentDatabase: z.string(),
-  inRecovery: z.boolean(),
-  transactionReadOnly: z.enum(['on', 'off']),
-  hasPublicUsage: z.boolean(),
-  hasPublicCreate: z.boolean(),
-  hasDatabaseCreate: z.boolean(),
-}).strict();
-
 const statePreflightSchema = z.object({
   journalExists: z.boolean(),
   hasWorkshopObjects: z.boolean(),
@@ -66,19 +62,6 @@ export const workshopMigrationTimeouts: Readonly<Record<
 });
 
 const advisoryLockKeys = [1_768_199_543, 1_297_501_266] as const;
-
-const targetPreflightSql = `
-SELECT
-  current_setting('server_version_num') AS "serverVersionNum",
-  current_schema() AS "currentSchema",
-  current_database() AS "currentDatabase",
-  pg_is_in_recovery() AS "inRecovery",
-  current_setting('transaction_read_only') AS "transactionReadOnly",
-  has_schema_privilege(current_user, 'public', 'USAGE') AS "hasPublicUsage",
-  has_schema_privilege(current_user, 'public', 'CREATE') AS "hasPublicCreate",
-  has_database_privilege(current_user, current_database(), 'CREATE')
-    AS "hasDatabaseCreate"
-`;
 
 const statePreflightSql = `
 SELECT
@@ -111,22 +94,9 @@ SELECT
   ) AS "hasWorkshopObjects"
 `;
 
-const journalRowsSql = `
-SELECT
-  migration.id::text AS "id",
-  migration.hash,
-  migration.created_at::text AS "createdAt"
-FROM drizzle.__workshop_migrations AS migration
-ORDER BY migration.id ASC
-`;
+const journalRowsSql = workshopMigrationJournalSql;
 
-const createJournalSql = `
-CREATE TABLE IF NOT EXISTS drizzle.__workshop_migrations (
-  id serial PRIMARY KEY,
-  hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
-  created_at bigint NOT NULL UNIQUE
-)
-`;
+const createJournalSql = workshopMigrationJournalDdl;
 
 async function readSingleRow(
   session: WorkshopMigrationSession,
@@ -146,9 +116,11 @@ async function assertCompatibleTarget(
   session: WorkshopMigrationSession,
   expectedDatabaseName: string,
 ): Promise<void> {
-  let parsed: z.infer<typeof targetPreflightSchema>;
+  let identity: z.infer<typeof workshopTargetIdentitySchema>;
   try {
-    parsed = targetPreflightSchema.parse(await readSingleRow(session, targetPreflightSql));
+    identity = workshopTargetIdentitySchema.parse(
+      await readSingleRow(session, workshopTargetIdentitySql),
+    );
   } catch (error) {
     if (error instanceof WorkshopMigrationError) {
       throw error;
@@ -158,18 +130,18 @@ async function assertCompatibleTarget(
       'database identity preflight could not be verified',
     );
   }
-  const serverVersion = Number(parsed.serverVersionNum);
+  try {
+    assertWorkshopMigrationTargetSafe(identity, expectedDatabaseName);
+  } catch {
+    throw new WorkshopMigrationError(
+      'target-incompatible',
+      'database identity, PostgreSQL major, schema, or write capability differs',
+    );
+  }
   if (
-    !Number.isSafeInteger(serverVersion)
-    || serverVersion < 170_000
-    || serverVersion >= 180_000
-    || parsed.currentSchema !== 'public'
-    || parsed.currentDatabase !== expectedDatabaseName
-    || parsed.inRecovery
-    || parsed.transactionReadOnly !== 'off'
-    || !parsed.hasPublicUsage
-    || !parsed.hasPublicCreate
-    || !parsed.hasDatabaseCreate
+    !identity.hasPublicUsage
+    || !identity.hasPublicCreate
+    || !identity.hasDatabaseCreate
   ) {
     throw new WorkshopMigrationError(
       'target-incompatible',
