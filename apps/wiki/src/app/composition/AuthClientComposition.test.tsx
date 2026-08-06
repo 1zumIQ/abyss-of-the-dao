@@ -479,6 +479,69 @@ describe('AuthProvider', () => {
     expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
   });
 
+  it('finishes consumer capability probing before exposing the embed login action', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: new IDBFactory(),
+    });
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    let cookieProbeCount = 0;
+    let resolveCookieProbe: ((response: Response) => void) | undefined;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        }));
+      }
+      if (url === '/api/auth/embed/cookie-probe') {
+        cookieProbeCount += 1;
+        if (cookieProbeCount === 1) {
+          return Response.json(encodeEmbedCookieProbeResponse({
+            operation: 'issued',
+            challenge: 'c'.repeat(43),
+          }));
+        }
+        return new Promise<Response>((resolve) => {
+          resolveCookieProbe = resolve;
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', {
+      name: 'require applause consumer',
+    }));
+    await waitFor(() => expect(resolveCookieProbe).toBeDefined());
+
+    expect(screen.queryByRole('button', { name: /使用 Discord 登录/u }))
+      .not.toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveCookieProbe?.(Response.json(encodeEmbedCookieProbeResponse({
+        operation: 'confirmed',
+        cookieRoundTrip: 'available',
+      })));
+      await Promise.resolve();
+    });
+
+    await userEvent.click(await screen.findByRole('button', {
+      name: /使用 Discord 登录/u,
+    }));
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining('/api/auth/discord/start?surface=embed&mode=popup'),
+      'daoyuan-discord-oauth',
+      'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes',
+    );
+  });
+
   it('uses the external relay when the verified parent advertises TauriTavern capability', async () => {
     pathname = '/embed/v52/characters/example';
     window.history.replaceState(null, '', pathname);
