@@ -2,7 +2,6 @@ import type { ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 import {
   cleanModalRoutePath,
   parseCanonicalModalRoute,
-  rootModalSlotPath,
 } from '@/modules/catalog/modal/routes';
 
 export type GalleryModalRouteScope = {
@@ -38,14 +37,12 @@ export function buildGalleryModalBackgroundSearch(
 
 export function resolveGalleryModalRoute(
   path: string,
-  scope: GalleryModalRouteScope,
 ): ScopedModalRouteTarget {
   const route = parseCanonicalModalRoute(path);
   if (!route) return { href: cleanModalRoutePath(path) as import('next').Route };
 
-  const backgroundSearch = buildGalleryModalBackgroundSearch(scope.backgroundSearch) ?? '';
   return {
-    href: rootModalSlotPath(route, backgroundSearch),
+    href: route.displayPath,
     displayPath: route.displayPath,
   };
 }

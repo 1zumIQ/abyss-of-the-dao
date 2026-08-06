@@ -693,7 +693,7 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=ranked',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -719,7 +719,7 @@ describe('GalleryClient', () => {
 
     await user.click(screen.getByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=legacy',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -974,7 +974,7 @@ describe('GalleryClient', () => {
     expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(await screen.findByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
   });
@@ -990,7 +990,7 @@ describe('GalleryClient', () => {
 
     expect(screen.getByTestId('open-韩立')).toHaveAttribute(
       'data-href',
-      '/modal/v51/characters/%E9%9F%A9%E7%AB%8B',
+      '/v51/characters/%E9%9F%A9%E7%AB%8B?portrait=female',
     );
     expect(screen.getByTestId('open-韩立')).toHaveAttribute(
       'data-display-path',
@@ -1030,7 +1030,7 @@ describe('GalleryClient', () => {
     });
     await user.click(screen.getByTestId('open-林若悠'));
 
-    const href = '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97';
+    const href = '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
     expect(prefetchMock).not.toHaveBeenCalled();
     expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
   });
@@ -1043,16 +1043,6 @@ describe('GalleryClient', () => {
     expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'false');
 
     await user.click(screen.getByTestId('open-林若悠'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
-    });
-  });
-
-  it('keeps background grid measurement frozen while a gallery modal route is active', async () => {
-    window.history.replaceState({}, '', '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97');
-
-    renderGallery();
 
     await waitFor(() => {
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');
