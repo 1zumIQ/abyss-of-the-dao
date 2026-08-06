@@ -727,6 +727,7 @@ export function assertNextBuildFresh(
   appRoot: string,
   sourceRoots: readonly string[],
   buildMarker: string,
+  assumeFresh = false,
 ): void {
   const markerPath = path.join(appRoot, buildMarker);
   if (!existsSync(markerPath)) {
@@ -735,6 +736,7 @@ export function assertNextBuildFresh(
       + 'run pnpm --filter @daoyuan/workshop build:vercel before verifying.',
     );
   }
+  if (assumeFresh) return;
   const buildTime = statSync(markerPath).mtimeMs;
   const newest = newestSourceFile(appRoot, sourceRoots);
   if (newest !== null && newest.mtimeMs > buildTime) {
@@ -742,7 +744,8 @@ export function assertNextBuildFresh(
       `Workshop Next build output is stale: ${
         path.relative(appRoot, newest.pathname)
       } was modified after ${buildMarker} was built; `
-      + 'run pnpm --filter @daoyuan/workshop build:vercel before verifying.',
+      + 'run pnpm --filter @daoyuan/workshop build:vercel (add --force when '
+      + 'the turbo cache restored an up-to-date build) before verifying.',
     );
   }
 }

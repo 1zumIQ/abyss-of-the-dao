@@ -47,9 +47,9 @@ Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provide
 - Workshop `db:check`、rebaseline 与 current lineage；
 - Resolver WASM reproducibility/drift；
 - Navigation Playwright；
-- 全仓 `pnpm build`；
+- 全仓 `pnpm build`（cloudflare）与 `pnpm build:vercel`；
 - Workshop Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner
-  断言）、真实 HTTP semantics；
+  断言，以 `--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP semantics；
 - desktop、320px、360px、no-JS、forced-colors/reduced-motion production flows。
 
 ## 后果

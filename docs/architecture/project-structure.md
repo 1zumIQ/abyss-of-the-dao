@@ -813,8 +813,9 @@ GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
 contract/rebaseline/current-lineage、Resolver WASM drift、
-Navigation Playwright、全仓 Production build、Next 构建结构不变量（路由
-专属重依赖与 Sharp/Workflow owner 断言）、真实 HTTP
+Navigation Playwright、全仓 Cloudflare 与 Vercel Production build、
+Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断言，以
+`--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
 `GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖
