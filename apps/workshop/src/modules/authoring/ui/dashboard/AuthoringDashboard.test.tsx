@@ -5,6 +5,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
 
@@ -179,7 +181,7 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('雪景增强 的更多操作');
   });
 
-  it('opens package actions in an accessible portal menu', () => {
+  it('opens package actions in an accessible portal menu', async () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [dashboardPackage({})],
@@ -191,6 +193,7 @@ describe('AuthoringDashboard', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
@@ -240,7 +243,7 @@ describe('AuthoringDashboard', () => {
     expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
   });
 
-  it('filters packages from the compact view configuration menu', () => {
+  it('filters packages from the compact view configuration menu', async () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),
       packages: [
@@ -261,7 +264,9 @@ describe('AuthoringDashboard', () => {
       name: '筛选与排序，全部类型 / 全部状态 / 最近更新',
     });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
     fireEvent.click(screen.getByRole('menuitemradio', { name: '官方 DLC' }));
+    await flushPendingUpdates();
 
     expect(screen.queryByText('雪景增强')).not.toBeInTheDocument();
     expect(screen.getByText('官方扩展')).toBeInTheDocument();

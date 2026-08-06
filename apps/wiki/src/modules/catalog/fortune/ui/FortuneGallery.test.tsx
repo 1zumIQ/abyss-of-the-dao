@@ -8,8 +8,8 @@ import {
   type FortuneDescriptionsData,
 } from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
-import { installSynchronousAnimationFrame } from '@/tooling/testing/install-synchronous-animation-frame';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';

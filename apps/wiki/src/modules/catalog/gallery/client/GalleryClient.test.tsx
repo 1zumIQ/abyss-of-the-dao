@@ -14,7 +14,7 @@ import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';

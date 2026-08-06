@@ -25,7 +25,7 @@ import {
   writeShareModalPendingTarget,
 } from '@/modules/catalog/sharing/modal-opening';
 import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 
