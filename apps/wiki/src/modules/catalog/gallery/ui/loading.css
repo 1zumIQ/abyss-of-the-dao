@@ -29,7 +29,7 @@
     linear-gradient(180deg, color-mix(in oklab, var(--gold) 7%, transparent), transparent 70%),
     var(--panel);
   box-shadow:
-    0 1rem 2.5rem rgba(0, 0, 0, 0.2),
+    0 1rem 2.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent),
     inset 0 0 0 0.0625rem color-mix(in oklab, var(--text) 4%, transparent);
 }
 
@@ -106,15 +106,15 @@
   gap: 0.75rem;
   width: min(22rem, calc(100vw - 2rem));
   padding: 1.35rem 1.5rem 1.25rem;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.34);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 34%, transparent);
   border-radius: 0.375rem;
   text-align: center;
   background:
-    linear-gradient(180deg, rgba(228, 200, 120, 0.09), rgba(132, 173, 149, 0.055)),
-    rgba(13, 16, 12, 0.86);
+    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 9%, transparent), color-mix(in srgb, var(--jade) 5.5%, transparent)),
+    color-mix(in srgb, var(--bg) 86%, transparent);
   box-shadow:
-    0 1.25rem 4rem rgba(0, 0, 0, 0.55),
-    inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.055);
+    0 1.25rem 4rem color-mix(in srgb, var(--shadow-color) 55%, transparent),
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--text) 5.5%, transparent);
   backdrop-filter: blur(0.625rem);
   -webkit-backdrop-filter: blur(0.625rem);
 }
@@ -131,16 +131,16 @@
 .c-gallery-loading__sigil-ring {
   position: absolute;
   inset: 0.25rem;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.28);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 28%, transparent);
   border-top-color: var(--gold-bright);
-  border-right-color: rgba(132, 173, 149, 0.72);
+  border-right-color: color-mix(in srgb, var(--jade) 72%, transparent);
   border-radius: 999rem;
   animation: c-gallery-loading-spin 1.8s linear infinite;
 }
 
 .c-gallery-loading__sigil-ring--inner {
   inset: 1.05rem;
-  border-top-color: rgba(242, 234, 216, 0.78);
+  border-top-color: color-mix(in srgb, var(--text) 78%, transparent);
   border-right-color: var(--gold);
   opacity: 0.86;
   animation-duration: 2.4s;
@@ -152,7 +152,7 @@
   height: 0.76rem;
   border-radius: 0.125rem;
   background: var(--gold-bright);
-  box-shadow: 0 0 1.25rem rgba(228, 200, 120, 0.72);
+  box-shadow: 0 0 1.25rem color-mix(in srgb, var(--gold-bright) 72%, transparent);
   transform: rotate(45deg);
   animation: c-gallery-loading-pulse 1.6s ease-in-out infinite;
 }

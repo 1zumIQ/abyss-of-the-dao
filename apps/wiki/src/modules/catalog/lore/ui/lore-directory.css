@@ -21,7 +21,7 @@
   gap: 0.75rem;
   padding-bottom: 0.75rem;
   margin-bottom: 0.75rem;
-  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.16);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
   color: var(--gold-bright);
   font-family: var(--font-serif);
   font-size: 1rem;
@@ -56,9 +56,9 @@
 
 .c-lore-directory__home-link,
 .c-lore-directory__category-link {
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 0.1875rem;
-  background: rgba(200, 164, 90, 0.025);
+  background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.625rem 0.75rem;
 }
 
@@ -77,8 +77,8 @@
 .c-lore-directory__category-link:hover,
 .c-lore-directory__home-link[aria-current="page"],
 .c-lore-directory__category-link[aria-current="page"] {
-  border-color: rgba(228, 200, 120, 0.42);
-  background: rgba(228, 200, 120, 0.08);
+  border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
+  background: color-mix(in srgb, var(--gold-bright) 8%, transparent);
   color: var(--gold-bright);
 }
 
@@ -86,7 +86,7 @@
   min-width: 1.75rem;
   border-radius: 999rem;
   padding: 0.125rem 0.5rem;
-  background: rgba(228, 200, 120, 0.1);
+  background: color-mix(in srgb, var(--gold-bright) 10%, transparent);
   color: var(--text-muted);
   font-size: 0.75rem;
   text-align: center;
@@ -123,9 +123,9 @@
 
 .c-lore-directory__entry-link {
   display: block;
-  border-left: 0.125rem solid rgba(211, 177, 99, 0.14);
+  border-left: 0.125rem solid color-mix(in srgb, var(--gold) 14%, transparent);
   padding: 0.375rem 0.625rem;
-  color: #d6ccb8;
+  color: var(--lore-entry-link-text, #d6ccb8);
   font-size: 0.875rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -134,13 +134,13 @@
 .c-lore-directory__entry-link:hover,
 .c-lore-directory__entry-link[aria-current="page"] {
   border-left-color: var(--gold);
-  background: rgba(228, 200, 120, 0.065);
+  background: color-mix(in srgb, var(--gold-bright) 6.5%, transparent);
   color: var(--gold-bright);
 }
 
 .c-lore-directory__empty {
   margin: 0;
-  border: 0.0625rem dashed rgba(194, 163, 91, 0.18);
+  border: 0.0625rem dashed color-mix(in srgb, var(--gold) 18%, transparent);
   border-radius: 0.1875rem;
   padding: 0.75rem;
   color: var(--text-muted);
@@ -161,9 +161,9 @@
 
 .c-lore-category-card,
 .c-lore-entry-card {
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 0.1875rem;
-  background: rgba(200, 164, 90, 0.025);
+  background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.875rem 1rem;
 }
 
@@ -197,18 +197,18 @@
 
 .c-lore-category-card__samples a,
 .c-lore-entry-card__keys span {
-  border: 0.0625rem solid rgba(211, 177, 99, 0.18);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   border-radius: 999rem;
   padding: 0.1875rem 0.5rem;
-  background: rgba(8, 10, 7, 0.35);
-  color: #d6ccb8;
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+  color: var(--lore-entry-link-text, #d6ccb8);
   font-size: 0.78rem;
   line-height: 1.4;
   text-decoration: none;
 }
 
 .c-lore-category-card__samples a:hover {
-  border-color: rgba(228, 200, 120, 0.42);
+  border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
   color: var(--gold-bright);
 }
 

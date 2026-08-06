@@ -36,6 +36,8 @@
 }
 
 .c-page-header__utility-link {
+  --utility-link-bg: rgba(8, 10, 7, 0.95);
+  --utility-link-bg-hover: rgba(8, 10, 7, 1);
   width: var(--page-header-action-size);
   height: var(--page-header-action-size);
   flex: 0 0 var(--page-header-action-size);
@@ -46,13 +48,13 @@
   text-decoration: none;
   border: 0.0625rem solid var(--button-border);
   border-radius: 999rem;
-  background: rgba(8, 10, 7, 0.95);
+  background: var(--utility-link-bg);
   transition: all 0.2s ease;
 }
 
 .c-page-header__utility-link:hover {
-  background: rgba(8, 10, 7, 1);
-  border-color: rgba(242, 234, 216, 0.4);
+  background: var(--utility-link-bg-hover);
+  border-color: color-mix(in srgb, var(--text) 40%, transparent);
   color: var(--gold-bright);
 }
 
@@ -61,10 +63,10 @@
 ) {
   color: var(--gold-bright);
   border-color: var(--gold);
-  background: color-mix(in oklab, var(--gold) 18%, rgba(8, 10, 7, 0.95));
+  background: color-mix(in oklab, var(--gold) 18%, var(--utility-link-bg));
   box-shadow:
     0 0 0 0.0625rem color-mix(in oklab, var(--gold) 36%, transparent),
-    0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
+    0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 
 .c-page-header__utility-link svg {
@@ -124,10 +126,13 @@
 
 .c-page-header__action-drawer[data-open="true"] .c-page-header__utility-link,
 .c-page-header__action-menu-trigger.is-open {
-  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
 }
 
 .c-filter-panel {
+  --gallery-line-soft: rgba(194, 163, 91, 0.2);
+  --filter-panel-search-bg: rgba(9, 12, 8, 0.64);
+  --filter-panel-input-bg: rgba(9, 12, 8, 0.62);
   position: fixed;
   top: var(--desktop-page-gutter);
   bottom: var(--desktop-page-gutter);
@@ -142,9 +147,9 @@
   border: 0.0625rem solid var(--line);
   border-radius: 0.375rem;
   background:
-    linear-gradient(180deg, rgba(228, 200, 120, 0.035), transparent 6rem),
+    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 3.5%, transparent), transparent 6rem),
     var(--panel);
-  box-shadow: 0 1.375rem 3.5rem rgba(0, 0, 0, 0.46), 0 0 0 0.0625rem rgba(228, 200, 120, 0.08);
+  box-shadow: 0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 46%, transparent), 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
 }
 
 .c-filter-panel::before {
@@ -152,7 +157,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 0.0625rem;
-  background: linear-gradient(90deg, transparent, rgba(228, 200, 120, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent);
 }
 
 .c-filter-panel__toolbar {
@@ -163,14 +168,14 @@
   align-items: stretch;
   gap: 0.625rem;
   padding: 0.875rem 1rem;
-  border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border-bottom: 0.0625rem solid var(--gallery-line-soft);
 }
 
 .c-filter-panel__search {
   min-height: 2.625rem;
-  border-color: rgba(211, 177, 99, 0.26);
+  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
   border-radius: 0.375rem;
-  background: rgba(9, 12, 8, 0.64);
+  background: var(--filter-panel-search-bg);
 }
 
 .c-filter-panel__search [data-slot="input-group-control"] {
@@ -179,7 +184,7 @@
 }
 
 .c-filter-panel__search [data-slot="input-group-control"]::placeholder {
-  color: rgba(170, 160, 140, 0.82);
+  color: color-mix(in srgb, var(--text-muted) 82%, transparent);
 }
 
 .c-filter-panel__search-icon {
@@ -196,7 +201,7 @@
 
 .c-filter-panel__search-reset:hover {
   color: var(--gold-bright);
-  background: rgba(228, 200, 120, 0.1);
+  background: color-mix(in srgb, var(--gold-bright) 10%, transparent);
 }
 
 .c-filter-panel__sort-control {
@@ -220,8 +225,8 @@
   border-radius: calc(var(--sort-control-height) / 2);
   background: var(--background);
   box-shadow:
-    inset 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.48),
-    0 0.125rem 0.375rem rgba(0, 0, 0, 0.18);
+    inset 0 0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 48%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
   backdrop-filter: blur(0.5rem) saturate(130%);
   -webkit-backdrop-filter: blur(0.5rem) saturate(130%);
 }
@@ -236,7 +241,7 @@
   height: var(--sort-control-indicator-height);
   border-radius: calc(var(--sort-control-indicator-height) / 2);
   background: var(--gold-bright);
-  box-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.28);
+  box-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
   pointer-events: none;
   transform: translateY(-50%);
   will-change: left;
@@ -271,7 +276,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  color: rgba(228, 200, 120, 0.62);
+  color: color-mix(in srgb, var(--gold-bright) 62%, transparent);
   background: transparent;
   box-shadow: none;
   transition:
@@ -285,7 +290,7 @@
 }
 
 .c-filter-panel__sort-option[data-state="on"] {
-  color: #171a14;
+  color: var(--panel);
   background: transparent;
   box-shadow: none;
 }
@@ -420,7 +425,7 @@
   padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
   border: 0.0625rem solid var(--line);
   border-radius: 0.375rem;
-  background: rgba(9, 12, 8, 0.62);
+  background: var(--filter-sheet-input-bg, var(--filter-panel-input-bg));
 }
 
 .c-image-version-control__heading {
@@ -464,7 +469,7 @@
 .c-filter-panel__portrait-option:focus-visible,
 .c-filter-panel__favorites:hover,
 .c-filter-panel__favorites:focus-visible {
-  background: rgba(228, 200, 120, 0.1);
+  background: color-mix(in srgb, var(--gold-bright) 10%, transparent);
 }
 
 .c-filter-panel__portrait-option:disabled {
@@ -837,6 +842,8 @@
 }
 
 .c-filter-sheet {
+  --filter-sheet-footer-bg: rgba(9, 12, 8, 0.38);
+  --filter-sheet-input-bg: rgba(9, 12, 8, 0.62);
   width: min(100%, 75rem);
   max-height: min(88vh, 47.5rem);
   max-height: min(88dvh, 47.5rem);
@@ -879,7 +886,7 @@
 .c-filter-sheet__footer {
   grid-template-columns: 1fr 1fr;
   border-top: 0.0625rem solid var(--line);
-  background: rgba(9, 12, 8, 0.38);
+  background: var(--filter-sheet-footer-bg);
 }
 
 .c-filter-sheet__footer--gallery {
@@ -1145,4 +1152,21 @@
 
 .c-character-card__title-line h2 {
   flex: 0 1 auto;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-page-header__utility-link {
+  --utility-link-bg: var(--panel);
+  --utility-link-bg-hover: var(--panel-strong);
+}
+
+[data-theme='light'] .c-filter-panel {
+  --filter-panel-search-bg: color-mix(in srgb, var(--panel-soft) 64%, transparent);
+  --filter-panel-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
+}
+
+[data-theme='light'] .c-filter-sheet {
+  --filter-sheet-footer-bg: color-mix(in srgb, var(--panel-soft) 38%, transparent);
+  --filter-sheet-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
 }

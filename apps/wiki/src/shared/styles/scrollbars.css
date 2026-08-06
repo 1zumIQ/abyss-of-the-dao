@@ -1,8 +1,8 @@
 :root {
   --scrollbar-size: 0.5rem;
   --scrollbar-track: transparent;
-  --scrollbar-thumb: rgba(200, 164, 90, 0.45);
-  --scrollbar-thumb-hover: rgba(228, 200, 120, 0.62);
+  --scrollbar-thumb: color-mix(in srgb, var(--gold) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--gold-bright) 62%, transparent);
 }
 
 .c-scroll-region {
@@ -35,7 +35,7 @@ html,
   :root {
     --scrollbar-size: 0.25rem;
     --scrollbar-track: transparent;
-    --scrollbar-thumb: rgba(242, 234, 216, 0.34);
-    --scrollbar-thumb-hover: rgba(242, 234, 216, 0.48);
+    --scrollbar-thumb: color-mix(in srgb, var(--text) 34%, transparent);
+    --scrollbar-thumb-hover: color-mix(in srgb, var(--text) 48%, transparent);
   }
 }

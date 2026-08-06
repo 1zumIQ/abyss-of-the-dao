@@ -13,7 +13,7 @@
   inset: 0;
   z-index: calc(var(--z-local-fg) + 2);
   background: rgba(8, 10, 7, 0.18);
-  box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08);
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
 }
 
 .c-character-modal__media--opening .c-loading-skeleton--modal-portrait {
@@ -66,4 +66,9 @@
 .c-loading-skeleton--markdown-heading {
   width: 6.5rem;
   height: 1rem;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-character-modal__media--loading .c-loading-skeleton--modal-portrait {
+  background: rgba(244, 241, 232, 0.18);
 }

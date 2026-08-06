@@ -7,6 +7,11 @@
 .c-character-detail {
   --detail-page-max: 74rem;
   --detail-gap: 1.25rem;
+  --detail-chip-border: rgba(211, 177, 99, 0.28);
+  --detail-chip-bg: rgba(9, 12, 8, 0.58);
+  --detail-panel-edge: rgba(24, 28, 22, 0.85);
+  --detail-panel-surface: radial-gradient(circle at 50% 50%, rgba(20, 24, 18, 0.82), rgba(13, 16, 12, 0.95));
+  --detail-panel-ambient: rgba(13, 16, 12, 0.4);
   width: min(var(--detail-page-max), calc(100% - 2rem));
   min-height: 100vh;
   min-height: 100dvh;
@@ -35,13 +40,13 @@
 }
 
 .c-character-detail__back-btn {
-  border-color: rgba(211, 177, 99, 0.28);
-  background: rgba(9, 12, 8, 0.58);
+  border-color: var(--detail-chip-border);
+  background: var(--detail-chip-bg);
   color: var(--text);
 }
 
 .c-character-detail__back-btn:hover {
-  background: rgba(228, 200, 120, 0.12);
+  background: color-mix(in srgb, var(--gold-bright) 12%, transparent);
 }
 
 .c-character-detail__nav-meta {
@@ -68,16 +73,16 @@
   display: grid;
   gap: 0.875rem;
   min-width: 0;
-  border: 0.0625rem solid rgba(24, 28, 22, 0.85);
+  border: 0.0625rem solid var(--detail-panel-edge);
   border-radius: 0.125rem;
   padding: 0.75rem;
   background-image:
-    radial-gradient(circle at 50% 50%, rgba(20, 24, 18, 0.82), rgba(13, 16, 12, 0.95)),
+    var(--detail-panel-surface),
     url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.012'/%3E%3C/svg%3E");
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08),
-    0 1.5rem 4rem rgba(0, 0, 0, 0.55),
-    0 0 1.5rem rgba(13, 16, 12, 0.4);
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent),
+    0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 55%, transparent),
+    0 0 1.5rem var(--detail-panel-ambient);
 }
 
 .c-character-detail__portrait-frame {
@@ -115,7 +120,7 @@
   height: 100%;
   min-height: 18rem;
   background:
-    linear-gradient(135deg, rgba(228, 200, 120, 0.08), transparent 42%),
+    linear-gradient(135deg, color-mix(in srgb, var(--gold-bright) 8%, transparent), transparent 42%),
     rgba(8, 11, 7, 0.72);
 }
 
@@ -132,16 +137,16 @@
   gap: 1rem;
   min-width: 0;
   min-height: min(46rem, calc(100dvh - 5rem));
-  border: 0.0625rem solid rgba(24, 28, 22, 0.85);
+  border: 0.0625rem solid var(--detail-panel-edge);
   border-radius: 0.125rem;
   padding: clamp(1rem, 2.4vw, 1.625rem);
   background-image:
-    radial-gradient(circle at 50% 50%, rgba(20, 24, 18, 0.82), rgba(13, 16, 12, 0.95)),
+    var(--detail-panel-surface),
     url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.012'/%3E%3C/svg%3E");
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08),
-    0 1.5rem 4rem rgba(0, 0, 0, 0.55),
-    0 0 1.5rem rgba(13, 16, 12, 0.4);
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent),
+    0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 55%, transparent),
+    0 0 1.5rem var(--detail-panel-ambient);
 }
 
 /* Classical corner bracket decorations (金铜包角) */
@@ -153,14 +158,14 @@
   pointer-events: none;
   z-index: 2;
   background-image:
-    linear-gradient(to right, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to bottom, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to left, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to bottom, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to right, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to top, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to left, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem),
-    linear-gradient(to top, rgba(228, 200, 120, 0.5) 0.0938rem, transparent 0.0938rem);
+    linear-gradient(to right, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to bottom, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to left, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to bottom, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to right, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to top, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to left, var(--ring) 0.0938rem, transparent 0.0938rem),
+    linear-gradient(to top, var(--ring) 0.0938rem, transparent 0.0938rem);
   background-position:
     0 0, 0 0,
     100% 0, 100% 0,
@@ -241,12 +246,12 @@
   --icon-button-size: 2.25rem;
   --icon-button-icon-size: 1.125rem;
   flex: none;
-  border-color: rgba(211, 177, 99, 0.28);
-  background: rgba(9, 12, 8, 0.58);
+  border-color: var(--detail-chip-border);
+  background: var(--detail-chip-bg);
 }
 
 .c-character-detail__share-trigger:hover {
-  background: rgba(228, 200, 120, 0.12);
+  background: color-mix(in srgb, var(--gold-bright) 12%, transparent);
 }
 
 .c-character-detail__reader-panel .c-info-grid {
@@ -266,7 +271,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: rgba(200, 164, 90, 0.02);
+  background: color-mix(in srgb, var(--gold) 2%, transparent);
   border: 0.0625rem solid rgba(194, 163, 91, 0.16);
   border-radius: 0.1875rem;
   padding: 0.75rem 1rem;
@@ -289,9 +294,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .c-character-detail__reader-panel .c-info-grid div:hover {
-    background: rgba(200, 164, 90, 0.05);
+    background: color-mix(in srgb, var(--gold) 5%, transparent);
     border-color: rgba(211, 177, 99, 0.35);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+    box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
     transform: translateY(-0.0625rem);
   }
 
@@ -320,8 +325,8 @@
 /* Custom alignment for aliases spanning full width */
 .c-character-detail__reader-panel .c-info-grid .c-info-grid__alias {
   grid-column: 1 / -1;
-  background: rgba(200, 164, 90, 0.035);
-  border-color: rgba(194, 163, 91, 0.24);
+  background: color-mix(in srgb, var(--gold) 3.5%, transparent);
+  border-color: var(--line);
 }
 
 .c-character-detail__separator {
@@ -339,11 +344,11 @@
 }
 
 .c-character-detail__separator-line:first-of-type {
-  background: linear-gradient(to right, transparent 10%, rgba(200, 164, 90, 0.45) 80%, rgba(200, 164, 90, 0.8) 100%);
+  background: linear-gradient(to right, transparent 10%, color-mix(in srgb, var(--gold) 45%, transparent) 80%, color-mix(in srgb, var(--gold) 80%, transparent) 100%);
 }
 
 .c-character-detail__separator-line:last-of-type {
-  background: linear-gradient(to left, transparent 10%, rgba(200, 164, 90, 0.45) 80%, rgba(200, 164, 90, 0.8) 100%);
+  background: linear-gradient(to left, transparent 10%, color-mix(in srgb, var(--gold) 45%, transparent) 80%, color-mix(in srgb, var(--gold) 80%, transparent) 100%);
 }
 
 .c-character-detail__separator-icon {
@@ -351,7 +356,7 @@
   font-size: 0.875rem;
   user-select: none;
   opacity: 0.85;
-  text-shadow: 0 0 0.5rem rgba(200, 164, 90, 0.25);
+  text-shadow: 0 0 0.5rem color-mix(in srgb, var(--gold) 25%, transparent);
 }
 
 .c-character-detail__reader-panel .c-character-modal__markdown-section {
@@ -364,7 +369,7 @@
 
 .c-character-detail__reader-panel .c-markdown-body {
   font-family: var(--font-sans);
-  color: rgba(242, 234, 216, 0.9);
+  color: color-mix(in srgb, var(--text) 90%, transparent);
   line-height: 1.9;
   font-size: 0.975rem;
   display: grid;
@@ -400,7 +405,7 @@
   left: 0;
   width: 100%;
   height: 0.0625rem;
-  background: linear-gradient(to right, rgba(228, 200, 120, 0.28) 0%, rgba(228, 200, 120, 0.05) 70%, transparent 100%);
+  background: linear-gradient(to right, color-mix(in srgb, var(--gold-bright) 28%, transparent) 0%, color-mix(in srgb, var(--gold-bright) 5%, transparent) 70%, transparent 100%);
 }
 
 .c-character-detail__reader-panel .c-markdown-body h4::before {
@@ -425,7 +430,7 @@
 .c-character-detail__reader-panel .c-markdown-body strong {
   color: var(--gold-bright);
   font-weight: 700;
-  background: linear-gradient(180deg, transparent 75%, rgba(228, 200, 120, 0.12) 25%);
+  background: linear-gradient(180deg, transparent 75%, color-mix(in srgb, var(--gold-bright) 12%, transparent) 25%);
   padding: 0 0.1875rem;
 }
 
@@ -433,8 +438,8 @@
 .c-character-detail__reader-panel .c-markdown-body blockquote {
   margin: 1.5rem 0;
   padding: 0.875rem 1.25rem;
-  background: rgba(228, 200, 120, 0.03);
-  border-left: 0.1875rem solid rgba(228, 200, 120, 0.45);
+  background: color-mix(in srgb, var(--gold-bright) 3%, transparent);
+  border-left: 0.1875rem solid color-mix(in srgb, var(--gold-bright) 45%, transparent);
   box-shadow: inset 0.0625rem 0 0 0 rgba(20, 24, 18, 0.9);
   border-radius: 0 0.1875rem 0.1875rem 0;
   font-style: normal;
@@ -454,4 +459,53 @@
   .c-character-detail__reader-panel .c-info-grid div::before {
     transition: none;
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-character-detail {
+  --detail-chip-border: rgba(138, 109, 47, 0.32);
+  --detail-chip-bg: rgba(251, 249, 242, 0.78);
+  --detail-panel-edge: rgba(77, 64, 34, 0.2);
+  --detail-panel-surface: radial-gradient(circle at 50% 50%, rgba(251, 249, 242, 0.85), rgba(237, 234, 224, 0.95));
+  --detail-panel-ambient: color-mix(in srgb, var(--shadow-color) 16%, transparent);
+}
+
+[data-theme='light'] .c-character-detail__nav-meta [data-slot="badge"] {
+  border-color: rgba(138, 109, 47, 0.26);
+}
+
+[data-theme='light'] .c-character-detail__portrait-frame {
+  background: var(--panel-soft);
+}
+
+[data-theme='light'] .c-character-detail__portrait-placeholder {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gold-bright) 8%, transparent), transparent 42%),
+    rgba(244, 241, 232, 0.78);
+}
+
+[data-theme='light'] .c-character-detail__hero-actions .c-applause-button {
+  background: rgba(251, 249, 242, 0.85);
+}
+
+[data-theme='light'] .c-character-detail__reader-panel .c-info-grid div {
+  border-color: rgba(138, 109, 47, 0.18);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme='light'] .c-character-detail__reader-panel .c-info-grid div:hover {
+    border-color: rgba(138, 109, 47, 0.35);
+  }
+}
+
+[data-theme='light'] .c-character-detail__reader-panel .c-markdown-body p {
+  color: rgba(44, 42, 30, 0.85);
+}
+
+[data-theme='light'] .c-character-detail__reader-panel .c-markdown-body blockquote {
+  box-shadow: inset 0.0625rem 0 0 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme='light'] .c-character-detail__reader-panel .c-markdown-body blockquote p {
+  color: rgba(44, 42, 30, 0.7);
 }
