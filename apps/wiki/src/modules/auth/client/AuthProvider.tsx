@@ -57,6 +57,7 @@ export type AuthSettingsDialogRenderProps = {
 };
 
 export type AuthPromptDialogRenderProps = {
+  loginReady: boolean;
   state: AuthPromptState;
   onOpenChange(open: boolean): void;
   onLogin(): void;
@@ -114,18 +115,66 @@ export function AuthProvider({
     open: false,
     reason: 'required',
   });
+  const [promptLoginReady, setPromptLoginReady] = useState(false);
   const promptConsumerPolicyId = useRef<ConsumerPolicyId | undefined>(undefined);
 
   const showPrompt = useCallback((
     reason: AuthPromptState['reason'],
     error?: string,
+    loginReady = true,
   ) => {
+    setPromptLoginReady(loginReady);
     setPrompt({
       open: true,
       reason,
       ...(error ? { error } : {}),
     });
   }, []);
+
+  const prepareConsumerPrompt = useCallback(async (
+    consumerPolicyId: ConsumerPolicyId,
+    reason: AuthPromptState['reason'],
+    priorError?: string,
+  ): Promise<boolean> => {
+    setPromptLoginReady(false);
+    const outcome = await facade.requireConsumer(consumerPolicyId);
+    if (outcome.kind === 'authorized') {
+      promptConsumerPolicyId.current = undefined;
+      setPrompt((current) => ({
+        ...current,
+        open: false,
+        error: undefined,
+        notice: undefined,
+      }));
+      return true;
+    }
+    if (outcome.kind === 'superseded') {
+      const latest = facade.getSnapshot();
+      const authorized = Boolean(
+        latest.session
+        || latest.consumerAuthorizations.some(
+          (authorization) => authorization.consumerPolicyId === consumerPolicyId,
+        ),
+      );
+      if (authorized) {
+        promptConsumerPolicyId.current = undefined;
+        setPrompt((current) => ({
+          ...current,
+          open: false,
+          error: undefined,
+          notice: undefined,
+        }));
+      }
+      return authorized;
+    }
+    promptConsumerPolicyId.current = consumerPolicyId;
+    showPrompt(
+      reason,
+      outcome.kind === 'failure' ? outcome.presentation.message : priorError,
+      outcome.kind === 'unauthenticated',
+    );
+    return false;
+  }, [facade, showPrompt]);
 
   useEffect(() => {
     const handleLoginResult = (result: BrowserAuthLoginResult) => {
@@ -134,6 +183,7 @@ export function AuthProvider({
           return;
         case 'authenticated':
           promptConsumerPolicyId.current = undefined;
+          setPromptLoginReady(false);
           setSettingsError(undefined);
           if (result.intent === 'settings') {
             setSettingsOpen(true);
@@ -149,6 +199,7 @@ export function AuthProvider({
           return;
         case 'authorized':
           promptConsumerPolicyId.current = undefined;
+          setPromptLoginReady(false);
           setPrompt((current) => ({
             ...current,
             open: false,
@@ -165,6 +216,15 @@ export function AuthProvider({
               message: result.presentation.message,
               tone: 'info',
             });
+            return;
+          }
+          if (promptConsumerPolicyId.current) {
+            showPrompt('required', result.presentation.message, false);
+            void prepareConsumerPrompt(
+              promptConsumerPolicyId.current,
+              'required',
+              result.presentation.message,
+            );
             return;
           }
           showPrompt('required', result.presentation.message);
@@ -187,15 +247,42 @@ export function AuthProvider({
             setSettingsError(result.presentation.message);
             return;
           }
+          if (promptConsumerPolicyId.current) {
+            showPrompt('required', result.presentation.message, false);
+            void prepareConsumerPrompt(
+              promptConsumerPolicyId.current,
+              'required',
+              result.presentation.message,
+            );
+            return;
+          }
           showPrompt('required', result.presentation.message);
       }
     };
     return facade.subscribeLoginResults(handleLoginResult);
-  }, [facade, notify, showPrompt]);
+  }, [facade, notify, prepareConsumerPrompt, showPrompt]);
 
   useEffect(() => {
     facade.setSurface(isEmbed ? 'wiki-iframe' : 'wiki-top-level');
   }, [facade, isEmbed]);
+
+  useEffect(() => {
+    const consumerPolicyId = promptConsumerPolicyId.current;
+    if (
+      !consumerPolicyId
+      || (!session && !snapshot.consumerAuthorizations.some(
+        (authorization) => authorization.consumerPolicyId === consumerPolicyId,
+      ))
+    ) return;
+    promptConsumerPolicyId.current = undefined;
+    setPromptLoginReady(false);
+    setPrompt((current) => ({
+      ...current,
+      open: false,
+      error: undefined,
+      notice: undefined,
+    }));
+  }, [session, snapshot.consumerAuthorizations]);
 
   useEffect(() => {
     facade.start();
@@ -205,6 +292,7 @@ export function AuthProvider({
   const dismissPrompt = useCallback(() => {
     facade.cancelLogin();
     promptConsumerPolicyId.current = undefined;
+    setPromptLoginReady(false);
     setPrompt((current) => ({
       ...current,
       error: undefined,
@@ -234,30 +322,20 @@ export function AuthProvider({
         (authorization) => authorization.consumerPolicyId === consumerPolicyId,
       )
     ) return true;
-    const outcome = await facade.requireConsumer(consumerPolicyId);
-    if (outcome.kind === 'authorized') return true;
-    if (outcome.kind === 'superseded') {
-      const latest = facade.getSnapshot();
-      return Boolean(
-        latest.session
-        || latest.consumerAuthorizations.some(
-          (authorization) => authorization.consumerPolicyId === consumerPolicyId,
-        ),
-      );
-    }
-    promptConsumerPolicyId.current = consumerPolicyId;
-    showPrompt(
-      'required',
-      outcome.kind === 'failure' ? outcome.presentation.message : undefined,
-    );
-    return false;
-  }, [facade, showPrompt]);
+    return prepareConsumerPrompt(consumerPolicyId, 'required');
+  }, [facade, prepareConsumerPrompt]);
 
   const expireSession = useCallback((consumerPolicyId?: ConsumerPolicyId) => {
     facade.expireSession();
+    if (consumerPolicyId) {
+      promptConsumerPolicyId.current = consumerPolicyId;
+      showPrompt('expired', undefined, false);
+      void prepareConsumerPrompt(consumerPolicyId, 'expired');
+      return;
+    }
     promptConsumerPolicyId.current = consumerPolicyId;
     showPrompt('expired');
-  }, [facade, showPrompt]);
+  }, [facade, prepareConsumerPrompt, showPrompt]);
 
   const fetchConsumer = useCallback((
     consumerPolicyId: ConsumerPolicyId,
@@ -285,11 +363,13 @@ export function AuthProvider({
       ? promptConsumerPolicyId.current
       : undefined;
     if (consumerPolicyId) {
+      if (!promptLoginReady) return;
+      setPromptLoginReady(false);
       facade.startConsumerLogin(consumerPolicyId);
       return;
     }
     facade.startLogin(intent);
-  }, [facade]);
+  }, [facade, promptLoginReady]);
 
   const logout = useCallback(async () => {
     setSettingsError(undefined);
@@ -344,6 +424,7 @@ export function AuthProvider({
             },
           } : {})}
           prompt={{
+            loginReady: promptLoginReady,
             state: promptState,
             onOpenChange: (open) => {
               if (open) {
