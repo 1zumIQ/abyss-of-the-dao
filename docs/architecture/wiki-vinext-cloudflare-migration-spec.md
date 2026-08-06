@@ -25,7 +25,7 @@
 4. Neon 继续作为现有 PostgreSQL provider；本迁移不把 Neon 数据搬到 D1，也不改变
    Workshop 数据模型、migration lineage 或事务语义。
 5. 迁移只改变平台 adapter、构建与部署实现，不借机改变产品行为、公开协议或数据语义。
-6. Cloudflare Preview 使用 `legacy-preview.example.com`，Production 使用
+6. Cloudflare Preview 使用 `preview.example.com`，Production 使用
    `daoyuan.mayuworld.com`；环境相关域名由环境配置提供，应用和构建逻辑不得用硬编码
    DaoYuan host 作为 fallback。
 7. Cloudflare 是独立新线路：`dev-cf` 不用于 Vercel deploy，不修改现有 Vercel
@@ -127,7 +127,7 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
 
   | 环境 | Worker | public origin |
   | :--- | :--- | :--- |
-  | Preview | `daoyuan-wiki-preview` | `https://legacy-preview.example.com` |
+  | Preview | `daoyuan-wiki-preview` | `https://preview.example.com` |
   | Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 - Wrangler 顶层配置代表 Production Worker `daoyuan-wiki`，`env.preview` 代表独立的
@@ -229,7 +229,7 @@ schema、adapter interface、migration command 或占位实现。
   callback：
 
   ```text
-  https://legacy-preview.example.com/api/auth/discord/callback
+  https://preview.example.com/api/auth/discord/callback
   https://daoyuan.mayuworld.com/api/auth/discord/callback
   ```
 
@@ -368,7 +368,7 @@ schema、adapter interface、migration command 或占位实现。
 - V1 Upstash Worker adapter 通过真实 provider contract；REST URL/token 由 Workers Text
   variables 注入，Lua、keyspace、TTL 和 readiness 语义不变。
 - Preview 与 Production build/deploy 分别注入已验证的
-  `https://legacy-preview.example.com` 和 `https://daoyuan.mayuworld.com`；
+  `https://preview.example.com` 和 `https://daoyuan.mayuworld.com`；
   运行时代码不存在旧 Vercel 或 DaoYuan production host fallback。
 - Preview 环境证明 Wiki URL/API/Auth/Redis-derived state/cache/analytics 行为等价，并
   证明 Workshop prefixes 404；Scripts prefixes 未启用 proxy 时 404，启用后只访问已配置的

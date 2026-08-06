@@ -39,7 +39,7 @@ const targetLabels = Object.freeze({
 });
 const targetOrigins = Object.freeze({
   cloudflare: Object.freeze({
-    preview: 'https://legacy-preview.example.com',
+    preview: 'https://preview.example.com',
     production: 'https://daoyuan.mayuworld.com',
   }),
   vercel: Object.freeze({
