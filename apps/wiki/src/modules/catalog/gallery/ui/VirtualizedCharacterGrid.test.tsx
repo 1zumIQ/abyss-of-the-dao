@@ -408,6 +408,9 @@ describe('VirtualizedCharacterGrid', () => {
     const { rerender } = render(
       <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
     );
+    // The window virtualizer enables itself on the next microtask; let that
+    // update settle inside act before the rerender commits measurement.
+    await act(async () => undefined);
 
     rerender(
       <VirtualizedCharacterGrid
@@ -530,5 +533,7 @@ describe('VirtualizedCharacterGrid', () => {
     expect(firstFrozenOptions?.estimateSize(0)).toBe(453);
     expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
     expect(onColumnCountChange).toHaveBeenCalledWith(6);
+
+    await act(async () => undefined);
   });
 });

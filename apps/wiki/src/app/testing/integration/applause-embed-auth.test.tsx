@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import {
   createApplauseHostGestureMessage,
@@ -98,6 +98,11 @@ describe('ApplauseEmbedClient', () => {
   });
 
   afterEach(() => {
+    // Unmount before touching the URL: the channel subscription is a live
+    // useSyncExternalStore over the hash, so clearing it while the embed is
+    // still mounted would re-render the client outside act.
+    cleanup();
+    window.location.hash = '';
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
     }
@@ -110,7 +115,6 @@ describe('ApplauseEmbedClient', () => {
     } else {
       Reflect.deleteProperty(document, 'requestStorageAccess');
     }
-    window.location.hash = '';
     vi.restoreAllMocks();
   });
 

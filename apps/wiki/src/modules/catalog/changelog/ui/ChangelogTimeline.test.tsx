@@ -8,6 +8,7 @@ import {
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
@@ -166,15 +167,19 @@ describe('ChangelogTimeline', () => {
     expect(screen.queryByText('新增角色29')).not.toBeInTheDocument();
     expect(screen.getByText('更新角色0')).toBeInTheDocument();
     expect(screen.queryByText('更新角色13')).not.toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
-  it('keeps short changelog character lists fully rendered', () => {
+  it('keeps short changelog character lists fully rendered', async () => {
     const added = Array.from({ length: 4 }, (_, index) => makeAddedCharacter(index));
 
     renderChangelogTimeline([makeChangelogItem({ added })]);
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
   it('stores changelog modal navigation entries in the shared modal interaction context', async () => {
