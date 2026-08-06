@@ -110,6 +110,12 @@ type PreparedEmbedConsumerLogin = Readonly<{
   reason: UnauthenticatedReason;
 }>;
 
+type ConsumerLoginPreparation = Readonly<{
+  consumerPolicyId: ConsumerPolicyId;
+  controller: AbortController;
+  generation: number;
+}>;
+
 type DpopAccessCredential = Readonly<{
   accessToken: string;
   expiresAt: number;
@@ -302,6 +308,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #primarySessionAdoption: Promise<PrimarySessionAdoption> | undefined;
   #primarySessionAdoptionController: AbortController | undefined;
   #consumerLoginPreparationGeneration = 0;
+  #consumerLoginPreparation: ConsumerLoginPreparation | undefined;
   #preparedEmbedConsumerLogin: PreparedEmbedConsumerLogin | undefined;
   #attempt: BrowserAttempt | undefined;
   #started = false;
@@ -526,23 +533,43 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return { kind: 'unauthenticated', reason: prepared.reason };
     }
 
-    const generation = ++this.#consumerLoginPreparationGeneration;
-    this.#preparedEmbedConsumerLogin = undefined;
+    if (
+      this.#surface !== 'wiki-iframe'
+      || this.#ports.externalBrowser.currentCapability() !== null
+    ) {
+      return this.#resolveConsumerRequirement(consumerPolicyId);
+    }
+
+    const preparation = this.#beginConsumerLoginPreparation(consumerPolicyId);
+    try {
+      return await Promise.race([
+        this.#resolveConsumerRequirement(consumerPolicyId, preparation),
+        this.#waitForConsumerLoginPreparationDeadline(preparation),
+      ]);
+    } finally {
+      this.#finishConsumerLoginPreparation(preparation);
+    }
+  }
+
+  async #resolveConsumerRequirement(
+    consumerPolicyId: ConsumerPolicyId,
+    preparation?: ConsumerLoginPreparation,
+  ): Promise<BrowserAuthConsumerResult> {
     let observedSession: SessionLoadOutcome | undefined;
     if (this.#snapshot.status !== 'unauthenticated') {
-      const session = await this.#loadSession();
-      if (generation !== this.#consumerLoginPreparationGeneration) {
-        return { kind: 'superseded' };
-      }
+      const session = await this.#loadSession(
+        preparation ? { signal: preparation.controller.signal } : undefined,
+      );
+      const interrupted = this.#consumerLoginPreparationInterruption(preparation);
+      if (interrupted) return interrupted;
       observedSession = session;
       if (session.kind === 'authenticated') return this.#publicConsumerResult(session);
       if (session.kind === 'failure') return this.#publicConsumerResult(session);
     }
 
     const persistent = await this.#refreshPersistentDpopState();
-    if (generation !== this.#consumerLoginPreparationGeneration) {
-      return { kind: 'superseded' };
-    }
+    const interrupted = this.#consumerLoginPreparationInterruption(preparation);
+    if (interrupted) return interrupted;
     if ('kind' in persistent) {
       return {
         kind: 'failure',
@@ -581,12 +608,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       };
     }
 
-    const outcome = observedSession ?? await this.#reloadSession({
-      requireFreshResponse: true,
-    });
-    if (generation !== this.#consumerLoginPreparationGeneration) {
-      return { kind: 'superseded' };
-    }
+    const outcome = observedSession ?? await (preparation
+      ? this.#reloadSession({
+          signal: preparation.controller.signal,
+          requireFreshResponse: true,
+        })
+      : this.#loadSession());
+    const sessionInterrupted = this.#consumerLoginPreparationInterruption(preparation);
+    if (sessionInterrupted) return sessionInterrupted;
     if (outcome.kind === 'authenticated') {
       return {
         kind: 'authorized',
@@ -598,11 +627,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       };
     }
     if (outcome.kind !== 'unauthenticated') return this.#publicConsumerResult(outcome);
+    if (!preparation) return this.#publicConsumerResult(outcome);
 
     const preparationFailure = await this.#prepareEmbedConsumerLogin(
       consumerPolicyId,
       outcome.reason,
-      generation,
+      preparation,
     );
     if (preparationFailure) return preparationFailure;
     return this.#publicConsumerResult(outcome);
@@ -702,6 +732,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     consumerPolicyId: ConsumerPolicyId,
     options: BrowserAuthLoginOptions = {},
   ): void {
+    if (
+      this.#attempt?.flow.isActive()
+      && this.#attempt.meta.surface === 'wiki-iframe'
+    ) return;
     const prepared = this.#preparedEmbedConsumerLogin;
     if (
       prepared
@@ -748,6 +782,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         stage: 'navigation',
         reason: 'invalid-request',
       });
+      return;
+    }
+    if (configuredSurface === 'wiki-iframe' && !externalBridge) {
+      flow.fail(unexpectedFailure('capability-probe'));
       return;
     }
 
@@ -982,7 +1020,33 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       && prepared.meta.returnTo === this.#resolveReturnTo('wiki-iframe', returnTo);
   }
 
+  #beginConsumerLoginPreparation(
+    consumerPolicyId: ConsumerPolicyId,
+  ): ConsumerLoginPreparation {
+    this.#invalidateConsumerLoginPreparation();
+    const controller = new AbortController();
+    const preparation = {
+      consumerPolicyId,
+      controller,
+      generation: this.#consumerLoginPreparationGeneration,
+    };
+    this.#consumerLoginPreparation = preparation;
+    return preparation;
+  }
+
+  #finishConsumerLoginPreparation(preparation: ConsumerLoginPreparation): void {
+    if (this.#consumerLoginPreparation !== preparation) return;
+    this.#consumerLoginPreparation = undefined;
+    preparation.controller.abort(
+      new DOMException('Consumer login preparation completed', 'AbortError'),
+    );
+  }
+
   #invalidateConsumerLoginPreparation(): void {
+    this.#consumerLoginPreparation?.controller.abort(
+      new DOMException('Consumer login preparation replaced', 'AbortError'),
+    );
+    this.#consumerLoginPreparation = undefined;
     this.#consumerLoginPreparationGeneration += 1;
     this.#preparedEmbedConsumerLogin = undefined;
   }
@@ -997,10 +1061,47 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     };
   }
 
+  #consumerLoginPreparationInterruption(
+    preparation?: ConsumerLoginPreparation,
+  ): Extract<BrowserAuthConsumerResult, { kind: 'failure' | 'superseded' }>
+    | undefined {
+    if (!preparation) return undefined;
+    if (preparation.generation !== this.#consumerLoginPreparationGeneration) {
+      return { kind: 'superseded' };
+    }
+    if (!preparation.controller.signal.aborted) return undefined;
+    return this.#consumerFailure({
+      kind: 'retryable',
+      stage: 'capability-probe',
+      reason: 'deadline-exceeded',
+    });
+  }
+
+  async #waitForConsumerLoginPreparationDeadline(
+    preparation: ConsumerLoginPreparation,
+  ): Promise<Extract<BrowserAuthConsumerResult, { kind: 'failure' | 'superseded' }>> {
+    try {
+      await this.#ports.clock.delay(
+        AUTH_PREFLIGHT_TIMEOUT_MS,
+        preparation.controller.signal,
+      );
+    } catch {
+      return { kind: 'superseded' };
+    }
+    if (preparation.generation !== this.#consumerLoginPreparationGeneration) {
+      return { kind: 'superseded' };
+    }
+    return this.#consumerFailure({
+      kind: 'retryable',
+      stage: 'capability-probe',
+      reason: 'deadline-exceeded',
+    });
+  }
+
   async #prepareEmbedConsumerLogin(
     consumerPolicyId: ConsumerPolicyId,
     reason: UnauthenticatedReason,
-    generation: number,
+    preparation: ConsumerLoginPreparation,
   ): Promise<
     Extract<BrowserAuthConsumerResult, { kind: 'failure' | 'superseded' }>
     | undefined
@@ -1020,11 +1121,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     }
     try {
       const probe = await this.#ports.http.probeEmbedCookie(
-        new AbortController().signal,
+        preparation.controller.signal,
       );
-      if (generation !== this.#consumerLoginPreparationGeneration) {
-        return { kind: 'superseded' };
-      }
+      const interrupted = this.#consumerLoginPreparationInterruption(preparation);
+      if (interrupted) return interrupted;
       if (probe.kind === 'failure') return this.#consumerFailure(probe.failure);
 
       const decision = selectAuthPlan({
@@ -1046,9 +1146,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ) {
         return this.#consumerFailure(unexpectedFailure('capability-probe'));
       }
-      if (generation !== this.#consumerLoginPreparationGeneration) {
-        return { kind: 'superseded' };
-      }
+      const selectionInterrupted = this.#consumerLoginPreparationInterruption(preparation);
+      if (selectionInterrupted) return selectionInterrupted;
       this.#preparedEmbedConsumerLogin = {
         consumerPolicyId,
         meta: {
@@ -1062,9 +1161,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       };
       return undefined;
     } catch (error) {
-      if (generation !== this.#consumerLoginPreparationGeneration) {
-        return { kind: 'superseded' };
-      }
+      const interrupted = this.#consumerLoginPreparationInterruption(preparation);
+      if (interrupted) return interrupted;
       if (isAbortError(error)) return { kind: 'superseded' };
       return this.#consumerFailure(unexpectedFailure('capability-probe'));
     }
@@ -2275,6 +2373,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       consumerAuthorizations: this.#currentConsumerAuthorizations(),
       flow: this.#snapshot.flow,
     };
+    if (
+      response.authenticated
+      && (this.#preparedEmbedConsumerLogin || this.#consumerLoginPreparation)
+    ) {
+      this.#invalidateConsumerLoginPreparation();
+    }
     for (const listener of this.#sessionListeners) listener(this.#session);
     this.#emitSnapshot();
   }
@@ -2434,7 +2538,18 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ? decodeDpopGrantMetadata(adopted.credential.grant)
         ?? undefined
       : undefined;
+    const preparedConsumerPolicyId = this.#preparedEmbedConsumerLogin?.consumerPolicyId
+      ?? this.#consumerLoginPreparation?.consumerPolicyId;
     if (changed) this.#syncConsumerAuthorizations();
+    if (
+      changed
+      && preparedConsumerPolicyId
+      && this.#persistentDpopMetadata?.consumerPolicyIds.includes(
+        preparedConsumerPolicyId,
+      )
+    ) {
+      this.#invalidateConsumerLoginPreparation();
+    }
     return adopted;
   }
 
