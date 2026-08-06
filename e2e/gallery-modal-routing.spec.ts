@@ -28,15 +28,15 @@ async function expectModalRouteReady(
   return dialog;
 }
 
-function requestedHiddenRoute(
+function requestedModalRoute(
   requestedUrls: readonly string[],
   pathname: string,
-  backgroundQuery: string,
 ): boolean {
   return requestedUrls.some((requestedUrl) => {
     const url = new URL(requestedUrl);
     return decodeURIComponent(url.pathname) === pathname
-      && url.searchParams.get('q') === backgroundQuery;
+      && url.searchParams.has('_rsc')
+      && url.searchParams.get('q') === null;
   });
 }
 
@@ -59,10 +59,9 @@ test('Gallery modal keeps background state across target routes and history', as
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
   await expect(search).toHaveValue(TARGET_NAME);
-  await expect.poll(() => requestedHiddenRoute(
+  await expect.poll(() => requestedModalRoute(
     requestedUrls,
-    `/modal/v51/characters/${TARGET_NAME}`,
-    TARGET_NAME,
+    `/v51/characters/${TARGET_NAME}`,
   )).toBe(true);
 
   await characterDialog.getByRole('combobox', { name: '详情版本' }).click();
@@ -72,10 +71,9 @@ test('Gallery modal keeps background state across target routes and history', as
   await expect(v49CharacterDialog
     .getByRole('combobox', { name: '详情版本' })).toHaveText('4.9');
   await expect(search).toHaveValue(TARGET_NAME);
-  await expect.poll(() => requestedHiddenRoute(
+  await expect.poll(() => requestedModalRoute(
     requestedUrls,
-    `/modal/v49/characters/${TARGET_NAME}`,
-    TARGET_NAME,
+    `/v49/characters/${TARGET_NAME}`,
   )).toBe(true);
 
   await v49CharacterDialog
@@ -84,10 +82,9 @@ test('Gallery modal keeps background state across target routes and history', as
 
   const loreDialog = await expectModalRouteReady(page, '境界', V49_LORE_PATH);
   await expect(search).toHaveValue(TARGET_NAME);
-  await expect.poll(() => requestedHiddenRoute(
+  await expect.poll(() => requestedModalRoute(
     requestedUrls,
-    '/modal/v49/lore/境界体系/10-境界',
-    TARGET_NAME,
+    '/v49/lore/境界体系/10-境界',
   )).toBe(true);
 
   await loreDialog
@@ -165,9 +162,9 @@ test('linked modal navigation retains the current modal until the target is read
   });
   let targetRequestStarted = false;
 
-  await page.route('**/modal/v51/lore/**', async (route) => {
+  await page.route('**/v51/lore/**', async (route) => {
     const url = new URL(route.request().url());
-    if (decodeURIComponent(url.pathname) !== '/modal/v51/lore/境界体系/10-境界') {
+    if (decodeURIComponent(url.pathname) !== '/v51/lore/境界体系/10-境界') {
       await route.continue();
       return;
     }

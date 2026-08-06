@@ -1,10 +1,14 @@
 # ADR：Gallery Modal 使用根级单层隐藏路由
 
-> 状态：Implemented
+> 状态：Superseded for Gallery navigation；单层 `/modal/**` transport 继续由 Changelog 使用
 >
 > 日期：2026-07-17
 >
 > 稳定规范：[`../architecture/gallery-ordering-architecture.md`](../architecture/gallery-ordering-architecture.md)
+>
+> 2026-08-06：Gallery 已改用 canonical `(.)` intercepted route，见
+> [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](./2026-08-06-gallery-canonical-intercepted-modal-routes.md)。
+> 本文保留旧路径的构建缩减背景与 Changelog 仍使用的单层 transport 决策。
 
 ## Context
 

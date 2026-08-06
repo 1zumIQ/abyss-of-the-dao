@@ -187,7 +187,7 @@ function currentLinPath() {
 }
 
 function currentLinModalPath() {
-  return '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
+  return currentLinPath();
 }
 
 function currentQiaoPath() {
@@ -195,11 +195,11 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+  return currentQiaoPath();
 }
 
 function currentHuoModalPath() {
-  return '/modal/v51/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB';
+  return currentHuoPath();
 }
 
 function currentHuoPath(version: VersionKey = 'v51') {
@@ -215,13 +215,13 @@ function versionedQiaoPath(version: VersionKey) {
 function versionedLinModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentLinModalPath()
-    : `/modal/${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
+    : `/${version}/characters/%E6%9E%97%E8%8B%A5%E6%82%A0`;
 }
 
 function versionedQiaoModalPath(version: VersionKey) {
   return version === 'v51'
     ? currentQiaoModalPath()
-    : `/modal/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
+    : `/${version}/characters/%E4%B9%94%E6%A2%A6%E7%8E%89`;
 }
 
 function getCharacterMarkdownLink(name: string): HTMLAnchorElement {
@@ -348,9 +348,7 @@ function renderShellElement({
   }));
   const resolveRoute = modalRouteScope === 'changelog'
     ? resolveChangelogModalRoute
-    : (path: string) => resolveGalleryModalRoute(path, {
-      backgroundSearch,
-    });
+    : resolveGalleryModalRoute;
   const shell = (
     <CharacterModalShell
       character={character}
@@ -1800,7 +1798,7 @@ describe('CharacterModalShell', () => {
     });
   });
 
-  it('keeps gallery background filters on hidden version-change routes', async () => {
+  it('keeps gallery background filters out of canonical version-change routes', async () => {
     const user = userEvent.setup();
     renderShell({
       backgroundSearch: '?q=%E6%9E%97&gender=%E5%A5%B3&share=x&fragment=y',
@@ -1811,7 +1809,7 @@ describe('CharacterModalShell', () => {
     await user.click(await screen.findByRole('option', { name: '4.9' }));
 
     expect(replaceMock).toHaveBeenCalledWith(
-      `${versionedLinModalPath('v49')}?q=%E6%9E%97&gender=%E5%A5%B3`,
+      versionedLinModalPath('v49'),
       MODAL_NAVIGATION_OPTIONS,
     );
   });
@@ -1836,8 +1834,7 @@ describe('CharacterModalShell', () => {
                 fragment: '功法/能力：空明幻体',
                 message: '这段很关键',
               },
-              resolveRoute: (path) => resolveGalleryModalRoute(path, {
-              }),
+              resolveRoute: resolveGalleryModalRoute,
             }}
           >
             <CharacterModalShell
@@ -1993,7 +1990,7 @@ describe('CharacterModalShell', () => {
 
     expect(missingVersionOption).toHaveAttribute('data-disabled');
     await user.click(missingVersionOption);
-    expect(replaceMock).not.toHaveBeenCalledWith('/modal/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
+    expect(replaceMock).not.toHaveBeenCalledWith('/v49/characters/%E7%92%83%E5%AE%AB%E8%8A%B1%E7%81%AB', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('swipes left on mobile to replace the route with the next character without modal return depth', async () => {
@@ -2331,7 +2328,7 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(
-      `${currentQiaoModalPath()}?q=%E7%8E%89&gender=%E5%A5%B3`,
+      currentQiaoModalPath(),
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(pushMock).not.toHaveBeenCalled();
@@ -2364,7 +2361,7 @@ describe('CharacterModalShell', () => {
 
     expect(prefetchMock).toHaveBeenCalledTimes(1);
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
+      '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(pushMock).not.toHaveBeenCalled();
