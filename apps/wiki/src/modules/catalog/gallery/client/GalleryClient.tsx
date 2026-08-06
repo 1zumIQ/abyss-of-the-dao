@@ -486,8 +486,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onPortraitPreferenceChange={setPortraitPreference}
           hasFemalePortraits={hasFemalePortraits}
           hasSpecialPortraits={hasSpecialPortraits}
-          version={version}
-          onVersionChange={changeVersion}
           totalCount={data.characters.length}
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}

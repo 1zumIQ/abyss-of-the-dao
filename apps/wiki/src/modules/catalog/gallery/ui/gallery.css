@@ -872,10 +872,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.c-filter-sheet .c-image-version-control {
-  margin: 0;
-}
-
 .c-filter-sheet .c-filter-panel__groups {
   grid-template-columns: 1fr;
 }

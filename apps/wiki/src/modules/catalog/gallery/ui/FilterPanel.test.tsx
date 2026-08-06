@@ -3,7 +3,8 @@ import type { ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/catalog/character/domain';
-import { FilterPanel, VersionControl } from './FilterPanel';
+import { FilterPanel } from './FilterPanel';
+import { VersionControl } from './VersionControl';
 
 describe('FilterPanel', () => {
   it('names the version select when it participates in a form', () => {
@@ -40,8 +41,6 @@ describe('FilterPanel', () => {
         onPortraitPreferenceChange={vi.fn()}
         hasFemalePortraits
         hasSpecialPortraits
-        version="v52"
-        onVersionChange={vi.fn()}
         totalCount={166}
         resultCount={166}
         activeFilterCount={0}
@@ -107,8 +106,6 @@ describe('FilterPanel', () => {
         onPortraitPreferenceChange={vi.fn()}
         hasFemalePortraits
         hasSpecialPortraits
-        version="v52"
-        onVersionChange={vi.fn()}
         totalCount={166}
         resultCount={166}
         activeFilterCount={0}
@@ -154,8 +151,6 @@ describe('FilterPanel', () => {
       onPortraitPreferenceChange: vi.fn(),
       hasFemalePortraits: true,
       hasSpecialPortraits: true,
-      version: 'v52',
-      onVersionChange: vi.fn(),
       totalCount: 166,
       resultCount: 166,
       activeFilterCount: 0,
