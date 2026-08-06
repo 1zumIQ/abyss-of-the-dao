@@ -612,6 +612,9 @@ describe('GalleryClient', () => {
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
     renderGallery('?q=%E6%9E%97');
+    // The modal route session commits its navigation depth on the next
+    // microtask; let that settle inside act.
+    await act(async () => undefined);
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
@@ -1053,6 +1056,9 @@ describe('GalleryClient', () => {
     window.history.replaceState({}, '', '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97');
 
     renderGallery();
+    // The modal route session commits its navigation depth on the next
+    // microtask; let that settle inside act.
+    await act(async () => undefined);
 
     await waitFor(() => {
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-freeze-measurements', 'true');

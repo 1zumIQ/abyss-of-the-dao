@@ -13,6 +13,7 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '../client/ApplauseProvider';
@@ -241,6 +242,10 @@ describe('ApplauseButton', () => {
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
+
+    // Settle the debounced feedback announcement inside act instead of in the
+    // gap after the test ends.
+    await flushPendingUpdates(400);
   });
 
   it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {
