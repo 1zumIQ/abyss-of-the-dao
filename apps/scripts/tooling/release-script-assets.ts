@@ -12,9 +12,16 @@ import {
   type ScriptChannel,
 } from './build-script-assets';
 import {
+  WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
+  resolveWorkshopDymodPublicKeyRegistry,
+  workshopDymodPublicKeyRegistryEnvFileHints,
+  type WorkshopDymodPublicKeyRegistryResolution,
+} from './workshop-dymod-public-key-registry';
+import {
   formatReleaseIntro,
   formatReleaseStep,
   formatReleaseSummary,
+  formatReleaseTrustRoot,
 } from './script-release-ui';
 
 const execFileAsync = promisify(execFile);
@@ -34,11 +41,19 @@ type RunPnpmResult = {
   stderr?: string;
 };
 
+type RunPnpm = (
+  args: string[],
+  env?: Record<string, string>,
+) => Promise<RunPnpmResult | void>;
+
 export type ReleaseScriptAssetsOptions = {
   argv?: string[];
-  runPnpm?: (args: string[]) => Promise<RunPnpmResult | void>;
+  runPnpm?: RunPnpm;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
+  readWorkshopDymodPublicKeyRegistry?: (
+    channel: ScriptChannel,
+  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
   now?: () => Date;
   log?: (message: string) => void;
 };
@@ -106,6 +121,7 @@ export async function releaseScriptAssets({
   runPnpm = runPnpmCommand,
   getGitStatus = defaultGitStatus,
   getGitSha = defaultGitSha,
+  readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
   now = () => new Date(),
   log = console.log,
 }: ReleaseScriptAssetsOptions = {}): Promise<void> {
@@ -120,8 +136,19 @@ export async function releaseScriptAssets({
   }
 
   const gitSha = (await getGitSha()).trim();
+  const publicKeyRegistry = readWorkshopDymodPublicKeyRegistry(args.channel);
+  if (!publicKeyRegistry) {
+    throw new Error(
+      [
+        `Workshop controller public key registry is required for ${args.channel} release builds.`,
+        `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
+        workshopDymodPublicKeyRegistryEnvFileHints(args.channel).join(' or '),
+      ].join(' '),
+    );
+  }
   const releaseId = createReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
+  log(formatReleaseTrustRoot(publicKeyRegistry.source));
   log('');
   await runPnpmStep(runPnpm, ['build:data']);
   log(formatReleaseStep(0));
@@ -139,7 +166,9 @@ export async function releaseScriptAssets({
     releaseId,
     '--git-sha',
     gitSha,
-  ]);
+  ], {
+    [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
+  });
   log(formatReleaseStep(1));
   const publishArgs = [
     'publish:script',
@@ -164,9 +193,13 @@ export async function releaseScriptAssets({
   }));
 }
 
-async function runPnpmCommand(args: string[]): Promise<RunPnpmResult> {
+async function runPnpmCommand(
+  args: string[],
+  env?: Record<string, string>,
+): Promise<RunPnpmResult> {
   return execFileAsync('pnpm', args, {
     cwd: root,
+    env: env ? { ...process.env, ...env } : undefined,
   });
 }
 
@@ -181,10 +214,11 @@ async function defaultGitStatus(): Promise<string> {
 }
 
 async function runPnpmStep(
-  runPnpm: (args: string[]) => Promise<RunPnpmResult | void>,
+  runPnpm: RunPnpm,
   args: string[],
+  env?: Record<string, string>,
 ): Promise<void> {
-  const result = await runPnpm(args);
+  const result = await runPnpm(args, env);
   const stderr = result?.stderr;
   if (stderr) {
     process.stderr.write(stderr);

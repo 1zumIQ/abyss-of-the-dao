@@ -272,7 +272,9 @@ Production 对应 `prod`，Preview 与 Development 对应 `preview`。另一个 
 显式嵌入空信任根并在应用 `.dymod` 时失败关闭，不能读取或回退到另一环境的注册表。两个 Vercel
 环境使用同名 `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`，各自注入本环境的值；Production
 构建不依赖 Preview 变量，Preview 构建也不依赖 Production 变量。显式 CDN release 只构建命令选择的
-channel，并要求调用环境提供匹配注册表。
+channel，并要求调用环境提供匹配注册表：release CLI 按环境变量 →
+`apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
+注册表缺失时在任何构建步骤前失败关闭。
 
 配置：
 

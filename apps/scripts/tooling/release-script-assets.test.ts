@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { releaseScriptAssets } from './release-script-assets';
+import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-key-registry';
+
+const registryStub = () => ({
+  value: '{}',
+  source: 'fixture',
+});
 
 describe('releaseScriptAssets', () => {
   it('prints a grouped release summary with term widget, applause, and term index links', async () => {
@@ -24,6 +30,7 @@ describe('releaseScriptAssets', () => {
         'https://cdn.example.com',
       ],
       runPnpm,
+      readWorkshopDymodPublicKeyRegistry: registryStub,
       getGitSha: async () => 'a1b2c3d4e5f6',
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: (message) => logs.push(message),
@@ -95,6 +102,7 @@ describe('releaseScriptAssets', () => {
         events.push(args[0]);
         calls.push(args);
       },
+      readWorkshopDymodPublicKeyRegistry: registryStub,
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: () => undefined,
     });
@@ -129,6 +137,7 @@ describe('releaseScriptAssets', () => {
       runPnpm: async (args) => {
         calls.push(args);
       },
+      readWorkshopDymodPublicKeyRegistry: registryStub,
       getGitSha: async () => 'a1b2c3d4e5f6',
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: () => undefined,
@@ -164,6 +173,7 @@ describe('releaseScriptAssets', () => {
       argv: ['--channel', 'prod', '--allow-dirty'],
       getGitStatus,
       getGitSha: async () => 'a1b2c3d4e5f6',
+      readWorkshopDymodPublicKeyRegistry: registryStub,
       runPnpm: async (args) => {
         calls.push(args);
       },
@@ -173,5 +183,58 @@ describe('releaseScriptAssets', () => {
 
     expect(getGitStatus).not.toHaveBeenCalled();
     expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+  });
+
+  it('fails fast before any build step when no registry source provides a value', async () => {
+    const runPnpm = vi.fn(async () => ({}));
+    const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
+
+    await expect(releaseScriptAssets({
+      argv: [
+        '--channel',
+        'preview',
+        '--app-origin',
+        'https://daoyuan-git-dev.example.vercel.app',
+      ],
+      readWorkshopDymodPublicKeyRegistry: () => undefined,
+      getGitSha,
+      runPnpm,
+      log: () => undefined,
+    })).rejects.toThrow(
+      `${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to apps/scripts/.env.preview.local or apps/workshop/.env.cloudflare.preview`,
+    );
+
+    expect(runPnpm).not.toHaveBeenCalled();
+  });
+
+  it('injects the resolved registry only into the build step and logs its source', async () => {
+    const calls: Array<[string[], Record<string, string> | undefined]> = [];
+    const logs: string[] = [];
+
+    await releaseScriptAssets({
+      argv: [
+        '--channel',
+        'preview',
+        '--app-origin',
+        'https://daoyuan-git-dev.example.vercel.app',
+      ],
+      readWorkshopDymodPublicKeyRegistry: () => ({
+        value: 'trust-root',
+        source: 'apps/scripts/.env.preview.local',
+      }),
+      runPnpm: async (args, env) => {
+        calls.push([args, env]);
+      },
+      getGitSha: async () => 'a1b2c3d4e5f6',
+      now: () => new Date('2026-07-07T15:30:22.000Z'),
+      log: (message) => logs.push(message),
+    });
+
+    expect(calls[0][1]).toBeUndefined();
+    expect(calls[1][1]).toEqual({
+      [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: 'trust-root',
+    });
+    expect(calls[2][1]).toBeUndefined();
+    expect(logs.join('\n')).toContain('trust root: apps/scripts/.env.preview.local');
   });
 });

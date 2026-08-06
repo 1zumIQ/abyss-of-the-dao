@@ -39,6 +39,7 @@
     "@daoyuan/config": "workspace:*",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
+    "dotenv": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
