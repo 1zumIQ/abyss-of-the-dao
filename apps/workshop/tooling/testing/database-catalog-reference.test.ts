@@ -45,7 +45,10 @@ describe('Workshop catalog runtime provenance', () => {
       workshopPrelaunchCatalogReference.runtime,
     )).toThrow(/db:verify-rebaseline --refresh/);
     expect(() => assertCatalogRuntimeProvenance(
-      { pglite: '0.5.4', drizzleOrm: '0.45.2' },
+      {
+        pglite: workshopPrelaunchCatalogReference.runtime.pglite,
+        drizzleOrm: workshopPrelaunchCatalogReference.runtime.drizzleOrm,
+      },
       workshopPrelaunchCatalogReference.runtime,
     )).not.toThrow();
   });

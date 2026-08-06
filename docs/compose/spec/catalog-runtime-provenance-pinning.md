@@ -56,16 +56,22 @@ fixture plus its own provenance core (single consumer set, cohesive):
 - `readCatalogRuntimeProvenance(appRoot)` — reads the resolved versions from
   the app's `node_modules` package manifests; errors hint at `pnpm install`
   when a manifest is missing.
-- `assertCatalogRuntimeProvenance(provenance, reference)` — throws with the
+- `assertCatalogReaderProvenance(sourcePath, expectedSha256)` — asserts the
+  catalog reader file hash; changing the reader stays a deliberate act.
+- `assertCatalogRuntimeProvenance(provenance, runtime)` — throws with the
   exact expected/actual versions and the `--refresh` hint on mismatch.
+- `assertEmbeddedPostgresVersion(serverVersion, expected)` /
+  `normalizeEmbeddedPostgresVersion(serverVersion)` — match the PGlite server
+  version by `major.minor` prefix.
 - `serializeWorkshopPrelaunchCatalogReference(reference)` — canonical
   TypeScript serialization of the whole reference (single quotes, 2-space
-  indent, trailing commas, `satisfies WorkshopCatalogSummary`, `as const`),
-  byte-identical to the committed fixture for unchanged values.
-- `refreshCatalogRuntimeReference(referenceFilePath, appRoot, reference)` —
-  recomputes the runtime provenance, serializes the full reference, writes via
-  temporary file + rename (atomic), and returns the before/after runtime for
-  reporting. It never rewrites when catalog parity fails (fail closed).
+  indent, `satisfies WorkshopCatalogSummary`, `as const`), byte-identical to
+  the committed fixture for unchanged values.
+- `refreshCatalogRuntimeReference(referenceFilePath, reference, newRuntime)` —
+  atomically rewrites the fixture file with the caller-composed runtime
+  (temporary file + rename, cleanup on failure); only the runtime section
+  changes. It never runs before the caller has proven catalog parity (fail
+  closed).
 
 ### S2.3 Verifier integration
 
@@ -87,9 +93,12 @@ fixture plus its own provenance core (single consumer set, cohesive):
   `stopLocalPostgres17` usage and the no-spawn/no-secret/no-statement-timeout
   source constraints asserted by `current-lineage-verifier.test.ts`.
 
-`db:verify-rebaseline:pg17` chains `db:verify-rebaseline --refresh` behavior
-through the same shared helper when invoked with `--refresh`; the refresh is
-idempotent, so running it twice is a no-op.
+`db:verify-rebaseline:pg17` chains `db:verify-rebaseline && …postgres17.ts`;
+pnpm appends trailing arguments only to the last command, so re-pinning from a
+stale pin runs `pnpm db:verify-rebaseline --refresh` first and then
+`pnpm db:verify-rebaseline:pg17`. The pg17 verifier itself also accepts
+`--refresh` (idempotent) for standalone runs; the refresh is a no-op when the
+pin is current.
 
 ### S2.4 Documentation
 
