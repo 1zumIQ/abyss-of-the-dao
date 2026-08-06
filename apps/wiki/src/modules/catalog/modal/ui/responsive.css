@@ -67,9 +67,9 @@
     padding-right: 0;
     background: linear-gradient(
       180deg,
-      var(--panel-strong) 0%,
-      var(--panel-strong) 72%,
-      color-mix(in srgb, var(--panel-strong) 0%, transparent) 100%
+      var(--modal-canvas) 0%,
+      var(--modal-canvas) 72%,
+      transparent 100%
     );
   }
 

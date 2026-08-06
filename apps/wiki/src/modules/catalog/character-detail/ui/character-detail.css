@@ -499,7 +499,11 @@
 }
 
 [data-theme='light'] .c-character-detail__reader-panel .c-markdown-body p {
-  color: rgba(44, 42, 30, 0.85);
+  color: rgba(44, 42, 30, 0.9);
+}
+
+[data-theme='light'] .c-character-detail__reader-panel .c-markdown-body strong {
+  color: var(--text);
 }
 
 [data-theme='light'] .c-character-detail__reader-panel .c-markdown-body blockquote {
@@ -507,5 +511,5 @@
 }
 
 [data-theme='light'] .c-character-detail__reader-panel .c-markdown-body blockquote p {
-  color: rgba(44, 42, 30, 0.7);
+  color: rgba(44, 42, 30, 0.9);
 }
