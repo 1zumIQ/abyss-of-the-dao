@@ -183,6 +183,9 @@ vi.mock('../ui/FilterPanel', () => ({
       <button type="button" onClick={onResetFilters}>reset filters</button>
     </div>
   ),
+}));
+
+vi.mock('../ui/VersionControl', () => ({
   VersionControl: ({ version }: { version: string }) => (
     <div data-testid="version-control" data-version={version} />
   ),
