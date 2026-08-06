@@ -9,6 +9,7 @@ import {
 } from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@/tooling/testing/install-synchronous-animation-frame';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
@@ -154,13 +155,9 @@ async function renderFortunePage(
 
 describe('FortuneGallery', () => {
   beforeEach(() => {
-    // Run the grid's deferred measurement frame synchronously so its state
+    // Run the grid's deferred measurement frames synchronously so their state
     // updates land inside act instead of on jsdom's ~18ms animation timer.
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-      callback(0);
-      return 1;
-    });
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    installSynchronousAnimationFrame();
   });
 
   afterEach(() => {
