@@ -1,14 +1,53 @@
 ---
 feature: applause-popup-login-flow
-status: in-progress
+status: delivered
 updated: 2026-08-07
 branch: codex/fix-applause-popup-flow
-commits:
+commits: caff367bb12f5785b635056abb533ecafd14db06..f5dfea4698e520dde7d995febe3b6a9532dc9128
 ---
 
 # Applause Popup Login Flow
 
 ## Report
+
+**What was built** — The browser Wiki embed consumer flow now finishes its
+Session, existing credential, and embed Cookie capability checks before it
+exposes “使用 Discord 登录”. The resulting in-memory popup plan is scoped to the
+consumer, surface, return path, and browser capability, bounded by the existing
+10-second preflight timeout, and invalidated when the request is cancelled,
+replaced, completed, or otherwise becomes stale.
+
+The user click consumes that plan with one synchronous
+`window.open(finalStartUrl, ...)` call. It never reserves `about:blank` for this
+flow. A null return value is treated as an unavailable `WindowProxy`, not proof
+that navigation failed, so the existing bounded Session polling and
+BroadcastChannel result path remains active. No server route, OAuth protocol,
+Cookie/grant contract, Workshop flow, or DPoP protocol was changed.
+
+**Verification** — `git diff --check` passed. The implementation commit's
+pre-commit verification completed all 41 affected tasks, including 205 auth
+tests (45 facade tests), 1,403 Wiki tests (48 auth composition tests and 3
+applause embed integration tests), typechecks, lint, and module-boundary
+validation. The unrelated lore search test that fluctuated during the first
+concurrent run passed 27/27 in isolation and passed in the final full run.
+`pnpm --filter @daoyuan/wiki build:cloudflare` and
+`pnpm --filter @daoyuan/wiki build:vercel` both completed successfully; the
+Vercel build generated all 9,060 static pages. A fresh independent review of
+the recorded commit range reported no critical or non-critical findings.
+
+**Journey log**
+
+- The supplied HAR contained Session and Cookie-probe traffic but no
+  `/api/auth/discord/start`, locating the failure before the OAuth server.
+- Comparing the working Vercel behavior with the shared client exposed a
+  fragile blank-window reservation followed by asynchronous `WindowProxy`
+  navigation; the fix therefore stayed client-side instead of adding a BFF.
+- The first review found three reachable gaps: an old-flow fallback, stale
+  prepared plans after external authorization, and an unbounded preflight.
+- The final state fails closed without a prepared plan, owns and cancels the
+  preflight, and invalidates it when Session or relevant DPoP state completes.
+- A fresh final review confirmed the narrow protocol-preserving scope and all
+  requested popup semantics.
 
 ## [S1] Problem
 
@@ -58,6 +97,6 @@ behavior unchanged.
 
 ## Tasks
 
-- [ ] T1: Add facade and Wiki integration regressions for prepared consumer login — acceptance: capability probing finishes before the login action is shown, the action issues one popup call containing the final start URL, and no blank-popup navigation API is used (covers: S2)
-- [ ] T2: Refactor the consumer preflight and popup launch into cohesive reusable facade operations — acceptance: a prepared Cookie plan opens synchronously from the login click, null handles remain in the waiting flow, and existing Session/BroadcastChannel completion still succeeds (covers: S2; depends: T1)
-- [ ] T3: Verify the affected auth package and Wiki composition — acceptance: targeted tests, relevant typechecks, and the provider build boundary complete successfully with recorded results (covers: S2; depends: T2)
+- [x] T1: Add facade and Wiki integration regressions for prepared consumer login — acceptance: capability probing finishes before the login action is shown, the action issues one popup call containing the final start URL, and no blank-popup navigation API is used (covers: S2)
+- [x] T2: Refactor the consumer preflight and popup launch into cohesive reusable facade operations — acceptance: a prepared Cookie plan opens synchronously from the login click, null handles remain in the waiting flow, and existing Session/BroadcastChannel completion still succeeds (covers: S2; depends: T1)
+- [x] T3: Verify the affected auth package and Wiki composition — acceptance: targeted tests, relevant typechecks, and the provider build boundary complete successfully with recorded results (covers: S2; depends: T2)
