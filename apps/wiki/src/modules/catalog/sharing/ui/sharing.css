@@ -66,11 +66,11 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-shared-message-button {
-  --shared-message-button-border: rgba(138, 109, 47, 0.38);
-  --shared-message-button-border-hover: rgba(138, 109, 47, 0.54);
+  --shared-message-button-border: rgba(156, 123, 44, 0.38);
+  --shared-message-button-border-hover: rgba(156, 123, 44, 0.54);
   --shared-message-button-color: var(--gold);
 }
 
 [data-theme='light'] .c-shared-message-popover {
-  --shared-message-popover-border: rgba(138, 109, 47, 0.28);
+  --shared-message-popover-border: rgba(156, 123, 44, 0.28);
 }

@@ -132,7 +132,7 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-share-dialog__textarea {
-  --share-dialog-textarea-border: rgba(138, 109, 47, 0.28);
+  --share-dialog-textarea-border: rgba(156, 123, 44, 0.28);
 }
 
 [data-theme='light'] .c-share-dialog__fragment-preview {

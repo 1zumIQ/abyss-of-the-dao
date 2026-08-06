@@ -359,7 +359,7 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 
 [data-theme='light'] .c-settings-dialog__navigation {
-  --settings-navigation-line: rgba(138, 109, 47, 0.18);
+  --settings-navigation-line: rgba(156, 123, 44, 0.18);
 }
 
 [data-theme='light'] .c-settings-dialog__navigation-item.is-active {
@@ -367,7 +367,7 @@
 }
 
 [data-theme='light'] .c-settings-account__avatar-frame {
-  --settings-avatar-frame-border: rgba(138, 109, 47, 0.52);
+  --settings-avatar-frame-border: rgba(156, 123, 44, 0.52);
 }
 
 [data-theme='light'] .c-settings-account__status {

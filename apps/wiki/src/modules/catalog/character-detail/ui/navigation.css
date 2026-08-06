@@ -154,11 +154,11 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-detail__bottom-nav-btn {
-  border-color: rgba(138, 109, 47, 0.18);
+  border-color: rgba(156, 123, 44, 0.18);
 }
 
 [data-theme='light'] .c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) {
-  border-color: rgba(138, 109, 47, 0.35);
+  border-color: rgba(156, 123, 44, 0.35);
 }
 
 [data-theme='light'] .c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) .c-character-detail__bottom-nav-name {

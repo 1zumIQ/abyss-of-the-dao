@@ -70,7 +70,7 @@ body {
 
 [data-theme='light'] ::selection {
   color: var(--primary-foreground);
-  background: rgba(138, 109, 47, 0.72);
+  background: rgba(156, 123, 44, 0.72);
 }
 
 button,

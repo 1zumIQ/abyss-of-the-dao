@@ -560,11 +560,11 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 
 [data-theme='light'] .c-fortune-directory__heading {
-  border-bottom-color: rgba(138, 109, 47, 0.2);
+  border-bottom-color: rgba(156, 123, 44, 0.2);
 }
 
 [data-theme='light'] .c-fortune-directory__link {
-  border-color: rgba(138, 109, 47, 0.18);
+  border-color: rgba(156, 123, 44, 0.18);
   box-shadow: inset 0 0.0625rem 0 rgba(255, 255, 255, 0.5);
 }
 
@@ -584,7 +584,7 @@
 }
 
 [data-theme='light'] .c-fortune-group__header {
-  border-bottom-color: rgba(138, 109, 47, 0.16);
+  border-bottom-color: rgba(156, 123, 44, 0.16);
 }
 
 [data-theme='light'] .c-fortune-list__item {
@@ -610,8 +610,8 @@
 
 [data-theme='light'] .c-fortune-list__item--true {
   --fortune-btn-accent: 138 109 47;
-  --fortune-btn-text: #8a6d2f;
-  --fortune-btn-text-hover: #775d24;
+  --fortune-btn-text: #9c7b2c;
+  --fortune-btn-text-hover: #a07c2c;
   --fortune-btn-text-active: #63491b;
 }
 

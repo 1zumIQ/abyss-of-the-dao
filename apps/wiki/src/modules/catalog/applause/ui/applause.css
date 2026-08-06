@@ -1207,8 +1207,8 @@
 }
 
 [data-theme='light'] .c-applause-button {
-  --applause-hold-color: rgba(138, 109, 47, 0.9);
-  --applause-hold-track: rgba(138, 109, 47, 0.14);
+  --applause-hold-color: rgba(156, 123, 44, 0.9);
+  --applause-hold-track: rgba(156, 123, 44, 0.14);
   --applause-active-color: #bd3e32;
 }
 

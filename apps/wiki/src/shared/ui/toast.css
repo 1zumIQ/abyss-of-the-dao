@@ -72,4 +72,5 @@
 [data-theme='light'] .c-toast {
   --toast-bg: color-mix(in srgb, var(--panel) 94%, transparent);
   --toast-error-color: var(--red);
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }

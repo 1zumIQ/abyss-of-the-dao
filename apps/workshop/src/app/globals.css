@@ -155,7 +155,7 @@
   /* ---- 线条(墨色发丝线为主) ---- */
   --line: rgba(74, 60, 30, 0.13);
   --line-strong: rgba(74, 60, 30, 0.2);
-  --line-gold: rgba(138, 109, 47, 0.45);
+  --line-gold: rgba(156, 123, 44, 0.45);
   --button-border: rgba(74, 60, 30, 0.22);
 
   /* ---- 文字 ---- */
@@ -164,11 +164,11 @@
   /* 4.5:1 against the raised panel (#ffffff). */
   --text-faint: #7d7559;
 
-  /* ---- 品牌与语义色(加深以保证纸面对比度) ---- */
-  --gold: #8a6d2f;
-  --gold-bright: #775d24;
-  --gold-soft: rgba(138, 109, 47, 0.14);
-  --gold-softer: rgba(138, 109, 47, 0.07);
+  /* ---- 品牌与语义色(提亮古金,保持纸面对比) ---- */
+  --gold: #9c7b2c;
+  --gold-bright: #a07c2c;
+  --gold-soft: rgba(156, 123, 44, 0.14);
+  --gold-softer: rgba(156, 123, 44, 0.07);
   --jade: #4c7a5e;
   --success-soft: rgba(76, 122, 94, 0.12);
   --warning: #a8722a;
@@ -186,11 +186,11 @@
   --radius-xl: 1rem;
 
   /* ---- 阴影(暖调软阴影) ---- */
-  --shadow-color: #40351a;
-  --shadow: 0 1rem 2.625rem rgba(64, 53, 26, 0.14);
-  --shadow-sm: 0 0.0625rem 0.125rem rgba(64, 53, 26, 0.08);
-  --shadow-md: 0 0.5rem 1.5rem rgba(64, 53, 26, 0.1);
-  --shadow-lg: 0 1rem 2.5rem rgba(64, 53, 26, 0.14);
+  --shadow-color: #6d5f3d;
+  --shadow: 0 1rem 2.625rem rgba(109, 95, 61, 0.12);
+  --shadow-sm: 0 0.0625rem 0.125rem rgba(109, 95, 61, 0.08);
+  --shadow-md: 0 0.5rem 1.5rem rgba(109, 95, 61, 0.1);
+  --shadow-lg: 0 1rem 2.5rem rgba(109, 95, 61, 0.12);
   --modal-backdrop: rgba(48, 42, 24, 0.42);
 
   /* ---- shadcn 别名(只覆盖暗色块中的静态值;动态 var() 引用自动适配) ---- */
@@ -198,7 +198,7 @@
   --muted: rgba(74, 60, 30, 0.06);
   --accent: rgba(74, 60, 30, 0.08);
   --input: rgba(74, 60, 30, 0.16);
-  --ring: rgba(138, 109, 47, 0.5);
+  --ring: rgba(156, 123, 44, 0.5);
   --chart-3: #7a6ba8;
   --chart-4: #b06a45;
   --sidebar-primary-foreground: #faf7ec;
@@ -243,7 +243,7 @@ body {
 
 [data-theme='light'] body {
   background:
-    radial-gradient(circle at 50% -12%, rgba(160, 120, 40, 0.1), transparent 36rem),
+    radial-gradient(circle at 50% -12%, rgba(160, 124, 44, 0.1), transparent 36rem),
     var(--bg);
 }
 

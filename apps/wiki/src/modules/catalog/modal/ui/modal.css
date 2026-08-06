@@ -738,14 +738,14 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-modal {
-  --character-modal-line-soft: rgba(138, 109, 47, 0.18);
+  --character-modal-line-soft: rgba(156, 123, 44, 0.18);
 }
 
 [data-theme='light'] .c-portrait-switch {
-  --portrait-switch-border-color: rgba(138, 109, 47, 0.38);
+  --portrait-switch-border-color: rgba(156, 123, 44, 0.38);
   --portrait-switch-bg: rgba(244, 241, 232, 0.68);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
-  --portrait-switch-glow: rgba(138, 109, 47, 0.12);
+  --portrait-switch-glow: rgba(156, 123, 44, 0.12);
   --portrait-switch-text: rgba(44, 42, 30, 0.84);
   --portrait-switch-text-hover: var(--gold-bright);
   --portrait-switch-text-active: var(--primary-foreground);
@@ -753,20 +753,20 @@
 }
 
 [data-theme='light'] .c-character-detail__portrait-switch {
-  --portrait-switch-border-color: rgba(138, 109, 47, 0.5);
+  --portrait-switch-border-color: rgba(156, 123, 44, 0.5);
   --portrait-switch-bg: rgba(244, 241, 232, 0.86);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.35);
-  --portrait-switch-glow: rgba(138, 109, 47, 0.16);
+  --portrait-switch-glow: rgba(156, 123, 44, 0.16);
   --portrait-switch-text: rgba(44, 42, 30, 0.86);
 }
 
 [data-theme='light'] .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
 [data-theme='light'] .c-character-modal__version-tag {
-  --character-modal-version-tag-border-color: rgba(138, 109, 47, 0.3);
+  --character-modal-version-tag-border-color: rgba(156, 123, 44, 0.3);
 }
 
 [data-theme='light'] .c-character-modal__state {
-  border-color: rgba(138, 109, 47, 0.2);
+  border-color: rgba(156, 123, 44, 0.2);
   background: rgba(244, 241, 232, 0.42);
 }
 
