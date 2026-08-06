@@ -1461,6 +1461,18 @@ describe('DaoYuanTermWidget browser API', () => {
     document.body.style.backgroundColor = '';
   });
 
+  it('themes the modal frame chrome with the host theme and syncs live changes', async () => {
+    const { frame } = await installAndOpenModal();
+    expect(frame.getAttribute('data-theme')).toBe('dark');
+
+    document.body.style.backgroundColor = 'rgb(244, 241, 232)';
+    await vi.waitFor(() => {
+      expect(frame.getAttribute('data-theme')).toBe('light');
+    });
+
+    document.body.style.backgroundColor = '';
+  });
+
   it('switches duplicate term alternatives before opening the selected embed', async () => {
     document.body.innerHTML = '<main><div class="mes_text">东极青木域出现</div></main>';
     stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndexWithRecords([
@@ -1639,6 +1651,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(closeSurface?.hidden).toBe(true);
     expect(styles).toMatch(/\.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*none;/s);
     expect(styles).toMatch(/:host\(\[data-frame-ready="true"\]\) \.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*auto;/s);
+    expect(styles).toMatch(/\.c-dao-modal-frame__loading\s*{[^}]*background:\s*var\(--dao-frame-bg\);/s);
+    expect(styles).toContain(':host([data-theme=\'light\'])');
+    expect(styles).toContain('--dao-frame-bg: rgba(18, 20, 15, 0.96);');
 
     iframe.dispatchEvent(new Event('load'));
     expect(frame.getAttribute('data-frame-ready')).toBeNull();
@@ -1690,9 +1705,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(link).toBeNull();
     expect(closeButton).not.toBeNull();
     expect(closeButton?.textContent).toBe('关闭');
-    expect(styles).toMatch(/\.c-dao-modal-frame__fallback-title\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__fallback-text\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*background:\s*#e4c878;[^}]*box-shadow:\s*0 0\.625rem 1\.5rem rgba\(0, 0, 0, 0\.58\),\s*0 0 2\.25rem rgba\(0, 0, 0, 0\.42\),\s*inset 0 0\.0625rem 0 rgba\(255, 255, 255, 0\.36\);/s);
+    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-title-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*box-shadow:\s*var\(--dao-frame-fallback-button-shadow\);/s);
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {

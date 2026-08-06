@@ -49,6 +49,27 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
     anchor.remove();
   });
 
+  it('mounts with the configured theme so the first paint is already themed', () => {
+    registerDaoTermPopoverElement();
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+
+    const popover = mountTermPopover({
+      anchor,
+      actionLabel: '打开',
+      theme: 'light',
+      records: {
+        primary: record({ id: 'character:a', title: 'A' }),
+        alternatives: [],
+      },
+    });
+
+    expect(popover.getAttribute('data-theme')).toBe('light');
+
+    removeMountedTermPopovers(document);
+    anchor.remove();
+  });
+
   it('remount via mountTermPopover tears down the previous popover with close', () => {
     registerDaoTermPopoverElement();
     const anchor = document.createElement('button');
