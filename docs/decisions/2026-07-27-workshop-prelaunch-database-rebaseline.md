@@ -225,7 +225,8 @@ Draft，也不能只信 source hash。
   整份 `pnpm-lock.yaml`；无关依赖变动不会触发。验证失败后可用
   `pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh`
   在 parity 仍成立的前提下自动重写 fixture 的 runtime 段（parity 失败时
-  拒绝改写），`db:verify-rebaseline:pg17` 同样支持 `--refresh` 且幂等；
+  拒绝改写），`db:verify-rebaseline:pg17 --refresh` 幂等支持自身阶段（链式
+  命令会把参数只追加到末段，旧 pin 下请先执行 `db:verify-rebaseline --refresh`）；
 - normalized catalog counts 为 namespace 1、enums 101、sequences 2、tables
   43、columns 647、constraints 484、indexes 200、functions 77、triggers
   86、default privileges 0；各类 hash 由版本控制 fixture 固定；

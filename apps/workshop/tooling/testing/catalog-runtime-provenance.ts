@@ -131,7 +131,9 @@ export function assertEmbeddedPostgresVersion(
 function serializeJsonValue(value: unknown): string {
   return JSON.stringify(value, null, 2)
     .replace(/"([A-Za-z][A-Za-z0-9]*)":/gu, '$1:')
-    .replace(/"([^"\\]*)"/gu, "'$1'");
+    .replace(/"([^"\\]*)"/gu, (_match, inner: string) => (
+      `'${inner.replace(/'/gu, "\\'")}'`
+    ));
 }
 
 /**
@@ -174,8 +176,8 @@ export async function refreshCatalogRuntimeReference(
     runtime: newRuntime,
   });
   const temporaryPath = `${referenceFilePath}.refresh-${process.pid}`;
-  await writeFile(temporaryPath, nextText, 'utf8');
   try {
+    await writeFile(temporaryPath, nextText, 'utf8');
     await rename(temporaryPath, referenceFilePath);
   } catch (error) {
     await rm(temporaryPath, { force: true });
