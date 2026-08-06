@@ -3,7 +3,9 @@
 @source "../../../../../packages/ui/src";
 @source not "../../../../../tooling/architecture/baselines";
 
-@custom-variant dark (&:is(.dark *));
+/* dark: 变体绑定 <html data-theme> 而非 OS media 查询,使 @daoyuan/ui 组件
+   内的 dark: 工具类随站点主题确定性生效(默认暗色,亮色下不触发)。 */
+@custom-variant dark (&:is([data-theme='dark'] *));
 
 @custom-variant data-open {
 

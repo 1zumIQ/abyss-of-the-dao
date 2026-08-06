@@ -220,3 +220,8 @@
   color: var(--text);
   font-weight: 500;
 }
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-header__row--nav {
+  border-bottom-color: rgba(138, 109, 47, 0.12);
+}

@@ -11,6 +11,7 @@ import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
+import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 
@@ -86,6 +87,7 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
               </NavigationMenuItem>
             </NavigationMenuList>
           </NavigationMenu>
+          <ThemeToggle className="shrink-0" />
         </div>
       </div>
       <div className="c-header__row c-header__row--breadcrumbs">

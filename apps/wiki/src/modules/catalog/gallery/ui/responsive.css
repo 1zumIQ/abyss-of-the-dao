@@ -15,19 +15,19 @@
     overflow: hidden;
     margin-bottom: 0.375rem;
     box-shadow:
-      0 0.25rem 0.75rem -0.75rem rgba(0, 0, 0, 0.62),
-      0 0 0 0.0625rem rgba(228, 200, 120, 0.12);
+      0 0.25rem 0.75rem -0.75rem color-mix(in srgb, var(--shadow-color) 62%, transparent),
+      0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 12%, transparent);
     transition: box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .c-filter-panel.is-pinned {
     box-shadow:
-      0 0.25rem 0.875rem -0.875rem rgba(0, 0, 0, 0.72),
-      0 0 0 0.0938rem rgba(228, 200, 120, 0.24);
-    border-color: rgba(228, 200, 120, 0.38);
+      0 0.25rem 0.875rem -0.875rem color-mix(in srgb, var(--shadow-color) 72%, transparent),
+      0 0 0 0.0938rem color-mix(in srgb, var(--gold-bright) 24%, transparent);
+    border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
     background:
-      linear-gradient(180deg, rgba(228, 200, 120, 0.05), transparent 6rem),
-      rgba(23, 26, 20, 0.94);
+      linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 5%, transparent), transparent 6rem),
+      color-mix(in srgb, var(--panel) 94%, transparent);
     backdrop-filter: blur(0.75rem);
     -webkit-backdrop-filter: blur(0.75rem);
   }

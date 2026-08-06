@@ -57,9 +57,20 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+[data-theme='light'] body {
+  background:
+    linear-gradient(180deg, rgba(160, 120, 40, 0.06), transparent 15rem),
+    linear-gradient(145deg, #f8f5ee 0%, #f4f1e8 58%, #efe9da 100%);
+}
+
 ::selection {
   color: var(--primary-foreground);
   background: rgba(228, 200, 120, 0.78);
+}
+
+[data-theme='light'] ::selection {
+  color: var(--primary-foreground);
+  background: rgba(138, 109, 47, 0.72);
 }
 
 button,
