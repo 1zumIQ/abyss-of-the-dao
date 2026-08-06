@@ -355,7 +355,7 @@ describe('Gallery application integration', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toHaveStyle({
       '--modal-media-aspect': '0.75',
       '--modal-image-aspect': '0.75',
@@ -364,7 +364,7 @@ describe('Gallery application integration', () => {
     expect(window.location.pathname).toBe('/v51');
   });
 
-  it('keeps gallery search params on hidden modal navigation while links stay canonical', async () => {
+  it('keeps gallery search params in background state while links stay canonical', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?q=%E7%8E%89');
     renderGallery();
@@ -376,7 +376,7 @@ describe('Gallery application integration', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('cancels the optimistic opening modal without adding background history noise', async () => {
@@ -453,7 +453,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
     expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
@@ -471,7 +471,7 @@ describe('Gallery application integration', () => {
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
