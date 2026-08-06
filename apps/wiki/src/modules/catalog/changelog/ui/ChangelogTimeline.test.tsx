@@ -209,5 +209,7 @@ describe('ChangelogTimeline', () => {
       ],
       hasResolveRoute: true,
     });
+
+    await flushPendingUpdates();
   });
 });
