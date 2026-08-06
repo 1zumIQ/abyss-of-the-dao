@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/cloudflare-waf/fingerprint';
 
 export const CLOUDFLARE_WAF_HOSTS = Object.freeze({
-  preview: 'legacy-preview.example.com',
+  preview: 'preview.example.com',
   production: 'daoyuan.mayuworld.com',
 } as const);
 

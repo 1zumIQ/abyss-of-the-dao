@@ -35,7 +35,7 @@
       "name": "daoyuan-wiki-preview",
       "routes": [
         {
-          "pattern": "legacy-preview.example.com",
+          "pattern": "preview.example.com",
           "custom_domain": true
         }
       ],

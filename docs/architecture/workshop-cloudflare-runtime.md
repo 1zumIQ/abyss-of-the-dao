@@ -521,7 +521,7 @@ Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 Vite 使用 vinext、Cloudflare Vite plugin、CDN adapter 与 Images optimizer；Wrangler
 启用 Workers Assets、Images 和 Cache。Production 在
 `daoyuan.mayuworld.com`、Preview 在
-`legacy-preview.example.com` 配置 `/workshop*` 与
+`preview.example.com` 配置 `/workshop*` 与
 `/workshop-static*` Routes；这些 Route 比 Wiki Custom Domain 更具体。Workshop
 request plane 仍 exact-classify pathname，拒绝 `/workshop-evil` 等误匹配。
 

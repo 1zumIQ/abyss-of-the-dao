@@ -9,6 +9,10 @@
 > [`2026-08-01-cloudflare-workers-builds-github.md`](./2026-08-01-cloudflare-workers-builds-github.md)
 > 取代。其余 runtime、数据、路由与 Provider 边界继续有效。
 >
+> 域名收尾：Cloudflare Preview/Production public origins 收尾为
+> `https://preview.example.com` 与 `https://daoyuan.mayuworld.com`，
+> 移除 `cf.` 中间域名（2026-08-06）。
+>
 > 规格：[`../architecture/wiki-vinext-cloudflare-migration-spec.md`](../architecture/wiki-vinext-cloudflare-migration-spec.md)
 >
 > 目标架构：[`../architecture/wiki-cloudflare-runtime.md`](../architecture/wiki-cloudflare-runtime.md)
@@ -31,7 +35,7 @@ Project 配置，并使用 Upstash Redis 保存短期认证状态、分享、DPo
   状态仍是后续目标；
 - Neon 保持不变；
 - Cloudflare Preview/Production public origins 分别是
-  `https://legacy-preview.example.com` 与 `https://cf.daoyuan.mayuworld.com`，
+  `https://preview.example.com` 与 `https://daoyuan.mayuworld.com`，
   项目中环境相关域名改由环境配置提供。
 
 vinext 重新实现 Next.js API surface，而不是消费 `next build` 输出。它已经覆盖本项目使用的
@@ -166,8 +170,8 @@ binding，也不成为 Workshop database proxy。Workshop/Neon 的现有部署�
 
 ### 12. Custom Domains 与环境化 origin
 
-Cloudflare Preview 使用 `legacy-preview.example.com`，Production 使用
-`cf.daoyuan.mayuworld.com`，均通过 Custom Domain 绑定到各自 Worker environment。两个环境
+Cloudflare Preview 使用 `preview.example.com`，Production 使用
+`daoyuan.mayuworld.com`，均通过 Custom Domain 绑定到各自 Worker environment。两个环境
 使用相同配置契约和不同值；不得从 request host、Vercel 自动变量或代码内默认域名推断环境。
 Wrangler 顶层配置部署 Production Worker `daoyuan-wiki`，`env.preview` 部署独立 Worker
 `daoyuan-wiki-preview`。Preview 不是 Production Worker 的 traffic split，二者的
@@ -271,8 +275,8 @@ Cloudflare Production 复用现有 Production Discord Application；Cloudflare P
 用户已于 2026-07-29 报告在对应 Application 添加：
 
 ```text
-https://legacy-preview.example.com/api/auth/discord/callback
-https://cf.daoyuan.mayuworld.com/api/auth/discord/callback
+https://preview.example.com/api/auth/discord/callback
+https://daoyuan.mayuworld.com/api/auth/discord/callback
 ```
 
 仓库把这视为用户完成的外部前置条件，而不是本次代码变更已独立验证的事实。发布前仍需在

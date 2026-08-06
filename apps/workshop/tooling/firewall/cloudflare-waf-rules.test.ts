@@ -16,7 +16,7 @@ const ARTIFACT_PATH = '(http.request.uri.path strict wildcard '
   + '"/workshop/api/registry/packages/*/releases/*/artifact" or '
   + 'http.request.uri.path strict wildcard '
   + '"/workshop/api/registry/packages/*/releases/*/artifact/")';
-const HOSTS = '{"daoyuan.mayuworld.com" "legacy-preview.example.com"}';
+const HOSTS = '{"daoyuan.mayuworld.com" "preview.example.com"}';
 
 function desiredByRef(ref: string) {
   const rule = createCloudflareWafRules().find((item) => item.ref === ref);
@@ -77,7 +77,7 @@ describe('Workshop artifact Cloudflare WAF rule translation', () => {
       ref: 'daoyuan_workshop_artifact_preview_emergency_stop',
       phase: 'http_request_firewall_custom',
       description: 'Inactive emergency deny for the Preview artifact route',
-      expression: '(http.host eq "legacy-preview.example.com" and '
+      expression: '(http.host eq "preview.example.com" and '
         + `${ARTIFACT_PATH})`,
       action: 'block',
       enabled: false,

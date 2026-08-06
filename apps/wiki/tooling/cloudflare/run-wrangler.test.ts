@@ -12,7 +12,7 @@ const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 const READINESS_SECRET = Buffer.alloc(32, 9).toString('base64url');
 const TARGET_ORIGINS = {
-  preview: 'https://legacy-preview.example.com',
+  preview: 'https://preview.example.com',
   production: 'https://daoyuan.mayuworld.com',
 } as const;
 
@@ -49,7 +49,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       env: {
         preview: {
           routes: [{
-            pattern: 'legacy-preview.example.com',
+            pattern: 'preview.example.com',
             custom_domain: true,
           }],
         },
@@ -106,7 +106,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'legacy-preview.example.com',
+        pattern: 'preview.example.com',
         custom_domain: true,
       }],
     }, input, '/tmp/wiki/dist/server');
@@ -169,7 +169,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'legacy-preview.example.com',
+        pattern: 'preview.example.com',
         custom_domain: true,
       }],
       vars: { DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value' },
@@ -198,7 +198,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       main: 'index.js',
       assets: { binding: 'ASSETS', directory: '../client' },
       routes: [{
-        pattern: 'legacy-preview.example.com',
+        pattern: 'preview.example.com',
         custom_domain: true,
       }],
     }, parseDeploymentInput(
@@ -240,7 +240,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'legacy-preview.example.com',
+        pattern: 'preview.example.com',
         custom_domain: true,
       }],
     }, input, '/tmp/wiki/dist/server');

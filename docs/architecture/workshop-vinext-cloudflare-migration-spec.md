@@ -335,7 +335,7 @@ contract 负责。
   handlers 与两个 `WorkflowEntrypoint` classes；普通 HTTP 委托
   `vinext/server/fetch-handler`。
 - Production 在 `daoyuan.mayuworld.com`、Preview 在
-  `legacy-preview.example.com` 使用更具体的 Worker Routes 接管
+  `preview.example.com` 使用更具体的 Worker Routes 接管
   `/workshop*` 与 `/workshop-static*`；Routes 优先于 Wiki Custom Domain Worker。
   Workshop 自身仍执行 exact pathname ownership 与 zone flag fail-closed，不能把
   edge route 当唯一防线。
