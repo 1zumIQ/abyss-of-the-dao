@@ -110,6 +110,11 @@
   --icon-button-icon-size: var(--page-header-action-icon-size);
 }
 
+.c-page-header__version-control .c-theme-toggle {
+  --icon-button-size: var(--page-header-action-size);
+  --icon-button-icon-size: var(--page-header-action-icon-size);
+}
+
 .c-page-header__action-drawer {
   position: absolute;
   z-index: var(--z-page-header-action-menu);

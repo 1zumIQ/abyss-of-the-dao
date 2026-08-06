@@ -85,6 +85,7 @@ const sources: ExportSource[] = [
       './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
       './dialog.css': 'ui.dialog-styles',
       './mobile-shell.css': 'ui.mobile-shell-styles',
+      './theme.css': 'ui.theme-styles',
     },
     grouping: 'file',
   },
