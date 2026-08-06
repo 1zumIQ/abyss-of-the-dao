@@ -15,6 +15,7 @@
     "./lore/routes": "./src/lore/routes/index.ts",
     "./fortune/domain": "./src/fortune/domain/index.ts",
     "./embed/protocol/messages": "./src/embed/protocol/embed-messages.ts",
+    "./embed/protocol/theme": "./src/embed/protocol/embed-theme.ts",
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern.ts",
     "./embed/protocol/workshop-dymod/contracts": "./src/embed/protocol/workshop-dymod/contracts.ts",
     "./embed/protocol/workshop-dymod/resource-inspector": "./src/embed/protocol/workshop-dymod/resource-inspector.ts",
