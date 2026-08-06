@@ -145,24 +145,24 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* ---- 中性色阶(暖纸面,金色仅作点缀) ---- */
-  --bg: #f4f1e8;
-  --panel: #faf8f0;
-  --panel-soft: #ede9dd;
+  /* ---- 中性色阶(近中性纸白,金色仅作点缀) ---- */
+  --bg: #f5f4f0;
+  --panel: #fbfaf6;
+  --panel-soft: #f0efea;
   --panel-raised: #ffffff;
-  --panel-hover: #f0ebde;
+  --panel-hover: #f2f1ec;
 
   /* ---- 线条(墨色发丝线为主) ---- */
-  --line: rgba(74, 60, 30, 0.13);
-  --line-strong: rgba(74, 60, 30, 0.2);
+  --line: rgba(82, 79, 70, 0.14);
+  --line-strong: rgba(82, 79, 70, 0.18);
   --line-gold: rgba(156, 123, 44, 0.45);
-  --button-border: rgba(74, 60, 30, 0.22);
+  --button-border: rgba(82, 79, 70, 0.2);
 
   /* ---- 文字 ---- */
-  --text: #2b2919;
-  --text-muted: #6b6249;
+  --text: #2b2a26;
+  --text-muted: #6c6960;
   /* 4.5:1 against the raised panel (#ffffff). */
-  --text-faint: #7d7559;
+  --text-faint: #7b786c;
 
   /* ---- 品牌与语义色(提亮古金,保持纸面对比) ---- */
   --gold: #9c7b2c;
@@ -185,24 +185,24 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
 
-  /* ---- 阴影(暖调软阴影) ---- */
-  --shadow-color: #6d5f3d;
-  --shadow: 0 1rem 2.625rem rgba(109, 95, 61, 0.12);
-  --shadow-sm: 0 0.0625rem 0.125rem rgba(109, 95, 61, 0.08);
-  --shadow-md: 0 0.5rem 1.5rem rgba(109, 95, 61, 0.1);
-  --shadow-lg: 0 1rem 2.5rem rgba(109, 95, 61, 0.12);
-  --modal-backdrop: rgba(48, 42, 24, 0.42);
+  /* ---- 阴影(中性软阴影) ---- */
+  --shadow-color: #66625a;
+  --shadow: 0 1rem 2.625rem rgba(102, 98, 90, 0.12);
+  --shadow-sm: 0 0.0625rem 0.125rem rgba(102, 98, 90, 0.08);
+  --shadow-md: 0 0.5rem 1.5rem rgba(102, 98, 90, 0.1);
+  --shadow-lg: 0 1rem 2.5rem rgba(102, 98, 90, 0.12);
+  --modal-backdrop: rgba(36, 35, 31, 0.4);
 
   /* ---- shadcn 别名(只覆盖暗色块中的静态值;动态 var() 引用自动适配) ---- */
   --primary-foreground: #faf7ec;
-  --muted: rgba(74, 60, 30, 0.06);
-  --accent: rgba(74, 60, 30, 0.08);
-  --input: rgba(74, 60, 30, 0.16);
+  --muted: rgba(82, 79, 70, 0.06);
+  --accent: rgba(82, 79, 70, 0.08);
+  --input: rgba(82, 79, 70, 0.16);
   --ring: rgba(156, 123, 44, 0.5);
   --chart-3: #7a6ba8;
   --chart-4: #b06a45;
   --sidebar-primary-foreground: #faf7ec;
-  --sidebar-accent: rgba(74, 60, 30, 0.08);
+  --sidebar-accent: rgba(82, 79, 70, 0.08);
 }
 
 html {

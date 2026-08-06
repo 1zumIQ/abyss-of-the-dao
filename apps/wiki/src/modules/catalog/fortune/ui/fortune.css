@@ -571,7 +571,7 @@
 [data-theme='light'] .c-fortune-directory__link:hover,
 [data-theme='light'] .c-fortune-directory__link:focus-visible,
 [data-theme='light'] .c-fortune-directory__link[aria-current="true"] {
-  background: #fbf9f2;
+  background: #fcfbf7;
   box-shadow:
     inset 0 0.0625rem 0 rgba(255, 255, 255, 0.7),
     0 0.625rem 1.375rem -1rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
@@ -591,7 +591,7 @@
   --fortune-btn-accent: 138 109 47;
   --fortune-btn-bg: var(--panel);
   --fortune-btn-bg-hover: var(--panel-strong);
-  --fortune-btn-bg-active: #edeae0;
+  --fortune-btn-bg-active: #f0efea;
   --fortune-btn-text: #5a523e;
   --fortune-btn-text-hover: #4a4230;
   --fortune-btn-text-active: #3a3322;

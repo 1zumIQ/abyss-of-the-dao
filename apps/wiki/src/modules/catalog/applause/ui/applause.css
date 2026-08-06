@@ -1202,7 +1202,7 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 
 [data-theme='light'] .c-character-action-button {
-  --applause-chrome-bg: rgba(244, 241, 232, 0.94);
+  --applause-chrome-bg: rgba(246, 245, 241, 0.94);
   --applause-chrome-bg-hover: rgba(255, 255, 255, 0.96);
 }
 
@@ -1213,11 +1213,11 @@
 }
 
 [data-theme='light'] .c-character-card__applause-pill {
-  --applause-chrome-bg: rgba(244, 241, 232, 0.94);
+  --applause-chrome-bg: rgba(246, 245, 241, 0.94);
 }
 
 [data-theme='light'] .c-applause-count-popover {
-  --applause-popover-bg: rgba(251, 249, 242, 0.98);
+  --applause-popover-bg: rgba(252, 251, 247, 0.98);
   --applause-depth-shadow: color-mix(in srgb, var(--shadow-color) 16%, transparent);
   --applause-heart-color: #c74436;
   --applause-heart-pulse-color: #d05246;
@@ -1244,7 +1244,7 @@
 }
 
 [data-theme='light'] .c-applause-rank-badge__neutral {
-  background: rgba(251, 249, 242, 0.94);
+  background: rgba(252, 251, 247, 0.94);
 }
 
 [data-theme='light'] .c-applause-rank-badge[data-state="unranked"] .c-applause-rank-badge__neutral::after {
@@ -1252,14 +1252,14 @@
 }
 
 [data-theme='light'] .c-applause-rank-badge[data-state="loading"] .c-applause-rank-badge__neutral {
-  background: rgba(237, 234, 224, 0.72);
+  background: rgba(240, 239, 234, 0.72);
 }
 
 [data-theme='light'] .c-applause-stats-popover {
   --applause-stats-popover-shadow: color-mix(in srgb, var(--shadow-color) 18%, transparent);
   --applause-stats-muted: #756c56;
   --applause-warm-sand: #7a6a42;
-  background: rgba(251, 249, 242, 0.985);
+  background: rgba(252, 251, 247, 0.985);
 }
 
 [data-theme='light'] .c-applause-stats-popover__row--featured dd {
