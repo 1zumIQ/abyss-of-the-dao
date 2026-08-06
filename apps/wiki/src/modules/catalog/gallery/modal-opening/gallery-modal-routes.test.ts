@@ -5,17 +5,16 @@ import {
 } from './gallery-modal-routes';
 
 describe('Gallery modal routes', () => {
-  it('maps character routes to the root modal slot without a background version segment', () => {
+  it('maps character routes to their canonical intercepted path', () => {
     expect(resolveGalleryModalRoute(
       '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?share=x#frag',
-      {},
     )).toEqual({
-      href: '/modal/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0#frag',
+      href: '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0#frag',
       displayPath: '/v49/characters/%E6%9E%97%E8%8B%A5%E6%82%A0#frag',
     });
   });
 
-  it('keeps Gallery filters on the hidden modal href only', () => {
+  it('keeps Gallery filters in background state instead of the modal route', () => {
     expect(buildGalleryModalBackgroundSearch(
       '?q=%E6%9E%97&gender=%E5%A5%B3&sort=ranked&share=x&fragment=y',
     )).toBe('?q=%E6%9E%97&gender=%E5%A5%B3&sort=ranked');
@@ -25,11 +24,8 @@ describe('Gallery modal routes', () => {
 
     expect(resolveGalleryModalRoute(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      {
-        backgroundSearch: '?q=%E6%9E%97&gender=%E5%A5%B3&share=x&fragment=y',
-      },
     )).toEqual({
-      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97&gender=%E5%A5%B3',
+      href: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     });
   });
@@ -37,9 +33,8 @@ describe('Gallery modal routes', () => {
   it('keeps the portrait variant on the visible character path', () => {
     expect(resolveGalleryModalRoute(
       '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female&share=x#portrait',
-      { backgroundSearch: '?q=%E9%9F%A9&portrait=female' },
     )).toEqual({
-      href: '/modal/v52/characters/%E9%9F%A9%E7%AB%8B?q=%E9%9F%A9#portrait',
+      href: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female#portrait',
       displayPath: '/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female#portrait',
     });
   });
@@ -47,9 +42,8 @@ describe('Gallery modal routes', () => {
   it('scopes lore routes without leaking display query state', () => {
     expect(resolveGalleryModalRoute(
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?share=x',
-      { backgroundSearch: '?q=%E6%9E%97&share=x' },
     )).toEqual({
-      href: '/modal/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C?q=%E6%9E%97',
+      href: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
       displayPath: '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C',
     });
   });

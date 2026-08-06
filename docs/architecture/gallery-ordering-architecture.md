@@ -1,9 +1,9 @@
 # Gallery 传统、随机与周榜排序架构
 
 状态：当前实现与维护契约
-更新时间：2026-07-27
+更新时间：2026-08-06
 
-Gallery modal 的路由所有权与静态生成策略以 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md) 为准。
+Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md) 为准。
 
 人物列表排序的产品规则以本文为准。涉及 applause API、读取冷却、自然周边界或批量快照合法性的修改，必须同时更新 [`docs/architecture/applause-counter-spec.md`](./applause-counter-spec.md)。
 
@@ -246,14 +246,15 @@ Gallery URL 只接受：
 
 `sort=random`、`sort=weekly` 和其他值不作为别名；构造新的 Gallery background search 时会被规范化掉。
 
-modal 有两种不同 URL：
-
-- **隐藏 RSC href/backgroundSearch**：使用 `/modal/{targetVersion}/characters/{name}` 或 `/modal/{targetVersion}/lore/{category}/{entry}`，并保留 `q / gender / world / realm / affiliation / favorites / sort=legacy|ranked`，供同一 Gallery 历史上下文中的 modal 和返回列表使用。背景版本不进入该 href，而由当前 document 的 parallel-slot 与 modal interaction state 持有。
-- **可见 canonical displayPath**：人物或设定详情的规范 URL，不暴露 Gallery 的隐藏筛选和排序状态。
+Gallery modal 直接使用人物或设定详情的 canonical URL，由根级 `(.)` intercepted route
+渲染。背景版本、`q / gender / world / realm / affiliation / favorites / sort=legacy|ranked`
+只保留在原 Gallery history entry 与 modal interaction state，不进入 modal RSC URL。
 
 因此，从 Gallery 打开 modal 再关闭/后退会恢复 ranked 状态；刷新或复制 Gallery URL 也会保留。直接复制或刷新可见的 canonical 详情 URL 不承诺重建此前的 Gallery 排序上下文。
 
-Gallery 隐藏 modal 由根级 `app/@modal/modal/[version]/**` 统一拥有，并对全部人物/Lore 目标各预渲染一次。不得把背景版本重新加入路径或静态参数，否则会恢复 `背景版本 × 目标` 的笛卡尔积。
+Gallery modal 由根级 `app/@modal/(.)[version]/**` 统一拥有。Changelog 的隐藏 modal 继续由
+`app/@modal/modal/[version]/**` 拥有，并对全部人物/Lore 目标各预渲染一次；不得把背景版本
+重新加入隐藏路径或静态参数，否则会恢复 `背景版本 × 目标` 的笛卡尔积。
 
 ## 11. Toolbar 与 reset
 

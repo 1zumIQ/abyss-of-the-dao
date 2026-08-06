@@ -83,8 +83,8 @@ export function useGalleryModalOpening({
     [galleryModalRouteScope],
   );
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveGalleryModalRoute(path, galleryModalRouteScope),
-    [galleryModalRouteScope],
+    (path: string) => resolveGalleryModalRoute(path),
+    [],
   );
 
   useEffect(() => {
