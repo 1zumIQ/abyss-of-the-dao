@@ -1,0 +1,184 @@
+import { createHash } from 'node:crypto';
+import {
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { z } from 'zod';
+
+import { workshopPrelaunchCatalogReference } from './database-catalog-reference';
+
+export type CatalogRuntimeReference = Readonly<{
+  pglite: string;
+  embeddedPostgres: string;
+  drizzleOrm: string;
+}>;
+
+export type CatalogRuntimeProvenance = Readonly<{
+  pglite: string;
+  drizzleOrm: string;
+}>;
+
+export type CatalogReferenceShape = Omit<
+  typeof workshopPrelaunchCatalogReference,
+  'runtime'
+> & { runtime: CatalogRuntimeReference };
+
+const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+const workshopAppRoot = resolve(moduleDirectory, '../..');
+
+const packageManifestSchema = z.object({ version: z.string() });
+
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Reads the resolved catalog-affecting dependency versions from the app's
+ * installed package manifests. The manifests are the actual runtime evidence;
+ * no lockfile parsing is involved.
+ */
+export async function readCatalogRuntimeProvenance(
+  appRoot = workshopAppRoot,
+): Promise<CatalogRuntimeProvenance> {
+  const readVersion = async (packageName: string): Promise<string> => {
+    const manifest = packageManifestSchema.parse(JSON.parse(await readFile(
+      resolve(appRoot, 'node_modules', packageName, 'package.json'),
+      'utf8',
+    )) as unknown);
+    return manifest.version;
+  };
+  try {
+    return {
+      pglite: await readVersion('@electric-sql/pglite'),
+      drizzleOrm: await readVersion('drizzle-orm'),
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Unable to read the installed catalog runtime manifests: ${message}; `
+      + 'run pnpm install before verifying.',
+    );
+  }
+}
+
+/** Asserts the catalog reader file hash against the pinned provenance. */
+export async function assertCatalogReaderProvenance(
+  sourcePath: string,
+  expectedSha256: string,
+): Promise<string> {
+  const actualSha256 = sha256(await readFile(sourcePath));
+  if (actualSha256 !== expectedSha256) {
+    throw new Error(
+      `Catalog reader changed without refreshing its provenance: ${sourcePath}; `
+      + 'update generator.sourceSha256 deliberately, then re-pin the runtime '
+      + 'with pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+    );
+  }
+  return actualSha256;
+}
+
+/** Asserts resolved dependency versions against the pinned runtime contract. */
+export function assertCatalogRuntimeProvenance(
+  provenance: CatalogRuntimeProvenance,
+  runtime: CatalogRuntimeReference,
+): void {
+  const mismatches: string[] = [];
+  if (provenance.pglite !== runtime.pglite) {
+    mismatches.push(
+      `@electric-sql/pglite ${runtime.pglite} -> ${provenance.pglite}`,
+    );
+  }
+  if (provenance.drizzleOrm !== runtime.drizzleOrm) {
+    mismatches.push(
+      `drizzle-orm ${runtime.drizzleOrm} -> ${provenance.drizzleOrm}`,
+    );
+  }
+  if (mismatches.length > 0) {
+    throw new Error(
+      `Catalog runtime provenance changed: ${mismatches.join(', ')}; `
+      + 're-pin it after the parity holds with '
+      + 'pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+    );
+  }
+}
+
+/** Normalizes a raw server version string to its `major.minor` prefix. */
+export function normalizeEmbeddedPostgresVersion(serverVersion: string): string {
+  return /^\d+\.\d+/u.exec(serverVersion)?.[0] ?? serverVersion;
+}
+
+/** Asserts the PGlite embedded server version against the pinned minor. */
+export function assertEmbeddedPostgresVersion(
+  serverVersion: string,
+  expected: string,
+): string {
+  const normalized = normalizeEmbeddedPostgresVersion(serverVersion);
+  if (normalized !== expected) {
+    throw new Error(
+      `Embedded PostgreSQL version changed: ${normalized} expected ${expected}; `
+      + 're-pin it after the parity holds with '
+      + 'pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh.',
+    );
+  }
+  return normalized;
+}
+
+function serializeJsonValue(value: unknown): string {
+  return JSON.stringify(value, null, 2)
+    .replace(/"([A-Za-z][A-Za-z0-9]*)":/gu, '$1:')
+    .replace(/"([^"\\]*)"/gu, "'$1'");
+}
+
+/**
+ * Canonical TypeScript serialization of the reference fixture. The committed
+ * fixture file must stay byte-identical to this output for unchanged values.
+ */
+export function serializeWorkshopPrelaunchCatalogReference(
+  reference: CatalogReferenceShape,
+): string {
+  const { summary, ...rest } = reference;
+  const restBody = serializeJsonValue(rest).split('\n').slice(1, -1);
+  restBody[restBody.length - 1] += ',';
+  const summaryBody = serializeJsonValue(summary).split('\n').slice(1, -1);
+  return [
+    "import type { WorkshopCatalogSummary } from './database-catalog';",
+    '',
+    'export const workshopPrelaunchCatalogReference = {',
+    ...restBody,
+    '  summary: {',
+    ...summaryBody,
+    '  } satisfies WorkshopCatalogSummary,',
+    '} as const;',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Re-pins the runtime contract in the reference fixture file. Only the runtime
+ * section changes; the source/generator/summary pins pass through untouched.
+ * The write is atomic (same-directory temporary file + rename) and never runs
+ * before the caller has proven catalog parity.
+ */
+export async function refreshCatalogRuntimeReference(
+  referenceFilePath: string,
+  reference: CatalogReferenceShape,
+  newRuntime: CatalogRuntimeReference,
+): Promise<void> {
+  const nextText = serializeWorkshopPrelaunchCatalogReference({
+    ...reference,
+    runtime: newRuntime,
+  });
+  const temporaryPath = `${referenceFilePath}.refresh-${process.pid}`;
+  await writeFile(temporaryPath, nextText, 'utf8');
+  try {
+    await rename(temporaryPath, referenceFilePath);
+  } catch (error) {
+    await rm(temporaryPath, { force: true });
+    throw error;
+  }
+}
