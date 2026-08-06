@@ -589,8 +589,8 @@
 
 [data-theme='light'] .c-fortune-list__item {
   --fortune-btn-accent: 138 109 47;
-  --fortune-btn-bg: #fbf9f2;
-  --fortune-btn-bg-hover: #ffffff;
+  --fortune-btn-bg: var(--panel);
+  --fortune-btn-bg-hover: var(--panel-strong);
   --fortune-btn-bg-active: #edeae0;
   --fortune-btn-text: #5a523e;
   --fortune-btn-text-hover: #4a4230;

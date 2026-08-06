@@ -739,15 +739,6 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-modal {
   --character-modal-line-soft: rgba(138, 109, 47, 0.18);
-  /*
-   * 亮色画布取深于页面(--bg #f4f1e8)的绢纸,对应暗色 modal 比页面更亮的
-   * panel-strong 关系;媒体区再深一档,保持"媒体区 < 内容区"的暗色关系。
-   */
-  --modal-canvas: #e9e4d4;
-}
-
-[data-theme='light'] .c-character-modal__media {
-  background: #ded8c4;
 }
 
 [data-theme='light'] .c-portrait-switch {
