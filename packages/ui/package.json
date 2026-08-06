@@ -31,6 +31,7 @@
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
+    "./theme.css": "./src/styles/theme.css",
     "./mobile-shell.css": "./src/styles/mobile-shell.css",
     "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./dialog.css": "./src/styles/dialog.css"
