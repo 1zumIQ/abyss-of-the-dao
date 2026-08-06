@@ -225,16 +225,25 @@
 
 [data-theme='light'] .c-markdown-body {
   --markdown-heading-text: var(--gold-bright);
-  --markdown-body-text: var(--text);
-  --markdown-list-text: var(--text);
+  --markdown-body-text: rgba(44, 42, 30, 0.9);
+  --markdown-list-text: rgba(44, 42, 30, 0.85);
   --markdown-strong-text: var(--text);
   --markdown-code-text: var(--gold-bright);
-  --markdown-pre-border: rgba(138, 109, 47, 0.18);
-  --markdown-pre-bg: rgba(244, 241, 232, 0.55);
+  --markdown-pre-border: rgba(138, 109, 47, 0.3);
+  --markdown-pre-bg: rgba(251, 249, 242, 0.85);
+}
+
+[data-theme='light'] .c-markdown-body strong {
+  background: linear-gradient(180deg, transparent 75%, color-mix(in srgb, var(--gold-bright) 12%, transparent) 25%);
+  padding: 0 0.1875rem;
+}
+
+[data-theme='light'] .c-markdown-body code {
+  background: color-mix(in srgb, var(--gold) 6%, transparent);
 }
 
 [data-theme='light'] .c-character-link {
-  --character-link-hover-text: var(--gold);
+  --character-link-hover-text: color-mix(in srgb, var(--gold-bright) 80%, var(--shadow-color) 20%);
 }
 
 [data-theme='light'] .c-lore-link {
