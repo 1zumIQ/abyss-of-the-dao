@@ -439,6 +439,15 @@
   --migration-countdown-text: var(--jade);
   --migration-error-text: var(--red);
   --migration-code-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
+  box-shadow:
+    0 1rem 2.375rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 7%, transparent);
+}
+
+[data-theme='light'] .c-domain-migration-banner--success {
+  box-shadow:
+    0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
 }
 
 [data-theme='light'] .c-domain-migration-import {

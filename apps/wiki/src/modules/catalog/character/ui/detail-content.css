@@ -113,7 +113,7 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-info-grid div {
-  border-color: rgba(138, 109, 47, 0.22);
+  border-color: rgba(156, 123, 44, 0.22);
 }
 
 [data-theme='light'] .c-collapsible-text__toggle:hover {

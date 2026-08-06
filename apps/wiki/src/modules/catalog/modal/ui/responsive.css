@@ -501,10 +501,10 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 @media (max-width: 45rem) {
   [data-theme='light'] .c-character-modal:not(.is-collapsed) .c-character-modal__media {
-    border-bottom-color: rgba(138, 109, 47, 0.18);
+    border-bottom-color: rgba(156, 123, 44, 0.18);
   }
 
   [data-theme='light'] .c-character-modal.is-collapsed .c-character-modal__media {
-    border-bottom-color: rgba(138, 109, 47, 0.12);
+    border-bottom-color: rgba(156, 123, 44, 0.12);
   }
 }

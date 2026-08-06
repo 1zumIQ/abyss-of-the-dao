@@ -463,7 +463,7 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-detail {
-  --detail-chip-border: rgba(138, 109, 47, 0.32);
+  --detail-chip-border: rgba(156, 123, 44, 0.32);
   --detail-chip-bg: rgba(251, 249, 242, 0.78);
   --detail-panel-edge: rgba(77, 64, 34, 0.2);
   --detail-panel-surface: radial-gradient(circle at 50% 50%, rgba(251, 249, 242, 0.85), rgba(237, 234, 224, 0.95));
@@ -471,7 +471,7 @@
 }
 
 [data-theme='light'] .c-character-detail__nav-meta [data-slot="badge"] {
-  border-color: rgba(138, 109, 47, 0.26);
+  border-color: rgba(156, 123, 44, 0.26);
 }
 
 [data-theme='light'] .c-character-detail__portrait-frame {
@@ -489,12 +489,12 @@
 }
 
 [data-theme='light'] .c-character-detail__reader-panel .c-info-grid div {
-  border-color: rgba(138, 109, 47, 0.18);
+  border-color: rgba(156, 123, 44, 0.18);
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-theme='light'] .c-character-detail__reader-panel .c-info-grid div:hover {
-    border-color: rgba(138, 109, 47, 0.35);
+    border-color: rgba(156, 123, 44, 0.35);
   }
 }
 

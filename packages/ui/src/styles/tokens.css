@@ -60,10 +60,10 @@
 }
 
 /* ==========================================================================
-   亮色主题:「绢纸·墨金」——暖纸面、墨色文字、加深的古金点缀。
+   亮色主题:「绢纸·墨金」——暖纸面、墨色文字、干净的古金点缀。
    仅在 <html data-theme="light"> 时生效;暗色(默认)令牌与呈现完全不变。
    亮色刻意采用与暗色不同的气质:更大的圆角、暖调软阴影、
-   加深金色以保证纸面对比度。
+   提亮古金并去土黄调,保持纸面上的金属光泽与对比度。
    ========================================================================== */
 :root[data-theme='light'] {
   color-scheme: light;
@@ -76,13 +76,13 @@
   --button-border: rgba(77, 64, 34, 0.22);
   --text: #2c2a1e;
   --text-muted: #6e6852;
-  --gold: #8a6d2f;
-  --gold-bright: #775d24;
+  --gold: #9c7b2c;
+  --gold-bright: #a07c2c;
   --jade: #4c7a5e;
   --red: #b14a3c;
   --info: #4a6b96;
-  --shadow: 0 1rem 2.625rem rgba(64, 53, 26, 0.14);
-  --shadow-color: #40351a;
+  --shadow: 0 1rem 2.625rem rgba(109, 95, 61, 0.12);
+  --shadow-color: #6d5f3d;
   --modal-backdrop: rgba(48, 42, 24, 0.42);
   --radius: 0.5rem;
   --background: var(--bg);
@@ -97,12 +97,12 @@
   --secondary-foreground: #2f4a3a;
   --muted: rgba(77, 64, 34, 0.07);
   --muted-foreground: var(--text-muted);
-  --accent: rgba(138, 109, 47, 0.12);
+  --accent: rgba(156, 123, 44, 0.12);
   --accent-foreground: var(--text);
   --destructive: var(--red);
   --border: var(--line);
   --input: rgba(77, 64, 34, 0.2);
-  --ring: rgba(138, 109, 47, 0.48);
+  --ring: rgba(156, 123, 44, 0.48);
   --chart-1: var(--gold);
   --chart-2: var(--jade);
   --chart-3: #7a6ba8;

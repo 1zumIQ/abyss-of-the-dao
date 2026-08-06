@@ -46,7 +46,7 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-catalog-sticky-panel {
-  --catalog-sticky-panel-border: rgba(138, 109, 47, 0.28);
+  --catalog-sticky-panel-border: rgba(156, 123, 44, 0.28);
   --catalog-sticky-panel-surface: linear-gradient(145deg, rgba(251, 249, 242, 0.94), rgba(244, 241, 232, 0.97));
   --catalog-sticky-panel-highlight: rgba(255, 255, 255, 0.6);
   --catalog-sticky-panel-shadow: color-mix(in srgb, var(--shadow-color) 24%, transparent);

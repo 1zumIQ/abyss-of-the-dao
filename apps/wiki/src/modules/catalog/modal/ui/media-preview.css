@@ -281,12 +281,13 @@
 
 [data-theme='light'] .c-image-preview-overlay__tip {
   --image-preview-tip-bg: rgba(244, 241, 232, 0.85);
-  --image-preview-tip-border-color: rgba(138, 109, 47, 0.26);
+  --image-preview-tip-border-color: rgba(156, 123, 44, 0.26);
   --image-preview-tip-text: var(--text);
 }
 
 [data-theme='light'] .c-modal-wrapper__desktop-nav-btn {
   --modal-nav-btn-bg: rgba(244, 241, 232, 0.75);
+  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
 
 [data-theme='light'] .c-modal-wrapper__desktop-nav-btn:hover:not(:disabled) {
