@@ -20,7 +20,6 @@ import {
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
 import {
-  DAO_TERM_POPOVER_TAG_NAME,
   mountTermPopover,
   removeMountedTermPopovers,
   type TermPopoverRecord,
@@ -172,7 +171,7 @@ sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
  * 同步到所有已挂载 popover;新挂载的 popover 在打开时读取缓存。
  */
 const hostThemeObserver: HostThemeObserver = getHostThemeObserver();
-hostThemeObserver.subscribe(applyHostThemeToPopovers);
+hostThemeObserver.subscribe(applyHostThemeToWidgetSurfaces);
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -695,11 +694,73 @@ class DaoModalFrameElement extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          color: #f2ead8;
+          --dao-frame-bg: rgba(18, 20, 15, 0.96);
+          --dao-frame-border: rgba(242, 234, 216, 0.18);
+          --dao-frame-card-shadow:
+            0 0.875rem 2rem rgba(6, 7, 4, 0.4),
+            0 0.25rem 0.75rem rgba(6, 7, 4, 0.28);
+          --dao-frame-text: #f2ead8;
+          --dao-frame-muted: #aaa08c;
+          --dao-frame-gold: #e4c878;
+          --dao-frame-gold-hover: #f8e8aa;
+          --dao-frame-gold-dim: rgba(228, 200, 120, 0.2);
+          --dao-frame-button-bg: rgba(18, 20, 15, 0.72);
+          --dao-frame-button-bg-hover: rgba(31, 31, 22, 0.9);
+          --dao-frame-action-border: rgba(228, 200, 120, 0.44);
+          --dao-frame-action-border-hover: rgba(228, 200, 120, 0.68);
+          --dao-frame-focus-ring: rgba(228, 200, 120, 0.72);
+          --dao-frame-fallback-title-shadow:
+            0 0.125rem 0.375rem rgba(0, 0, 0, 0.92),
+            0 0 1rem rgba(0, 0, 0, 0.72),
+            0 0 2rem rgba(0, 0, 0, 0.48);
+          --dao-frame-fallback-text-shadow:
+            0 0.125rem 0.375rem rgba(0, 0, 0, 0.9),
+            0 0 0.875rem rgba(0, 0, 0, 0.72),
+            0 0 1.5rem rgba(0, 0, 0, 0.48);
+          --dao-frame-fallback-button-bg: #e4c878;
+          --dao-frame-fallback-button-bg-hover: #f0db9b;
+          --dao-frame-fallback-button-border: #f0db9b;
+          --dao-frame-fallback-button-border-hover: #f8e8aa;
+          --dao-frame-fallback-button-shadow:
+            0 0.625rem 1.5rem rgba(0, 0, 0, 0.58),
+            0 0 2.25rem rgba(0, 0, 0, 0.42),
+            inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          --dao-frame-fallback-button-text: #17110a;
+          --dao-frame-fallback-button-text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          color: var(--dao-frame-text);
           font-family: var(--dao-term-font, ui-sans-serif, system-ui, sans-serif);
           inset: 0;
           position: fixed;
           z-index: 2147483647;
+        }
+
+        /* 宿主 widget 依其主题判断在宿主元素上写 data-theme,chrome 随变量翻转。 */
+        :host([data-theme='light']) {
+          --dao-frame-bg: rgba(252, 251, 247, 0.98);
+          --dao-frame-border: rgba(82, 79, 68, 0.16);
+          --dao-frame-card-shadow:
+            0 0.875rem 2rem rgba(102, 98, 90, 0.14),
+            0 0.25rem 0.75rem rgba(102, 98, 90, 0.1);
+          --dao-frame-text: #2b2a26;
+          --dao-frame-muted: #6c6960;
+          --dao-frame-gold: #9c7b2c;
+          --dao-frame-gold-hover: #7f631f;
+          --dao-frame-gold-dim: rgba(156, 123, 44, 0.2);
+          --dao-frame-button-bg: rgba(240, 239, 234, 0.9);
+          --dao-frame-button-bg-hover: rgb(240, 239, 234);
+          --dao-frame-action-border: rgba(156, 123, 44, 0.4);
+          --dao-frame-action-border-hover: rgba(156, 123, 44, 0.62);
+          --dao-frame-focus-ring: rgba(156, 123, 44, 0.6);
+          --dao-frame-fallback-title-shadow:
+            0 0.0625rem 0.25rem rgba(255, 255, 255, 0.85),
+            0 0 0.75rem rgba(255, 255, 255, 0.55);
+          --dao-frame-fallback-text-shadow:
+            0 0.0625rem 0.25rem rgba(255, 255, 255, 0.85),
+            0 0 0.75rem rgba(255, 255, 255, 0.55);
+          --dao-frame-fallback-button-shadow:
+            0 0.5rem 1.25rem rgba(102, 98, 90, 0.2),
+            0 0.125rem 0.375rem rgba(102, 98, 90, 0.12),
+            inset 0 0.0625rem 0 rgba(255, 255, 255, 0.5);
         }
 
         :host([data-frame-warming="true"]) {
@@ -767,12 +828,10 @@ class DaoModalFrameElement extends HTMLElement {
 
         .c-dao-modal-frame__loading {
           align-self: center;
-          background: rgba(18, 20, 15, 0.96);
-          border: 0.0625rem solid rgba(242, 234, 216, 0.18);
+          background: var(--dao-frame-bg);
+          border: 0.0625rem solid var(--dao-frame-border);
           border-radius: 0.5rem;
-          box-shadow:
-            0 0.875rem 2rem rgba(6, 7, 4, 0.4),
-            0 0.25rem 0.75rem rgba(6, 7, 4, 0.28);
+          box-shadow: var(--dao-frame-card-shadow);
           box-sizing: border-box;
           display: grid;
           gap: 0.625rem;
@@ -805,8 +864,8 @@ class DaoModalFrameElement extends HTMLElement {
 
         .c-dao-modal-frame__spinner {
           block-size: 1rem;
-          border: 0.125rem solid rgba(228, 200, 120, 0.2);
-          border-block-start-color: #e4c878;
+          border: 0.125rem solid var(--dao-frame-gold-dim);
+          border-block-start-color: var(--dao-frame-gold);
           border-radius: 999rem;
           box-sizing: border-box;
           display: block;
@@ -815,7 +874,7 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__loading-label {
-          color: #f2ead8;
+          color: var(--dao-frame-text);
           font-size: 0.8125rem;
           font-weight: 600;
           line-height: 1.4;
@@ -824,7 +883,7 @@ class DaoModalFrameElement extends HTMLElement {
         .c-dao-modal-frame__fallback {
           align-self: center;
           box-sizing: border-box;
-          color: #aaa08c;
+          color: var(--dao-frame-muted);
           grid-area: 1 / 1;
           justify-self: center;
           max-inline-size: 28rem;
@@ -834,18 +893,18 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__fallback-title {
-          color: #f2ead8;
+          color: var(--dao-frame-text);
           font-size: 1rem;
           font-weight: 700;
           margin: 0;
-          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.92), 0 0 1rem rgba(0, 0, 0, 0.72), 0 0 2rem rgba(0, 0, 0, 0.48);
+          text-shadow: var(--dao-frame-fallback-title-shadow);
         }
 
         .c-dao-modal-frame__fallback-text {
           font-size: 0.875rem;
           line-height: 1.5;
           margin-block: 0.5rem 1rem;
-          text-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.9), 0 0 0.875rem rgba(0, 0, 0, 0.72), 0 0 1.5rem rgba(0, 0, 0, 0.48);
+          text-shadow: var(--dao-frame-fallback-text-shadow);
         }
 
         .c-dao-modal-frame__close-button {
@@ -872,17 +931,17 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__close-button--loading {
-          background: rgba(18, 20, 15, 0.72);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.44);
-          color: #e4c878;
+          background: var(--dao-frame-button-bg);
+          border: 0.0625rem solid var(--dao-frame-action-border);
+          color: var(--dao-frame-gold);
           inline-size: 100%;
           margin-block-start: 0.125rem;
         }
 
         .c-dao-modal-frame__close-button--loading:hover {
-          background: rgba(31, 31, 22, 0.9);
-          border-color: rgba(228, 200, 120, 0.68);
-          color: #f8e8aa;
+          background: var(--dao-frame-button-bg-hover);
+          border-color: var(--dao-frame-action-border-hover);
+          color: var(--dao-frame-gold-hover);
         }
 
         .c-dao-modal-frame__close-button--loading:active {
@@ -890,16 +949,16 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__close-button--fallback {
-          background: #e4c878;
-          border: 0.0625rem solid #f0db9b;
-          box-shadow: 0 0.625rem 1.5rem rgba(0, 0, 0, 0.58), 0 0 2.25rem rgba(0, 0, 0, 0.42), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
-          color: #17110a;
-          text-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.36);
+          background: var(--dao-frame-fallback-button-bg);
+          border: 0.0625rem solid var(--dao-frame-fallback-button-border);
+          box-shadow: var(--dao-frame-fallback-button-shadow);
+          color: var(--dao-frame-fallback-button-text);
+          text-shadow: var(--dao-frame-fallback-button-text-shadow);
         }
 
         .c-dao-modal-frame__close-button--fallback:hover {
-          background: #f0db9b;
-          border-color: #f8e8aa;
+          background: var(--dao-frame-fallback-button-bg-hover);
+          border-color: var(--dao-frame-fallback-button-border-hover);
         }
 
         .c-dao-modal-frame__close-button--fallback:active {
@@ -907,7 +966,7 @@ class DaoModalFrameElement extends HTMLElement {
         }
 
         .c-dao-modal-frame__close-button:focus-visible {
-          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
+          outline: 0.125rem solid var(--dao-frame-focus-ring);
           outline-offset: 0.125rem;
         }
 
@@ -1009,6 +1068,13 @@ type TrustedEmbedTarget = {
   embedHref: string;
 };
 
+/** 新建即注入宿主主题,loading/fallback 首帧即为正确配色。 */
+function createThemedModalFrame(doc: Document): DaoModalFrameElement {
+  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  frame.setAttribute('data-theme', hostThemeObserver.getTheme());
+  return frame;
+}
+
 function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): void {
   const doc = source.ownerDocument;
   if (!target.embedHref || shouldSkipEmbedFrameWarmup(doc.defaultView?.navigator)) {
@@ -1023,7 +1089,7 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
   }
 
   clearWarmedEmbedFrame(doc);
-  const frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+  const frame = createThemedModalFrame(doc);
   if (!frame.loadTrusted(target.embedHref)) {
     return;
   }
@@ -1575,9 +1641,9 @@ function kindLabelForRecord(record: TermRecord): string {
   return category || '设定';
 }
 
-function applyHostThemeToPopovers(theme: EmbedTheme): void {
-  document.querySelectorAll<HTMLElement>(DAO_TERM_POPOVER_TAG_NAME).forEach((popover) => {
-    popover.setAttribute('data-theme', theme);
+function applyHostThemeToWidgetSurfaces(theme: EmbedTheme): void {
+  document.querySelectorAll<HTMLElement>('dao-term-popover, dao-modal-frame').forEach((element) => {
+    element.setAttribute('data-theme', theme);
   });
 }
 
@@ -1597,6 +1663,7 @@ function openTermPopover(termElement: HTMLElement): void {
   const popover = mountTermPopover({
     anchor: termElement,
     actionLabel: '窥探天道',
+    theme: hostThemeObserver.getTheme(),
     records: {
       primary: primaryRecord,
       alternatives: alternativeRecords,
@@ -1616,7 +1683,6 @@ function openTermPopover(termElement: HTMLElement): void {
       clearWarmedEmbedFrame(activePopover.ownerDocument);
     },
   });
-  popover.setAttribute('data-theme', hostThemeObserver.getTheme());
   popover.setAttribute(REGISTRY_KEY_ATTRIBUTE, registryKey);
   const widgetId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
   if (widgetId) {
@@ -1744,7 +1810,7 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
   // Total take: always clears warm map; mismatch orphans are removed inside take.
   let frame = takeWarmedEmbedFrame(popover, trusted, anchor);
   if (!frame) {
-    frame = doc.createElement('dao-modal-frame') as DaoModalFrameElement;
+    frame = createThemedModalFrame(doc);
     if (!frame.loadTrusted(trusted.embedHref, {
       returnFocus: anchor,
     })) {

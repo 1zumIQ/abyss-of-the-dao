@@ -3067,6 +3067,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.terms.popover', to: 'catalog.versioning' },
   { from: 'catalog.terms.popover', to: 'catalog.character.domain' },
   { from: 'catalog.terms.popover', to: 'catalog.character.routes' },
+  { from: 'catalog.terms.popover', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.terms.popover', to: 'catalog.lore.domain' },
   { from: 'catalog.terms.popover', to: 'catalog.lore.routes' },
   { from: 'catalog.terms.popover', to: 'catalog.terms.domain' },

@@ -97,6 +97,27 @@ describe('dao-term-popover element', () => {
     expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
   });
 
+  it('writes the configured theme before the first render so no dark flash occurs', () => {
+    const { popover } = configuredPopover();
+    popover.configure({
+      anchor: document.createElement('button'),
+      actionLabel: '打开词条',
+      theme: 'light',
+      records: {
+        primary: record({
+          id: 'character:苏琉璃',
+          kind: 'character',
+          title: '苏琉璃',
+          href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+          badgeLabel: '角色',
+        }),
+        alternatives: [],
+      },
+    });
+
+    expect(popover.getAttribute('data-theme')).toBe('light');
+  });
+
   it('dispatches open events with the current selected record', () => {
     const { popover } = configuredPopover();
     const opened: TermPopoverRecord[] = [];

@@ -1,3 +1,4 @@
+import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 import type { TermResolutionKind } from '@daoyuan/catalog/terms/domain';
 
 export const DAO_TERM_POPOVER_TAG_NAME = 'dao-term-popover';
@@ -51,6 +52,8 @@ export type TermPopoverConfig = {
     alternatives: readonly TermPopoverRecord[];
   };
   actionLabel: string;
+  /** 首帧渲染前写入 `data-theme`,避免挂载后翻转导致的暗色闪烁。 */
+  theme?: EmbedTheme;
 };
 
 export type TermPopoverRecordEventDetail = {
@@ -96,6 +99,9 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.actionLabel = config.actionLabel;
     this.records = uniqueRecords([config.records.primary, ...config.records.alternatives]);
     this.currentRecordId = config.records.primary.id;
+    if (config.theme) {
+      this.setAttribute('data-theme', config.theme);
+    }
     this.setAttribute(DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE, 'true');
     this.render();
     this.position();
