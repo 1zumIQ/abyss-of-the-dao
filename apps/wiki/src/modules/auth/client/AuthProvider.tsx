@@ -236,6 +236,15 @@ export function AuthProvider({
     ) return true;
     const outcome = await facade.requireConsumer(consumerPolicyId);
     if (outcome.kind === 'authorized') return true;
+    if (outcome.kind === 'superseded') {
+      const latest = facade.getSnapshot();
+      return Boolean(
+        latest.session
+        || latest.consumerAuthorizations.some(
+          (authorization) => authorization.consumerPolicyId === consumerPolicyId,
+        ),
+      );
+    }
     promptConsumerPolicyId.current = consumerPolicyId;
     showPrompt(
       'required',

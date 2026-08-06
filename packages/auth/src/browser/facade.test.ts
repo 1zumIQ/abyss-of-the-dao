@@ -599,6 +599,74 @@ describe('browser Auth facade characterization', () => {
     expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
+  it('prepares an embed consumer before opening the final OAuth URL from the login click', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness, 'wiki-iframe');
+
+    await expect(facade.requireConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    )).resolves.toEqual({
+      kind: 'unauthenticated',
+      reason: 'cookie-missing',
+    });
+
+    expect(harness.probeEmbedCookie).toHaveBeenCalledTimes(1);
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+
+    expect(harness.openPopup).toHaveBeenCalledTimes(1);
+    expect(harness.openPopup).toHaveBeenCalledWith(expect.stringContaining(
+      '/api/auth/discord/start?surface=embed&mode=popup',
+    ));
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+  });
+
+  it('keeps waiting for a verified result when the final popup call returns no handle', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.openPopup.mockReturnValue(null);
+    harness.reservePopup.mockReturnValue(null);
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+
+    expect(harness.openPopup).toHaveBeenCalledTimes(1);
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+    expect(results).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(9_000);
+    await flushMicrotasks();
+    expect(facade.getSnapshot().flow.phase).toBe('waiting-result');
+    expect(results).toEqual([]);
+
+    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+    harness.emitResultChannel({
+      type: 'auth-result',
+      requestId: 'r'.repeat(32),
+      message: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+        grant: 'embed-grant',
+      },
+    });
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'authenticated',
+      context: { transport: 'embed-cookie' },
+    });
+  });
+
   it('accepts a popup result only from the exact origin and popup source', async () => {
     const harness = createHarness();
     const { facade, results } = startFacade(harness);
