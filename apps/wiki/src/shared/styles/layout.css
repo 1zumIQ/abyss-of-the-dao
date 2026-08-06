@@ -72,6 +72,7 @@
 }
 
 .c-header [data-slot="navigation-menu"] {
+  margin-inline-start: auto;
   min-width: 0;
   justify-content: flex-end;
 }
