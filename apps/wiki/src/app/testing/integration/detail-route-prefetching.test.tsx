@@ -11,7 +11,7 @@ import {
 } from '@/app/composition/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';

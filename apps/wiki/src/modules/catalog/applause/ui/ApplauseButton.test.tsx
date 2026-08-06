@@ -13,7 +13,7 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '../client/ApplauseProvider';

@@ -8,7 +8,7 @@ import {
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 const mockPush = vi.hoisted(() => vi.fn());
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());

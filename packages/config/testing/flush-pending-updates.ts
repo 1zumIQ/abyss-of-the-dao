@@ -8,13 +8,13 @@ const FRAME_AND_IDLE_WAIT_MS = 25;
 /**
  * Settles deferred React state updates inside act.
  *
- * Wiki components defer state updates through queueMicrotask (window
- * virtualizer enabling, modal navigation depth commits, applause gesture
- * settlement and feedback presentation) and through requestAnimationFrame
- * (grid measurement) or short timers (feedback exit animations, applause
- * auto-close). Waiting inside act keeps those updates wrapped — React drains
- * the microtask chains itself while the act is open — instead of letting them
- * log "not wrapped in act" noise between the test's act() calls.
+ * Components defer state updates through queueMicrotask (window virtualizer
+ * enabling, modal navigation depth commits, applause gesture settlement and
+ * feedback presentation) and through requestAnimationFrame (grid measurement)
+ * or short timers (feedback exit animations, applause auto-close). Waiting
+ * inside act keeps those updates wrapped — React drains the microtask chains
+ * itself while the act is open — instead of letting them log "not wrapped in
+ * act" noise between the test's act() calls.
  *
  * The default wait covers one jsdom animation frame and idle callbacks, but
  * only for timers already scheduled when the flush runs. Pass a `waitMs` that

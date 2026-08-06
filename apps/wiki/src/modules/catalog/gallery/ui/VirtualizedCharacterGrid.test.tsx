@@ -3,8 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
-import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
-import { installSynchronousAnimationFrame } from '@/tooling/testing/install-synchronous-animation-frame';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
