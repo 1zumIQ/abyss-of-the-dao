@@ -346,6 +346,7 @@ export function assertNextBuildFresh(
   appRoot: string,
   sourceRoots: readonly string[],
   distDir = '.next',
+  assumeFresh = false,
 ): void {
   const markerPath = resolveProjectLocalBuildRoot(
     appRoot,
@@ -358,13 +359,15 @@ export function assertNextBuildFresh(
       + 'run pnpm --filter @daoyuan/wiki build:vercel before verifying.',
     );
   }
+  if (assumeFresh) return;
   const buildTime = statSync(markerPath).mtimeMs;
   const newest = newestSourceFile(appRoot, sourceRoots);
   if (newest !== null && newest.mtimeMs > buildTime) {
     throw new Error(
       `Wiki Next build output is stale: ${path.relative(appRoot, newest.pathname)} `
       + `was modified after ${path.relative(appRoot, markerPath)} was built; `
-      + 'run pnpm --filter @daoyuan/wiki build:vercel before verifying.',
+      + 'run pnpm --filter @daoyuan/wiki build:vercel (add --force when the '
+      + 'turbo cache restored an up-to-date build) before verifying.',
     );
   }
 }
