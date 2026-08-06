@@ -617,6 +617,7 @@ describe('browser Auth facade characterization', () => {
     expect(harness.reservePopup).not.toHaveBeenCalled();
 
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
 
     expect(harness.openPopup).toHaveBeenCalledTimes(1);
     expect(harness.openPopup).toHaveBeenCalledWith(expect.stringContaining(
@@ -664,6 +665,79 @@ describe('browser Auth facade characterization', () => {
     expect(results[0]).toMatchObject({
       kind: 'authenticated',
       context: { transport: 'embed-cookie' },
+    });
+  });
+
+  it('bounds the embed consumer preparation before exposing login', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    let probeSignal: AbortSignal | undefined;
+    harness.probeEmbedCookie.mockImplementation((signal) => {
+      probeSignal = signal;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+
+    const result = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(result).resolves.toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'capability-probe',
+        reason: 'deadline-exceeded',
+      },
+    });
+    expect(probeSignal?.aborted).toBe(true);
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+  });
+
+  it('cancels an embed consumer preparation when the prompt is dismissed', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    let probeSignal: AbortSignal | undefined;
+    harness.probeEmbedCookie.mockImplementation((signal) => {
+      probeSignal = signal;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+
+    const result = facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    facade.cancelLogin();
+
+    await expect(result).resolves.toEqual({ kind: 'superseded' });
+    expect(probeSignal?.aborted).toBe(true);
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+  });
+
+  it('invalidates a prepared embed login when another context authenticates', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    await facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    harness.readSession.mockResolvedValue(success(AUTHENTICATED_SESSION));
+    harness.emitSessionBroadcast();
+    await flushMicrotasks();
+
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: { stage: 'capability-probe' },
     });
   });
 
@@ -1293,17 +1367,9 @@ describe('browser Auth facade characterization', () => {
     expect(harness.getDpopState().credential).toBeNull();
   });
 
-  it('does not choose DPoP for probe network/schema failures or an ordinary Wiki iframe', async () => {
+  it('fails closed when an ordinary Wiki iframe has no prepared consumer plan', async () => {
     const harness = createHarness();
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    harness.probeEmbedCookie.mockResolvedValue({
-      kind: 'failure',
-      failure: {
-        kind: 'retryable',
-        stage: 'capability-probe',
-        reason: 'network',
-      },
-    });
     const { facade, results } = startFacade(harness, 'wiki-iframe');
 
     facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
@@ -1313,9 +1379,13 @@ describe('browser Auth facade characterization', () => {
       kind: 'failure',
       failure: {
         stage: 'capability-probe',
-        reason: 'network',
+        reason: 'unexpected-http-status',
       },
     });
+    expect(harness.probeEmbedCookie).not.toHaveBeenCalled();
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
     expect(harness.createDpopKey).not.toHaveBeenCalled();
     expect(harness.createDpopAttempt).not.toHaveBeenCalled();
   });

@@ -542,6 +542,39 @@ describe('AuthProvider', () => {
     );
   });
 
+  it('keeps the embed login action hidden when capability probing fails', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: new IDBFactory(),
+    });
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        }));
+      }
+      if (url === '/api/auth/embed/cookie-probe') {
+        return new Response(null, { status: 503 });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', {
+      name: 'require applause consumer',
+    }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /使用 Discord 登录/u }))
+      .not.toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('uses the external relay when the verified parent advertises TauriTavern capability', async () => {
     pathname = '/embed/v52/characters/example';
     window.history.replaceState(null, '', pathname);
@@ -1867,14 +1900,40 @@ describe('AuthProvider', () => {
     }
   });
 
-  it('uses the shared session transition when applause reports an expired login', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
+  it('re-prepares the embed consumer when applause reports an expired login', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: new IDBFactory(),
+    });
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    let cookieProbeCount = 0;
+    let resolveCookieProbe: ((response: Response) => void) | undefined;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        }));
+      }
+      if (url === '/api/auth/embed/cookie-probe') {
+        cookieProbeCount += 1;
+        if (cookieProbeCount === 1) {
+          return Response.json(encodeEmbedCookieProbeResponse({
+            operation: 'issued',
+            challenge: 'c'.repeat(43),
+          }));
+        }
+        return new Promise<Response>((resolve) => {
+          resolveCookieProbe = resolve;
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
     const store = new InertApplauseStore();
     const bindAuthorization = vi.spyOn(store, 'bindAuthorization');
     renderProvider(store);
-
-    await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
-    expect(await screen.findByText('道友')).toBeInTheDocument();
 
     act(() => {
       document.dispatchEvent(new CustomEvent(APPLAUSE_AUTH_REQUIRED_EVENT, {
@@ -1883,6 +1942,20 @@ describe('AuthProvider', () => {
     });
 
     expect(await screen.findByRole('heading', { name: '登录已过期' })).toBeInTheDocument();
+    await waitFor(() => expect(resolveCookieProbe).toBeDefined());
+    expect(screen.queryByRole('button', { name: /使用 Discord 登录/u }))
+      .not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveCookieProbe?.(Response.json(encodeEmbedCookieProbeResponse({
+        operation: 'confirmed',
+        cookieRoundTrip: 'available',
+      })));
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByRole('button', { name: /使用 Discord 登录/u }))
+      .toBeInTheDocument();
     expect(bindAuthorization).toHaveBeenLastCalledWith();
   });
 
