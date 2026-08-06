@@ -35,7 +35,7 @@
       "name": "daoyuan-wiki-preview",
       "routes": [
         {
-          "pattern": "preview.cf.daoyuan.mayuworld.com",
+          "pattern": "preview.daoyuan.mayuworld.com",
           "custom_domain": true
         }
       ],

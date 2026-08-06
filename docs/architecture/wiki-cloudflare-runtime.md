@@ -41,7 +41,7 @@ Cloudflare public entry 使用 Custom Domains：
 
 | environment | Worker | public origin |
 | :--- | :--- | :--- |
-| Preview | `daoyuan-wiki-preview` | `https://preview.cf.daoyuan.mayuworld.com` |
+| Preview | `daoyuan-wiki-preview` | `https://preview.daoyuan.mayuworld.com` |
 | Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 ## 2. Ownership
@@ -418,7 +418,7 @@ Rollback 把目标 Worker 恢复为指定单版本 100% deployment。它只覆�
 外部资源；所有 data/config 变更必须跨相邻版本兼容。
 
 Preview 与 Production 分别绑定
-`preview.cf.daoyuan.mayuworld.com`、`daoyuan.mayuworld.com` Custom Domain。
+`preview.daoyuan.mayuworld.com`、`daoyuan.mayuworld.com` Custom Domain。
 Wrangler 顶层配置部署 `daoyuan-wiki`，`env.preview` 部署独立的
 `daoyuan-wiki-preview`；二者不共享 deployment history 或使用 traffic split。
 Cloudflare 把 legacy origins 留空，不主动展示旧域名迁移入口；`/migrate`、migration
