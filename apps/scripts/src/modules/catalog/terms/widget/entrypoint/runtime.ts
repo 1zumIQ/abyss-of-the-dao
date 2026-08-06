@@ -35,6 +35,8 @@ import {
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
+import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
+import { resolveHostTheme } from '@/modules/catalog/embed';
 import { createAbortTimeoutSignal } from './abort-timeout';
 import {
   TERM_TAG,
@@ -1681,7 +1683,8 @@ function resolveTrustedPopoverEmbed(
   if (!embedHref) {
     return undefined;
   }
-  return { embedHref };
+  // 宿主主题经查询参数传递给 iframe;预热与打开共用同一受信 URL。
+  return { embedHref: withEmbedThemeQuery(embedHref, resolveHostTheme()) };
 }
 
 function lookupRegisteredRecord(

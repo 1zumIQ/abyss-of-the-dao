@@ -20,6 +20,8 @@ import {
   createExternalAuthHostBridge,
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
+import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
+import { resolveHostTheme } from '@/modules/catalog/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -301,7 +303,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     </style>`;
     const iframe = this.surfaceDocument.createElement('iframe');
     iframe.title = 'DaoYuan 点赞';
-    iframe.src = `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`;
+    iframe.src = withEmbedThemeQuery(
+      `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
+      resolveHostTheme(this.surfaceDocument),
+    );
     iframe.setAttribute('sandbox', SANDBOX_TOKENS);
     iframe.setAttribute('allow', 'storage-access');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
