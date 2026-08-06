@@ -172,7 +172,7 @@ test('reopening the same route modal reuses its RSC payload without a visible sk
   )).toBeVisible();
 
   const displayPath = new URL(page.url()).pathname;
-  targetRscPath = `/modal${displayPath}`;
+  targetRscPath = displayPath;
   await page.getByRole('button', { name: '关闭详情' }).click();
   await expect(page).toHaveURL(/\/v53$/u);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -225,6 +225,88 @@ test('reopening the same route modal reuses its RSC payload without a visible sk
   await page.waitForTimeout(150);
   expect(repeatedTargetRequests).toBe(0);
   expect(reopening).toEqual({ visibleFrames: 0, visibleSources: [] });
+});
+
+test('route modal keeps the mounted gallery background through open and close', async ({ page }) => {
+  await page.setViewportSize({ width: 1_280, height: 720 });
+  await page.goto('/v52');
+
+  const gallery = page.locator('main.l-app-shell');
+  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+  await expect(characterLink).toBeVisible();
+  await gallery.evaluate((main) => {
+    main.setAttribute('data-modal-background-anchor', '');
+  });
+
+  await characterLink.evaluate((link) => {
+    (link as HTMLAnchorElement).click();
+  });
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+  await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
+
+  await page.getByRole('button', { name: '关闭详情' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/v52$/u);
+  await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
+});
+
+test('first Gallery modal load uses one stable optimistic surface', async ({ page }) => {
+  let releaseTargetResponse = () => {};
+  const targetResponseGate = new Promise<void>((resolve) => {
+    releaseTargetResponse = resolve;
+  });
+  let targetRequestStarted = false;
+
+  await page.route('**/v52/characters/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('_rsc')) {
+      await route.continue();
+      return;
+    }
+
+    targetRequestStarted = true;
+    await targetResponseGate;
+    await route.continue();
+  });
+
+  await page.setViewportSize({ width: 1_280, height: 720 });
+  await page.goto('/v52');
+  const characterLink = page.getByRole('link', { name: /^查看 .+ 详情$/u }).first();
+  await expect(characterLink).toBeVisible();
+
+  const firstPaint = await characterLink.evaluate(async (link) => {
+    (link as HTMLAnchorElement).click();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    const backdrop = document.querySelector<HTMLElement>('.l-modal-backdrop');
+    return {
+      backdropCount: document.querySelectorAll('.l-modal-backdrop').length,
+      backdropOpacity: backdrop ? Number.parseFloat(getComputedStyle(backdrop).opacity) : 0,
+      loadingCount: document.querySelectorAll('.c-character-modal--loading').length,
+    };
+  });
+
+  try {
+    expect(firstPaint).toEqual({
+      backdropCount: 1,
+      backdropOpacity: 1,
+      loadingCount: 1,
+    });
+    await expect.poll(() => targetRequestStarted).toBe(true);
+    await page.waitForTimeout(250);
+    await expect(page.locator('.l-modal-backdrop')).toHaveCount(1);
+    await expect(page.locator('.c-character-modal--loading')).toHaveCount(1);
+  } finally {
+    releaseTargetResponse();
+  }
+
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+  await expect(page.locator('.l-modal-backdrop')).toHaveCount(1);
 });
 
 test('route modal preserves changelog background geometry and sticky chrome', async ({ page }) => {

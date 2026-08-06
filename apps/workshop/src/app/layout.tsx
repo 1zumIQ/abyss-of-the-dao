@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { ThemeProvider } from '@daoyuan/ui/theme';
+
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import {
   readWorkshopRuntimeEnvironment,
@@ -15,8 +17,10 @@ export const metadata: Metadata = createWorkshopRootMetadata({
 
 export default function WorkshopRootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-CN" data-scroll-behavior="smooth">
-      <body>{children}</body>
+    <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <body>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

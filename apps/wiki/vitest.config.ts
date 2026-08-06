@@ -69,6 +69,9 @@ export default defineConfig({
       'src/**/*.test.{ts,tsx}',
       'tooling/**/*.test.{ts,tsx}',
     ],
-    setupFiles: ['@daoyuan/config/testing/vitest-setup'],
+    setupFiles: [
+      '@daoyuan/config/testing/vitest-setup',
+      './tooling/testing/vitest-setup.ts',
+    ],
   },
 });

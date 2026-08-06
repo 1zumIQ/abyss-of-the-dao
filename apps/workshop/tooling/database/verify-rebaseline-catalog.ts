@@ -19,6 +19,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { z } from 'zod';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
+
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
@@ -27,6 +29,15 @@ import {
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
+import {
+  assertCatalogReaderProvenance,
+  assertCatalogRuntimeProvenance,
+  assertEmbeddedPostgresVersion,
+  normalizeEmbeddedPostgresVersion,
+  readCatalogRuntimeProvenance,
+  refreshCatalogRuntimeReference,
+  type CatalogRuntimeReference,
+} from '../testing/catalog-runtime-provenance';
 import { workshopPrelaunchCatalogReference } from '../testing/database-catalog-reference';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
@@ -49,6 +60,7 @@ const functionConfigurationSchema = z.object({
   configuration: z.string().nullable(),
   security_definer: z.boolean(),
 });
+const serverVersionRowSchema = z.object({ server_version: z.string() });
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -95,7 +107,14 @@ async function extractReferenceLineage(destination: string): Promise<void> {
   ]);
 }
 
-async function createCatalog(migrationsFolder: string) {
+async function createCatalog(
+  migrationsFolder: string,
+  expectedEmbeddedPostgres: string,
+  verifyEmbedded: boolean,
+): Promise<Readonly<{
+  catalog: Awaited<ReturnType<typeof readWorkshopCatalog>>;
+  embeddedPostgresVersion: string;
+}>> {
   const database = new PGlite();
   try {
     await migrate(drizzle(database), {
@@ -103,7 +122,20 @@ async function createCatalog(migrationsFolder: string) {
       migrationsSchema: 'drizzle',
       migrationsTable: '__workshop_migrations',
     });
-    return await readWorkshopCatalog(database);
+    const rows = await database.query('SHOW server_version');
+    const embeddedPostgresVersion = serverVersionRowSchema.parse(
+      rows.rows[0],
+    ).server_version;
+    if (verifyEmbedded) {
+      assertEmbeddedPostgresVersion(
+        embeddedPostgresVersion,
+        expectedEmbeddedPostgres,
+      );
+    }
+    return {
+      catalog: await readWorkshopCatalog(database),
+      embeddedPostgresVersion,
+    };
   } finally {
     await database.close();
   }
@@ -140,11 +172,22 @@ async function createInitialCandidateLineage(destination: string): Promise<void>
 }
 
 async function main(): Promise<void> {
+  const options = parseCliOptions({
+    name: 'db:verify-rebaseline',
+    args: process.argv.slice(2),
+    options: ['--refresh'],
+    unknownError: 'Usage: pnpm db:verify-rebaseline [--refresh]',
+  });
+  const refresh = options.refresh === true;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-catalog-reference-'),
   );
   try {
     const reference = workshopPrelaunchCatalogReference;
+    const referenceFilePath = resolve(
+      scriptDirectory,
+      '../testing/database-catalog-reference.ts',
+    );
     const treeResult = await execFileAsync(
       'git',
       ['rev-parse', `${reference.source.commit}:apps/workshop/drizzle`],
@@ -154,19 +197,13 @@ async function main(): Promise<void> {
       throw new Error('Pinned reference migration tree does not match its fixture');
     }
 
-    const generatorBytes = await readFile(resolve(
-      repositoryRoot,
-      reference.generator.sourcePath,
-    ));
-    if (sha256(generatorBytes) !== reference.generator.sourceSha256) {
-      throw new Error('Catalog reader changed without refreshing its provenance');
-    }
-    const lockfileBytes = await readFile(resolve(
-      repositoryRoot,
-      reference.runtime.lockfilePath,
-    ));
-    if (sha256(lockfileBytes) !== reference.runtime.lockfileSha256) {
-      throw new Error('Dependency lockfile changed without refreshing catalog provenance');
+    await assertCatalogReaderProvenance(
+      resolve(repositoryRoot, reference.generator.sourcePath),
+      reference.generator.sourceSha256,
+    );
+    const runtimeProvenance = await readCatalogRuntimeProvenance();
+    if (!refresh) {
+      assertCatalogRuntimeProvenance(runtimeProvenance, reference.runtime);
     }
 
     await extractReferenceLineage(temporaryDirectory);
@@ -209,10 +246,20 @@ async function main(): Promise<void> {
     }
 
     const [rawReferenceCatalog, rawCandidateCatalog] = await Promise.all([
-      createCatalog(referenceMigrationsFolder),
-      createCatalog(candidateInitialMigrationsFolder),
+      createCatalog(
+        referenceMigrationsFolder,
+        reference.runtime.embeddedPostgres,
+        !refresh,
+      ),
+      createCatalog(
+        candidateInitialMigrationsFolder,
+        reference.runtime.embeddedPostgres,
+        !refresh,
+      ),
     ]);
-    const unhardenedFunctions = rawCandidateCatalog.functions.filter(
+    const embeddedPostgresVersion =
+      rawReferenceCatalog.embeddedPostgresVersion;
+    const unhardenedFunctions = rawCandidateCatalog.catalog.functions.filter(
       (canonicalRow) => {
         const functionConfiguration = functionConfigurationSchema.parse(
           JSON.parse(canonicalRow) as unknown,
@@ -228,10 +275,10 @@ async function main(): Promise<void> {
       );
     }
     const referenceCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-      rawReferenceCatalog,
+      rawReferenceCatalog.catalog,
     );
     const candidateCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-      rawCandidateCatalog,
+      rawCandidateCatalog.catalog,
     );
     const referenceSummary = summarizeWorkshopCatalog(referenceCatalog);
     const candidateSummary = summarizeWorkshopCatalog(candidateCatalog);
@@ -255,15 +302,30 @@ async function main(): Promise<void> {
       );
     }
 
+    let runtimeEvidence: CatalogRuntimeReference = reference.runtime;
+    if (refresh) {
+      runtimeEvidence = {
+        ...runtimeProvenance,
+        embeddedPostgres: normalizeEmbeddedPostgresVersion(
+          embeddedPostgresVersion,
+        ),
+      };
+      await refreshCatalogRuntimeReference(
+        referenceFilePath,
+        reference,
+        runtimeEvidence,
+      );
+    }
+
     process.stdout.write(`${JSON.stringify({
       source: reference.source,
       generator: reference.generator,
-      runtime: reference.runtime,
+      runtime: runtimeEvidence,
       waterlineSha256,
       referenceSummary,
       candidateSummary,
       catalogDifferenceCount: differences.length,
-      hardenedFunctionCount: rawCandidateCatalog.functions.length,
+      hardenedFunctionCount: rawCandidateCatalog.catalog.functions.length,
       equivalent: true,
     }, null, 2)}\n`);
   } finally {

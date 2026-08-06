@@ -436,12 +436,24 @@ describe('Workshop Next build structural invariants', () => {
       ['src'],
       '.next/build-manifest.json',
     )).toThrow(/build:vercel/);
+    expect(() => assertNextBuildFresh(
+      staleRoot,
+      ['src'],
+      '.next/build-manifest.json',
+      true,
+    )).not.toThrow();
 
     const missingRoot = temporaryAppRoot();
     expect(() => assertNextBuildFresh(
       missingRoot,
       ['src'],
       '.next/build-manifest.json',
+    )).toThrow(/is missing/);
+    expect(() => assertNextBuildFresh(
+      missingRoot,
+      ['src'],
+      '.next/build-manifest.json',
+      true,
     )).toThrow(/is missing/);
   });
 });

@@ -2,7 +2,6 @@ import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@daoyuan/ui/input-group';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
 import { Separator } from '@daoyuan/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@daoyuan/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
@@ -12,7 +11,6 @@ import {
   ArrowUpToLine,
   ChevronDown,
   Flame,
-  ImageIcon,
   ListOrdered,
   RotateCcw,
   Search,
@@ -20,8 +18,6 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
-import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
-import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   GALLERY_ORDER_MODES,
   type GalleryOrderMode,
@@ -71,8 +67,6 @@ export interface FilterPanelProps {
   onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
   hasFemalePortraits: boolean;
   hasSpecialPortraits: boolean;
-  version: VersionKey;
-  onVersionChange: (value: VersionKey) => void;
   totalCount: number;
   resultCount: number;
   resultStatusLabel?: string;
@@ -291,7 +285,6 @@ function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean 
           </SheetDescription>
         </SheetHeader>
         <div className="c-filter-sheet__body c-scroll-region">
-          <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
         <SheetFooter className="c-filter-sheet__footer">
@@ -338,48 +331,6 @@ export function GalleryFilterSheetFooter({
         <Button type="button">完成</Button>
       </SheetClose>
     </SheetFooter>
-  );
-}
-
-export function VersionControl({
-  version,
-  onVersionChange,
-  label = '版本',
-}: {
-  version: VersionKey;
-  onVersionChange: (value: VersionKey) => void;
-  label?: string;
-}) {
-  const labelId = useId();
-  const selectId = useId();
-
-  return (
-    <div className="c-image-version-control">
-      <label className="c-image-version-control__heading" htmlFor={selectId} id={labelId}>
-        <ImageIcon aria-hidden="true" />
-        <span>{label}</span>
-      </label>
-      <Select
-        name="gallery-version"
-        value={version}
-        onValueChange={(value) => {
-          onVersionChange(value as VersionKey);
-        }}
-      >
-        <SelectTrigger id={selectId} aria-labelledby={labelId} className="c-image-version-control__select" size="sm">
-          <SelectValue>{VERSION_LABELS[version]}</SelectValue>
-        </SelectTrigger>
-        <SelectContent position="popper" className="min-w-0 w-(--radix-select-trigger-width)">
-          <SelectGroup>
-            {VERSION_SELECTOR_ORDER.map((item) => (
-              <SelectItem key={item} value={item}>
-                {VERSION_LABELS[item]}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </div>
   );
 }
 

@@ -219,6 +219,14 @@ Draft，也不能只信 source hash。
   的 initial baseline pair 作为候选；它逐对象比较并在失败时输出稳定 key 与
   row hash；catalog reader SHA-256 为
   `8a41f6fc2751815cc7cea517c4dcb868e3cd46b53b2e9c32b02284d350990d85`；
+- runtime provenance 锁定在 catalog 相关依赖的已解析版本
+  （`@electric-sql/pglite 0.5.4`、`drizzle-orm 0.45.2`，从安装的 package
+  manifests 读取）与 PGlite 实测 `SHOW server_version`（`18.3`），不再哈希
+  整份 `pnpm-lock.yaml`；无关依赖变动不会触发。验证失败后可用
+  `pnpm --filter @daoyuan/workshop db:verify-rebaseline --refresh`
+  在 parity 仍成立的前提下自动重写 fixture 的 runtime 段（parity 失败时
+  拒绝改写），`db:verify-rebaseline:pg17 --refresh` 幂等支持自身阶段（链式
+  命令会把参数只追加到末段，旧 pin 下请先执行 `db:verify-rebaseline --refresh`）；
 - normalized catalog counts 为 namespace 1、enums 101、sequences 2、tables
   43、columns 647、constraints 484、indexes 200、functions 77、triggers
   86、default privileges 0；各类 hash 由版本控制 fixture 固定；

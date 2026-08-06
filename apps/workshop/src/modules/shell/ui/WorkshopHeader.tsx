@@ -2,6 +2,8 @@
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
+import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
+import { Moon, Sun } from 'lucide-react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -72,6 +74,7 @@ export function WorkshopHeader({
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
+  const { mode: themeMode, toggleMode: toggleThemeMode } = useThemeMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
   const mobileNavigationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const accountSettingsFocusReturnTarget = auth.dialog?.kind === 'settings'
@@ -137,6 +140,7 @@ export function WorkshopHeader({
               返回 Wiki
             </a>
           ) : null}
+          <ThemeToggle />
         </nav>
 
         <div className="c-workshop-header__mobile">
@@ -210,6 +214,24 @@ export function WorkshopHeader({
                   ))}
                 </div>
                 <div className="c-workshop-sheet__exit">
+                  <button
+                    type="button"
+                    className="c-workshop-sheet__link"
+                    onClick={toggleThemeMode}
+                  >
+                    {themeMode === 'dark' ? (
+                      <Sun
+                        className="c-workshop-sheet__link-icon"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Moon
+                        className="c-workshop-sheet__link-icon"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{themeMode === 'dark' ? '亮色模式' : '暗色模式'}</span>
+                  </button>
                   <WorkshopDrawerClose asChild>
                     <button
                       type="button"

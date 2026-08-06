@@ -594,6 +594,13 @@ const corePublicEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client'
   },
   {
+    id: 'catalog.modal.embed.ui',
+    sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/ui',
+    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/ui/index.ts',
+    importPath: '@/modules/catalog/modal/embed/ui',
+    runtimeKind: 'client'
+  },
+  {
     id: 'catalog.modal.server',
     sourceRoot: 'apps/wiki/src/modules/catalog/modal/server',
     entryFile: 'apps/wiki/src/modules/catalog/modal/server/index.ts',
@@ -924,6 +931,13 @@ const scriptsPackageEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/scripts/src/modules/catalog/applause/widget/index.ts',
     importPath: '@/modules/catalog/applause/widget',
     runtimeKind: 'widget'
+  },
+  {
+    id: 'catalog.embed',
+    sourceRoot: 'apps/scripts/src/modules/catalog/embed',
+    entryFile: 'apps/scripts/src/modules/catalog/embed/index.ts',
+    importPath: '@/modules/catalog/embed',
+    runtimeKind: 'browser-safe'
   }
 ];
 
@@ -2907,6 +2921,8 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.contracts' },
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.client', to: 'catalog.modal.embed.routes' },
+  { from: 'catalog.modal.embed.ui', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.modal.embed.ui', to: 'ui.theme' },
   { from: 'catalog.modal.server', to: 'catalog.versioning' },
   { from: 'catalog.modal.server', to: 'catalog.character.domain' },
   { from: 'catalog.modal.server', to: 'catalog.character.routes' },
@@ -3058,6 +3074,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.terms.widget', to: 'catalog.terms.index' },
   { from: 'catalog.terms.widget', to: 'catalog.terms.popover' },
   { from: 'catalog.terms.widget', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.terms.widget', to: 'catalog.embed' },
   { from: 'catalog.terms.widget', to: 'platform.embedded' },
   { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
   { from: 'catalog.applause.application', to: 'catalog.character.domain' },
@@ -3099,7 +3116,10 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.server.redis.scripts', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.widget', to: 'catalog.applause.protocol' },
+  { from: 'catalog.applause.widget', to: 'catalog.embed' },
+  { from: 'catalog.applause.widget', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.applause.widget', to: 'platform.embedded' },
+  { from: 'catalog.embed', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.sharing.domain', to: 'catalog.versioning' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.domain' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.routes' },
@@ -3633,6 +3653,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
   { from: 'workshop.shell.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
+  { from: 'workshop.shell.ui', to: 'ui.theme' },
   { from: 'workshop.shell.ui', to: 'workshop.client-data' },
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.server' },

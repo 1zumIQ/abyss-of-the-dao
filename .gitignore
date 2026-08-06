@@ -55,6 +55,7 @@ blob-report/
 # Local agent artifacts
 /.worktrees/
 /.worktree/
+/.reasonix/
 /scratch/
 /tmp/
 /.agents/ORIGINAL_REQUEST.md

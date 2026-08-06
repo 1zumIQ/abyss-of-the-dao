@@ -3,8 +3,8 @@
   padding: var(--catalog-highlight-padding, 0);
   border-radius: var(--catalog-highlight-radius, 0.1875rem);
   color: inherit;
-  background: var(--catalog-highlight-background, rgba(200, 164, 90, 0.24));
-  box-shadow: var(--catalog-highlight-shadow, 0 0 0 0.0625rem rgba(200, 164, 90, 0.24));
+  background: var(--catalog-highlight-background, color-mix(in srgb, var(--gold) 24%, transparent));
+  box-shadow: var(--catalog-highlight-shadow, 0 0 0 0.0625rem color-mix(in srgb, var(--gold) 24%, transparent));
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }

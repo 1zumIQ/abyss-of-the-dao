@@ -242,7 +242,7 @@
   color: var(--bg, #0d100c);
   background: var(--gold-bright, #e4c878);
   border: 0.0625rem solid color-mix(in oklab, var(--bg, #0d100c) 72%, transparent);
-  box-shadow: 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.34);
+  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color, #000) 34%, transparent);
 }
 
 /* 顶栏搜索模式:点搜索按钮后原地展开 */
@@ -386,7 +386,7 @@
   backdrop-filter: var(--mobile-shell-blur);
   border: 1px solid var(--mobile-shell-line);
   border-radius: 999rem;
-  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0.5rem 2rem color-mix(in srgb, var(--shadow-color, #000) 35%, transparent);
 }
 
 .c-mobile-tabbar__item {
@@ -411,7 +411,8 @@
 }
 
 .c-mobile-tabbar__item[aria-current="page"] {
-  color: #1d1608;
+  --mobile-tabbar-active-text: #1d1608;
+  color: var(--mobile-tabbar-active-text);
   background: linear-gradient(180deg, var(--gold-bright, #e4c878), var(--gold, #c8a45a));
   box-shadow: 0 0.125rem 0.5rem color-mix(in oklab, var(--gold, #c8a45a) 40%, transparent);
 }
@@ -452,7 +453,7 @@
   backdrop-filter: var(--mobile-shell-blur);
   border: 1px solid var(--mobile-shell-line);
   border-radius: 1rem;
-  box-shadow: 0 1rem 2.75rem rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1rem 2.75rem color-mix(in srgb, var(--shadow-color, #000) 50%, transparent);
   outline: none;
   transform-origin: top right;
   animation: c-mobile-menu-in 140ms ease-out;
@@ -588,7 +589,7 @@
   block-size: 1.1875rem;
   background: #fff;
   border-radius: 50%;
-  box-shadow: 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0.0625rem 0.25rem color-mix(in srgb, var(--shadow-color, #000) 35%, transparent);
   transition: transform 180ms ease;
 }
 
@@ -718,4 +719,10 @@
   .c-mobile-tabbar__item:active {
     transform: none;
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-mobile-tabbar__item[aria-current="page"] {
+  --mobile-tabbar-active-text: var(--primary-foreground, #faf7ec);
 }
