@@ -93,7 +93,7 @@ describe('dao-term-popover element', () => {
     expect(styles).toMatch(/\.c-term-popover__related-list\s*{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
     expect(styles).toMatch(/\.c-term-popover__related-button\s*{[^}]*border-radius:\s*999rem;/s);
     expect(styles).toContain('.c-term-popover__related-button[data-kind="character"]');
-    expect(styles).toContain('.c-term-popover__related-button[data-kind="lore"]');
+    expect(styles).toContain(":host([data-theme='light'])");
     expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
   });
 

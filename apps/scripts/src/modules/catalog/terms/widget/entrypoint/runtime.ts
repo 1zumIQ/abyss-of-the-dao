@@ -20,6 +20,7 @@ import {
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
 import {
+  DAO_TERM_POPOVER_TAG_NAME,
   mountTermPopover,
   removeMountedTermPopovers,
   type TermPopoverRecord,
@@ -35,8 +36,8 @@ import {
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol/messages';
-import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
-import { resolveHostTheme } from '@/modules/catalog/embed';
+import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
+import { getHostThemeObserver, type HostThemeObserver } from '@/modules/catalog/embed';
 import { createAbortTimeoutSignal } from './abort-timeout';
 import {
   TERM_TAG,
@@ -165,6 +166,13 @@ const state = getWidgetState();
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
 sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
+
+/**
+ * 宿主主题观察器:主题判定只做一次并缓存,宿主真实主题变化时
+ * 同步到所有已挂载 popover;新挂载的 popover 在打开时读取缓存。
+ */
+const hostThemeObserver: HostThemeObserver = getHostThemeObserver();
+hostThemeObserver.subscribe(applyHostThemeToPopovers);
 
 class DaoTermElement extends HTMLElement {
   constructor() {
@@ -1567,6 +1575,12 @@ function kindLabelForRecord(record: TermRecord): string {
   return category || '设定';
 }
 
+function applyHostThemeToPopovers(theme: EmbedTheme): void {
+  document.querySelectorAll<HTMLElement>(DAO_TERM_POPOVER_TAG_NAME).forEach((popover) => {
+    popover.setAttribute('data-theme', theme);
+  });
+}
+
 function openTermPopover(termElement: HTMLElement): void {
   const registryKey = termElement.getAttribute(REGISTRY_KEY_ATTRIBUTE)
     ?? fallbackRegistryKeyForTerm(termElement);
@@ -1602,6 +1616,7 @@ function openTermPopover(termElement: HTMLElement): void {
       clearWarmedEmbedFrame(activePopover.ownerDocument);
     },
   });
+  popover.setAttribute('data-theme', hostThemeObserver.getTheme());
   popover.setAttribute(REGISTRY_KEY_ATTRIBUTE, registryKey);
   const widgetId = termElement.getAttribute(WIDGET_ID_ATTRIBUTE);
   if (widgetId) {
@@ -1683,8 +1698,9 @@ function resolveTrustedPopoverEmbed(
   if (!embedHref) {
     return undefined;
   }
-  // 宿主主题经查询参数传递给 iframe;预热与打开共用同一受信 URL。
-  return { embedHref: withEmbedThemeQuery(embedHref, resolveHostTheme()) };
+  // 宿主主题经查询参数传递给 iframe;预热与打开共用同一受信 URL,
+  // 主题读缓存,不做反复判断。
+  return { embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()) };
 }
 
 function lookupRegisteredRecord(

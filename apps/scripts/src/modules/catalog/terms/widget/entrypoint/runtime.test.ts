@@ -1441,6 +1441,26 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.shadowRoot!.querySelector('[data-close]')).toBeNull();
   });
 
+  it('carries the resolved host theme on mounted popovers and syncs live changes', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const popover = document.querySelector('dao-term-popover')!;
+    expect(popover.getAttribute('data-theme')).toBe('dark');
+
+    document.body.style.backgroundColor = 'rgb(244, 241, 232)';
+    await vi.waitFor(() => {
+      expect(popover.getAttribute('data-theme')).toBe('light');
+    });
+
+    document.body.style.backgroundColor = '';
+  });
+
   it('switches duplicate term alternatives before opening the selected embed', async () => {
     document.body.innerHTML = '<main><div class="mes_text">东极青木域出现</div></main>';
     stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndexWithRecords([
@@ -1887,7 +1907,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(styles).toContain(':host([data-placement="bottom"]) .c-term-popover__shell::before');
     expect(styles).toContain('0 0.875rem 2rem rgba(6, 7, 4, 0.36)');
     expect(styles).toContain('transform: translateY(0.0625rem) scale(0.98);');
-    expect(styles).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.44);');
+    expect(styles).toContain('--dao-popover-action-border: rgba(228, 200, 120, 0.44);');
+    expect(styles).toContain('border: 0.0625rem solid var(--dao-popover-action-border);');
     expect(styles).toContain('border-radius: 0.3125rem;');
     expect(styles).toContain('font-size: 0.6875rem;');
     expect(styles).toContain('display: -webkit-box;');

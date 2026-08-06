@@ -21,7 +21,7 @@ import {
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
 import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
-import { resolveHostTheme } from '@/modules/catalog/embed';
+import { getHostThemeObserver } from '@/modules/catalog/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -305,7 +305,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     iframe.title = 'DaoYuan 点赞';
     iframe.src = withEmbedThemeQuery(
       `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
-      resolveHostTheme(this.surfaceDocument),
+      getHostThemeObserver(this.surfaceDocument).getTheme(),
     );
     iframe.setAttribute('sandbox', SANDBOX_TOKENS);
     iframe.setAttribute('allow', 'storage-access');

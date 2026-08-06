@@ -1,1 +1,1 @@
-export { resolveHostTheme } from './host-theme';
+export { getHostThemeObserver, resolveHostTheme, type HostThemeObserver } from './host-theme';
