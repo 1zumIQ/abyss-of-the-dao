@@ -4,6 +4,7 @@
 
 @import "../shared/styles/tailwind.css";
 @import "@daoyuan/ui/tokens.css";
+@import "@daoyuan/ui/theme.css";
 @import "../modules/catalog/modal/embed/embed.css";
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../modules/catalog/modal/embed/close-surface.css";
