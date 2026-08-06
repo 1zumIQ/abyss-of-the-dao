@@ -54,12 +54,14 @@ function DiscordLoginButton({ onClick }: { onClick: () => void }) {
 
 export function AuthPromptDialog({
   primitives,
+  loginReady,
   state,
   title,
   onOpenChange,
   onLogin,
 }: {
   primitives: AuthDialogPrimitives;
+  loginReady: boolean;
   state: AuthPromptState;
   title: ReactNode;
   onOpenChange: (open: boolean) => void;
@@ -81,7 +83,7 @@ export function AuthPromptDialog({
         <DiscordDisclosure />
         {state.notice ? <p className="c-auth-notice" role="status">{state.notice}</p> : null}
         {state.error ? <p className="c-auth-error" role="alert">{state.error}</p> : null}
-        <DiscordLoginButton onClick={onLogin} />
+        {loginReady ? <DiscordLoginButton onClick={onLogin} /> : null}
       </DialogContent>
     </Dialog>
   );

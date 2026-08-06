@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { IDBFactory } from 'fake-indexeddb';
 import { StrictMode } from 'react';
 import {
   createApplauseHostGestureMessage,
@@ -19,7 +20,10 @@ import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@/shared/ui';
-import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
+import {
+  encodeAuthSessionResponse,
+  encodeEmbedCookieProbeResponse,
+} from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
@@ -33,6 +37,10 @@ const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent
 const originalRequestStorageAccessDescriptor = Object.getOwnPropertyDescriptor(
   document,
   'requestStorageAccess',
+);
+const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  'indexedDB',
 );
 
 function authenticatedSessionResponse(): Response {
@@ -114,6 +122,11 @@ describe('ApplauseEmbedClient', () => {
       );
     } else {
       Reflect.deleteProperty(document, 'requestStorageAccess');
+    }
+    if (originalIndexedDbDescriptor) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
+    } else {
+      Reflect.deleteProperty(globalThis, 'indexedDB');
     }
     vi.restoreAllMocks();
   });
@@ -283,6 +296,10 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('uses an existing primary session for applause in a Safari third-party embed', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: new IDBFactory(),
+    });
     const postMessage = vi.fn();
     const parent = installParent(postMessage);
     let storageAccessGranted = false;
@@ -294,6 +311,7 @@ describe('ApplauseEmbedClient', () => {
       value: requestStorageAccess,
     });
     let fallbackSynchronized = false;
+    let cookieProbeCount = 0;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/auth/session') {
@@ -302,6 +320,14 @@ describe('ApplauseEmbedClient', () => {
             ? authenticatedSessionResponse()
             : Response.json({ authenticated: false }),
         );
+      }
+      if (url === '/api/auth/embed/cookie-probe') {
+        cookieProbeCount += 1;
+        return Promise.resolve(Response.json(encodeEmbedCookieProbeResponse(
+          cookieProbeCount === 1
+            ? { operation: 'issued', challenge: 'c'.repeat(43) }
+            : { operation: 'confirmed', cookieRoundTrip: 'available' },
+        )));
       }
       if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
         fallbackSynchronized = true;
