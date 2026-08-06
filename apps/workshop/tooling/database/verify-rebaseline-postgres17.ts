@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
+
 import {
   assertRecordedMigrationJournalExactMatch,
   buildPostgres17MigrationApplyScript,
@@ -28,6 +30,14 @@ import {
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
+import {
+  assertCatalogReaderProvenance,
+  assertCatalogRuntimeProvenance,
+  readCatalogRuntimeProvenance,
+  refreshCatalogRuntimeReference,
+  type CatalogRuntimeProvenance,
+  type CatalogRuntimeReference,
+} from '../testing/catalog-runtime-provenance';
 import {
   workshopPrelaunchCatalogReference,
 } from '../testing/database-catalog-reference';
@@ -94,26 +104,22 @@ function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-async function verifyLocalCatalogProvenance(): Promise<Readonly<{
+async function readLocalCatalogProvenance(
+  refresh: boolean,
+): Promise<Readonly<{
   catalogReaderSha256: string;
-  lockfileSha256: string;
+  runtime: CatalogRuntimeProvenance;
 }>> {
   const reference = workshopPrelaunchCatalogReference;
-  const catalogReaderSha256 = sha256(await readFile(resolve(
-    repositoryRoot,
-    reference.generator.sourcePath,
-  )));
-  if (catalogReaderSha256 !== reference.generator.sourceSha256) {
-    throw new Error('Catalog reader changed without refreshing its provenance');
+  const catalogReaderSha256 = await assertCatalogReaderProvenance(
+    resolve(repositoryRoot, reference.generator.sourcePath),
+    reference.generator.sourceSha256,
+  );
+  const runtime = await readCatalogRuntimeProvenance();
+  if (!refresh) {
+    assertCatalogRuntimeProvenance(runtime, reference.runtime);
   }
-  const lockfileSha256 = sha256(await readFile(resolve(
-    repositoryRoot,
-    reference.runtime.lockfilePath,
-  )));
-  if (lockfileSha256 !== reference.runtime.lockfileSha256) {
-    throw new Error('Dependency lockfile changed without refreshing catalog provenance');
-  }
-  return { catalogReaderSha256, lockfileSha256 };
+  return { catalogReaderSha256, runtime };
 }
 
 async function readJournal(migrationsFolder: string): Promise<Journal> {
@@ -485,8 +491,9 @@ async function verify(
   temporaryDirectory: string,
   containerId: string,
   image: LocalPostgres17ImageEvidence,
+  refresh: boolean,
 ) {
-  const localProvenance = await verifyLocalCatalogProvenance();
+  const localProvenance = await readLocalCatalogProvenance(refresh);
   const referenceMigrationsFolder = await extractReferenceLineage(
     temporaryDirectory,
   );
@@ -602,6 +609,13 @@ async function verify(
 }
 
 async function main(): Promise<void> {
+  const options = parseCliOptions({
+    name: 'db:verify-rebaseline:pg17',
+    args: process.argv.slice(2),
+    options: ['--refresh'],
+    unknownError: 'Usage: pnpm db:verify-rebaseline:pg17 [--refresh]',
+  });
+  const refresh = options.refresh === true;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-postgres17-'),
   );
@@ -618,7 +632,23 @@ async function main(): Promise<void> {
       temporaryDirectory,
       containerId,
       container.image,
+      refresh,
     );
+    if (refresh) {
+      const reference = workshopPrelaunchCatalogReference;
+      const newRuntime: CatalogRuntimeReference = {
+        ...evidence.localProvenance.runtime,
+        embeddedPostgres: reference.runtime.embeddedPostgres,
+      };
+      await refreshCatalogRuntimeReference(
+        resolve(
+          scriptDirectory,
+          '../testing/database-catalog-reference.ts',
+        ),
+        reference,
+        newRuntime,
+      );
+    }
   } catch (error) {
     failure = error;
   } finally {

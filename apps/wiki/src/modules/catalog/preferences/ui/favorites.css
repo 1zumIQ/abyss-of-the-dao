@@ -1,9 +1,11 @@
 .c-favorite-button {
-  color: #efe7d4;
+  --favorite-color: #efe7d4;
+  --favorite-hover-border: rgba(240, 216, 145, 0.54);
+  color: var(--favorite-color);
 }
 
 .c-favorite-button:hover:not(:disabled) {
-  border-color: rgba(240, 216, 145, 0.54);
+  border-color: var(--favorite-hover-border);
   color: var(--gold-bright);
 }
 
@@ -22,6 +24,11 @@
 .c-favorite-button--bookmark {
   --icon-button-size: 2.75rem;
   --icon-button-icon-size: 0.9375rem;
+  --favorite-drop-1: rgba(5, 8, 4, 0.42);
+  --favorite-drop-2: rgba(5, 8, 4, 0.24);
+  --favorite-bookmark-bg: #10130d;
+  --favorite-bookmark-bg-hover: #151910;
+  --favorite-bookmark-hover-color: #ecd78c;
   isolation: isolate;
   width: var(--icon-button-size);
   min-width: var(--icon-button-size);
@@ -34,8 +41,8 @@
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.42))
-    drop-shadow(0 0.375rem 0.4375rem rgba(5, 8, 4, 0.24));
+    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
+    drop-shadow(0 0.375rem 0.4375rem var(--favorite-drop-2));
   transform-origin: center bottom;
   transition: filter 150ms ease;
 }
@@ -49,8 +56,8 @@
   width: 1.375rem;
   height: 1.75rem;
   border-radius: 0.125rem 0.125rem 0 0;
-  background: #10130d;
-  box-shadow: inset 0 0 0 0.0625rem rgba(200, 164, 90, 0.42);
+  background: var(--favorite-bookmark-bg);
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold) 42%, transparent);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 83%, 0 100%);
   transform: translateX(-50%);
   transition:
@@ -66,7 +73,7 @@
   z-index: 1;
   width: 1.375rem;
   height: 1.75rem;
-  background: rgba(200, 164, 90, 0.42);
+  background: color-mix(in srgb, var(--gold) 42%, transparent);
   clip-path: polygon(0 100%, 50% 83%, 100% 100%, 92% 100%, 50% 87%, 8% 100%);
   pointer-events: none;
   transform: translateX(-50%);
@@ -88,22 +95,24 @@
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled) {
-  color: #ecd78c;
+  --favorite-drop-1: rgba(5, 8, 4, 0.48);
+  --favorite-drop-2: rgba(5, 8, 4, 0.3);
+  color: var(--favorite-bookmark-hover-color);
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0 0.1875rem 0.25rem rgba(5, 8, 4, 0.48))
-    drop-shadow(0 0.375rem 0.5rem rgba(5, 8, 4, 0.3));
+    drop-shadow(0 0.1875rem 0.25rem var(--favorite-drop-1))
+    drop-shadow(0 0.375rem 0.5rem var(--favorite-drop-2));
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled)::before {
-  background: #151910;
-  box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.58);
+  background: var(--favorite-bookmark-bg-hover);
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 58%, transparent);
   transform: translate(-50%, -0.0625rem);
 }
 
 .c-favorite-button--bookmark:hover:not(:disabled)::after {
-  background: rgba(228, 200, 120, 0.58);
+  background: color-mix(in srgb, var(--gold-bright) 58%, transparent);
   transform: translate(-50%, -0.0625rem);
 }
 
@@ -116,8 +125,8 @@
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.42))
-    drop-shadow(0 0.375rem 0.4375rem rgba(5, 8, 4, 0.24));
+    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
+    drop-shadow(0 0.375rem 0.4375rem var(--favorite-drop-2));
 }
 
 .c-favorite-button--bookmark:active:not(:disabled) {
@@ -129,12 +138,14 @@
 .c-favorite-button--bookmark.is-active,
 .c-favorite-button--bookmark.is-active:hover,
 .c-favorite-button--bookmark.is-active:focus-visible {
+  --favorite-drop-1: rgba(5, 8, 4, 0.5);
+  --favorite-drop-2: rgba(5, 8, 4, 0.28);
   color: #40371f;
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.5))
-    drop-shadow(0.0625rem 0.375rem 0.5rem rgba(5, 8, 4, 0.28));
+    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
+    drop-shadow(0.0625rem 0.375rem 0.5rem var(--favorite-drop-2));
 }
 
 .c-favorite-button--bookmark.is-active::before,
@@ -154,8 +165,8 @@
   filter:
     drop-shadow(0 0 0.125rem var(--ring))
     drop-shadow(0 0 0.125rem var(--ring))
-    drop-shadow(0 0.1875rem 0.1875rem rgba(5, 8, 4, 0.5))
-    drop-shadow(0.0625rem 0.375rem 0.5rem rgba(5, 8, 4, 0.28));
+    drop-shadow(0 0.1875rem 0.1875rem var(--favorite-drop-1))
+    drop-shadow(0.0625rem 0.375rem 0.5rem var(--favorite-drop-2));
 }
 
 .c-favorite-button--bookmark.is-active::after,
@@ -193,4 +204,31 @@
   .c-favorite-button--bookmark:hover:not(:disabled) svg {
     transform: translateX(-50%);
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-favorite-button {
+  --favorite-color: var(--text-muted);
+  --favorite-hover-border: color-mix(in srgb, var(--gold) 54%, transparent);
+}
+
+[data-theme='light'] .c-favorite-button--bookmark {
+  --favorite-drop-1: color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --favorite-drop-2: color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  --favorite-bookmark-bg: var(--panel-strong);
+  --favorite-bookmark-bg-hover: var(--panel);
+  --favorite-bookmark-hover-color: var(--gold);
+}
+
+[data-theme='light'] .c-favorite-button--bookmark:hover:not(:disabled) {
+  --favorite-drop-1: color-mix(in srgb, var(--shadow-color) 48%, transparent);
+  --favorite-drop-2: color-mix(in srgb, var(--shadow-color) 30%, transparent);
+}
+
+[data-theme='light'] .c-favorite-button--bookmark.is-active,
+[data-theme='light'] .c-favorite-button--bookmark.is-active:hover,
+[data-theme='light'] .c-favorite-button--bookmark.is-active:focus-visible {
+  --favorite-drop-1: color-mix(in srgb, var(--shadow-color) 50%, transparent);
+  --favorite-drop-2: color-mix(in srgb, var(--shadow-color) 28%, transparent);
 }

@@ -62,8 +62,8 @@ export function useGalleryPendingModalTargetOpening({
 }: UseSharePendingModalTargetInput) {
   const { openRouteModal } = useRouteModalCoordinator();
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveGalleryModalRoute(path, getGalleryModalRouteScope()),
-    [getGalleryModalRouteScope],
+    (path: string) => resolveGalleryModalRoute(path),
+    [],
   );
 
   useEffect(() => {

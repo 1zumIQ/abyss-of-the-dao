@@ -12,14 +12,16 @@
 }
 
 .c-toast {
+  --toast-bg: rgba(8, 10, 7, 0.94);
+  --toast-error-color: #f0c3bb;
   inline-size: fit-content;
   max-inline-size: min(100%, 32rem);
   padding: 0.75rem 1rem;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.38);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
   border-radius: 62.4375rem;
   color: var(--text);
-  background: rgba(8, 10, 7, 0.94);
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.42);
+  background: var(--toast-bg);
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 42%, transparent);
   backdrop-filter: blur(0.75rem);
   font-size: 0.875rem;
   line-height: 1.45;
@@ -28,13 +30,13 @@
 }
 
 .c-toast[data-tone="success"] {
-  border-color: rgba(133, 173, 149, 0.42);
-  color: #dbe6d8;
+  border-color: color-mix(in srgb, var(--jade) 42%, transparent);
+  color: var(--secondary-foreground);
 }
 
 .c-toast[data-tone="error"] {
-  border-color: rgba(208, 107, 97, 0.48);
-  color: #f0c3bb;
+  border-color: color-mix(in srgb, var(--red) 48%, transparent);
+  color: var(--toast-error-color);
 }
 
 @keyframes c-toast-in {
@@ -64,4 +66,11 @@
   .c-toast {
     animation: none;
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-toast {
+  --toast-bg: color-mix(in srgb, var(--panel) 94%, transparent);
+  --toast-error-color: var(--red);
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }

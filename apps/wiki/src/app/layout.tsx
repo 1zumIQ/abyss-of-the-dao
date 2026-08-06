@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
@@ -59,25 +60,28 @@ export default function RootLayout({
       lang="zh-CN"
       className={`${notoSans.variable} ${notoSerif.variable}`}
       data-scroll-behavior="smooth"
+      suppressHydrationWarning
     >
       <body>
-        <ToastProvider>
-          <NuqsAdapter>
-            <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
-              <CatalogClientComposition>
-                <ModalInteractionProvider>
-                  <RouteModalCoordinatorProvider>
-                    <WikiMobileShell>
-                      {children}
-                      {modal}
-                    </WikiMobileShell>
-                    <RuntimeChrome />
-                  </RouteModalCoordinatorProvider>
-                </ModalInteractionProvider>
-              </CatalogClientComposition>
-            </UserPreferencesProvider>
-          </NuqsAdapter>
-        </ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <NuqsAdapter>
+              <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
+                <CatalogClientComposition>
+                  <ModalInteractionProvider>
+                    <RouteModalCoordinatorProvider>
+                      <WikiMobileShell>
+                        {children}
+                        {modal}
+                      </WikiMobileShell>
+                      <RuntimeChrome />
+                    </RouteModalCoordinatorProvider>
+                  </ModalInteractionProvider>
+                </CatalogClientComposition>
+              </UserPreferencesProvider>
+            </NuqsAdapter>
+          </ToastProvider>
+        </ThemeProvider>
         <WikiPlatformAnalytics />
         <WikiScrollbarCompatibility />
       </body>

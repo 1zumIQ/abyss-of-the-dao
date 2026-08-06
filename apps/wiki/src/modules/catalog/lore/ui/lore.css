@@ -2,6 +2,10 @@
    Lore Pages (BEM)
    ========================================================================== */
 
+.c-lore-page {
+  --lore-entry-link-text: #d6ccb8;
+}
+
 .c-lore-page__shell {
   grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
 }
@@ -15,10 +19,10 @@
   align-content: center;
   justify-items: start;
   min-height: clamp(12rem, 35dvh, 24rem);
-  border: 0.0625rem dashed rgba(194, 163, 91, 0.24);
+  border: 0.0625rem dashed color-mix(in srgb, var(--gold) 24%, transparent);
   border-radius: 0.25rem;
   padding: clamp(1rem, 4vw, 2rem);
-  background: rgba(200, 164, 90, 0.025);
+  background: color-mix(in srgb, var(--gold) 2.5%, transparent);
 }
 
 .c-lore-search-state--inline {
@@ -40,4 +44,10 @@
 
 .c-lore-search-state button {
   margin-top: 0.875rem;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-lore-page {
+  --lore-entry-link-text: var(--text-muted);
 }

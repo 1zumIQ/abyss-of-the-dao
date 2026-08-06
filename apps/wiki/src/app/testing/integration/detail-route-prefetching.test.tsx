@@ -11,6 +11,7 @@ import {
 } from '@/app/composition/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
@@ -720,6 +721,8 @@ describe('LoreEntryPage detail route prefetching', () => {
     const results = within(reader).getByLabelText('设定搜索结果');
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
   it('restores lore search text from the URL when returning to a filtered page', async () => {

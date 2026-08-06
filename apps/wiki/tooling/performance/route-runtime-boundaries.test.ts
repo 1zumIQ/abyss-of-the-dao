@@ -150,10 +150,14 @@ describe('Wiki production route runtime boundaries', () => {
       .toThrow(/stale/);
     expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next'))
       .toThrow(/build:vercel/);
+    expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next', true))
+      .not.toThrow();
 
     const missingRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
     temporaryRoots.push(missingRoot);
     expect(() => assertNextBuildFresh(missingRoot, ['src'], '.next'))
+      .toThrow(/is missing/);
+    expect(() => assertNextBuildFresh(missingRoot, ['src'], '.next', true))
       .toThrow(/is missing/);
   });
 });

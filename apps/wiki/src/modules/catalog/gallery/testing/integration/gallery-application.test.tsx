@@ -25,6 +25,7 @@ import {
   writeShareModalPendingTarget,
 } from '@/modules/catalog/sharing/modal-opening';
 import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 
@@ -267,13 +268,6 @@ function ModalInteractionSnapshot() {
   );
 }
 
-async function flushAsyncWork() {
-  await act(async () => {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
 function makeMockCharacter(index: number): GalleryCharacter {
   const realmTier = index % 2 === 0 ? '玄仙境' : '合体期';
   const world = index % 2 === 0 ? '仙界' : '玄天界';
@@ -329,7 +323,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    await flushAsyncWork();
+    await flushPendingUpdates();
 
     expect(fetch).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
@@ -339,7 +333,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await flushAsyncWork();
+    await flushPendingUpdates();
 
     expect(prefetchMock).not.toHaveBeenCalled();
   });
@@ -355,7 +349,7 @@ describe('Gallery application integration', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toHaveStyle({
       '--modal-media-aspect': '0.75',
       '--modal-image-aspect': '0.75',
@@ -364,7 +358,7 @@ describe('Gallery application integration', () => {
     expect(window.location.pathname).toBe('/v51');
   });
 
-  it('keeps gallery search params on hidden modal navigation while links stay canonical', async () => {
+  it('keeps gallery search params in background state while links stay canonical', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?q=%E7%8E%89');
     renderGallery();
@@ -376,7 +370,7 @@ describe('Gallery application integration', () => {
 
     await user.click(openLink);
 
-    expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
   });
 
   it('cancels the optimistic opening modal without adding background history noise', async () => {
@@ -453,7 +447,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith('/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
+      expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89', MODAL_NAVIGATION_OPTIONS);
     });
     expect(screen.getByRole('dialog', { name: '正在打开 乔梦玉 详情' })).toBeInTheDocument();
   });
@@ -471,10 +465,12 @@ describe('Gallery application integration', () => {
     fireEvent.mouseEnter(openLink);
 
     expect(prefetchMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { kind: 'full', onInvalidate: expect.any(Function) },
     );
     expect(document.head.querySelector('link[data-daoyuan-modal-prefetch="image"]')).toBeNull();
+
+    await flushPendingUpdates();
   });
 
   it('leaves modified character card clicks to native browser behavior', async () => {
@@ -487,7 +483,7 @@ describe('Gallery application integration', () => {
     document.addEventListener('click', preventJsdomNavigation);
     try {
       fireEvent.click(openLink, { metaKey: true });
-      await flushAsyncWork();
+      await flushPendingUpdates();
     } finally {
       document.removeEventListener('click', preventJsdomNavigation);
     }
@@ -555,6 +551,8 @@ describe('Gallery application integration', () => {
     expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
     await waitFor(() => expect(window.location.search).toBe(''));
+
+    await flushPendingUpdates();
   });
 
   it('shows a recoverable search error and retries the same projection', async () => {
@@ -638,6 +636,8 @@ describe('Gallery application integration', () => {
 
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
+
+    await flushPendingUpdates();
   });
 
   it('virtualizes large gallery results while keeping first-screen cards available', async () => {
@@ -652,6 +652,7 @@ describe('Gallery application integration', () => {
 
     const virtualGrid = screen.getByRole('region', { name: '人物列表' });
     expect(virtualGrid).toHaveClass('c-character-virtual-grid');
+    await flushPendingUpdates();
   });
 
   it('measures virtualized columns before the first client paint', async () => {
@@ -686,7 +687,7 @@ describe('Gallery application integration', () => {
     });
 
     renderGallery({ initialData: makeLargeMockData(48) });
-    await flushAsyncWork();
+    await flushPendingUpdates();
 
     const virtualGrid = screen.getByRole('region', { name: '人物列表' });
 
@@ -759,6 +760,8 @@ describe('Gallery application integration', () => {
 
     expect(screen.getByTestId('character-card-林若悠')).toBeInTheDocument();
     expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
   it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
@@ -779,7 +782,7 @@ describe('Gallery application integration', () => {
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
-    await flushAsyncWork();
+    await flushPendingUpdates();
     expect(getVersionCombobox()).toHaveTextContent('5.1');
 
     await selectVersion(user, '4.9');
@@ -815,5 +818,7 @@ describe('Gallery application integration', () => {
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 });

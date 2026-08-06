@@ -3,6 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@/tooling/testing/install-synchronous-animation-frame';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
 const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
@@ -89,11 +91,7 @@ function makeCharacters(count: number): GalleryCharacter[] {
 function installLayoutMocks(initialGridWidth = 1248) {
   let gridWidth = initialGridWidth;
 
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-    callback(0);
-    return 1;
-  });
-  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+  installSynchronousAnimationFrame();
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => ({
     getPropertyValue: (property: string) => {
       if (element instanceof HTMLElement && element.classList.contains('c-character-virtual-grid')) {
@@ -408,6 +406,9 @@ describe('VirtualizedCharacterGrid', () => {
     const { rerender } = render(
       <VirtualizedCharacterGrid {...props} featuredRow={{ state: 'loading' }} />,
     );
+    // The window virtualizer enables itself on the next microtask; settle it
+    // before the rerender commits measurement.
+    await flushPendingUpdates();
 
     rerender(
       <VirtualizedCharacterGrid
@@ -530,5 +531,7 @@ describe('VirtualizedCharacterGrid', () => {
     expect(firstFrozenOptions?.estimateSize(0)).toBe(453);
     expect(firstFrozenOptions?.estimateSize(1)).toBe(427);
     expect(onColumnCountChange).toHaveBeenCalledWith(6);
+
+    await flushPendingUpdates();
   });
 });

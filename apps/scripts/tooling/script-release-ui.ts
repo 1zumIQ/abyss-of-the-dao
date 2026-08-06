@@ -34,6 +34,10 @@ export function formatReleaseStep(stepIndex: number): string {
   return `  ${pc.green('✓')} ${pc.dim(`${stepIndex + 1}/${RELEASE_STEPS.length}`)}  ${label}`;
 }
 
+export function formatReleaseTrustRoot(source: string): string {
+  return pc.dim(`  trust root: ${source}`);
+}
+
 export function formatReleaseSummary({
   channel,
   releaseId,

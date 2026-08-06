@@ -155,7 +155,7 @@ turbo.json
   decode 后交接。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、Images
   binding、Workers Cache 与 modal 画像缩略图预取仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
-- 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
+- 根级 parallel modal slot；Gallery 直接使用 canonical `(.)` intercepted route，背景版本与筛选只属于当前导航上下文；Changelog 继续使用 `/modal/{targetVersion}/**` 单层隐藏 transport。详细契约见 [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)。
 
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
 Wiki 的 workspace `build` 必须经平台选择器分派到 `next build` 或 `vinext build`；
@@ -272,7 +272,9 @@ Production 对应 `prod`，Preview 与 Development 对应 `preview`。另一个 
 显式嵌入空信任根并在应用 `.dymod` 时失败关闭，不能读取或回退到另一环境的注册表。两个 Vercel
 环境使用同名 `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`，各自注入本环境的值；Production
 构建不依赖 Preview 变量，Preview 构建也不依赖 Production 变量。显式 CDN release 只构建命令选择的
-channel，并要求调用环境提供匹配注册表。
+channel，并要求调用环境提供匹配注册表：release CLI 按环境变量 →
+`apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
+注册表缺失时在任何构建步骤前失败关闭。
 
 配置：
 
@@ -813,8 +815,9 @@ GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
 contract/rebaseline/current-lineage、Resolver WASM drift、
-Navigation Playwright、全仓 Production build、Next 构建结构不变量（路由
-专属重依赖与 Sharp/Workflow owner 断言）、真实 HTTP
+Navigation Playwright、全仓 Cloudflare 与 Vercel Production build、
+Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断言，以
+`--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
 `GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖

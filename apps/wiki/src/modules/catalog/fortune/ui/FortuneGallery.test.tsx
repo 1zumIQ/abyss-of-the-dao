@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
@@ -8,6 +8,8 @@ import {
   type FortuneDescriptionsData,
 } from '@/modules/catalog/client-data/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import { flushPendingUpdates } from '@/tooling/testing/flush-pending-updates';
+import { installSynchronousAnimationFrame } from '@/tooling/testing/install-synchronous-animation-frame';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
@@ -152,6 +154,12 @@ async function renderFortunePage(
 }
 
 describe('FortuneGallery', () => {
+  beforeEach(() => {
+    // Run the grid's deferred measurement frames synchronously so their state
+    // updates land inside act instead of on jsdom's ~18ms animation timer.
+    installSynchronousAnimationFrame();
+  });
+
   afterEach(() => {
     catalogSearchStateOverride.current = null;
     vi.unstubAllGlobals();
@@ -281,6 +289,8 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
   it('shows fortune details in the bottom panel when an item is clicked', async () => {
@@ -491,5 +501,7 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('');
+
+    await flushPendingUpdates();
   });
 });

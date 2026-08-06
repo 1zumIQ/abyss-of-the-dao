@@ -97,3 +97,9 @@
     transition: none;
   }
 }
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-dialog__content {
+  box-shadow: 0 1.5rem 3rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}

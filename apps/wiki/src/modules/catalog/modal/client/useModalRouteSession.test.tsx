@@ -61,7 +61,7 @@ function currentQiaoPath() {
 }
 
 function currentQiaoModalPath() {
-  return '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+  return currentQiaoPath();
 }
 
 function readModalNavigationSessionPath() {
@@ -197,9 +197,7 @@ function SessionProbe({
 function renderSessionProbe(props: SessionProbeProps = {}) {
   const resolveRoute = props.variant === 'changelog'
     ? resolveChangelogModalRoute
-    : (path: string) => resolveGalleryModalRoute(path, {
-      backgroundSearch: props.backgroundSearch,
-    });
+    : resolveGalleryModalRoute;
 
   return render(
     <ModalInteractionProvider
@@ -374,15 +372,19 @@ describe('useModalRouteSession', () => {
     });
   });
 
-  it('accepts fresh pending linked navigation on hidden route remount', async () => {
-    const firstRender = renderSessionProbe();
+  it('accepts fresh pending changelog navigation on hidden route remount', async () => {
+    const firstRender = renderSessionProbe({ variant: 'changelog' });
+    const changelogModalPath = '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
 
-    expect(pushMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
+    expect(pushMock).toHaveBeenCalledWith(changelogModalPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     firstRender.unmount();
-    window.history.replaceState({}, '', currentQiaoModalPath());
-    renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+    window.history.replaceState({}, '', changelogModalPath);
+    renderSessionProbe({
+      canonicalPath: currentQiaoPath() as import('next').Route,
+      variant: 'changelog',
+    });
 
     await waitFor(() => {
       expect(screen.getByLabelText('depth')).toHaveTextContent('1');
@@ -444,16 +446,16 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentQiaoPath());
   });
 
-  it('keeps the current root modal entry on its router path before a linked push', () => {
+  it('keeps a canonical Gallery entry unchanged before a linked push', () => {
     renderSessionProbe({ backgroundSearch: '?q=%E6%9E%97' });
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
 
     expect(`${window.location.pathname}${window.location.search}`).toBe(
-      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=%E6%9E%97',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
     );
     expect(pushMock).toHaveBeenCalledWith(
-      '/modal/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89?q=%E6%9E%97',
+      '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89',
       MODAL_ROUTE_NAVIGATION_OPTIONS,
     );
   });

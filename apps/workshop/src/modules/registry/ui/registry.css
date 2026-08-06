@@ -548,7 +548,7 @@ a.c-pub-byline:hover strong {
 }
 
 .c-pub-inventory li:nth-child(even) {
-  background: rgba(242, 234, 216, 0.025);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
 .c-pub-inventory li > span,
@@ -666,7 +666,7 @@ a.c-pub-byline:hover strong {
 .c-pub-content__entries li:nth-child(even),
 .c-pub-content__styles li:nth-child(even),
 .c-pub-content__assets li:nth-child(even) {
-  background: rgba(242, 234, 216, 0.025);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
 
 .c-pub-content__entries li > span,
@@ -859,7 +859,7 @@ a.c-pub-byline:hover strong {
     inset-block-end: 0.5rem;
     width: auto;
     max-height: min(28rem, calc(100dvh - 1rem));
-    box-shadow: 0 1rem 2.75rem rgb(0 0 0 / 50%);
+    box-shadow: 0 1rem 2.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   }
 
   .c-pub-filter-sheet .c-workshop-overlay__header {

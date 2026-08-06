@@ -21,7 +21,9 @@
   --gold-bright: #e4c878;
   --jade: #85ad95;
   --red: #d06b61;
+  --info: #93a7c4;
   --shadow: 0 1rem 2.625rem rgba(0, 0, 0, 0.28);
+  --shadow-color: #000000;
   --modal-backdrop: rgba(5, 6, 4, 0.78);
   --radius: 0.375rem;
   --background: var(--bg);
@@ -52,6 +54,65 @@
   --sidebar-primary: var(--gold);
   --sidebar-primary-foreground: #15110a;
   --sidebar-accent: rgba(242, 234, 216, 0.07);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ring);
+}
+
+/* ==========================================================================
+   亮色主题:「绢纸·墨金」——近中性纸白、墨色文字、干净的古金点缀。
+   仅在 <html data-theme="light"> 时生效;暗色(默认)令牌与呈现完全不变。
+   亮色刻意采用与暗色不同的气质:更大的圆角、暖调软阴影、
+   提亮古金并去土黄调,保持纸面上的金属光泽与对比度。
+   ========================================================================== */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f4f0;
+  --panel: #fcfbf7;
+  --panel-soft: #f0efea;
+  --panel-strong: #fefdfa;
+  --line: rgba(82, 79, 68, 0.15);
+  --line-strong: rgba(82, 79, 68, 0.22);
+  --button-border: rgba(82, 79, 68, 0.2);
+  --text: #2b2a26;
+  --text-muted: #6c6960;
+  --gold: #9c7b2c;
+  --gold-bright: #a07c2c;
+  --jade: #4c7a5e;
+  --red: #b14a3c;
+  --info: #4a6b96;
+  --shadow: 0 1rem 2.625rem rgba(102, 98, 90, 0.12);
+  --shadow-color: #66625a;
+  --modal-backdrop: rgba(36, 35, 31, 0.4);
+  --radius: 0.5rem;
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --popover: #fcfbf7;
+  --popover-foreground: var(--text);
+  --primary: var(--gold);
+  --primary-foreground: #faf7ec;
+  --secondary: rgba(76, 122, 94, 0.13);
+  --secondary-foreground: #2f4a3a;
+  --muted: rgba(82, 79, 68, 0.06);
+  --muted-foreground: var(--text-muted);
+  --accent: rgba(156, 123, 44, 0.12);
+  --accent-foreground: var(--text);
+  --destructive: var(--red);
+  --border: var(--line);
+  --input: rgba(82, 79, 68, 0.18);
+  --ring: rgba(156, 123, 44, 0.48);
+  --chart-1: var(--gold);
+  --chart-2: var(--jade);
+  --chart-3: #7a6ba8;
+  --chart-4: #b06a45;
+  --chart-5: var(--red);
+  --sidebar: #f0efea;
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: #faf7ec;
+  --sidebar-accent: rgba(82, 79, 68, 0.08);
   --sidebar-accent-foreground: var(--text);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);

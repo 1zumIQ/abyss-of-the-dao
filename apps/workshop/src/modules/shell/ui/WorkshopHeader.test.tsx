@@ -161,7 +161,7 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
     expect(Array.from(desktopNavigation.children).map(
-      (item) => item.textContent?.trim(),
+      (item) => item.getAttribute('aria-label') ?? item.textContent?.trim(),
     )).toEqual([
       '公开目录',
       '本地预览',
@@ -169,6 +169,7 @@ describe('WorkshopHeader', () => {
       '管理中心',
       '设置',
       '返回 Wiki',
+      '切换亮色与暗色主题',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 

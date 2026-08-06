@@ -41,6 +41,7 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
+import { ThemeToggle } from '@daoyuan/ui/theme';
 import {
   VERSION_LABELS,
 } from '@daoyuan/catalog/versioning/registry';
@@ -398,6 +399,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
+          <ThemeToggle className="shrink-0" />
           <ActionDrawer
             className="c-page-header__action-menu"
             drawerClassName="c-page-header__action-drawer"
@@ -486,8 +488,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onPortraitPreferenceChange={setPortraitPreference}
           hasFemalePortraits={hasFemalePortraits}
           hasSpecialPortraits={hasSpecialPortraits}
-          version={version}
-          onVersionChange={changeVersion}
           totalCount={data.characters.length}
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}
