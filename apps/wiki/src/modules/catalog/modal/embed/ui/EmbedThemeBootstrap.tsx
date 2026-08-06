@@ -18,7 +18,6 @@ const EMBED_THEME_BOOTSTRAP_SCRIPT = `(function () {
     localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, theme);
   } catch (error) {}
   document.documentElement.setAttribute('data-theme', theme);
-  document.documentElement.style.colorScheme = theme;
 })();`;
 
 export function EmbedThemeBootstrap() {
