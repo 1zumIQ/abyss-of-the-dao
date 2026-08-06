@@ -1,14 +1,65 @@
 ---
 feature: catalog-runtime-provenance-pinning
-status: in-progress
+status: delivered
 updated: 2026-08-06
 branch: dev-cf
-commits: # filled at delivery
+commits: 5b4237604..e13e7af3b
 ---
 
 # Catalog Runtime Provenance Pinning
 
 ## Report
+
+**What was built** — The rebaseline provenance gate no longer hashes the whole
+`pnpm-lock.yaml`; it pins exactly the catalog-affecting runtime facts.
+`catalog-runtime-provenance.ts` reads the resolved `@electric-sql/pglite` and
+`drizzle-orm` versions from the installed package manifests and the PGlite
+embedded server version is asserted live via `SHOW server_version` against the
+`embeddedPostgres` pin. Adding an unrelated dependency (e.g. `next-themes`)
+no longer blocks pushes, and the previously decorative runtime fields in the
+reference fixture are now enforced. The fixture (`database-catalog-reference.ts`)
+became a pure data module with `contractVersion: 3`, and
+`serializeWorkshopPrelaunchCatalogReference` is the canonical serializer that a
+byte-identical regression test pins to the committed file.
+
+Both verifiers now share the same provenance core instead of duplicating it:
+`db:verify-rebaseline` and `db:verify-rebaseline:pg17` accept `--refresh`,
+which skips the runtime assertion, runs the full catalog parity, and only after
+parity holds atomically rewrites the fixture's runtime section (fail closed —
+a parity failure leaves the file untouched). The refresh is idempotent.
+
+**Verification** — `vitest` provenance suite 6/6 PASS, source-text verifier
+suite 3/3 PASS; `db:verify-rebaseline` PASS (`equivalent: true`);
+`db:verify-rebaseline --refresh` PASS with the fixture byte-identical
+(idempotent); fail-closed check (corrupted summary hash + `--refresh`) exits 1
+with the fixture untouched; `db:verify-rebaseline:pg17` PASS (`equivalent:
+true`), `--refresh` idempotent; workshop `tsc --noEmit`, `lint`, and
+`validate:module-boundaries` (3231 sources) PASS; full workshop test suite PASS
+(433 unit + 8 workflow + 3 workers files); root `pnpm check` pre-commit gate
+PASS. Independent review: no critical findings; its minor findings
+(serializer quoting, temp-file cleanup on write failure, test literals, pg17
+chain arg forwarding, spec signature drift) were all addressed in `e13e7af3b`.
+
+**Journey log**
+- The fixture serializer is JSON-round-tripped into TS (unquote keys, single
+  quotes) rather than a hand template — the fixture must be regenerated from
+  the serializer, not hand-edited, or the byte-identity test fails. The first
+  serializer draft duplicated the summary closing brace and mis-indented the
+  rest body; regenerate via `serializeWorkshopPrelaunchCatalogReference`
+  output and iterate against the byte test.
+- `pnpm <script with && chain> --flag` appends the flag only to the last
+  command — a two-stage chain cannot forward refresh from one invocation; the
+  documented flow is `db:verify-rebaseline --refresh` then
+  `db:verify-rebaseline:pg17`.
+- `import.meta.url`-derived app root for `node_modules` reads must be the app
+  root (two levels up from `tooling/testing`), not the repo root; pnpm symlinks
+  resolve transparently through `readFile`.
+- PGlite `SHOW server_version` reports the plain embedded version (`18.3`),
+  so the pin is a `major.minor` prefix — normalize before comparing or
+  re-pinning.
+- The provenance check was duplicated verbatim in both verifiers
+  (`verifyLocalCatalogProvenance`); consolidating into the reference module
+  also made the `--refresh` path a single implementation instead of two.
 
 ## [S1] Problem
 
@@ -118,28 +169,29 @@ lockfile byte hash to the resolved-version pin plus the `--refresh` flow.
 
 ## Tasks
 
-- [ ] T1: Provenance core — add `readCatalogRuntimeProvenance`,
+- [x] T1: Provenance core — add `readCatalogRuntimeProvenance`,
   `assertCatalogRuntimeProvenance`, `serializeWorkshopPrelaunchCatalogReference`,
-  `refreshCatalogRuntimeReference` to `database-catalog-reference.ts` and reformat
-  the fixture to match the serializer; bump `contractVersion` to 3; drop
+  `refreshCatalogRuntimeReference` to `catalog-runtime-provenance.ts`; reduce
+  `database-catalog-reference.ts` to the pure fixture data regenerated from the
+  serializer; bump `contractVersion` to 3; drop
   `lockfilePath`/`lockfileSha256` — acceptance: new vitest proves read matches
   the committed pins, assert throws on mismatch with the `--refresh` hint,
   refresh with unchanged values is byte-identical (serializer/fixture
   consistency), and refresh rewrites only runtime while preserving
   source/generator/summary (covers: S2.1, S2.2)
-- [ ] T2: Catalog verifier — `verify-rebaseline-catalog.ts` uses the shared
+- [x] T2: Catalog verifier — `verify-rebaseline-catalog.ts` uses the shared
   assert, checks `SHOW server_version` against embeddedPostgres, and supports
   `--refresh` (skip assert, run parity, rewrite after pass, report evidence) —
   acceptance: `pnpm --filter @daoyuan/workshop db:verify-rebaseline` passes;
   `--refresh` on the current tree exits 0 with no file change (idempotent) and
   prints runtime evidence; `--refresh` refuses to rewrite when parity fails
   (covers: S2.2, S2.3; depends: T1)
-- [ ] T3: PG17 verifier — `verify-rebaseline-postgres17.ts` uses the shared
+- [x] T3: PG17 verifier — `verify-rebaseline-postgres17.ts` uses the shared
   assert, removes the duplicated `verifyLocalCatalogProvenance` and its
   sha256/lockfile reads — acceptance: `db:verify-rebaseline:pg17` passes and
   `current-lineage-verifier.test.ts` (source-text constraints) stays green
   (covers: S2.3; depends: T1)
-- [ ] T4: Documentation — update the provenance paragraph of the
+- [x] T4: Documentation — update the provenance paragraph of the
   `2026-07-27-workshop-prelaunch-database-rebaseline.md` ADR to the
   resolved-version pin and `--refresh` flow — acceptance: prose matches the
   implemented contract and commands (covers: S2.4; depends: T2, T3)
