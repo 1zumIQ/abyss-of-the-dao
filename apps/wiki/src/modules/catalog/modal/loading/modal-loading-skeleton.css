@@ -70,5 +70,5 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-modal__media--loading .c-loading-skeleton--modal-portrait {
-  background: rgba(244, 241, 232, 0.18);
+  background: rgba(246, 245, 241, 0.18);
 }

@@ -464,9 +464,9 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-character-detail {
   --detail-chip-border: rgba(156, 123, 44, 0.32);
-  --detail-chip-bg: rgba(251, 249, 242, 0.78);
-  --detail-panel-edge: rgba(77, 64, 34, 0.2);
-  --detail-panel-surface: radial-gradient(circle at 50% 50%, rgba(251, 249, 242, 0.85), rgba(237, 234, 224, 0.95));
+  --detail-chip-bg: rgba(252, 251, 247, 0.78);
+  --detail-panel-edge: rgba(82, 79, 68, 0.18);
+  --detail-panel-surface: radial-gradient(circle at 50% 50%, rgba(252, 251, 247, 0.85), rgba(240, 239, 234, 0.95));
   --detail-panel-ambient: color-mix(in srgb, var(--shadow-color) 16%, transparent);
 }
 
@@ -481,11 +481,11 @@
 [data-theme='light'] .c-character-detail__portrait-placeholder {
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--gold-bright) 8%, transparent), transparent 42%),
-    rgba(244, 241, 232, 0.78);
+    rgba(246, 245, 241, 0.78);
 }
 
 [data-theme='light'] .c-character-detail__hero-actions .c-applause-button {
-  background: rgba(251, 249, 242, 0.85);
+  background: rgba(252, 251, 247, 0.85);
 }
 
 [data-theme='light'] .c-character-detail__reader-panel .c-info-grid div {

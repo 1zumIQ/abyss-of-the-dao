@@ -39,7 +39,7 @@ html:has(.c-applause-embed) body {
 html[data-theme='light'][data-embed],
 html[data-theme='light']:has(.c-embed-modal-root),
 html[data-theme='light']:has(.c-applause-embed) {
-  --modal-backdrop: rgba(48, 42, 24, 0.3);
+  --modal-backdrop: rgba(36, 35, 31, 0.3);
 }
 
 html[data-theme='light'][data-embed="applause"],

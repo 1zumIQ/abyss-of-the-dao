@@ -743,7 +743,7 @@
 
 [data-theme='light'] .c-portrait-switch {
   --portrait-switch-border-color: rgba(156, 123, 44, 0.38);
-  --portrait-switch-bg: rgba(244, 241, 232, 0.68);
+  --portrait-switch-bg: rgba(246, 245, 241, 0.68);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
   --portrait-switch-glow: rgba(156, 123, 44, 0.12);
   --portrait-switch-text: rgba(44, 42, 30, 0.84);
@@ -754,7 +754,7 @@
 
 [data-theme='light'] .c-character-detail__portrait-switch {
   --portrait-switch-border-color: rgba(156, 123, 44, 0.5);
-  --portrait-switch-bg: rgba(244, 241, 232, 0.86);
+  --portrait-switch-bg: rgba(246, 245, 241, 0.86);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.35);
   --portrait-switch-glow: rgba(156, 123, 44, 0.16);
   --portrait-switch-text: rgba(44, 42, 30, 0.86);
@@ -767,7 +767,7 @@
 
 [data-theme='light'] .c-character-modal__state {
   border-color: rgba(156, 123, 44, 0.2);
-  background: rgba(244, 241, 232, 0.42);
+  background: rgba(246, 245, 241, 0.42);
 }
 
 [data-theme='light'] .c-character-modal__state[data-tone="danger"] {
@@ -775,11 +775,11 @@
 }
 
 [data-theme='light'] .c-icon-button {
-  --icon-button-bg: rgba(244, 241, 232, 0.95);
+  --icon-button-bg: rgba(246, 245, 241, 0.95);
 }
 
 [data-theme='light'] .c-icon-button:hover {
-  --icon-button-bg: rgba(244, 241, 232, 1);
+  --icon-button-bg: rgba(246, 245, 241, 1);
 }
 
 [data-theme='light'] .c-icon-button.is-share-fragment-active {

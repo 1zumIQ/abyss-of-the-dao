@@ -276,27 +276,27 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-image-preview-overlay {
-  --image-preview-overlay-bg: rgba(244, 241, 232, 0.94);
+  --image-preview-overlay-bg: rgba(246, 245, 241, 0.94);
 }
 
 [data-theme='light'] .c-image-preview-overlay__tip {
-  --image-preview-tip-bg: rgba(244, 241, 232, 0.85);
+  --image-preview-tip-bg: rgba(246, 245, 241, 0.85);
   --image-preview-tip-border-color: rgba(156, 123, 44, 0.26);
   --image-preview-tip-text: var(--text);
 }
 
 [data-theme='light'] .c-modal-wrapper__desktop-nav-btn {
-  --modal-nav-btn-bg: rgba(244, 241, 232, 0.75);
+  --modal-nav-btn-bg: rgba(246, 245, 241, 0.75);
   box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
 
 [data-theme='light'] .c-modal-wrapper__desktop-nav-btn:hover:not(:disabled) {
-  --modal-nav-btn-bg: rgba(244, 241, 232, 0.9);
+  --modal-nav-btn-bg: rgba(246, 245, 241, 0.9);
   color: var(--gold);
 }
 
 @media (max-width: 45rem) {
   [data-theme='light'] .c-modal-wrapper__mobile-nav-overlay-btn:active:not(:disabled) {
-    background: rgba(244, 241, 232, 0.85);
+    background: rgba(246, 245, 241, 0.85);
   }
 }

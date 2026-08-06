@@ -60,7 +60,7 @@ body {
 [data-theme='light'] body {
   background:
     linear-gradient(180deg, rgba(160, 120, 40, 0.06), transparent 15rem),
-    linear-gradient(145deg, #f8f5ee 0%, #f4f1e8 58%, #efe9da 100%);
+    linear-gradient(145deg, #f7f6f2 0%, #f5f4f0 58%, #efeeea 100%);
 }
 
 ::selection {
