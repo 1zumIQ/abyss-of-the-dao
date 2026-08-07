@@ -15,13 +15,14 @@ import type {
   GalleryCharacter,
   GalleryFeaturedRow,
 } from '@/modules/catalog/gallery/contracts';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 
 interface VirtualizedCharacterGridProps {
   characters: GalleryCharacter[];
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: GalleryCharacter) => void;
+  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   freezeMeasurements?: boolean;
   portraitPreferences?: PortraitPreferences;
@@ -65,7 +66,7 @@ interface CharacterRowGridProps {
   version: VersionKey;
   favoriteNames: Set<string>;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: GalleryCharacter) => void;
+  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   portraitPreferences: PortraitPreferences;
   getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;

@@ -9,7 +9,7 @@ import {
   type RefAttributes,
 } from 'react';
 
-import type { ImageProps } from '@daoyuan/ui/image';
+import type { DecodedImageHandoff, ImageProps } from '@daoyuan/ui/image';
 
 export type ImageSource = Readonly<{
   url: string;
@@ -52,6 +52,7 @@ type ProgressiveControlledProp = ImageResourceProp
 
 export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> & {
   source?: ImageSource;
+  handoff?: DecodedImageHandoff;
   fill?: boolean;
   fallback?: ReactNode;
   loadingFallback?: ReactNode;
@@ -212,6 +213,7 @@ export function createImageComponents(Image: ImageComponent) {
   const ProgressiveImage = forwardRef<HTMLImageElement, ProgressiveImageProps>(
     function ProgressiveImage({
       source,
+      handoff,
       fill = false,
       fallback = null,
       loadingFallback = null,
@@ -224,6 +226,7 @@ export function createImageComponents(Image: ImageComponent) {
     }, ref) {
       const [loadedThumbnailSource, setLoadedThumbnailSource] = useState<string>();
       const [failedThumbnailSource, setFailedThumbnailSource] = useState<string>();
+      const [failedHandoffResource, setFailedHandoffResource] = useState<string>();
       const [loadedOriginalSource, setLoadedOriginalSource] = useState<string>();
       const [failedOriginalSource, setFailedOriginalSource] = useState<string>();
       const sourceUrl = source?.url.trim();
@@ -232,7 +235,14 @@ export function createImageComponents(Image: ImageComponent) {
 
       const thumbnailDimensions = progressiveImageThumbnailDimensions(source);
       const originalLoaded = loadedOriginalSource === sourceUrl;
-      const thumbnailLoaded = loadedThumbnailSource === sourceUrl;
+      const matchingHandoffResource = handoff?.sourceUrl.trim() === sourceUrl
+        ? handoff.resourceUrl.trim()
+        : undefined;
+      const handoffResource = matchingHandoffResource
+        && matchingHandoffResource !== failedHandoffResource
+        ? matchingHandoffResource
+        : undefined;
+      const thumbnailLoaded = loadedThumbnailSource === sourceUrl || Boolean(handoffResource);
       const thumbnailFailed = failedThumbnailSource === sourceUrl;
       const originalStyle: CSSProperties | undefined = originalLoaded
         ? style
@@ -243,21 +253,27 @@ export function createImageComponents(Image: ImageComponent) {
           {!originalLoaded && !thumbnailFailed ? (
             <Image
               {...(thumbnailDimensions ?? { fill: true as const })}
-              {...placeholderFor(source)}
-              key={`thumbnail:${sourceUrl}`}
-              src={sourceUrl}
+              {...(handoffResource ? {} : placeholderFor(source))}
+              key={`thumbnail:${sourceUrl}:${handoffResource ?? 'optimized'}`}
+              src={handoffResource ?? sourceUrl}
               alt=""
               aria-hidden="true"
               className={className}
               style={style}
               sizes={thumbnailDimensions ? undefined : '16rem'}
               quality={DEFAULT_THUMBNAIL_QUALITY}
+              unoptimized={Boolean(handoffResource)}
               loading="eager"
               decoding="async"
               fetchPriority="high"
               data-image-layer="thumbnail"
-              onLoad={() => setLoadedThumbnailSource(sourceUrl)}
-              onError={() => setFailedThumbnailSource(sourceUrl)}
+              onLoad={() => {
+                if (!handoffResource) setLoadedThumbnailSource(sourceUrl);
+              }}
+              onError={() => {
+                if (handoffResource) setFailedHandoffResource(handoffResource);
+                else setFailedThumbnailSource(sourceUrl);
+              }}
             />
           ) : null}
           {!originalLoaded && !thumbnailLoaded ? loadingFallback : null}

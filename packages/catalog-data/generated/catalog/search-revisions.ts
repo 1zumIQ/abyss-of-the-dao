@@ -2,9 +2,9 @@
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 
 export const catalogSearchRevisions: Readonly<Record<ConcreteVersionKey, `sha256:${string}`>> = {
-  v49: 'sha256:dbd8f69fbf85d4a0d720a24b33493a29936c4cfcb4f1861a77728bfae08d1dc0',
-  v50: 'sha256:9f9c5d21550180abc90047aea358ffae9bc749047863708fa6667daf1d7870cf',
-  v51: 'sha256:04b051f0c4c64937857fc6d21fb1e511a40aa1b29f0b26fda0711bf0c4ab9db7',
-  v52: 'sha256:9223d6ac856141cfd4b300aac90bb8b83d29249a64a5c98785522f8ec622fdcf',
-  v53: 'sha256:ab24c836a85a85e98b4c9592d094aecbf1fdca72061caecc800d1fe166438655',
+  v49: 'sha256:a666df7187a62f7ecb79b4b8e7aa349a431e65ccf07e79097640d358d9f3a4a5',
+  v50: 'sha256:60e9a2bf1d0d558ec17345780e8fa446613eeb8bcfe49f465531422147861d32',
+  v51: 'sha256:c45bf37fbd288b5a2ed52159b82f58d87bcb09348366135831306751c86fac9b',
+  v52: 'sha256:25395350caa90972113f5c09b4ae0b431723f91637f336eba1f8fa8711be9403',
+  v53: 'sha256:83a1b91c0c744159354f82b7b5802ddfcecbc648dbdf2b466405adada2f59fca',
 };

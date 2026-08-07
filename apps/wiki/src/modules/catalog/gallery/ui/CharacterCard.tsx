@@ -13,6 +13,10 @@ import {
 import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
 import { ThumbnailImage } from '@/platform/image/client';
 import {
+  decodedImageHandoffFrom,
+  type DecodedImageHandoff,
+} from '@/modules/catalog/character/contracts';
+import {
   galleryHasFemalePortrait,
   galleryPreferredPortraitVariant,
   galleryPortraitFor,
@@ -34,7 +38,7 @@ interface CharacterCardProps {
   version: VersionKey;
   favorite: boolean;
   onToggleFavorite: (name: string) => void;
-  onOpen: (character: GalleryCharacter) => void;
+  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
   onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   routeTarget?: CharacterCardRouteTarget;
   portraitPreferences?: PortraitPreferences;
@@ -87,7 +91,13 @@ function CharacterCardComponent({
           if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
           event.preventDefault();
-          onOpen(character);
+          onOpen(
+            character,
+            decodedImageHandoffFrom(
+              portrait?.url,
+              event.currentTarget.querySelector<HTMLImageElement>('img'),
+            ),
+          );
         }}
       >
         <ThumbnailImage

@@ -1,4 +1,7 @@
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
+import type { DecodedImageHandoff } from '@daoyuan/ui/image';
+
+export type { DecodedImageHandoff };
 
 export type WikiPortraitSource = {
   url: string;
@@ -33,4 +36,15 @@ export function hasWikiPortraitDimensions(
     && Number.isFinite(height)
     && height > 0
   );
+}
+
+export function decodedImageHandoffFrom(
+  sourceUrl: string | undefined,
+  image: HTMLImageElement | null,
+): DecodedImageHandoff | undefined {
+  const normalizedSourceUrl = sourceUrl?.trim();
+  if (!normalizedSourceUrl || !image?.complete || image.naturalWidth <= 0) return undefined;
+
+  const resourceUrl = (image.currentSrc || image.src).trim();
+  return resourceUrl ? { sourceUrl: normalizedSourceUrl, resourceUrl } : undefined;
 }

@@ -105,6 +105,21 @@ describe('Catalog search artifact builder', () => {
     );
   });
 
+  it('writes manifest and legacy payloads pretty-printed and keeps Orama compact', async () => {
+    const artifacts = await buildCatalogSearchVersionArtifacts({
+      sourceVersion: 'v52',
+      generatedAt,
+      projection: projection(),
+    });
+
+    expect(artifacts.manifestPayload.bytes.endsWith('}\n')).toBe(true);
+    expect(artifacts.manifestPayload.bytes).toContain('\n  ');
+    expect(artifacts.scopes.characters.legacy.bytes.endsWith('}\n')).toBe(true);
+    expect(artifacts.scopes.characters.legacy.bytes).toContain('\n    ');
+    expect(artifacts.scopes.characters.orama.bytes.endsWith('}\n')).toBe(false);
+    expect(artifacts.scopes.characters.orama.bytes).not.toContain('\n  ');
+  });
+
   it('restores native Orama documents and proves the expected key closure', async () => {
     const documents = projection().characters;
     const artifacts = await buildCatalogSearchVersionArtifacts({

@@ -15,6 +15,7 @@ import {
   type WikiPortraitSource,
 } from '@/modules/catalog/character/contracts';
 import { ProgressiveImage } from '@/platform/image/client';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
@@ -28,15 +29,18 @@ function modalLoadingInfoCardClassName(index: number) {
 
 export function CharacterModalLoadingState({
   portrait: portraitProp,
+  imageHandoff: imageHandoffProp,
   label = '人物详情',
   onCancel,
 }: {
   portrait?: WikiPortraitSource;
+  imageHandoff?: DecodedImageHandoff;
   label?: string;
   onCancel?: () => void;
 } = {}) {
   const modalInteraction = useModalInteractionContext();
   const portrait = portraitProp ?? modalInteraction?.openingPortrait;
+  const imageHandoff = imageHandoffProp ?? modalInteraction?.imageHandoff;
   const imageSize = hasWikiPortraitDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : undefined;
@@ -90,6 +94,7 @@ export function CharacterModalLoadingState({
             {portrait ? (
               <ProgressiveImage
                 source={portrait}
+                handoff={imageHandoff}
                 alt=""
                 className="c-character-modal__media-image--opening"
                 fallback={(

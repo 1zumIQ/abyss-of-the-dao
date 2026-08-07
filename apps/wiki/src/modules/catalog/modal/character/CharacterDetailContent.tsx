@@ -25,6 +25,7 @@ import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import { ProgressiveImage } from '@/platform/image/client';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -51,6 +52,7 @@ export interface CharacterDetailContentProps {
   showVersionSelect?: boolean;
   linkCharacters?: boolean;
   mediaStyle?: CSSProperties;
+  imageHandoff?: DecodedImageHandoff;
   imagePreviewButtonRef?: Ref<HTMLButtonElement>;
   onOpenImagePreview?: () => void;
   contentRef?: Ref<HTMLDivElement>;
@@ -93,6 +95,7 @@ export function CharacterDetailContent({
   showVersionSelect = true,
   linkCharacters = true,
   mediaStyle,
+  imageHandoff,
   imagePreviewButtonRef,
   onOpenImagePreview,
   contentRef,
@@ -154,6 +157,7 @@ export function CharacterDetailContent({
   const modalImage = (
     <ProgressiveImage
       source={portrait}
+      handoff={imageHandoff}
       alt={character.name}
       className="c-character-modal__media-image"
       fallback={(
