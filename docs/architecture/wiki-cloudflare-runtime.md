@@ -41,7 +41,7 @@ Cloudflare public entry 使用 Custom Domains：
 
 | environment | Worker | public origin |
 | :--- | :--- | :--- |
-| Preview | `daoyuan-wiki-preview` | `https://legacy-preview.example.com` |
+| Preview | `daoyuan-wiki-preview` | `https://preview.example.com` |
 | Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 ## 2. Ownership
@@ -82,15 +82,16 @@ Cloudflare public entry 使用 Custom Domains：
   提交身份。
 
 Wiki 将 `experimental.staleTimes.dynamic` 设为 30 秒，使访问过的动态 modal RSC 在
-Next/vinext 的 Router Cache 中拥有同一短期复用窗口。隐藏 `/modal/**` 路由提交后，canonical
-详情 URL 只是地址栏投影：`scheduleModalDisplayPath` 通过原生 `History.prototype.replaceState`
-更新 URL，不触发框架安装在 `window.history.replaceState` 上的路由通知。若走框架补丁，vinext
-会把这次 cosmetic URL 投影计为新的 visible commit，使刚保存的 modal payload reuse proof
-过期；再次打开虽然能查到缓存，提交仍被拒绝并退回 RSC 请求。浏览器回归必须同时证明同一
-modal 二次打开不请求目标 RSC，且不显示 loading skeleton。
+Next/vinext 的 Router Cache 中拥有同一短期复用窗口。Gallery 直接提交 canonical `(.)`
+intercepted route，因此 router URL 与地址栏相同，不再执行 cosmetic URL 投影；Changelog
+的隐藏 `/modal/**` transport 仍由 `scheduleModalDisplayPath` 通过原生
+`History.prototype.replaceState` 投影 canonical URL，避免框架 history 补丁令 payload reuse
+proof 过期。浏览器回归必须同时证明同一 modal 二次打开不请求目标 RSC，且不显示 loading
+skeleton。
 
-隐藏 `/modal/**` 的人物与设定叶子不声明 route-level `loading.tsx`。首次从 Gallery 或
-Changelog 打开时由根级 `RouteModalCoordinator` 统一提供延迟 loading；已打开 modal 内的链接
+Gallery 的 canonical intercepted leaves 与隐藏 `/modal/**` leaves 均不声明 route-level
+`loading.tsx`。首次从 Gallery 或 Changelog 打开时由根级 `RouteModalCoordinator` 统一提供
+单一 optimistic surface：backdrop 立即稳定背景，skeleton 内容延迟显示；已打开 modal 内的链接
 导航则保留当前 modal，直到下一目标就绪后原子替换。这样不会把完整 modal 先替换成不同尺寸的
 loading modal 再替换为目标内容，避免 vinext 在移动端产生整层闪烁。
 
@@ -99,13 +100,14 @@ Cloudflare Worker 将 `/modal/**` 视为仅供 RSC 导航使用的内部 transpo
 请求类型都返回 `404`。根级 parallel slot 的 `[...catchAll]` 会被 vinext 合成为可匹配路由，
 因此这层入口约束同时防止隐藏 URL 硬加载落入空 children、空 modal 的 `200` shell。
 
-linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
+Changelog linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
 其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
 的 canonical URL 渲染独立详情页，而不是恢复根级 parallel modal；新一层提交后仍投影自己的
 canonical URL，因此当前地址栏、分享与刷新语义不变。Gallery、Changelog 与 Embed 继续复用
-同一 modal route session，其中 Embed 的真实 router URL 已是 `/embed/**`，恢复操作为 no-op。
+同一 modal route session；Gallery 与 Embed 的真实 router URL 已分别是 canonical 详情 URL 与
+`/embed/**`，恢复操作为 no-op。
 
-即使在 `dc054592` 上，modal 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
+即使在 `dc054592` 上，隐藏 `/modal/**` transport 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
 且 popstate 的滚动恢复（`retryScrollTo`）在全局 `scroll-behavior: smooth` CSS 下会以平滑
 动画从钳位位置滚回。Wiki 侧的 modal 滚动锁（`src/modules/catalog/modal/client/
 modal-page-scroll-lock.ts`）在打开意图时同步捕获滚动偏移，锁定期间给 `body` 设置
@@ -123,14 +125,15 @@ Gallery loading shell 的桌面 filter panel 使用 viewport-fixed 定位；其�
 `filter`，因为 filtered ancestor 会成为 fixed descendant 的 containing block，令左侧
 skeleton 被约束到内容列并产生细长错位。Loading 视觉弱化只调整 opacity，不改变定位参照系。
 
-changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到与 gallery 相同的根级
-`/modal/` 路由契约：`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
+changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到根级 `/modal/` 隐藏路由契约：
+`(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
 preview.cf）都不渲染，modal 永远停在 skeleton，而 Vercel/Next 正常。迁移后 Wiki 不再
-使用 intercepting routes，上游该缺陷与 Wiki 无关。
+使用 `(..)` interception；Gallery 的根级 `(.)` canonical interception 在同一基线上保持背景
+DOM identity，继续作为标准路径。
 
 另一个实测差异：导航到根级 `/modal/**` 时，vinext client router 保留背景 slot 的 page
-叶子，但会丢弃其上方的 segment layout（gallery 的 `[version]/layout.tsx` 是透传所以不受
-影响）。因此所有可能成为 modal 背景的页面必须自己渲染完整 shell：`app/changelog/page.tsx`
+叶子，但会丢弃其上方的 segment layout。因此使用该 transport 的 Changelog page 必须自己
+渲染完整 shell：`app/changelog/page.tsx`
 已合并原 `changelog/layout.tsx` 的 header/app-shell/版本目录结构（layout 与遗留的
 `default.tsx` 一并删除），否则桌面端打开 modal 时背景会丢layout、宽度占满全屏。
 
@@ -267,6 +270,15 @@ Cloudflare-native 数据迁移不属于 V1。当前实现不预建 migration too
 
 manifest、artifact、API URL、ETag 与 immutable cache 契约保持不变；ASSETS 只是
 Cloudflare delivery adapter，不是新的搜索 authority 或公开 URL。
+
+### 5.5 公开人物登记表交付
+
+`/applause-character-registry.json` 是公开静态资源，但 Workers Static Assets
+直接投递 `dist/client` 文件，`next.config.mjs` 的 `headers()` 不会作用于静态文件。
+因此该路径被加入 `run_worker_first`，custom Worker entry 经 `env.ASSETS.fetch`
+回源并补齐 Vercel provider 相同的 `Access-Control-Allow-Origin: *`、
+`Cache-Control`、`X-Content-Type-Options` 与 `X-Daoyuan-Zone` headers；Worker
+只处理 `GET|HEAD`，其它方法与路径继续交回 vinext。
 
 ## 6. Cache plane
 
@@ -415,7 +427,7 @@ Rollback 把目标 Worker 恢复为指定单版本 100% deployment。它只覆�
 外部资源；所有 data/config 变更必须跨相邻版本兼容。
 
 Preview 与 Production 分别绑定
-`legacy-preview.example.com`、`daoyuan.mayuworld.com` Custom Domain。
+`preview.example.com`、`daoyuan.mayuworld.com` Custom Domain。
 Wrangler 顶层配置部署 `daoyuan-wiki`，`env.preview` 部署独立的
 `daoyuan-wiki-preview`；二者不共享 deployment history 或使用 traffic split。
 Cloudflare 把 legacy origins 留空，不主动展示旧域名迁移入口；`/migrate`、migration

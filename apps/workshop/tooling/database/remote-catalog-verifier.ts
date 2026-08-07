@@ -26,6 +26,12 @@ import {
   type WorkshopMigrationEnvironmentVariable,
 } from './drizzle-config';
 import {
+  assertWorkshopMigrationTargetSafe,
+  workshopMigrationJournalSql,
+  workshopTargetIdentitySchema,
+  workshopTargetIdentitySql,
+} from './migration-plumbing';
+import {
   reconcileWorkshopMigrationJournal,
 } from './migration-contract';
 
@@ -52,13 +58,12 @@ const providerProjectIdSchema = z.string()
   .min(1)
   .max(255)
   .regex(/^[A-Za-z0-9_-]+$/u);
-const identitySchema = z.object({
-  databaseName: z.string().min(1).max(63),
-  serverVersionNum: z.number().int(),
-  currentSchema: z.string().nullable(),
-  inRecovery: z.boolean(),
-  transactionReadOnly: z.enum(['on', 'off']),
-}).strict();
+const identitySchema = workshopTargetIdentitySchema.extend({
+  serverVersionNum: z.string().regex(/^[0-9]+$/u).transform(Number),
+}).transform((identity) => ({
+  ...identity,
+  databaseName: identity.currentDatabase,
+}));
 const journalStateSchema = z.object({ exists: z.boolean() }).strict();
 const journalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
@@ -85,27 +90,13 @@ export type RemoteCatalogSession = Readonly<{
   ) => Promise<Readonly<{ rows: readonly unknown[] }>>;
 }>;
 
-const identitySql = `
-SELECT
-  current_database() AS "databaseName",
-  current_setting('server_version_num')::int AS "serverVersionNum",
-  current_schema() AS "currentSchema",
-  pg_is_in_recovery() AS "inRecovery",
-  current_setting('transaction_read_only') AS "transactionReadOnly"
-`;
+const identitySql = workshopTargetIdentitySql;
 
 const journalStateSql = `
 SELECT to_regclass('drizzle.__workshop_migrations') IS NOT NULL AS "exists"
 `;
 
-const journalSql = `
-SELECT
-  migration.id::text AS "id",
-  migration.hash,
-  migration.created_at::text AS "createdAt"
-FROM drizzle.__workshop_migrations AS migration
-ORDER BY migration.id ASC
-`;
+const journalSql = workshopMigrationJournalSql;
 
 const ownershipPolicySql = `
 WITH owned_objects AS (
@@ -327,14 +318,9 @@ export async function verifyWorkshopRemoteCatalog(
     identitySchema,
     (await queryRemoteCatalog(session, 'identity', identitySql)).rows,
   );
-  if (
-    identity.databaseName !== input.expectedDatabaseName
-    || identity.serverVersionNum < 170_000
-    || identity.serverVersionNum >= 180_000
-    || identity.currentSchema !== 'public'
-    || identity.inRecovery
-    || identity.transactionReadOnly !== 'off'
-  ) {
+  try {
+    assertWorkshopMigrationTargetSafe(identity, input.expectedDatabaseName);
+  } catch {
     throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_MISMATCH');
   }
   const journalState = parseSingle(

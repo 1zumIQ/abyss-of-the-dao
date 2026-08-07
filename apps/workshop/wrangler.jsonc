@@ -112,11 +112,11 @@
       "preview_urls": true,
       "routes": [
         {
-          "pattern": "legacy-preview.example.com/workshop*",
+          "pattern": "preview.example.com/workshop*",
           "zone_name": "mayuworld.com"
         },
         {
-          "pattern": "legacy-preview.example.com/workshop-static*",
+          "pattern": "preview.example.com/workshop-static*",
           "zone_name": "mayuworld.com"
         }
       ],

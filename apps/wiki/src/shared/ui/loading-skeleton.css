@@ -1,19 +1,20 @@
 .c-loading-skeleton {
+  --loading-skeleton-shine: rgba(255, 248, 222, 0.1);
   position: relative;
   display: block;
   overflow: hidden;
   border-radius: 0.3125rem;
   background:
-    linear-gradient(90deg, rgba(242, 234, 216, 0.05), rgba(228, 200, 120, 0.14), rgba(242, 234, 216, 0.05));
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent), color-mix(in srgb, var(--gold-bright) 14%, transparent), color-mix(in srgb, var(--text) 5%, transparent));
   background-size: 220% 100%;
-  box-shadow: inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.06);
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
 }
 
 .c-loading-skeleton::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 248, 222, 0.1), transparent);
+  background: linear-gradient(90deg, transparent, var(--loading-skeleton-shine), transparent);
   transform: translateX(-100%);
   animation: c-loading-shimmer 1.45s ease-in-out infinite;
 }
@@ -30,4 +31,9 @@
     animation: none;
     transform: none;
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-loading-skeleton {
+  --loading-skeleton-shine: rgba(255, 255, 255, 0.5);
 }

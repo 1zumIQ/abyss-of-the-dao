@@ -12,14 +12,17 @@
   },
   "scripts": {
     "validate:module-boundaries": "tsx module-boundaries/cli.ts",
+    "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint module-boundaries --max-warnings=0"
+    "lint": "eslint module-boundaries tests vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "resolve.exports": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

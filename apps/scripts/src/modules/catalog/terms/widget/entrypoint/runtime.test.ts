@@ -1414,7 +1414,7 @@ describe('DaoYuanTermWidget browser API', () => {
       .click();
 
     expect(document.querySelector('dao-modal-frame')!.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
-      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/first-linxue');
+      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/first-linxue?theme=dark');
   });
 
   it('opens a popover and then an iframe overlay from a term click', async () => {
@@ -1435,10 +1435,42 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
-      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
     expect(frame.shadowRoot!.querySelector('.toolbar')).toBeNull();
     expect(frame.shadowRoot!.querySelector('.c-dao-modal-frame__dialog > iframe')).not.toBeNull();
     expect(frame.shadowRoot!.querySelector('[data-close]')).toBeNull();
+  });
+
+  it('carries the resolved host theme on mounted popovers and syncs live changes', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const popover = document.querySelector('dao-term-popover')!;
+    expect(popover.getAttribute('data-theme')).toBe('dark');
+
+    document.body.style.backgroundColor = 'rgb(244, 241, 232)';
+    await vi.waitFor(() => {
+      expect(popover.getAttribute('data-theme')).toBe('light');
+    });
+
+    document.body.style.backgroundColor = '';
+  });
+
+  it('themes the modal frame chrome with the host theme and syncs live changes', async () => {
+    const { frame } = await installAndOpenModal();
+    expect(frame.getAttribute('data-theme')).toBe('dark');
+
+    document.body.style.backgroundColor = 'rgb(244, 241, 232)';
+    await vi.waitFor(() => {
+      expect(frame.getAttribute('data-theme')).toBe('light');
+    });
+
+    document.body.style.backgroundColor = '';
   });
 
   it('switches duplicate term alternatives before opening the selected embed', async () => {
@@ -1493,7 +1525,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
-      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+      .toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83?theme=dark');
   });
 
   it('does not close the embed frame when the overlay receives a synthetic click', async () => {
@@ -1530,7 +1562,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = document.querySelector('dao-modal-frame')!;
     expect(frame.shadowRoot!.querySelector('iframe')?.getAttribute('src'))
-      .toBe('https://preview.daoyuan.example.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+      .toBe('https://preview.daoyuan.example.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
   });
 
   it('does not focus the host iframe, posts parent requests, and restores focus on parent modal close', async () => {
@@ -1619,6 +1651,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(closeSurface?.hidden).toBe(true);
     expect(styles).toMatch(/\.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*none;/s);
     expect(styles).toMatch(/:host\(\[data-frame-ready="true"\]\) \.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*auto;/s);
+    expect(styles).toMatch(/\.c-dao-modal-frame__loading\s*{[^}]*background:\s*var\(--dao-frame-bg\);/s);
+    expect(styles).toContain(':host([data-theme=\'light\'])');
+    expect(styles).toContain('--dao-frame-bg: rgba(18, 20, 15, 0.96);');
 
     iframe.dispatchEvent(new Event('load'));
     expect(frame.getAttribute('data-frame-ready')).toBeNull();
@@ -1670,9 +1705,9 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(link).toBeNull();
     expect(closeButton).not.toBeNull();
     expect(closeButton?.textContent).toBe('关闭');
-    expect(styles).toMatch(/\.c-dao-modal-frame__fallback-title\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__fallback-text\s*{[^}]*text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*background:\s*#e4c878;[^}]*box-shadow:\s*0 0\.625rem 1\.5rem rgba\(0, 0, 0, 0\.58\),\s*0 0 2\.25rem rgba\(0, 0, 0, 0\.42\),\s*inset 0 0\.0625rem 0 rgba\(255, 255, 255, 0\.36\);/s);
+    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-title-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
+    expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*box-shadow:\s*var\(--dao-frame-fallback-button-shadow\);/s);
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {
@@ -1766,7 +1801,7 @@ describe('DaoYuanTermWidget browser API', () => {
       const frame = document.createElement('dao-modal-frame') as HTMLElement;
       frame.setAttribute(
         'src',
-        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
       );
       document.body.append(frame);
 
@@ -1790,7 +1825,7 @@ describe('DaoYuanTermWidget browser API', () => {
         loadTrusted(src: string, options?: { readyTimeoutMs?: number }): boolean;
       };
       expect(frame.loadTrusted(
-        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
         { readyTimeoutMs: 1_500 },
       )).toBe(true);
       document.body.append(frame);
@@ -1887,7 +1922,8 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(styles).toContain(':host([data-placement="bottom"]) .c-term-popover__shell::before');
     expect(styles).toContain('0 0.875rem 2rem rgba(6, 7, 4, 0.36)');
     expect(styles).toContain('transform: translateY(0.0625rem) scale(0.98);');
-    expect(styles).toContain('border: 0.0625rem solid rgba(228, 200, 120, 0.44);');
+    expect(styles).toContain('--dao-popover-action-border: rgba(228, 200, 120, 0.44);');
+    expect(styles).toContain('border: 0.0625rem solid var(--dao-popover-action-border);');
     expect(styles).toContain('border-radius: 0.3125rem;');
     expect(styles).toContain('font-size: 0.6875rem;');
     expect(styles).toContain('display: -webkit-box;');
@@ -1917,7 +1953,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const frame = warmedEmbedFrame();
     expect(frame).not.toBeNull();
-    expect(frame?.getAttribute('src')).toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+    expect(frame?.getAttribute('src')).toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
   });
 
@@ -1976,7 +2012,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const warmed = warmedEmbedFrame();
     expect(warmed).not.toBeNull();
     expect(warmed?.getAttribute('src')).toBe(
-      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
     );
 
     // Force a src mismatch so consume fails; open must discard the orphan warm frame
@@ -1992,7 +2028,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const openFrame = document.querySelector('dao-modal-frame');
     expect(openFrame?.getAttribute('data-frame-warming')).toBeNull();
     expect(openFrame?.getAttribute('src')).toBe(
-      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+      'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark',
     );
   });
 

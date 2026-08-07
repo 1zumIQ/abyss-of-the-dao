@@ -22,8 +22,8 @@ export function CharacterActionButton({
       variant="ghost"
       size="icon"
       className={cn(
-        'c-character-action-button',
-        `c-character-action-button--${actionSize}`,
+        'c-icon-button',
+        actionSize === 'compact' && 'c-icon-button--compact',
         className,
       )}
       {...props}

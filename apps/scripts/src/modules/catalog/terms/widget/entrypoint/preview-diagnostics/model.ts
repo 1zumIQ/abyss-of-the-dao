@@ -13,7 +13,7 @@ export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'err
 
 export type PreviewDiagnosticIndexState =
   | { status: 'idle' | 'loading' }
-  | { status: 'ready'; httpStatus: number; recordCount: number }
+  | { status: 'ready'; httpStatus: number; recordCount: number; appOrigin: string }
   | { status: 'error'; message: string };
 
 export type PreviewDiagnosticError = {
@@ -275,7 +275,7 @@ export function formatPreviewDiagnosticsReport(
   const { state, environment } = snapshot;
   const conclusion = concludePreviewDiagnostics(snapshot);
   const indexDescription = state.index.status === 'ready'
-    ? `HTTP ${state.index.httpStatus}；records=${state.index.recordCount}`
+    ? `HTTP ${state.index.httpStatus}；records=${state.index.recordCount}；appOrigin=${state.index.appOrigin}`
     : state.index.status === 'error'
       ? `失败：${state.index.message}`
       : state.index.status === 'loading'

@@ -1,5 +1,6 @@
 import { decodeTermIndexJson } from '@daoyuan/catalog/terms/index';
 import type { TermWidgetLoaderEvent, TermWidgetLoaderObserver } from '../loader-core';
+import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
 import {
   applyLoaderEvent,
   beginPreviewDiagnosticsRun,
@@ -178,6 +179,9 @@ async function probeTermIndex({
       throw new Error(`HTTP ${response.status}`);
     }
     const decoded = decodeTermIndexJson(await response.text());
+    if (!isAdmissibleDeclaredOrigin(decoded.data.appOrigin)) {
+      throw new Error('词条索引声明了不可信的 appOrigin。');
+    }
     if (generation !== currentGeneration()) {
       return;
     }
@@ -185,6 +189,7 @@ async function probeTermIndex({
       status: 'ready',
       httpStatus: response.status,
       recordCount: decoded.data.records?.length ?? 0,
+      appOrigin: decoded.data.appOrigin,
     };
   } catch (error) {
     if (generation !== currentGeneration()) {

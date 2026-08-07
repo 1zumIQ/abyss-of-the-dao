@@ -5,14 +5,10 @@ import {
 import { z } from 'zod';
 import {
   APPLAUSE_ERROR_CODES,
-  APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
-  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_LEGACY_SCHEMA_VERSION,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorResponse,
   type ApplauseErrorResponseData,
-  type ApplauseFeaturedTopHeader,
-  type ApplauseFeaturedTopHeaderData,
   type ApplausePostRequestData,
   type ApplausePostResponse,
   type ApplausePostResponseData,
@@ -21,17 +17,6 @@ import {
   type ApplauseWeeklyResponse,
   type ApplauseWeeklyResponseData,
 } from './contracts';
-
-type ApplauseWeeklyWireData = Omit<ApplauseWeeklyResponseData, 'featuredTopByVersion'> & {
-  featuredTopByVersion: Record<string, unknown>;
-};
-
-type ApplauseFeaturedTopHeaderWireData = Omit<
-  ApplauseFeaturedTopHeaderData,
-  'featuredTopByVersion'
-> & {
-  featuredTopByVersion: Record<string, unknown>;
-};
 
 const nonNegativeSafeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const positiveSafeIntegerSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
@@ -63,15 +48,12 @@ const weeklyCharacterSchema = z.object({
   week: nonNegativeSafeIntegerSchema,
 });
 
-const featuredTopByVersionSchema = z.record(z.string(), z.unknown());
-
 const weeklyResponseDataSchema = z.object({
   asOf: z.string(),
   timezone: z.literal('Asia/Shanghai'),
   periods: weeklyPeriodsSchema,
   characters: z.array(weeklyCharacterSchema),
-  featuredTopByVersion: featuredTopByVersionSchema.default({}),
-}) satisfies z.ZodType<ApplauseWeeklyWireData>;
+}) satisfies z.ZodType<ApplauseWeeklyResponseData>;
 
 const rankingCharacterSchema = z.object({
   characterId: positiveSafeIntegerSchema,
@@ -104,11 +86,6 @@ const errorResponseDataSchema = z.object({
   }),
 }) satisfies z.ZodType<ApplauseErrorResponseData>;
 
-const featuredTopHeaderDataSchema = z.object({
-  asOf: z.string(),
-  featuredTopByVersion: featuredTopByVersionSchema,
-}) satisfies z.ZodType<ApplauseFeaturedTopHeaderWireData>;
-
 const weeklyCurrentSchema = createEnvelopeSchema(
   APPLAUSE_SCHEMA_VERSION,
   weeklyResponseDataSchema,
@@ -116,18 +93,31 @@ const weeklyCurrentSchema = createEnvelopeSchema(
 const weeklyLegacySchema = weeklyResponseDataSchema.extend({
   schemaVersion: z.literal(APPLAUSE_LEGACY_SCHEMA_VERSION),
 });
+// Envelope v2 carried the per-version featured Top N inside the weekly body.
+// Readers migrate it away; writers no longer produce it.
+const weeklyV2DataSchema = weeklyResponseDataSchema.extend({
+  featuredTopByVersion: z.record(z.string(), z.unknown()),
+});
+const weeklyCurrentV2Schema = z.object({
+  schemaVersion: z.literal(2),
+  data: weeklyV2DataSchema,
+});
 
 export const applauseWeeklyResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: APPLAUSE_SCHEMA_VERSION,
   dataSchema: weeklyResponseDataSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     weeklyLegacySchema,
+    weeklyCurrentV2Schema,
     weeklyCurrentSchema,
   ]),
   migrate: (persisted) => {
     if (persisted.schemaVersion === APPLAUSE_SCHEMA_VERSION) return persisted.data;
-    const data = { ...persisted };
+    const data = persisted.schemaVersion === 2
+      ? { ...persisted.data }
+      : { ...persisted };
     Reflect.deleteProperty(data, 'schemaVersion');
+    Reflect.deleteProperty(data, 'featuredTopByVersion');
     return data;
   },
 });
@@ -231,38 +221,12 @@ export const applauseErrorResponseCodec = createVersionedEnvelopeCodec({
   },
 });
 
-const featuredTopHeaderCurrentSchema = createEnvelopeSchema(
-  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
-  featuredTopHeaderDataSchema,
-);
-const featuredTopHeaderLegacySchema = featuredTopHeaderDataSchema.extend({
-  schemaVersion: z.literal(APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION),
-});
-
-export const applauseFeaturedTopHeaderCodec = createVersionedEnvelopeCodec({
-  schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
-  dataSchema: featuredTopHeaderDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    featuredTopHeaderLegacySchema,
-    featuredTopHeaderCurrentSchema,
-  ]),
-  migrate: (persisted) => {
-    if (persisted.schemaVersion === APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION) {
-      return persisted.data;
-    }
-    const data = { ...persisted };
-    Reflect.deleteProperty(data, 'schemaVersion');
-    return data;
-  },
-});
-
 export function encodeApplauseWeeklyResponse(response: ApplauseWeeklyResponse) {
   return applauseWeeklyResponseCodec.encode({
     asOf: response.asOf,
     timezone: response.timezone,
     periods: response.periods,
     characters: response.characters,
-    featuredTopByVersion: response.featuredTopByVersion,
   });
 }
 
@@ -292,18 +256,8 @@ export function encodeApplauseErrorResponse(response: ApplauseErrorResponse) {
   return applauseErrorResponseCodec.encode({ error: response.error });
 }
 
-export function encodeApplauseFeaturedTopHeader(header: ApplauseFeaturedTopHeader) {
-  return applauseFeaturedTopHeaderCodec.encode({
-    asOf: header.asOf,
-    featuredTopByVersion: header.featuredTopByVersion,
-  });
-}
-
 export type EncodedApplauseWeeklyResponse = ReturnType<typeof encodeApplauseWeeklyResponse>;
 export type EncodedApplauseRankingResponse = ReturnType<typeof encodeApplauseRankingResponse>;
 export type EncodedApplausePostRequest = ReturnType<typeof encodeApplausePostRequest>;
 export type EncodedApplausePostResponse = ReturnType<typeof encodeApplausePostResponse>;
 export type EncodedApplauseErrorResponse = ReturnType<typeof encodeApplauseErrorResponse>;
-export type EncodedApplauseFeaturedTopHeader = ReturnType<
-  typeof encodeApplauseFeaturedTopHeader
->;

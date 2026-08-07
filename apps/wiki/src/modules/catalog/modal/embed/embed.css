@@ -4,7 +4,12 @@ html:has(.c-applause-embed) {
   --bg: transparent;
   --modal-backdrop: rgba(5, 6, 4, 0.3);
   background: transparent;
-  color-scheme: normal;
+  /*
+   * 内联 color-scheme(dark)会让 Chrome 把 canvas 涂成不透明黑,
+   * 压过 next-themes / bootstrap 写在 documentElement 上的内联值,
+   * 保持 iframe 在 modal 卡片周围透明。
+   */
+  color-scheme: normal !important;
   scrollbar-gutter: auto;
 }
 
@@ -33,4 +38,16 @@ html:has(.c-applause-embed) body {
   min-height: 0;
   background: transparent;
   overflow: hidden;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+html[data-theme='light'][data-embed],
+html[data-theme='light']:has(.c-embed-modal-root),
+html[data-theme='light']:has(.c-applause-embed) {
+  --modal-backdrop: rgba(36, 35, 31, 0.3);
+}
+
+html[data-theme='light'][data-embed="applause"],
+html[data-theme='light']:has(.c-applause-embed) {
+  --modal-backdrop: transparent;
 }

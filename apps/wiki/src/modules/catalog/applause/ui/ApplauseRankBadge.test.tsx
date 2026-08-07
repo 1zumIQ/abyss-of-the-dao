@@ -21,6 +21,22 @@ describe('ApplauseRankBadge', () => {
     expect(resolveApplauseRankBadgeVisual(undefined, 'failed')).toEqual({ state: 'failed' });
   });
 
+  it('serves the 2x glyph set and a shadow level for hero placements', () => {
+    const { container } = render(
+      <ApplauseRankBadge
+        visual={{ state: 'ranked', tier: 'rank-1', rank: 1 }}
+        resolution="2x"
+        shadow="lg"
+      />,
+    );
+
+    expect(container.querySelector('img')).toHaveAttribute(
+      'src',
+      '/rank-logos/runtime/2x/rank-1.webp',
+    );
+    expect(container.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-shadow', 'lg');
+  });
+
   it.each([
     ['rank-1', 1, '/rank-logos/runtime/rank-1.webp'],
     ['rank-7', 7, '/rank-logos/runtime/rank-7.webp'],

@@ -27,6 +27,7 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
@@ -34,9 +35,11 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
+    "dotenv": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

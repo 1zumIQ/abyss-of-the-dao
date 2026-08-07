@@ -7,8 +7,14 @@ import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
 import {
+  serveCharacterRegistryAsset,
+} from '#wiki/provider/character-registry-asset';
+import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
+import {
+  dispatchWeeklyCronRevalidation,
+} from '@/modules/catalog/applause/server';
 
 export default {
   async fetch(request, environment, context) {
@@ -16,8 +22,31 @@ export default {
     if (modalRouteResponse) return modalRouteResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
+    const characterRegistryResponse = await serveCharacterRegistryAsset(
+      request,
+      environment.ASSETS,
+    );
+    if (characterRegistryResponse) return characterRegistryResponse;
     const imageResponse = await handleWikiImageOptimization(request, environment);
     if (imageResponse) return imageResponse;
     return handler.fetch(request, environment, context);
+  },
+
+  async scheduled(controller, environment, context) {
+    // Weekly Beijing Monday boundary: regenerate every Gallery version page
+    // (previous-week Top N) and the rankings board subtree. Dispatched
+    // through the real fetch handler so the route runs with a request
+    // context (edge purge included).
+    await dispatchWeeklyCronRevalidation(
+      async (request) => handler.fetch(request, environment, context),
+      {
+        log(record) {
+          console.info('[applause-cron]', {
+            scheduledAt: new Date(controller.scheduledTime).toISOString(),
+            ...record,
+          });
+        },
+      },
+    );
   },
 } satisfies ExportedHandler<CloudflareEnv>;

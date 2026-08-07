@@ -3,7 +3,7 @@ import { vi, type Mocked } from 'vitest';
 import {
   installWorkshopValidationWorkflowStepService,
   type WorkshopValidationWorkflowStepService,
-} from './validation-workflow-step-service';
+} from './workflow-step-service';
 
 export const validationWorkflowTestRunId =
   '01890d57-02d8-7cc1-98a1-123456789abe';

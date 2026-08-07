@@ -56,6 +56,7 @@ catalog:
   '@zip.js/zip.js': 2.8.31
   aws4fetch: 1.0.20
   badge-maker: ^6.0.0
+  cac: ^6.7.14
   class-variance-authority: ^0.7.1
   cli-progress: ^3.12.0
   clsx: ^2.1.1
@@ -81,6 +82,7 @@ catalog:
   mdast-util-definitions: ^6.0.0
   minimatch: 10.2.5
   next: 16.2.12
+  next-themes: ^0.4.6
   node-addon-api: ^8.5.0
   node-gyp: ^11.5.0
   nuqs: ^2.8.9
@@ -97,6 +99,7 @@ catalog:
   react-markdown: ^10.1.0
   react-server-dom-webpack: 19.2.8
   remark-breaks: ^4.0.0
+  resolve.exports: ^2.0.3
   remark-gfm: ^4.0.1
   remark-parse: ^11.0.0
   remark-stringify: ^11.0.0
@@ -134,6 +137,7 @@ overrides:
   'brace-expansion@>=2.0.0 <2.1.4': 2.1.4
   'brace-expansion@>=4.0.0 <5.0.9': 5.0.9
   'fast-uri@>=3.0.0 <3.1.5': 3.1.5
+  'js-yaml@<4.3.1': 4.3.1
   'postcss@>=8.0.0 <8.5.18': 8.5.23
   'sharp@<0.35.0': 0.35.3
   'undici@>=6.0.0 <6.27.0': 6.28.0

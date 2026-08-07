@@ -8,7 +8,7 @@
 - `packages/catalog`：跨部署单元共享的 Catalog domain、routes 与 protocol。
 - `packages/catalog-data`：Catalog 输入、生成器、已提交生成物与 server loader。
 - `packages/ui`、`packages/config`：共享 UI primitives 与工程配置。
-- `tooling/*`：架构 baseline、模块边界与本地开发工具。
+- `tooling/*`：模块边界校验与本地开发工具。
 
 Catalog 的关键路径：
 
@@ -120,11 +120,8 @@ pnpm build:cloudflare
 pnpm build:vercel
 pnpm validate:module-boundaries
 pnpm validate:catalog-versions
-pnpm validate:architecture-baselines
 pnpm peers check
 ```
-
-架构 baseline 使用确定性的非密钥环境，并在临时目录重建 Wiki、Catalog 与 Widget 产物。只有明确审查过契约变化后才运行 `pnpm update:architecture-baselines`。
 
 ## Agent-Friendly Markdown 构建开关
 

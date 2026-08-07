@@ -5,7 +5,6 @@ import {
 import {
   compareWeeklyCharacters,
   realmSortWeight,
-  selectTopWeeklyCharacters,
 } from '@daoyuan/catalog/character/domain';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type {
@@ -114,15 +113,10 @@ function isKnownColumnCount(value: number | undefined): value is number {
 
 function resolveFeaturedCharacters(
   candidates: readonly GalleryCharacter[],
-  weeklyCounts: ReadonlyMap<number, number>,
   featuredTop: GalleryFeaturedTop | undefined,
   count: number,
 ): GalleryCharacter[] {
   if (featuredTop?.state !== 'ready') return [];
-
-  if (featuredTop.source === 'current') {
-    return selectTopWeeklyCharacters(candidates, weeklyCounts, count);
-  }
 
   const candidatesById = new Map(candidates.map((character) => [character.id, character]));
   const featuredCharacters: GalleryCharacter[] = [];
@@ -152,43 +146,18 @@ export function orderGalleryCharacters(
     : stableRandomOrder(candidates, options.shuffleSeed);
   const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
-  if (!options.featureEnabled && effectiveMode !== 'ranked') {
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
-  }
-
-  if (options.weeklyRanking.state === 'idle' || options.weeklyRanking.state === 'loading') {
-    return {
-      characters: fallbackCharacters,
-      ...(options.featureEnabled ? { featuredRow: { state: 'loading' as const } } : {}),
-      appliedMode: fallbackMode,
-    };
-  }
-
-  const weeklyCounts = completeWeeklyCounts(candidates, options.weeklyRanking);
-  if (!weeklyCounts) {
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
-  }
+  const weeklyCounts = effectiveMode === 'ranked'
+    ? completeWeeklyCounts(candidates, options.weeklyRanking)
+    : undefined;
+  const orderedCharacters = weeklyCounts
+    ? rankedOrder(candidates, weeklyCounts)
+    : fallbackCharacters;
+  const appliedMode = weeklyCounts ? 'ranked' as const : fallbackMode;
 
   if (!options.featureEnabled) {
-    if (effectiveMode === 'ranked') {
-      return {
-        characters: rankedOrder(
-          candidates,
-          weeklyCounts,
-        ),
-        appliedMode: 'ranked',
-      };
-    }
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
+    return { characters: orderedCharacters, appliedMode };
   }
 
-  const orderedCharacters = effectiveMode === 'ranked'
-    ? rankedOrder(
-      candidates,
-      weeklyCounts,
-    )
-    : fallbackCharacters;
-  const appliedMode = effectiveMode === 'ranked' ? 'ranked' as const : fallbackMode;
   if (options.featuredTop?.state !== 'ready') {
     return {
       characters: orderedCharacters,
@@ -211,7 +180,6 @@ export function orderGalleryCharacters(
   );
   const featuredCharacters = resolveFeaturedCharacters(
     candidates,
-    weeklyCounts,
     options.featuredTop,
     featuredCount,
   );

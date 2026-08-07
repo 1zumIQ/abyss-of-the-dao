@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import FortuneLayout from './layout';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
   usePathname: () => '/v52/fortunes',
-}));
+}); });
 
 describe('fortune route layout', () => {
   it('keeps the wiki navigation persistent while the page owns its loading boundary', async () => {

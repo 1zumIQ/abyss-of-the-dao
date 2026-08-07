@@ -106,13 +106,14 @@ packages/
 ├── auth/
 ├── catalog/
 ├── catalog-data/
+├── cloudflare-waf/
 ├── config/
 ├── monitoring/
 ├── schema/
 └── ui/
 
 tooling/
-├── architecture/
+├── cli/
 ├── dev/
 └── verification/
 
@@ -129,6 +130,8 @@ turbo.json
 ```
 
 `packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。
+
+`packages/cloudflare-waf` 在 Wiki、Workshop 与 Scripts 三个交付单元共享 WAF fingerprint 引擎、Cloudflare rules 规划核心与 WAF client 时创建；各 app 的规则集、emergency 语义与 sync 编排保留在 app 内。`tooling/cli` 为 tooling 脚本提供基于 cac 的声明式参数解析（`@daoyuan/cli/parse`）；脚本自身的值校验与 usage 文案保留在脚本内。
 
 ## 4. Apps
 
@@ -152,7 +155,7 @@ turbo.json
   decode 后交接。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、Images
   binding、Workers Cache 与 modal 画像缩略图预取仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
-- 根级 parallel modal slot；Gallery 使用 `/modal/{targetVersion}/**` 单层隐藏路由并显示 canonical 详情 URL，背景版本只属于当前导航上下文。详细契约见 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md)。
+- 根级 parallel modal slot；Gallery 直接使用 canonical `(.)` intercepted route，背景版本与筛选只属于当前导航上下文；Changelog 继续使用 `/modal/{targetVersion}/**` 单层隐藏 transport。详细契约见 [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)。
 
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
 Wiki 的 workspace `build` 必须经平台选择器分派到 `next build` 或 `vinext build`；
@@ -269,7 +272,9 @@ Production 对应 `prod`，Preview 与 Development 对应 `preview`。另一个 
 显式嵌入空信任根并在应用 `.dymod` 时失败关闭，不能读取或回退到另一环境的注册表。两个 Vercel
 环境使用同名 `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`，各自注入本环境的值；Production
 构建不依赖 Preview 变量，Preview 构建也不依赖 Production 变量。显式 CDN release 只构建命令选择的
-channel，并要求调用环境提供匹配注册表。
+channel，并要求调用环境提供匹配注册表：release CLI 按环境变量 →
+`apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
+注册表缺失时在任何构建步骤前失败关闭。
 
 配置：
 
@@ -347,7 +352,8 @@ Check IP 保留 Vercel 与 Cloudflare 双线。Production 域名由 Cloudflare W
   编辑器、图、Worker/WASM 等按所属 route 或首次真实交互加载。实际修复的
   链路使用现有 import graph 与 fresh production build 检查建立精确门禁，
   不新增通用依赖图框架。import graph 断言随 `pnpm check` 运行；manifest
-  断言只在 fresh `pnpm build` 后的 `verify:local`/CI 构建验证中运行。Wiki
+  断言在 `verify:local` 构建验证中运行，并对 `.next` 产物做新鲜度检查
+  （源码晚于产物即失败并要求先跑 Vercel 线 `build:vercel`）。Wiki
   与 Workshop 分开实施；每个切片只处理一条已证明的链，优先处理页面专属
   重 runtime 误入，并在同一切片加入相应门禁。Markdown 隔离不自动触发
   服务端迁移；只有无客户端交互且能保持安全、DOM/CSS、可访问性与渲染语义
@@ -421,6 +427,9 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 ```text
 @daoyuan/config/eslint/next
 @daoyuan/config/postcss
+@daoyuan/config/testing/flush-pending-updates
+@daoyuan/config/testing/install-synchronous-animation-frame
+@daoyuan/config/testing/intersection-observer
 @daoyuan/config/testing/vitest-setup
 @daoyuan/config/tsconfig/base.json
 @daoyuan/config/tsconfig/next.json
@@ -682,7 +691,7 @@ deploy。图片同步以精确 origin 识别自有 CDN source，默认先验证�
 @import "../modules/auth/ui/auth.css";
 ```
 
-Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`，并排除生成的架构 baseline。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
+Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/catalog/src`。Workshop 当前保持最小 zone CSS；开始消费共享组件时必须同时加入对应 workspace source。各 app 独立维护页面级 tokens、`html`/`body` 与布局样式。
 
 ## 10. Tasks 与命令
 
@@ -799,7 +808,7 @@ Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployme
 
 ## 12. Tests 与边界
 
-普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 只提供共享 `vitest-setup`；app-specific 测试配置不得下沉到共享 package。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
+普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 提供共享 `vitest-setup` 与至少两个 delivery unit 复用的测试 fixture（act 沉降 flush、同步动画帧、never-firing IntersectionObserver）；app-specific 测试配置与 setup 不得下沉到共享 package，app 的 `vitest.config.ts` 显式 opt-in 需要的 fixture。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
@@ -808,8 +817,10 @@ Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pn
 GitHub Actions 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
 runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
 `pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
-contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
-Navigation Playwright、全仓 Production build、Next build budgets、真实 HTTP
+contract/rebaseline/current-lineage、Resolver WASM drift、
+Navigation Playwright、全仓 Cloudflare 与 Vercel Production build、
+Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断言，以
+`--assume-fresh` 读取钩子刚完成的 Vercel 产物）、真实 HTTP
 语义和 Production browser flows，并在最前面通过 `pnpm audit:prod` 拒绝未被
 显式评审的 Production high/critical 依赖公告。Husky `pre-push` 强制调用该脚本。
 `GHSA-mh99-v99m-4gvg` 当前只有 `brace-expansion@5.0.8` 提供修复，而依赖
@@ -847,7 +858,7 @@ apps/scripts/e2e
 2. Workshop 与 Scripts 已成为独立可构建、可关闭的 Next.js zone。
 3. Config、UI、Catalog、Catalog Data 与 Auth 已进入独立 workspace，并使用显式 exports。
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
-5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
+5. 本地/Vercel multi-zone、环境开关与任务图已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。
 7. Check IP 已作为第四个独立 app 接入并保留 Vercel/Cloudflare 双线；生产域名由 Cloudflare Workers 承载，不改变既有 Multi-Zone route ownership。
 
@@ -862,4 +873,4 @@ apps/scripts/e2e
 - Widget runtime 不进入共享 Catalog package。
 - Shared UI 不包含业务语义或 app layout。
 - 所有跨 workspace import 通过显式 `@daoyuan/*` exports。
-- 架构 baseline、模块边界与浏览器验证共同约束上述不变量。
+- 模块边界与浏览器验证共同约束上述不变量。

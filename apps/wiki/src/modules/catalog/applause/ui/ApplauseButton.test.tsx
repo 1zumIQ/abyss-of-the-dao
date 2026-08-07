@@ -12,7 +12,7 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
 import { ApplauseProvider } from '../client/ApplauseProvider';
@@ -25,7 +25,7 @@ function pendingFetch(): typeof fetch {
 }
 
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
-  const store = new ApplauseStore(env, PUBLISHED_VERSION_KEYS);
+  const store = new ApplauseStore(env);
   store.bindAuthSession('test_auth_session_key_1234');
   return store;
 }
@@ -156,18 +156,6 @@ function createTimedWeeklyStore(): {
         characterId: character.characterId,
         week: index === 0 ? 10 : 0,
       })),
-      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-        version,
-        {
-          state: 'ready',
-          source: 'current',
-          weekId,
-          characters: [{
-            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-            week: 10,
-          }],
-        },
-      ])),
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -210,7 +198,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
-    expect(button).toHaveClass('c-character-action-button', 'c-character-action-button--compact');
+    expect(button).toHaveClass('c-icon-button', 'c-icon-button--compact');
     expect(button.textContent).toBe('');
     expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
     expect(button.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();
@@ -241,6 +229,10 @@ describe('ApplauseButton', () => {
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
+
+    // Settle the debounced feedback announcement inside act instead of in the
+    // gap after the test ends.
+    await flushPendingUpdates(400);
   });
 
   it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {

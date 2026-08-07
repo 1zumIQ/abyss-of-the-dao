@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "predev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
-    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.cloudflare.preview node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
+    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
     "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
@@ -64,6 +64,11 @@
       "cloudflare": "./src/platform/providers/cloudflare/catalog-search.ts",
       "default": "./src/platform/providers/vercel/catalog-search.ts"
     },
+    "#wiki/provider/character-registry-asset": "./src/platform/providers/cloudflare/character-registry-asset.ts",
+    "#wiki/provider/fonts": {
+      "cloudflare": "./src/platform/providers/cloudflare/fonts.ts",
+      "default": "./src/platform/providers/vercel/fonts.ts"
+    },
     "#wiki/provider/image": {
       "cloudflare": "./src/platform/providers/client/cloudflare/image.tsx",
       "default": "./src/platform/providers/client/vercel/image.tsx"
@@ -87,6 +92,7 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
@@ -125,6 +131,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@eslint/compat": "catalog:",
     "@eslint/eslintrc": "catalog:",
@@ -149,12 +156,12 @@
     "jsdom": "catalog:",
     "jsonc-parser": "catalog:",
     "postcss": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "tsx": "catalog:",
     "vercel": "catalog:",
-    "vite": "catalog:",
     "vinext": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"
   }

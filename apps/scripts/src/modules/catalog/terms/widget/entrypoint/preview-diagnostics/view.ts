@@ -116,14 +116,21 @@ export async function mountPreviewDiagnosticsView({
   copyButton.classList.add('dao-term-preview-diagnostics__button--primary');
   const refreshButton = actionButton(document, '刷新高亮', 'refresh');
   actions.append(copyButton, refreshButton);
+  const logoutFrame = document.createElement('iframe');
+  logoutFrame.className = 'dao-term-preview-diagnostics__logout-frame';
+  logoutFrame.title = '清除道渊登录 Cookie';
+  logoutFrame.loading = 'eager';
+  logoutFrame.referrerPolicy = 'no-referrer';
+  logoutFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
   const note = element(document, 'p', 'dao-term-preview-diagnostics__note');
-  note.textContent = '按钮和面板标题均可拖动；诊断器位于右侧，层级低于“道渊配置小助手”。';
-  bodyElement.append(status, summary, report, actions, note);
+  note.textContent = '退出只清除当前 Tavern 分区可见的道渊登录 Cookie。按钮和面板标题均可拖动。';
+  bodyElement.append(status, summary, report, actions, logoutFrame, note);
   panel.append(header, bodyElement);
   body.append(bubble, panel);
 
   let currentReport = '';
   let panelWasMoved = false;
+  let logoutFrameOrigin: string | undefined;
 
   const render = (snapshot: PreviewDiagnosticsSnapshot): void => {
     const conclusion = concludePreviewDiagnostics(snapshot);
@@ -143,6 +150,13 @@ export async function mountPreviewDiagnosticsView({
     }
     retryButton.disabled = snapshot.state.loaderStatus === 'loading';
     refreshButton.disabled = !snapshot.state.runtimeReady;
+    if (
+      snapshot.state.index.status === 'ready'
+      && logoutFrameOrigin !== snapshot.state.index.appOrigin
+    ) {
+      logoutFrameOrigin = snapshot.state.index.appOrigin;
+      logoutFrame.src = new URL('/embed/auth/logout', logoutFrameOrigin).href;
+    }
   };
 
   const viewport = (): { width: number; height: number } => ({
@@ -489,6 +503,15 @@ function previewDiagnosticsCss(): string {
   display: flex !important;
   flex-wrap: wrap !important;
   gap: .5rem !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__logout-frame {
+  display: block !important;
+  width: 100% !important;
+  height: 2.75rem !important;
+  margin: .625rem 0 0 !important;
+  border: 0 !important;
+  background: transparent !important;
 }
 
 #${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__button {

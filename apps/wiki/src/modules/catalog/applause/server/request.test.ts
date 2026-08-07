@@ -118,7 +118,7 @@ describe('parseApplausePostRequest', () => {
       ],
     })))).toMatchObject({ ok: false, status: 413 });
     expect(await parseApplausePostRequest(post(JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: { increments: [{ characterId, delta: 1 }] },
     })))).toMatchObject({ ok: false, status: 400 });
   });

@@ -17,13 +17,19 @@
     "directory": "dist/client",
     "not_found_handling": "none",
     "binding": "ASSETS",
-    "run_worker_first": ["/_daoyuan/catalog-search*"]
+    "run_worker_first": [
+      "/_daoyuan/catalog-search*",
+      "/applause-character-registry.json"
+    ]
   },
   "images": {
     "binding": "IMAGES"
   },
   "cache": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": ["1 16 * * 1"]
   },
   "observability": {
     "logs": {
@@ -35,12 +41,15 @@
       "name": "daoyuan-wiki-preview",
       "routes": [
         {
-          "pattern": "legacy-preview.example.com",
+          "pattern": "preview.example.com",
           "custom_domain": true
         }
       ],
       "images": {
         "binding": "IMAGES"
+      },
+      "triggers": {
+        "crons": ["1 16 * * 1"]
       }
     }
   }

@@ -555,4 +555,61 @@ describe('highlight-dom-applier', () => {
     expect(secondApply.status).toBe('applied');
     expect(root.querySelector('dao-term')?.textContent).toBe('广寒宫圣女');
   });
+
+  it('never wraps a span whose live text nodes were rewritten to whitespace (blank term guard)', () => {
+    // Host rewrote the covered text to whitespace after the snapshot was taken.
+    // The stale snapshot still claims 境界体系 across two segments; the live nodes
+    // only hold whitespace. Wrapping must not produce a blank dao-term stub.
+    document.body.innerHTML = [
+      '<div id="message">',
+      '<span class="text_segment">  </span>',
+      '<span class="text_segment">  </span>',
+      '</div>',
+    ].join('');
+    const root = document.querySelector('#message')!;
+    const firstNode = root.querySelectorAll('span.text_segment')[0]!.firstChild as Text;
+    const secondNode = root.querySelectorAll('span.text_segment')[1]!.firstChild as Text;
+
+    const staleSnapshot = {
+      aggregateText: '境界体系',
+      segments: [
+        {
+          text: '境界',
+          start: 0,
+          end: 2,
+          boundaryBefore: 'transparent' as const,
+          boundaryAfter: 'transparent' as const,
+          locator: { kind: 'text-node' as const, node: firstNode },
+        },
+        {
+          text: '体系',
+          start: 2,
+          end: 4,
+          boundaryBefore: 'transparent' as const,
+          boundaryAfter: 'transparent' as const,
+          locator: { kind: 'text-node' as const, node: secondNode },
+        },
+      ],
+      matchableRuns: [{
+        id: 'run-0',
+        text: '境界体系',
+        start: 0,
+        end: 4,
+        segmentIndexes: [0, 1],
+      }],
+      versionToken: 'stale',
+    };
+
+    const applied = applyCommittedSpans({
+      root,
+      snapshot: staleSnapshot,
+      spans: [{ runId: 'run-0', start: 0, end: 4, text: '境界体系', recordId: 'character:林雪' }],
+      widgetId: 'w1',
+    });
+
+    expect(applied.status).toBe('fallback-needed');
+    expect(root.querySelector('dao-term')).toBeNull();
+    // The whitespace content must be restored, never detached.
+    expect(root.textContent).toBe('    ');
+  });
 });

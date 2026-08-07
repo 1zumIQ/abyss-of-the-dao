@@ -11,6 +11,7 @@ import {
 } from '@/app/composition/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
@@ -51,39 +52,47 @@ const loreSearchFixtures = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/modules/catalog/lore/client', () => ({
-  useLoreSearchIndex: (
-    version: string,
-    generatedAt: string,
-    _expectedEntryIds: readonly number[],
-    query: string,
-    enabled: boolean,
-  ) => {
-    const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN');
-    const hits = (loreSearchFixtures.entriesByRevision[generatedAt] ?? [])
-      .filter((entry) => entry.searchText.toLocaleLowerCase('zh-CN').includes(normalizedQuery))
-      .map((entry, index) => ({
-        key: `lore:${entry.id}`,
-        matchTier: 4 as const,
-        score: 1 - index / 100,
-        provider: 'substring' as const,
-      }));
+vi.mock('@/modules/catalog/search/client/provider', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/modules/catalog/search/client/provider')
+  >('@/modules/catalog/search/client/provider');
+  const { matchCatalogSearchDocumentsSubstring } =
+    await import('@daoyuan/catalog/search/substring');
+  const { createSubstringSearchProvider } = await import('@daoyuan/search/substring');
+  return {
+    ...actual,
+    // Stub only the resource-loading boundary: serve fixture documents to
+    // the real substring search and ranking logic.
+    getWikiCatalogSearchProvider: (
+      identity: { generatedAt: string },
+    ) => {
+      const documents = (
+        loreSearchFixtures.entriesByRevision[identity.generatedAt] ?? []
+      ).map((entry) => {
+        const [title] = entry.searchText.split('\n');
+        return {
+          key: `lore:${entry.id}`,
+          title: title ?? '',
+          aliases: [] as string[],
+          keywords: [] as string[],
+          content: entry.searchText,
+          pinyin: [] as string[],
+          pinyinInitials: '',
+        };
+      });
+      return createSubstringSearchProvider({
+        provider: 'substring',
+        search: (query) => matchCatalogSearchDocumentsSubstring(documents, query),
+      });
+    },
+  };
+});
 
-    return {
-      state: enabled
-        ? { status: 'ready' as const, hits }
-        : { status: 'idle' as const },
-      preload: vi.fn(),
-      retry: loreSearchFixtures.mutate,
-    };
-  },
-}));
-
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
   useRouter: () => ({ replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
-}));
+}); });
 
 vi.mock('@daoyuan/catalog/terms/popover', async () => {
   const actual = await vi.importActual<typeof import('@daoyuan/catalog/terms/popover')>(
@@ -679,7 +688,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(container.querySelector('.c-lore-directory--mobile .c-lore-directory__search')).not.toBeInTheDocument();
   });
 
-  it('renders filtered lore search results in the reader panel while searching', () => {
+  it('renders filtered lore search results in the reader panel while searching', async () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     render(
@@ -704,12 +713,16 @@ describe('LoreEntryPage detail route prefetching', () => {
     const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
-    expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
+    });
     expect(within(reader).queryByRole('heading', { name: '境界体系' })).not.toBeInTheDocument();
 
     const results = within(reader).getByLabelText('设定搜索结果');
     expect(within(results).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(results).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
+
+    await flushPendingUpdates();
   });
 
   it('restores lore search text from the URL when returning to a filtered page', async () => {
@@ -903,10 +916,12 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
     const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
-    expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
-      'href',
-      '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
-    );
+    await waitFor(() => {
+      expect(within(bottomNav).getByRole('link', { name: /上一条\s*玄天界灵石体系/u })).toHaveAttribute(
+        'href',
+        '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
+      );
+    });
     expect(within(bottomNav).getByRole('link', { name: /下一条\s*报名规则/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',

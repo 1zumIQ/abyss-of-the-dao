@@ -14,15 +14,30 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
+
+import {
+  assertRecordedMigrationJournalExactMatch,
+  buildPostgres17MigrationApplyScript,
+  postgres17RelationNotNullConstraintSql,
+  readPostgres17ServerVersion,
+  readPostgres17WorkshopCatalog,
+} from './migration-plumbing';
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogForPrelaunchParity,
   summarizeWorkshopCatalog,
-  type WorkshopCatalog,
-  workshopCatalogQueries,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
+import {
+  assertCatalogReaderProvenance,
+  assertCatalogRuntimeProvenance,
+  readCatalogRuntimeProvenance,
+  refreshCatalogRuntimeReference,
+  type CatalogRuntimeProvenance,
+  type CatalogRuntimeReference,
+} from '../testing/catalog-runtime-provenance';
 import {
   workshopPrelaunchCatalogReference,
 } from '../testing/database-catalog-reference';
@@ -34,8 +49,8 @@ import {
   runLocalProcess as runProcess,
   startLocalPostgres17,
   stopLocalPostgres17,
-  workshopPostgres17ServerVersionNumber,
 } from './local-postgres17';
+import { workshopMigrationTimeouts } from './safe-migration-runner';
 
 const referenceDatabase = 'workshop_reference';
 const candidateDatabase = 'workshop_candidate';
@@ -56,12 +71,6 @@ const journalSchema = z.object({
     tag: z.string().regex(/^\d{14}_[a-z0-9][a-z0-9_-]*$/u),
     breakpoints: z.boolean(),
   })),
-});
-const serverVersionSchema = z.object({
-  current_schema: z.literal('public'),
-  search_path: z.string().min(1),
-  server_version: z.string(),
-  server_version_num: z.number().int(),
 });
 const migrationJournalRowSchema = z.object({
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
@@ -95,26 +104,22 @@ function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-async function verifyLocalCatalogProvenance(): Promise<Readonly<{
+async function readLocalCatalogProvenance(
+  refresh: boolean,
+): Promise<Readonly<{
   catalogReaderSha256: string;
-  lockfileSha256: string;
+  runtime: CatalogRuntimeProvenance;
 }>> {
   const reference = workshopPrelaunchCatalogReference;
-  const catalogReaderSha256 = sha256(await readFile(resolve(
-    repositoryRoot,
-    reference.generator.sourcePath,
-  )));
-  if (catalogReaderSha256 !== reference.generator.sourceSha256) {
-    throw new Error('Catalog reader changed without refreshing its provenance');
+  const catalogReaderSha256 = await assertCatalogReaderProvenance(
+    resolve(repositoryRoot, reference.generator.sourcePath),
+    reference.generator.sourceSha256,
+  );
+  const runtime = await readCatalogRuntimeProvenance();
+  if (!refresh) {
+    assertCatalogRuntimeProvenance(runtime, reference.runtime);
   }
-  const lockfileSha256 = sha256(await readFile(resolve(
-    repositoryRoot,
-    reference.runtime.lockfilePath,
-  )));
-  if (lockfileSha256 !== reference.runtime.lockfileSha256) {
-    throw new Error('Dependency lockfile changed without refreshing catalog provenance');
-  }
-  return { catalogReaderSha256, lockfileSha256 };
+  return { catalogReaderSha256, runtime };
 }
 
 async function readJournal(migrationsFolder: string): Promise<Journal> {
@@ -325,24 +330,17 @@ limit 1
   }
 
   for (const migration of pending) {
-    const transaction = [
-      'begin;',
-      'set local search_path to public, pg_catalog, pg_temp;',
-      "set local lock_timeout = '5s';",
-      "set local statement_timeout = '5min';",
-      "set local idle_in_transaction_session_timeout = '30s';",
-      "set local transaction_timeout = '15min';",
-      ...migration.statements,
-      `
-insert into ${migrationSchema}.${migrationTable} (hash, created_at)
-values ('${migration.hash}', ${migration.entry.when});
-`,
-      'commit;',
-    ];
     await executeSql(
       containerId,
       database,
-      transaction.join('\n'),
+      buildPostgres17MigrationApplyScript({
+        migrationSchema,
+        migrationTable,
+        statements: migration.statements,
+        hash: migration.hash,
+        createdAt: String(migration.entry.when),
+        timeouts: workshopMigrationTimeouts.baseline,
+      }),
       `${database} migration ${migration.entry.tag} application`,
     );
   }
@@ -404,13 +402,17 @@ async function verifyMigrationJournal(
     containerId,
     database,
   );
-  const expectedEntries = migrations.map(({ entry, hash }) => ({
-    hash,
-    created_at: String(entry.when),
-  }));
-  if (JSON.stringify(recordedEntries) !== JSON.stringify(expectedEntries)) {
-    throw new Error(`${database} Drizzle journal differs from its lineage`);
-  }
+  assertRecordedMigrationJournalExactMatch(
+    recordedEntries.map(({ hash, created_at }) => ({
+      hash,
+      createdAt: created_at,
+    })),
+    migrations.map(({ entry, hash }) => ({
+      hash,
+      createdAt: String(entry.when),
+    })),
+    `${database} Drizzle journal differs from its lineage`,
+  );
 
   return {
     firstApplyCount,
@@ -421,90 +423,6 @@ async function verifyMigrationJournal(
       recordedEntries.map((row) => JSON.stringify(row)).join('\n'),
     ),
   };
-}
-
-async function readWorkshopCatalogFromPostgres(
-  containerId: string,
-  database: string,
-): Promise<WorkshopCatalog> {
-  const readCategory = async (
-    category: keyof typeof workshopCatalogQueries,
-  ): Promise<readonly string[]> => {
-    const rows = await queryJsonRows(
-      containerId,
-      database,
-      workshopCatalogQueries[category],
-      `${database} ${category} catalog query`,
-    );
-    return rows.map((row) => JSON.stringify(row));
-  };
-  const [
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
-  ] = await Promise.all([
-    readCategory('namespace'),
-    readCategory('enums'),
-    readCategory('sequences'),
-    readCategory('tables'),
-    readCategory('columns'),
-    readCategory('constraints'),
-    readCategory('indexes'),
-    readCategory('functions'),
-    readCategory('triggers'),
-    readCategory('defaultPrivileges'),
-  ]);
-  return {
-    namespace,
-    enums,
-    sequences,
-    tables,
-    columns,
-    constraints,
-    indexes,
-    functions,
-    triggers,
-    defaultPrivileges,
-  };
-}
-
-async function readServerVersion(
-  containerId: string,
-): Promise<z.infer<typeof serverVersionSchema>> {
-  const rows = await queryJsonRows(
-    containerId,
-    'postgres',
-    `
-select
-  current_schema() as current_schema,
-  current_setting('search_path') as search_path,
-  current_setting('server_version') as server_version,
-  current_setting('server_version_num')::int as server_version_num
-`,
-    'PostgreSQL server version query',
-  );
-  if (rows.length !== 1) {
-    throw new Error(`PostgreSQL version query returned ${rows.length} rows`);
-  }
-  const version = serverVersionSchema.parse(rows[0]);
-  if (
-    version.server_version_num
-    !== workshopPostgres17ServerVersionNumber
-  ) {
-    throw new Error(
-      `PostgreSQL server_version_num is ${version.server_version_num}, expected ${
-        workshopPostgres17ServerVersionNumber
-      }`,
-    );
-  }
-  return version;
 }
 
 async function readCandidateFunctionSecurity(
@@ -552,15 +470,7 @@ async function readRelationNotNullConstraintCount(
   const rows = await queryJsonRows(
     containerId,
     candidateDatabase,
-    `
-select count(*)::int as count
-from pg_constraint con
-join pg_class c on c.oid = con.conrelid
-join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public'
-  and c.relname like 'workshop_%'
-  and con.contype = 'n'
-`,
+    postgres17RelationNotNullConstraintSql,
     'Candidate relation NOT NULL constraint query',
   );
   if (rows.length !== 1) {
@@ -581,8 +491,9 @@ async function verify(
   temporaryDirectory: string,
   containerId: string,
   image: LocalPostgres17ImageEvidence,
+  refresh: boolean,
 ) {
-  const localProvenance = await verifyLocalCatalogProvenance();
+  const localProvenance = await readLocalCatalogProvenance(refresh);
   const referenceMigrationsFolder = await extractReferenceLineage(
     temporaryDirectory,
   );
@@ -606,7 +517,7 @@ async function verify(
     );
   }
 
-  const serverVersion = await readServerVersion(containerId);
+  const serverVersion = await readPostgres17ServerVersion(containerId);
   await createDatabase(containerId, referenceDatabase);
   await createDatabase(containerId, candidateDatabase);
   const referenceJournal = await verifyMigrationJournal(
@@ -620,11 +531,11 @@ async function verify(
     candidateMigrations,
   );
 
-  const rawReferenceCatalog = await readWorkshopCatalogFromPostgres(
+  const rawReferenceCatalog = await readPostgres17WorkshopCatalog(
     containerId,
     referenceDatabase,
   );
-  const rawCandidateCatalog = await readWorkshopCatalogFromPostgres(
+  const rawCandidateCatalog = await readPostgres17WorkshopCatalog(
     containerId,
     candidateDatabase,
   );
@@ -698,6 +609,13 @@ async function verify(
 }
 
 async function main(): Promise<void> {
+  const options = parseCliOptions({
+    name: 'db:verify-rebaseline:pg17',
+    args: process.argv.slice(2),
+    options: ['--refresh'],
+    unknownError: 'Usage: pnpm db:verify-rebaseline:pg17 [--refresh]',
+  });
+  const refresh = options.refresh === true;
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-postgres17-'),
   );
@@ -714,7 +632,23 @@ async function main(): Promise<void> {
       temporaryDirectory,
       containerId,
       container.image,
+      refresh,
     );
+    if (refresh) {
+      const reference = workshopPrelaunchCatalogReference;
+      const newRuntime: CatalogRuntimeReference = {
+        ...evidence.localProvenance.runtime,
+        embeddedPostgres: reference.runtime.embeddedPostgres,
+      };
+      await refreshCatalogRuntimeReference(
+        resolve(
+          scriptDirectory,
+          '../testing/database-catalog-reference.ts',
+        ),
+        reference,
+        newRuntime,
+      );
+    }
   } catch (error) {
     failure = error;
   } finally {

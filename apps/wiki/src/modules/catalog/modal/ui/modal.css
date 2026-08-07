@@ -36,6 +36,8 @@
     var(--modal-content-padding) + var(--modal-header-block-nudge)
   );
   --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
+  --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
+  --modal-canvas: var(--panel-strong);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -47,14 +49,14 @@
   overscroll-behavior: contain;
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.375rem;
-  background: var(--panel-strong);
+  background: var(--modal-canvas);
   box-shadow: var(--shadow);
   outline: none;
 }
 
 .c-character-modal:focus,
 .c-character-modal:focus-visible {
-  border-color: rgba(228, 200, 120, 0.52);
+  border-color: color-mix(in srgb, var(--gold-bright) 52%, transparent);
 }
 
 .c-lore-modal {
@@ -104,7 +106,7 @@
 .c-lore-modal__separator {
   flex: 0 0 auto;
   width: 100%;
-  border-top: 0.0625rem solid rgba(194, 163, 91, 0.18);
+  border-top: 0.0625rem solid var(--character-modal-line-soft);
 }
 
 .c-lore-modal__info-grid {
@@ -139,7 +141,7 @@
   flex: 0 1 var(--modal-media-width);
   min-width: 20rem;
   overflow: hidden;
-  border-right: 0.0625rem solid rgba(194, 163, 91, 0.18);
+  border-right: 0.0625rem solid var(--character-modal-line-soft);
   background: var(--panel-soft);
 }
 
@@ -182,28 +184,37 @@
   padding-block: 0;
   border: 0;
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.38),
-    inset 0 0.0625rem 0 rgba(242, 234, 216, 0.04),
-    0 0.125rem 0.5rem rgba(0, 0, 0, 0.22);
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 38%, transparent),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 4%, transparent),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
 }
 
 .c-portrait-switch {
   --portrait-switch-button-size: 1.625rem;
   --portrait-switch-gap: 0.125rem;
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 68%, transparent);
+  --portrait-switch-highlight: rgba(255, 246, 204, 0.12);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 12%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 84%, transparent);
+  --portrait-switch-text-hover: var(--gold-bright);
+  --portrait-switch-text-active: var(--primary-foreground);
+  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
+  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.24);
   position: absolute;
   z-index: var(--z-modal-absolute);
   display: inline-flex;
   align-items: center;
   gap: var(--portrait-switch-gap);
   padding: 0.1875rem;
-  border: 0.0625rem solid rgba(232, 205, 126, 0.38);
+  border: 0.0625rem solid var(--portrait-switch-border-color);
   border-radius: 999rem;
-  background: rgba(10, 12, 9, 0.68);
+  background: var(--portrait-switch-bg);
   box-shadow:
-    inset 0 0.0625rem 0.0625rem rgba(255, 246, 204, 0.12),
-    inset 0 -0.0625rem 0.125rem rgba(0, 0, 0, 0.18),
-    0 0.3125rem 1rem rgba(0, 0, 0, 0.32),
-    0 0 0.625rem rgba(202, 162, 74, 0.12);
+    inset 0 0.0625rem 0.0625rem var(--portrait-switch-highlight),
+    inset 0 -0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0.3125rem 1rem color-mix(in srgb, var(--shadow-color) 32%, transparent),
+    0 0 0.625rem var(--portrait-switch-glow);
   backdrop-filter: blur(0.75rem);
   -webkit-backdrop-filter: blur(0.75rem);
   appearance: none;
@@ -227,7 +238,7 @@
   border: 0;
   border-radius: 999rem;
   background: transparent;
-  color: rgba(248, 237, 203, 0.84);
+  color: var(--portrait-switch-text);
   font-size: 1rem;
   line-height: 1;
   pointer-events: none;
@@ -243,10 +254,10 @@
   width: var(--portrait-switch-button-size);
   height: var(--portrait-switch-button-size);
   border-radius: 999rem;
-  background: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));
+  background: var(--portrait-switch-thumb-bg);
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.24),
-    0 0.125rem 0.5rem rgba(0, 0, 0, 0.28);
+    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
   will-change: transform;
   pointer-events: none;
@@ -264,8 +275,8 @@
 
 .c-portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
 .c-portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
-  color: #f5e7bd;
-  background: rgba(228, 200, 120, 0.14);
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
 }
 
 .c-portrait-switch:focus-visible {
@@ -274,7 +285,7 @@
 }
 
 .c-portrait-switch__button[data-active="true"] {
-  color: rgba(17, 20, 15, 0.96);
+  color: var(--portrait-switch-text-active);
 }
 
 .c-portrait-switch:active .c-portrait-switch__button:not([data-active="true"]) {
@@ -298,7 +309,7 @@
 
 .c-portrait-switch--indices:hover .c-portrait-switch__button:not([data-active="true"]),
 .c-portrait-switch--indices:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
-  color: rgba(248, 237, 203, 0.84);
+  color: var(--portrait-switch-text);
   background: transparent;
 }
 
@@ -307,14 +318,14 @@
 }
 
 .c-portrait-switch--indices .c-portrait-switch__button:focus-visible:not([data-active="true"]) {
-  color: #f5e7bd;
-  background: rgba(228, 200, 120, 0.14);
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .c-portrait-switch--indices .c-portrait-switch__button:hover:not([data-active="true"]) {
-    color: #f5e7bd;
-    background: rgba(228, 200, 120, 0.14);
+    color: var(--portrait-switch-text-hover);
+    background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
   }
 }
 
@@ -344,36 +355,44 @@
 }
 
 .c-character-detail__portrait-switch {
-  border-color: rgba(246, 219, 139, 0.5);
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 86%, transparent);
+  --portrait-switch-highlight: rgba(255, 246, 204, 0.08);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 16%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 86%, transparent);
+  --portrait-switch-text-active: #11140f;
+  --portrait-switch-thumb-bg: linear-gradient(180deg, #f6db8b, #caa24a);
+  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.28);
+  border-color: var(--portrait-switch-border-color);
   border-radius: 0.1875rem;
-  background: rgba(8, 11, 7, 0.86);
+  background: var(--portrait-switch-bg);
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(255, 246, 204, 0.08),
-    0 0.625rem 1.5rem rgba(0, 0, 0, 0.46),
-    0 0 0.75rem rgba(202, 162, 74, 0.16);
+    inset 0 0 0 0.0625rem var(--portrait-switch-highlight),
+    0 0.625rem 1.5rem color-mix(in srgb, var(--shadow-color) 46%, transparent),
+    0 0 0.75rem var(--portrait-switch-glow);
 }
 
 .c-character-detail__portrait-switch .c-portrait-switch__button {
   border-radius: 0.125rem;
-  color: rgba(248, 237, 203, 0.86);
+  color: var(--portrait-switch-text);
 }
 
 .c-character-detail__portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
 .c-character-detail__portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
-  color: #f5e7bd;
-  background: rgba(228, 200, 120, 0.14);
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
 }
 
 .c-character-detail__portrait-switch .c-portrait-switch__button[data-active="true"] {
-  color: #11140f;
+  color: var(--portrait-switch-text-active);
 }
 
 .c-character-detail__portrait-switch .c-portrait-switch__thumb {
   border-radius: 0.125rem;
-  background: linear-gradient(180deg, #f6db8b, #caa24a);
+  background: var(--portrait-switch-thumb-bg);
   box-shadow:
-    inset 0 0 0 0.0625rem rgba(255, 255, 255, 0.28),
-    0 0.125rem 0.5rem rgba(0, 0, 0, 0.32);
+    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 
 .c-character-modal__content {
@@ -450,6 +469,7 @@
  */
 .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
 .c-character-modal__version-tag {
+  --character-modal-version-tag-border-color: color-mix(in srgb, var(--gold) 30%, transparent);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -461,10 +481,10 @@
   min-height: var(--modal-header-chip-height, 1.5rem);
   max-height: var(--modal-header-chip-height, 1.5rem);
   padding: 0 0.5rem;
-  border: 0.0625rem solid rgba(211, 177, 99, 0.3);
+  border: 0.0625rem solid var(--character-modal-version-tag-border-color);
   border-radius: 999rem;
   color: var(--gold-bright);
-  background: rgba(200, 164, 90, 0.12);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
   box-shadow: none;
   cursor: pointer;
   font-size: 0.78rem;
@@ -474,8 +494,8 @@
 }
 
 .c-character-modal__version-tag:hover {
-  border-color: rgba(228, 200, 120, 0.5);
-  background: rgba(200, 164, 90, 0.18);
+  border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
 }
 
 .c-character-modal__version-tag--static {
@@ -483,12 +503,12 @@
 }
 
 .c-character-modal__version-tag--static:hover {
-  border-color: rgba(211, 177, 99, 0.3);
-  background: rgba(200, 164, 90, 0.12);
+  border-color: var(--character-modal-version-tag-border-color);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 .c-character-modal__version-tag:focus-visible {
-  outline: 0.125rem solid rgba(228, 200, 120, 0.38);
+  outline: 0.125rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
   outline-offset: 0.125rem;
 }
 
@@ -521,10 +541,10 @@
   gap: 0.75rem;
   min-height: 12rem;
   padding: 1rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 20%, transparent);
   border-radius: var(--radius);
   color: var(--text-muted);
-  background: rgba(9, 12, 8, 0.42);
+  background: color-mix(in srgb, var(--panel) 42%, transparent);
   text-align: center;
 }
 
@@ -539,8 +559,8 @@
 }
 
 .c-character-modal__state[data-tone="danger"] {
-  color: #f0b2aa;
-  border-color: rgba(208, 107, 97, 0.36);
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 36%, transparent);
 }
 
 .c-character-modal__header-actions {
@@ -574,11 +594,6 @@
   color: var(--gold-bright);
 }
 
-.c-icon-button.c-embed-modal__wiki-link:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
-}
-
 .c-character-modal__summary {
   display: grid;
   gap: 1rem;
@@ -588,7 +603,7 @@
   --icon-button-size: var(--modal-header-control-size, 2.125rem);
   --icon-button-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   flex: 0 0 auto;
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
 
 /* Rank logo is artwork, not a chrome-matched icon button. */
@@ -608,26 +623,6 @@
   height: var(--icon-button-icon-size);
 }
 
-.c-icon-button {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.25rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  border: 0.0625rem solid var(--button-border);
-  border-radius: 62.4375rem;
-  color: var(--text);
-  background: rgba(8, 10, 7, 0.95);
-}
-
-.c-icon-button svg {
-  width: var(--icon-button-icon-size);
-  height: var(--icon-button-icon-size);
-}
-
 .c-character-modal__absolute-controls {
   position: absolute;
   top: var(--modal-header-controls-offset, 1.125rem);
@@ -639,10 +634,6 @@
   height: var(--modal-header-track-height, 2.125rem);
   /* Rank logo scales past the track height; keep edges paintable. */
   overflow: visible;
-}
-
-.c-icon-button:hover {
-  background: rgba(8, 10, 7, 1);
 }
 
 .c-action-drawer__panel {
@@ -700,17 +691,26 @@
 }
 
 .c-icon-button.is-share-fragment-active {
-  border-color: rgba(228, 200, 120, 0.5);
-  color: #11130f;
-  background: #e4c878;
-  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.32);
+  border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 
 .c-icon-button.is-share-fragment-active:hover {
-  background: #f0d891;
+  background: var(--gold);
 }
 
 .c-icon-button.is-share-fragment-active:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
+}
+
+[data-theme='light'] .c-character-detail__portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.35);
 }

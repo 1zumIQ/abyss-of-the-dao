@@ -3,9 +3,9 @@ import type { ApplauseClientEnvironment } from './client-store';
 import { ApplauseStore } from './client-store';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
-  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
+  APPLAUSE_SCHEMA_VERSION,
   applausePostRequestCodec,
   applausePostResponseCodec,
 } from '@daoyuan/catalog/applause/protocol';
@@ -75,7 +75,7 @@ class FakeClientEnvironment {
 const TEST_AUTH_SESSION_KEY = 'test_auth_session_key_1234';
 
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
-  const store = new ApplauseStore(env, PUBLISHED_VERSION_KEYS);
+  const store = new ApplauseStore(env);
   store.bindAuthSession(TEST_AUTH_SESSION_KEY);
   return store;
 }
@@ -280,17 +280,9 @@ function weeklyBody(
 function weeklyResponse(
   week = 10,
   asOf = '2026-07-10T12:00:00.000Z',
-  featuredTopState: 'current' | 'previous' | 'unavailable' = 'current',
 ): Response {
-  const snapshot = weeklyBody(week, asOf, featuredTopState);
-  const { featuredTopByVersion, ...body } = snapshot;
-  return jsonResponse(body, 200, {
-    [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify({
-      schemaVersion: 1,
-      asOf,
-      featuredTopByVersion,
-    }),
-  });
+  const body = weeklyBody(week, asOf);
+  return jsonResponse(body, 200);
 }
 
 function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
@@ -331,23 +323,21 @@ function installSuccessfulApi(env: FakeClientEnvironment, initialWeek = 10) {
 }
 
 describe('ApplauseStore', () => {
-  it('consumes featured Top N from the versioned weekly response header', async () => {
+  it('consumes only weekly counts from the response; featured Top N is SSR-only', async () => {
     const env = new FakeClientEnvironment();
-    env.fetchMock.mockResolvedValue(weeklyResponse(10, new Date(env.wall).toISOString(), 'previous'));
+    env.fetchMock.mockResolvedValue(weeklyResponse(10, new Date(env.wall).toISOString()));
     const store = authenticatedStore(env.value);
 
     await store.ensureWeeklyRanking();
 
-    expect(store.getWeeklyRankingSnapshot().featuredTopByVersion?.v52).toMatchObject({
-      state: 'ready',
-      source: 'previous',
-      weekId: '2026-W27',
-    });
+    const snapshot = store.getWeeklyRankingSnapshot();
+    expect(snapshot.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(10);
+    expect(snapshot).not.toHaveProperty('featuredTopByVersion');
   });
 
   it.each([
     ['weekly', '周榜加载失败，请稍后再试'],
-    ['full', '热度榜加载失败，请稍后再试'],
+    ['full', '排行榜加载失败，请稍后再试'],
   ] as const)('describes a failed %s ranking request as a ranking read failure', async (
     ranking,
     message,
@@ -461,7 +451,7 @@ describe('ApplauseStore', () => {
     await env.advance(1);
     expect(postCalls()).toHaveLength(1);
     expect(JSON.parse(String(postCalls()[0][1]?.body))).toEqual({
-      schemaVersion: 2,
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: { increments: [{ characterId: character.characterId, delta: 3 }] },
     });
   });
@@ -942,7 +932,7 @@ describe('ApplauseStore', () => {
     env.fetchMock.mockImplementation(async () => new Promise<Response>((resolve) => {
       resolvers.push(resolve);
     }));
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     const releaseWeeklyConsumer = store.registerWeeklyConsumer();
 
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
@@ -1152,7 +1142,6 @@ describe('ApplauseStore', () => {
     expect(weeklyAfter).not.toBe(weeklyBefore);
     expect(weeklyAfter.counts?.get(futureId)).toBe(20);
     expect(weeklyAfter.rankings?.get(futureId)).toMatchObject({ rank: 1 });
-    expect(weeklyAfter.featuredTopByVersion).toBe(weeklyBefore.featuredTopByVersion);
     expect(store.getRankingSnapshot().counts?.has(futureId)).toBe(true);
     expect(store.getRankingSnapshot().rankings?.total.get(futureId)).toMatchObject({ rank: 2 });
   });
@@ -1227,7 +1216,6 @@ describe('ApplauseStore', () => {
     expect(weeklyAfter.freshDeadlineMono).toBe(freshBefore);
     expect(weeklyAfter.boundaryDeadlineMono).toBe(boundaryBefore);
     expect(weeklyAfter.authorityAtMs).toBeGreaterThanOrEqual(weeklyRankingBefore.authorityAtMs!);
-    expect(weeklyAfter.featuredTopByVersion).toBe(weeklyRankingBefore.featuredTopByVersion);
 
     const rankingAfter = store.getRankingSnapshot();
     expect(rankingAfter).not.toBe(rankingBefore);
@@ -1378,54 +1366,6 @@ describe('ApplauseStore', () => {
     await store.refreshWeeklyRanking();
     expect(store.getWeeklyRankingSnapshot().counts?.get(character.characterId)).toBe(20);
     expect(store.getWeeklyRankingSnapshot().authorityAtMs).toBe(Date.parse('2026-07-10T12:00:10.000Z'));
-  });
-
-  it('retains a ready historical Top N through an unavailable weekly revalidation', async () => {
-    const env = new FakeClientEnvironment();
-    let phase: 'initial' | 'unavailable' = 'initial';
-    env.fetchMock.mockImplementation(async () => jsonResponse(weeklyBody(
-      phase === 'initial' ? 10 : 11,
-      new Date(env.wall).toISOString(),
-      phase === 'initial' ? 'previous' : 'unavailable',
-    )));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-    const before = store.getWeeklyRankingSnapshot();
-    const historicalTop = before.featuredTopByVersion?.v51;
-    expect(historicalTop).toMatchObject({ state: 'ready', source: 'previous' });
-
-    phase = 'unavailable';
-    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
-    await store.refreshWeeklyRanking();
-
-    const after = store.getWeeklyRankingSnapshot();
-    expect(after.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(11);
-    expect(after.featuredTopByVersion?.v51).toBe(historicalTop);
-    expect(after.featuredTopByVersion?.v51).toMatchObject({ state: 'ready', source: 'previous' });
-  });
-
-  it('retains a ready historical Top N through a current-week fallback revalidation', async () => {
-    const env = new FakeClientEnvironment();
-    let phase: 'historical' | 'fallback' = 'historical';
-    env.fetchMock.mockImplementation(async () => weeklyResponse(
-      phase === 'historical' ? 10 : 11,
-      new Date(env.wall).toISOString(),
-      phase === 'historical' ? 'previous' : 'current',
-    ));
-    const store = authenticatedStore(env.value);
-
-    await store.ensureWeeklyRanking();
-    const historicalTop = store.getWeeklyRankingSnapshot().featuredTopByVersion?.v51;
-    expect(historicalTop).toMatchObject({ state: 'ready', source: 'previous' });
-
-    phase = 'fallback';
-    await env.advance(APPLAUSE_FULL_CHAIN_FRESH_MS + 1);
-    await store.refreshWeeklyRanking();
-
-    const after = store.getWeeklyRankingSnapshot();
-    expect(after.counts?.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId)).toBe(11);
-    expect(after.featuredTopByVersion?.v51).toBe(historicalTop);
   });
 
   it('does not patch rankings from optimistic clicks before POST settles', async () => {
@@ -2512,7 +2452,7 @@ describe('ApplauseStore daily quota', () => {
       if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 0, 0);
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     expect(store.applaud(character.characterId)).toBe(false);
     expect(store.beginLongPress(character.characterId, false)).toBeNull();
     expect(env.fetchMock).not.toHaveBeenCalled();
@@ -2539,7 +2479,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     store.bindAuthorization({
       authorizationId: 'd'.repeat(32),
       fetch: authorizedFetch,
@@ -2588,7 +2528,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     store.bindAuthSession('first_auth_session_key_1234');
 
     expect(store.applaud(character.characterId)).toBe(true);
@@ -2630,7 +2570,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return jsonResponse(weeklyBody());
     });
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     const onRequired = vi.fn();
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
     try {
@@ -2672,7 +2612,7 @@ describe('ApplauseStore daily quota', () => {
       }
       return quotaResponseForRequest(input, env.wall, 175);
     });
-    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    const store = new ApplauseStore(env.value);
     store.bindAuthSession('first_auth_session_key_1234');
     const oldQuotaRequest = store.prefetchQuota();
 

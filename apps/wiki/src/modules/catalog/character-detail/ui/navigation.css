@@ -12,8 +12,8 @@
   flex-direction: column;
   padding: 0.875rem 1.25rem;
   border-radius: 0.1875rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
-  background: rgba(200, 164, 90, 0.02);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
+  background: color-mix(in srgb, var(--gold) 2%, transparent);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   text-decoration: none;
 }
@@ -29,9 +29,9 @@
 }
 
 .c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) {
-  background: rgba(200, 164, 90, 0.06);
-  border-color: rgba(211, 177, 99, 0.35);
-  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+  background: color-mix(in srgb, var(--gold) 6%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 35%, transparent);
+  box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
   transform: translateY(-0.0625rem);
 }
 
@@ -56,7 +56,7 @@
 }
 
 .c-character-detail__bottom-nav-btn:hover:not(.c-character-detail__bottom-nav-btn--disabled) .c-character-detail__bottom-nav-name {
-  color: #fff;
+  color: var(--text);
 }
 
 @media (max-width: 45rem) {
@@ -89,9 +89,9 @@
     flex-direction: column;
     align-items: center;
     box-shadow:
-      inset 0 0 0 0.0625rem rgba(228, 200, 120, 0.08),
-      0 0.5rem 1.5rem rgba(0, 0, 0, 0.45),
-      0 0 0.75rem rgba(13, 16, 12, 0.3);
+      inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent),
+      0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 45%, transparent),
+      0 0 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
   }
 
   .c-character-detail__portrait-frame {
@@ -149,5 +149,16 @@
 
   .c-character-detail__bottom-nav-name {
     font-size: 0.95rem;
+  }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+@media (max-width: 45rem) {
+  [data-theme='light'] .c-character-detail__portrait-panel {
+    box-shadow:
+      inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent),
+      0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 45%, transparent),
+      0 0 0.75rem color-mix(in srgb, var(--shadow-color) 14%, transparent);
   }
 }

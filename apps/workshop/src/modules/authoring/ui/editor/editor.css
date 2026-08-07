@@ -119,7 +119,7 @@
 }
 
 .c-ed-topbar__back:hover {
-  color: #f4dfa0;
+  color: var(--gold-bright);
 }
 
 .c-ed-topbar__select {
@@ -146,7 +146,7 @@
 }
 
 .c-ed-topbar__issues:hover:not(:disabled) {
-  color: #f4dfa0;
+  color: var(--gold-bright);
 }
 
 .c-ed-topbar__issues-icon {

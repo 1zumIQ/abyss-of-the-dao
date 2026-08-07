@@ -17,7 +17,6 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   createVercelRuntimeRankingCache,
   getApplauseFullRankingCacheKey,
@@ -45,18 +44,6 @@ function weeklySnapshot(asOf = AS_OF): ApplauseWeeklySnapshot {
       characterId,
       week: index,
     })),
-    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-      version,
-      {
-        state: 'ready' as const,
-        source: 'current' as const,
-        weekId: periods.week,
-        characters: [{
-          characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-          week: 0,
-        }],
-      },
-    ])) as ApplauseWeeklySnapshot['featuredTopByVersion'],
   };
 }
 
@@ -107,8 +94,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
       getRuntimeCache: () => runtime.boundary,
       now: () => AS_OF_MS,
       registryFingerprint: 'registry-fixture',
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     const weekly = weeklySnapshot();
     const full = fullSnapshot();
@@ -122,7 +107,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
         'preview',
         PERIODS.week,
         'registry-fixture',
-        'dataset-fixture',
       ),
       encodeApplauseWeeklyResponse(weekly),
       {
@@ -154,12 +138,10 @@ describe('Vercel applause Runtime Cache adapter', () => {
       'preview',
       PERIODS.week,
       'registry-fixture',
-      'dataset-a',
     )).not.toBe(getApplauseWeeklyRankingCacheKey(
       'preview',
       PERIODS.week,
-      'registry-fixture',
-      'dataset-b',
+      'registry-a',
     ));
   });
 
@@ -171,8 +153,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
       environment: 'development',
       getRuntimeCache: () => runtime.boundary,
       now: () => boundaryAtMs,
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     const weekly = weeklySnapshot(boundaryAsOf);
     const full = fullSnapshot(boundaryAsOf);
@@ -196,14 +176,11 @@ describe('Vercel applause Runtime Cache adapter', () => {
       getRuntimeCache: () => runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     const weeklyKey = getApplauseWeeklyRankingCacheKey(
       'development',
       PERIODS.week,
       'registry-fixture',
-      'dataset-fixture',
     );
     const fullKey = getApplauseFullRankingCacheKey(
       'development',
@@ -233,7 +210,7 @@ describe('Vercel applause Runtime Cache adapter', () => {
       timezone: currentWeekly.timezone,
       periods: currentWeekly.periods,
       characters: currentWeekly.characters,
-      featuredTopByVersion: currentWeekly.featuredTopByVersion,
+      featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
     });
     await expect(cache.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
 
@@ -256,8 +233,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
       getRuntimeCache: () => runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     const weekly = weeklySnapshot();
     const full = fullSnapshot();
@@ -275,8 +250,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
       environment: 'development',
       getRuntimeCache: () => { throw new Error('runtime cache unavailable'); },
       now: () => AS_OF_MS,
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     await expect(factoryFailure.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     await expect(factoryFailure.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
@@ -288,8 +261,6 @@ describe('Vercel applause Runtime Cache adapter', () => {
         set: async () => { throw new Error('write failed'); },
       }),
       now: () => AS_OF_MS,
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: PUBLISHED_VERSION_KEYS,
     });
     await expect(operationFailure.getFull(PERIODS)).resolves.toBeUndefined();
     await expect(operationFailure.setFull(fullSnapshot())).resolves.toBeUndefined();

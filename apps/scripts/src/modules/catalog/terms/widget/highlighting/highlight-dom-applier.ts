@@ -609,6 +609,16 @@ function wrapRangeWithTerm(
       ? range.startContainer.childNodes[range.startOffset] ?? null
       : range.startContainer.nextSibling);
 
+  // A dao-term with no visible text renders as a blank underlined stub that is
+  // still clickable (shadow button underlines whitespace). This can only happen
+  // when the resolved range covers text nodes whose live content no longer
+  // matches the snapshot (host rewrote the covered text to whitespace/empty
+  // after the snapshot was taken). Reject before any destructive extraction:
+  // the controller re-snapshots, where whitespace-only nodes drop out of the runs.
+  if (!range.toString().trim()) {
+    return undefined;
+  }
+
   try {
     const contents = range.extractContents();
     try {

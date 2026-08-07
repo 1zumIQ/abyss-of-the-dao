@@ -7,7 +7,7 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
   useRouter: () => ({
     push: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({
   }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 describe('intercepted lore modal route', () => {
   beforeEach(() => {

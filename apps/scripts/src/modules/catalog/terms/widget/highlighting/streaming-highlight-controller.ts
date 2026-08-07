@@ -6,6 +6,8 @@ import {
 } from './incremental-highlight-core';
 import {
   applyCommittedSpans,
+  collectWidgetTerms,
+  unwrapTermElement,
   unwrapWidgetTerms,
   type ApplyCommittedSpansOptions,
   type ApplyResult,
@@ -287,6 +289,23 @@ export function createStreamingHighlightController(
       nextState = { ...nextState, streamingActive: true };
     }
     states.set(messageId, markHighlightApplied(nextState, versionToken));
+  };
+
+  /**
+   * Guarantee: no widget-owned dao-term with blank visible text survives anywhere
+   * inside the widget boundary. A blank term renders as a clickable underlined
+   * stub (shadow button underlines whitespace) and is never a legitimate state.
+   * Eligible roots already drop blank terms during apply; this sweep covers terms
+   * whose message root is currently ineligible or not scanned (e.g. host rewrote
+   * the covered text after a wrap while the message was hidden), so the blank
+   * +underline state cannot persist across refresh.
+   */
+  const sweepBlankTerms = (): void => {
+    for (const term of collectWidgetTerms(options.root, options.widgetId)) {
+      if (!(term.textContent ?? '').trim()) {
+        unwrapTermElement(term);
+      }
+    }
   };
 
   const processMessage = (
@@ -649,6 +668,7 @@ export function createStreamingHighlightController(
   return {
     refreshAll() {
       pruneMessageRetention();
+      sweepBlankTerms();
       const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
       for (const root of roots) {
         processRoot(root, 'reconcile', 'refresh');

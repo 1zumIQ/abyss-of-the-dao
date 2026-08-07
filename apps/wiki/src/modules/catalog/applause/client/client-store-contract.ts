@@ -2,7 +2,6 @@
 
 import type {
   ApplauseCounts,
-  ApplauseFeaturedTopByVersion,
   ApplausePeriodKey,
   ApplausePeriods,
 } from '@daoyuan/catalog/applause/domain/contracts';
@@ -45,7 +44,6 @@ export type ApplauseWeeklyRankingSnapshot = {
   weekId?: string;
   counts?: ReadonlyMap<number, number>;
   rankings?: ReadonlyMap<number, ApplauseRankedCount>;
-  featuredTopByVersion?: Readonly<ApplauseFeaturedTopByVersion>;
   authorityAtMs?: number;
   /** Remaining server propagation window at receipt; not a client cache TTL. */
   freshDeadlineMono?: number;
@@ -71,7 +69,7 @@ export type ApplauseNotice = {
     | '今日点赞额度已用尽，明日再来'
     | '该角色今日点赞额度已用尽，明日再来'
     | '周榜加载失败，请稍后再试'
-    | '热度榜加载失败，请稍后再试'
+    | '排行榜加载失败，请稍后再试'
     | '点赞失败';
 };
 

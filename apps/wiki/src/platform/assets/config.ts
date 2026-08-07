@@ -8,7 +8,7 @@ export const ASSET_ORIGIN_VARIABLES = Object.freeze([
 
 export type AssetOriginVariable = typeof ASSET_ORIGIN_VARIABLES[number];
 
-const assetOriginSchema = z.string().superRefine((value, context) => {
+const bareHttpOriginSchema = z.string().superRefine((value, context) => {
   if (value.trim() !== value) {
     context.addIssue({ code: 'custom', message: 'Expected a bare origin' });
     return;
@@ -34,22 +34,29 @@ const assetOriginSchema = z.string().superRefine((value, context) => {
   }
 });
 
-export type AssetOriginConfig = Readonly<{
+export type OriginConfig = Readonly<{
   origin: string | null;
-  invalidVariables: readonly AssetOriginVariable[];
+  invalidVariables: readonly string[];
 }>;
 
-export function parseAssetOriginConfig(
+export function parseBareHttpOriginConfig(
   env: Readonly<Record<string, string | undefined>>,
-  variable: AssetOriginVariable,
-): AssetOriginConfig {
+  variable: string,
+): OriginConfig {
   const environment = resolveRuntimeEnvironment(env).environment;
-  const origin = assetOriginSchema.safeParse(env[variable]);
+  const origin = bareHttpOriginSchema.safeParse(env[variable]);
   const required = environment === 'preview' || environment === 'production';
   return {
     origin: origin.success ? origin.data : null,
     invalidVariables: required && !origin.success ? [variable] : [],
   };
+}
+
+export function parseAssetOriginConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  variable: AssetOriginVariable,
+): OriginConfig {
+  return parseBareHttpOriginConfig(env, variable);
 }
 
 export function projectAssetUrl(url: string, assetOrigin: string | null): string {

@@ -8,12 +8,18 @@ import {
   parseWikiProviderAssetOriginConfig as parseCloudflareAssetOrigin,
 } from './cloudflare/assets';
 import {
+  parseWikiProviderFontOriginConfig as parseCloudflareFontOrigin,
+} from './cloudflare/fonts';
+import {
   createWikiProviderCacheHeaders as createCloudflareCacheHeaders,
   WIKI_MONITORING_CACHE_OPTIONS as CLOUDFLARE_MONITORING_OPTIONS,
 } from './cloudflare/cache-headers';
 import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
+import {
+  serveCharacterRegistryAsset,
+} from '#wiki/provider/character-registry-asset';
 import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
@@ -31,6 +37,9 @@ import {
 import {
   parseWikiProviderAssetOriginConfig as parseVercelAssetOrigin,
 } from './vercel/assets';
+import {
+  parseWikiProviderFontOriginConfig as parseVercelFontOrigin,
+} from './vercel/fonts';
 import {
   createWikiProviderCacheHeaders as createVercelCacheHeaders,
   WIKI_MONITORING_CACHE_OPTIONS as VERCEL_MONITORING_OPTIONS,
@@ -106,6 +115,20 @@ describe('Wiki provider leaf contracts', () => {
       .toBe('https://vercel-assets.example');
   });
 
+  it('reads only the selected font origin', () => {
+    const environment = {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      VERCEL_ENV: 'preview',
+      DAOYUAN_FONT_ORIGIN: 'https://cloudflare-fonts.example',
+      NEXT_PUBLIC_FONT_CDN_BASE_URL: 'https://vercel-fonts.example',
+    };
+
+    expect(parseCloudflareFontOrigin(environment).origin)
+      .toBe('https://cloudflare-fonts.example');
+    expect(parseVercelFontOrigin(environment).origin)
+      .toBe('https://vercel-fonts.example');
+  });
+
   it('fails closed only for Cloudflare zone paths', async () => {
     const request = new NextRequest(
       'https://wiki.example/workshop/catalog',
@@ -116,6 +139,59 @@ describe('Wiki provider leaf contracts', () => {
     expect(cloudflare.status).toBe(404);
     expect(cloudflare.headers.get('Cache-Control')).toBe('no-store');
     expect(vercel.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('serves the character registry through the assets binding with open CORS', async () => {
+    const assetFetch = vi.fn(async (_request: Request) => new Response(
+      '{"schemaVersion":1,"characters":{"林若悠":2}}',
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          ETag: '"registry-abc"',
+        },
+      },
+    ));
+    const assets = { fetch: assetFetch };
+
+    const response = await serveCharacterRegistryAsset(
+      new Request('https://wiki.example/applause-character-registry.json', {
+        headers: { Origin: 'https://consumer.example' },
+      }),
+      assets,
+    );
+
+    expect(response).not.toBeNull();
+    expect(response?.status).toBe(200);
+    expect(assetFetch).toHaveBeenCalledTimes(1);
+    expect(assetFetch.mock.calls[0]?.[0]).toBeInstanceOf(Request);
+    expect(response?.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+    expect(response?.headers.get('Cache-Control')).toBe(
+      'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
+    );
+    await expect(response?.text()).resolves.toBe(
+      '{"schemaVersion":1,"characters":{"林若悠":2}}',
+    );
+  });
+
+  it('leaves non-registry paths and write methods to the framework', async () => {
+    const assetFetch = vi.fn();
+    const assets = { fetch: assetFetch };
+
+    await expect(serveCharacterRegistryAsset(
+      new Request('https://wiki.example/robots.txt'),
+      assets,
+    )).resolves.toBeNull();
+    await expect(serveCharacterRegistryAsset(
+      new Request('https://wiki.example/applause-character-registry.json', {
+        method: 'POST',
+        body: 'unexpected-write',
+      }),
+      assets,
+    )).resolves.toBeNull();
+    expect(assetFetch).not.toHaveBeenCalled();
   });
 
   it('keeps Catalog search delivery assets behind the verified API route', () => {
@@ -355,8 +431,6 @@ describe('Wiki provider leaf contracts', () => {
   it('disables the applause ranking cache on the Cloudflare provider', async () => {
     const cache = createCloudflareRankingCache({
       environment: 'preview',
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: [],
     });
 
     await expect(cache.getWeekly('2026-W28')).resolves.toBeUndefined();

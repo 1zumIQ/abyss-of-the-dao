@@ -4,10 +4,30 @@
 
 .c-changelog-page [data-slot="badge"] {
   border-radius: 0.0625rem !important;
-  border-color: rgba(211, 177, 99, 0.22) !important;
+  border-color: color-mix(in srgb, var(--gold) 22%, transparent) !important;
 }
 
 .c-changelog {
+  --changelog-back-btn-bg: color-mix(in srgb, var(--bg) 40%, transparent);
+  --changelog-back-hover-text: var(--text);
+  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
+  --changelog-section-title-text: var(--text);
+  --changelog-setting-label-text: var(--text);
+  --changelog-badge-added-bg: rgba(34, 197, 94, 0.1);
+  --changelog-badge-added-text: #4ade80;
+  --changelog-badge-added-border: rgba(34, 197, 94, 0.2);
+  --changelog-badge-removed-bg: rgba(239, 68, 68, 0.1);
+  --changelog-badge-removed-text: #f87171;
+  --changelog-badge-removed-border: rgba(239, 68, 68, 0.2);
+  --changelog-badge-updated-bg: rgba(59, 130, 246, 0.1);
+  --changelog-badge-updated-text: #60a5fa;
+  --changelog-badge-updated-border: rgba(59, 130, 246, 0.2);
+  --changelog-removed-soft-bg: rgba(239, 68, 68, 0.05);
+  --changelog-removed-soft-border: rgba(239, 68, 68, 0.15);
+  --changelog-removed-hover-bg: rgba(239, 68, 68, 0.1);
+  --changelog-removed-hover-border: rgba(239, 68, 68, 0.4);
+  --changelog-text-tag-bg: rgba(59, 130, 246, 0.08);
+  --changelog-text-tag-border: rgba(59, 130, 246, 0.15);
   padding: 1.5rem 0;
   color: var(--text-color);
 }
@@ -21,16 +41,16 @@
   text-decoration: none;
   margin-bottom: 2rem;
   padding: 0.5rem 1rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.3);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
   border-radius: 0.0625rem;
-  background-color: rgba(13, 16, 12, 0.4);
+  background-color: var(--changelog-back-btn-bg);
   transition: all 0.2s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .c-changelog__back-btn:hover {
-    background-color: rgba(194, 163, 91, 0.1);
-    color: #fff;
+    background-color: color-mix(in srgb, var(--gold) 10%, transparent);
+    color: var(--changelog-back-hover-text);
     border-color: var(--gold-bright);
   }
 }
@@ -41,7 +61,7 @@
   font-weight: 700;
   color: var(--gold-bright);
   margin-bottom: 0.75rem;
-  text-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.5);
+  text-shadow: var(--changelog-title-shadow);
 }
 
 .c-changelog__subtitle {
@@ -64,7 +84,7 @@
   max-height: calc(100dvh - 8rem);
   overflow-y: auto;
   padding-right: 1.5rem;
-  border-right: 0.0625rem solid rgba(228, 200, 120, 0.1);
+  border-right: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 10%, transparent);
   padding-bottom: 2rem;
 }
 
@@ -104,8 +124,8 @@
 @media (hover: hover) and (pointer: fine) {
   .c-changelog__nav-link:hover {
     color: var(--gold-bright);
-    background-color: rgba(228, 200, 120, 0.04);
-    border-color: rgba(228, 200, 120, 0.15);
+    background-color: color-mix(in srgb, var(--gold-bright) 4%, transparent);
+    border-color: color-mix(in srgb, var(--gold-bright) 15%, transparent);
     padding-left: 0.75rem;
   }
 }
@@ -144,7 +164,7 @@
   bottom: 0;
   left: -0.125rem;
   width: 0.125rem;
-  background: linear-gradient(to bottom, rgba(228, 200, 120, 0.15) 0, rgba(228, 200, 120, 0.15) 4.3125rem, var(--gold-bright) 4.3125rem, var(--gold-bright) 100%);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--gold-bright) 15%, transparent) 0, color-mix(in srgb, var(--gold-bright) 15%, transparent) 4.3125rem, var(--gold-bright) 4.3125rem, var(--gold-bright) 100%);
 }
 
 .c-changelog__timeline::before {
@@ -154,9 +174,9 @@
   left: -0.3125rem;
   width: 0.5rem;
   height: 0.5rem;
-  background-color: rgba(13, 16, 12, 0.95);
-  border: 0.125rem solid rgba(228, 200, 120, 0.25);
-  box-shadow: 0 0 0.25rem rgba(194, 163, 91, 0.15);
+  background-color: color-mix(in srgb, var(--bg) 95%, transparent);
+  border: 0.125rem solid color-mix(in srgb, var(--gold-bright) 25%, transparent);
+  box-shadow: 0 0 0.25rem color-mix(in srgb, var(--gold) 15%, transparent);
   transform: rotate(45deg);
 }
 
@@ -172,9 +192,9 @@
   left: -2.375rem;
   width: 0.625rem;
   height: 0.625rem;
-  background-color: rgba(13, 16, 12, 0.95);
+  background-color: color-mix(in srgb, var(--bg) 95%, transparent);
   border: 0.125rem solid var(--gold-bright);
-  box-shadow: 0 0 0.375rem rgba(194, 163, 91, 0.4);
+  box-shadow: 0 0 0.375rem color-mix(in srgb, var(--gold) 40%, transparent);
   transform: rotate(45deg);
   transition: all 0.2s ease;
 }
@@ -220,21 +240,21 @@
 }
 
 .c-changelog__badge--added {
-  background-color: rgba(34, 197, 94, 0.1);
-  color: #4ade80;
-  border: 0.0625rem solid rgba(34, 197, 94, 0.2);
+  background-color: var(--changelog-badge-added-bg);
+  color: var(--changelog-badge-added-text);
+  border: 0.0625rem solid var(--changelog-badge-added-border);
 }
 
 .c-changelog__badge--removed {
-  background-color: rgba(239, 68, 68, 0.1);
-  color: #f87171;
-  border: 0.0625rem solid rgba(239, 68, 68, 0.2);
+  background-color: var(--changelog-badge-removed-bg);
+  color: var(--changelog-badge-removed-text);
+  border: 0.0625rem solid var(--changelog-badge-removed-border);
 }
 
 .c-changelog__badge--updated {
-  background-color: rgba(59, 130, 246, 0.1);
-  color: #60a5fa;
-  border: 0.0625rem solid rgba(59, 130, 246, 0.2);
+  background-color: var(--changelog-badge-updated-bg);
+  color: var(--changelog-badge-updated-text);
+  border: 0.0625rem solid var(--changelog-badge-updated-border);
 }
 
 .c-changelog__section {
@@ -245,7 +265,7 @@
   font-family: var(--font-serif);
   font-size: 1.125rem;
   font-weight: 600;
-  color: #fff;
+  color: var(--changelog-section-title-text);
   margin-bottom: 1rem;
   border-left: 0.1875rem solid var(--gold-bright);
   padding-left: 0.5rem;
@@ -293,8 +313,8 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem;
-  background: rgba(200, 164, 90, 0.02);
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  background: color-mix(in srgb, var(--gold) 2%, transparent);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 0.0625rem;
   transition: all 0.25s ease;
   position: relative;
@@ -316,9 +336,9 @@
 @media (hover: hover) and (pointer: fine) {
   .c-changelog__card:hover {
     transform: translateY(-0.0625rem);
-    border-color: rgba(211, 177, 99, 0.35);
-    background: rgba(200, 164, 90, 0.05);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+    border-color: color-mix(in srgb, var(--gold) 35%, transparent);
+    background: color-mix(in srgb, var(--gold) 5%, transparent);
+    box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
   }
 
   .c-changelog__card:hover::before {
@@ -331,7 +351,7 @@
   flex-shrink: 0;
   width: 3.5rem;
   height: 4.5rem;
-  border: 0.0625rem solid rgba(211, 177, 99, 0.25);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
   border-radius: 0.0625rem;
   overflow: hidden;
   background-color: #000;
@@ -373,9 +393,9 @@
   display: inline-block;
   font-size: 0.6875rem;
   padding: 0.0625rem 0.25rem;
-  background-color: rgba(194, 163, 91, 0.08);
+  background-color: color-mix(in srgb, var(--gold) 8%, transparent);
   color: var(--gold-light);
-  border: 0.0625rem solid rgba(194, 163, 91, 0.15);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 15%, transparent);
   border-radius: 0.0625rem;
   margin-right: 0.25rem;
   margin-top: 0.125rem;
@@ -390,8 +410,8 @@
 .c-changelog__removed-item {
   font-size: 0.875rem;
   color: var(--text-muted);
-  background-color: rgba(239, 68, 68, 0.05);
-  border: 0.0625rem solid rgba(239, 68, 68, 0.15);
+  background-color: var(--changelog-removed-soft-bg);
+  border: 0.0625rem solid var(--changelog-removed-soft-border);
   padding: 0.1875rem 0.5rem;
   border-radius: 0.0625rem;
   text-decoration: line-through;
@@ -401,9 +421,9 @@
 @media (hover: hover) and (pointer: fine) {
   .c-changelog__removed-item:hover {
     text-decoration: line-through;
-    border-color: rgba(239, 68, 68, 0.4);
-    background-color: rgba(239, 68, 68, 0.1);
-    color: #f87171;
+    border-color: var(--changelog-removed-hover-border);
+    background-color: var(--changelog-removed-hover-bg);
+    color: var(--changelog-badge-removed-text);
   }
 }
 
@@ -421,8 +441,8 @@
   display: flex;
   gap: 1rem;
   padding: 1rem;
-  background: rgba(200, 164, 90, 0.02);
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  background: color-mix(in srgb, var(--gold) 2%, transparent);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
   border-radius: 0.0625rem;
   position: relative;
   overflow: hidden;
@@ -453,9 +473,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .c-changelog__update-item:hover {
-    background: rgba(200, 164, 90, 0.05);
-    border-color: rgba(211, 177, 99, 0.35);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+    background: color-mix(in srgb, var(--gold) 5%, transparent);
+    border-color: color-mix(in srgb, var(--gold) 35%, transparent);
+    box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
     transform: translateY(-0.0625rem);
   }
 
@@ -469,7 +489,7 @@
   flex-shrink: 0;
   width: 3.5rem;
   height: 4.5rem;
-  border: 0.0625rem solid rgba(211, 177, 99, 0.25);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
   border-radius: 0.0625rem;
   overflow: hidden;
   background-color: #000;
@@ -523,7 +543,7 @@
 
 .c-changelog__setting-label {
   font-weight: 500;
-  color: #fff;
+  color: var(--changelog-setting-label-text);
 }
 
 .c-changelog__setting-arrow {
@@ -545,9 +565,9 @@
 
 .c-changelog__text-tag {
   font-size: 0.75rem;
-  color: #60a5fa;
-  background-color: rgba(59, 130, 246, 0.08);
-  border: 0.0625rem solid rgba(59, 130, 246, 0.15);
+  color: var(--changelog-badge-updated-text);
+  background-color: var(--changelog-text-tag-bg);
+  border: 0.0625rem solid var(--changelog-text-tag-border);
   padding: 0.0625rem 0.375rem;
   border-radius: 0.0625rem;
 }
@@ -577,7 +597,7 @@
   border-radius: 0.0625rem;
   overflow: hidden;
   background-color: #000;
-  border: 0.0625rem solid rgba(211, 177, 99, 0.25);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 25%, transparent);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
 }
@@ -593,8 +613,8 @@
 
   .c-changelog__compare-avatar:hover {
     transform: translateY(-0.0625rem) scale(1.03);
-    border-color: rgba(211, 177, 99, 0.6);
-    box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.4);
+    border-color: color-mix(in srgb, var(--gold) 60%, transparent);
+    box-shadow: 0 0.25rem 0.5rem color-mix(in srgb, var(--shadow-color) 40%, transparent);
   }
 }
 
@@ -648,7 +668,7 @@
   }
 
   .c-changelog__timeline::after {
-    background: linear-gradient(to bottom, rgba(228, 200, 120, 0.15) 0, rgba(228, 200, 120, 0.15) 4.25rem, var(--gold-bright) 4.25rem, var(--gold-bright) 100%);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--gold-bright) 15%, transparent) 0, color-mix(in srgb, var(--gold-bright) 15%, transparent) 4.25rem, var(--gold-bright) 4.25rem, var(--gold-bright) 100%);
   }
 
   .c-changelog__item::before {
@@ -731,4 +751,25 @@
   .c-changelog__update-name a {
     transition: none;
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-changelog {
+  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+  --changelog-badge-added-bg: rgba(22, 163, 74, 0.12);
+  --changelog-badge-added-text: #16a34a;
+  --changelog-badge-added-border: rgba(22, 163, 74, 0.24);
+  --changelog-badge-removed-bg: rgba(220, 38, 38, 0.1);
+  --changelog-badge-removed-text: #dc2626;
+  --changelog-badge-removed-border: rgba(220, 38, 38, 0.2);
+  --changelog-badge-updated-bg: rgba(37, 99, 235, 0.1);
+  --changelog-badge-updated-text: #2563eb;
+  --changelog-badge-updated-border: rgba(37, 99, 235, 0.2);
+  --changelog-removed-soft-bg: rgba(220, 38, 38, 0.08);
+  --changelog-removed-soft-border: rgba(220, 38, 38, 0.16);
+  --changelog-removed-hover-bg: rgba(220, 38, 38, 0.14);
+  --changelog-removed-hover-border: rgba(220, 38, 38, 0.4);
+  --changelog-text-tag-bg: rgba(37, 99, 235, 0.08);
+  --changelog-text-tag-border: rgba(37, 99, 235, 0.16);
 }

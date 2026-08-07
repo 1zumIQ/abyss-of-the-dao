@@ -9,7 +9,7 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning/policy';
+
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const store = useApplauseStore();
@@ -36,10 +36,7 @@ export function CatalogAccountSettingsDialog({
   settings: AuthSettingsDialogRenderProps;
 }) {
   return (
-    <ApplauseCoreBoundary
-      enabled={settings.open}
-      publishedVersionKeys={PUBLISHED_VERSION_KEYS}
-    >
+    <ApplauseCoreBoundary enabled={settings.open}>
       <AccountSettingsDialog
         open={settings.open}
         onOpenChange={settings.onOpenChange}

@@ -2,6 +2,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  assertNextBuildFresh,
   verifyWikiRouteRuntimeBoundaries,
   WikiRouteRuntimeBoundaryError,
 } from './route-runtime-boundaries';
@@ -120,6 +122,43 @@ describe('Wiki production route runtime boundaries', () => {
     expect(() => verifyWikiRouteRuntimeBoundaries(appRoot)).toThrow(
       WikiRouteRuntimeBoundaryError,
     );
+  });
+
+  it('fails when the Next build output is stale or missing', () => {
+    const freshRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js'],
+    });
+    expect(() => assertNextBuildFresh(
+      freshRoot,
+      ['src', 'tooling', 'next.config.mjs'],
+      '.next',
+    )).not.toThrow();
+
+    const staleRoot = writeBuild({
+      fortuneChunks: ['static/chunks/shared.js'],
+      loreIndexChunks: ['static/chunks/shared.js'],
+      entryChunks: ['static/chunks/shared.js'],
+    });
+    const sourcePath = path.join(staleRoot, 'src', 'app', 'layout.tsx');
+    mkdirSync(path.dirname(sourcePath), { recursive: true });
+    writeFileSync(sourcePath, 'export default function RootLayout() {}');
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(sourcePath, future, future);
+    expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next'))
+      .toThrow(/stale/);
+    expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next'))
+      .toThrow(/build:vercel/);
+    expect(() => assertNextBuildFresh(staleRoot, ['src'], '.next', true))
+      .not.toThrow();
+
+    const missingRoot = mkdtempSync(path.join(tmpdir(), 'wiki-route-runtime-'));
+    temporaryRoots.push(missingRoot);
+    expect(() => assertNextBuildFresh(missingRoot, ['src'], '.next'))
+      .toThrow(/is missing/);
+    expect(() => assertNextBuildFresh(missingRoot, ['src'], '.next', true))
+      .toThrow(/is missing/);
   });
 });
 

@@ -168,7 +168,7 @@ dirty worktree 中的实现和验证只能作为 candidate，必须由里程碑�
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；完整发布门禁通过后按 Preview → Production 重建并验收 | Closed | baseline + integrity pair、catalog verifier 与 PG17 逐 migration fresh apply 已纳入 `verify:local`；Preview/Production 已 fresh rebuild、15 migrations、catalog parity 0、Registry adoption 与 readiness 全绿 | 无 | E-DB-001～003、E-REMOTE-001～002 |
+| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；完整发布门禁通过后按 Preview → Production 重建并验收 | Closed | baseline + integrity pair、catalog verifier 与 PGlite fresh apply 已纳入 `verify:local`，PG17 逐 migration fresh apply 以 `db:verify:pg17` 手动验证；Preview/Production 已 fresh rebuild、15 migrations、catalog parity 0、Registry adoption 与 readiness 全绿 | 无 | E-DB-001～003、E-REMOTE-001～002 |
 | REL-002 | P1 | 三个 zone 的 Production 自动部署会在整改尚未完成时扩大未验证变更 | Wiki、Workshop、Scripts 只允许 `dev` Preview；所有其它分支与 `main` 均禁止自动部署，恢复必须显式授权 | Closed | 三 zone 均为 `"**": false`、当前 PR branch `false`、`dev: true`、`main: false`；真实 minimatch owning tests 覆盖含 `/` 的分支；门禁修复后的 PR push/main merge 均未自动 build，获准验收 rollout 各环境仅一次实际 Workshop build | 无；`main` 自动部署继续关闭以控制成本 | E-REL-001、E-CI-001、E-REMOTE-001～002 |
 | REL-003 | P1 | migration backlog 由 runner 放入单一长事务，含全表回填、普通索引与强锁 | 为未来在线迁移定义 expand/backfill/validate/contract、超时、互斥与 preflight | Closed | owned runner 实现严格 lineage/hash preflight、session mutex、PG17 timeout、逐 migration transaction 和 phase contract；两套远端 fresh apply 与 second apply current 已通过 | 无；普通 build/start/request 不调用 runner | E-REL-002、E-DB-003、E-REMOTE-001～002 |
 | REL-004 | P1 | 409 navigation E2E 与当前自定义冲突对话框语义漂移 | 用真实 role/name 操作对话框，验证 cancel、reload、焦点与跨 reload server state | Closed | role/name、cancel、reload、跨 reload state 和 Escape focus 均已验证 | 无 | E-NAV-001、E-ALL-001 |
@@ -373,7 +373,7 @@ source scan 提供仅测试使用的 `@container` 与 `backdrop-filter` 类，fr
 
 | Evidence ID | 里程碑/工作树 | 精确命令或测量 | 观察结果 | 有效性 |
 | --- | --- | --- | --- | --- |
-| E-REL-001 | W0/W1 milestone | `pnpm --filter @daoyuan/architecture exec vitest run --config vitest.config.ts tests/package-scripts.test.ts` | 真实 `minimatch@10.2.5` 证明三 zone 只允许 `dev`；`main`、当前含 `/` 的 PR branch、其它一级/多级分支均被阻止；pre-push 与 `verify:local` contract 通过 | locally reproducible；未用实际部署试验门禁 |
+| E-REL-001 | W0/W1 milestone | `pnpm --filter @daoyuan/verification exec vitest run --config vitest.config.ts tests/package-scripts.test.ts` | 真实 `minimatch@10.2.5` 证明三 zone 只允许 `dev`；`main`、当前含 `/` 的 PR branch、其它一级/多级分支均被阻止；pre-push 与 `verify:local` contract 通过 | locally reproducible；未用实际部署试验门禁 |
 | E-REL-002 | W1 milestone | migration contract/runner/config Vitest + tooling ESLint + production/test typecheck | 3 files / 31 tests；旧/未来/hash lineage、mutex、timeout、rollback、resume、secret redaction 通过 | locally verified；无远端连接 |
 | E-DB-001 | W0/W1 milestone | `pnpm --filter @daoyuan/workshop db:check` | Drizzle schema/migration catalog 与 phase contract 一致 | locally verified |
 | E-DB-002 | W0～W6 milestone | `pnpm --filter @daoyuan/workshop db:verify-rebaseline`；`db:verify-current-lineage` | current journal 15 migrations；second apply 0；catalog difference 0；510 constraints、210 indexes、86/86 hardened functions、95 triggers | locally verified |
@@ -392,10 +392,10 @@ source scan 提供仅测试使用的 `@container` 与 `backdrop-filter` 类，fr
 | E-UX-002 | W5/W6 milestone | configurations error、intent、SafeReadme、pagination、button contract focused tests | reset/retry、truthful no-JS status、stable README anchor、pagination focus/live 与共享 button 契约通过 | locally verified |
 | E-A11Y-001 | W5/W6 milestone | APG/focus/token owning tests；`pnpm --filter @daoyuan/workshop test:e2e:public-production`；应用内浏览器生产构建复核 | Playwright 5 passed / 5 project skips（desktop、320、360、no-JS、forced-colors/reduced-motion）；320/360 无横向溢出，no-JS filter/HTTP navigation 可用，关键触控目标实测 44px，console 0，overlay 0 | locally verified；截图在仓库外 |
 | E-HTTP-001 | W5/W6 milestone | `pnpm --filter @daoyuan/workshop verify:http-semantics` against fresh `next start` + signed loopback Registry | disabled=404 且零 Registry I/O；config/fixture publisher/release/package=200；非法/缺失 routes=404；compat redirect=307、准确 `Location`、无 meta refresh | locally verified |
-| E-ARC-001 | W6/W8 milestone | `pnpm validate:module-boundaries`；full architecture suite；fresh baseline extraction；route/readiness inventory | 2,726 production sources；module graph SCC `[]`；side-effectful root barrel references 0；当前 Architecture 9 files / 85 tests；baseline、policy/publication/persistence/route ownership 与 readiness 全部通过 | locally verified |
+| E-ARC-001 | W6/W8 milestone | `pnpm validate:module-boundaries`；verification 包 vitest suite；route/readiness inventory | 2,726 production sources；module graph SCC `[]`；side-effectful root barrel references 0；policy/publication/persistence/route ownership 与 readiness 全部通过（2026-08-05 精简后 baseline extraction 随 `@daoyuan/architecture` 一并移除） | locally verified |
 | E-CI-001 | W1～W8 milestone | GitHub runs `30285317330` / `30291966237` / `30294023604` / `30295812085`；jobs `90041542180` / `90063617918` / `90070447021` / `90076385296`；local RSS/no-cache measurements；workflow removal 与 pre-push owning test | 前三次 run 分别暴露 Catalog timeout、Workshop lint heap OOM、Workshop typecheck heap OOM，均未抵达后续门禁；第四次在 source check 长时间运行后按用户指令强制取消，最终状态为 `completed/cancelled`。2026-07-28 按用户决定删除自动 Quality、`check:ci`/`build:ci`、heap wrappers、Catalog 单 worker 与 300 秒 timeout，改由常规本地并发的 `pnpm verify:local` + Husky pre-push 覆盖完整门禁。旧 `"*"` 规则曾为含 `/` 分支产生 `dpl_5pfngmuQu1AoXQtrqLsBd7Gvf75Q`；改用 `"**"` 且显式拒绝整改分支后，后续 branch/main Git 事件未自动产生实际 Vercel build，PR #2 在本地门禁后合并 | GitHub automatic CI disabled by accepted decision；rollout 见 E-REMOTE-001～002 |
 | E-SEC-001 | 2026-07-28 dependency hardening | `pnpm audit:prod`；Sharp/CSS owning tests；fresh `pnpm build` | Next `16.2.12`、PostCSS `8.5.23`、Sharp `0.35.3`；PostCSS 显式 `map: false`；图片在任何 libvips 调用前只允许 JPEG/PNG/WebP signature，并双重 block GIF/TIFF/VIPS loader。Production audit 只剩 `minimatch@3/5/9` CLI/build 路径中的 `GHSA-mh99-v99m-4gvg`，因没有兼容旧 major 的 `brace-expansion` 修复而显式评审忽略；这些路径不接收产品用户 glob，依赖方兼容升级后必须删除例外 | locally verified；审计位于 `verify:local` 首步与 Husky pre-push，不新增 GitHub CI |
-| E-ALL-001 | 2026-07-28 current local closure | 当前工作树 fresh 执行 `pnpm verify:local`；其内部覆盖 production audit、`pnpm check`、数据库/PG17、WASM、navigation、字面 `pnpm build`、bundle/trace、HTTP 与 production browser gates | 当前工作树全绿；Catalog 25 files passed / 1 skipped、270 tests passed / 1 skipped；Architecture 9 files / 85 tests；Workshop unit 419 files / 3,243 tests；DB/PGlite/PG17 parity 与 concurrency invariants 通过；Rust 7/7、Navigation 5/5、root build 4/4、HTTP semantics、production browser 5 passed / 5 project skips；40MP peak 602 MiB / 704 MiB | locally verified；本条只引用本轮 fresh 结果，未读取远端 Provider、不执行外部写入 |
+| E-ALL-001 | 2026-07-28 current local closure | 当前工作树 fresh 执行 `pnpm verify:local`；其内部覆盖 production audit、`pnpm check`、数据库/PG17、WASM、navigation、字面 `pnpm build`、bundle/trace、HTTP 与 production browser gates | 当前工作树全绿；Catalog 25 files passed / 1 skipped、270 tests passed / 1 skipped；Architecture 9 files / 85 tests；Workshop unit 419 files / 3,243 tests；DB/PGlite/PG17 parity 与 concurrency invariants 通过；Rust 7/7、Navigation 5/5、root build 4/4、HTTP semantics、production browser 5 passed / 5 project skips；40MP peak 602 MiB / 704 MiB | locally verified；本条只引用本轮 fresh 结果，未读取远端 Provider、不执行外部写入。2026-08-05 精简后 PG17 与 40MP 资源预算改为手动命令（`db:verify:pg17`、`verify:image-normalizer-resources`），不再属于 `verify:local` |
 | E-EXT-001 | W7 external capability preflight | 可用 connector metadata；Vercel CLI 54.21.1 的 `env`、`blob`、`integration resource` 离线 help；Vercel 官方 secret rotation 文档 | connector/CLI 无 Neon/Blob rotate 操作；环境变量只作用于新 deployment，旧 deployment 保留旧值；maintenance secret 的旧值失效因此必需一次 Preview redeploy | historical blocker；未读取凭据值，未连接项目/Provider/数据库，后由 E-EXT-002 取代 |
 | E-EXT-002 | W8 authorization checkpoint | 2026-07-28 用户明确确认及后续操作要求 | 取消 Preview secret 轮换/旧值失效前置条件并接受剩余风险；先允许本地门禁后 push，随后明确授权 GitHub、Workshop Preview/Production 部署与两个精确数据库 rebuild；自动 GitHub CI 保持停用 | authorization scoped；外部执行已按 E-REMOTE-001～002 完成 |
 | E-ENV-001 | W9 operator boundary | isolated runner 9 tests；Workshop production/test typecheck；focused ESLint；`pnpm --filter @daoyuan/workshop env:run:production db:preflight:production` | runner 只复制 `.vercel/project.json` 到临时目录、以 `vercel env run --cwd` 注入远端变量、通过 `pnpm --dir` 执行并始终清理；父环境 allowlist 拒绝应用/Provider 变量、`VERCEL_TOKEN` 与其它 token/key；真实只读调用命中 Production provider `dawn-butterfly-89126363`、`neondb`、PG 17.10、journal 15、Registry 四表各 1 行，证明 app-local/exported Preview env 不再覆盖 | locally tested + trusted Production readback；未输出、复制或 hash credential |
@@ -417,11 +417,8 @@ pnpm --filter @daoyuan/workshop test:e2e:public-production
 pnpm --filter @daoyuan/workshop db:check
 pnpm --filter @daoyuan/workshop db:verify-rebaseline
 pnpm --filter @daoyuan/workshop db:verify-current-lineage
-pnpm --filter @daoyuan/workshop db:verify:pg17
 pnpm validate:module-boundaries
-pnpm validate:architecture-baselines
 pnpm --filter @daoyuan/workshop verify:resolver-wasm
-pnpm --filter @daoyuan/workshop verify:image-normalizer-resources
 pnpm --filter @daoyuan/workshop build
 pnpm --filter @daoyuan/workshop verify:next-build-budgets
 pnpm --filter @daoyuan/workshop verify:http-semantics
@@ -430,10 +427,11 @@ pnpm build
 ```
 
 REL-001 收口中的 rebaseline 子路径还可单独运行
-`pnpm --filter @daoyuan/workshop db:verify-rebaseline:pg17`；最终门禁使用上表
-覆盖 current lineage 与并发套件的 `db:verify:pg17`。PG17 verifier 固定
-`--pull=never` 和无网络容器，只在操作者已显式缓存 ADR 所列 image digest
-后运行；`verify:local` 不隐式下载容器镜像。
+`pnpm --filter @daoyuan/workshop db:verify-rebaseline:pg17`；需要官方
+PostgreSQL 17 语义时手动运行覆盖 current lineage 与并发套件的
+`db:verify:pg17`。PG17 verifier 固定 `--pull=never` 和无网络容器，只在操作者
+已显式缓存 ADR 所列 image digest 后运行；`verify:local` 不隐式下载容器镜像。
+`verify:image-normalizer-resources` 作为手动命令保留，不进入本地门禁。
 
 涉及真实外部 provider 的验证必须使用独立命令、唯一前缀、成本上限和
 `finally` cleanup；在相关决策确认前不进入普通本地 test。
