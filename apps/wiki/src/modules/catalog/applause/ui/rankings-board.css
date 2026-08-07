@@ -1,5 +1,5 @@
 /* ==========================================================================
-   人物热度榜( applause rankings )
+   排行榜( applause rankings )
    「金榜」意象:三甲 podium + 发丝线榜单;期次归档收进切换器内的选择器弹层。
    全部走 tokens.css 现有令牌(墨金/绢纸双主题),不新增颜色与字体。
    ========================================================================== */
@@ -31,10 +31,6 @@
 
 .c-rankings-board__header .c-page-header__version-control {
   margin-top: 0;
-}
-
-.c-rankings-board__title-accent {
-  color: var(--gold-bright);
 }
 
 .c-rankings-board__subtitle {

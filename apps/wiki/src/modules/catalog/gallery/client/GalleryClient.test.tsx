@@ -1192,7 +1192,7 @@ describe('GalleryClient', () => {
     expect(trigger.closest('.c-action-drawer')).toHaveClass('c-action-drawer--expand-left');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    const rankingsLink = screen.getByRole('link', { name: '人物热度榜' });
+    const rankingsLink = screen.getByRole('link', { name: '排行榜' });
     expect(rankingsLink).toHaveAttribute('href', '/applause/rankings');
     expect(rankingsLink).toHaveClass(
       'c-page-header__utility-link',

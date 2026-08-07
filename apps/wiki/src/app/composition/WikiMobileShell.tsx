@@ -42,7 +42,7 @@ function resolveWikiMobileSection(pathname: string): WikiMobileSection | undefin
   const [first, second] = segments;
 
   if (first === 'changelog') return 'changelog';
-  // 热度榜作为人物小全的一部分,共享人物区段的移动端 chrome 与标签高亮
+  // 排行榜作为人物小全的一部分,共享人物区段的移动端 chrome 与标签高亮
   if (first === 'applause') return 'character';
   if (first !== undefined && !normalizeVersionKey(first)) return undefined;
   if (second === 'lore') return 'lore';

@@ -337,7 +337,7 @@ describe('ApplauseStore', () => {
 
   it.each([
     ['weekly', '周榜加载失败，请稍后再试'],
-    ['full', '热度榜加载失败，请稍后再试'],
+    ['full', '排行榜加载失败，请稍后再试'],
   ] as const)('describes a failed %s ranking request as a ranking read failure', async (
     ranking,
     message,

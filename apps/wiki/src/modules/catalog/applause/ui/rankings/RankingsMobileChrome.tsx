@@ -57,7 +57,7 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
 
   return (
     <MobileShellChrome
-      title="热度榜"
+      title="排行榜"
       leadingActions={(
         <Link
           href={versionPath(defaultVersion) as Route}
