@@ -41,7 +41,7 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 | `discovery` | 无 | featured ready、列数已测 | resolved Top N + 去重后的稳定随机尾部 | 普通第 0 行，整行框选 |
 | `discovery` | 有 | 任意 | 全部候选稳定随机 | 不渲染骨架、框或标签 |
 | `ranked` | 无 | 周榜 ready、列数未知 | resolved Top N + 去重后的本周 ranked 尾部 | 单行骨架，测量后框选第 0 行 |
-| `ranked` | 无 | 周榜与列数 ready | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
+| `ranked` | 无 | 周榜 ready、列数已测 | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
 | `ranked` | 无 | 周榜未 ready（idle/loading/failed/不完整）、列数已测 | 稳定随机候选，不应用半套排序 | 普通第 0 行（SSR Top N + 随机尾部），整行框选 |
 | `ranked` | 无 | 周榜未 ready、列数未知 | 稳定随机候选，不应用半套排序 | 单行骨架 |
 | `ranked` | 有 | 周榜 idle/loading | 稳定随机候选，不应用半套排序 | 不渲染骨架、框或标签 |
