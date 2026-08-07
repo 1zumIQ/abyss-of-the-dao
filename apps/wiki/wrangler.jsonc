@@ -26,7 +26,7 @@
     "enabled": true
   },
   "triggers": {
-    "crons": ["5 16 * * 0"]
+    "crons": ["1 16 * * 1"]
   },
   "observability": {
     "logs": {
@@ -46,7 +46,7 @@
         "binding": "IMAGES"
       },
       "triggers": {
-        "crons": ["5 16 * * 0"]
+        "crons": ["1 16 * * 1"]
       }
     }
   }
