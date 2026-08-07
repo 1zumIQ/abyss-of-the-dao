@@ -27,8 +27,8 @@ export const FallbackApplauseActionButton = forwardRef<
         ref={ref}
         type={type}
         className={[
-          'c-character-action-button',
-          `c-character-action-button--${actionSize}`,
+          'c-icon-button',
+          actionSize === 'compact' && 'c-icon-button--compact',
           className,
         ].filter(Boolean).join(' ')}
         {...props}

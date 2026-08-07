@@ -205,7 +205,7 @@
 .c-character-detail__hero-actions .c-applause-button {
   --icon-button-size: 2.25rem;
   --icon-button-icon-size: 1.125rem;
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  --icon-button-bg: color-mix(in srgb, var(--panel) 85%, transparent);
 }
 
 .c-character-detail__stats-trigger {

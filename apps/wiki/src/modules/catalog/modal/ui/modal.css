@@ -594,11 +594,6 @@
   color: var(--gold-bright);
 }
 
-.c-icon-button.c-embed-modal__wiki-link:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
-}
-
 .c-character-modal__summary {
   display: grid;
   gap: 1rem;
@@ -631,22 +626,56 @@
 .c-icon-button {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;
-  --icon-button-bg: color-mix(in srgb, var(--panel-soft) 95%, transparent);
+  --icon-button-bg: color-mix(in srgb, var(--panel) 94%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   padding: 0;
   width: var(--icon-button-size);
+  min-width: var(--icon-button-size);
   height: var(--icon-button-size);
+  min-height: var(--icon-button-size);
   border: 0.0625rem solid var(--button-border);
   border-radius: 62.4375rem;
   color: var(--text);
   background: var(--icon-button-bg);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
 }
 
 .c-icon-button svg {
+  flex: 0 0 auto;
   width: var(--icon-button-icon-size);
   height: var(--icon-button-icon-size);
+}
+
+.c-icon-button:hover:not(:disabled) {
+  --icon-button-bg: var(--panel-strong);
+  color: var(--gold-bright);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+}
+
+.c-icon-button:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-icon-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.c-icon-button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .c-character-modal__absolute-controls {
@@ -660,10 +689,6 @@
   height: var(--modal-header-track-height, 2.125rem);
   /* Rank logo scales past the track height; keep edges paintable. */
   overflow: visible;
-}
-
-.c-icon-button:hover {
-  --icon-button-bg: var(--panel-soft);
 }
 
 .c-action-drawer__panel {
