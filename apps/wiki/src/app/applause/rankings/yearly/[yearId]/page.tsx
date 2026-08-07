@@ -43,7 +43,7 @@ export default async function YearlyRankingsBoardPage({
       {board ? (
         <RankingsBoardList
           title={`${yearId} 年点赞排行`}
-          subtitle={board.periodId === yearId ? '仅展示当年获得点赞的人物' : undefined}
+          subtitle="仅展示当年获得点赞的人物"
           entries={board.entries}
         />
       ) : (

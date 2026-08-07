@@ -18,6 +18,7 @@ import {
   APPLAUSE_CRON_TOKEN_HEADER,
   APPLAUSE_RANKINGS_BOARD_PATH,
   buildWeeklyCronRequest,
+  dispatchWeeklyCronRevalidation,
   isAuthorizedCronRequest,
   revalidateWeeklyApplausePages,
 } from './cron-revalidate';
@@ -61,5 +62,34 @@ describe('weekly applause cron revalidation', () => {
     expect(request.method).toBe('POST');
     expect(new URL(request.url).pathname).toBe(APPLAUSE_CRON_ROUTE_PATH);
     expect(request.headers.get(APPLAUSE_CRON_TOKEN_HEADER)).toBe('secret');
+  });
+
+  it('dispatches one token-carrying request through the provided handler and reports the status', async () => {
+    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
+    const dispatch = vi.fn(async (request: Request) => {
+      expect(request.method).toBe('POST');
+      expect(new URL(request.url).pathname).toBe(APPLAUSE_CRON_ROUTE_PATH);
+      expect(request.headers.get(APPLAUSE_CRON_TOKEN_HEADER)).toBe('secret');
+      return new Response(null, { status: 204 });
+    });
+    const log = vi.fn();
+
+    const result = await dispatchWeeklyCronRevalidation(dispatch, { log });
+
+    expect(result).toEqual({ dispatched: true, status: 204 });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'completed', status: 204 }));
+  });
+
+  it('skips the dispatch without a deployment token and records the skip', async () => {
+    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, undefined);
+    const dispatch = vi.fn();
+    const log = vi.fn();
+
+    const result = await dispatchWeeklyCronRevalidation(dispatch, { log });
+
+    expect(result).toEqual({ dispatched: false });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: 'skipped' }));
   });
 });
