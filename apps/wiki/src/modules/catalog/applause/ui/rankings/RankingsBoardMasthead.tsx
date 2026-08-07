@@ -26,9 +26,7 @@ export function RankingsBoardMasthead({
     <>
       <header className="c-page-header c-rankings-board__header">
         <div className="c-page-header__copy">
-          <h1>
-            人物<span className="c-rankings-board__title-accent">热度榜</span>
-          </h1>
+          <h1>排行榜</h1>
           <p className="c-rankings-board__subtitle">{subtitle}</p>
         </div>
         <div className="c-page-header__version-control">

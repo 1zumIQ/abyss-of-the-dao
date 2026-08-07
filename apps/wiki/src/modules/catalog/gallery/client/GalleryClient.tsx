@@ -263,17 +263,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onReset: resetFilters,
         }}
         menu={{
-          label: '人物排序、筛选与设置',
+          label: '人物筛选、排序与设置',
           badgeCount: activeFilterCount,
           items: [
-            {
-              kind: 'action',
-              key: 'rankings',
-              label: '人物热度榜',
-              icon: Trophy,
-              onSelect: () => router.push('/applause/rankings'),
-            },
-            { kind: 'separator', key: 'rankings-separator' },
             {
               kind: 'custom',
               key: 'quick-toggles',
@@ -311,7 +303,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 />
               ),
             },
-            { kind: 'separator', key: 'filters-separator' },
+            { kind: 'separator', key: 'sort-rankings-separator' },
+            {
+              kind: 'action',
+              key: 'rankings',
+              label: '排行榜',
+              icon: Trophy,
+              onSelect: () => router.push('/applause/rankings'),
+            },
+            { kind: 'separator', key: 'rankings-filters-separator' },
             {
               kind: 'custom',
               key: 'filter-actions',
@@ -382,8 +382,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           <WikiMainNavigationLink
             href="/applause/rankings"
             className="c-page-header__utility-link"
-            title="热度榜"
-            aria-label="人物热度榜"
+            title="排行榜"
+            aria-label="排行榜"
           >
             <Trophy className="h-4.5 w-4.5" />
           </WikiMainNavigationLink>

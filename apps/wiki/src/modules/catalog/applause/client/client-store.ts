@@ -2190,7 +2190,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
       } else if (isServiceStatus(response.status)) {
         this.enterServiceCooldown(
-          '热度榜加载失败，请稍后再试',
+          '排行榜加载失败，请稍后再试',
           this.serviceCooldownSeconds(response),
         );
         return;
