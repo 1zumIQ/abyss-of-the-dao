@@ -29,29 +29,31 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 
 ## 3. 状态模型
 
-排序意图、筛选状态、周榜状态和列数状态彼此独立：
+排序意图、筛选状态、周榜状态和列数状态彼此独立。SSR Top N 首行只依赖 resolved featured Top 与列数测量，与周榜状态无关；周榜快照只驱动 `ranked` 尾部与徽标：
 
-| 排序意图 | 搜索/筛选 | 周榜/列数 | 人物顺序 | 首行表现 |
+| 排序意图 | 搜索/筛选 | 首行与周榜/列数状态 | 人物顺序 | 首行表现 |
 | --- | --- | --- | --- | --- |
-| `legacy` | 无 | 周榜 loading 或列数未知 | 传统排序候选保持可用 | 单行骨架；ready 后从传统尾部去重 |
-| `legacy` | 无 | 完整周榜与列数 ready | resolved Top N + 去重后的传统排序尾部 | 普通第 0 行，整行框选 |
+| `legacy` | 无 | featured ready、列数未知 | 传统排序候选保持可用 | 单行骨架；测量后把 Top N 从传统尾部抽出注入第 0 行 |
+| `legacy` | 无 | featured ready、列数已测 | resolved Top N + 去重后的传统排序尾部 | 普通第 0 行，整行框选 |
 | `legacy` | 有 | 任意 | 全部候选按传统顺序 | 不渲染骨架、框或标签 |
 | `discovery` | 无 | seed 尚未就绪 | 暂不输出人物 | SSR 单行响应式骨架 |
-| `discovery` | 无 | 周榜 loading 或列数未知 | seed 就绪后展示稳定随机候选 | 单行骨架，无框和标签 |
-| `discovery` | 无 | 完整周榜与列数 ready | resolved Top N + 去重后的稳定随机尾部 | 普通第 0 行，整行框选 |
+| `discovery` | 无 | featured ready、列数未知 | seed 就绪后展示稳定随机候选 | 单行骨架，无框和标签 |
+| `discovery` | 无 | featured ready、列数已测 | resolved Top N + 去重后的稳定随机尾部 | 普通第 0 行，整行框选 |
 | `discovery` | 有 | 任意 | 全部候选稳定随机 | 不渲染骨架、框或标签 |
-| `ranked` | 无 | 周榜 loading | 保留稳定随机候选，不应用半套排序 | 单行骨架 |
 | `ranked` | 无 | 周榜 ready、列数未知 | resolved Top N + 去重后的本周 ranked 尾部 | 单行骨架，测量后框选第 0 行 |
 | `ranked` | 无 | 周榜与列数 ready | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
+| `ranked` | 无 | 周榜未 ready（idle/loading/failed/不完整）、列数已测 | 稳定随机候选，不应用半套排序 | 普通第 0 行（SSR Top N + 随机尾部），整行框选 |
+| `ranked` | 无 | 周榜未 ready、列数未知 | 稳定随机候选，不应用半套排序 | 单行骨架 |
 | `ranked` | 有 | 周榜 idle/loading | 稳定随机候选，不应用半套排序 | 不渲染骨架、框或标签 |
 | `ranked` | 有 | 周榜 ready | 完整 ranked 数组 | 不框选 |
-| `discovery` | 无 | featured `unavailable`、本周可用 | 稳定随机候选 | 不渲染骨架、框或标签 |
-| `legacy` | 无 | featured `unavailable`、本周可用 | 传统排序候选 | 不渲染骨架、框或标签 |
+| `discovery` | 无 | featured `unavailable`、列数已测 | 稳定随机候选 | 不渲染骨架、框或标签 |
+| `legacy` | 无 | featured `unavailable`、列数已测 | 传统排序候选 | 不渲染骨架、框或标签 |
 | `ranked` | 无 | featured `unavailable`、本周可用 | 本周 ranked 候选 | 不渲染骨架、框或标签 |
-| `legacy` | 无 | 本周 failed / 不完整 | 保持传统排序 | 不渲染骨架、框或标签 |
-| `discovery` / `ranked` | 任意 | 本周 failed / 不完整 | 稳定随机降级 | 不渲染骨架、框或标签 |
+| `legacy` | 无 | 本周 failed / 不完整 | 传统排序尾部 + SSR Top N 首行 | 普通第 0 行，整行框选 |
+| `discovery` | 无 | 本周 failed / 不完整 | 稳定随机尾部 + SSR Top N 首行 | 普通第 0 行，整行框选 |
+| `ranked` | 无 | 本周 failed / 不完整 | 稳定随机降级 + SSR Top N 首行 | 普通第 0 行，整行框选 |
 
-本周失败时，`legacy` 仍是完整的传统排序，只失去装饰性热榜首行；`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。featured `unavailable` 时三种模式都不渲染首行，不 toast。
+本周失败或计数不完整时，`legacy` 仍是完整的传统排序、`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`（`legacy` 为 `legacy`），不能把降级视图描述成“已完成排序”。SSR Top N 首行由 SSR 快照持有，与本周状态无关：本周 failed / 不完整时首行照常渲染。featured `unavailable` 时三种模式都不渲染首行，不 toast。
 
 ## 4. 数据流与模块边界
 
@@ -176,12 +178,12 @@ weekCount 降序
 
 Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`，只消费本周 `characterId → weekCount` Map 与 `rankings`（供 ranked 排序与徽标），不携带 featured 数据；featured Top N 完全来自 SSR `initialData`。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
 
-本周读取失败后的规则分两类：
+本周读取失败后的规则分两类，均不影响 SSR Top N 首行：
 
-- malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架；`legacy` 保持传统顺序，`discovery` / `ranked` 稳定随机降级。不会后台自动重试，用户显式切换到周榜排序可以再次调用 `ensureWeeklyRanking()`。
+- malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed；`legacy` 保持传统顺序，`discovery` / `ranked` 稳定随机降级，SSR Top N 首行照常渲染。不会后台自动重试，用户显式切换到周榜排序可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：周榜 segment 不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-若 SSR 阶段 featured Top 为 `unavailable`，客户端不渲染首行、不 toast、不从本周 Map 派生替代品。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；featured 首行由 SSR 快照持有，在页面上不随本周 patch 变化。
+若 SSR 阶段 featured Top 为 `unavailable`，客户端不渲染首行、不 toast、不从本周 Map 派生替代品。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；featured 首行由 SSR 快照持有，在页面上不随本周 patch 变化，也不随本周失败或计数不完整而消失。
 
 人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 
@@ -192,10 +194,10 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 随机与周榜模式的首绘分为三个阶段，不能混写成一个同步状态：
 
 1. **seed pending（SSR/hydration）**：服务端不知道 document seed，只输出首行骨架，不输出随机人物尾部。
-2. **columns pending**：客户端已有 seed 后可以显示稳定随机尾部；网格尚未测得精确列数时继续显示响应式单行骨架。
+2. **columns pending**：客户端已有 seed 后可以显示稳定随机尾部；网格尚未测得精确列数时继续显示响应式单行骨架。列数未知是 featured 骨架的唯一来源——SSR Top N 数据已随 RSC 就绪，但服务端无法预知视口列数，首行只能在列数测量后渲染。
 3. **measured**：网格报告实际列数，骨架数量、人物分行和 Top N 全部使用 `min(列数, 7)` 的同一上限。
 
-传统模式的尾部顺序不依赖随机 seed，因此 SSR 可以在热榜骨架之后直接输出确定的传统排序人物；周榜和列数 ready 后只把 Top N 从同一尾部抽出并注入第 0 行，不重排剩余人物。
+传统模式的尾部顺序不依赖随机 seed，因此 SSR 可以在热榜骨架之后直接输出确定的传统排序人物；列数测量后只把 SSR Top N 从同一尾部抽出并注入第 0 行，不重排剩余人物。本周周榜只影响 `ranked` 尾部，不参与首行时序：周榜在途、失败或计数不完整都不延迟或取消首行。
 
 未测量骨架当前渲染 8 个 inert placeholder。CSS 使用一条显式 row、`grid-auto-flow: column` 和隐式列，把超过当前可见列数的 placeholder 横向裁切；它们不会换成第二行，也不会退化成一张全宽巨型卡片。若未来 shell 最大列数超过 8，必须一起更新常量和 SSR 回归测试。
 
@@ -211,7 +213,7 @@ Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRankin
 
 列数、卡片行高、骨架、人物 chunk 和 virtualizer estimate 不得各自维护不同断点或魔法数字。
 
-ready 首行增加的纵向空间等于 `--featured-row-padding-block-start + --featured-row-padding-block-end`；virtualizer 直接读取并相加这两个真实 padding token，不维护可能漂移的派生总量 token，也不把 `--character-grid-gap` 重复计入。该变化属于周榜 ready 的一次原子切换；不能造成持续抖动、自动改写 `scrollY` 或与下一行书签重叠。virtualizer 必须：
+ready 首行增加的纵向空间等于 `--featured-row-padding-block-start + --featured-row-padding-block-end`；virtualizer 直接读取并相加这两个真实 padding token，不维护可能漂移的派生总量 token，也不把 `--character-grid-gap` 重复计入。该变化属于列数测量的原子切换（SSR Top N 只依赖列数，不依赖周榜）；不能造成持续抖动、自动改写 `scrollY` 或与下一行书签重叠。virtualizer 必须：
 
 - 对 ready 的人物第 0 行把 chrome 高度加入 estimate。
 - featured chrome 加入/移除时重新 measure。
