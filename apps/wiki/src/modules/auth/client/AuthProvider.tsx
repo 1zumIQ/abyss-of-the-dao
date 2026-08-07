@@ -36,6 +36,7 @@ export type AuthContextValue = {
     input: string | URL,
     init?: RequestInit,
   ): Promise<Response>;
+  logout(): Promise<boolean>;
   openSettings(): void;
   requireConsumer(consumerPolicyId: ConsumerPolicyId): boolean | Promise<boolean>;
   requireSession(): boolean | Promise<boolean>;
@@ -83,6 +84,7 @@ const AuthContext = createContext<AuthContextValue>({
   dismissPrompt: () => undefined,
   expireSession: () => undefined,
   fetchConsumer: (_consumerPolicyId, input, init) => globalThis.fetch(input, init),
+  logout: async () => false,
   openSettings: () => undefined,
   // Isolated render helpers can omit the root provider. Their business
   // capability remains the write authority in that fallback.
@@ -371,10 +373,14 @@ export function AuthProvider({
     facade.startLogin(intent);
   }, [facade, promptLoginReady]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (): Promise<boolean> => {
     setSettingsError(undefined);
     const result = await facade.logout();
-    if (result.kind === 'failure') setSettingsError('退出失败，请稍后重试');
+    if (result.kind === 'failure') {
+      setSettingsError('退出失败，请稍后重试');
+      return false;
+    }
+    return true;
   }, [facade]);
 
   const context = useMemo<AuthContextValue>(() => ({
@@ -384,6 +390,7 @@ export function AuthProvider({
     dismissPrompt,
     expireSession,
     fetchConsumer,
+    logout,
     openSettings,
     requireConsumer,
     requireSession,
@@ -391,6 +398,7 @@ export function AuthProvider({
     dismissPrompt,
     expireSession,
     fetchConsumer,
+    logout,
     openSettings,
     requireConsumer,
     requireSession,

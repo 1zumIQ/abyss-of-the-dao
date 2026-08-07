@@ -171,6 +171,15 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('uses local Wiki configuration for standalone Cloudflare development', () => {
+    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
+    const command = wikiPackage.scripts?.['dev:cloudflare'] ?? '';
+
+    expect(command).toContain('node --env-file=.env.local');
+    expect(command).not.toContain('.env.cloudflare.preview');
+    expect(rootPackage.scripts?.['dev:wiki']).toBe('pnpm --filter @daoyuan/wiki dev');
+  });
+
   it('keeps database migration commands explicit and forward-only', () => {
     const commands = scriptValues(workshopPackage).join('\n');
 
