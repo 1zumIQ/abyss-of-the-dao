@@ -611,6 +611,18 @@ function wrapRangeWithTerm(
 
   try {
     const contents = range.extractContents();
+    // A dao-term with no visible text renders as a blank underlined stub that is
+    // still clickable (shadow button underlines whitespace). This can only happen
+    // when the resolved range covers text nodes whose live content no longer
+    // matches the snapshot (host rewrote the covered text to whitespace/empty
+    // after extraction). Never create that state: restore the content and let the
+    // controller re-snapshot, where whitespace-only nodes drop out of the runs.
+    if (!hasVisibleText(contents)) {
+      if (contents.hasChildNodes()) {
+        range.insertNode(contents);
+      }
+      return undefined;
+    }
     try {
       term.append(contents);
       // After extractContents the live Range is collapsed at the extraction point and
@@ -644,6 +656,11 @@ function wrapRangeWithTerm(
 
 function capturePoint(container: Node, offset: number): StaticPoint {
   return { node: container, offset };
+}
+
+/** True when the fragment contains at least one non-whitespace character. */
+function hasVisibleText(fragment: DocumentFragment): boolean {
+  return Boolean(fragment.textContent?.trim());
 }
 
 function nodeLength(node: Node): number {

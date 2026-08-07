@@ -74,6 +74,58 @@ function createBridgeWithListeners(): {
   return { bridge, listeners };
 }
 
+/**
+ * Bridge whose `tavern-assistant-message` eligibility can be flipped mid-run.
+ * Mirrors SillyTavern: getChatMessages reports the message as hidden/unhidden,
+ * so the widget stops reconciling the message while it is hidden.
+ */
+function createEligibilityFlipBridge(): {
+  bridge: TavernBridge;
+  listeners: Map<string, (...args: unknown[]) => void>;
+  hidden: { value: boolean };
+} {
+  const listeners = new Map<string, (...args: unknown[]) => void>();
+  const hidden = { value: false };
+  const bridge: TavernBridge = {
+    tavern_events: {
+      STREAM_TOKEN_RECEIVED: 'stream_token_received',
+      GENERATION_STARTED: 'generation_started',
+      GENERATION_ENDED: 'generation_ended',
+      GENERATION_STOPPED: 'generation_stopped',
+      CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+      MESSAGE_UPDATED: 'message_updated',
+      MESSAGE_EDITED: 'message_edited',
+      MESSAGE_SWIPED: 'message_swiped',
+      MORE_MESSAGES_LOADED: 'more_messages_loaded',
+    },
+    eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+      return { stop: vi.fn() };
+    }),
+    retrieveDisplayedMessage: vi.fn((messageId: number) => ({
+      length: 1,
+      get: () => document.querySelector(`#message-${messageId} .mes_text`),
+    })),
+    getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
+      if (messageId !== 1) {
+        return [];
+      }
+      const element = document.querySelector('#message-1');
+      const isUser = element?.getAttribute('is_user') === 'true';
+      const isSystem = element?.getAttribute('is_system') === 'true';
+      const role = isUser ? 'user' : isSystem ? 'system' : 'assistant';
+      if (options?.role === 'assistant' && role !== 'assistant') {
+        return [];
+      }
+      if (options?.hide_state === 'unhidden' && hidden.value) {
+        return [];
+      }
+      return [{ message_id: 1, role, is_hidden: hidden.value }];
+    }),
+  };
+  return { bridge, listeners, hidden };
+}
+
 describe('streaming highlight controller + tavern adapter', () => {
   beforeEach(() => {
     vi.stubGlobal('SillyTavern', undefined);
@@ -2013,6 +2065,47 @@ describe('streaming highlight controller + tavern adapter', () => {
     controller.dispose();
   });
 
+  it('refresh sweeps blank widget terms even when their message root is not scanned', () => {
+    const { bridge } = createBridgeWithListeners();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-blank-sweep',
+      root: document.body,
+      scanRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+
+    // A widget-owned term whose light DOM was emptied to whitespace (clickable
+    // underlined stub) inside a message that no longer matches the scan root
+    // selector — e.g. host rewrote the covered text while the message was hidden.
+    const orphan = document.createElement('div');
+    orphan.className = 'non-message';
+    orphan.innerHTML = '<span class="text_segment">  </span>';
+    const blankTerm = document.createElement('dao-term');
+    blankTerm.setAttribute('data-dao-widget-id', 'w-blank-sweep');
+    blankTerm.setAttribute('data-term-id', 'character:林雪');
+    blankTerm.textContent = ' \n ';
+    orphan.append(blankTerm);
+    document.body.append(orphan);
+
+    controller.refreshAll();
+
+    expect(blankTerm.isConnected).toBe(false);
+    // The unwrapped whitespace content stays in place (no text loss).
+    expect(orphan.textContent).toBe('   \n ');
+    expect(orphan.querySelector('dao-term')).toBeNull();
+
+    controller.dispose();
+  });
+
   it('bounds retained inactive message state and rehydrates an evicted root on mutation', async () => {
     document.body.innerHTML = `<main id="chat">${Array.from({ length: 129 }, (_, index) => {
       const messageId = index + 1;
@@ -2057,6 +2150,135 @@ describe('streaming highlight controller + tavern adapter', () => {
 
     expect(controller.getMessageState(1)).toBeDefined();
     expect(evictedRoot.querySelector('dao-term')?.textContent).toBe('林雪');
+    controller.dispose();
+  });
+
+  it('keeps a blank term while the message is ineligible and sweeps it on refresh (default rules + eligibility flip)', () => {
+    const defaultRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
+    const { bridge, hidden } = createEligibilityFlipBridge();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules: defaultRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-flip',
+      root: document.body,
+      scanRules: defaultRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+    const messageElement = document.querySelector('#message-1')!;
+
+    root.textContent = '林雪出现';
+    controller.processRoots([root], 'reconcile');
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+
+    // Host hides the message mid-lifecycle: bridge metadata and DOM both flip.
+    hidden.value = true;
+    messageElement.setAttribute('hidden', '');
+    // Host then rewrites the covered text to whitespace inside the live term.
+    const term = root.querySelector('dao-term')!;
+    term.textContent = ' \n ';
+    controller.handleMutations([{
+      type: 'characterData',
+      target: term.firstChild as Node,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+
+    // Ineligible roots are not reconciled: the blank stub persists (the exact
+    // residue the production build left behind until refresh).
+    expect(term.isConnected).toBe(true);
+    expect(term.textContent).toBe(' \n ');
+
+    // Unhide + refresh: the sweep must remove the blank term with content intact.
+    hidden.value = false;
+    messageElement.removeAttribute('hidden');
+    controller.refreshAll();
+
+    expect(root.querySelector('dao-term')).toBeNull();
+    expect(root.textContent).toBe(' \n 出现');
+    controller.dispose();
+  });
+
+  it('resumes correct highlighting after eligibility flips back mid-stream (default rules)', async () => {
+    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+      getContext: () => ({ streamingProcessor: { messageId: 1 } }),
+    };
+    const defaultRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
+    const { bridge, hidden } = createEligibilityFlipBridge();
+    const eventBridge = createTavernEventBridge(bridge);
+    const binding = createMessageBindingResolver({
+      root: document.body,
+      scanRules: defaultRules,
+      tavernBridge: bridge,
+    });
+    const controller = createStreamingHighlightController({
+      widgetId: 'w-flip-resume',
+      root: document.body,
+      scanRules: defaultRules,
+      matcher: createTermMatcher(termIndex),
+      tavernBridge: bridge,
+      binding,
+      eventBridge,
+    });
+    const root = document.querySelector('#message-1 .mes_text')!;
+
+    // Text long enough that 林雪 ends before the unstable streaming tail.
+    root.textContent = '林雪出现很久';
+    controller.processRoots([root], 'streaming');
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+
+    // Host hides the message; its rewrite is not reconciled while ineligible.
+    hidden.value = true;
+    document.querySelector('#message-1')!.setAttribute('hidden', '');
+    // Host appends text AFTER the live term (term element survives the write).
+    root.lastChild!.textContent = `${root.lastChild!.textContent}很久`;
+    controller.handleMutations([{
+      type: 'characterData',
+      target: root.lastChild as Node,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+    // Stale term from the pre-hide snapshot stays; no corruption.
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(root.textContent).toBe('林雪出现很久很久');
+
+    // Unhide + host rewrite: the message reconciles and re-applies cleanly.
+    hidden.value = false;
+    document.querySelector('#message-1')!.removeAttribute('hidden');
+    root.textContent = '林雪说话很久很久';
+    controller.handleMutations([{
+      type: 'childList',
+      target: root,
+      addedNodes: [] as unknown as NodeList,
+      removedNodes: [] as unknown as NodeList,
+      previousSibling: null,
+      nextSibling: null,
+      attributeName: null,
+      attributeNamespace: null,
+      oldValue: null,
+    } as MutationRecord]);
+    await flush();
+
+    expect(root.querySelector('dao-term')?.textContent).toBe('林雪');
+    expect(root.textContent).toBe('林雪说话很久很久');
     controller.dispose();
   });
 });
