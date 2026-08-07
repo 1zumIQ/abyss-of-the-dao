@@ -18,13 +18,14 @@
 
 .c-header__row--nav {
   height: 3.5rem;
-  border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.1);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 @media (max-width: 48rem) {
-  .c-header__row--nav {
-    height: 3rem;
-  }
+.c-header__row--nav {
+  height: 3rem;
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
+}
 }
 
 .c-header__row--breadcrumbs {
@@ -220,9 +221,4 @@
 .c-header [data-slot="breadcrumb-page"] {
   color: var(--text);
   font-weight: 500;
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-header__row--nav {
-  border-bottom-color: rgba(156, 123, 44, 0.12);
 }

@@ -29,7 +29,7 @@
   gap: 0.75rem;
   padding-bottom: 0.75rem;
   margin-bottom: 0.75rem;
-  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.16);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 20%, transparent);
   color: var(--gold-bright);
   font-family: var(--font-serif);
   font-size: 1rem;
@@ -72,7 +72,7 @@
   width: 100%;
   justify-content: space-between;
   gap: 0.75rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.16);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   border-radius: var(--radius);
   background: var(--panel-soft);
   padding: 0.625rem 0.75rem;
@@ -100,7 +100,7 @@
 .c-fortune-directory__link:focus-visible,
 .c-fortune-directory__link[aria-current="true"] {
   border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
-  background: #192018;
+  background: var(--panel);
   color: var(--gold-bright);
   box-shadow:
     inset 0 0.0625rem 0 rgba(255, 245, 210, 0.08),
@@ -145,11 +145,11 @@
 }
 
 .c-fortune-description-state--error {
-  --fortune-error-text: #e3c5bc;
+  --fortune-error-text: var(--red);
   align-content: start;
-  border: 0.0625rem solid rgba(211, 130, 112, 0.24);
+  border: 0.0625rem solid color-mix(in srgb, var(--red) 28%, transparent);
   border-radius: var(--radius);
-  background: rgba(92, 34, 29, 0.1);
+  background: color-mix(in srgb, var(--red) 6%, transparent);
   padding: 0.75rem;
   color: var(--fortune-error-text);
 }
@@ -190,7 +190,7 @@
   gap: 0.75rem;
   margin-bottom: 0;
   padding: 0 0.125rem 0.5rem;
-  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.12);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
 }
 
 .c-fortune-group__header h2 {
@@ -249,9 +249,9 @@
 
 .c-fortune-list__item {
   --fortune-btn-accent: 228 200 120;
-  --fortune-btn-bg: #141811;
-  --fortune-btn-bg-hover: #1b2118;
-  --fortune-btn-bg-active: #232a20;
+  --fortune-btn-bg: var(--panel);
+  --fortune-btn-bg-hover: var(--panel-strong);
+  --fortune-btn-bg-active: var(--panel-soft);
   --fortune-btn-text: #e2d6c2;
   --fortune-btn-text-hover: #eee2cc;
   --fortune-btn-text-active: #f2deb4;
@@ -434,14 +434,14 @@
 
 .c-fortune-detail-panel__description {
   margin: 0;
-  color: #ddd1ba;
+  color: var(--text);
   font-size: 0.92rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
 
 .c-fortune-detail-panel__description-error {
-  --fortune-error-text: #e3c5bc;
+  --fortune-error-text: var(--red);
   margin: 0;
   color: var(--fortune-error-text);
   font-size: 0.875rem;
@@ -559,39 +559,20 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 
-[data-theme='light'] .c-fortune-directory__heading {
-  border-bottom-color: rgba(156, 123, 44, 0.2);
-}
-
 [data-theme='light'] .c-fortune-directory__link {
-  border-color: rgba(156, 123, 44, 0.18);
   box-shadow: inset 0 0.0625rem 0 rgba(255, 255, 255, 0.5);
 }
 
 [data-theme='light'] .c-fortune-directory__link:hover,
 [data-theme='light'] .c-fortune-directory__link:focus-visible,
 [data-theme='light'] .c-fortune-directory__link[aria-current="true"] {
-  background: #fcfbf7;
   box-shadow:
     inset 0 0.0625rem 0 rgba(255, 255, 255, 0.7),
     0 0.625rem 1.375rem -1rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
 }
 
-[data-theme='light'] .c-fortune-description-state--error {
-  --fortune-error-text: var(--red);
-  border-color: rgba(177, 74, 60, 0.28);
-  background: rgba(177, 74, 60, 0.06);
-}
-
-[data-theme='light'] .c-fortune-group__header {
-  border-bottom-color: rgba(156, 123, 44, 0.16);
-}
-
 [data-theme='light'] .c-fortune-list__item {
   --fortune-btn-accent: 138 109 47;
-  --fortune-btn-bg: var(--panel);
-  --fortune-btn-bg-hover: var(--panel-strong);
-  --fortune-btn-bg-active: #f0efea;
   --fortune-btn-text: #5a523e;
   --fortune-btn-text-hover: #4a4230;
   --fortune-btn-text-active: #3a3322;
@@ -657,10 +638,3 @@
   --fortune-btn-text-active: #661e23;
 }
 
-[data-theme='light'] .c-fortune-detail-panel__description {
-  color: #403d2d;
-}
-
-[data-theme='light'] .c-fortune-detail-panel__description-error {
-  --fortune-error-text: var(--red);
-}

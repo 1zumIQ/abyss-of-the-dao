@@ -411,7 +411,7 @@
 }
 
 .c-mobile-tabbar__item[aria-current="page"] {
-  --mobile-tabbar-active-text: #1d1608;
+  --mobile-tabbar-active-text: var(--primary-foreground, #15110a);
   color: var(--mobile-tabbar-active-text);
   background: linear-gradient(180deg, var(--gold-bright, #e4c878), var(--gold, #c8a45a));
   box-shadow: 0 0.125rem 0.5rem color-mix(in oklab, var(--gold, #c8a45a) 40%, transparent);
@@ -719,10 +719,4 @@
   .c-mobile-tabbar__item:active {
     transform: none;
   }
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-
-[data-theme='light'] .c-mobile-tabbar__item[aria-current="page"] {
-  --mobile-tabbar-active-text: var(--primary-foreground, #faf7ec);
 }

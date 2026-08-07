@@ -50,7 +50,7 @@
 }
 
 .c-share-dialog__textarea {
-  --share-dialog-textarea-border: rgba(194, 163, 91, 0.2);
+  --share-dialog-textarea-border: color-mix(in srgb, var(--gold) 28%, transparent);
   width: 100%;
   min-height: 5rem;
   background: color-mix(in srgb, var(--text) 3.5%, transparent);
@@ -76,7 +76,7 @@
 }
 
 .c-share-dialog__fragment-preview {
-  --share-dialog-fragment-color: #f1e7d0;
+  --share-dialog-fragment-color: var(--text);
   width: 100%;
   max-height: 9.5rem;
   overflow-y: auto;
@@ -93,7 +93,7 @@
 }
 
 .c-share-dialog__error {
-  --share-dialog-error-color: #ff9c91;
+  --share-dialog-error-color: var(--red);
   width: 100%;
   margin: 0;
   color: var(--share-dialog-error-color);
@@ -128,18 +128,5 @@
 .c-share-dialog__discord-btn svg {
   width: 1.75rem;
   height: 1.75rem;
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-share-dialog__textarea {
-  --share-dialog-textarea-border: rgba(156, 123, 44, 0.28);
-}
-
-[data-theme='light'] .c-share-dialog__fragment-preview {
-  --share-dialog-fragment-color: var(--text);
-}
-
-[data-theme='light'] .c-share-dialog__error {
-  --share-dialog-error-color: var(--red);
 }
 

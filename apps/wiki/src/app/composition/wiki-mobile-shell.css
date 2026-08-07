@@ -28,7 +28,7 @@
   .c-mobile-tabbar__item.c-wiki-main-navigation-link:has(
     > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
   ) {
-    color: var(--mobile-tabbar-active-text, #1d1608);
+    color: var(--mobile-tabbar-active-text, var(--primary-foreground, #15110a));
     opacity: 1;
     background: linear-gradient(
       180deg,
@@ -40,13 +40,6 @@
       var(--gold, #c8a45a) 40%,
       transparent
     );
-  }
-
-  /* 亮色主题:金色渐变上的活动文字改为纸色 */
-  [data-theme='light'] .c-mobile-tabbar__item.c-wiki-main-navigation-link:has(
-    > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
-  ) {
-    --mobile-tabbar-active-text: var(--primary-foreground, #faf7ec);
   }
 
   .c-mobile-tabbar:has(

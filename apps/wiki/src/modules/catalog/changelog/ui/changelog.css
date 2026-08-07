@@ -9,10 +9,10 @@
 
 .c-changelog {
   --changelog-back-btn-bg: color-mix(in srgb, var(--bg) 40%, transparent);
-  --changelog-back-hover-text: #fff;
+  --changelog-back-hover-text: var(--text);
   --changelog-title-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.5);
-  --changelog-section-title-text: #fff;
-  --changelog-setting-label-text: #fff;
+  --changelog-section-title-text: var(--text);
+  --changelog-setting-label-text: var(--text);
   --changelog-badge-added-bg: rgba(34, 197, 94, 0.1);
   --changelog-badge-added-text: #4ade80;
   --changelog-badge-added-border: rgba(34, 197, 94, 0.2);
@@ -756,10 +756,7 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 
 [data-theme='light'] .c-changelog {
-  --changelog-back-hover-text: var(--text);
   --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
-  --changelog-section-title-text: var(--text);
-  --changelog-setting-label-text: var(--text);
   --changelog-badge-added-bg: rgba(22, 163, 74, 0.12);
   --changelog-badge-added-text: #16a34a;
   --changelog-badge-added-border: rgba(22, 163, 74, 0.24);

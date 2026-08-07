@@ -20,10 +20,10 @@
 }
 
 .c-catalog-sticky-panel {
-  --catalog-sticky-panel-border: rgba(194, 163, 91, 0.2);
-  --catalog-sticky-panel-surface: linear-gradient(145deg, rgba(31, 28, 19, 0.96), rgba(10, 12, 9, 0.98));
+  --catalog-sticky-panel-border: color-mix(in srgb, var(--gold) 28%, transparent);
+  --catalog-sticky-panel-surface: linear-gradient(145deg, color-mix(in srgb, var(--panel-strong) 96%, transparent), color-mix(in srgb, var(--panel) 98%, transparent));
   --catalog-sticky-panel-highlight: rgba(255, 245, 210, 0.08);
-  --catalog-sticky-panel-shadow: rgba(2, 3, 2, 0.72);
+  --catalog-sticky-panel-shadow: color-mix(in srgb, var(--shadow-color) 72%, transparent);
   position: sticky;
   bottom: var(--catalog-sticky-panel-offset, 0);
   z-index: var(--z-sticky);
@@ -46,8 +46,6 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-catalog-sticky-panel {
-  --catalog-sticky-panel-border: rgba(156, 123, 44, 0.28);
-  --catalog-sticky-panel-surface: linear-gradient(145deg, rgba(252, 251, 247, 0.94), rgba(246, 245, 241, 0.97));
   --catalog-sticky-panel-highlight: rgba(255, 255, 255, 0.6);
   --catalog-sticky-panel-shadow: color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }

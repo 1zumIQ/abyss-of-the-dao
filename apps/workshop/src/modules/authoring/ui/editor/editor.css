@@ -119,11 +119,7 @@
 }
 
 .c-ed-topbar__back:hover {
-  color: #f4dfa0;
-}
-
-[data-theme='light'] .c-ed-topbar__back:hover {
-  color: var(--gold);
+  color: var(--gold-bright);
 }
 
 .c-ed-topbar__select {
@@ -150,11 +146,7 @@
 }
 
 .c-ed-topbar__issues:hover:not(:disabled) {
-  color: #f4dfa0;
-}
-
-[data-theme='light'] .c-ed-topbar__issues:hover:not(:disabled) {
-  color: var(--gold);
+  color: var(--gold-bright);
 }
 
 .c-ed-topbar__issues-icon {

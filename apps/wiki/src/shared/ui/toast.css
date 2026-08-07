@@ -12,8 +12,8 @@
 }
 
 .c-toast {
-  --toast-bg: rgba(8, 10, 7, 0.94);
-  --toast-error-color: #f0c3bb;
+  --toast-bg: color-mix(in srgb, var(--panel) 94%, transparent);
+  --toast-error-color: var(--red);
   inline-size: fit-content;
   max-inline-size: min(100%, 32rem);
   padding: 0.75rem 1rem;
@@ -70,7 +70,5 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-toast {
-  --toast-bg: color-mix(in srgb, var(--panel) 94%, transparent);
-  --toast-error-color: var(--red);
   box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }

@@ -65,12 +65,7 @@ body {
 
 ::selection {
   color: var(--primary-foreground);
-  background: rgba(228, 200, 120, 0.78);
-}
-
-[data-theme='light'] ::selection {
-  color: var(--primary-foreground);
-  background: rgba(156, 123, 44, 0.72);
+  background: color-mix(in srgb, var(--gold-bright) 78%, transparent);
 }
 
 button,

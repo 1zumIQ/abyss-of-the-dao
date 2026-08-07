@@ -36,7 +36,7 @@
     var(--modal-content-padding) + var(--modal-header-block-nudge)
   );
   --modal-header-controls-inline-offset: var(--modal-header-controls-offset);
-  --character-modal-line-soft: rgba(194, 163, 91, 0.18);
+  --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
   --modal-canvas: var(--panel-strong);
   position: relative;
   display: flex;
@@ -192,14 +192,14 @@
 .c-portrait-switch {
   --portrait-switch-button-size: 1.625rem;
   --portrait-switch-gap: 0.125rem;
-  --portrait-switch-border-color: rgba(232, 205, 126, 0.38);
-  --portrait-switch-bg: rgba(10, 12, 9, 0.68);
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 68%, transparent);
   --portrait-switch-highlight: rgba(255, 246, 204, 0.12);
-  --portrait-switch-glow: rgba(202, 162, 74, 0.12);
-  --portrait-switch-text: rgba(248, 237, 203, 0.84);
-  --portrait-switch-text-hover: #f5e7bd;
-  --portrait-switch-text-active: rgba(17, 20, 15, 0.96);
-  --portrait-switch-thumb-bg: linear-gradient(180deg, rgba(250, 239, 205, 0.94), rgba(218, 184, 104, 0.9));
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 12%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 84%, transparent);
+  --portrait-switch-text-hover: var(--gold-bright);
+  --portrait-switch-text-active: var(--primary-foreground);
+  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
   --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.24);
   position: absolute;
   z-index: var(--z-modal-absolute);
@@ -355,11 +355,11 @@
 }
 
 .c-character-detail__portrait-switch {
-  --portrait-switch-border-color: rgba(246, 219, 139, 0.5);
-  --portrait-switch-bg: rgba(8, 11, 7, 0.86);
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 86%, transparent);
   --portrait-switch-highlight: rgba(255, 246, 204, 0.08);
-  --portrait-switch-glow: rgba(202, 162, 74, 0.16);
-  --portrait-switch-text: rgba(248, 237, 203, 0.86);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 16%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 86%, transparent);
   --portrait-switch-text-active: #11140f;
   --portrait-switch-thumb-bg: linear-gradient(180deg, #f6db8b, #caa24a);
   --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.28);
@@ -469,7 +469,7 @@
  */
 .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
 .c-character-modal__version-tag {
-  --character-modal-version-tag-border-color: rgba(211, 177, 99, 0.3);
+  --character-modal-version-tag-border-color: color-mix(in srgb, var(--gold) 30%, transparent);
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -541,10 +541,10 @@
   gap: 0.75rem;
   min-height: 12rem;
   padding: 1rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 20%, transparent);
   border-radius: var(--radius);
   color: var(--text-muted);
-  background: rgba(9, 12, 8, 0.42);
+  background: color-mix(in srgb, var(--panel) 42%, transparent);
   text-align: center;
 }
 
@@ -559,7 +559,7 @@
 }
 
 .c-character-modal__state[data-tone="danger"] {
-  color: #f0b2aa;
+  color: var(--red);
   border-color: color-mix(in srgb, var(--red) 36%, transparent);
 }
 
@@ -631,7 +631,7 @@
 .c-icon-button {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;
-  --icon-button-bg: rgba(8, 10, 7, 0.95);
+  --icon-button-bg: color-mix(in srgb, var(--panel-soft) 95%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -663,7 +663,7 @@
 }
 
 .c-icon-button:hover {
-  --icon-button-bg: rgba(8, 10, 7, 1);
+  --icon-button-bg: var(--panel-soft);
 }
 
 .c-action-drawer__panel {
@@ -722,13 +722,13 @@
 
 .c-icon-button.is-share-fragment-active {
   border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
-  color: #11130f;
+  color: var(--primary-foreground);
   background: var(--gold-bright);
   box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
 }
 
 .c-icon-button.is-share-fragment-active:hover {
-  background: #f0d891;
+  background: var(--gold);
 }
 
 .c-icon-button.is-share-fragment-active:focus-visible {
@@ -737,55 +737,10 @@
 }
 
 /* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-character-modal {
-  --character-modal-line-soft: rgba(156, 123, 44, 0.18);
-}
-
 [data-theme='light'] .c-portrait-switch {
-  --portrait-switch-border-color: rgba(156, 123, 44, 0.38);
-  --portrait-switch-bg: rgba(246, 245, 241, 0.68);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
-  --portrait-switch-glow: rgba(156, 123, 44, 0.12);
-  --portrait-switch-text: rgba(44, 42, 30, 0.84);
-  --portrait-switch-text-hover: var(--gold-bright);
-  --portrait-switch-text-active: var(--primary-foreground);
-  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
 }
 
 [data-theme='light'] .c-character-detail__portrait-switch {
-  --portrait-switch-border-color: rgba(156, 123, 44, 0.5);
-  --portrait-switch-bg: rgba(246, 245, 241, 0.86);
   --portrait-switch-highlight: rgba(255, 255, 255, 0.35);
-  --portrait-switch-glow: rgba(156, 123, 44, 0.16);
-  --portrait-switch-text: rgba(44, 42, 30, 0.86);
-}
-
-[data-theme='light'] .c-character-modal__title-row [data-slot="select-trigger"].c-character-modal__version-tag,
-[data-theme='light'] .c-character-modal__version-tag {
-  --character-modal-version-tag-border-color: rgba(156, 123, 44, 0.3);
-}
-
-[data-theme='light'] .c-character-modal__state {
-  border-color: rgba(156, 123, 44, 0.2);
-  background: rgba(246, 245, 241, 0.42);
-}
-
-[data-theme='light'] .c-character-modal__state[data-tone="danger"] {
-  color: var(--red);
-}
-
-[data-theme='light'] .c-icon-button {
-  --icon-button-bg: rgba(246, 245, 241, 0.95);
-}
-
-[data-theme='light'] .c-icon-button:hover {
-  --icon-button-bg: rgba(246, 245, 241, 1);
-}
-
-[data-theme='light'] .c-icon-button.is-share-fragment-active {
-  color: var(--primary-foreground);
-}
-
-[data-theme='light'] .c-icon-button.is-share-fragment-active:hover {
-  background: var(--gold);
 }

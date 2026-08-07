@@ -37,7 +37,7 @@
 }
 
 .c-character-card__badges [data-slot="badge"] {
-  --character-card-badge-text: #d9cfb7;
+  --character-card-badge-text: var(--text-muted);
   height: auto;
   max-width: 100%;
   justify-content: flex-start;
@@ -50,10 +50,4 @@
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-
-[data-theme='light'] .c-character-card__badges [data-slot="badge"] {
-  --character-card-badge-text: var(--text-muted);
 }

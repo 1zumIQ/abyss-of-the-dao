@@ -6,7 +6,7 @@
   justify-content: center;
   width: 1.1rem;
   height: 1.1rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.28);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
   border-radius: 999rem;
   color: var(--gold-bright);
   background: color-mix(in srgb, var(--text) 5.5%, transparent);
@@ -44,9 +44,4 @@
   text-shadow:
     0 0.0625rem 0.0625rem color-mix(in srgb, var(--shadow-color) 72%, transparent),
     0 0 0.35rem color-mix(in srgb, var(--jade) 38%, transparent);
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-character-gender-symbol {
-  border-color: rgba(156, 123, 44, 0.3);
 }
