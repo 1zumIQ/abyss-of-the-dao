@@ -43,7 +43,7 @@ function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderi
     query: '',
     shuffleSeed: 0x1234_5678,
     weeklyRanking: { state: 'ready', counts: completeCounts },
-    featuredTop: { state: 'ready', source: 'current', characterIds: [] },
+    featuredTop: { state: 'ready', source: 'previous', characterIds: [] },
     featuredColumnCount: 3,
     featureEnabled: true,
     ...overrides,
@@ -74,56 +74,64 @@ describe('gallery discovery ordering', () => {
     expect(subset).toEqual(full.filter((id) => id !== 2 && id !== 5));
   });
 
-  it('extracts a complete weekly top row without duplicating characters', () => {
+  it('pins the SSR previous-week top row without duplicating characters', () => {
     const counts = new Map([[1, 20], [2, 50], [3, 10], [4, 40], [5, 30], [6, 0]]);
     const randomOrder = orderGalleryCharacters(candidates, options({ featureEnabled: false }));
     const result = orderGalleryCharacters(candidates, options({
       weeklyRanking: { state: 'ready', counts },
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: [2, 4, 5],
+      },
       featuredColumnCount: 3,
     }));
 
     expect(ids(result).slice(0, 3)).toEqual([2, 4, 5]);
     expect(ids(result).slice(3)).toEqual(ids(randomOrder).filter((id) => !new Set([2, 4, 5]).has(id)));
     expect(new Set(ids(result)).size).toBe(candidates.length);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'current' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
     expect(result.appliedMode).toBe('random');
   });
 
-  it('fills a featured row with zero-count characters using realm then Chinese name', () => {
-    const tiedCandidates = [
-      character(11, '赵月', '元婴期'),
-      character(12, '林雪', '金丹期'),
-      character(13, '安宁', '金丹期'),
-      character(14, '王晴', '炼气期'),
-      character(15, '周宁', '未知'),
-    ];
-    const zeroCounts = new Map(tiedCandidates.map((item) => [item.id, 0]));
-    const result = orderGalleryCharacters(tiedCandidates, options({
+  it('fills a featured row from SSR character ids regardless of weekly counts', () => {
+    const zeroCounts = new Map(candidates.map((item) => [item.id, 0]));
+    const result = orderGalleryCharacters(candidates, options({
       weeklyRanking: { state: 'ready', counts: zeroCounts },
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: [5, 4, 3, 2, 1],
+      },
       featuredColumnCount: 5,
     }));
 
     expect(result.characters.slice(0, 5).map((item) => item.name)).toEqual([
-      '王晴',
-      '安宁',
       '林雪',
-      '赵月',
-      '周宁',
+      '丁兰',
+      '陈月',
+      '安宁',
+      '白芷',
     ]);
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 5, source: 'current' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 5, source: 'previous' });
   });
 
-  it('caps a current-week fallback row at seven characters', () => {
+  it('caps the SSR featured row at seven characters', () => {
     const manyCandidates = Array.from({ length: 8 }, (_, index) => (
       character(index + 21, `角色${index + 1}`, '金丹期')
     ));
     const counts = new Map(manyCandidates.map((item, index) => [item.id, 100 - index]));
     const result = orderGalleryCharacters(manyCandidates, options({
       weeklyRanking: { state: 'ready', counts },
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: manyCandidates.slice(0, 7).map(({ id }) => id),
+      },
       featuredColumnCount: 12,
     }));
 
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 7, source: 'current' });
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 7, source: 'previous' });
     expect(ids(result).slice(0, 7)).toEqual(manyCandidates.slice(0, 7).map(({ id }) => id));
     expect(new Set(ids(result)).size).toBe(manyCandidates.length);
   });
@@ -220,9 +228,16 @@ describe('gallery search ordering', () => {
 });
 
 describe('gallery ranked ordering', () => {
-  it('keeps the current-week featured row when ranking an unfiltered gallery', () => {
-    const result = orderGalleryCharacters(candidates, options({ mode: 'ranked' }));
-    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'current' });
+  it('keeps the SSR featured row when ranking an unfiltered gallery', () => {
+    const result = orderGalleryCharacters(candidates, options({
+      mode: 'ranked',
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: [6, 5, 4],
+      },
+    }));
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
     expect(result.appliedMode).toBe('ranked');
   });
 

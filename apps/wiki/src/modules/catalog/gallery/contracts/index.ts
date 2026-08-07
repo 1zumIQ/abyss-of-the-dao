@@ -2,6 +2,7 @@ import type {
   CharacterRecord,
   PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
+import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import {
@@ -62,6 +63,11 @@ export type GalleryData = {
   sourceVersion: VersionKey;
   generatedAt: string;
   characters: GalleryCharacter[];
+  /**
+   * SSR-resolved previous-week featured Top N for this version. `unavailable`
+   * (or an older payload without the field) renders no featured row.
+   */
+  featuredTop?: ApplauseFeaturedTop;
 };
 
 export const GALLERY_ORDER_MODES = ['legacy', 'discovery', 'ranked'] as const;

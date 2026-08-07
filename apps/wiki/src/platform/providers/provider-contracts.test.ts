@@ -375,8 +375,6 @@ describe('Wiki provider leaf contracts', () => {
   it('disables the applause ranking cache on the Cloudflare provider', async () => {
     const cache = createCloudflareRankingCache({
       environment: 'preview',
-      featuredTopDatasetFingerprint: 'dataset-fixture',
-      publishedVersionKeys: [],
     });
 
     await expect(cache.getWeekly('2026-W28')).resolves.toBeUndefined();

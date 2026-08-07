@@ -91,8 +91,6 @@ export function getApplauseRuntimeServices(
   });
   const rankingCache = createWikiProviderRankingCache({
     environment: config.environment,
-    featuredTopDatasetFingerprint: catalog.featuredTopDatasetFingerprint,
-    publishedVersionKeys: catalog.publishedVersionKeys,
   });
 
   cachedServices = {
@@ -105,10 +103,6 @@ export function getApplauseRuntimeServices(
         schedule(task) {
           after(task);
         },
-      },
-      {
-        publishedVersionKeys: catalog.publishedVersionKeys,
-        loadFeaturedTopDataset: catalog.loadFeaturedTopDataset,
       },
     ),
     identifySource(request) {

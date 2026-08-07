@@ -4,13 +4,14 @@ import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTop,
   type ApplauseFeaturedTopByVersion,
-  type ApplauseFeaturedTopSource,
 } from '@daoyuan/catalog/applause/protocol';
+import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import {
   selectTopWeeklyCharacters,
   type WeeklySortableCharacter,
 } from '@daoyuan/catalog/character/domain';
+import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 
 type FeaturedTopDataset = {
   characters: readonly WeeklySortableCharacter[];
@@ -21,19 +22,18 @@ export type FeaturedTopDatasetLoader = (
 ) => Promise<FeaturedTopDataset>;
 
 export type FeaturedTopResolutionInput = {
-  currentWeekId: string;
   previousWeekId: string;
-  currentCounts: ReadonlyMap<number, number>;
-  previousCounts?: ReadonlyMap<number, number>;
+  previousCounts: ReadonlyMap<number, number>;
   publishedVersionKeys: readonly string[];
   loadDataset: FeaturedTopDatasetLoader;
 };
 
-const ACTIVE_CHARACTER_IDS = new Set(
+const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
 );
+const ACTIVE_CHARACTER_ID_SET = new Set(ACTIVE_CHARACTER_IDS);
 
-function unavailableFeaturedTop(): ApplauseFeaturedTop {
+export function unavailableFeaturedTop(): ApplauseFeaturedTop {
   return { state: 'unavailable' };
 }
 
@@ -47,7 +47,6 @@ export function unavailableFeaturedTopByVersion(
 }
 
 function resolveTop(
-  source: ApplauseFeaturedTopSource,
   weekId: string,
   candidates: readonly WeeklySortableCharacter[],
   counts: ReadonlyMap<number, number>,
@@ -64,7 +63,7 @@ function resolveTop(
 
   return {
     state: 'ready',
-    source,
+    source: 'previous',
     weekId,
     characters,
   };
@@ -77,10 +76,13 @@ function hasPositiveCount(
   return candidates.some((character) => (counts.get(character.id) ?? 0) > 0);
 }
 
+/**
+ * Resolves the previous-week Top N per published version. Strict: an empty,
+ * missing, or otherwise invalid previous week never falls back to the current
+ * week — the featured row is simply unavailable for that version.
+ */
 export async function resolveFeaturedTopByVersion({
-  currentWeekId,
   previousWeekId,
-  currentCounts,
   previousCounts,
   publishedVersionKeys,
   loadDataset,
@@ -88,23 +90,57 @@ export async function resolveFeaturedTopByVersion({
   const entries = await Promise.all(publishedVersionKeys.map(async (version) => {
     try {
       const dataset = await loadDataset(version);
-      const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_IDS.has(id));
-      const usePrevious = previousCounts !== undefined
-        && hasPositiveCount(candidates, previousCounts);
+      const candidates = dataset.characters.filter(({ id }) => ACTIVE_CHARACTER_ID_SET.has(id));
+      if (!hasPositiveCount(candidates, previousCounts)) {
+        return [version, unavailableFeaturedTop()] as const;
+      }
       return [
         version,
-        resolveTop(
-          usePrevious ? 'previous' : 'current',
-          usePrevious ? previousWeekId : currentWeekId,
-          candidates,
-          usePrevious && previousCounts ? previousCounts : currentCounts,
-        ),
+        resolveTop(previousWeekId, candidates, previousCounts),
       ] as const;
     } catch {
-      // Per-version static metadata is optional for the primary weekly ranking.
+      // Per-version static metadata is optional for the weekly ranking.
       return [version, unavailableFeaturedTop()] as const;
     }
   }));
 
   return Object.fromEntries(entries) as ApplauseFeaturedTopByVersion;
+}
+
+export type GalleryFeaturedTopResolutionInput = {
+  version: string;
+  now?: () => Date;
+  repository: Pick<ApplauseRepository, 'readWeeklyRankings'>;
+  publishedVersionKeys: readonly string[];
+  loadDataset: FeaturedTopDatasetLoader;
+};
+
+/**
+ * SSR resolver for the Gallery featured row. Any failure along the whole
+ * chain (runtime config, Redis read, dataset projection) maps to
+ * `unavailable` and never blocks the surrounding page render.
+ */
+export async function resolveGalleryFeaturedTop({
+  version,
+  now = () => new Date(),
+  repository,
+  publishedVersionKeys,
+  loadDataset,
+}: GalleryFeaturedTopResolutionInput): Promise<ApplauseFeaturedTop> {
+  try {
+    const previousWeekId = getPreviousBeijingWeekId(now());
+    const previousCounts = await repository.readWeeklyRankings(
+      ACTIVE_CHARACTER_IDS,
+      previousWeekId,
+    );
+    const byVersion = await resolveFeaturedTopByVersion({
+      previousWeekId,
+      previousCounts,
+      publishedVersionKeys,
+      loadDataset,
+    });
+    return byVersion[version] ?? unavailableFeaturedTop();
+  } catch {
+    return unavailableFeaturedTop();
+  }
 }

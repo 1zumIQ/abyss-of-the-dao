@@ -19,7 +19,6 @@ import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { ToastProvider, useToast } from '@/shared/ui';
 import type {
   GalleryCharacter,
@@ -545,12 +544,11 @@ function createTestApplauseStore(
     monoNow: () => 0,
     setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
     clearTimeout: (timer) => globalThis.clearTimeout(timer),
-  }, PUBLISHED_VERSION_KEYS);
+  });
 }
 
 function createWeeklyRankingStore(
   counts: ReadonlyMap<number, number>,
-  featuredTopState: 'ready' | 'unavailable' = 'ready',
   now = APPLAUSE_TEST_NOW,
   authorityOffsetMs = 0,
 ): ApplauseStore {
@@ -565,20 +563,6 @@ function createWeeklyRankingStore(
       characterId: character.characterId,
       week: counts.get(character.characterId) ?? 0,
     })),
-    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-      version,
-      featuredTopState === 'ready'
-        ? {
-          state: 'ready',
-          source: 'current',
-          weekId,
-          characters: [{
-            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-            week: counts.get(ACTIVE_APPLAUSE_CHARACTERS[0].characterId) ?? 0,
-          }],
-        }
-        : { state: 'unavailable' },
-    ])),
   };
   return createTestApplauseStore(vi.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
@@ -587,6 +571,18 @@ function createWeeklyRankingStore(
       Date: new Date(now).toUTCString(),
     },
   })) as typeof fetch, now);
+}
+
+function featuredGalleryData(characterIds: readonly number[]): GalleryData {
+  return {
+    ...data,
+    featuredTop: {
+      state: 'ready',
+      source: 'previous',
+      weekId: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week,
+      characters: characterIds.map((characterId) => ({ characterId, week: 0 })),
+    },
+  };
 }
 
 describe('GalleryClient', () => {
@@ -705,7 +701,7 @@ describe('GalleryClient', () => {
     );
   });
 
-  it('restores legacy sorting, injects the weekly top row, and preserves modal scope', async () => {
+  it('restores legacy sorting, injects the SSR previous-week top row, and preserves modal scope', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=legacy');
     const store = createWeeklyRankingStore(new Map([
@@ -714,12 +710,13 @@ describe('GalleryClient', () => {
       [han.id, 20],
     ]));
 
-    renderGallery(undefined, store);
+    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
     await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'previous');
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
     });
     expect(screen.getByRole('button', { name: '传统' })).toHaveAttribute('aria-pressed', 'true');
@@ -748,68 +745,47 @@ describe('GalleryClient', () => {
     });
   });
 
-  it('shows the historical fallback toast and renders the current Top N in an active ranked gallery', async () => {
+  it('renders ranked ordering without a featured row when the SSR Top N is unavailable', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
       [han.id, 20],
       [qiao.id, 10],
-    ]), 'unavailable');
+    ]));
 
-    renderGallery(undefined, store);
+    renderGallery(undefined, store, {
+      ...data,
+      featuredTop: { state: 'unavailable' },
+    });
     await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
-      expect(screen.getByText('上周 Top N 暂不可用，已按本周排序')).toBeInTheDocument();
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
+      expect(screen.getByTestId('character-grid')).not.toHaveAttribute('data-featured-count');
     });
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'current');
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
   });
 
-  it('silently renders the current Top N fallback in discovery', async () => {
+  it('renders discovery without a featured row when the SSR Top N is unavailable', async () => {
     const user = userEvent.setup();
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
       [han.id, 20],
       [qiao.id, 10],
-    ]), 'unavailable');
+    ]));
 
-    renderGallery(undefined, store);
+    renderGallery(undefined, store, {
+      ...data,
+      featuredTop: { state: 'unavailable' },
+    });
     await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
     });
     expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'current');
-    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
-  });
-
-  it('shows the historical Top N fallback toast at most once per document week across remounts', async () => {
-    window.history.replaceState({}, '', '/v51?sort=ranked');
-    const store = createWeeklyRankingStore(new Map([
-      [lin.id, 30],
-      [han.id, 20],
-      [qiao.id, 10],
-    ]), 'unavailable', APPLAUSE_TEST_NOW + 7 * 24 * 60 * 60 * 1_000);
-    const first = renderGallery(undefined, store);
-
-    await screen.findByText('上周 Top N 暂不可用，已按本周排序');
-    await act(async () => {
-      first.unmount();
-    });
-
-    renderGallery(undefined, store);
-    await waitFor(() => {
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'ready');
-    });
-    await act(async () => {
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-    });
-    expect(screen.queryByText('上周 Top N 暂不可用，已按本周排序')).toBeNull();
+    expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
   });
 
   it('promotes one measured weekly row in discovery without duplicating the random tail', async () => {
@@ -820,7 +796,7 @@ describe('GalleryClient', () => {
       [han.id, 20],
     ]));
 
-    renderGallery(undefined, store);
+    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
     await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
@@ -841,9 +817,9 @@ describe('GalleryClient', () => {
       [qiao.id, 50],
       [lin.id, 30],
       [han.id, 20],
-    ]), 'ready', APPLAUSE_TEST_NOW, 121);
+    ]), APPLAUSE_TEST_NOW, 121);
 
-    renderGallery(undefined, store);
+    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
     await user.click(screen.getByTestId('measure-grid-2'));
 
     await waitFor(() => {
@@ -902,7 +878,18 @@ describe('GalleryClient', () => {
     ));
 
     stubGallerySearchIndex(stableData);
-    renderGallery(undefined, store, stableData);
+    renderGallery(undefined, store, {
+      ...stableData,
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        weekId: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week,
+        characters: stableData.characters.slice(0, 2).map((character) => ({
+          characterId: character.id,
+          week: 0,
+        })),
+      },
+    });
     await user.click(screen.getByTestId('measure-grid-2'));
     await waitFor(() => {
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
@@ -1078,15 +1065,6 @@ describe('GalleryClient', () => {
         characterId,
         week: initialCounts.get(characterId) ?? 0,
       })),
-      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-        version,
-        {
-          state: 'ready',
-          source: 'current',
-          weekId: getBeijingPeriods(new Date(APPLAUSE_TEST_NOW)).week,
-          characters: [{ characterId: lin.id, week: initialCounts.get(lin.id) ?? 0 }],
-        },
-      ])),
     };
     const fullAsOf = new Date(APPLAUSE_TEST_NOW).toISOString();
     const full = {

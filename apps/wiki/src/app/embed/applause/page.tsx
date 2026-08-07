@@ -4,7 +4,7 @@ import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 export default function ApplauseEmbedPage() {
   return (
-    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
+    <ApplauseCoreBoundary>
       <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
     </ApplauseCoreBoundary>
   );

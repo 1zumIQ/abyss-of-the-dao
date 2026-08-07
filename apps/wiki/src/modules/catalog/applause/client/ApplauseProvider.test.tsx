@@ -13,7 +13,6 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { InertApplauseStore } from './inert-client-store';
 import { ApplauseButton } from '../ui/ApplauseButton';
 import {
@@ -75,18 +74,6 @@ function weeklyBody(asOf: string) {
       characterId: character.characterId,
       week: index === 0 ? 10 : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-      version,
-      {
-        state: 'ready',
-        source: 'current',
-        weekId,
-        characters: [{
-          characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-          week: 10,
-        }],
-      },
-    ])),
   };
 }
 
@@ -115,7 +102,7 @@ function createTimedStoreEnv(): {
     advance: (ms: number) => {
       mono += ms;
     },
-    store: new ApplauseStore(env, PUBLISHED_VERSION_KEYS),
+    store: new ApplauseStore(env),
   };
 }
 

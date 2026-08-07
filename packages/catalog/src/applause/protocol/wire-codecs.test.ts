@@ -41,7 +41,7 @@ describe('applause versioned wire codecs', () => {
       data: { increments: [{ characterId: 2, delta: 3 }] },
     });
     expect(applausePostRequestCodec.safeDecode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: { increments: [] },
     }).success).toBe(false);
   });

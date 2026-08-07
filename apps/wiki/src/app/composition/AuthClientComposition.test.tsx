@@ -674,7 +674,7 @@ describe('AuthProvider', () => {
     let cookieProbeCount = 0;
     let deferSessionRead = false;
     let resolveDeferredSession: ((response: Response) => void) | undefined;
-    const store = new ApplauseStore(undefined, []);
+    const store = new ApplauseStore(undefined);
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === '/api/auth/session') {
@@ -782,7 +782,7 @@ describe('AuthProvider', () => {
         monoNow: Date.now,
         setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
         clearTimeout: () => undefined,
-      }, []);
+      });
       renderProvider(restoredStore, undefined, (
         <>
           <Probe />

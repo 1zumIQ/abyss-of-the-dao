@@ -10,7 +10,6 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseCharacterConsumer } from '../client/ApplauseProvider';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
@@ -76,15 +75,6 @@ function rankingResponses() {
       timezone: 'Asia/Shanghai',
       periods: { week: periods.week },
       characters: characters.map(({ characterId, counts }) => ({ characterId, week: counts.week })),
-      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-        version,
-        {
-          state: 'ready',
-          source: 'current',
-          weekId: periods.week,
-          characters: [{ characterId: target.characterId, week: targetCounts.week }],
-        },
-      ])),
     },
     full: {
       schemaVersion: 1,
@@ -117,7 +107,7 @@ function createEnvironment(
 }
 
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
-  const store = new ApplauseStore(env, PUBLISHED_VERSION_KEYS);
+  const store = new ApplauseStore(env);
   store.bindAuthSession('test_auth_session_key_1234');
   return store;
 }

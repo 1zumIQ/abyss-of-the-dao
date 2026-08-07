@@ -10,8 +10,6 @@ import type {
 // (reads always miss, writes never persist).
 export function createWikiProviderRankingCache(_options: {
   environment: ApplauseEnvironment;
-  featuredTopDatasetFingerprint: string;
-  publishedVersionKeys: readonly string[];
 }): ApplauseRankingSnapshotCache {
   return {
     getWeekly: async () => undefined,
