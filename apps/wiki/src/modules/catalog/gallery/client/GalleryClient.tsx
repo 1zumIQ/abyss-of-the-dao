@@ -46,7 +46,6 @@ import {
   VERSION_LABELS,
 } from '@daoyuan/catalog/versioning/registry';
 import {
-  PUBLISHED_VERSION_KEYS,
   VERSION_SELECTOR_ORDER,
   type VersionKey,
 } from '@daoyuan/catalog/versioning/policy';
@@ -79,20 +78,9 @@ export interface GalleryClientProps {
   initialShareToastMessage?: string;
 }
 
-const unavailableTopNoticeWeeksByDocument = new WeakMap<Document, Set<string>>();
-
-function unavailableTopNoticeWeeksFor(documentValue: Document): Set<string> {
-  let weekIds = unavailableTopNoticeWeeksByDocument.get(documentValue);
-  if (!weekIds) {
-    weekIds = new Set();
-    unavailableTopNoticeWeeksByDocument.set(documentValue, weekIds);
-  }
-  return weekIds;
-}
-
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
+    <ApplauseCoreBoundary>
       <GalleryClientContent {...props} />
     </ApplauseCoreBoundary>
   );
@@ -176,10 +164,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   });
   const ordering = useGalleryOrdering({
     candidates,
-    version,
     query,
     mode: orderMode,
     weeklyRanking,
+    featuredTop: data.featuredTop,
     featuredColumnCount: gridColumnCount,
     featureEnabled: !isFilteredView,
     freezeWeeklyRanking: freezeGridMeasurements,
@@ -226,26 +214,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     initialShareToastRef.current = initialShareToastMessage;
     showToast({ message: initialShareToastMessage, tone: 'error' });
   }, [initialShareToastMessage, showToast]);
-
-  useEffect(() => {
-    if (
-      orderMode !== 'ranked'
-      || isFilteredView
-      || weeklyRanking.state !== 'ready'
-      || !weeklyRanking.weekId
-      || weeklyRanking.featuredTopByVersion?.[version]?.state !== 'unavailable'
-    ) return;
-
-    const weekId = weeklyRanking.weekId;
-    const weekIds = unavailableTopNoticeWeeksFor(document);
-    if (weekIds.has(weekId)) return;
-    const timeout = window.setTimeout(() => {
-      if (weekIds.has(weekId)) return;
-      weekIds.add(weekId);
-      showToast({ message: '上周 Top N 暂不可用，已按本周排序', tone: 'info' });
-    }, 0);
-    return () => window.clearTimeout(timeout);
-  }, [isFilteredView, orderMode, showToast, version, weeklyRanking]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;

@@ -6,11 +6,9 @@ import { useActivateApplauseStore } from './ApplauseProvider';
 export function ApplauseCoreBoundary({
   children,
   enabled = true,
-  publishedVersionKeys,
 }: {
   children: ReactNode;
   enabled?: boolean;
-  publishedVersionKeys: readonly string[];
 }) {
   const activate = useActivateApplauseStore();
 
@@ -19,13 +17,13 @@ export function ApplauseCoreBoundary({
     let active = true;
     void import('./client-store').then(({ ApplauseStore }) => {
       if (active) {
-        activate(() => new ApplauseStore(undefined, publishedVersionKeys));
+        activate(() => new ApplauseStore(undefined));
       }
     });
     return () => {
       active = false;
     };
-  }, [activate, enabled, publishedVersionKeys]);
+  }, [activate, enabled]);
 
   return children;
 }

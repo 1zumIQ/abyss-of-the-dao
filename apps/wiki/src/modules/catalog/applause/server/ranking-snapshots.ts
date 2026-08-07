@@ -9,11 +9,6 @@ import {
 } from '@daoyuan/catalog/applause/protocol';
 import { getBeijingPeriods, getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import {
-  resolveFeaturedTopByVersion,
-  unavailableFeaturedTopByVersion,
-  type FeaturedTopDatasetLoader,
-} from './featured-top';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 
@@ -29,11 +24,6 @@ export interface ApplauseRankingSnapshots {
 export interface ApplauseBackgroundTaskScheduler {
   schedule(task: () => Promise<void>): void;
 }
-
-export type ApplauseRankingCatalogPolicy = {
-  publishedVersionKeys: readonly string[];
-  loadFeaturedTopDataset: FeaturedTopDatasetLoader;
-};
 
 function requireSnapshotValue<T>(snapshot: ReadonlyMap<number, T>, characterId: number): T {
   const value = snapshot.get(characterId);
@@ -58,7 +48,6 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     private readonly repository: ApplauseRepository,
     private readonly cache: ApplauseRankingSnapshotCache,
     private readonly backgroundTasks: ApplauseBackgroundTaskScheduler,
-    private readonly catalogPolicy: ApplauseRankingCatalogPolicy,
   ) {}
 
   private singleflight<T>(
@@ -120,21 +109,6 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
         periods.week,
         previousWeekId,
       );
-      let featuredTopByVersion = unavailableFeaturedTopByVersion(
-        this.catalogPolicy.publishedVersionKeys,
-      );
-      try {
-        featuredTopByVersion = await resolveFeaturedTopByVersion({
-          currentWeekId: periods.week,
-          previousWeekId,
-          currentCounts: weeks.current,
-          previousCounts: weeks.previous,
-          publishedVersionKeys: this.catalogPolicy.publishedVersionKeys,
-          loadDataset: this.catalogPolicy.loadFeaturedTopDataset,
-        });
-      } catch {
-        // Historical Top N is optional. Current-week rankings remain authoritative.
-      }
       const snapshot: ApplauseWeeklySnapshot = {
         schemaVersion: APPLAUSE_SCHEMA_VERSION,
         asOf: asOf.toISOString(),
@@ -144,7 +118,6 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
           characterId,
           week: requireSnapshotValue(weeks.current, characterId),
         })),
-        featuredTopByVersion,
       };
       this.scheduleCacheWrites(() => this.cache.setWeekly(snapshot));
       return snapshot;
@@ -178,7 +151,6 @@ export function createApplauseRankingSnapshotService(
   repository: ApplauseRepository,
   cache: ApplauseRankingSnapshotCache,
   backgroundTasks: ApplauseBackgroundTaskScheduler,
-  catalogPolicy: ApplauseRankingCatalogPolicy,
 ): ApplauseRankingSnapshots {
-  return new ApplauseRankingSnapshotService(repository, cache, backgroundTasks, catalogPolicy);
+  return new ApplauseRankingSnapshotService(repository, cache, backgroundTasks);
 }

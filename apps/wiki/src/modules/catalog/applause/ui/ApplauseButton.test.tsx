@@ -12,7 +12,6 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';
@@ -26,7 +25,7 @@ function pendingFetch(): typeof fetch {
 }
 
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
-  const store = new ApplauseStore(env, PUBLISHED_VERSION_KEYS);
+  const store = new ApplauseStore(env);
   store.bindAuthSession('test_auth_session_key_1234');
   return store;
 }
@@ -157,18 +156,6 @@ function createTimedWeeklyStore(): {
         characterId: character.characterId,
         week: index === 0 ? 10 : 0,
       })),
-      featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-        version,
-        {
-          state: 'ready',
-          source: 'current',
-          weekId,
-          characters: [{
-            characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-            week: 10,
-          }],
-        },
-      ])),
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

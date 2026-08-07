@@ -4,7 +4,6 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 
 import {
-  PUBLISHED_VERSION_KEYS,
   VERSION_LABELS,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
@@ -49,7 +48,7 @@ type StandaloneCharacterPageProps = {
 
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
-    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
+    <ApplauseCoreBoundary>
       <StandaloneCharacterPageContent {...props} />
     </ApplauseCoreBoundary>
   );

@@ -3,7 +3,6 @@ import {
   getActiveApplauseCharacterById,
   getApplauseCharacterById,
   getBeijingPeriods,
-  getPreviousBeijingWeekId,
   periodsMatchInstant,
   type ApplauseCharacterIdentity,
 } from '@daoyuan/catalog/applause/domain';
@@ -12,7 +11,6 @@ import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseFeaturedTop,
-  type ApplauseFeaturedTopByVersion,
   type ApplauseIncrement,
   type ApplausePeriods,
   type ApplausePostResponse,
@@ -21,7 +19,6 @@ import {
   type ApplauseWeeklySnapshot,
 } from './contracts';
 import {
-  applauseFeaturedTopHeaderCodec,
   applausePostResponseCodec,
   applauseRankingResponseCodec,
   applauseWeeklyResponseCodec,
@@ -29,7 +26,6 @@ import {
 
 const nonNegativeSafeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const positiveSafeIntegerSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-const featuredTopByVersionSchema = z.record(z.string(), z.unknown());
 const featuredTopSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unavailable') }),
   z.object({
@@ -87,18 +83,22 @@ function validateCompleteCharacterIds(characterIds: readonly number[]): boolean 
   return characterIds.every(isApplauseResponseCharacterIdAllowed);
 }
 
-function parseFeaturedTop(
+/**
+ * Decodes a wire featured Top N value. The `current` source was a historical
+ * client fallback and is migrated to `unavailable` on read: the Gallery now
+ * receives the previous-week Top N as SSR data and never derives one locally.
+ */
+export function parseFeaturedTop(
   value: unknown,
-  currentWeekId: string,
   previousWeekId: string,
 ): ApplauseFeaturedTop | null {
   const decoded = featuredTopSchema.safeParse(value);
   if (!decoded.success) return null;
   if (decoded.data.state === 'unavailable') return decoded.data;
+  if (decoded.data.source !== 'previous') return { state: 'unavailable' };
 
-  const expectedWeekId = decoded.data.source === 'previous' ? previousWeekId : currentWeekId;
   if (
-    decoded.data.weekId !== expectedWeekId
+    decoded.data.weekId !== previousWeekId
     || decoded.data.characters.length === 0
     || decoded.data.characters.length > APPLAUSE_FEATURED_TOP_LIMIT
   ) return null;
@@ -114,54 +114,8 @@ function parseFeaturedTop(
   return decoded.data;
 }
 
-function parseFeaturedTopByVersion(
-  value: unknown,
-  currentWeekId: string,
-  previousWeekId: string,
-  publishedVersionKeys: readonly string[],
-): ApplauseFeaturedTopByVersion {
-  const parsedRecord = featuredTopByVersionSchema.safeParse(value);
-  const record = parsedRecord.success ? parsedRecord.data : {};
-
-  const featuredTopByVersion = {} as ApplauseFeaturedTopByVersion;
-  for (const version of publishedVersionKeys) {
-    featuredTopByVersion[version] = parseFeaturedTop(
-      record[version],
-      currentWeekId,
-      previousWeekId,
-    ) ?? { state: 'unavailable' };
-  }
-  return featuredTopByVersion;
-}
-
-function parseFeaturedTopHeader(
-  rawHeader: string | null | undefined,
-  asOf: string,
-  currentWeekId: string,
-  previousWeekId: string,
-  publishedVersionKeys: readonly string[],
-): ApplauseFeaturedTopByVersion | undefined {
-  if (!rawHeader) return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(rawHeader) as unknown;
-  } catch {
-    return undefined;
-  }
-  const decoded = applauseFeaturedTopHeaderCodec.safeDecode(value);
-  if (!decoded.success || decoded.data.data.asOf !== asOf) return undefined;
-  return parseFeaturedTopByVersion(
-    decoded.data.data.featuredTopByVersion,
-    currentWeekId,
-    previousWeekId,
-    publishedVersionKeys,
-  );
-}
-
 export function parseApplauseWeeklyResponse(
   value: unknown,
-  featuredTopHeader: string | null | undefined,
-  publishedVersionKeys: readonly string[],
 ): ApplauseWeeklySnapshot | null {
   const decoded = applauseWeeklyResponseCodec.safeDecode(value);
   if (!decoded.success) return null;
@@ -170,19 +124,6 @@ export function parseApplauseWeeklyResponse(
   if (authorityAtMs === null) return null;
   const periods = parseWeeklyPeriods(data.periods, authorityAtMs);
   if (!periods) return null;
-  const previousWeekId = getPreviousBeijingWeekId(new Date(authorityAtMs));
-  const featuredTopByVersion = parseFeaturedTopHeader(
-    featuredTopHeader,
-    data.asOf,
-    periods.week,
-    previousWeekId,
-    publishedVersionKeys,
-  ) ?? parseFeaturedTopByVersion(
-    data.featuredTopByVersion,
-    periods.week,
-    previousWeekId,
-    publishedVersionKeys,
-  );
 
   const seenIds = new Set<number>();
   let previousId = -1;
@@ -203,7 +144,6 @@ export function parseApplauseWeeklyResponse(
     timezone: data.timezone,
     periods,
     characters: data.characters,
-    featuredTopByVersion,
   };
 }
 

@@ -11,11 +11,11 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 
 当前 Gallery 同时支持三种展示意图：
 
-- `legacy`：恢复旧 Gallery 的 `搜索相关性 → 境界 → 中文名` 顺序；无搜索和筛选时仍注入与其它模式相同的上一周（或本周回退）Top N 首行，首行之后继续传统排序。
-- `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机；上一周对当前版本全员为零时，首行回退本周 Top N。有搜索或筛选时全部候选稳定随机。
-- `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周（或本周回退）Top N 置于第 0 行，剩余人物继续按本周完整排序。
+- `legacy`：恢复旧 Gallery 的 `搜索相关性 → 境界 → 中文名` 顺序；无搜索和筛选时仍注入与其它模式相同的上一周 Top N 首行，首行之后继续传统排序。
+- `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机。有搜索或筛选时全部候选稳定随机。
+- `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周 Top N 置于第 0 行，剩余人物继续按本周完整排序。
 
-三种模式共用同一条 featured-row 流水线，不在组件中分别拼接热榜。该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：当前 body 与 `X-Applause-Featured-Top` JSON header 都使用 `{ schemaVersion: 2, data: ... }` Envelope，`data.featuredTopByVersion` 携带服务端按版本预先裁剪的最多 7 位首行人物；客户端 decoder 同时接受 legacy flat v1，并以合法 header 为准。热榜能力不新增 Gallery 专用请求、不轮询、不把排序结果写入存储；人物全文搜索索引则遵循下文独立的按需静态投影边界。
+三种模式共用同一条 featured-row 流水线，不在组件中分别拼接热榜。该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。featured Top N 由 Gallery 页面 SSR 阶段按版本解析：服务端读取上一周快照并调用 `resolveFeaturedTopByVersion`（strict-previous），把单版本结果作为 `GalleryData.featuredTop` 随 RSC 携带；weekly API 不再携带任何 featured 数据（HTTP body 与 header 均已移除，协议为 Envelope v3）。上一周全员为零、历史读取失败或运行时不配置时结果为 `unavailable`，不渲染首行；没有任何客户端兜底派生。热榜能力不新增 Gallery 专用请求、不轮询、不把排序结果写入存储；人物全文搜索索引则遵循下文独立的按需静态投影边界。
 
 ## 2. 术语
 
@@ -23,7 +23,7 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 - **最终数组**：候选集经过 `legacy`、`discovery` 或 `ranked` 策略后的唯一人物顺序。可见卡片和 modal 前后人物序列必须共用它。
 - **允许热榜首行**：`isFilteredView === false`。版本、立绘偏好和 modal 状态不参与判断。
 - **完整本周 Map**：`/api/v1/characters/applause/rankings/weekly` 的 v1/v2 版本联合经 Zod 解码、迁移和语义验证后发布的本周 `characterId → weekCount` Map。缺项、负数、非安全整数或未完成响应都不是完整本周 Map。
-- **resolved featured Top**：同一响应的版本化 `X-Applause-Featured-Top` JSON header 针对每个版本给出的最终首行候选，状态为 `ready` 或 `unavailable`；header 的 `asOf` 必须与 body 一致。`ready` 时包含来源、weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞时来源为 `previous`；全员为零或历史读取不可用时来源为 `current`，并使用本周 Top 7。它不是客户端从全站 Top 7 再过滤得到的近似值。若单版本静态元数据异常而得到 `unavailable`，客户端仍用已经完整验证的本周 Map 与当前候选集派生本周 Top N；这不是把未知历史数据解释为零。
+- **resolved featured Top**：SSR 阶段由服务端针对当前版本给出的最终首行候选，状态为 `ready` 或 `unavailable`，随 `GalleryData.featuredTop` 携带。`ready` 时来源固定为 `previous`，包含 weekId 与最多 7 位人物：上一周读取成功且该版本任一人物有点赞才产生；上一周全零、历史读取不可用或单版本静态元数据异常时均为 `unavailable`，客户端不渲染首行，也不派生本周 Top N。历史 wire 中的 `current` 来源在 reader 层级迁移为 `unavailable`。
 - **实际一行**：由 Gallery 容器宽度、卡片最小宽度和 gap 共同测得的当前列数；首行人数为 `min(列数, 7, 候选数)`，不是固定设备断点。
 - **featured chrome**：首行整框、标签和为它预留的纵向空间。当前总 block 尺寸由实际渲染使用的 `--featured-row-padding-block-start` 与 `--featured-row-padding-block-end` 相加得到。
 
@@ -45,13 +45,13 @@ Gallery modal 的路由所有权以 [`2026-08-06-gallery-canonical-intercepted-m
 | `ranked` | 无 | 周榜与列数 ready | resolved Top N + 去重后的本周 ranked 尾部 | 整行框选 |
 | `ranked` | 有 | 周榜 idle/loading | 稳定随机候选，不应用半套排序 | 不渲染骨架、框或标签 |
 | `ranked` | 有 | 周榜 ready | 完整 ranked 数组 | 不框选 |
-| `discovery` | 无 | featured 无法读取、本周可用 | 本周 Top N + 稳定随机尾部 | 使用本周框与标签，静默降级 |
-| `legacy` | 无 | featured 无法读取、本周可用 | 本周 Top N + 传统排序尾部 | 使用本周框与标签，静默降级 |
-| `ranked` | 无 | featured 无法读取、本周可用 | 本周 Top N + 本周 ranked 尾部 | 使用本周框与标签；仅 toast 一次 |
+| `discovery` | 无 | featured `unavailable`、本周可用 | 稳定随机候选 | 不渲染骨架、框或标签 |
+| `legacy` | 无 | featured `unavailable`、本周可用 | 传统排序候选 | 不渲染骨架、框或标签 |
+| `ranked` | 无 | featured `unavailable`、本周可用 | 本周 ranked 候选 | 不渲染骨架、框或标签 |
 | `legacy` | 无 | 本周 failed / 不完整 | 保持传统排序 | 不渲染骨架、框或标签 |
 | `discovery` / `ranked` | 任意 | 本周 failed / 不完整 | 稳定随机降级 | 不渲染骨架、框或标签 |
 
-本周失败时，`legacy` 仍是完整的传统排序，只失去装饰性热榜首行；`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。只有 featured 读取失败时，本周 `ranked` 仍然是已完成排序，并使用本周 Top N 首行。
+本周失败时，`legacy` 仍是完整的传统排序，只失去装饰性热榜首行；`ranked` 意图和 `sort=ranked` 保留，但 `appliedMode` 仍是 `random`，不能把降级视图描述成“已完成排序”。featured `unavailable` 时三种模式都不渲染首行，不 toast。
 
 ## 4. 数据流与模块边界
 
@@ -170,18 +170,18 @@ weekCount 降序
 → characterId 升序
 ```
 
-`ranked` 在它之前增加搜索相关性；`discovery` 尾部使用 document seed 的稳定随机总序。上一周按当前版本全员为零时，服务端改用同一周榜规则从本周选出 Top 7；否则上一周的零赞仍是合法值，会继续按境界、中文名和 ID 补满实际一行。三种模式都先把 resolved Top N 注入第 0 行，再按 ID 从各自尾部去重。
+`ranked` 在它之前增加搜索相关性；`discovery` 尾部使用 document seed 的稳定随机总序。上一周按当前版本全员为零时结果为 `unavailable`，不渲染首行；上一周的零赞不是合法首行候选。三种模式都先把 resolved Top N 注入第 0 行，再按 ID 从各自尾部去重。
 
 ## 7. 周榜加载、失败与重试
 
-Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`；同一次 HTTP 响应的 v1/v2 body 与版本化 featured header 经过同一 `asOf` 校验后，原子发布本周全量排序依据和每版本 featured Top 状态，合法 header 优先。featured 元数据缺失或局部非法只让对应版本降级为 `unavailable`，不能污染已经完整验证的本周 Map。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
+Gallery weekly consumer 在挂载和周边界校准时负责 `ensureWeeklyRanking()`，只消费本周 `characterId → weekCount` Map 与 `rankings`（供 ranked 排序与徽标），不携带 featured 数据；featured Top N 完全来自 SSR `initialData`。搜索、筛选、滚动和单卡挂载不能发起额外读取。在途周榜请求共享同一 Promise。
 
 本周读取失败后的规则分两类：
 
 - malformed/incomplete `200`、普通网络错误或超时：周榜进入 failed，移除骨架；`legacy` 保持传统顺序，`discovery` / `ranked` 稳定随机降级。不会后台自动重试，用户显式切换到周榜排序可以再次调用 `ensureWeeklyRanking()`。
 - `429`、WAF `403`、`503` 或其他服务冷却：周榜 segment 不能绕过读取或服务 cooldown。只有 cooldown 到期后的新显式操作、重新挂载或完整页面加载才可能真正发出请求。
 
-若本周完整 Map 成功、但当前版本 featured Top 不能完整验证，不能把它当成“上一周全零”：客户端从完整本周 Map 与当前候选集派生本周 Top N，`ranked` 每个 document / 自然周最多一次 toast“上周 Top N 暂不可用，已按本周排序”，`legacy` 与 `discovery` 静默降级。服务端的整条历史读取不可用时也直接产出来源为 `current` 的 ready Top N。已成功取得的同周历史 featured Top 在后台刷新失败时保留到周边界，不再次 toast。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；若 featured 来源为 `current`，同样立即重算本周 Top N，来源为 `previous` 则保持历史快照不变。
+若 SSR 阶段 featured Top 为 `unavailable`，客户端不渲染首行、不 toast、不从本周 Map 派生替代品。乐观点赞只更新逐人物反馈数字。POST 成功可在同周 `ready` 完整周榜基线上单调 patch 周榜 Map 并重算本周 ranked；featured 首行由 SSR 快照持有，在页面上不随本周 patch 变化。
 
 人物 modal 打开时，Gallery 使用打开瞬间的周榜快照冻结背景排序与前后人物序列。期间较新的 weekly/full 快照仍可立即更新 modal 内徽标，但只能在 modal 关闭后原子应用到 Gallery 顺序，且不能改写滚动位置。
 

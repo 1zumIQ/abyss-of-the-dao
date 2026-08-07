@@ -5,7 +5,6 @@ import {
 import {
   compareWeeklyCharacters,
   realmSortWeight,
-  selectTopWeeklyCharacters,
 } from '@daoyuan/catalog/character/domain';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type {
@@ -114,15 +113,10 @@ function isKnownColumnCount(value: number | undefined): value is number {
 
 function resolveFeaturedCharacters(
   candidates: readonly GalleryCharacter[],
-  weeklyCounts: ReadonlyMap<number, number>,
   featuredTop: GalleryFeaturedTop | undefined,
   count: number,
 ): GalleryCharacter[] {
   if (featuredTop?.state !== 'ready') return [];
-
-  if (featuredTop.source === 'current') {
-    return selectTopWeeklyCharacters(candidates, weeklyCounts, count);
-  }
 
   const candidatesById = new Map(candidates.map((character) => [character.id, character]));
   const featuredCharacters: GalleryCharacter[] = [];
@@ -211,7 +205,6 @@ export function orderGalleryCharacters(
   );
   const featuredCharacters = resolveFeaturedCharacters(
     candidates,
-    weeklyCounts,
     options.featuredTop,
     featuredCount,
   );

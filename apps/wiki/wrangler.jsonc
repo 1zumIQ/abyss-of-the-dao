@@ -25,6 +25,9 @@
   "cache": {
     "enabled": true
   },
+  "triggers": {
+    "crons": ["5 16 * * 0"]
+  },
   "observability": {
     "logs": {
       "enabled": true
@@ -41,6 +44,9 @@
       ],
       "images": {
         "binding": "IMAGES"
+      },
+      "triggers": {
+        "crons": ["5 16 * * 0"]
       }
     }
   }

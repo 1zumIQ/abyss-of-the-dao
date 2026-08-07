@@ -2,7 +2,6 @@
 
 import type {
   ApplauseCounts,
-  ApplauseFeaturedTopByVersion,
   ApplausePeriodKey,
   ApplausePeriods,
 } from '@daoyuan/catalog/applause/domain/contracts';
@@ -45,7 +44,6 @@ export type ApplauseWeeklyRankingSnapshot = {
   weekId?: string;
   counts?: ReadonlyMap<number, number>;
   rankings?: ReadonlyMap<number, ApplauseRankedCount>;
-  featuredTopByVersion?: Readonly<ApplauseFeaturedTopByVersion>;
   authorityAtMs?: number;
   /** Remaining server propagation window at receipt; not a client cache TTL. */
   freshDeadlineMono?: number;

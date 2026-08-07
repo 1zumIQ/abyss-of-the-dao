@@ -1,13 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
-  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_SCHEMA_VERSION,
-  type ApplauseWeeklySnapshot,
 } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
@@ -27,34 +24,6 @@ const QUOTA = {
   redisNowMs: NOW.getTime(),
   resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
 };
-const TEST_CATALOG_POLICY = {
-  publishedVersionKeys: PUBLISHED_VERSION_KEYS,
-  loadFeaturedTopDataset: async () => ({
-    characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId, name }) => ({
-      id: characterId,
-      name,
-      realmTier: '未知' as const,
-    })),
-  }),
-};
-
-function currentFeaturedTopByVersion(
-  weekId: string,
-): ApplauseWeeklySnapshot['featuredTopByVersion'] {
-  return Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-    version,
-    {
-      state: 'ready',
-      source: 'current',
-      weekId,
-      characters: [{
-        characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-        week: 5,
-      }],
-    },
-  ])) as ApplauseWeeklySnapshot['featuredTopByVersion'];
-}
-
 function writePost(
   body: string,
   headers: HeadersInit = {},
@@ -108,7 +77,7 @@ function runtime(options: {
     schedule(task) {
       void task();
     },
-  }, TEST_CATALOG_POLICY);
+  });
   return {
     config: {
       environment: 'development',
@@ -149,19 +118,7 @@ describe('applause API handlers', () => {
     expect(body.data.characters[0]).not.toHaveProperty('rank');
     expect(body.data.characters[0]).not.toHaveProperty('badgeTier');
     expect(body.data.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
-    const featuredTopHeader = JSON.parse(
-      response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? 'null',
-    );
-    expect(Buffer.byteLength(response.headers.get(APPLAUSE_FEATURED_TOP_HEADER) ?? '', 'ascii'))
-      .toBeLessThan(4_096);
-    expect(featuredTopHeader).toMatchObject({
-      schemaVersion: APPLAUSE_SCHEMA_VERSION,
-      data: { asOf: NOW.toISOString() },
-    });
-    expect(featuredTopHeader.data.featuredTopByVersion.v52).toEqual(expect.objectContaining({
-      state: 'ready', source: 'current', weekId: '2026-W28',
-    }));
-    expect(featuredTopHeader.data.featuredTopByVersion).toEqual(body.data.featuredTopByVersion);
+    expect(body.data).not.toHaveProperty('featuredTopByVersion');
     expect(body.data.characters.map((item: { characterId: number }) => item.characterId)).toEqual(
       [...body.data.characters.map((item: { characterId: number }) => item.characterId)]
         .sort((a, b) => a - b),
@@ -177,7 +134,6 @@ describe('applause API handlers', () => {
       timezone: 'Asia/Shanghai' as const,
       periods,
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
-      featuredTopByVersion: currentFeaturedTopByVersion(periods.week),
     }));
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
@@ -202,7 +158,6 @@ describe('applause API handlers', () => {
       timezone: 'Asia/Shanghai' as const,
       periods: { week: '2026-W28' },
       characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => ({ characterId, week: 1 })),
-      featuredTopByVersion: currentFeaturedTopByVersion('2026-W28'),
     });
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ rankingSnapshots: { readWeekly } }),
@@ -265,7 +220,6 @@ describe('applause API handlers', () => {
     expect(await weeklyHead.text()).toBe('');
     expect(await rankingsHead.text()).toBe('');
     expect(weeklyHead.status).toBe(200);
-    expect(weeklyHead.headers.get(APPLAUSE_FEATURED_TOP_HEADER)).not.toBeNull();
     expect(rankingsHead.status).toBe(200);
   });
 

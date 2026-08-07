@@ -110,7 +110,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 
 | 边界 | 当前写入 | 历史读取 | 格式事实源 |
 | :--- | :--- | :--- | :--- |
-| Applause HTTP、Runtime Cache | Envelope v2 | flat v1 | `@daoyuan/catalog/applause/protocol` |
+| Applause HTTP、Runtime Cache | Envelope v3 | flat v1、Envelope v2 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
 | Auth OAuth state | Envelope v4 | Envelope v3、v2 / 无版本 legacy | `apps/wiki/src/modules/auth/discord-oauth/server` |
 | Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |

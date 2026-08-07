@@ -17,6 +17,7 @@
 @import "../modules/catalog/character/ui/character.css";
 @import "../modules/catalog/gallery/ui/character-card.css";
 @import "../modules/catalog/applause/ui/applause.css";
+@import "../modules/catalog/applause/ui/rankings-board.css";
 @import "../modules/catalog/preferences/ui/favorites.css";
 @import "../modules/catalog/gallery/ui/loading.css";
 @import "../shared/ui/loading-skeleton.css";

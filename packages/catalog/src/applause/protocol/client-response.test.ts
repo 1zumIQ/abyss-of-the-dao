@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
-  getBeijingPeriods,
   getPreviousBeijingWeekId,
   type ApplauseCharacterIdentity,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
-  APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
-  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_SCHEMA_VERSION,
+  type ApplauseFeaturedTop,
 } from './contracts';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
+  parseFeaturedTop,
   isApplauseResponseIdentityAllowed,
 } from './client-response';
 
@@ -22,30 +20,15 @@ const first = ACTIVE_APPLAUSE_CHARACTERS[0];
 const periods = { day: '2026-07-10', week: '2026-W28', month: '2026-07', year: '2026' };
 const counts = { day: 1, week: 2, month: 3, year: 4, total: 5 };
 
-function parsePublishedWeeklyResponse(
-  value: unknown,
-  featuredTopHeader?: string | null,
-) {
-  return parseApplauseWeeklyResponse(value, featuredTopHeader, PUBLISHED_VERSION_KEYS);
+function parsePublishedWeeklyResponse(value: unknown) {
+  return parseApplauseWeeklyResponse(value);
 }
 
-function featuredTopByVersion(
-  asOf = '2026-07-10T12:00:00.000Z',
-  source: 'previous' | 'current' = 'current',
-) {
-  const date = new Date(asOf);
-  const weekId = source === 'previous'
-    ? getPreviousBeijingWeekId(date)
-    : getBeijingPeriods(date).week;
-  return Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-    version,
-    {
-      state: 'ready',
-      source,
-      weekId,
-      characters: [{ characterId: first.characterId, week: 2 }],
-    },
-  ]));
+function weeklyCharacters() {
+  return ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
+    characterId: character.characterId,
+    week: index,
+  }));
 }
 
 describe('applause client response validation', () => {
@@ -135,133 +118,115 @@ describe('applause client response validation', () => {
     })).toBeNull();
   });
 
-  it('accepts a legacy weekly body with current or legacy versioned headers', () => {
+  it('accepts legacy flat and Envelope v2 weekly bodies, migrating the featured Top N away', () => {
     const asOf = '2026-07-10T12:00:00.000Z';
-    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character, index) => ({
-      characterId: character.characterId,
-      week: index,
-    }));
+    const characters = weeklyCharacters();
     const future = { characterId: 999_999, week: 2 };
-    const body = {
+    const legacy = {
       schemaVersion: 1,
       asOf,
       timezone: 'Asia/Shanghai',
       periods: { week: '2026-W28' },
       characters: [...characters, future],
+      featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
     };
-    const header = JSON.stringify({
-      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
+    const v2 = {
+      schemaVersion: 2,
       data: {
         asOf,
-        featuredTopByVersion: featuredTopByVersion(),
+        timezone: 'Asia/Shanghai',
+        periods: { week: '2026-W28' },
+        characters: [...characters, future],
+        featuredTopByVersion: { v52: { state: 'ready', source: 'current' } },
       },
-    });
+    };
 
-    const parsed = parsePublishedWeeklyResponse(body, header);
-    expect(parsed?.characters).toEqual([...characters, future]);
-    expect(parsed?.featuredTopByVersion.v52).toMatchObject({
-      state: 'ready', source: 'current', weekId: '2026-W28',
-    });
-    expect(parsePublishedWeeklyResponse(body, JSON.stringify({
-      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
-      asOf,
-      featuredTopByVersion: featuredTopByVersion(),
-    }))?.featuredTopByVersion.v52).toMatchObject({
-      state: 'ready', source: 'current', weekId: '2026-W28',
-    });
+    for (const response of [legacy, v2]) {
+      const parsed = parsePublishedWeeklyResponse(response);
+      expect(parsed?.characters).toEqual([...characters, future]);
+      expect(parsed).not.toHaveProperty('featuredTopByVersion');
+    }
   });
 
-  it('keeps legacy clients compatible when the featured header is absent or malformed', () => {
-    const body = {
-      schemaVersion: 1,
+  it('decodes the current weekly envelope and strips additive unknown fields', () => {
+    const parsed = parsePublishedWeeklyResponse({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        asOf: '2026-07-10T12:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods: { week: '2026-W28' },
+        characters: weeklyCharacters(),
+        futureDataField: true,
+      },
+      futureEnvelopeField: true,
+    });
+
+    expect(parsed).toEqual({
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: '2026-07-10T12:00:00.000Z',
       timezone: 'Asia/Shanghai',
       periods: { week: '2026-W28' },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-        characterId: character.characterId,
-        week: 1,
-      })),
-    };
-
-    expect(Object.values(
-      parsePublishedWeeklyResponse(body)?.featuredTopByVersion ?? {},
-    )).toEqual(PUBLISHED_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
-    expect(Object.values(
-      parsePublishedWeeklyResponse(body, '{not-json')?.featuredTopByVersion ?? {},
-    )).toEqual(PUBLISHED_VERSION_KEYS.map(() => ({ state: 'unavailable' })));
+      characters: weeklyCharacters(),
+    });
   });
 
   it('rejects incomplete, unsorted, retired, or period-drifted weekly snapshots', () => {
-    const characters = ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-      characterId: character.characterId,
-      week: 1,
-    }));
+    const characters = weeklyCharacters();
     const response = {
-      schemaVersion: 1,
-      asOf: '2026-07-10T12:00:00.000Z',
-      timezone: 'Asia/Shanghai',
-      periods: { week: '2026-W28' },
-      characters,
-      featuredTopByVersion: featuredTopByVersion(),
+      schemaVersion: APPLAUSE_SCHEMA_VERSION,
+      data: {
+        asOf: '2026-07-10T12:00:00.000Z',
+        timezone: 'Asia/Shanghai',
+        periods: { week: '2026-W28' },
+        characters,
+      },
     };
-    expect(parsePublishedWeeklyResponse({ ...response, characters: characters.slice(1) })).toBeNull();
-    expect(parsePublishedWeeklyResponse({ ...response, periods: { week: '2026-W27' } })).toBeNull();
-    expect(parsePublishedWeeklyResponse({ ...response, characters: [...characters].reverse() })).toBeNull();
+    expect(parsePublishedWeeklyResponse({
+      ...response,
+      data: { ...response.data, characters: characters.slice(1) },
+    })).toBeNull();
+    expect(parsePublishedWeeklyResponse({
+      ...response,
+      data: { ...response.data, periods: { week: '2026-W27' } },
+    })).toBeNull();
+    expect(parsePublishedWeeklyResponse({
+      ...response,
+      data: { ...response.data, characters: [...characters].reverse() },
+    })).toBeNull();
+    expect(parsePublishedWeeklyResponse({ ...response, schemaVersion: 4 })).toBeNull();
   });
 
-  it('isolates invalid featured versions and ignores structurally valid future data', () => {
+  it('parses featured Top N values only from the previous week', () => {
     const asOf = '2026-07-10T12:00:00.000Z';
-    const response = {
-      schemaVersion: 1,
-      asOf,
-      timezone: 'Asia/Shanghai',
-      periods: { week: '2026-W28' },
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map((character) => ({
-        characterId: character.characterId,
-        week: 1,
-      })),
-      featuredTopByVersion: featuredTopByVersion(asOf, 'previous'),
-    };
-    expect(parsePublishedWeeklyResponse(response)?.featuredTopByVersion.v52).toEqual(
-      expect.objectContaining({ source: 'previous', weekId: '2026-W27' }),
-    );
-    expect(parsePublishedWeeklyResponse(response, JSON.stringify({
-      schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_LEGACY_SCHEMA_VERSION,
-      asOf,
-      featuredTopByVersion: null,
-    }))?.featuredTopByVersion.v52).toEqual(
-      expect.objectContaining({ source: 'previous', weekId: '2026-W27' }),
-    );
-
-    const invalidWeek = JSON.parse(JSON.stringify(response)) as typeof response;
-    invalidWeek.featuredTopByVersion.v52.weekId = '2026-W28';
-    expect(parsePublishedWeeklyResponse(invalidWeek)?.featuredTopByVersion.v52).toEqual({
-      state: 'unavailable',
-    });
-    expect(parsePublishedWeeklyResponse(invalidWeek)?.featuredTopByVersion.v51).toMatchObject({
-      state: 'ready', source: 'previous',
-    });
-
-    const unknownVersion = JSON.parse(JSON.stringify(response)) as typeof response;
-    Object.assign(unknownVersion.featuredTopByVersion, { v53: { state: 'unavailable' } });
-    expect(parsePublishedWeeklyResponse(unknownVersion)?.featuredTopByVersion.v52).toMatchObject({
-      state: 'ready', source: 'previous',
-    });
-
-    const futureCharacter = JSON.parse(JSON.stringify(response)) as typeof response;
-    futureCharacter.featuredTopByVersion.v52.characters = [{ characterId: 999_999, week: 3 }];
-    expect(parsePublishedWeeklyResponse(futureCharacter)?.featuredTopByVersion.v52).toMatchObject({
+    const previousWeekId = getPreviousBeijingWeekId(new Date(asOf));
+    const ready: ApplauseFeaturedTop = {
       state: 'ready',
-      characters: [{ characterId: 999_999, week: 3 }],
-    });
+      source: 'previous',
+      weekId: previousWeekId,
+      characters: [{ characterId: first.characterId, week: 2 }],
+    };
+    const current: ApplauseFeaturedTop = {
+      state: 'ready',
+      source: 'current',
+      weekId: '2026-W28',
+      characters: [{ characterId: first.characterId, week: 2 }],
+    };
 
-    const duplicateCharacters = JSON.parse(JSON.stringify(response)) as typeof response;
-    duplicateCharacters.featuredTopByVersion.v52.characters = [
-      { characterId: first.characterId, week: 2 },
-      { characterId: first.characterId, week: 1 },
-    ];
-    expect(parsePublishedWeeklyResponse(duplicateCharacters)?.featuredTopByVersion.v52).toEqual({
-      state: 'unavailable',
+    expect(parseFeaturedTop(ready, previousWeekId)).toEqual(ready);
+    // Historical `current` source is migrated to unavailable on read.
+    expect(parseFeaturedTop(current, previousWeekId)).toEqual({ state: 'unavailable' });
+    expect(parseFeaturedTop({ ...ready, weekId: '2026-W28' }, previousWeekId)).toBeNull();
+    expect(parseFeaturedTop({ ...ready, characters: [] }, previousWeekId)).toBeNull();
+    expect(parseFeaturedTop({
+      ...ready,
+      characters: [
+        { characterId: first.characterId, week: 2 },
+        { characterId: first.characterId, week: 1 },
+      ],
+    }, previousWeekId)).toBeNull();
+    expect(parseFeaturedTop({ ...ready, characters: [{ characterId: 999_999, week: 3 }] }, previousWeekId)).toEqual({
+      ...ready,
+      characters: [{ characterId: 999_999, week: 3 }],
     });
   });
 

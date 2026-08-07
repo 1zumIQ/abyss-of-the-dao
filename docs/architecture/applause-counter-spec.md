@@ -175,12 +175,12 @@ POST 成功 `200` 返回账户总额度 item，并为请求中的每个角色返
 
 ### 3.3 公开榜单
 
-- `GET|HEAD /api/v1/characters/applause/rankings/weekly` 返回当前周轻量计数与版本 featured Top。
+- `GET|HEAD /api/v1/characters/applause/rankings/weekly` 返回当前周轻量计数（Envelope v3，不再携带 featured Top；featured Top 由 Gallery 页面 SSR 按版本单独解析）。
 - `GET|HEAD /api/v1/characters/applause/rankings` 返回 day/week/month/year/total 完整计数。
 - 两者保持匿名公开，不读取 Discord 会话或账户额度。
 - GET 成功 `200`，HEAD 与 GET 使用同一校验、缓存和限流语义但无 body。
 - 榜单返回永久 `characterId`，不返回账号、来源、点赞事件或 identifier。
-- weekly、full 与 `X-Applause-Featured-Top` JSON header 均写为 `{ schemaVersion: 2, data: ... }`。读取同时接受 legacy flat v1 与当前 v2，并归一化为同一个应用 DTO。
+- weekly 与 full 均写为 `{ schemaVersion: 3, data: ... }` Envelope；读取同时接受 legacy flat v1 与 Envelope v2（v2 的 `featuredTopByVersion` 字段在迁移时剥离），并归一化为同一个应用 DTO。`X-Applause-Featured-Top` JSON header 及其独立 codec 已删除。
 
 ## 4. Redis 数据模型
 
@@ -304,7 +304,7 @@ POST 只执行一次逻辑原子 Lua：
 ## 8. 排行榜缓存
 
 - weekly 和 full 使用独立 Runtime Cache `v2` key 与 singleflight，不互相投影。
-- Runtime Cache value 复用 HTTP 榜单 codec：读 legacy flat v1 或 Envelope v2，写只写 Envelope v2，不允许用 TypeScript cast 绕过外部 `unknown` 解码。
+- Runtime Cache value 复用 HTTP 榜单 codec：读 legacy flat v1 或 Envelope v2，写只写 Envelope v3，不允许用 TypeScript cast 绕过外部 `unknown` 解码。weekly cache key 不含 dataset 指纹（快照只存周计数）。
 - 公共 key 包含环境、schema、活跃登记表指纹和 period；weekly 额外包含 Gallery 排序数据集指纹。
 - Runtime Cache 与 CDN 共用从原始 `asOf` 开始的 `15s` 服务端传播预算，其中最多 `11s` 共享缓存，最后 `4s` 留给 cache miss 与前台请求。该预算不是客户端轮询周期，也不是同周页面快照的年龄 TTL。
 - 客户端不使用 SSE、WebSocket 或定时 revalidate。weekly 只在当前 page session 数据缺失、自然周变化、页面刷新后的新 store，或用户显式启用热度排序时请求；读取失败不自动重试。

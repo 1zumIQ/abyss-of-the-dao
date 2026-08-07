@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import {
   projectGalleryCharacter,
+  loadVersionGalleryData,
 } from './gallery-data';
+
+
 
 const character = {
   id: 2,
@@ -121,5 +124,17 @@ describe('Gallery data projection', () => {
     expect(serialized).not.toContain('rawText');
     expect(serialized).not.toContain('searchText');
     expect(serialized).not.toContain('"description"');
+  });
+
+  it('renders an unavailable featured Top N instead of failing when the applause runtime is unavailable', async () => {
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
+    vi.stubEnv('KV_REST_API_URL', undefined);
+    vi.stubEnv('KV_REST_API_TOKEN', undefined);
+    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', undefined);
+    const data = await loadVersionGalleryData('v51');
+
+    expect(data.sourceVersion).toBe('v51');
+    expect(data.characters.length).toBeGreaterThan(0);
+    expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });
 });

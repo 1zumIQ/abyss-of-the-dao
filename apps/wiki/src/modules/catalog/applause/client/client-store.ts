@@ -4,7 +4,6 @@ import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
-  APPLAUSE_FEATURED_TOP_HEADER,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_MAX_BATCH_DELTA,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
@@ -12,7 +11,6 @@ import {
   APPLAUSE_PERIOD_KEYS,
   encodeApplausePostRequest,
   type ApplauseCounts,
-  type ApplauseFeaturedTopByVersion,
   type ApplauseIncrement,
   type ApplausePeriodKey,
   type ApplausePeriods,
@@ -306,34 +304,6 @@ function addSafely(base: number | undefined, delta: number): number | undefined 
   return Number.isSafeInteger(result) ? result : Number.MAX_SAFE_INTEGER;
 }
 
-function mergeFeaturedTopByVersion(
-  current: ApplauseWeeklyRankingSnapshot,
-  weekId: string,
-  incoming: ApplauseFeaturedTopByVersion,
-  publishedVersionKeys: readonly string[],
-): ApplauseFeaturedTopByVersion {
-  if (current.weekId !== weekId || !current.featuredTopByVersion) return incoming;
-
-  const merged = {} as ApplauseFeaturedTopByVersion;
-  for (const version of publishedVersionKeys) {
-    const next = incoming[version];
-    const previous = current.featuredTopByVersion[version];
-    // Previous-week counts are immutable during the current week. Once that
-    // historical row has been observed, a transient historical-read fallback
-    // (`current`) or per-version metadata failure (`unavailable`) must not
-    // replace it until the week changes.
-    const retainPrevious = previous.state === 'ready'
-      && previous.source === 'previous'
-      && (next.state === 'unavailable' || next.source === 'current');
-    merged[version] = retainPrevious
-      ? previous
-      : next.state === 'unavailable' && previous.state === 'ready'
-        ? previous
-        : next;
-  }
-  return merged;
-}
-
 function mergeWeeklyCounts(
   incoming: ReadonlyMap<number, number>,
   current: ReadonlyMap<number, number> | undefined,
@@ -429,7 +399,6 @@ export class ApplauseStore implements ApplauseStorePort {
 
   constructor(
     private readonly env: ApplauseClientEnvironment = defaultEnvironment,
-    private readonly publishedVersionKeys: readonly string[] = [],
   ) {
     this.quotaStorage = env.sessionStorage;
     this.authorizationFetch = env.fetch;
@@ -1850,8 +1819,6 @@ export class ApplauseStore implements ApplauseStorePort {
       if (response.status === 200) {
         const parsed = parseApplauseWeeklyResponse(
           await safeJson(response),
-          response.headers.get(APPLAUSE_FEATURED_TOP_HEADER),
-          this.publishedVersionKeys,
         );
         const freshness = parsed
           ? computeFreshness(
@@ -1888,7 +1855,6 @@ export class ApplauseStore implements ApplauseStorePort {
           counts,
           parsed.periods.week,
           freshness,
-          parsed.featuredTopByVersion,
         );
         this.scheduleWeekBoundary();
         return;
@@ -1917,7 +1883,6 @@ export class ApplauseStore implements ApplauseStorePort {
     counts: ReadonlyMap<number, number>,
     weekId: string,
     freshness: Freshness,
-    featuredTopByVersion: ApplauseFeaturedTopByVersion,
   ): void {
     const current = this.weeklyRankingSnapshot;
     const currentAuthorityAtMs = current.authorityAtMs;
@@ -1926,12 +1891,6 @@ export class ApplauseStore implements ApplauseStorePort {
         this.publishWeeklyRanking({
           ...current,
           refreshing: false,
-          featuredTopByVersion: mergeFeaturedTopByVersion(
-            current,
-            weekId,
-            featuredTopByVersion,
-            this.publishedVersionKeys,
-          ),
         });
       } else if (current.refreshing) {
         this.publishWeeklyRanking({ ...current, refreshing: false });
@@ -1950,12 +1909,6 @@ export class ApplauseStore implements ApplauseStorePort {
       weekId,
       counts: mergedCounts,
       rankings: rankApplauseDimension(mergedCounts),
-      featuredTopByVersion: mergeFeaturedTopByVersion(
-        current,
-        weekId,
-        featuredTopByVersion,
-        this.publishedVersionKeys,
-      ),
       authorityAtMs: freshness.authorityAtMs,
       freshDeadlineMono: freshness.periodDeadlinesMono.week,
       boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
@@ -1988,9 +1941,6 @@ export class ApplauseStore implements ApplauseStorePort {
       weekId,
       counts: mergedCounts,
       rankings: rankApplauseDimension(mergedCounts),
-      ...(current.weekId === weekId && current.featuredTopByVersion
-        ? { featuredTopByVersion: current.featuredTopByVersion }
-        : {}),
       authorityAtMs: freshness.authorityAtMs,
       freshDeadlineMono: freshness.periodDeadlinesMono.week,
       boundaryDeadlineMono: freshness.periodBoundaryDeadlinesMono.week,
@@ -2086,7 +2036,6 @@ export class ApplauseStore implements ApplauseStorePort {
       weekId,
       counts,
       rankings: rankApplauseDimension(counts),
-      featuredTopByVersion: current.featuredTopByVersion,
       authorityAtMs: Math.max(current.authorityAtMs ?? 0, freshness.authorityAtMs),
       freshDeadlineMono: current.freshDeadlineMono,
       boundaryDeadlineMono: current.boundaryDeadlineMono,
