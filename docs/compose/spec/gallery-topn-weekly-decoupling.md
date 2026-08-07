@@ -1,14 +1,20 @@
 ---
 feature: gallery-topn-weekly-decoupling
-status: in-progress
+status: delivered
 updated: 2026-08-07
-branch: compose/gallery-topn-weekly-decoupling
-commits:  # filled at delivery
+branch: compose/gallery-topn-weekly-decouple
+commits: e466fce0e..c9579bcc3
 ---
 
 # Gallery Top N 与 weekly 请求解耦
 
 ## Report
+
+**What was built** — Gallery"上周 Top N"首行与 weekly 请求完全解耦：`orderGalleryCharacters` 不再在 `weeklyRanking.state === 'idle' | 'loading'` 时短路返回骨架，featured 首行的充要条件收敛为"SSR `featuredTop` ready + 列数已测"，weekly 的 idle/loading/failed/计数不完整一律不影响首行；骨架的唯一来源变成列数未知。weekly 快照只保留 `ranked` 尾部排序与徽标职责，`appliedMode` 语义不变（weekly 未 ready 时 ranked 意图仍回退 `random`/`legacy` 尾部，不宣称已完成排序）。
+
+**Verification** — `pnpm --filter @daoyuan/wiki exec vitest run src/modules/catalog/gallery src/modules/catalog/applause`：492 passed / 24 skipped。根 `pnpm check`：42/42 tasks PASS（wiki test 1437 passed / 34 skipped、typecheck、lint `--max-warnings=0`、模块边界 3257 sources，均为新鲜运行；pre-commit `check:affected` 同步通过）。
+
+**Journey log** — ① 重构时先写了 `featureEnabled` early-return，会破坏"筛选视图 + ranked 意图仍按周榜排序"的既有语义（`gallery-ordering.test.ts` 过滤用例拦截），必须先把 `weeklyCounts`/`orderedCharacters`/`appliedMode` 算完再判断 `featureEnabled`。② jsdom 的 `crypto.getRandomValues` 是真实 CSPRNG（node `randomFillSync`），discovery 随机序断言只能靠"置顶人数把随机尾部压缩到 1 人"保证确定性，新增用例沿用该模式。③ 旧代码在 weekly 在途时对 unavailable/空 ids 的 featured 也会先出骨架（weekly 闸早退），解耦后骨架只属于"featured ready 但列数未知"——评审指出 spec 初稿"现状不变"表述不准确，已修正。④ pre-commit hook 即 `pnpm check:affected`，仅改 wiki 时可用它做窄验证，根 `pnpm check` 全绿兜底。
 
 ## [S1] Problem
 
@@ -59,7 +65,7 @@ featuredTop 非 ready → 返回有序候选
 
 ## Tasks
 
-- [ ] T1: 重构 `orderGalleryCharacters`：featured 首行只依赖 SSR featuredTop + 列数测量；weekly 只驱动 ranked 尾部；更新 `gallery-ordering.test.ts`（weekly idle/loading/failed/incomplete × 三模式 × 列数已知/未知 × SSR ids 的矩阵用例；重写"weekly loading 骨架"与"原子回退"两组旧断言） — acceptance: 单测通过且覆盖：weekly 在途/failed/incomplete 时列数已知 → `featuredRow` ready 且尾部按 fallback；列数未知 → 骨架；SSR ids 空/unavailable → 无首行；ranked 未 ready 时 `appliedMode` 仍为 `random` (covers: S2)
-- [ ] T2: 更新 `GalleryClient.test.tsx` 集成用例：weekly 请求在途（pending fetch）与 weekly 失败两种场景下 SSR 首行仍渲染（含 `data-featured-*` 与 `data-ranking-state` 断言） — acceptance: wiki gallery 集成测试通过 (covers: S2; depends: T1)
-- [ ] T3: 改写 `gallery-ordering-architecture.md` §3 状态模型表、§7 失败规则、§8 三阶段首绘与 featured chrome 切换描述 — acceptance: 文档每个状态行与实现行为一一对应，无"周榜与列数 ready"类旧表述残留 (covers: S2; depends: T1)
-- [ ] T4: 全量验证：`pnpm --filter @daoyuan/wiki test`、typecheck、lint、`pnpm check` — acceptance: 全部 PASS；失败项标注 PRE-EXISTING 并给出标识 (covers: S2; depends: T1-T3)
+- [x] T1: 重构 `orderGalleryCharacters`：featured 首行只依赖 SSR featuredTop + 列数测量；weekly 只驱动 ranked 尾部；更新 `gallery-ordering.test.ts`（weekly idle/loading/failed/incomplete × 三模式 × 列数已知/未知 × SSR ids 的矩阵用例；重写"weekly loading 骨架"与"原子回退"两组旧断言） — acceptance: 单测通过且覆盖：weekly 在途/failed/incomplete 时列数已知 → `featuredRow` ready 且尾部按 fallback；列数未知 → 骨架；SSR ids 空/unavailable → 无首行；ranked 未 ready 时 `appliedMode` 仍为 `random` (covers: S2)
+- [x] T2: 更新 `GalleryClient.test.tsx` 集成用例：weekly 请求在途（pending fetch）与 weekly 失败两种场景下 SSR 首行仍渲染（含 `data-featured-*` 与 `data-ranking-state` 断言） — acceptance: wiki gallery 集成测试通过 (covers: S2; depends: T1)
+- [x] T3: 改写 `gallery-ordering-architecture.md` §3 状态模型表、§7 失败规则、§8 三阶段首绘与 featured chrome 切换描述 — acceptance: 文档每个状态行与实现行为一一对应，无"周榜与列数 ready"类旧表述残留 (covers: S2; depends: T1)
+- [x] T4: 全量验证：`pnpm --filter @daoyuan/wiki test`、typecheck、lint、`pnpm check` — acceptance: 全部 PASS；失败项标注 PRE-EXISTING 并给出标识 (covers: S2; depends: T1-T3)
