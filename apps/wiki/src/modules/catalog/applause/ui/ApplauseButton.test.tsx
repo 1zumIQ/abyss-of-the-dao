@@ -211,7 +211,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
-    expect(button).toHaveClass('c-character-action-button', 'c-character-action-button--compact');
+    expect(button).toHaveClass('c-icon-button', 'c-icon-button--compact');
     expect(button.textContent).toBe('');
     expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
     expect(button.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();

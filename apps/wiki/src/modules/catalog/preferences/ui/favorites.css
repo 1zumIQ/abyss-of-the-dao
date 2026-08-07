@@ -1,12 +1,6 @@
 .c-favorite-button {
   --favorite-color: var(--text-muted);
-  --favorite-hover-border: color-mix(in srgb, var(--gold) 54%, transparent);
   color: var(--favorite-color);
-}
-
-.c-favorite-button:hover:not(:disabled) {
-  border-color: var(--favorite-hover-border);
-  color: var(--gold-bright);
 }
 
 .c-favorite-button.is-active,

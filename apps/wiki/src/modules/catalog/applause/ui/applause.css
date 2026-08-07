@@ -1,64 +1,9 @@
-.c-character-action-button {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.125rem;
-  --applause-chrome-bg: color-mix(in srgb, var(--panel) 94%, transparent);
-  --applause-chrome-bg-hover: var(--panel-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--icon-button-size);
-  min-width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  min-height: var(--icon-button-size);
-  padding: 0;
-  border: 0.0625rem solid var(--button-border);
-  border-radius: 62.4375rem;
-  color: var(--text);
-  background: var(--applause-chrome-bg);
-  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    color 150ms ease,
-    border-color 150ms ease,
-    background 150ms ease,
-    box-shadow 150ms ease,
-    transform 120ms ease;
-}
-
-.c-character-action-button svg {
-  flex: 0 0 auto;
-  width: var(--icon-button-icon-size);
-  height: var(--icon-button-icon-size);
-}
-
-.c-character-action-button:hover:not(:disabled) {
-  background: var(--applause-chrome-bg-hover);
-}
-
-.c-character-action-button:focus-visible,
 .c-applause-stats-trigger:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
-.c-character-action-button:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.c-character-action-button:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
-
-.c-character-action-button--standard {
-  --icon-button-size: 2.125rem;
-  --icon-button-icon-size: 1.125rem;
-}
-
-.c-character-action-button--compact {
+.c-icon-button--compact {
   --icon-button-size: 1.875rem;
   --icon-button-icon-size: 0.9375rem;
 }
@@ -140,7 +85,7 @@
   --character-card-applause-button-size: 1.625rem;
   --character-card-applause-icon-size: 0.9375rem;
   --character-card-rank-badge-size: 1.375rem;
-  --applause-chrome-bg: color-mix(in srgb, var(--panel) 94%, transparent);
+  --icon-button-bg: color-mix(in srgb, var(--panel) 94%, transparent);
   position: absolute;
   right: var(--character-card-applause-inline-end);
   bottom: calc(var(--character-card-body-height, 8.5rem) + 0.4375rem);
@@ -158,24 +103,24 @@
   padding: 0.0625rem 0.0625rem 0.0625rem 0.125rem;
   border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
   border-radius: 62.4375rem;
-  background: var(--applause-chrome-bg);
+  background: var(--icon-button-bg);
   box-shadow:
     0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent),
     inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 4%, transparent);
 }
 
-.c-character-card__applause-pill .c-character-action-button {
+.c-character-card__applause-pill .c-icon-button {
   --icon-button-size: var(--character-card-applause-button-size);
   --icon-button-icon-size: var(--character-card-applause-icon-size);
   pointer-events: auto;
 }
 
-.c-character-card__applause-pill .c-character-action-button > svg {
+.c-character-card__applause-pill .c-icon-button > svg {
   width: var(--character-card-applause-icon-size);
   height: var(--character-card-applause-icon-size);
 }
 
-.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button {
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button {
   position: relative;
   border-color: transparent;
   border-radius: 0 62.4375rem 62.4375rem 0;
@@ -183,7 +128,7 @@
   box-shadow: none;
 }
 
-.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button::before {
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button::before {
   content: "";
   position: absolute;
   inset-block: 0.25rem;
@@ -194,7 +139,7 @@
   pointer-events: none;
 }
 
-.c-character-card__applause-pill[data-has-rank="true"] .c-character-action-button:hover:not(:disabled) {
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 5.5%, transparent);
 }
 
@@ -1138,7 +1083,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-character-action-button,
+  .c-icon-button,
   .c-applause-button,
   .c-applause-button::after,
   .c-applause-stats-trigger,

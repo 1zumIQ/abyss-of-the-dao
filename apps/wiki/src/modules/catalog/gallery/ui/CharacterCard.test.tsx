@@ -85,14 +85,14 @@ describe('CharacterCard', () => {
     const applauseButton = screen.getByRole('button', { name: '为 林若悠 点赞' });
 
     expect(favoriteButton).toHaveClass(
-      'c-character-action-button',
-      'c-character-action-button--compact',
+      'c-icon-button',
+      'c-icon-button--compact',
       'c-favorite-button--bookmark',
       'c-character-card__favorite',
     );
     expect(applauseButton).toHaveClass(
-      'c-character-action-button',
-      'c-character-action-button--compact',
+      'c-icon-button',
+      'c-icon-button--compact',
       'c-applause-button',
     );
     const applausePill = applauseButton.closest('.c-character-card__applause-pill');
