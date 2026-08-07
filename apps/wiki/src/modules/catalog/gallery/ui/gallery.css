@@ -110,20 +110,44 @@
   --icon-button-icon-size: var(--page-header-action-icon-size);
 }
 
+/* 头部控件组内的圆形按钮(theme/排行榜/菜单)统一视觉:
+   与 .c-icon-button 同一底色、描边与阴影。 */
 .c-page-header__version-control .c-theme-toggle {
   --icon-button-size: var(--page-header-action-size);
   --icon-button-icon-size: var(--page-header-action-icon-size);
+  --icon-button-bg: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.c-page-header__version-control .c-theme-toggle:hover {
+  --icon-button-bg: var(--panel-strong);
+  color: var(--gold-bright);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+}
+
+.c-page-header__version-control > .c-page-header__utility-link {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
+}
+
+.c-page-header__version-control > .c-page-header__utility-link:hover {
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
 }
 
 .c-page-header__action-drawer {
   position: absolute;
   z-index: var(--z-page-header-action-menu);
   display: flex;
-  gap: 0.5rem;
+  gap: 0.625rem;
 }
 
 .c-page-header__action-menu.c-action-drawer--expand-left .c-page-header__action-drawer {
-  right: calc(100% + 0.5rem);
+  right: calc(100% + 0.625rem);
   top: 50%;
   flex-direction: row;
   transform-origin: center right;
@@ -1163,10 +1187,27 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 
+/* checked 复选框提亮:相对色提高明度与彩度的饱和亮金(与白混合只会调出浑浊卡其);
+   桌面面板与移动端筛选 sheet 共享 */
+[data-theme='light'] .c-filter-panel,
+[data-theme='light'] .c-filter-sheet {
+  --primary: oklch(from var(--gold) calc(l + 0.2) calc(c * 1.18) h);
+}
+
 [data-theme='light'] .c-filter-panel {
   box-shadow:
     0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
+}
+
+/* 亮色下 checked chip 改为不透明的浅金绢面:避免半透明金色
+   层层叠出浑浊土黄,配合更清晰的金色描边。 */
+[data-theme='light'] .c-filter-group {
+  --filter-option-bg-checked: color-mix(in srgb, var(--gold-bright) 8%, var(--panel-strong));
+}
+
+[data-theme='light'] .c-filter-option:has([data-state="checked"]) {
+  border-color: color-mix(in srgb, var(--gold-bright) 58%, transparent);
 }
 
 [data-theme='light'] .c-filter-panel__sort-control {

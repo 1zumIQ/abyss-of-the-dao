@@ -1,95 +1,967 @@
-.c-rankings-board {
-  padding-inline: 1rem;
+/* ==========================================================================
+   排行榜( applause rankings )
+   「金榜」意象:三甲 podium + 发丝线榜单;期次归档收进切换器内的选择器弹层。
+   全部走 tokens.css 现有令牌(墨金/绢纸双主题),不新增颜色与字体。
+   ========================================================================== */
+
+/* l-app-shell 的桌面右移是为 gallery 的固定筛选栏让位;榜单没有筛选栏,
+   宽屏下重新居中。 */
+@media (min-width: 93.76rem) {
+
+  .c-rankings-board.l-app-shell {
+    width: min(86.25rem, calc(100% - 2rem));
+    margin: 0 auto;
+  }
 }
 
 .c-rankings-board__stage {
+  display: grid;
+  gap: clamp(1.75rem, 3.5vw, 2.5rem);
+  max-width: 62rem;
   margin-inline: auto;
-  max-width: 48rem;
-  padding-block: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
+  padding-block: 0.25rem 1rem;
 }
 
-.c-rankings-board__tabs {
+/* ---- 场头(沿用 gallery 的 c-page-header) ---- */
+
+/* 标题 | 工具控件共享一行;周期导航移到 header 下方独占一行居中 */
+.c-rankings-board__header {
+  align-items: center;
+}
+
+.c-rankings-board__header .c-page-header__version-control {
+  margin-top: 0;
+}
+
+.c-rankings-board__subtitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+}
+
+.c-rankings-board__header .c-page-header__utility-link svg {
+  width: var(--page-header-action-icon-size, 1.25rem);
+  height: var(--page-header-action-icon-size, 1.25rem);
+}
+
+/* 返回人物小全:实色金底高亮,与榜单激活分段同语言 */
+.c-page-header__version-control > .c-page-header__utility-link.c-rankings-board__back-link {
+  color: var(--panel);
+  border-color: transparent;
+  background: var(--gold-bright);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+.c-page-header__version-control > .c-page-header__utility-link.c-rankings-board__back-link:hover {
+  color: var(--panel);
+  border-color: transparent;
+  background: var(--gold-bright);
+  filter: brightness(1.07);
+  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--shadow-color) 42%, transparent);
+}
+
+/* 移动端顶栏的同款实色返回按钮(注册在 menu 按钮旁) */
+.c-mobile-topbar__action.c-rankings-board__mobile-back {
+  color: var(--panel);
+  border-color: transparent;
+  background: var(--gold-bright);
+  box-shadow: 0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+}
+
+/* ---- 周期导航(header 下方居中;桌面:分段控制 + 两侧圆形箭头;移动:分段 + 下方文字切换) ---- */
+
+.c-rankings-board__period-nav {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+}
+
+.c-rankings-board__period-row {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.625rem, 1.5vw, 1rem);
+}
+
+/* 与 modal 的桌面翻页按钮同语言:圆形、绢面底、金色描边与图标 */
+.c-rankings-board__period-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 25%, transparent);
+  border-radius: 50%;
+  color: var(--gold-bright);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+  box-shadow: 0 0.25rem 1rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
+  backdrop-filter: blur(0.25rem);
+  -webkit-backdrop-filter: blur(0.25rem);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.c-rankings-board__period-arrow svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* 无上一期/下一期时的占位,保持分段控制居中 */
+.c-rankings-board__period-arrow[aria-hidden='true'] {
+  opacity: 0.25;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-arrow:is(a):hover {
+    border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    transform: scale(1.08);
+  }
+}
+
+.c-rankings-board__period-arrow:is(a):active {
+  transform: scale(0.95);
+}
+
+[data-theme='light'] .c-rankings-board__period-arrow {
+  box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
+}
+
+.c-rankings-board__period-segments {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 0.0625rem solid rgba(211, 177, 99, 0.2);
+  border-radius: 999rem;
+  background: var(--panel-soft);
+  box-shadow:
+    inset 0 0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+.c-rankings-board__period-segment {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-inline: 1.0625rem;
+  border-radius: 999rem;
+  color: color-mix(in srgb, var(--gold-bright) 62%, var(--text-muted));
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.c-rankings-board__period-segment[aria-current='page'] {
+  color: var(--panel);
+  font-weight: 600;
+  background: var(--gold-bright);
+  box-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
+.c-rankings-board__period-segment[aria-disabled='true'] {
+  opacity: 0.42;
+}
+
+.c-rankings-board__period-segments-divider {
+  align-self: stretch;
+  width: 0.0625rem;
+  margin-block: 0.375rem;
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-segment:not([aria-current='page']):not([aria-disabled='true']):hover {
+    color: var(--gold-bright);
+  }
+}
+
+/* 期次文字切换仅移动端显示(桌面端由两侧圆形箭头承担) */
+.c-rankings-board__period-siblings {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem 1.25rem;
   flex-wrap: wrap;
 }
 
-.c-rankings-board__tab {
+.c-rankings-board__period-sibling {
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
-  padding-inline: 1rem;
-  border-radius: 9999px;
-  border: 1px solid var(--line);
+  gap: 0.25rem;
   color: var(--text-muted);
+  font-size: 0.8125rem;
   text-decoration: none;
+  transition: color 180ms ease;
 }
 
-.c-rankings-board__tab[aria-current='page'] {
+.c-rankings-board__period-sibling svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.c-rankings-board__period-current {
+  display: none;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-sibling:hover {
+    color: var(--gold-bright);
+  }
+}
+
+.c-rankings-board__period-segment:focus-visible,
+.c-rankings-board__period-arrow:focus-visible,
+.c-rankings-board__period-sibling:focus-visible,
+.c-rankings-board__period-picker-trigger:focus-visible,
+.c-rankings-board__period-picker-tab:focus-visible,
+.c-rankings-board__period-picker-item:focus-visible,
+.c-rankings-board__row-link:focus-visible,
+.c-rankings-board__podium-link:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+/* ---- 期次选择器(融入分段控制的弹层) ---- */
+
+.c-rankings-board__period-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-height: 2rem;
+  padding-inline: 0.75rem;
+  border: 0;
+  border-radius: 999rem;
+  color: color-mix(in srgb, var(--gold-bright) 62%, var(--text-muted));
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.c-rankings-board__period-picker-trigger svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  transition: transform 180ms ease;
+}
+
+.c-rankings-board__period-picker-trigger svg[data-open='true'] {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-picker-trigger:hover {
+    color: var(--gold-bright);
+    background: color-mix(in srgb, var(--gold) 8%, transparent);
+  }
+}
+
+.c-rankings-board__period-picker {
+  z-index: calc(var(--z-modal) + var(--z-modal-popover));
+  display: grid;
+  gap: 0.625rem;
+  width: min(calc(100dvw - 1.5rem), 17.5rem);
+  padding: 0.625rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 30%, transparent);
+  border-radius: 0.75rem;
   color: var(--text);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--panel) 98%, transparent);
+  box-shadow:
+    0 0.875rem 2rem color-mix(in srgb, var(--shadow-color) 48%, transparent),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 5.5%, transparent);
 }
 
-.c-rankings-board__panel {
+[data-theme='light'] .c-rankings-board__period-picker {
+  box-shadow:
+    0 0.875rem 2rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 5.5%, transparent);
+}
+
+.c-rankings-board__period-picker-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 999rem;
+  background: var(--panel-soft);
+  box-shadow:
+    inset 0 0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+.c-rankings-board__period-picker-tab {
+  min-height: 1.875rem;
+  border: 0;
+  border-radius: 999rem;
+  color: color-mix(in srgb, var(--gold-bright) 62%, var(--text-muted));
+  font-size: 0.8125rem;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.c-rankings-board__period-picker-tab[aria-pressed='true'] {
+  color: var(--panel);
+  font-weight: 600;
+  background: var(--gold-bright);
+  box-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+}
+
+.c-rankings-board__period-picker-tab:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-picker-tab:not([aria-pressed='true']):not(:disabled):hover {
+    color: var(--gold-bright);
+  }
+}
+
+.c-rankings-board__period-picker-list {
+  list-style: none;
+  display: grid;
+  gap: 0.125rem;
+  max-height: min(17.5rem, 52dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--gold) 38%, transparent) transparent;
+}
+
+.c-rankings-board__period-picker-item {
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.375rem;
+  padding-inline: 0.875rem;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
 }
 
-.c-rankings-board__heading h2 {
-  font-size: 1.25rem;
+.c-rankings-board__period-picker-item-id {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__period-picker-item:hover {
+    background: color-mix(in srgb, var(--gold) 8%, transparent);
+  }
+}
+
+.c-rankings-board__period-picker-item[data-current='true'] {
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+
+.c-rankings-board__period-picker-item-badge {
+  flex: 0 0 auto;
+  padding: 0.0625rem 0.4375rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 999rem;
+  color: var(--gold-bright);
+  font-size: 0.6875rem;
+}
+
+/* ---- 三甲 podium ---- */
+
+.c-rankings-board__podium {
+  list-style: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(0.875rem, 3vw, 2rem);
+  margin: 0;
+  padding: 1.5rem 0 0;
+}
+
+.c-rankings-board__podium-item {
+  position: relative;
+  flex: 0 1 13.5rem;
+  min-width: 0;
+  animation: c-rankings-rise 460ms cubic-bezier(0.2, 0.82, 0.2, 1) both;
+}
+
+.c-rankings-board__podium-item[data-rank='1'] {
+  order: 2;
+  flex-basis: 17rem;
+  z-index: 1;
+}
+
+.c-rankings-board__podium-item[data-rank='2'] {
+  order: 1;
+  animation-delay: 70ms;
+}
+
+.c-rankings-board__podium-item[data-rank='3'] {
+  order: 3;
+  animation-delay: 140ms;
+}
+
+/* 榜首身后的金色光晕 */
+.c-rankings-board__podium-item[data-rank='1']::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -9% -14% 18%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--gold) 22%, transparent),
+    transparent 78%
+  );
+  pointer-events: none;
+}
+
+.c-rankings-board__podium-link {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+
+.c-rankings-board__podium-portrait {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-bottom: 0.375rem;
+  border-radius: calc(var(--radius) + 0.125rem);
+  box-shadow:
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold) 32%, transparent),
+    0 0.75rem 1.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+  transition:
+    box-shadow 240ms ease,
+    transform 240ms ease;
+}
+
+.c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-portrait {
+  box-shadow:
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 58%, transparent),
+    0 0 0 0.25rem color-mix(in srgb, var(--gold) 12%, transparent),
+    0 1.5rem 3rem color-mix(in srgb, var(--shadow-color) 42%, transparent);
+}
+
+.c-rankings-board__podium-portrait > img,
+.c-rankings-board__podium-portrait > .c-text-avatar {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: calc(var(--radius) + 0.0625rem);
+  background: var(--panel-strong);
+}
+
+.c-rankings-board__podium-portrait > .c-text-avatar {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__podium-link:hover .c-rankings-board__podium-portrait {
+    transform: translateY(-0.1875rem);
+    box-shadow:
+      0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 52%, transparent),
+      0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 38%, transparent);
+  }
+}
+
+.c-rankings-board__podium-badge {
+  --rank-badge-size: 2.75rem;
+  position: absolute;
+  top: -1.375rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-badge {
+  --rank-badge-size: 3.5rem;
+  top: -1.75rem;
+}
+
+.c-rankings-board__podium-name {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-name {
+  font-size: 1.3125rem;
+}
+
+.c-rankings-board__podium-affiliation {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-rankings-board__podium-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.c-rankings-board__podium-count strong {
+  color: var(--gold-bright);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+
+.c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-count strong {
+  font-size: 1.25rem;
+}
+
+/* ---- 榜单行(四名起) ---- */
 
 .c-rankings-board__list {
   list-style: none;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 0.0625rem solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 
 .c-rankings-board__row {
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--line) 70%, transparent);
+  animation: c-rankings-rise 420ms cubic-bezier(0.2, 0.82, 0.2, 1) both;
+  animation-delay: min(calc(var(--stagger-index, 0) * 26ms), 390ms);
+}
+
+.c-rankings-board__row-link {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding-block: 0.5rem;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.625rem 0.375rem;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--radius);
+  transition: background-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .c-rankings-board__row-link:hover {
+    background: color-mix(in srgb, var(--gold) 7%, transparent);
+  }
 }
 
 .c-rankings-board__rank {
-  min-width: 2rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  flex: 0 0 2.125rem;
+  display: grid;
+  place-items: center;
+}
+
+.c-rankings-board__rank .c-applause-rank-badge {
+  --rank-badge-size: 1.75rem;
+}
+
+.c-rankings-board__rank-numeral {
   color: var(--text-muted);
-}
-
-.c-rankings-board__name {
-  flex: 1;
-}
-
-.c-rankings-board__count {
+  font-family: var(--font-serif);
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
-.c-rankings-board__empty {
+.c-rankings-board__thumb {
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * 0.67);
+  background: var(--panel-strong);
+  box-shadow: 0 0 0 0.0625rem var(--line);
+}
+
+.c-rankings-board__thumb > img,
+.c-rankings-board__thumb > .c-text-avatar {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+}
+
+.c-rankings-board__thumb > .c-text-avatar {
+  font-size: 0.75rem;
+}
+
+.c-rankings-board__who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.c-rankings-board__name {
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-rankings-board__affiliation {
+  overflow: hidden;
   color: var(--text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.c-rankings-board__index {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.c-rankings-board__index a {
+.c-rankings-board__count {
+  flex: 0 0 auto;
   display: inline-flex;
-  padding: 0.25rem 0.75rem;
-  border-radius: 9999px;
-  border: 1px solid var(--line);
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+.c-rankings-board__count strong {
+  color: var(--gold-bright);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.c-rankings-board__count-unit {
   color: var(--text-muted);
-  text-decoration: none;
+  font-size: 0.6875rem;
+}
+
+.c-rankings-board__empty {
+  margin: 0;
+  padding: 2.75rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* ---- 不可用态 ---- */
+
+.c-rankings-board__unavailable {
+  margin-block: 1rem;
+}
+
+/* ---- 载入骨架(仅覆盖榜单区:场头与周期导航由持久 layout 承载,不随切换挂起;
+   骨架与真实 podium/行几何一一对应,内容到达时不抖动) ---- */
+
+.c-rankings-board__loading {
+  display: grid;
+  gap: clamp(1.75rem, 3.5vw, 2.5rem);
+}
+
+.c-rankings-board__loading-podium {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(0.875rem, 3vw, 2rem);
+  padding: 1.5rem 0 0;
+}
+
+.c-rankings-board__loading-podium-item {
+  position: relative;
+  flex: 0 1 13.5rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+}
+
+.c-rankings-board__loading-podium-item--first {
+  flex-basis: 17rem;
+}
+
+.c-rankings-board__loading-badge {
+  position: absolute;
+  top: -1.375rem;
+  left: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999rem;
+  transform: translateX(-50%);
+}
+
+.c-rankings-board__loading-podium-item--first .c-rankings-board__loading-badge {
+  top: -1.75rem;
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.c-rankings-board__loading-portrait {
+  width: 100%;
+  margin-bottom: 0.375rem;
+  aspect-ratio: 2 / 3;
+  border-radius: calc(var(--radius) + 0.125rem);
+}
+
+.c-rankings-board__loading-name {
+  width: 55%;
+  height: 1.375rem;
+}
+
+.c-rankings-board__loading-podium-item--first .c-rankings-board__loading-name {
+  height: 1.6875rem;
+}
+
+.c-rankings-board__loading-meta {
+  width: 40%;
+  height: 1.0625rem;
+}
+
+.c-rankings-board__loading-count {
+  width: 30%;
+  height: 1rem;
+}
+
+.c-rankings-board__loading-rows {
+  display: grid;
+  border-top: 0.0625rem solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.c-rankings-board__loading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.625rem 0.375rem;
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.c-rankings-board__loading-row-rank {
+  flex: 0 0 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline: 0.1875rem;
+  border-radius: 999rem;
+}
+
+.c-rankings-board__loading-row-thumb {
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  height: 3.375rem;
+  border-radius: calc(var(--radius) * 0.67);
+}
+
+.c-rankings-board__loading-row-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.c-rankings-board__loading-row-name {
+  width: 42%;
+  height: 1.25rem;
+}
+
+.c-rankings-board__loading-row-affiliation {
+  width: 28%;
+  height: 1rem;
+}
+
+.c-rankings-board__loading-row-count {
+  flex: 0 0 auto;
+  width: 3rem;
+  height: 1.125rem;
+}
+
+/* ---- 入场动画 ---- */
+
+@keyframes c-rankings-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .c-rankings-board__podium-item,
+  .c-rankings-board__row {
+    animation: none;
+  }
+
+  .c-rankings-board__podium-portrait,
+  .c-rankings-board__row-link,
+  .c-rankings-board__period-segment,
+  .c-rankings-board__period-arrow,
+  .c-rankings-board__period-sibling,
+  .c-rankings-board__period-picker-trigger,
+  .c-rankings-board__period-picker-trigger svg,
+  .c-rankings-board__period-picker-tab,
+  .c-rankings-board__period-picker-item {
+    transition: none;
+  }
+}
+
+/* ---- 移动端(与 gallery 的 45rem 断点对齐) ---- */
+
+@media (max-width: 45rem) {
+
+  /* 顶栏已承载页面标题与返回/菜单:wiki-mobile-shell 整头隐藏 c-page-header,
+     场头不再覆盖;header 下方只剩周期导航一行 */
+  .c-rankings-board__stage {
+    gap: 1.5rem;
+  }
+
+  .c-rankings-board__period-segment {
+    padding-inline: 0.875rem;
+  }
+
+  /* 窄屏:圆形箭头让位给下方居中的文字切换 */
+  .c-rankings-board__period-arrow {
+    display: none;
+  }
+
+  .c-rankings-board__period-siblings {
+    display: flex;
+  }
+
+  /* 窄屏触发器只留日历图标;当前期次移到「上一期/下一期」行内居中 */
+  .c-rankings-board__period-picker-trigger {
+    padding-inline: 0.625rem;
+  }
+
+  .c-rankings-board__period-picker-trigger-label,
+  .c-rankings-board__period-picker-trigger svg:last-child {
+    display: none;
+  }
+
+  .c-rankings-board__period-current {
+    display: inline;
+  }
+
+  .c-rankings-board__podium {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 0.75rem;
+    align-items: end;
+    padding-top: 1.375rem;
+  }
+
+  .c-rankings-board__podium-item,
+  .c-rankings-board__podium-item[data-rank='2'],
+  .c-rankings-board__podium-item[data-rank='3'] {
+    order: initial;
+    flex: none;
+  }
+
+  .c-rankings-board__podium-item[data-rank='1'] {
+    order: -1;
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(62%, 15rem);
+  }
+
+  .c-rankings-board__podium-badge {
+    --rank-badge-size: 2.375rem;
+    top: -1.1875rem;
+  }
+
+  .c-rankings-board__podium-item[data-rank='1'] .c-rankings-board__podium-badge {
+    --rank-badge-size: 3rem;
+    top: -1.5rem;
+  }
+
+  .c-rankings-board__row-link {
+    gap: 0.625rem;
+    padding-inline: 0.125rem;
+  }
+
+  .c-rankings-board__rank {
+    flex-basis: 1.875rem;
+  }
+
+  .c-rankings-board__thumb {
+    flex-basis: 2rem;
+    width: 2rem;
+  }
+
+  /* 载入骨架的移动端几何,与上方真实布局逐项对应 */
+
+  .c-rankings-board__loading-podium {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 0.75rem;
+    padding-top: 1.375rem;
+  }
+
+  .c-rankings-board__loading-podium-item {
+    flex: none;
+  }
+
+  .c-rankings-board__loading-podium-item--first {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(62%, 15rem);
+  }
+
+  .c-rankings-board__loading-badge {
+    top: -1.1875rem;
+    width: 2.375rem;
+    height: 2.375rem;
+  }
+
+  .c-rankings-board__loading-podium-item--first .c-rankings-board__loading-badge {
+    top: -1.5rem;
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .c-rankings-board__loading-row {
+    gap: 0.625rem;
+    padding-inline: 0.125rem;
+  }
+
+  .c-rankings-board__loading-row-rank {
+    margin-inline: 0.0625rem;
+  }
+
+  .c-rankings-board__loading-row-thumb {
+    flex-basis: 2rem;
+    width: 2rem;
+    height: 3rem;
+  }
 }

@@ -1,0 +1,73 @@
+import type { Route } from 'next';
+import Link from 'next/link';
+import type { CSSProperties } from 'react';
+
+import { getApplauseBadgeTier } from '@daoyuan/catalog/applause/domain/ranking';
+
+import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
+import { ApplauseRankBadge } from '@/modules/catalog/applause/ui/ApplauseRankBadge';
+import { TextAvatar } from '@/modules/catalog/character/ui/TextAvatar';
+import { ThumbnailImage } from '@/platform/image/client';
+
+const ROW_PORTRAIT_ASPECT_RATIO = 2 / 3;
+const ROW_PORTRAIT_SIZES = '2.5rem';
+/** Rank-logo glyphs exist for the first seven places; beyond that a serif numeral reads better. */
+const RANK_BADGE_LIMIT = 7;
+
+export function RankingsBoardList({
+  entries,
+}: {
+  entries: RankingsBoardPresentationEntry[];
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <ol className="c-rankings-board__list">
+      {entries.map((entry, index) => (
+        <li
+          key={entry.characterId}
+          className="c-rankings-board__row"
+          style={{ '--stagger-index': index } as CSSProperties}
+        >
+          <Link href={entry.href as Route} className="c-rankings-board__row-link">
+            <span className="c-rankings-board__rank" data-rank={entry.rank}>
+              {entry.rank <= RANK_BADGE_LIMIT ? (
+                <ApplauseRankBadge
+                  visual={{
+                    state: 'ranked',
+                    tier: getApplauseBadgeTier(entry.rank),
+                    rank: entry.rank,
+                  }}
+                />
+              ) : (
+                <span className="c-rankings-board__rank-numeral">{entry.rank}</span>
+              )}
+            </span>
+            <span className="c-rankings-board__thumb">
+              <ThumbnailImage
+                source={entry.portrait}
+                sizes={ROW_PORTRAIT_SIZES}
+                coverAspectRatio={ROW_PORTRAIT_ASPECT_RATIO}
+                alt=""
+                fallback={(
+                  <TextAvatar alt="" text={entry.name.slice(0, 2)} />
+                )}
+                loading="lazy"
+                decoding="async"
+              />
+            </span>
+            <span className="c-rankings-board__who">
+              <span className="c-rankings-board__name">{entry.name}</span>
+              {entry.affiliation ? (
+                <span className="c-rankings-board__affiliation">{entry.affiliation}</span>
+              ) : null}
+            </span>
+            <span className="c-rankings-board__count">
+              <strong>{entry.formattedCount}</strong>
+              <span className="c-rankings-board__count-unit">赞</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}

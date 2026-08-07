@@ -10,6 +10,7 @@ import {
   Settings,
   Sparkles,
   Store,
+  Trophy,
   X,
 } from 'lucide-react';
 import { ActionDrawer } from '@/shared/ui/ActionDrawer';
@@ -262,7 +263,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onReset: resetFilters,
         }}
         menu={{
-          label: '人物排序、筛选与设置',
+          label: '人物筛选、排序与设置',
           badgeCount: activeFilterCount,
           items: [
             {
@@ -302,7 +303,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 />
               ),
             },
-            { kind: 'separator', key: 'filters-separator' },
+            { kind: 'separator', key: 'sort-rankings-separator' },
+            {
+              kind: 'action',
+              key: 'rankings',
+              label: '排行榜',
+              icon: Trophy,
+              onSelect: () => router.push('/applause/rankings'),
+            },
+            { kind: 'separator', key: 'rankings-filters-separator' },
             {
               kind: 'custom',
               key: 'filter-actions',
@@ -367,6 +376,17 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
+          <div className="c-page-header__version-select-wrapper">
+            <VersionControl version={version} onVersionChange={changeVersion} />
+          </div>
+          <WikiMainNavigationLink
+            href="/applause/rankings"
+            className="c-page-header__utility-link"
+            title="排行榜"
+            aria-label="排行榜"
+          >
+            <Trophy className="h-4.5 w-4.5" />
+          </WikiMainNavigationLink>
           <ThemeToggle className="shrink-0" />
           <ActionDrawer
             className="c-page-header__action-menu"
@@ -428,9 +448,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               </>
             )}
           </ActionDrawer>
-          <div className="c-page-header__version-select-wrapper">
-            <VersionControl version={version} onVersionChange={changeVersion} />
-          </div>
         </div>
       </header>
 

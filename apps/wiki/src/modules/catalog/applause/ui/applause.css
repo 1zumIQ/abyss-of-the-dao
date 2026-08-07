@@ -719,6 +719,25 @@
   --rank-badge-size: 1.125rem;
 }
 
+/* shadow 属性:在默认柔和深度的基础上调节投影强度(仅改色阶,滤镜链复用) */
+.c-applause-rank-badge[data-shadow='none'] {
+  --rank-badge-shadow-near: transparent;
+  --rank-badge-shadow-mid: transparent;
+  --rank-badge-shadow-far: transparent;
+}
+
+.c-applause-rank-badge[data-shadow='md'] {
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 50%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 34%, transparent);
+}
+
+.c-applause-rank-badge[data-shadow='lg'] {
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 72%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 62%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 44%, transparent);
+}
+
 .c-applause-rank-badge__image {
   display: block;
   inline-size: 100%;
