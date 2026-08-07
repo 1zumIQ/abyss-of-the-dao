@@ -146,43 +146,18 @@ export function orderGalleryCharacters(
     : stableRandomOrder(candidates, options.shuffleSeed);
   const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
-  if (!options.featureEnabled && effectiveMode !== 'ranked') {
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
-  }
-
-  if (options.weeklyRanking.state === 'idle' || options.weeklyRanking.state === 'loading') {
-    return {
-      characters: fallbackCharacters,
-      ...(options.featureEnabled ? { featuredRow: { state: 'loading' as const } } : {}),
-      appliedMode: fallbackMode,
-    };
-  }
-
-  const weeklyCounts = completeWeeklyCounts(candidates, options.weeklyRanking);
-  if (!weeklyCounts) {
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
-  }
+  const weeklyCounts = effectiveMode === 'ranked'
+    ? completeWeeklyCounts(candidates, options.weeklyRanking)
+    : undefined;
+  const orderedCharacters = weeklyCounts
+    ? rankedOrder(candidates, weeklyCounts)
+    : fallbackCharacters;
+  const appliedMode = weeklyCounts ? 'ranked' as const : fallbackMode;
 
   if (!options.featureEnabled) {
-    if (effectiveMode === 'ranked') {
-      return {
-        characters: rankedOrder(
-          candidates,
-          weeklyCounts,
-        ),
-        appliedMode: 'ranked',
-      };
-    }
-    return { characters: fallbackCharacters, appliedMode: fallbackMode };
+    return { characters: orderedCharacters, appliedMode };
   }
 
-  const orderedCharacters = effectiveMode === 'ranked'
-    ? rankedOrder(
-      candidates,
-      weeklyCounts,
-    )
-    : fallbackCharacters;
-  const appliedMode = effectiveMode === 'ranked' ? 'ranked' as const : fallbackMode;
   if (options.featuredTop?.state !== 'ready') {
     return {
       characters: orderedCharacters,

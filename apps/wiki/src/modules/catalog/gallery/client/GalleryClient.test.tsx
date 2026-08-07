@@ -811,6 +811,50 @@ describe('GalleryClient', () => {
     expect(window.location.search).not.toContain('sort');
   });
 
+  it('renders the SSR previous-week top row while the weekly request is still in flight', async () => {
+    const user = userEvent.setup();
+    const store = createTestApplauseStore(vi.fn(
+      () => new Promise<Response>(() => undefined),
+    ) as typeof fetch);
+
+    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'loading');
+    });
+    await user.click(screen.getByTestId('measure-grid-2'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-source', 'previous');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+    });
+    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
+      .map((node) => node.textContent);
+    expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
+  });
+
+  it('keeps the SSR previous-week top row after the weekly request fails', async () => {
+    const user = userEvent.setup();
+    const store = createTestApplauseStore(vi.fn(async () => new Response('{}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch);
+
+    renderGallery(undefined, store, featuredGalleryData([qiao.id, lin.id]));
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'failed');
+    });
+    await user.click(screen.getByTestId('measure-grid-2'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+    });
+    const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
+      .map((node) => node.textContent);
+    expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
+  });
+
   it('renders discovery Top N without a flame toggle when the response clock leads by milliseconds', async () => {
     const user = userEvent.setup();
     const store = createWeeklyRankingStore(new Map([
