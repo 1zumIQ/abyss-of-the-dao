@@ -25,7 +25,7 @@ SSR Top N（`GalleryData.featuredTop`，来源为上一周快照）已随 RSC �
 - **featuredRow `ready` 的充要条件**：无搜索 && `featureEnabled` && `featuredTop.state === 'ready'` && 列数已测（`featuredColumnCount` 已知）&& 能从候选集解析出至少一位 SSR 人物。weekly 快照不参与判断。
 - **weekly 快照的唯一职责**：驱动 `ranked` 尾部排序与徽标。`idle` / `loading` / `failed` / `ready` 但计数不完整一律不影响首行。
 - **骨架（`featuredRow.state === 'loading'`）的唯一来源**：列数未知（`isKnownColumnCount` 不成立）。此状态保持现状：首行渲染前网格持续显示响应式骨架，`aria-busy` 语义不变。
-- **`featuredTop` 为 `unavailable` / 未携带**：不渲染首行、不渲染骨架（现状不变）。
+- **`featuredTop` 为 `unavailable` / 未携带**：不渲染首行、不渲染骨架。旧代码在 weekly 在途时对任何 featured 状态都先出骨架（weekly 闸早退）；解耦后骨架只属于"featured ready 但列数未知"，与 weekly 和 unavailable 均无关。
 - **SSR ids 全部无法解析**（如候选集裁剪后无交集）：不出首行（现状不变）。
 - **`appliedMode` 语义保持**：weekly 未 ready 或计数不完整时，`ranked` 意图回退为 `random` 尾部、`appliedMode: 'random'`；`legacy` 意图保持 `legacy` 尾部。降级视图不得声称"已完成排序"。
 - **失败语义**：weekly `failed` 或计数不完整时，SSR 首行照常渲染（来源仍为 SSR 的 `previous`）；此前"本周失败 → 首行整体消失"的原子回退取消。
