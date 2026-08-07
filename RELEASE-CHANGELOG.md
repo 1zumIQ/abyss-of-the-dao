@@ -131,3 +131,36 @@ await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term
 ```javascript
 await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
 ```
+
+## Wiki图鉴网站V5.3-0807
+
+**https://daoyuan.mayuworld.com**
+
+- **排行榜更新：**
+  - 新增独立的排行榜页面，支持 **周榜、月榜、年榜** 三种周期，可回看历史各期榜单（含领奖台展示与期数切换），画廊首页新增排行榜入口；
+  - 首页榜单首屏改为打开页面时直接展示，不再需要等待刷新，加载更快更稳定。
+
+- **浅色主题优化：**
+  - WIKI 与插件全面完善浅色主题，弹窗、筛选面板、词条弹窗、正文和排行榜等界面在浅色下都有完整的显示效果；
+  - 插件词条弹窗与内嵌页面会跟随宿主页面主题自动切换。
+
+- **登录优化：**
+  - **修复 Discord 登录**：修复了部分环境（尤其是酒馆内嵌页面）点击 **使用 Discord 登录** 后弹出空白窗口或没有反应、无法完成授权的问题，现在点击登录会直接打开 Discord 授权窗口，登录更稳定可靠。
+
+- **插件优化：**
+  - 修复词条插件错误包裹、创建空白词条的问题，并自动清理历史残留；
+  - 修复词条文本缩进等显示问题。
+
+- **WIKI 体验优化：**
+  - 修复角色缩略图预取失效、滚动浏览卡顿的问题；
+  - 修复弹窗相关 BUG：打开深层链接时保留弹窗状态，直接访问弹窗链接不再出错；
+  - 修复搜索高亮破坏词条链接和更新内容丢失的问题；
+  - 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
+
+## 插件安装方式（**不需要手动更新**）
+
+在 **扩展程序** > **酒馆助手** > **脚本** 中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
+
+```javascript
+await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
+```
