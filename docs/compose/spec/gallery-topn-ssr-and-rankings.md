@@ -1,14 +1,20 @@
 ---
 feature: gallery-topn-ssr-and-rankings
-status: in-progress
+status: delivered
 updated: 2026-08-07
 branch: compose/gallery-topn-ssr-and-rankings
-commits: 25b78ce01..HEAD
+commits: 25b78ce01..beeda2f50
 ---
 
 # Gallery TopN SSR 与 applause 周月年排行榜
 
 ## Report
+
+**What was built** — Gallery 的"上周 Top N"首行从客户端周榜 API 改为 SSR:服务端在 `loadVersionGalleryData` 内按版本读取上一周快照,经 strict-previous 的 `resolveFeaturedTopByVersion` 解算后随 `GalleryData.featuredTop` 进入 RSC;任何失败(构建期无运行时配置、Redis 不可达、单版本数据集异常)都映射为 `unavailable`,不渲染首行、不抛错、不 toast。weekly HTTP 协议升到 Envelope v3,body 与 `X-Applause-Featured-Top` header 彻底移除 `featuredTopByVersion`(flat v1 / Envelope v2 历史 reader 迁移时剥离),Runtime Cache 快照只存周计数、cache key 不再含 dataset 指纹,客户端 store 与 `mergeFeaturedTopByVersion`/toast 三层逻辑全部删除。新增 `/applause/rankings` 落地页(上周 Top 5 预览 + 周/月/年历史索引)与 weekly/monthly/yearly 三个 ISR 排行榜路由(generateStaticParams 枚举自 2026-07 起的已闭卷周期,dynamicParams 兜底新周期首访)。Gallery 与排行榜页面加 `revalidate = 604800`(年榜 2592000),Cloudflare Worker 新增每周日 16:05 UTC 的 cron trigger,`scheduled()` 经内部派发调用受 `APPLAUSE_CRON_TOKEN` 保护的 revalidate route,逐个失效 Gallery 版本页与排行榜 layout;Vercel 线不配 cron,只靠 revalidate 兜底。
+
+**Verification** — `pnpm --filter @daoyuan/catalog test` 161 passed;`pnpm --filter @daoyuan/wiki test` 1429 passed (34 skipped);`pnpm --filter @daoyuan/wiki typecheck` PASS;`pnpm --filter @daoyuan/wiki lint` PASS;`pnpm validate:module-boundaries` PASS (3257 sources);`pnpm --filter @daoyuan/wiki build:cloudflare` PASS(build 报告 `/:version (604800s)` 与三个 board 路由标记 ISR);`pnpm build:vercel` PASS;`pnpm check` 42/42 tasks PASS(首轮有一次与改动无关的 lore 搜索用例在满载下 flake + workshop 进程被杀,重跑全绿)。
+
+**Journey log** — ① 首版把 `parseApplauseWeeklyResponse` 保留 `publishedVersionKeys` 参数,typecheck 报 unused;协议层的 wire reader 在 v3 迁移后只剩 `parseFeaturedTop`(S2.4 指定的 `'current'`→unavailable 迁移点),保留为独立 value reader。② vinext 的 `cacheTag` 只在 "use cache"/unstable_cache 作用域内生效(CDN adapter 的 Cache-Tag 只来自 render 期隐式 path tags),页面级 tag 名 `applause-featured-top` 在无 data adapter 的 CF 线上不可落地,改为 cron 路径级 `revalidatePath`(经 CDN adapter 的 tag purge 端到端验证有效);tag 相关字样留在 spec 仅作历史记录。③ `scheduled()` 内部派发最初设计为 self-fetch 公开 URL,改为直接 `handler.fetch` 注入合成 Request——同一 worker 内带请求上下文(含 `ctx.cache`),免去公网往返与 origin 变量依赖。④ 模块边界:board 类型最初放 applause server 模块,`catalog.applause.ui`(client 类)引用它触发边界错误,把 DTO 类型下沉到 `catalog.applause.application`(browser-safe)解决。⑤ 周界枚举用 origin 日 2026-07-01(周三,ISO 周 W27)起每 7 天步进,`getBeijingPeriods` 自然产出连续 weekId;落地页预览按 S2.7 的最小读法只做"上周"(周/月/年三预览是另一种读法,未采用)。
 
 ## [S1] Problem
 
@@ -42,12 +48,12 @@ commits: 25b78ce01..HEAD
 
 Gallery 页面 `revalidate = 604600`(下方说明约值)作为兜底:`[version]/(gallery)/page.tsx` 顶层 `export const revalidate = 604800`(整周秒数)让访问流量触发 stale-while-revalidate 后台再生成,容忍漂移。
 
-权威对齐由 cron 触发:Wiki Production Cloudflare Worker 增设 `scheduled()` handler + `wrangler.jsonc` 的 `triggers.crons: ["5 16 * * 0"]`(每周日 16:05 UTC = 周一 00:05 Asia/Shanghai)。`cloudflare-worker.ts` 的 `scheduled()` 派发一个内部 fetch 到新的 cron route handler(由 vinext 路由匹配 `POST /api/cron/...` 形式),该 route handler:
-
-- 遍历 `PUBLISHED_VERSION_KEYS`,`revalidatePath(versionPath(version), 'page')` 失效每个 gallery 页面 ISR。
+权威对齐由 cron 触发:Wiki Production Cloudflare Worker 增设 `scheduled()` handler + `wrangler.jsonc` 的 `triggers.crons: ["5 16 * * 0"]`(每周日 16:05 UTC = 周一 00:05 Asia/Shanghai)。`cloudflare-worker.ts` 的 `scheduled()` 派发一个内部 fetch 到新的 cron route handler(由 vinext 路由匹配 `POST /api/cron/...` 形式),该 route handler:- 遍历 `PUBLISHED_VERSION_KEYS`,`revalidatePath(versionPath(version), 'page')` 失效每个 gallery 页面 ISR。
 - 一并 `revalidatePath('/applause/rankings', 'layout')` 失效所有历史排行榜页面(最新一周期将随 cron 再生成;已闭卷周期即使重新再生成也保持相同内容)。
 
 cron route handler 校验来源:Cron Trigger 的 scheduled 事件通过 `cloudflare-worker.ts` 注入,route handler 不接受外部 GET(仅接受由 `scheduled()` 内部 fetch 转发的请求;用共享 secret header 或 `request.cf?.cronSource` 等价手段做守护)。本特性的实现细节由 T7 给出最终方案;route handler 至少返回 `204 No Content` 并 `no-store`。
+
+> 交付修正:页面级 tag 名 `applause-featured-top`(S2.1/T5 字样)未落地。vinext 的 `cacheTag` 只在 "use cache"/unstable_cache 作用域内生效,CF 线未配置 data adapter,该 tag 无法随页面 HTML 发射;cron 实际使用路径级 `revalidatePath`(CDN adapter 经隐式 `_N_T_` path tags 做 edge purge,端到端验证有效)。`scheduled()` 以 `handler.fetch` 直接注入合成 Request(同 worker 请求上下文,含 `ctx.cache`),不经过公网。落地页预览按最小读法只展示"上周 Top 5"(S2.7 的"各 period 顶尖角色"未做月/年预览)。
 
 注意:不在 `apps/wiki/vercel.json` 配置 Vercel cron——考察发现 wiki 生产域由 CF Worker 承载,Vercel 只承担 preview/历史线;Vercel cron 仅在生产 deployment 运行,与本特性目标不对齐。Vercel 线仅靠页面 `revalidate = 604800` 兜底。
 
@@ -112,11 +118,11 @@ cron route handler 校验来源:Cron Trigger 的 scheduled 事件通过 `cloudfl
 
 ## Tasks
 
-- [ ] T1: `loadVersionGalleryData` 接入 applause runtime,新增 `resolveGalleryFeaturedTop` server 函数;`GalleryData` contract 增加 `featuredTop?: ApplauseFeaturedTop` — acceptance: `[version]/page.test.tsx` 注入 mock repository,验证 SSR HTML 与 `initialData.featuredTop` 携带 ready/unavailable 两种态;失败路径渲染骨架不 throw (covers: S2.1, S2.4)
-- [ ] T2: `useGalleryOrdering` 新增 `featuredTop` 入参读 SSR initialData;`GalleryClient` 把 `initialData.featuredTop` 传入;删除 `weeklyRanking.featuredTopByVersion` 消费与 `unavailableTopNoticeWeeksByDocument` toast effect — acceptance: Gallery ordering unit test 用 SSR `featuredTop={ready,previous}` 渲染首行;`unavailable` 不出首行;`applauseClient.featuredTopByVersion` 输入被忽略 (covers: S2.2; depends: T1)
-- [ ] T3: weekly HTTP/Cache 协议升至 Envelope v3,移除 `featuredTopByVersion` body 字段与 `X-Applause-Featured-Top` header 及其 codec/常量;`readWeekly` 不再解算 featuredTop;更新 `schema-evolution.md` 登记表 — acceptance: wire-codecs v3 writer 不含 featuredTop;v2/flat-v1 历史	reader 迁移为 strip field;weekly handler test 不再断言 header;archive test 保留历史 codec migration fixtures (covers: S2.5; depends: T1)
-- [ ] T4: `resolveFeaturedTopByVersion` 改 strict-previous,移除 current-fallback 与 `currentCounts` 参数;`ApplauseFeaturedTopSource` codec 容忍历史 `'current'` 但 reader 迁移为 unavailable — acceptance: featured-top.test.ts 覆盖 previous 有数据→ready、previous 全零/任一缺失/单版本 resolver throw 三种→unavailable;`source === 'current'`(历史 wire)被 reader 视为 unavailable (covers: S2.4; depends: T1, T3)
-- [ ] T5: gallery 页 `revalidate = 604600` (`604800`)+ 数据/页面走 tag 名 `applause-featured-top` 供 cron 失效;`ranking-cache` key 移除 `featuredTopDatasetFingerprint` 维度(`honoring 现有 `environment`+`registry-fingerprint` 与 tag) — acceptance: gallery 页 export revalidate 在 build 报告中标记 ISR `[version]`;`ranking-cache.unit` 加入新 key form 测试 (covers: S2.1, S2.3; depends: T3)
-- [ ] T6: 新增 `/applause/rankings`、`/applause/rankings/weekly/[weekId]`、`/applause/rankings/monthly/[monthId]`、`/applause/rankings/yearly/[yearId]` 路由,Server Component 直调 repository + 角色数据按 week/month/year 排序;`generateStaticParams` 自固定 origin 枚举已闭卷 cycles、`dynamicParams=true`、`revalidate` 按 period 维度配 — acceptance: 路由单元测试覆盖 generateStaticParams、已知 cycle page 渲染 ordered 列表、数据查库错误渲染骨架;下一 cycle 第一次访问触发 SSR(用 verify 类 hook) (covers: S2.7; depends: T1)
-- [ ] T7: `apps/wiki/wrangler.jsonc` 添加 `triggers.crons=["5 16 * * 0"]`(per env preview/production),`cloudflare-worker.ts` 增加 `scheduled()` 派发到新 cron route handler;新 route handler 遍历版本路径调用 `revalidatePath(versionPath(v),'page')` 与 `revalidatePath('/applause/rankings','layout')`,带来源校验与 `no-store` 响应 — acceptance: scheduled handler unit test 用 mock ctx 与 revalidatePath mock 验证调用次数与各 published version 路径;route handler 拒绝外部 GET (covers: S2.3, S2.8; depends: T5, T6)
-- [ ] T8: 全量验证:`pnpm --filter @daoyuan/wiki test`、`pnpm --filter @daoyuan/catalog test`、`pnpm --filter @daoyuan/wiki typecheck`、`pnpm --filter @daoyuan/wiki lint`、`pnpm --filter @daoyuan/wiki build:cloudflare`、`pnpm check` 跨 workspace — acceptance: PASS/Fail 与 baseline PRE-EXISTING 标记;failures 处理后跟踪记录;涉及 GalleryClient/client-store/handler/featured-top/ranking-cache 的现存测试逐项校对 (covers: S2.1–S2.9; depends: T1–T7)
+- [x] T1: `loadVersionGalleryData` 接入 applause runtime,新增 `resolveGalleryFeaturedTop` server 函数;`GalleryData` contract 增加 `featuredTop?: ApplauseFeaturedTop` — acceptance: `[version]/page.test.tsx` 注入 mock repository,验证 SSR HTML 与 `initialData.featuredTop` 携带 ready/unavailable 两种态;失败路径渲染骨架不 throw (covers: S2.1, S2.4)
+- [x] T2: `useGalleryOrdering` 新增 `featuredTop` 入参读 SSR initialData;`GalleryClient` 把 `initialData.featuredTop` 传入;删除 `weeklyRanking.featuredTopByVersion` 消费与 `unavailableTopNoticeWeeksByDocument` toast effect — acceptance: Gallery ordering unit test 用 SSR `featuredTop={ready,previous}` 渲染首行;`unavailable` 不出首行;`applauseClient.featuredTopByVersion` 输入被忽略 (covers: S2.2; depends: T1)
+- [x] T3: weekly HTTP/Cache 协议升至 Envelope v3,移除 `featuredTopByVersion` body 字段与 `X-Applause-Featured-Top` header 及其 codec/常量;`readWeekly` 不再解算 featuredTop;更新 `schema-evolution.md` 登记表 — acceptance: wire-codecs v3 writer 不含 featuredTop;v2/flat-v1 历史 reader 迁移为 strip field;weekly handler test 不再断言 header;archive test 保留历史 codec migration fixtures (covers: S2.5; depends: T1)
+- [x] T4: `resolveFeaturedTopByVersion` 改 strict-previous,移除 current-fallback 与 `currentCounts` 参数;`ApplauseFeaturedTopSource` codec 容忍历史 `'current'` 但 reader 迁移为 unavailable — acceptance: featured-top.test.ts 覆盖 previous 有数据→ready、previous 全零/任一缺失/单版本 resolver throw 三种→unavailable;`source === 'current'`(历史 wire)被 reader 视为 unavailable (covers: S2.4; depends: T1, T3)
+- [x] T5: gallery 页 `revalidate = 604600` (`604800`)+ 数据/页面走 tag 名 `applause-featured-top` 供 cron 失效;`ranking-cache` key 移除 `featuredTopDatasetFingerprint` 维度(`honoring 现有 `environment`+`registry-fingerprint` 与 tag) — acceptance: gallery 页 export revalidate 在 build 报告中标记 ISR `[version]`;`ranking-cache.unit` 加入新 key form 测试 (covers: S2.1, S2.3; depends: T3)
+- [x] T6: 新增 `/applause/rankings`、`/applause/rankings/weekly/[weekId]`、`/applause/rankings/monthly/[monthId]`、`/applause/rankings/yearly/[yearId]` 路由,Server Component 直调 repository + 角色数据按 week/month/year 排序;`generateStaticParams` 自固定 origin 枚举已闭卷 cycles、`dynamicParams=true`、`revalidate` 按 period 维度配 — acceptance: 路由单元测试覆盖 generateStaticParams、已知 cycle page 渲染 ordered 列表、数据查库错误渲染骨架;下一 cycle 第一次访问触发 SSR(用 verify 类 hook) (covers: S2.7; depends: T1)
+- [x] T7: `apps/wiki/wrangler.jsonc` 添加 `triggers.crons=["5 16 * * 0"]`(per env preview/production),`cloudflare-worker.ts` 增加 `scheduled()` 派发到新 cron route handler;新 route handler 遍历版本路径调用 `revalidatePath(versionPath(v),'page')` 与 `revalidatePath('/applause/rankings','layout')`,带来源校验与 `no-store` 响应 — acceptance: scheduled handler unit test 用 mock ctx 与 revalidatePath mock 验证调用次数与各 published version 路径;route handler 拒绝外部 GET (covers: S2.3, S2.8; depends: T5, T6)
+- [x] T8: 全量验证:`pnpm --filter @daoyuan/wiki test`、`pnpm --filter @daoyuan/catalog test`、`pnpm --filter @daoyuan/wiki typecheck`、`pnpm --filter @daoyuan/wiki lint`、`pnpm --filter @daoyuan/wiki build:cloudflare`、`pnpm check` 跨 workspace — acceptance: PASS/Fail 与 baseline PRE-EXISTING 标记;failures 处理后跟踪记录;涉及 GalleryClient/client-store/handler/featured-top/ranking-cache 的现存测试逐项校对 (covers: S2.1–S2.9; depends: T1–T7)
