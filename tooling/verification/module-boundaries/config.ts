@@ -804,6 +804,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '#wiki/provider/request-identity',
       },
       {
+        entryFile: 'apps/wiki/src/platform/providers/cloudflare/static-asset-boundary.ts',
+        importPath: '#wiki/provider/static-asset-boundary',
+      },
+      {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
         importPath: '#wiki/provider/zone-proxy',
       }
