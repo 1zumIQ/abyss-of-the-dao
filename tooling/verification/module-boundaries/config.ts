@@ -768,6 +768,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '#wiki/provider/catalog-search',
       },
       {
+        entryFile: 'apps/wiki/src/platform/providers/cloudflare/character-registry-asset.ts',
+        importPath: '#wiki/provider/character-registry-asset',
+      },
+      {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/fonts.ts',
         importPath: '#wiki/provider/fonts',
       },

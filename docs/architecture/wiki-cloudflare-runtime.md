@@ -271,6 +271,15 @@ Cloudflare-native 数据迁移不属于 V1。当前实现不预建 migration too
 manifest、artifact、API URL、ETag 与 immutable cache 契约保持不变；ASSETS 只是
 Cloudflare delivery adapter，不是新的搜索 authority 或公开 URL。
 
+### 5.5 公开人物登记表交付
+
+`/applause-character-registry.json` 是公开静态资源，但 Workers Static Assets
+直接投递 `dist/client` 文件，`next.config.mjs` 的 `headers()` 不会作用于静态文件。
+因此该路径被加入 `run_worker_first`，custom Worker entry 经 `env.ASSETS.fetch`
+回源并补齐 Vercel provider 相同的 `Access-Control-Allow-Origin: *`、
+`Cache-Control`、`X-Content-Type-Options` 与 `X-Daoyuan-Zone` headers；Worker
+只处理 `GET|HEAD`，其它方法与路径继续交回 vinext。
+
 ## 6. Cache plane
 
 Cache 分三层且 authority 不混淆：

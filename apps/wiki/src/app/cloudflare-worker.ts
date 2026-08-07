@@ -7,6 +7,9 @@ import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
 import {
+  serveCharacterRegistryAsset,
+} from '#wiki/provider/character-registry-asset';
+import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
@@ -19,6 +22,11 @@ export default {
     if (modalRouteResponse) return modalRouteResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
+    const characterRegistryResponse = await serveCharacterRegistryAsset(
+      request,
+      environment.ASSETS,
+    );
+    if (characterRegistryResponse) return characterRegistryResponse;
     const imageResponse = await handleWikiImageOptimization(request, environment);
     if (imageResponse) return imageResponse;
     return handler.fetch(request, environment, context);

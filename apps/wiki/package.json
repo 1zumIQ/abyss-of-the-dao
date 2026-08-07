@@ -64,6 +64,7 @@
       "cloudflare": "./src/platform/providers/cloudflare/catalog-search.ts",
       "default": "./src/platform/providers/vercel/catalog-search.ts"
     },
+    "#wiki/provider/character-registry-asset": "./src/platform/providers/cloudflare/character-registry-asset.ts",
     "#wiki/provider/fonts": {
       "cloudflare": "./src/platform/providers/cloudflare/fonts.ts",
       "default": "./src/platform/providers/vercel/fonts.ts"
