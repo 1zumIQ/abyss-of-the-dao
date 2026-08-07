@@ -82,8 +82,9 @@ export async function dispatchWeeklyCronRevalidation(
 /**
  * Invalidates every published Gallery version page (their previous-week
  * Top N changes exactly at the Beijing Monday boundary) and the rankings
- * board layout subtree so the newest closed period regenerates on demand.
- * Closed periods render identical content and simply re-fill.
+ * board layout subtree so board pages — closed periods and the open
+ * year-to-date — regenerate on demand. Closed periods render identical
+ * content and simply re-fill.
  */
 export function revalidateWeeklyApplausePages(): number {
   for (const version of PUBLISHED_VERSION_KEYS) {

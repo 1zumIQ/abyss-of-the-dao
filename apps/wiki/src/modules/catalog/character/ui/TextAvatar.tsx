@@ -1,3 +1,5 @@
+'use client';
+
 type TextAvatarProps = Readonly<{
   alt: string;
   text?: string;

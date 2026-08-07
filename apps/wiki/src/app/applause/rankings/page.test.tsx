@@ -1,50 +1,41 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const enumerateWeeklyBoardParamsMock = vi.hoisted(() =>
+  vi.fn(() => ['2026-W29', '2026-W30', '2026-W31']),
+);
+const redirectMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/modules/catalog/applause/server', () => ({
-  enumerateWeeklyBoardParams: () => ['2026-W31', '2026-W30', '2026-W29'],
-  enumerateMonthlyBoardParams: () => ['2026-07'],
-  enumerateYearlyBoardParams: () => ['2026'],
-  tryResolveWeeklyRankingsBoard: vi.fn(async (weekId: string) => ({
-    period: 'weekly' as const,
-    periodId: weekId,
-    generatedAt: '2026-08-07T12:00:00.000Z',
-    entries: [
-      { characterId: 1, name: '甲', count: 9 },
-      { characterId: 2, name: '乙', count: 5 },
-      { characterId: 3, name: '丙', count: 0 },
-    ],
-  })),
+  enumerateWeeklyBoardParams: enumerateWeeklyBoardParamsMock,
 }));
 
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
-  return createNextNavigationMock({});
+  return createNextNavigationMock({ redirect: redirectMock });
 });
 
 import ApplauseRankingsLandingPage from './page';
 
 describe('applause rankings landing page', () => {
-  it('renders the latest-week preview, period indexes, and tab anchor targets', async () => {
-    const markup = await renderToString(await ApplauseRankingsLandingPage());
-
-    expect(markup).toContain('上周点赞 Top 5');
-    expect(markup).toContain('甲');
-    expect(markup).toContain('查看完整周榜');
-    expect(markup).toContain('href="/applause/rankings/weekly/2026-W31"');
-    for (const id of ['weekly', 'monthly', 'yearly']) {
-      expect(markup).toContain(`id="${id}"`);
-    }
+  beforeEach(() => {
+    enumerateWeeklyBoardParamsMock.mockReset();
+    enumerateWeeklyBoardParamsMock.mockReturnValue(['2026-W29', '2026-W30', '2026-W31']);
+    redirectMock.mockReset();
   });
 
-  it('hides the preview without throwing when the latest week board is unavailable', async () => {
-    const { tryResolveWeeklyRankingsBoard } = await import('@/modules/catalog/applause/server');
-    vi.mocked(tryResolveWeeklyRankingsBoard).mockResolvedValueOnce(undefined);
+  it('redirects to the latest weekly board instead of rendering an overview', async () => {
+    await ApplauseRankingsLandingPage();
+
+    expect(redirectMock).toHaveBeenCalledWith('/applause/rankings/weekly/2026-W31');
+  });
+
+  it('renders the unavailable state when no closed week exists yet', async () => {
+    enumerateWeeklyBoardParamsMock.mockReturnValue([]);
 
     const markup = await renderToString(await ApplauseRankingsLandingPage());
 
-    expect(markup).not.toContain('上周点赞 Top 5');
-    expect(markup).not.toContain('数据暂不可用');
-    expect(markup).toContain('id="weekly"');
+    expect(redirectMock).not.toHaveBeenCalled();
+    expect(markup).toContain('榜单数据暂不可用');
   });
 });

@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 import {
   enumerateMonthlyBoardParams,
   isMonthlyBoardPeriodId,
+  tryResolveBoardPresentation,
   tryResolveMonthlyRankingsBoard,
 } from '@/modules/catalog/applause/server';
 import {
   RankingsBoardList,
-  RankingsBoardShell,
-  RankingsBoardTabs,
   RankingsBoardUnavailable,
-} from '@/modules/catalog/applause/ui';
+  RankingsPodium,
+} from '@/modules/catalog/applause/ui/rankings';
 
 export const metadata: Metadata = {
-  title: formatWikiTitle('月榜'),
-  description: '《道渊》人物点赞的历史月榜排行。',
+  title: formatWikiTitle('热度月榜'),
+  description: '《道渊》人物点赞热度的历史月榜排行。',
 };
 
 // Closed months are immutable; the weekly cron cascades invalidation to this
@@ -34,21 +35,25 @@ export default async function MonthlyRankingsBoardPage({
 }) {
   const { monthId } = await params;
   if (!isMonthlyBoardPeriodId(monthId)) notFound();
-  const board = await tryResolveMonthlyRankingsBoard(monthId);
 
+  const board = await tryResolveMonthlyRankingsBoard(monthId);
+  const presentation = board ? await tryResolveBoardPresentation(board) : undefined;
+
+  if (!presentation) {
+    return (
+      <RankingsBoardUnavailable
+        titleId="rankings-monthly-unavailable"
+        title={`月榜 · ${monthId}`}
+      />
+    );
+  }
+  if (presentation.entries.length === 0) {
+    return <p className="c-rankings-board__empty">该周期暂无点赞数据</p>;
+  }
   return (
-    <RankingsBoardShell>
-      <RankingsBoardTabs active="monthly" />
-      <h1>月榜 · {monthId}</h1>
-      {board ? (
-        <RankingsBoardList
-          title={`${monthId} 月点赞排行`}
-          subtitle="仅展示当月获得点赞的人物"
-          entries={board.entries}
-        />
-      ) : (
-        <RankingsBoardUnavailable title={`${monthId} 月点赞排行`} />
-      )}
-    </RankingsBoardShell>
+    <>
+      <RankingsPodium entries={presentation.entries.slice(0, 3)} />
+      <RankingsBoardList entries={presentation.entries.slice(3)} />
+    </>
   );
 }

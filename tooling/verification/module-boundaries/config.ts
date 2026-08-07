@@ -237,6 +237,12 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/character/ui',
     entryFile: 'apps/wiki/src/modules/catalog/character/ui/index.ts',
     importPath: '@/modules/catalog/character/ui',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/character/ui/TextAvatar.tsx',
+        importPath: '@/modules/catalog/character/ui/TextAvatar',
+      }
+    ],
     runtimeKind: 'client'
   },
   {
@@ -346,6 +352,12 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/applause/ui',
     entryFile: 'apps/wiki/src/modules/catalog/applause/ui/index.ts',
     importPath: '@/modules/catalog/applause/ui',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/applause/ui/rankings/index.ts',
+        importPath: '@/modules/catalog/applause/ui/rankings',
+      }
+    ],
     runtimeKind: 'client'
   },
   {
@@ -3088,6 +3100,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.domain', to: 'catalog.character.domain' },
   { from: 'catalog.applause.application', to: 'catalog.character.domain' },
   { from: 'catalog.applause.application', to: 'catalog.applause.domain' },
+  { from: 'catalog.applause.application', to: 'catalog.character.contracts' },
   { from: 'catalog.applause.protocol', to: 'catalog.character.domain' },
   { from: 'catalog.applause.protocol', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.client', to: 'catalog.applause.domain' },
@@ -3101,6 +3114,11 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.ui', to: 'catalog.applause.protocol' },
   { from: 'catalog.applause.ui', to: 'catalog.applause.client' },
   { from: 'catalog.applause.ui', to: 'auth.client' },
+  { from: 'catalog.applause.ui', to: 'catalog.character.ui' },
+  { from: 'catalog.applause.ui', to: 'catalog.preferences.client' },
+  { from: 'catalog.applause.ui', to: 'catalog.versioning' },
+  { from: 'catalog.applause.ui', to: 'platform.image.client' },
+  { from: 'catalog.applause.ui', to: 'shared.ui' },
   { from: 'catalog.applause.embed', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.embed', to: 'catalog.character.domain' },
   { from: 'catalog.applause.embed', to: 'catalog.applause.application' },
@@ -3122,6 +3140,9 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.server', to: 'catalog.applause.server.redis.scripts' },
   { from: 'catalog.applause.server', to: 'catalog.data.server' },
   { from: 'catalog.applause.server', to: 'catalog.versioning' },
+  { from: 'catalog.applause.server', to: 'catalog.character.contracts' },
+  { from: 'catalog.applause.server', to: 'catalog.character.query' },
+  { from: 'catalog.applause.server', to: 'catalog.character.routes' },
   { from: 'catalog.applause.build', to: 'catalog.applause.domain' },
   { from: 'catalog.applause.build', to: 'catalog.applause.server.redis.scripts' },
   { from: 'catalog.applause.server.redis.scripts', to: 'catalog.applause.domain' },

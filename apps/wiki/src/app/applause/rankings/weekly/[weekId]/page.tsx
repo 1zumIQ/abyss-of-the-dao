@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 import {
   enumerateWeeklyBoardParams,
   isWeeklyBoardPeriodId,
+  tryResolveBoardPresentation,
   tryResolveWeeklyRankingsBoard,
 } from '@/modules/catalog/applause/server';
 import {
   RankingsBoardList,
-  RankingsBoardShell,
-  RankingsBoardTabs,
   RankingsBoardUnavailable,
-} from '@/modules/catalog/applause/ui';
+  RankingsPodium,
+} from '@/modules/catalog/applause/ui/rankings';
 
 export const metadata: Metadata = {
-  title: formatWikiTitle('周榜'),
-  description: '《道渊》人物点赞的历史周榜排行。',
+  title: formatWikiTitle('热度周榜'),
+  description: '《道渊》人物点赞热度的历史周榜排行。',
 };
 
 // Weekly boards are immutable once the week closes; the weekly cron and this
@@ -33,21 +34,25 @@ export default async function WeeklyRankingsBoardPage({
 }) {
   const { weekId } = await params;
   if (!isWeeklyBoardPeriodId(weekId)) notFound();
-  const board = await tryResolveWeeklyRankingsBoard(weekId);
 
+  const board = await tryResolveWeeklyRankingsBoard(weekId);
+  const presentation = board ? await tryResolveBoardPresentation(board) : undefined;
+
+  if (!presentation) {
+    return (
+      <RankingsBoardUnavailable
+        titleId="rankings-weekly-unavailable"
+        title={`周榜 · ${weekId}`}
+      />
+    );
+  }
+  if (presentation.entries.length === 0) {
+    return <p className="c-rankings-board__empty">该周期暂无点赞数据</p>;
+  }
   return (
-    <RankingsBoardShell>
-      <RankingsBoardTabs active="weekly" />
-      <h1>周榜 · {weekId}</h1>
-      {board ? (
-        <RankingsBoardList
-          title={`第 ${weekId} 周点赞排行`}
-          subtitle="仅展示本周获得点赞的人物"
-          entries={board.entries}
-        />
-      ) : (
-        <RankingsBoardUnavailable title={`第 ${weekId} 周点赞排行`} />
-      )}
-    </RankingsBoardShell>
+    <>
+      <RankingsPodium entries={presentation.entries.slice(0, 3)} />
+      <RankingsBoardList entries={presentation.entries.slice(3)} />
+    </>
   );
 }
