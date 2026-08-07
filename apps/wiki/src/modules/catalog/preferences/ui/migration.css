@@ -1,10 +1,10 @@
 .c-domain-migration-banner {
   --migration-banner-bg: color-mix(in srgb, var(--panel-soft) 97%, transparent);
-  --migration-code-bg: rgba(9, 12, 8, 0.62);
-  --migration-body-text: rgba(242, 234, 216, 0.88);
-  --migration-metric-text: #d9e5d7;
-  --migration-countdown-text: rgba(217, 229, 215, 0.84);
-  --migration-error-text: #f2d0cb;
+  --migration-code-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
+  --migration-body-text: var(--text-muted);
+  --migration-metric-text: var(--jade);
+  --migration-countdown-text: var(--jade);
+  --migration-error-text: var(--red);
   position: fixed;
   z-index: var(--z-toast);
   bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -240,8 +240,8 @@
 }
 
 .c-domain-migration-import {
-  --migration-intro-text: rgba(242, 234, 216, 0.82);
-  --migration-import-code-bg: rgba(9, 12, 8, 0.54);
+  --migration-intro-text: var(--text-muted);
+  --migration-import-code-bg: color-mix(in srgb, var(--panel-soft) 54%, transparent);
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
@@ -434,11 +434,6 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 
 [data-theme='light'] .c-domain-migration-banner {
-  --migration-body-text: var(--text-muted);
-  --migration-metric-text: var(--jade);
-  --migration-countdown-text: var(--jade);
-  --migration-error-text: var(--red);
-  --migration-code-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
   box-shadow:
     0 1rem 2.375rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 7%, transparent);
@@ -448,9 +443,4 @@
   box-shadow:
     0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
-}
-
-[data-theme='light'] .c-domain-migration-import {
-  --migration-intro-text: var(--text-muted);
-  --migration-import-code-bg: color-mix(in srgb, var(--panel-soft) 54%, transparent);
 }

@@ -22,7 +22,7 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: 0.5rem;
   background: var(--panel);
-  box-shadow: 0 1.5rem 3rem rgba(5, 6, 4, 0.48);
+  box-shadow: 0 1.5rem 3rem color-mix(in srgb, var(--shadow-color) 48%, transparent);
   color: var(--text);
   padding: var(--dialog-content-padding, 2rem);
   animation: c-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);

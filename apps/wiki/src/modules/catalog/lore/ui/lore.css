@@ -3,7 +3,7 @@
    ========================================================================== */
 
 .c-lore-page {
-  --lore-entry-link-text: #d6ccb8;
+  --lore-entry-link-text: var(--text-muted);
 }
 
 .c-lore-page__shell {
@@ -44,10 +44,4 @@
 
 .c-lore-search-state button {
   margin-top: 0.875rem;
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-
-[data-theme='light'] .c-lore-page {
-  --lore-entry-link-text: var(--text-muted);
 }

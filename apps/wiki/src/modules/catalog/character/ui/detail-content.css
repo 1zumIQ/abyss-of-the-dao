@@ -5,7 +5,7 @@
 }
 
 .c-info-grid div {
-  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
   border-radius: 0.3125rem;
   padding: 0.3125rem 0.5rem;
   background: color-mix(in srgb, var(--text) 3.5%, transparent);
@@ -112,10 +112,6 @@
 }
 
 /* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-info-grid div {
-  border-color: rgba(156, 123, 44, 0.22);
-}
-
 [data-theme='light'] .c-collapsible-text__toggle:hover {
   color: #5f4b1d;
 }

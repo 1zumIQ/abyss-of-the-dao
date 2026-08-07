@@ -7,9 +7,9 @@
 }
 
 .c-shared-message-button {
-  --shared-message-button-border: rgba(211, 177, 99, 0.38);
-  --shared-message-button-border-hover: rgba(211, 177, 99, 0.54);
-  --shared-message-button-color: #e9d49a;
+  --shared-message-button-border: color-mix(in srgb, var(--gold) 38%, transparent);
+  --shared-message-button-border-hover: color-mix(in srgb, var(--gold) 54%, transparent);
+  --shared-message-button-color: var(--gold);
   width: 2rem;
   height: 2rem;
   border-color: var(--shared-message-button-border);
@@ -25,7 +25,7 @@
 }
 
 .c-shared-message-popover {
-  --shared-message-popover-border: rgba(211, 177, 99, 0.28);
+  --shared-message-popover-border: color-mix(in srgb, var(--gold) 28%, transparent);
   position: fixed;
   z-index: var(--z-modal);
   width: min(18rem, calc(100vw - 1.5rem));
@@ -64,13 +64,3 @@
   transform: translateX(-50%) rotate(225deg);
 }
 
-/* ---- 亮色主题(data-theme="light") ---- */
-[data-theme='light'] .c-shared-message-button {
-  --shared-message-button-border: rgba(156, 123, 44, 0.38);
-  --shared-message-button-border-hover: rgba(156, 123, 44, 0.54);
-  --shared-message-button-color: var(--gold);
-}
-
-[data-theme='light'] .c-shared-message-popover {
-  --shared-message-popover-border: rgba(156, 123, 44, 0.28);
-}

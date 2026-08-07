@@ -252,7 +252,7 @@
     aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
     height: var(--modal-mobile-expanded-media-height);
     max-height: var(--modal-mobile-expanded-media-height);
-    border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.18);
+    border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
   .c-character-modal.is-expanding .c-character-modal__media {
@@ -280,7 +280,7 @@
     aspect-ratio: auto;
     height: var(--modal-mobile-collapsed-media-height);
     max-height: var(--modal-mobile-collapsed-media-height);
-    border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.12);
+    border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
   }
 
   .c-character-modal__media .c-character-modal__media-preview-trigger {
@@ -495,16 +495,5 @@
   .c-character-modal__mobile-scroll-arrow-container {
     animation: none;
     transition: none;
-  }
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-@media (max-width: 45rem) {
-  [data-theme='light'] .c-character-modal:not(.is-collapsed) .c-character-modal__media {
-    border-bottom-color: rgba(156, 123, 44, 0.18);
-  }
-
-  [data-theme='light'] .c-character-modal.is-collapsed .c-character-modal__media {
-    border-bottom-color: rgba(156, 123, 44, 0.12);
   }
 }

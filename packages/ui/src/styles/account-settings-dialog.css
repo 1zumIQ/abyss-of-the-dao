@@ -27,7 +27,7 @@
 }
 
 .c-settings-dialog__navigation {
-  --settings-navigation-line: rgba(194, 163, 91, 0.18);
+  --settings-navigation-line: color-mix(in srgb, var(--gold) 18%, transparent);
   padding: 1.25rem 1rem;
   border-right: 0.0625rem solid var(--settings-navigation-line);
   background: var(--panel-soft);
@@ -57,7 +57,7 @@
 }
 
 .c-settings-dialog__navigation-item.is-active {
-  --settings-navigation-active-bg: #20251a;
+  --settings-navigation-active-bg: var(--panel-strong);
   border-color: color-mix(in srgb, var(--gold) 28%, transparent);
   border-left-color: var(--gold);
   background: var(--settings-navigation-active-bg);
@@ -134,7 +134,7 @@
 }
 
 .c-settings-account__avatar-frame {
-  --settings-avatar-frame-border: rgba(211, 177, 99, 0.52);
+  --settings-avatar-frame-border: color-mix(in srgb, var(--gold) 52%, transparent);
   display: grid;
   width: 3.5rem;
   height: 3.5rem;
@@ -191,7 +191,7 @@
 }
 
 .c-settings-account__status {
-  --settings-status-color: #9bc4a7;
+  --settings-status-color: var(--jade);
   display: inline-flex !important;
   align-items: center;
   gap: 0.35rem;
@@ -314,7 +314,7 @@
 }
 
 .c-settings-account__error {
-  --settings-error-color: #e99488;
+  --settings-error-color: var(--red);
   margin: 1rem 0 0;
   color: var(--settings-error-color);
   font-size: 0.8rem;
@@ -354,26 +354,4 @@
   .c-settings-account__loading svg {
     animation: none;
   }
-}
-
-/* ---- 亮色主题(data-theme="light") ---- */
-
-[data-theme='light'] .c-settings-dialog__navigation {
-  --settings-navigation-line: rgba(156, 123, 44, 0.18);
-}
-
-[data-theme='light'] .c-settings-dialog__navigation-item.is-active {
-  --settings-navigation-active-bg: var(--panel-strong);
-}
-
-[data-theme='light'] .c-settings-account__avatar-frame {
-  --settings-avatar-frame-border: rgba(156, 123, 44, 0.52);
-}
-
-[data-theme='light'] .c-settings-account__status {
-  --settings-status-color: var(--jade);
-}
-
-[data-theme='light'] .c-settings-account__error {
-  --settings-error-color: var(--red);
 }

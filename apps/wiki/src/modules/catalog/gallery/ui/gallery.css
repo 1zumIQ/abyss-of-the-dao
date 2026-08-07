@@ -36,8 +36,8 @@
 }
 
 .c-page-header__utility-link {
-  --utility-link-bg: rgba(8, 10, 7, 0.95);
-  --utility-link-bg-hover: rgba(8, 10, 7, 1);
+  --utility-link-bg: var(--panel);
+  --utility-link-bg-hover: var(--panel-strong);
   width: var(--page-header-action-size);
   height: var(--page-header-action-size);
   flex: 0 0 var(--page-header-action-size);
@@ -136,8 +136,8 @@
 
 .c-filter-panel {
   --gallery-line-soft: rgba(194, 163, 91, 0.2);
-  --filter-panel-search-bg: rgba(9, 12, 8, 0.64);
-  --filter-panel-input-bg: rgba(9, 12, 8, 0.62);
+  --filter-panel-search-bg: color-mix(in srgb, var(--panel-soft) 64%, transparent);
+  --filter-panel-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
   position: fixed;
   top: var(--desktop-page-gutter);
   bottom: var(--desktop-page-gutter);
@@ -548,8 +548,8 @@
 }
 
 .c-image-version-control__select {
-  --image-version-select-bg: rgba(242, 234, 216, 0.055);
-  --image-version-select-bg-hover: rgba(242, 234, 216, 0.08);
+  --image-version-select-bg: color-mix(in srgb, var(--panel-strong) 42%, transparent);
+  --image-version-select-bg-hover: color-mix(in srgb, var(--panel-strong) 60%, transparent);
   min-width: 4.875rem;
   border-color: rgba(211, 177, 99, 0.28);
   border-radius: 0.3125rem;
@@ -573,10 +573,10 @@
 }
 
 .c-filter-group {
-  --filter-group-bg: rgba(10, 13, 9, 0.36);
-  --filter-option-bg: rgba(242, 234, 216, 0.035);
-  --filter-option-bg-checked: rgba(200, 164, 90, 0.16);
-  --filter-option-bg-hover: rgba(132, 162, 141, 0.09);
+  --filter-group-bg: color-mix(in srgb, var(--panel-soft) 55%, transparent);
+  --filter-option-bg: color-mix(in srgb, var(--panel-strong) 32%, transparent);
+  --filter-option-bg-checked: color-mix(in srgb, var(--gold) 14%, transparent);
+  --filter-option-bg-hover: color-mix(in srgb, var(--jade) 9%, transparent);
   container: filter-group / inline-size;
   min-width: 0;
   gap: 0.625rem;
@@ -723,18 +723,18 @@
 }
 
 .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option {
-  border-color: rgba(242, 234, 216, 0.09);
-  background: rgba(242, 234, 216, 0.02);
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
 }
 
 .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:has([data-state="checked"]) {
-  border-color: rgba(242, 234, 216, 0.12);
-  background: rgba(242, 234, 216, 0.035);
+  border-color: color-mix(in srgb, var(--text-muted) 30%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
 }
 
 .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:hover {
-  border-color: rgba(242, 234, 216, 0.09);
-  background: rgba(242, 234, 216, 0.02);
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
 }
 
 .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option [data-slot="field-label"] {
@@ -801,7 +801,7 @@
   align-items: center;
   gap: 0.4375rem;
   padding: 0.3125rem 0.5rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border: 0.0625rem solid var(--line);
   border-radius: 0.3125rem;
   background: var(--filter-option-bg);
   transition:
@@ -810,13 +810,13 @@
 }
 
 .c-filter-option:has([data-state="checked"]) {
-  border-color: rgba(228, 200, 120, 0.62);
+  border-color: color-mix(in srgb, var(--gold-bright) 45%, transparent);
   background: var(--filter-option-bg-checked);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .c-filter-option:hover {
-    border-color: rgba(132, 162, 141, 0.45);
+    border-color: color-mix(in srgb, var(--jade) 36%, transparent);
     background: var(--filter-option-bg-hover);
   }
 }
@@ -824,7 +824,7 @@
 .c-filter-option [data-slot="checkbox"],
 .c-filter-panel__favorites [data-slot="checkbox"],
 .c-filter-panel__favorites-filter [data-slot="checkbox"] {
-  border-color: rgba(228, 200, 120, 0.46);
+  border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
 }
 
 .c-filter-option [data-slot="field-label"],
@@ -853,8 +853,8 @@
 }
 
 .c-filter-sheet {
-  --filter-sheet-footer-bg: rgba(9, 12, 8, 0.38);
-  --filter-sheet-input-bg: rgba(9, 12, 8, 0.62);
+  --filter-sheet-footer-bg: color-mix(in srgb, var(--panel-soft) 38%, transparent);
+  --filter-sheet-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
   width: min(100%, 75rem);
   max-height: min(88vh, 47.5rem);
   max-height: min(88dvh, 47.5rem);
@@ -1163,14 +1163,7 @@
 
 /* ---- 亮色主题(data-theme="light") ---- */
 
-[data-theme='light'] .c-page-header__utility-link {
-  --utility-link-bg: var(--panel);
-  --utility-link-bg-hover: var(--panel-strong);
-}
-
 [data-theme='light'] .c-filter-panel {
-  --filter-panel-search-bg: color-mix(in srgb, var(--panel-soft) 64%, transparent);
-  --filter-panel-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
   box-shadow:
     0 1.375rem 3.5rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
     0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 8%, transparent);
@@ -1188,52 +1181,4 @@
   box-shadow:
     0 0 0 0.0625rem color-mix(in oklab, var(--gold) 36%, transparent),
     0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
-}
-
-[data-theme='light'] .c-filter-group {
-  --filter-group-bg: color-mix(in srgb, var(--panel-soft) 55%, transparent);
-  --filter-option-bg: color-mix(in srgb, var(--panel-strong) 32%, transparent);
-  --filter-option-bg-checked: color-mix(in srgb, var(--gold) 14%, transparent);
-  --filter-option-bg-hover: color-mix(in srgb, var(--jade) 9%, transparent);
-}
-
-[data-theme='light'] .c-filter-option {
-  border-color: var(--line);
-}
-
-[data-theme='light'] .c-filter-option:has([data-state="checked"]) {
-  border-color: color-mix(in srgb, var(--gold-bright) 45%, transparent);
-}
-
-[data-theme='light'] .c-filter-option:hover {
-  border-color: color-mix(in srgb, var(--jade) 36%, transparent);
-}
-
-[data-theme='light'] .c-filter-option [data-slot="checkbox"] {
-  border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
-}
-
-[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option {
-  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
-  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
-}
-
-[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:has([data-state="checked"]) {
-  border-color: color-mix(in srgb, var(--text-muted) 30%, transparent);
-  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
-}
-
-[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:hover {
-  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
-  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
-}
-
-[data-theme='light'] .c-image-version-control__select {
-  --image-version-select-bg: color-mix(in srgb, var(--panel-strong) 42%, transparent);
-  --image-version-select-bg-hover: color-mix(in srgb, var(--panel-strong) 60%, transparent);
-}
-
-[data-theme='light'] .c-filter-sheet {
-  --filter-sheet-footer-bg: color-mix(in srgb, var(--panel-soft) 38%, transparent);
-  --filter-sheet-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
 }

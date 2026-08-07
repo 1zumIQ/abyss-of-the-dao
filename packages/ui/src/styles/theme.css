@@ -7,7 +7,7 @@
 .c-theme-toggle {
   --icon-button-size: 2.125rem;
   --icon-button-icon-size: 1.25rem;
-  --icon-button-bg: rgba(8, 10, 7, 0.95);
+  --icon-button-bg: color-mix(in srgb, var(--panel-soft) 95%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -26,13 +26,5 @@
 }
 
 .c-theme-toggle:hover {
-  --icon-button-bg: rgba(8, 10, 7, 1);
-}
-
-[data-theme='light'] .c-theme-toggle {
-  --icon-button-bg: rgba(246, 245, 241, 0.95);
-}
-
-[data-theme='light'] .c-theme-toggle:hover {
-  --icon-button-bg: rgba(246, 245, 241, 1);
+  --icon-button-bg: var(--panel-soft);
 }

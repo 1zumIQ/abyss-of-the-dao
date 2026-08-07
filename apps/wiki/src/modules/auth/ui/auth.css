@@ -14,7 +14,7 @@
   --auth-prompt-accent-ink: var(--primary-foreground);
   --auth-prompt-border: color-mix(in srgb, var(--gold) 24%, transparent);
   --auth-prompt-surface: var(--panel);
-  --auth-prompt-shadow: rgba(1, 3, 2, 0.46);
+  --auth-prompt-shadow: color-mix(in srgb, var(--shadow-color) 46%, transparent);
   display: grid;
   width: min(calc(100vw - 2rem), 22rem);
   justify-items: stretch;
@@ -244,7 +244,7 @@
 }
 
 .c-auth-error {
-  --auth-error-color: #e99488;
+  --auth-error-color: var(--red);
   margin: 0;
   color: var(--auth-error-color);
   font-size: 0.8rem;
@@ -300,8 +300,4 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-auth-dialog__content--prompt {
   --auth-prompt-shadow: color-mix(in srgb, var(--shadow-color) 18%, transparent);
-}
-
-[data-theme='light'] .c-auth-error {
-  --auth-error-color: var(--red);
 }

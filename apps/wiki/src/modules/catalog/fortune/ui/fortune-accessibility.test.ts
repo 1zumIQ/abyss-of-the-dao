@@ -8,6 +8,23 @@ const stylesheet = postcss.parse(
   readFileSync(new URL('./fortune.css', import.meta.url), 'utf8'),
 );
 
+const tokens = postcss.parse(
+  readFileSync(
+    new URL('../../../../../../../packages/ui/src/styles/tokens.css', import.meta.url),
+    'utf8',
+  ),
+);
+
+const darkTokens = new Map(
+  tokens.nodes
+    .filter((node): node is Rule => node.type === 'rule' && node.selector === ':root')
+    .flatMap((rule) => (
+      rule.nodes.flatMap((node) => (
+        node.type === 'decl' ? [[node.prop, node.value] as const] : []
+      ))
+    )),
+);
+
 function declarations(rule: Rule): ReadonlyMap<string, string> {
   return new Map(rule.nodes.flatMap((node) => (
     node.type === 'decl' ? [[node.prop, node.value] as const] : []
@@ -16,10 +33,13 @@ function declarations(rule: Rule): ReadonlyMap<string, string> {
 
 function color(rule: Rule, property: string): string {
   const value = declarations(rule).get(property);
-  if (value === undefined || !/^#[0-9a-f]{6}$/iu.test(value)) {
+  const resolved = value?.match(/^var\(--[\w-]+\)$/)
+    ? darkTokens.get(value.slice(4, -1)) ?? ''
+    : value ?? '';
+  if (!/^#[0-9a-f]{6}$/iu.test(resolved)) {
     throw new Error(`${rule.selector} must declare ${property} as an opaque hex color`);
   }
-  return value;
+  return resolved;
 }
 
 function luminance(hex: string): number {
