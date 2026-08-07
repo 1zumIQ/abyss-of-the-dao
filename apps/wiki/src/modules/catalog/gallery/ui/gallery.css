@@ -1193,6 +1193,39 @@
 [data-theme='light'] .c-filter-group {
   --filter-group-bg: color-mix(in srgb, var(--panel-soft) 55%, transparent);
   --filter-option-bg: color-mix(in srgb, var(--panel-strong) 32%, transparent);
+  --filter-option-bg-checked: color-mix(in srgb, var(--gold) 14%, transparent);
+  --filter-option-bg-hover: color-mix(in srgb, var(--jade) 9%, transparent);
+}
+
+[data-theme='light'] .c-filter-option {
+  border-color: var(--line);
+}
+
+[data-theme='light'] .c-filter-option:has([data-state="checked"]) {
+  border-color: color-mix(in srgb, var(--gold-bright) 45%, transparent);
+}
+
+[data-theme='light'] .c-filter-option:hover {
+  border-color: color-mix(in srgb, var(--jade) 36%, transparent);
+}
+
+[data-theme='light'] .c-filter-option [data-slot="checkbox"] {
+  border-color: color-mix(in srgb, var(--gold-bright) 42%, transparent);
+}
+
+[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option {
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
+}
+
+[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:has([data-state="checked"]) {
+  border-color: color-mix(in srgb, var(--text-muted) 30%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+}
+
+[data-theme='light'] .c-filter-group__realm-subgroup[data-disabled="true"] .c-filter-option:hover {
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
 }
 
 [data-theme='light'] .c-image-version-control__select {
