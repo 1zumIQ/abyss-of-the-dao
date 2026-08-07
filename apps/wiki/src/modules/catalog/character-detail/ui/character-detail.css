@@ -11,7 +11,7 @@
   --detail-chip-bg: color-mix(in srgb, var(--panel) 78%, transparent);
   --detail-panel-edge: var(--line);
   --detail-panel-surface: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--panel-strong) 85%, transparent), color-mix(in srgb, var(--panel-soft) 95%, transparent));
-  --detail-panel-ambient: rgba(13, 16, 12, 0.4);
+  --detail-panel-ambient: color-mix(in srgb, var(--shadow-color) 40%, transparent);
   width: min(var(--detail-page-max), calc(100% - 2rem));
   min-height: 100vh;
   min-height: 100dvh;

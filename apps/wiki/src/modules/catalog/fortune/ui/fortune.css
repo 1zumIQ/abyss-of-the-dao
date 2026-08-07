@@ -256,7 +256,7 @@
   --fortune-btn-text-hover: #eee2cc;
   --fortune-btn-text-active: #f2deb4;
   --fortune-btn-radius: var(--radius);
-  --fortune-btn-shadow-color: rgba(2, 3, 2, 0.82);
+  --fortune-btn-shadow-color: color-mix(in srgb, var(--shadow-color) 82%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -281,7 +281,7 @@
 
 .c-fortune-list__item:hover,
 .c-fortune-list__item:focus-visible {
-  --fortune-btn-shadow-color: rgba(2, 3, 2, 0.86);
+  --fortune-btn-shadow-color: color-mix(in srgb, var(--shadow-color) 86%, transparent);
   border-color: rgb(var(--fortune-btn-accent) / 0.62);
   background: var(--fortune-btn-bg-hover);
   color: var(--fortune-btn-text-hover, var(--gold-bright));
@@ -298,7 +298,7 @@
 }
 
 .c-fortune-list__item[aria-current="true"] {
-  --fortune-btn-shadow-color: rgba(2, 3, 2, 0.9);
+  --fortune-btn-shadow-color: color-mix(in srgb, var(--shadow-color) 90%, transparent);
   border-color: rgb(var(--fortune-btn-accent) / 0.78);
   background: var(--fortune-btn-bg-active);
   color: var(--fortune-btn-text-active, var(--gold-bright));

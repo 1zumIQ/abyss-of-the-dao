@@ -10,7 +10,7 @@
 .c-changelog {
   --changelog-back-btn-bg: color-mix(in srgb, var(--bg) 40%, transparent);
   --changelog-back-hover-text: var(--text);
-  --changelog-title-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.5);
+  --changelog-title-shadow: 0 0.125rem 0.25rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   --changelog-section-title-text: var(--text);
   --changelog-setting-label-text: var(--text);
   --changelog-badge-added-bg: rgba(34, 197, 94, 0.1);
