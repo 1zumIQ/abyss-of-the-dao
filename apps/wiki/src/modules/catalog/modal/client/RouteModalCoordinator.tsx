@@ -14,19 +14,24 @@ import { prefetchFullModalRoute } from './prefetch';
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
 
+export type ModalOpeningImage = Readonly<{
+  portrait: WikiPortraitSource;
+  handoff?: DecodedImageHandoff;
+}>;
+
 type OpeningRouteModal = {
   key: string;
   targetKind: RouteModalTarget['kind'];
   href: import('next').Route;
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
-  portrait?: WikiPortraitSource;
+  image?: ModalOpeningImage;
   label: string;
 };
 
 export type RouteModalOpeningState = Pick<
   OpeningRouteModal,
-  'targetKind' | 'label' | 'portrait'
+  'targetKind' | 'label' | 'image'
 > & {
   onCancel: () => void;
 };
@@ -40,8 +45,7 @@ export type OpenRouteModalInput = {
   context: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
   navigate?: RouteModalNavigationMode;
   targetKind?: RouteModalTarget['kind'];
-  portrait?: WikiPortraitSource;
-  imageHandoff?: DecodedImageHandoff;
+  openingImage?: ModalOpeningImage;
   label?: string;
 };
 
@@ -144,27 +148,12 @@ export function RouteModalCoordinatorStateProvider({
       href: input.targetRoute.href,
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
-      portrait: input.portrait,
+      image: input.openingImage,
       label: input.label ?? routeModalOpeningLabel(input.targetKind ?? 'character'),
     };
 
     cancelledRef.current = null;
-    const openingPortraitPatch = {
-      openingPortrait: input.portrait,
-      imageHandoff: input.imageHandoff,
-    };
-    if (typeof input.context === 'function') {
-      const contextFn = input.context;
-      patchModalInteractionState((previous) => ({
-        ...contextFn(previous),
-        ...openingPortraitPatch,
-      }));
-    } else {
-      patchModalInteractionState({
-        ...input.context,
-        ...openingPortraitPatch,
-      });
-    }
+    patchModalInteractionState(input.context);
     // Capture the background scroll offset before the route commit can clamp it.
     primeModalPageScrollLock();
     setOpeningState(nextOpening);
@@ -263,7 +252,7 @@ export function RouteModalCoordinatorStateProvider({
       ? {
         targetKind: opening.targetKind,
         label: opening.label,
-        portrait: opening.portrait,
+        image: opening.image,
         onCancel: cancelRouteModalOpen,
       }
       : null

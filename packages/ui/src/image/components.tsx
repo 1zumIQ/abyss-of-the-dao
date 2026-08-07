@@ -244,13 +244,17 @@ export function createImageComponents(Image: ImageComponent) {
         : undefined;
       const thumbnailLoaded = loadedThumbnailSource === sourceUrl || Boolean(handoffResource);
       const thumbnailFailed = failedThumbnailSource === sourceUrl;
+      // The source view may still be painting this decoded resource underneath
+      // the modal. Keep the handoff layer alive until this component unmounts
+      // so mobile compositors do not recycle it during the original-image swap.
+      const preserveHandoffLayer = Boolean(handoffResource);
       const originalStyle: CSSProperties | undefined = originalLoaded
         ? style
         : { ...style, opacity: 0 };
 
       return (
         <>
-          {!originalLoaded && !thumbnailFailed ? (
+          {(!originalLoaded || preserveHandoffLayer) && !thumbnailFailed ? (
             <Image
               {...(thumbnailDimensions ?? { fill: true as const })}
               {...(handoffResource ? {} : placeholderFor(source))}

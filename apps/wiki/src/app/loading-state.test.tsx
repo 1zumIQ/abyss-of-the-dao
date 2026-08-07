@@ -28,7 +28,7 @@ describe('route loading states', () => {
     };
     const { container } = render(
       <CharacterModalLoadingState
-        portrait={portrait}
+        image={{ portrait }}
       />,
     );
     const dialog = screen.getByRole('dialog', { name: '人物详情' });

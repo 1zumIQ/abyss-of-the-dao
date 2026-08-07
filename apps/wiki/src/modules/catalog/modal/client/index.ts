@@ -50,6 +50,7 @@ export {
   RouteModalCoordinatorStateProvider,
   useRouteModalCoordinator,
   useRouteModalOpeningState,
+  type ModalOpeningImage,
   type OpenRouteModalInput,
   type RouteModalOpeningState,
 } from './RouteModalCoordinator';

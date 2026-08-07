@@ -133,8 +133,7 @@ export function useGalleryModalOpening({
         shareLanding: undefined,
         resolveRoute: resolveGalleryRoute,
       },
-      portrait,
-      imageHandoff,
+      openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
       label: `正在打开 ${character.name} 详情`,
     });
   }, [characterSequenceEntries, getGalleryModalRouteScope, openRouteModal, portraitPreferences, resolveGalleryRoute, version]);

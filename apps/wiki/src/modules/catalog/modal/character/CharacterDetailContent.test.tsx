@@ -123,9 +123,12 @@ describe('CharacterDetailContent', () => {
         version="v51"
         favorite={false}
         showDesktopActions={false}
-        imageHandoff={{
-          sourceUrl: handoffPortrait.url,
-          resourceUrl: decodedThumbnailUrl,
+        openingImage={{
+          portrait: handoffPortrait,
+          handoff: {
+            sourceUrl: handoffPortrait.url,
+            resourceUrl: decodedThumbnailUrl,
+          },
         }}
       />,
     );
@@ -140,7 +143,7 @@ describe('CharacterDetailContent', () => {
 
     fireEvent.load(original);
     await waitFor(() => {
-      expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(thumbnail);
     });
     expect(original).not.toHaveStyle({ opacity: '0' });
   });
