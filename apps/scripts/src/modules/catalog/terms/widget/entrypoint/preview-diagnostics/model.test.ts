@@ -37,7 +37,12 @@ describe('preview diagnostics model', () => {
       installStarted: true,
       installComplete: true,
       instanceId: 'dao-instance',
-      index: { status: 'ready', httpStatus: 200, recordCount: 42 },
+      index: {
+        status: 'ready',
+        httpStatus: 200,
+        recordCount: 42,
+        appOrigin: 'https://daoyuan.mayuworld.com',
+      },
     });
     const snapshot: PreviewDiagnosticsSnapshot = {
       state,

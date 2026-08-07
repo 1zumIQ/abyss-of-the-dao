@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "predev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
-    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.cloudflare.preview node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
+    "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
     "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",

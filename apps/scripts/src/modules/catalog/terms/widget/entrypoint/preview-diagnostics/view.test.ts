@@ -84,7 +84,12 @@ describe('preview diagnostics view', () => {
     state.installStarted = true;
     state.installComplete = true;
     state.instanceId = 'dao-instance';
-    state.index = { status: 'ready', httpStatus: 200, recordCount: 42 };
+    state.index = {
+      status: 'ready',
+      httpStatus: 200,
+      recordCount: 42,
+      appOrigin: 'https://daoyuan.mayuworld.com',
+    };
     const snapshot: PreviewDiagnosticsSnapshot = {
       state,
       environment: readPreviewDiagnosticsEnvironment(window, mountedView.bubble),
@@ -94,9 +99,15 @@ describe('preview diagnostics view', () => {
     const style = document.querySelector(`#${PREVIEW_DIAGNOSTICS_STYLE_ID}`);
     const bubble = document.querySelector<HTMLButtonElement>(`#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}`)!;
     const panel = document.querySelector<HTMLElement>(`#${PREVIEW_DIAGNOSTICS_PANEL_ID}`)!;
+    const logoutFrame = panel.querySelector<HTMLIFrameElement>(
+      '.dao-term-preview-diagnostics__logout-frame',
+    );
     expect(style?.hasAttribute(PREVIEW_DIAGNOSTICS_MARKER)).toBe(true);
     expect(style?.textContent).toContain('z-index: 999990');
     expect(style?.textContent).toContain('@media (max-width: 30rem)');
+    expect(logoutFrame?.getAttribute('src'))
+      .toBe('https://daoyuan.mayuworld.com/embed/auth/logout');
+    expect(logoutFrame?.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
 
     bubble.dispatchEvent(new MouseEvent('click', {
       bubbles: true,
