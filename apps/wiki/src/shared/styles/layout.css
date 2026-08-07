@@ -18,12 +18,13 @@
 
 .c-header__row--nav {
   height: 3.5rem;
-  border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.1);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
 }
 
 @media (max-width: 48rem) {
   .c-header__row--nav {
     height: 3rem;
+    border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
   }
 }
 
@@ -72,6 +73,7 @@
 }
 
 .c-header [data-slot="navigation-menu"] {
+  margin-inline-start: auto;
   min-width: 0;
   justify-content: flex-end;
 }

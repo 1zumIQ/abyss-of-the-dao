@@ -17,11 +17,11 @@ const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 const entry: LoreRecord = {
   id: 89,

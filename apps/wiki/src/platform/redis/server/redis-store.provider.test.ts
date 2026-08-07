@@ -2,21 +2,21 @@
  * @vitest-environment node
  */
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
+import {
+  assertRedisKeysCleaned,
+  createRedisProviderClient,
+  describeRedisProvider,
+} from '@/tooling/testing/redis-provider-harness';
 import {
   createUpstashRedisStore,
   readRedisRestConfig,
   type RedisStore,
 } from '@/platform/redis/server';
 
-const providerEnabled = process.env.DAOYUAN_TEST_PLATFORM_REDIS === '1';
-const describeProvider = providerEnabled ? describe : describe.skip;
-
-vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
-
-describeProvider('Upstash Platform Redis provider contract', () => {
+describeRedisProvider('DAOYUAN_TEST_PLATFORM_REDIS', 'Upstash Platform Redis provider contract', () => {
   const namespace = `platform:provider-test:${randomUUID()}`;
   const keys = {
     seconds: `${namespace}:string:seconds`,
@@ -31,13 +31,7 @@ describeProvider('Upstash Platform Redis provider contract', () => {
 
   beforeAll(() => {
     const config = readRedisRestConfig(process.env);
-    redis = new Redis({
-      ...config,
-      retry: { retries: 0 },
-      signal: () => AbortSignal.timeout(5_000),
-      enableAutoPipelining: false,
-      enableTelemetry: false,
-    });
+    redis = createRedisProviderClient(config);
     store = createUpstashRedisStore({
       ...config,
       operationDeadlineMs: 5_000,
@@ -49,13 +43,7 @@ describeProvider('Upstash Platform Redis provider contract', () => {
 
   afterAll(async () => {
     if (!redis) return;
-    try {
-      await Promise.all(exactKeys.map((key) => redis.del(key)));
-      const remaining = await redis.exists(...exactKeys);
-      if (remaining !== 0) throw new Error('Provider test keys remain');
-    } catch {
-      throw new Error(`Redis provider cleanup failed for Platform namespace ${namespace}`);
-    }
+    await assertRedisKeysCleaned(redis, exactKeys, `Platform namespace ${namespace}`);
   });
 
   it('preserves GET and atomic SET NX EX without replacement or TTL renewal', async () => {

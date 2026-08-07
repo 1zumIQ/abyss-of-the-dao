@@ -93,8 +93,29 @@ describe('dao-term-popover element', () => {
     expect(styles).toMatch(/\.c-term-popover__related-list\s*{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/s);
     expect(styles).toMatch(/\.c-term-popover__related-button\s*{[^}]*border-radius:\s*999rem;/s);
     expect(styles).toContain('.c-term-popover__related-button[data-kind="character"]');
-    expect(styles).toContain('.c-term-popover__related-button[data-kind="lore"]');
+    expect(styles).toContain(":host([data-theme='light'])");
     expect(styles).toContain('outline-color: var(--dao-popover-related-color);');
+  });
+
+  it('writes the configured theme before the first render so no dark flash occurs', () => {
+    const { popover } = configuredPopover();
+    popover.configure({
+      anchor: document.createElement('button'),
+      actionLabel: '打开词条',
+      theme: 'light',
+      records: {
+        primary: record({
+          id: 'character:苏琉璃',
+          kind: 'character',
+          title: '苏琉璃',
+          href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+          badgeLabel: '角色',
+        }),
+        alternatives: [],
+      },
+    });
+
+    expect(popover.getAttribute('data-theme')).toBe('light');
   });
 
   it('dispatches open events with the current selected record', () => {

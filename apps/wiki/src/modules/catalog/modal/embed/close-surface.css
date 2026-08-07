@@ -21,10 +21,10 @@
 }
 
 .c-embed-close-surface__panel {
-  background: rgba(18, 20, 15, 0.9);
-  border: 0.0625rem solid rgba(228, 200, 120, 0.28);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 28%, transparent);
   border-radius: 0.375rem;
-  box-shadow: 0 1rem 2rem rgba(0, 0, 0, 0.24);
+  box-shadow: 0 1rem 2rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
   display: grid;
   gap: 0.5rem;
   max-inline-size: min(26rem, calc(100vw - 3rem));

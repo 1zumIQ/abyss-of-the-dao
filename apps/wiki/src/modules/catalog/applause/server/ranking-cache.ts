@@ -101,12 +101,10 @@ export function getApplauseWeeklyRankingCacheKey(
   environment: ApplauseEnvironment,
   weekId: string,
   registryFingerprint: string,
-  featuredTopDatasetFingerprint: string,
 ): string {
   return [
     cacheKeyPrefix(environment, registryFingerprint),
     'weekly',
-    `dataset-${featuredTopDatasetFingerprint}`,
     weekId,
   ].join(':');
 }
@@ -135,12 +133,9 @@ export function createVercelRuntimeRankingCache(options: {
   getRuntimeCache: () => RuntimeCacheBoundary;
   now?: () => number;
   registryFingerprint?: string;
-  featuredTopDatasetFingerprint: string;
-  publishedVersionKeys: readonly string[];
 }): ApplauseRankingSnapshotCache {
   const now = options.now ?? Date.now;
   const registryFingerprint = options.registryFingerprint ?? APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT;
-  const featuredTopDatasetFingerprint = options.featuredTopDatasetFingerprint;
   let runtimeCache: RuntimeCacheBoundary | undefined;
 
   function resolveRuntimeCache(): RuntimeCacheBoundary {
@@ -196,13 +191,8 @@ export function createVercelRuntimeRankingCache(options: {
           options.environment,
           weekId,
           registryFingerprint,
-          featuredTopDatasetFingerprint,
         ));
-        const snapshot = parseApplauseWeeklyResponse(
-          value,
-          undefined,
-          options.publishedVersionKeys,
-        );
+        const snapshot = parseApplauseWeeklyResponse(value);
         return snapshot?.periods.week === weekId && isFresh(snapshot) ? snapshot : undefined;
       } catch {
         return undefined;
@@ -215,7 +205,6 @@ export function createVercelRuntimeRankingCache(options: {
           options.environment,
           snapshot.periods.week,
           registryFingerprint,
-          featuredTopDatasetFingerprint,
         ),
         snapshot,
         'applause-weekly-rankings',

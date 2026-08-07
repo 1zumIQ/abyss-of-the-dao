@@ -3,9 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import { RuntimeChrome } from './RuntimeChrome';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: vi.fn(),
-}));
+}); });
 
 vi.mock('./DomainMigrationBanner', () => ({
   DomainMigrationBanner: () => <div>migration banner</div>,

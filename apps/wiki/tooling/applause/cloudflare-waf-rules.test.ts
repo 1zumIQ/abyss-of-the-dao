@@ -35,7 +35,7 @@ describe('applause Cloudflare WAF rules', () => {
       phase: CLOUDFLARE_WAF_PHASES.ratelimit,
       expression: expect.stringContaining(
         'http.host in {"daoyuan.mayuworld.com" '
-          + '"preview.cf.daoyuan.mayuworld.com"}',
+          + '"preview.daoyuan.mayuworld.com"}',
       ),
       ratelimit: {
         characteristics: ['cf.colo.id', 'ip.src'],

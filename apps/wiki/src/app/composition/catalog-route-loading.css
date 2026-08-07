@@ -17,7 +17,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding-bottom: 0.75rem;
-  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.16);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
 }
 
 .c-catalog-loading__directory-title {
@@ -83,17 +83,17 @@
   justify-content: center;
   gap: 1.25rem;
   margin: 2.25rem 0;
-  color: rgba(200, 164, 90, 0.6);
+  color: color-mix(in srgb, var(--gold) 60%, transparent);
 }
 
 .c-catalog-loading__separator span {
   flex: 1;
   height: 0.0625rem;
-  background: linear-gradient(to right, transparent, rgba(200, 164, 90, 0.55));
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--gold) 55%, transparent));
 }
 
 .c-catalog-loading__separator span:last-child {
-  background: linear-gradient(to left, transparent, rgba(200, 164, 90, 0.55));
+  background: linear-gradient(to left, transparent, color-mix(in srgb, var(--gold) 55%, transparent));
 }
 
 .c-catalog-loading__separator i {
@@ -120,10 +120,10 @@
   align-content: center;
   gap: 0.75rem;
   min-height: 3rem;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.14);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 14%, transparent);
   border-radius: 0.1875rem;
   padding: 0.75rem;
-  background: rgba(200, 164, 90, 0.02);
+  background: color-mix(in srgb, var(--gold) 2%, transparent);
 }
 
 .c-catalog-loading__reader-content--lore .c-catalog-loading__tile {

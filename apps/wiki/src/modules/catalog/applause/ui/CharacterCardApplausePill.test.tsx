@@ -5,7 +5,6 @@ import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { ApplauseProvider } from '../client/ApplauseProvider';
 import { CharacterCardApplausePill } from './CharacterCardApplausePill';
 
@@ -23,18 +22,6 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
       characterId: character.characterId,
       week: character.characterId === rankedCharacterId ? 10 : 0,
     })),
-    featuredTopByVersion: Object.fromEntries(PUBLISHED_VERSION_KEYS.map((version) => [
-      version,
-      {
-        state: 'ready',
-        source: 'current',
-        weekId,
-        characters: [{
-          characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
-          week: 0,
-        }],
-      },
-    ])),
   };
   const fullResponse = {
     schemaVersion: 1,
@@ -68,7 +55,7 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
     setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
     clearTimeout: () => undefined,
   };
-  return new ApplauseStore(env, PUBLISHED_VERSION_KEYS);
+  return new ApplauseStore(env);
 }
 
 describe('CharacterCardApplausePill', () => {

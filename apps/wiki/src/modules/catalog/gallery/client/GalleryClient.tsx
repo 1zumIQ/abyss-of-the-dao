@@ -10,6 +10,7 @@ import {
   Settings,
   Sparkles,
   Store,
+  Trophy,
   X,
 } from 'lucide-react';
 import { ActionDrawer } from '@/shared/ui/ActionDrawer';
@@ -41,11 +42,11 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
+import { ThemeToggle } from '@daoyuan/ui/theme';
 import {
   VERSION_LABELS,
 } from '@daoyuan/catalog/versioning/registry';
 import {
-  PUBLISHED_VERSION_KEYS,
   VERSION_SELECTOR_ORDER,
   type VersionKey,
 } from '@daoyuan/catalog/versioning/policy';
@@ -78,20 +79,9 @@ export interface GalleryClientProps {
   initialShareToastMessage?: string;
 }
 
-const unavailableTopNoticeWeeksByDocument = new WeakMap<Document, Set<string>>();
-
-function unavailableTopNoticeWeeksFor(documentValue: Document): Set<string> {
-  let weekIds = unavailableTopNoticeWeeksByDocument.get(documentValue);
-  if (!weekIds) {
-    weekIds = new Set();
-    unavailableTopNoticeWeeksByDocument.set(documentValue, weekIds);
-  }
-  return weekIds;
-}
-
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
+    <ApplauseCoreBoundary>
       <GalleryClientContent {...props} />
     </ApplauseCoreBoundary>
   );
@@ -175,10 +165,10 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   });
   const ordering = useGalleryOrdering({
     candidates,
-    version,
     query,
     mode: orderMode,
     weeklyRanking,
+    featuredTop: data.featuredTop,
     featuredColumnCount: gridColumnCount,
     featureEnabled: !isFilteredView,
     freezeWeeklyRanking: freezeGridMeasurements,
@@ -225,26 +215,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     initialShareToastRef.current = initialShareToastMessage;
     showToast({ message: initialShareToastMessage, tone: 'error' });
   }, [initialShareToastMessage, showToast]);
-
-  useEffect(() => {
-    if (
-      orderMode !== 'ranked'
-      || isFilteredView
-      || weeklyRanking.state !== 'ready'
-      || !weeklyRanking.weekId
-      || weeklyRanking.featuredTopByVersion?.[version]?.state !== 'unavailable'
-    ) return;
-
-    const weekId = weeklyRanking.weekId;
-    const weekIds = unavailableTopNoticeWeeksFor(document);
-    if (weekIds.has(weekId)) return;
-    const timeout = window.setTimeout(() => {
-      if (weekIds.has(weekId)) return;
-      weekIds.add(weekId);
-      showToast({ message: '上周 Top N 暂不可用，已按本周排序', tone: 'info' });
-    }, 0);
-    return () => window.clearTimeout(timeout);
-  }, [isFilteredView, orderMode, showToast, version, weeklyRanking]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {
     if (nextVersion === version) return;
@@ -293,7 +263,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onReset: resetFilters,
         }}
         menu={{
-          label: '人物排序、筛选与设置',
+          label: '人物筛选、排序与设置',
           badgeCount: activeFilterCount,
           items: [
             {
@@ -333,7 +303,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 />
               ),
             },
-            { kind: 'separator', key: 'filters-separator' },
+            { kind: 'separator', key: 'sort-rankings-separator' },
+            {
+              kind: 'action',
+              key: 'rankings',
+              label: '排行榜',
+              icon: Trophy,
+              onSelect: () => router.push('/applause/rankings'),
+            },
+            { kind: 'separator', key: 'rankings-filters-separator' },
             {
               kind: 'custom',
               key: 'filter-actions',
@@ -398,6 +376,18 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           <h1>《道渊》人物小全</h1>
         </div>
         <div className="c-page-header__version-control">
+          <div className="c-page-header__version-select-wrapper">
+            <VersionControl version={version} onVersionChange={changeVersion} />
+          </div>
+          <WikiMainNavigationLink
+            href="/applause/rankings"
+            className="c-page-header__utility-link"
+            title="排行榜"
+            aria-label="排行榜"
+          >
+            <Trophy className="h-4.5 w-4.5" />
+          </WikiMainNavigationLink>
+          <ThemeToggle className="shrink-0" />
           <ActionDrawer
             className="c-page-header__action-menu"
             drawerClassName="c-page-header__action-drawer"
@@ -458,9 +448,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               </>
             )}
           </ActionDrawer>
-          <div className="c-page-header__version-select-wrapper">
-            <VersionControl version={version} onVersionChange={changeVersion} />
-          </div>
         </div>
       </header>
 
@@ -486,8 +473,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onPortraitPreferenceChange={setPortraitPreference}
           hasFemalePortraits={hasFemalePortraits}
           hasSpecialPortraits={hasSpecialPortraits}
-          version={version}
-          onVersionChange={changeVersion}
           totalCount={data.characters.length}
           resultCount={candidates.length}
           resultStatusLabel={searchStatusLabel}

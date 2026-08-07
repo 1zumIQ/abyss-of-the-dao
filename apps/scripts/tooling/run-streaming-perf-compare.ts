@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import { chromium, type Browser } from '@playwright/test';
 import { z } from 'zod';
 
@@ -319,51 +320,59 @@ export function parsePositiveInt(flag: string, raw: string | undefined, options:
 }
 
 export function parseArgs(argv: string[]): CompareArgs {
-  let skipBuild = false;
-  let keepWorktrees = false;
-  let runs = 3;
-  let history = 8;
-  let chunk = 12;
-  let interval = 0;
-  let chars = 1800;
-  let fade = false;
-  let settle = 150;
-
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--skip-build') {
-      skipBuild = true;
-    } else if (arg === '--keep-worktrees') {
-      keepWorktrees = true;
-    } else if (arg === '--runs' || arg.startsWith('--runs=')) {
-      const raw = arg.includes('=') ? arg.slice('--runs='.length) : argv[++i];
-      runs = parsePositiveInt('--runs', raw, { min: 1 });
-    } else if (arg === '--history' || arg.startsWith('--history=')) {
-      const raw = arg.includes('=') ? arg.slice('--history='.length) : argv[++i];
-      history = parsePositiveInt('--history', raw, { allowZero: true, max: 40 });
-    } else if (arg === '--chunk' || arg.startsWith('--chunk=')) {
-      const raw = arg.includes('=') ? arg.slice('--chunk='.length) : argv[++i];
-      chunk = parsePositiveInt('--chunk', raw, { min: 1, max: 200 });
-    } else if (arg === '--interval' || arg.startsWith('--interval=')) {
-      const raw = arg.includes('=') ? arg.slice('--interval='.length) : argv[++i];
-      interval = parsePositiveInt('--interval', raw, { allowZero: true, max: 500 });
-    } else if (arg === '--chars' || arg.startsWith('--chars=')) {
-      const raw = arg.includes('=') ? arg.slice('--chars='.length) : argv[++i];
-      chars = parsePositiveInt('--chars', raw, { min: 200, max: 20_000 });
-    } else if (arg === '--fade') {
-      fade = true;
-    } else if (arg === '--settle' || arg.startsWith('--settle=')) {
-      const raw = arg.includes('=') ? arg.slice('--settle='.length) : argv[++i];
-      settle = parsePositiveInt('--settle', raw, { allowZero: true, max: 5000 });
-    } else if (arg === '--help' || arg === '-h') {
-      printHelp();
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
+  if (argv.includes('--help') || argv.includes('-h')) {
+    printHelp();
+    process.exit(0);
   }
+  const options = parseCliOptions({
+    name: 'run-streaming-perf-compare',
+    args: argv,
+    options: [
+      '--skip-build',
+      '--keep-worktrees',
+      '--runs <runs>',
+      '--history <history>',
+      '--chunk <chunk>',
+      '--interval <interval>',
+      '--chars <chars>',
+      '--fade',
+      '--settle <settle>',
+    ],
+    unknownError: 'Unknown argument: %s',
+  });
+  return {
+    skipBuild: options.skipBuild === true,
+    keepWorktrees: options.keepWorktrees === true,
+    runs: parsePositiveInt('--runs', stringValue(options.runs, '3'), { min: 1 }),
+    history: parsePositiveInt('--history', stringValue(options.history, '8'), {
+      allowZero: true,
+      max: 40,
+    }),
+    chunk: parsePositiveInt('--chunk', stringValue(options.chunk, '12'), {
+      min: 1,
+      max: 200,
+    }),
+    interval: parsePositiveInt('--interval', stringValue(options.interval, '0'), {
+      allowZero: true,
+      max: 500,
+    }),
+    chars: parsePositiveInt('--chars', stringValue(options.chars, '1800'), {
+      min: 200,
+      max: 20_000,
+    }),
+    fade: options.fade === true,
+    settle: parsePositiveInt('--settle', stringValue(options.settle, '150'), {
+      allowZero: true,
+      max: 5000,
+    }),
+  };
+}
 
-  return { skipBuild, keepWorktrees, runs, history, chunk, interval, chars, fade, settle };
+function stringValue(
+  value: unknown,
+  fallback: string,
+): string {
+  return typeof value === 'string' ? value : fallback;
 }
 
 export function printHelp(): void {

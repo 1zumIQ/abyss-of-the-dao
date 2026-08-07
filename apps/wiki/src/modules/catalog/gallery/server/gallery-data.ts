@@ -13,6 +13,13 @@ import {
   normalizeVersionKey,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
+import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
+import {
+  applauseCatalogRuntime,
+  getApplauseRuntimeServices,
+  resolveGalleryFeaturedTop,
+  unavailableFeaturedTop,
+} from '@/modules/catalog/applause/server';
 import type {
   GalleryCharacter,
   GalleryData,
@@ -57,7 +64,24 @@ export async function loadVersionGalleryData(
     sourceVersion: version,
     generatedAt: dataset.generatedAt,
     characters: dataset.characters.map(projectGalleryCharacter),
+    featuredTop: await resolveFeaturedTop(version),
   };
+}
+
+async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop> {
+  try {
+    const services = getApplauseRuntimeServices(applauseCatalogRuntime);
+    return await resolveGalleryFeaturedTop({
+      version,
+      repository: services.repository,
+      publishedVersionKeys: applauseCatalogRuntime.publishedVersionKeys,
+      loadDataset: applauseCatalogRuntime.loadFeaturedTopDataset,
+    });
+  } catch {
+    // The featured row is optional: runtime/Redis failures never block the
+    // gallery characters themselves.
+    return unavailableFeaturedTop();
+  }
 }
 
 function getGalleryDataset(version: VersionKey): Promise<CharacterData> {

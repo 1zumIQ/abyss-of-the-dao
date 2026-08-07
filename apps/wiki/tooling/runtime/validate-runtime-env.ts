@@ -7,11 +7,12 @@ import {
 } from '@/modules/auth/config';
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
+import { parseFontOriginConfig } from '@/platform/fonts/config';
 import { parseRedisRestConfigSchema } from '@/platform/redis';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
-  category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Redis';
+  category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Fonts' | 'Redis';
   variable: string;
 }>;
 
@@ -29,6 +30,12 @@ export function validateRuntimeEnvironment(
       ? 'DAOYUAN_ASSET_ORIGIN'
       : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
   );
+  const fonts = parseFontOriginConfig(
+    env,
+    provider === 'cloudflare'
+      ? 'DAOYUAN_FONT_ORIGIN'
+      : 'NEXT_PUBLIC_FONT_CDN_BASE_URL',
+  );
   const applause = parseApplauseRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [
@@ -38,6 +45,10 @@ export function validateRuntimeEnvironment(
     })),
     ...assets.invalidVariables.map((variable) => ({
       category: 'Assets' as const,
+      variable,
+    })),
+    ...fonts.invalidVariables.map((variable) => ({
+      category: 'Fonts' as const,
       variable,
     })),
     ...auth.invalidVariables.map((variable) => ({ category: 'Auth' as const, variable })),

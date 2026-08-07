@@ -6,7 +6,6 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } 
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from '@/shared/ui/ActionDrawer';
 import {
-  PUBLISHED_VERSION_KEYS,
   VERSION_LABELS,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
@@ -230,7 +229,7 @@ export function MissingCharacterModalShell({
 
 export function CharacterModalShell(props: CharacterModalShellProps) {
   return (
-    <ApplauseCoreBoundary publishedVersionKeys={PUBLISHED_VERSION_KEYS}>
+    <ApplauseCoreBoundary>
       <CharacterModalShellContent {...props} />
     </ApplauseCoreBoundary>
   );

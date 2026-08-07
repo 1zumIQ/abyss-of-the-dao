@@ -3,7 +3,8 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
     "tsBuildInfoFile": "../../node_modules/.tmp/verification-tsconfig.tsbuildinfo",
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["module-boundaries"]
+  "include": ["module-boundaries", "tests", "vitest.config.ts"]
 }

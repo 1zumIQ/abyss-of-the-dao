@@ -1,16 +1,12 @@
 import 'server-only';
 
 import {
-  APPLAUSE_FEATURED_TOP_HEADER,
-  APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_SCHEMA_VERSION,
-  encodeApplauseFeaturedTopHeader,
   encodeApplausePostResponse,
   encodeApplauseRankingResponse,
   encodeApplauseWeeklyResponse,
   type ApplauseErrorCode,
-  type ApplauseFeaturedTopHeader,
   type ApplauseRankingResponse,
   type ApplauseWeeklyResponse,
   type ApplauseWeeklySnapshot,
@@ -110,12 +106,6 @@ function weeklySnapshotResponse(
     timezone: snapshot.timezone,
     periods: snapshot.periods,
     characters: snapshot.characters,
-    featuredTopByVersion: snapshot.featuredTopByVersion,
-  };
-  const featuredTopHeader: ApplauseFeaturedTopHeader = {
-    schemaVersion: APPLAUSE_FEATURED_TOP_HEADER_SCHEMA_VERSION,
-    asOf: snapshot.asOf,
-    featuredTopByVersion: snapshot.featuredTopByVersion,
   };
   return rankingSnapshotResponse(
     snapshot,
@@ -123,11 +113,6 @@ function weeklySnapshotResponse(
     responseAt,
     head,
     environment,
-    {
-      [APPLAUSE_FEATURED_TOP_HEADER]: JSON.stringify(
-        encodeApplauseFeaturedTopHeader(featuredTopHeader),
-      ),
-    },
   );
 }
 

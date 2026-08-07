@@ -8,6 +8,12 @@ import {
   loadWorkshopMigrationConnection,
   type WorkshopMigrationEnvironmentVariable,
 } from './drizzle-config';
+import {
+  assertWorkshopMigrationTargetSafe,
+  workshopMigrationJournalSql,
+  workshopTargetIdentitySchema,
+  workshopTargetIdentitySql,
+} from './migration-plumbing';
 
 export type WorkshopRemoteDatabaseTarget = 'preview' | 'production';
 
@@ -40,31 +46,15 @@ const targetConfiguration = Object.freeze({
 >>);
 
 const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
-const databaseIdentifierSchema = z.string()
-  .min(1)
-  .max(63)
-  .refine((value) => !value.includes('\0'));
+const databaseIdentifierSchema = workshopTargetIdentitySchema.shape
+  .currentDatabase;
 const providerProjectIdSchema = z.string()
   .min(1)
   .max(255)
   .regex(/^[A-Za-z0-9_-]+$/u);
 const tableNameSchema = z.string().regex(/^workshop_[a-z0-9_]+$/u);
 
-const identityRowSchema = z.object({
-  observedAt: z.iso.datetime(),
-  serverVersion: z.string().min(1).max(255),
-  serverVersionNum: z.string().regex(/^[0-9]+$/u),
-  currentDatabase: databaseIdentifierSchema,
-  currentSchema: z.string().nullable(),
-  inRecovery: z.boolean(),
-  transactionReadOnly: z.enum(['on', 'off']),
-  hasPublicUsage: z.boolean(),
-  hasPublicCreate: z.boolean(),
-  hasDatabaseCreate: z.boolean(),
-  currentRoleOwnsDatabase: z.boolean(),
-  publicAclEntryCount: decimalSchema,
-  defaultAclEntryCount: decimalSchema,
-}).strict();
+const identityRowSchema = workshopTargetIdentitySchema;
 
 const stateRowSchema = z.object({
   journalExists: z.boolean(),
@@ -90,38 +80,7 @@ const activityRowSchema = z.object({
   openTransactions: decimalSchema,
 }).strict();
 
-const identitySql = `
-SELECT
-  to_char(
-    clock_timestamp() at time zone 'UTC',
-    'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
-  ) AS "observedAt",
-  current_setting('server_version') AS "serverVersion",
-  current_setting('server_version_num') AS "serverVersionNum",
-  current_database() AS "currentDatabase",
-  current_schema() AS "currentSchema",
-  pg_is_in_recovery() AS "inRecovery",
-  current_setting('transaction_read_only') AS "transactionReadOnly",
-  has_schema_privilege(current_user, 'public', 'USAGE') AS "hasPublicUsage",
-  has_schema_privilege(current_user, 'public', 'CREATE') AS "hasPublicCreate",
-  has_database_privilege(current_user, current_database(), 'CREATE')
-    AS "hasDatabaseCreate",
-  database.datdba = (
-    SELECT role.oid
-    FROM pg_catalog.pg_roles AS role
-    WHERE role.rolname = current_user
-  ) AS "currentRoleOwnsDatabase",
-  coalesce(cardinality(namespace.nspacl), 0)::text AS "publicAclEntryCount",
-  (
-    SELECT count(*)::text
-    FROM pg_catalog.pg_default_acl AS default_acl
-    WHERE default_acl.defaclrole = database.datdba
-  ) AS "defaultAclEntryCount"
-FROM pg_catalog.pg_database AS database
-INNER JOIN pg_catalog.pg_namespace AS namespace
-  ON namespace.nspname = 'public'
-WHERE database.datname = current_database()
-`;
+const identitySql = workshopTargetIdentitySql;
 
 const stateSql = `
 SELECT
@@ -162,14 +121,7 @@ SELECT
   ) AS "workshopObjectCount"
 `;
 
-const journalSql = `
-SELECT
-  migration.id::text AS "id",
-  migration.hash,
-  migration.created_at::text AS "createdAt"
-FROM drizzle.__workshop_migrations AS migration
-ORDER BY migration.id ASC
-`;
+const journalSql = workshopMigrationJournalSql;
 
 const tableCatalogSql = `
 SELECT relation.relname AS "tableName"
@@ -284,20 +236,9 @@ export async function readWorkshopRemoteDatabasePreflight(
   const identity = parseSingleRow(identityRowSchema, await session.query(identitySql));
   const state = parseSingleRow(stateRowSchema, await session.query(stateSql));
 
-  if (
-    identity.currentDatabase !== expectedDatabaseName
-    || identity.currentSchema !== 'public'
-    || identity.inRecovery
-    || identity.transactionReadOnly !== 'off'
-  ) {
-    throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH');
-  }
-  const serverVersionNum = Number(identity.serverVersionNum);
-  if (
-    !Number.isSafeInteger(serverVersionNum)
-    || serverVersionNum < 170_000
-    || serverVersionNum >= 180_000
-  ) {
+  try {
+    assertWorkshopMigrationTargetSafe(identity, expectedDatabaseName);
+  } catch {
     throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH');
   }
 

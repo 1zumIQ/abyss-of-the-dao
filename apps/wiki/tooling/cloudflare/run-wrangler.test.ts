@@ -12,7 +12,7 @@ const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
 const HMAC_SECRET = Buffer.alloc(32, 7).toString('base64');
 const READINESS_SECRET = Buffer.alloc(32, 9).toString('base64url');
 const TARGET_ORIGINS = {
-  preview: 'https://preview.cf.daoyuan.mayuworld.com',
+  preview: 'https://preview.daoyuan.mayuworld.com',
   production: 'https://daoyuan.mayuworld.com',
 } as const;
 
@@ -26,6 +26,7 @@ function deploymentInput(target: 'preview' | 'production') {
     DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+    APPLAUSE_CRON_TOKEN: 'cron-token',
     ...(target === 'production'
       ? { DAOYUAN_PRODUCTION_READINESS_SECRET: READINESS_SECRET }
       : {}),
@@ -36,6 +37,7 @@ function deploymentInput(target: 'preview' | 'production') {
     NEXT_PUBLIC_LEGACY_ORIGINS: '',
     APPLAUSE_ALLOWED_ORIGINS: '',
     DAOYUAN_ASSET_ORIGIN: 'https://assets.example',
+    DAOYUAN_FONT_ORIGIN: 'https://fonts.example',
     DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
     CLOUDFLARE_WEB_ANALYTICS_TOKEN: 'analytics-token',
   };
@@ -48,7 +50,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       env: {
         preview: {
           routes: [{
-            pattern: 'preview.cf.daoyuan.mayuworld.com',
+            pattern: 'preview.daoyuan.mayuworld.com',
             custom_domain: true,
           }],
         },
@@ -105,7 +107,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'preview.cf.daoyuan.mayuworld.com',
+        pattern: 'preview.daoyuan.mayuworld.com',
         custom_domain: true,
       }],
     }, input, '/tmp/wiki/dist/server');
@@ -168,7 +170,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'preview.cf.daoyuan.mayuworld.com',
+        pattern: 'preview.daoyuan.mayuworld.com',
         custom_domain: true,
       }],
       vars: { DAOYUAN_AUTH_SESSION_SECRET: 'leaked-value' },
@@ -197,7 +199,7 @@ describe('Cloudflare Wrangler command boundary', () => {
       main: 'index.js',
       assets: { binding: 'ASSETS', directory: '../client' },
       routes: [{
-        pattern: 'preview.cf.daoyuan.mayuworld.com',
+        pattern: 'preview.daoyuan.mayuworld.com',
         custom_domain: true,
       }],
     }, parseDeploymentInput(
@@ -239,7 +241,7 @@ describe('Cloudflare Wrangler command boundary', () => {
         directory: '../client',
       },
       routes: [{
-        pattern: 'preview.cf.daoyuan.mayuworld.com',
+        pattern: 'preview.daoyuan.mayuworld.com',
         custom_domain: true,
       }],
     }, input, '/tmp/wiki/dist/server');

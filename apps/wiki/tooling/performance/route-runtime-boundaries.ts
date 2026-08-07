@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { z } from 'zod';
@@ -305,4 +305,69 @@ function resolveBuildFile(buildRoot: string, relativePath: string): string {
     throw new Error(`Next build file escapes the build root: ${relativePath}`);
   }
   return pathname;
+}
+
+function newestSourceFile(
+  appRoot: string,
+  sourceRoots: readonly string[],
+): Readonly<{ pathname: string; mtimeMs: number }> | null {
+  let newest: Readonly<{ pathname: string; mtimeMs: number }> | null = null;
+  const consider = (pathname: string): void => {
+    const mtimeMs = statSync(pathname).mtimeMs;
+    if (newest === null || mtimeMs > newest.mtimeMs) {
+      newest = { pathname, mtimeMs };
+    }
+  };
+  for (const root of sourceRoots) {
+    const rootPath = path.join(appRoot, root);
+    if (!existsSync(rootPath)) continue;
+    const rootMetadata = lstatSync(rootPath);
+    if (!rootMetadata.isDirectory()) {
+      consider(rootPath);
+      continue;
+    }
+    const visit = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.name === '.well-known') continue;
+        const pathname = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+          visit(pathname);
+        } else if (entry.isFile()) {
+          consider(pathname);
+        }
+      }
+    };
+    visit(rootPath);
+  }
+  return newest;
+}
+
+export function assertNextBuildFresh(
+  appRoot: string,
+  sourceRoots: readonly string[],
+  distDir = '.next',
+  assumeFresh = false,
+): void {
+  const markerPath = resolveProjectLocalBuildRoot(
+    appRoot,
+    path.join(distDir, 'server', 'app', 'page_client-reference-manifest.js'),
+  );
+  if (!existsSync(markerPath)) {
+    throw new Error(
+      'Wiki Next build output is missing '
+      + `(${path.relative(appRoot, markerPath)}); `
+      + 'run pnpm --filter @daoyuan/wiki build:vercel before verifying.',
+    );
+  }
+  if (assumeFresh) return;
+  const buildTime = statSync(markerPath).mtimeMs;
+  const newest = newestSourceFile(appRoot, sourceRoots);
+  if (newest !== null && newest.mtimeMs > buildTime) {
+    throw new Error(
+      `Wiki Next build output is stale: ${path.relative(appRoot, newest.pathname)} `
+      + `was modified after ${path.relative(appRoot, markerPath)} was built; `
+      + 'run pnpm --filter @daoyuan/wiki build:vercel (add --force when the '
+      + 'turbo cache restored an up-to-date build) before verifying.',
+    );
+  }
 }

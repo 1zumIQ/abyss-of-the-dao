@@ -67,9 +67,9 @@
     padding-right: 0;
     background: linear-gradient(
       180deg,
-      var(--panel-strong) 0%,
-      var(--panel-strong) 72%,
-      rgba(29, 33, 24, 0) 100%
+      var(--modal-canvas) 0%,
+      var(--modal-canvas) 72%,
+      transparent 100%
     );
   }
 
@@ -164,7 +164,7 @@
   .c-character-modal__action-drawer[data-open="true"] .c-icon-button,
   .c-character-modal__action-drawer[data-open="true"] .c-favorite-button,
   .c-character-modal__action-drawer-trigger.is-open {
-    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   }
 
   .c-character-modal__absolute-controls {
@@ -252,7 +252,7 @@
     aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
     height: var(--modal-mobile-expanded-media-height);
     max-height: var(--modal-mobile-expanded-media-height);
-    border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.18);
+    border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
   .c-character-modal.is-expanding .c-character-modal__media {
@@ -280,7 +280,7 @@
     aspect-ratio: auto;
     height: var(--modal-mobile-collapsed-media-height);
     max-height: var(--modal-mobile-collapsed-media-height);
-    border-bottom: 0.0625rem solid rgba(194, 163, 91, 0.12);
+    border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
   }
 
   .c-character-modal__media .c-character-modal__media-preview-trigger {

@@ -1,4 +1,10 @@
 .c-domain-migration-banner {
+  --migration-banner-bg: color-mix(in srgb, var(--panel-soft) 97%, transparent);
+  --migration-code-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
+  --migration-body-text: var(--text-muted);
+  --migration-metric-text: var(--jade);
+  --migration-countdown-text: var(--jade);
+  --migration-error-text: var(--red);
   position: fixed;
   z-index: var(--z-toast);
   bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -7,20 +13,20 @@
   transform: translateX(-50%);
   overflow: hidden;
   padding: 0;
-  border: 0.0625rem solid rgba(194, 163, 91, 0.34);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 34%, transparent);
   border-radius: var(--radius);
   background:
-    linear-gradient(180deg, rgba(228, 200, 120, 0.055), rgba(228, 200, 120, 0.012) 45%, transparent),
-    rgba(18, 22, 15, 0.97);
-  box-shadow: 0 1rem 2.375rem rgba(0, 0, 0, 0.42), 0 0 0 0.0625rem rgba(228, 200, 120, 0.07);
+    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 5.5%, transparent), color-mix(in srgb, var(--gold-bright) 1.2%, transparent) 45%, transparent),
+    var(--migration-banner-bg);
+  box-shadow: 0 1rem 2.375rem color-mix(in srgb, var(--shadow-color) 42%, transparent), 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 7%, transparent);
   backdrop-filter: blur(1rem);
 }
 
 .c-domain-migration-banner--success {
-  border-color: rgba(132, 162, 141, 0.42);
+  border-color: color-mix(in srgb, var(--jade) 42%, transparent);
   background:
-    linear-gradient(180deg, rgba(132, 162, 141, 0.085), rgba(228, 200, 120, 0.018) 48%, transparent),
-    rgba(18, 22, 15, 0.97);
+    linear-gradient(180deg, color-mix(in srgb, var(--jade) 8.5%, transparent), color-mix(in srgb, var(--gold-bright) 1.8%, transparent) 48%, transparent),
+    var(--migration-banner-bg);
 }
 
 .c-domain-migration-banner::before {
@@ -28,7 +34,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 0.0625rem;
-  background: linear-gradient(90deg, transparent, rgba(228, 200, 120, 0.62), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 62%, transparent), transparent);
 }
 
 .c-domain-migration-banner__content {
@@ -58,7 +64,7 @@
   min-height: 1.375rem;
   display: inline-flex;
   align-items: center;
-  border: 0.0625rem solid rgba(211, 177, 99, 0.24);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 24%, transparent);
   border-radius: 0.3125rem;
   font-size: 0.75rem;
   line-height: 1;
@@ -67,7 +73,7 @@
 .c-domain-migration-banner__eyebrow {
   padding: 0 0.4375rem;
   color: var(--gold-bright);
-  background: rgba(200, 164, 90, 0.13);
+  background: color-mix(in srgb, var(--gold) 13%, transparent);
 }
 
 .c-domain-migration-banner__metric {
@@ -75,10 +81,10 @@
   max-width: 18rem;
   overflow: hidden;
   padding: 0 0.5rem;
-  color: #d9e5d7;
+  color: var(--migration-metric-text);
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: rgba(132, 162, 141, 0.13);
+  background: color-mix(in srgb, var(--jade) 13%, transparent);
 }
 
 .c-domain-migration-banner__title {
@@ -98,7 +104,7 @@
 }
 
 .c-domain-migration-banner__body {
-  color: rgba(242, 234, 216, 0.88);
+  color: var(--migration-body-text);
 }
 
 .c-domain-migration-banner__message {
@@ -111,9 +117,9 @@
   max-width: min(100%, 28rem);
   margin: 0 0.1875rem;
   padding: 0.0625rem 0.4375rem;
-  border: 0.0625rem solid rgba(228, 200, 120, 0.46);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 46%, transparent);
   border-radius: 0.3125rem;
-  background: rgba(228, 200, 120, 0.13);
+  background: color-mix(in srgb, var(--gold-bright) 13%, transparent);
   color: var(--gold-bright);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 0.8125rem;
@@ -126,20 +132,20 @@
 
 .c-domain-migration-banner__manual-link:hover,
 .c-domain-migration-banner__manual-link:focus-visible {
-  background: rgba(228, 200, 120, 0.2);
+  background: color-mix(in srgb, var(--gold-bright) 20%, transparent);
   color: var(--gold-bright);
-  outline: 0.125rem solid rgba(228, 200, 120, 0.32);
+  outline: 0.125rem solid color-mix(in srgb, var(--gold-bright) 32%, transparent);
   outline-offset: 0.125rem;
 }
 
 .c-domain-migration-banner--success .c-domain-migration-banner__title {
-  color: #d9e5d7;
+  color: var(--migration-metric-text);
 }
 
 .c-domain-migration-banner--success .c-domain-migration-banner__eyebrow {
-  border-color: rgba(132, 162, 141, 0.34);
-  color: #d9e5d7;
-  background: rgba(132, 162, 141, 0.16);
+  border-color: color-mix(in srgb, var(--jade) 34%, transparent);
+  color: var(--migration-metric-text);
+  background: color-mix(in srgb, var(--jade) 16%, transparent);
 }
 
 .c-domain-migration-banner__actions {
@@ -161,19 +167,19 @@
   align-items: center;
   gap: 0.375rem;
   padding: 0 0.625rem;
-  border: 0.0625rem solid rgba(132, 162, 141, 0.26);
+  border: 0.0625rem solid color-mix(in srgb, var(--jade) 26%, transparent);
   border-radius: 0.3125rem;
-  background: rgba(132, 162, 141, 0.1);
-  color: rgba(217, 229, 215, 0.84);
+  background: color-mix(in srgb, var(--jade) 10%, transparent);
+  color: var(--migration-countdown-text);
 }
 
 .c-domain-migration-banner__countdown-mark {
   position: relative;
   width: 0.875rem;
   height: 0.875rem;
-  border: 0.0625rem solid rgba(132, 162, 141, 0.24);
-  border-top-color: rgba(228, 200, 120, 0.86);
-  border-right-color: rgba(132, 162, 141, 0.68);
+  border: 0.0625rem solid color-mix(in srgb, var(--jade) 24%, transparent);
+  border-top-color: color-mix(in srgb, var(--gold-bright) 86%, transparent);
+  border-right-color: color-mix(in srgb, var(--jade) 68%, transparent);
   border-radius: 999rem;
   opacity: 0.86;
   animation: c-domain-migration-countdown-spin 1s linear infinite;
@@ -184,7 +190,7 @@
   position: absolute;
   inset: 0.25rem;
   border-radius: 0.0625rem;
-  background: rgba(228, 200, 120, 0.62);
+  background: color-mix(in srgb, var(--gold-bright) 62%, transparent);
   transform: rotate(45deg);
 }
 
@@ -204,7 +210,7 @@
 
 .c-domain-migration-banner__actions [data-variant="outline"],
 .c-domain-migration-banner__actions [data-variant="ghost"] {
-  border-color: rgba(211, 177, 99, 0.18);
+  border-color: color-mix(in srgb, var(--gold) 18%, transparent);
 }
 
 .c-domain-migration-banner__manual {
@@ -214,7 +220,7 @@
   gap: 0.625rem;
   padding: 0 1rem 0.875rem;
   color: var(--jade);
-  border-top: 0.0625rem solid rgba(194, 163, 91, 0.14);
+  border-top: 0.0625rem solid color-mix(in srgb, var(--gold) 14%, transparent);
 }
 
 .c-domain-migration-banner__manual svg {
@@ -226,14 +232,16 @@
 .c-domain-migration-banner__manual-code {
   min-height: 4.75rem;
   max-height: 8rem;
-  border-color: rgba(132, 162, 141, 0.3);
-  background: rgba(9, 12, 8, 0.62);
+  border-color: color-mix(in srgb, var(--jade) 30%, transparent);
+  background: var(--migration-code-bg);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 1rem;
   word-break: break-all;
 }
 
 .c-domain-migration-import {
+  --migration-intro-text: var(--text-muted);
+  --migration-import-code-bg: color-mix(in srgb, var(--panel-soft) 54%, transparent);
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
@@ -258,9 +266,9 @@
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius);
   background:
-    linear-gradient(180deg, rgba(228, 200, 120, 0.045), transparent 8rem),
-    rgba(18, 22, 15, 0.94);
-  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.46), 0 0 0 0.0625rem rgba(228, 200, 120, 0.06);
+    linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 4.5%, transparent), transparent 8rem),
+    color-mix(in srgb, var(--panel-soft) 94%, transparent);
+  box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 46%, transparent), 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
 }
 
 .c-domain-migration-import__panel::before {
@@ -268,7 +276,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 0.0625rem;
-  background: linear-gradient(90deg, transparent, rgba(228, 200, 120, 0.55), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent);
 }
 
 .c-domain-migration-import__header {
@@ -292,7 +300,7 @@
 .c-domain-migration-import__intro {
   max-width: 34rem;
   margin: 0;
-  color: rgba(242, 234, 216, 0.82);
+  color: var(--migration-intro-text);
   font-size: 0.9375rem;
   line-height: 1.6;
 }
@@ -303,9 +311,9 @@
   gap: 0.75rem;
   padding: 0.875rem 1rem;
   border-radius: var(--radius);
-  border: 0.0625rem solid rgba(208, 107, 97, 0.42);
-  background: rgba(208, 107, 97, 0.12);
-  color: #f2d0cb;
+  border: 0.0625rem solid color-mix(in srgb, var(--red) 42%, transparent);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--migration-error-text);
 }
 
 .c-domain-migration-import__error svg {
@@ -374,8 +382,8 @@
   min-width: 0;
   min-height: 9rem;
   box-sizing: border-box;
-  border-color: rgba(211, 177, 99, 0.24);
-  background: rgba(9, 12, 8, 0.54);
+  border-color: color-mix(in srgb, var(--gold) 24%, transparent);
+  background: var(--migration-import-code-bg);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 1rem;
   overflow-x: hidden;
@@ -421,4 +429,18 @@
   .c-domain-migration-import--has-success {
     padding-bottom: clamp(8rem, 24dvh, 12rem);
   }
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+
+[data-theme='light'] .c-domain-migration-banner {
+  box-shadow:
+    0 1rem 2.375rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 7%, transparent);
+}
+
+[data-theme='light'] .c-domain-migration-banner--success {
+  box-shadow:
+    0 1.5rem 4rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 6%, transparent);
 }

@@ -108,12 +108,13 @@ describe('OG route', () => {
     ]));
   });
 
-  it('loads CDN CJK fonts using fetch and caches them in memory', async () => {
+  it('loads CDN CJK fonts from the provider-selected origin and caches them in memory', async () => {
     const fetchCalls: string[] = [];
+    vi.stubEnv('DAOYUAN_FONT_ORIGIN', 'https://fonts.example');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       fetchCalls.push(url);
-      if (url.includes('vercel-storage.com') || url.includes('noto-sans-sc')) {
+      if (url.startsWith('https://fonts.example/fonts/') && url.includes('noto-sans-sc')) {
         return new Response(new Uint8Array([0, 1, 2, 3]).buffer);
       }
       throw new Error(`Unexpected fetch call in test: ${url}`);
@@ -124,7 +125,7 @@ describe('OG route', () => {
       const options: ImageResponseOptions[] = [];
       const handler = createTestHandlerWithDefaultFonts(rendered, options);
 
-      // First run: fetches fonts from CDN
+      // First run: fetches fonts from the configured origin
       const response = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
 
       expect(response.status).toBe(200);
@@ -136,8 +137,11 @@ describe('OG route', () => {
           style: 'normal',
         }),
       ]));
-      expect(fetchCalls.length).toBe(3);
-      expect(fetchCalls[0]).toContain('noto-sans-sc-chinese-simplified-400-normal.woff');
+      expect(fetchCalls).toEqual([
+        'https://fonts.example/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
+        'https://fonts.example/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
+        'https://fonts.example/fonts/noto-sans-sc-chinese-simplified-900-normal.woff',
+      ]);
 
       // Second run: should use cached fonts, fetch should not be called again
       const response2 = await handler.GET(new Request('https://example.test/api/og?name=林若悠&version=v51'));
@@ -145,6 +149,7 @@ describe('OG route', () => {
       expect(fetchCalls.length).toBe(3);
     } finally {
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     }
   });
 

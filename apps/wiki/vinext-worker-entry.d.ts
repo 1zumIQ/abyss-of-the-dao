@@ -2,6 +2,7 @@
 // Wrangler config, so it is not present in the checked-in base config.
 interface CloudflareEnv {
   DAOYUAN_ASSET_ORIGIN?: string;
+  DAOYUAN_FONT_ORIGIN?: string;
 }
 
 declare module 'virtual:vinext-worker-entry' {

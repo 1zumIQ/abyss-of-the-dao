@@ -5,10 +5,10 @@
 }
 
 .c-info-grid div {
-  border: 0.0625rem solid rgba(194, 163, 91, 0.2);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 22%, transparent);
   border-radius: 0.3125rem;
   padding: 0.3125rem 0.5rem;
-  background: rgba(242, 234, 216, 0.035);
+  background: color-mix(in srgb, var(--text) 3.5%, transparent);
 }
 
 .c-info-grid__alias {
@@ -76,7 +76,7 @@
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: rgba(228, 200, 120, 0.3);
+  text-decoration-color: color-mix(in srgb, var(--gold-bright) 30%, transparent);
   text-underline-offset: 0.125rem;
   transition: color 140ms ease, text-decoration-color 140ms ease;
   -webkit-tap-highlight-color: transparent;
@@ -103,10 +103,15 @@
 
 .c-collapsible-text__toggle:hover {
   color: #f0d891;
-  text-decoration-color: rgba(228, 200, 120, 0.8);
+  text-decoration-color: color-mix(in srgb, var(--gold-bright) 80%, transparent);
 }
 
 .c-collapsible-text__toggle:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
+}
+
+/* ---- 亮色主题(data-theme="light") ---- */
+[data-theme='light'] .c-collapsible-text__toggle:hover {
+  color: #5f4b1d;
 }

@@ -13,14 +13,14 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useParams: vi.fn(() => ({})),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 vi.mock('next/font/google', () => ({
   Noto_Sans_SC: () => ({

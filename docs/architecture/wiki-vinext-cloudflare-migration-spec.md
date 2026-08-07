@@ -25,7 +25,7 @@
 4. Neon 继续作为现有 PostgreSQL provider；本迁移不把 Neon 数据搬到 D1，也不改变
    Workshop 数据模型、migration lineage 或事务语义。
 5. 迁移只改变平台 adapter、构建与部署实现，不借机改变产品行为、公开协议或数据语义。
-6. Cloudflare Preview 使用 `preview.cf.daoyuan.mayuworld.com`，Production 使用
+6. Cloudflare Preview 使用 `preview.daoyuan.mayuworld.com`，Production 使用
    `daoyuan.mayuworld.com`；环境相关域名由环境配置提供，应用和构建逻辑不得用硬编码
    DaoYuan host 作为 fallback。
 7. Cloudflare 是独立新线路：`dev-cf` 不用于 Vercel deploy，不修改现有 Vercel
@@ -127,7 +127,7 @@ vinext 官方仍把项目标为 active development，并明确要求对实际应
 
   | 环境 | Worker | public origin |
   | :--- | :--- | :--- |
-  | Preview | `daoyuan-wiki-preview` | `https://preview.cf.daoyuan.mayuworld.com` |
+  | Preview | `daoyuan-wiki-preview` | `https://preview.daoyuan.mayuworld.com` |
   | Production | `daoyuan-wiki` | `https://daoyuan.mayuworld.com` |
 
 - Wrangler 顶层配置代表 Production Worker `daoyuan-wiki`，`env.preview` 代表独立的
@@ -229,7 +229,7 @@ schema、adapter interface、migration command 或占位实现。
   callback：
 
   ```text
-  https://preview.cf.daoyuan.mayuworld.com/api/auth/discord/callback
+  https://preview.daoyuan.mayuworld.com/api/auth/discord/callback
   https://daoyuan.mayuworld.com/api/auth/discord/callback
   ```
 
@@ -270,6 +270,10 @@ schema、adapter interface、migration command 或占位实现。
   一致。Cloudflare 的 `DAOYUAN_AUTH_SESSION_SECRET` 与 readiness credential 独立生成；
   Preview 和 Production 的所有此类值彼此隔离。
 - `BLOB_READ_WRITE_TOKEN` 不进入 Worker bindings；字体上传继续是显式 tooling operation。
+  OG 分享图片的字体读取侧已接入 provider pattern：Cloudflare 选择
+  `DAOYUAN_FONT_ORIGIN`、Vercel 选择 `NEXT_PUBLIC_FONT_CDN_BASE_URL`（两者都是
+  必填的 bare HTTPS origin，字体字节继续留存在 Vercel Blob，直到 R2 侧提供等价物），
+  `og-render` 不再内置任何平台字体 URL。
 - Text/JSON variables 在 Cloudflare dashboard/API 中可读且不加密。这是用户明确接受的
   威胁模型偏离；任何日志、错误、build artifact 与审计摘要仍不得输出变量值。
 - Text/JSON variable 的实际 credential/HMAC/key 值不进入 Git。按环境区分、被 Git
@@ -364,7 +368,7 @@ schema、adapter interface、migration command 或占位实现。
 - V1 Upstash Worker adapter 通过真实 provider contract；REST URL/token 由 Workers Text
   variables 注入，Lua、keyspace、TTL 和 readiness 语义不变。
 - Preview 与 Production build/deploy 分别注入已验证的
-  `https://preview.cf.daoyuan.mayuworld.com` 和 `https://daoyuan.mayuworld.com`；
+  `https://preview.daoyuan.mayuworld.com` 和 `https://daoyuan.mayuworld.com`；
   运行时代码不存在旧 Vercel 或 DaoYuan production host fallback。
 - Preview 环境证明 Wiki URL/API/Auth/Redis-derived state/cache/analytics 行为等价，并
   证明 Workshop prefixes 404；Scripts prefixes 未启用 proxy 时 404，启用后只访问已配置的

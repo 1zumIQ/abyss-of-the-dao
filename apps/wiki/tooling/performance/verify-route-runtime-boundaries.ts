@@ -1,19 +1,32 @@
 import { fileURLToPath } from 'node:url';
 
+import { parseCliOptions } from '@daoyuan/cli/parse';
+
 import {
+  assertNextBuildFresh,
   formatWikiRouteRuntimeBoundaryReport,
   verifyWikiRouteRuntimeBoundaries,
 } from './route-runtime-boundaries';
 
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
-const distDirArgument = process.argv.indexOf('--dist-dir');
-const distDir = distDirArgument < 0
-  ? '.next'
-  : process.argv[distDirArgument + 1];
+const options = parseCliOptions({
+  name: 'verify:route-runtime-boundaries',
+  args: process.argv.slice(2),
+  options: ['--dist-dir <distDir>', '--assume-fresh'],
+  unknownError: 'Usage: pnpm verify:route-runtime-boundaries [--dist-dir <project-local-path>] [--assume-fresh]',
+});
+const distDir = typeof options.distDir === 'string' ? options.distDir : '.next';
 
 if (!distDir) {
   throw new Error('--dist-dir requires a project-local path.');
 }
+
+assertNextBuildFresh(
+  appRoot,
+  ['src', 'tooling', 'next.config.mjs'],
+  distDir,
+  options.assumeFresh === true,
+);
 
 const report = verifyWikiRouteRuntimeBoundaries(appRoot, distDir);
 process.stdout.write(`${formatWikiRouteRuntimeBoundaryReport(report)}\n`);

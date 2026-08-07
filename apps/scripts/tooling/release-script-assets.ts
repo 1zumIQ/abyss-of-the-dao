@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+
+import { parseCliOptions } from '@daoyuan/cli/parse';
 import pc from 'picocolors';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
@@ -10,9 +12,16 @@ import {
   type ScriptChannel,
 } from './build-script-assets';
 import {
+  WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
+  resolveWorkshopDymodPublicKeyRegistry,
+  workshopDymodPublicKeyRegistryEnvFileHints,
+  type WorkshopDymodPublicKeyRegistryResolution,
+} from './workshop-dymod-public-key-registry';
+import {
   formatReleaseIntro,
   formatReleaseStep,
   formatReleaseSummary,
+  formatReleaseTrustRoot,
 } from './script-release-ui';
 
 const execFileAsync = promisify(execFile);
@@ -27,68 +36,67 @@ type ReleaseScriptArgs = {
   allowDirty: boolean;
 };
 
-type PendingReleaseScriptArgs = Omit<
-  ReleaseScriptArgs,
-  'channel' | 'canonicalOrigin' | 'appOrigin'
-> & {
-  channel?: ScriptChannel;
-  canonicalOrigin?: string;
-  appOrigin?: string;
-};
-
 type RunPnpmResult = {
   stdout?: string;
   stderr?: string;
 };
 
+type RunPnpm = (
+  args: string[],
+  env?: Record<string, string>,
+) => Promise<RunPnpmResult | void>;
+
 export type ReleaseScriptAssetsOptions = {
   argv?: string[];
-  runPnpm?: (args: string[]) => Promise<RunPnpmResult | void>;
+  runPnpm?: RunPnpm;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
+  readWorkshopDymodPublicKeyRegistry?: (
+    channel: ScriptChannel,
+  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
   now?: () => Date;
   log?: (message: string) => void;
 };
 
-function parseArgs(argv: string[]): ReleaseScriptArgs {
-  const args: PendingReleaseScriptArgs = {
-    assetOrigin: DEFAULT_SCRIPT_CDN_ORIGIN,
-    allowDirty: false,
-  };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--channel') {
-      args.channel = parseChannel(requireValue(arg, argv[++index]));
-    } else if (arg.startsWith('--channel=')) {
-      args.channel = parseChannel(arg.slice('--channel='.length));
-    } else if (arg === '--canonical-origin') {
-      args.canonicalOrigin = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--canonical-origin=')) {
-      args.canonicalOrigin = arg.slice('--canonical-origin='.length);
-    } else if (arg === '--app-origin') {
-      args.appOrigin = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--app-origin=')) {
-      args.appOrigin = arg.slice('--app-origin='.length);
-    } else if (arg === '--asset-origin') {
-      args.assetOrigin = requireValue(arg, argv[++index]);
-    } else if (arg.startsWith('--asset-origin=')) {
-      args.assetOrigin = arg.slice('--asset-origin='.length);
-    } else if (arg === '--allow-dirty') {
-      args.allowDirty = true;
-    } else if (arg === '--help' || arg === '-h') {
-      printHelp();
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-
-  if (!args.channel) {
+function requiredChannel(value: unknown): ScriptChannel {
+  if (typeof value !== 'string') {
     throw new Error('Script release requires --channel prod|preview');
   }
-  const channel = args.channel;
-  const appOrigin = args.appOrigin ?? (channel === 'prod'
+  return parseChannel(value);
+}
+
+function stringValue(
+  value: unknown,
+  fallback: string | undefined,
+): string | undefined {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function parseArgs(argv: string[]): ReleaseScriptArgs {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    printHelp();
+    process.exit(0);
+  }
+  const options = parseCliOptions({
+    name: 'release-script-assets',
+    args: argv,
+    options: [
+      '--channel <channel>',
+      '--canonical-origin <canonicalOrigin>',
+      '--app-origin <appOrigin>',
+      '--asset-origin <assetOrigin>',
+      '--allow-dirty',
+    ],
+    unknownError: 'Unknown argument: %s',
+  });
+  const channel = requiredChannel(options.channel);
+  const canonicalOrigin = stringValue(
+    options.canonicalOrigin,
+    channel === 'prod'
+      ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
+      : DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
+  );
+  const appOrigin = stringValue(options.appOrigin, channel === 'prod'
     ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
     : undefined);
   if (!appOrigin) {
@@ -96,12 +104,11 @@ function parseArgs(argv: string[]): ReleaseScriptArgs {
   }
 
   return {
-    ...args,
     channel,
-    canonicalOrigin: args.canonicalOrigin ?? (channel === 'prod'
-      ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
-      : DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN),
+    canonicalOrigin: canonicalOrigin!,
+    assetOrigin: stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!,
     appOrigin,
+    allowDirty: options.allowDirty === true,
   };
 }
 
@@ -114,6 +121,7 @@ export async function releaseScriptAssets({
   runPnpm = runPnpmCommand,
   getGitStatus = defaultGitStatus,
   getGitSha = defaultGitSha,
+  readWorkshopDymodPublicKeyRegistry = resolveWorkshopDymodPublicKeyRegistry,
   now = () => new Date(),
   log = console.log,
 }: ReleaseScriptAssetsOptions = {}): Promise<void> {
@@ -128,8 +136,19 @@ export async function releaseScriptAssets({
   }
 
   const gitSha = (await getGitSha()).trim();
+  const publicKeyRegistry = readWorkshopDymodPublicKeyRegistry(args.channel);
+  if (!publicKeyRegistry) {
+    throw new Error(
+      [
+        `Workshop controller public key registry is required for ${args.channel} release builds.`,
+        `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
+        workshopDymodPublicKeyRegistryEnvFileHints(args.channel).join(' or '),
+      ].join(' '),
+    );
+  }
   const releaseId = createReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
+  log(formatReleaseTrustRoot(publicKeyRegistry.source));
   log('');
   await runPnpmStep(runPnpm, ['build:data']);
   log(formatReleaseStep(0));
@@ -147,7 +166,9 @@ export async function releaseScriptAssets({
     releaseId,
     '--git-sha',
     gitSha,
-  ]);
+  ], {
+    [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
+  });
   log(formatReleaseStep(1));
   const publishArgs = [
     'publish:script',
@@ -172,9 +193,13 @@ export async function releaseScriptAssets({
   }));
 }
 
-async function runPnpmCommand(args: string[]): Promise<RunPnpmResult> {
+async function runPnpmCommand(
+  args: string[],
+  env?: Record<string, string>,
+): Promise<RunPnpmResult> {
   return execFileAsync('pnpm', args, {
     cwd: root,
+    env: env ? { ...process.env, ...env } : undefined,
   });
 }
 
@@ -189,10 +214,11 @@ async function defaultGitStatus(): Promise<string> {
 }
 
 async function runPnpmStep(
-  runPnpm: (args: string[]) => Promise<RunPnpmResult | void>,
+  runPnpm: RunPnpm,
   args: string[],
+  env?: Record<string, string>,
 ): Promise<void> {
-  const result = await runPnpm(args);
+  const result = await runPnpm(args, env);
   const stderr = result?.stderr;
   if (stderr) {
     process.stderr.write(stderr);
@@ -204,13 +230,6 @@ function parseChannel(value: string): ScriptChannel {
     return value;
   }
   throw new Error(`Invalid channel: ${value}`);
-}
-
-function requireValue(flag: string, value: string | undefined): string {
-  if (!value) {
-    throw new Error(`Missing value for ${flag}`);
-  }
-  return value;
 }
 
 function createReleaseId(date: Date, gitSha: string): string {

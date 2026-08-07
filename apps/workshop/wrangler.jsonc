@@ -112,11 +112,11 @@
       "preview_urls": true,
       "routes": [
         {
-          "pattern": "preview.cf.daoyuan.mayuworld.com/workshop*",
+          "pattern": "preview.daoyuan.mayuworld.com/workshop*",
           "zone_name": "mayuworld.com"
         },
         {
-          "pattern": "preview.cf.daoyuan.mayuworld.com/workshop-static*",
+          "pattern": "preview.daoyuan.mayuworld.com/workshop-static*",
           "zone_name": "mayuworld.com"
         }
       ],

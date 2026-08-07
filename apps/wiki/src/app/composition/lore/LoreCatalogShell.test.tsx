@@ -25,10 +25,10 @@ const GENERATED_AT = '2026-07-27T00:00:00.000Z';
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
 const routerReplace = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   usePathname: () => pathname(),
   useRouter: () => ({ replace: routerReplace }),
-}));
+}); });
 
 vi.mock('@/modules/catalog/lore/client', async () => {
   const React = await vi.importActual<typeof import('react')>('react');

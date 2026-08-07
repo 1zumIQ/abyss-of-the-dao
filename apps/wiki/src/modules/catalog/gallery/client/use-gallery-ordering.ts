@@ -1,8 +1,8 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
 import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client/client-store-contract';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   orderGalleryCharacters,
@@ -14,10 +14,10 @@ import { getOrCreateDocumentShuffleSeed } from './document-shuffle-seed';
 
 type UseGalleryOrderingInput = {
   candidates: readonly GalleryCharacter[];
-  version: VersionKey;
   query: string;
   mode: GalleryOrderMode;
   weeklyRanking: ApplauseWeeklyRankingSnapshot;
+  featuredTop?: ApplauseFeaturedTop;
   featuredColumnCount?: number;
   featureEnabled: boolean;
   freezeWeeklyRanking: boolean;
@@ -54,12 +54,25 @@ export function useRetainedWeeklyRanking(
   return frozen ? retained.current : weeklyRanking;
 }
 
+function toGalleryFeaturedTop(
+  featuredTop: ApplauseFeaturedTop | undefined,
+): GalleryFeaturedTop | undefined {
+  if (featuredTop?.state !== 'ready') {
+    return featuredTop ? { state: 'unavailable' } : undefined;
+  }
+  return {
+    state: 'ready',
+    source: featuredTop.source,
+    characterIds: featuredTop.characters.map(({ characterId }) => characterId),
+  };
+}
+
 export function useGalleryOrdering({
   candidates,
-  version,
   query,
   mode,
   weeklyRanking,
+  featuredTop,
   featuredColumnCount,
   featureEnabled,
   freezeWeeklyRanking,
@@ -75,23 +88,7 @@ export function useGalleryOrdering({
   );
 
   return useMemo(() => {
-    const featuredTop = orderingWeeklyRanking.featuredTopByVersion?.[version];
-    const galleryFeaturedTop: GalleryFeaturedTop | undefined = featuredTop?.state === 'ready'
-      ? {
-        state: 'ready',
-        source: featuredTop.source,
-        characterIds: featuredTop.characters.map(({ characterId }) => characterId),
-      }
-      : featuredTop?.state === 'unavailable'
-        ? {
-          // The weekly response already contains a complete current-week map.
-          // Keep the Gallery useful when only the optional historical source
-          // failed by deriving an honest current-week Top N locally.
-          state: 'ready',
-          source: 'current',
-          characterIds: [],
-        }
-        : undefined;
+    const galleryFeaturedTop = toGalleryFeaturedTop(featuredTop);
 
     return orderGalleryCharacters(candidates, {
       mode,
@@ -108,10 +105,10 @@ export function useGalleryOrdering({
     candidates,
     featureEnabled,
     featuredColumnCount,
+    featuredTop,
     mode,
     query,
     shuffleSeed,
     orderingWeeklyRanking,
-    version,
   ]);
 }

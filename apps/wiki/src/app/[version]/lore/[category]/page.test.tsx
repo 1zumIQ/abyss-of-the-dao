@@ -6,9 +6,9 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
-}));
+}); });
 
 describe('lore category route', () => {
   beforeEach(() => {

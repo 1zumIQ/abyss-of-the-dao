@@ -48,8 +48,10 @@ export function cleanupPublicationWorkflowTestRoot(options: Readonly<{
  * @workflow/vitest bundles project-local step dependencies with its own
  * esbuild process, so Vite aliases do not reach the generated steps bundle.
  * Build from a fresh ignored source snapshot whose own tsconfig contains the
- * exact test port alias. Relative source paths remain `src/...`, preserving the
- * production workflow and step identities used by the Vitest client transform.
+ * exact test port aliases. Relative source paths remain `src/...`, preserving
+ * the production workflow and step identities used by the Vitest client
+ * transform. (A symlinked source tree was attempted; the bundle resolves
+ * through the symlink to real paths and loses those identities.)
  */
 export function preparePublicationWorkflowTestRuntime(options: Readonly<{
   runtimeRoot: string;
@@ -67,7 +69,7 @@ export function preparePublicationWorkflowTestRuntime(options: Readonly<{
   const runtimeSourceRoot = join(options.runtimeRoot, 'src');
   const runtimeDouble = join(
     options.runtimeRoot,
-    'tooling/testing/publication-workflow-step-service.ts',
+    'tooling/testing/workflow-step-service.ts',
   );
 
   cleanupPublicationWorkflowTestRoot(options);
@@ -95,7 +97,10 @@ export function preparePublicationWorkflowTestRuntime(options: Readonly<{
         baseUrl: '.',
         paths: {
           '@/modules/publication/workflow/step-service': [
-            'tooling/testing/publication-workflow-step-service.ts',
+            'tooling/testing/workflow-step-service.ts',
+          ],
+          '@/modules/validation/workflow/step-service': [
+            'tooling/testing/workflow-step-service.ts',
           ],
           '@/*': ['src/*'],
         },

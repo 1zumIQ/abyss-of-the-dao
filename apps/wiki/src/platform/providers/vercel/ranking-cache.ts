@@ -9,8 +9,6 @@ import {
 
 export function createWikiProviderRankingCache(options: {
   environment: ApplauseEnvironment;
-  featuredTopDatasetFingerprint: string;
-  publishedVersionKeys: readonly string[];
 }): ApplauseRankingSnapshotCache {
   return createVercelRuntimeRankingCache({
     ...options,

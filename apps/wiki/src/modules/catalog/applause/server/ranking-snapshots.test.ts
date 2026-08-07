@@ -14,7 +14,6 @@ import {
   getBeijingPeriods,
   getPreviousBeijingWeekId,
 } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   type ApplauseRankingSnapshotCache,
   createVercelRuntimeRankingCache,
@@ -102,8 +101,6 @@ function createCache(runtime: RuntimeCacheBoundary, now: () => number) {
     getRuntimeCache: () => runtime,
     now,
     registryFingerprint: 'registry-fixture',
-    featuredTopDatasetFingerprint: 'dataset-fixture',
-    publishedVersionKeys: PUBLISHED_VERSION_KEYS,
   });
 }
 
@@ -121,16 +118,7 @@ function createSnapshotService(
   cache: ApplauseRankingSnapshotCache,
   backgroundTasks: ApplauseBackgroundTaskScheduler,
 ): ApplauseRankingSnapshotService {
-  return new ApplauseRankingSnapshotService(repository, cache, backgroundTasks, {
-    publishedVersionKeys: PUBLISHED_VERSION_KEYS,
-    loadFeaturedTopDataset: async () => ({
-      characters: ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId, name }) => ({
-        id: characterId,
-        name,
-        realmTier: '未知' as const,
-      })),
-    }),
-  });
+  return new ApplauseRankingSnapshotService(repository, cache, backgroundTasks);
 }
 
 function controlledBackgroundTasks() {
@@ -176,12 +164,10 @@ describe('ApplauseRankingSnapshotService', () => {
     );
     expect(repository.readRankings).not.toHaveBeenCalled();
     expect(first.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
-    expect(first.featuredTopByVersion.v52).toMatchObject({
-      state: 'ready', source: 'current', weekId: '2026-W28',
-    });
+    expect(first).not.toHaveProperty('featuredTopByVersion');
   });
 
-  it('keeps current-week rankings and Top N successful while the historical read is unavailable', async () => {
+  it('keeps current-week rankings authoritative while the historical read is unavailable', async () => {
     const repository = createRepository({
       readWeeklyRankingPair: vi.fn(async (ids) => ({ current: currentWeeks(ids) })),
     });
@@ -194,14 +180,13 @@ describe('ApplauseRankingSnapshotService', () => {
     const weekly = await service.readWeekly(new Date(AS_OF_MS));
 
     expect(weekly.characters).toHaveLength(ACTIVE_APPLAUSE_CHARACTERS.length);
-    expect(Object.values(weekly.featuredTopByVersion)).toEqual(
-      Array.from({ length: PUBLISHED_VERSION_KEYS.length }, () => expect.objectContaining({
-        state: 'ready', source: 'current', weekId: '2026-W28',
-      })),
-    );
+    expect(weekly.characters[0]).toEqual({
+      characterId: ACTIVE_APPLAUSE_CHARACTERS[0].characterId,
+      week: 10,
+    });
   });
 
-  it('does not let a full snapshot project away the weekly historical Top N contract', async () => {
+  it('keeps the weekly snapshot independent from the full ranking projection', async () => {
     let nowMs = AS_OF_MS;
     const runtime = fakeRuntimeCache();
     const repository = createRepository();
@@ -218,7 +203,7 @@ describe('ApplauseRankingSnapshotService', () => {
     expect(repository.readRankings).toHaveBeenCalledTimes(1);
     expect(repository.readWeeklyRankingPair).toHaveBeenCalledTimes(1);
     expect(weekly.asOf).toBe(new Date(nowMs).toISOString());
-    expect(weekly.featuredTopByVersion.v49.state).toBe('ready');
+    expect(weekly.periods).toEqual({ week: getBeijingPeriods(new Date(nowMs)).week });
   });
 
   it('singleflights concurrent weekly misses and ignores cache failures', async () => {

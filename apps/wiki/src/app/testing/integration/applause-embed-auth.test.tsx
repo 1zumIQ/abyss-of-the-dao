@@ -9,6 +9,12 @@ import {
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
+import {
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  APPLAUSE_DAILY_QUOTA_THRESHOLD,
+  APPLAUSE_QUOTA_POLICY,
+  getApplausePeriodEndMs,
+} from '@daoyuan/catalog/applause/domain';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
@@ -20,10 +26,10 @@ import {
 } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   __esModule: true,
   usePathname: () => '/embed/applause',
-}));
+}); });
 
 const CHANNEL_ID = 'fixture-channel-1234';
 const OWNER_ID = 'fixture-owner-1234';
@@ -50,12 +56,22 @@ function authenticatedSessionResponse(): Response {
   }));
 }
 
+const QUOTA_HEADER_DATE_MS = Date.parse('Fri, 10 Jul 2026 12:00:00 GMT');
+const QUOTA_DAY_PERIOD_ID = '2026-07-10';
+const QUOTA_RESET_SECONDS = Math.min(
+  APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
+  Math.max(
+    1,
+    Math.ceil((getApplausePeriodEndMs('day', QUOTA_DAY_PERIOD_ID)! - QUOTA_HEADER_DATE_MS) / 1000),
+  ),
+);
+
 function quotaResponse(): Response {
   return new Response(null, {
     status: 204,
     headers: {
       Date: 'Fri, 10 Jul 2026 12:00:00 GMT',
-      RateLimit: '"applause-day";r=200;t=14400',
+      RateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${APPLAUSE_DAILY_QUOTA_THRESHOLD};t=${QUOTA_RESET_SECONDS}`,
     },
   });
 }

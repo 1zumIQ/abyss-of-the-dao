@@ -1,16 +1,17 @@
 import { spawn } from 'node:child_process';
+import { globSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRedisRestConfigSchema } from '@/platform/redis';
 import { loadProjectRuntimeEnv } from '../runtime/runtime-env-loader';
 
-const REDIS_PROVIDER_TESTS = [
-  'src/platform/redis/server/redis-store.provider.test.ts',
-  'src/modules/auth/embed-session/server/redis/redis-embed-grant-repository.provider.test.ts',
-  'src/modules/auth/external-embed/server/redis/redis-external-attempt-repository.provider.test.ts',
-  'src/modules/catalog/applause/server/redis/repository.provider.test.ts',
-  'src/modules/catalog/sharing/server/share-repository.provider.test.ts',
-] as const;
+function discoverRedisProviderTests(): readonly string[] {
+  const tests = globSync('src/**/*.provider.test.ts', { cwd: process.cwd() }).sort();
+  if (tests.length === 0) {
+    throw new Error('No Redis provider contract tests discovered under src/');
+  }
+  return tests;
+}
 
 export async function runRedisProviderTests(): Promise<number> {
   loadProjectRuntimeEnv('provider-test');
@@ -29,7 +30,7 @@ export async function runRedisProviderTests(): Promise<number> {
     'run',
     '--no-file-parallelism',
     '--maxWorkers=1',
-    ...REDIS_PROVIDER_TESTS,
+    ...discoverRedisProviderTests(),
     ...process.argv.slice(2),
   ], {
     cwd: process.cwd(),

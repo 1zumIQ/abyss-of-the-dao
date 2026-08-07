@@ -7,8 +7,8 @@ export {
   GalleryFilterControls,
   GalleryFilterSheetFooter,
   SortModeControl,
-  VersionControl,
 } from './FilterPanel';
+export { VersionControl } from './VersionControl';
 export {
   FavoritesOnlyButton,
   PortraitVariantButton,

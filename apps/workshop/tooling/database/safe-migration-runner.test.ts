@@ -16,6 +16,8 @@ type FakeJournalRow = {
 };
 
 type FakeTarget = {
+  observedAt: string;
+  serverVersion: string;
   serverVersionNum: string;
   currentSchema: string | null;
   currentDatabase: string;
@@ -24,6 +26,9 @@ type FakeTarget = {
   hasPublicUsage: boolean;
   hasPublicCreate: boolean;
   hasDatabaseCreate: boolean;
+  currentRoleOwnsDatabase: boolean;
+  publicAclEntryCount: string;
+  defaultAclEntryCount: string;
 };
 
 function migration(
@@ -50,6 +55,8 @@ const plan: WorkshopMigrationPlan = Object.freeze([
 class FakeMigrationSession implements WorkshopMigrationSession {
   readonly operations: Array<{ text: string; values?: readonly unknown[] }> = [];
   target: FakeTarget = {
+    observedAt: '2026-08-05T00:00:00.000Z',
+    serverVersion: '17.10',
     serverVersionNum: '170010',
     currentSchema: 'public',
     currentDatabase: 'workshop_preview',
@@ -58,6 +65,9 @@ class FakeMigrationSession implements WorkshopMigrationSession {
     hasPublicUsage: true,
     hasPublicCreate: true,
     hasDatabaseCreate: true,
+    currentRoleOwnsDatabase: true,
+    publicAclEntryCount: '0',
+    defaultAclEntryCount: '0',
   };
   journal: FakeJournalRow[] = [];
   journalExists = false;

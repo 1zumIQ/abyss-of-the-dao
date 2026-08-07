@@ -84,7 +84,7 @@ describe('Workshop Registry publication CLI', () => {
     )).toEqual({
       target: 'preview',
       provider: 'cloudflare',
-      endpointUrl: 'https://preview.cf.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
+      endpointUrl: 'https://preview.daoyuan.mayuworld.com/workshop/api/internal/maintenance/registry',
       maintenanceSecret: previewSecret,
       protectionBypassSecret: null,
     });

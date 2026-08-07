@@ -7,9 +7,9 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const loreIndexRouteContentMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
-}));
+}); });
 
 vi.mock('@/app/composition/lore/LoreIndexRouteContent', () => ({
   LoreIndexRouteContent: (props: { version: string }) => (

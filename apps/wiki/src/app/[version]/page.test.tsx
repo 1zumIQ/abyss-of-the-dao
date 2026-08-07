@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { provider } from '@/tooling/testing/render-with-providers';
+import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
@@ -41,13 +42,13 @@ async function expectRootRedirect(props: RootPageProps | undefined, path: string
   expect(redirectMock).toHaveBeenCalledWith(path);
 }
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+}); });
 
 describe('version app routes', () => {
   beforeEach(() => {
@@ -87,21 +88,22 @@ describe('version app routes', () => {
   });
 
   it('renders the version gallery from server data', async () => {
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider>
-            <GalleryClientProvider dependencies={{
+    renderWithProviders(
+      await VersionGallery({ version: 'v51' }),
+      {
+        providers: [
+          provider(UserPreferencesProvider, { initialVersion: 'v51' }),
+          provider(ModalInteractionProvider),
+          provider(GalleryClientProvider, {
+            dependencies: {
               openSettings: vi.fn(),
               consumePendingModalTarget: () => undefined,
               resolveFortuneIndexPath: fortuneIndexPath,
               resolveLoreIndexPath: loreIndexPath,
-            }}>
-              {await VersionGallery({ version: 'v51' })}
-            </GalleryClientProvider>
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
+            },
+          }),
+        ],
+      },
     );
 
     expect(await screen.findByText('《道渊》人物小全')).toBeInTheDocument();

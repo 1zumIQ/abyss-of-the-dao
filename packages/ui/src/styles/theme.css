@@ -1,0 +1,30 @@
+/* ==========================================================================
+   站点主题切换按钮。
+   与项目圆形图标按钮(.c-icon-button)同一视觉语言:
+   圆形剪影、细边框、半透明深底,按 --icon-button-* 变量缩放,
+   可在使用处用上下文变量统一尺寸(如页面头部与相邻操作按钮一致)。
+   ========================================================================== */
+.c-theme-toggle {
+  --icon-button-size: 2.125rem;
+  --icon-button-icon-size: 1.25rem;
+  --icon-button-bg: color-mix(in srgb, var(--panel-soft) 95%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  border: 0.0625rem solid var(--button-border);
+  border-radius: 62.4375rem;
+  color: var(--text);
+  background: var(--icon-button-bg);
+}
+
+.c-theme-toggle svg {
+  width: var(--icon-button-icon-size);
+  height: var(--icon-button-icon-size);
+}
+
+.c-theme-toggle:hover {
+  --icon-button-bg: var(--panel-soft);
+}

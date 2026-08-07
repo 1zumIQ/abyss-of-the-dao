@@ -1,3 +1,4 @@
+import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 import type { TermResolutionKind } from '@daoyuan/catalog/terms/domain';
 
 export const DAO_TERM_POPOVER_TAG_NAME = 'dao-term-popover';
@@ -51,6 +52,8 @@ export type TermPopoverConfig = {
     alternatives: readonly TermPopoverRecord[];
   };
   actionLabel: string;
+  /** 首帧渲染前写入 `data-theme`,避免挂载后翻转导致的暗色闪烁。 */
+  theme?: EmbedTheme;
 };
 
 export type TermPopoverRecordEventDetail = {
@@ -96,6 +99,9 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.actionLabel = config.actionLabel;
     this.records = uniqueRecords([config.records.primary, ...config.records.alternatives]);
     this.currentRecordId = config.records.primary.id;
+    if (config.theme) {
+      this.setAttribute('data-theme', config.theme);
+    }
     this.setAttribute(DAO_TERM_POPOVER_OPEN_STATE_ATTRIBUTE, 'true');
     this.render();
     this.position();
@@ -233,16 +239,42 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           --dao-popover-bg: rgba(18, 20, 15, 0.98);
           --dao-popover-bg-solid: rgb(18, 20, 15);
           --dao-popover-border: rgba(242, 234, 216, 0.18);
-          --dao-popover-border-strong: rgba(228, 200, 120, 0.36);
           --dao-popover-border-soft: rgba(242, 234, 216, 0.14);
+          --dao-popover-card-shadow:
+            0 0.875rem 2rem rgba(6, 7, 4, 0.36),
+            0 0.25rem 0.75rem rgba(6, 7, 4, 0.24),
+            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.055);
           --dao-popover-button-bg: rgba(18, 20, 15, 0.72);
           --dao-popover-button-bg-hover: rgba(31, 31, 22, 0.9);
+          --dao-popover-action-border: rgba(228, 200, 120, 0.44);
+          --dao-popover-action-border-hover: rgba(228, 200, 120, 0.68);
+          --dao-popover-focus-ring: rgba(228, 200, 120, 0.72);
           --dao-popover-text: #f2ead8;
           --dao-popover-muted: #aaa08c;
           --dao-popover-gold: #e4c878;
           --dao-popover-gold-hover: #f8e8aa;
           --dao-popover-lore: #9ed8cf;
           --dao-popover-lore-hover: #c4eee7;
+          --dao-popover-kind-bg: rgba(200, 164, 90, 0.12);
+          --dao-popover-kind-border: rgba(228, 200, 120, 0.2);
+          --dao-popover-kind-bg-character: rgba(228, 200, 120, 0.12);
+          --dao-popover-kind-border-character: rgba(228, 200, 120, 0.24);
+          --dao-popover-kind-bg-lore: rgba(121, 205, 193, 0.1);
+          --dao-popover-kind-border-lore: rgba(121, 205, 193, 0.26);
+          --dao-popover-related-bg: rgba(121, 205, 193, 0.08);
+          --dao-popover-related-bg-hover: rgba(121, 205, 193, 0.13);
+          --dao-popover-related-border: rgba(121, 205, 193, 0.32);
+          --dao-popover-related-border-hover: rgba(121, 205, 193, 0.58);
+          --dao-popover-related-color: var(--dao-popover-lore);
+          --dao-popover-related-color-hover: var(--dao-popover-lore-hover);
+          --dao-popover-related-divider: rgba(121, 205, 193, 0.24);
+          --dao-popover-related-bg-character: rgba(228, 200, 120, 0.1);
+          --dao-popover-related-bg-hover-character: rgba(228, 200, 120, 0.16);
+          --dao-popover-related-border-character: rgba(228, 200, 120, 0.34);
+          --dao-popover-related-border-hover-character: rgba(228, 200, 120, 0.62);
+          --dao-popover-related-color-character: var(--dao-popover-gold);
+          --dao-popover-related-color-hover-character: var(--dao-popover-gold-hover);
+          --dao-popover-related-divider-character: rgba(228, 200, 120, 0.26);
           --dao-popover-arrow-inline: 1.5rem;
           box-sizing: border-box;
           color: var(--dao-popover-text);
@@ -251,6 +283,45 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           max-inline-size: min(calc(100dvw - 1.5rem), 17.5rem);
           position: fixed;
           z-index: 2147483646;
+        }
+
+        /* 宿主 widget 依其主题判断在宿主元素上写 data-theme,弹层随变量翻转。 */
+        :host([data-theme='light']) {
+          --dao-popover-bg: rgba(252, 251, 247, 0.98);
+          --dao-popover-bg-solid: rgb(252, 251, 247);
+          --dao-popover-border: rgba(82, 79, 68, 0.16);
+          --dao-popover-border-soft: rgba(82, 79, 68, 0.12);
+          --dao-popover-card-shadow:
+            0 0.875rem 2rem rgba(102, 98, 90, 0.14),
+            0 0.25rem 0.75rem rgba(102, 98, 90, 0.1),
+            inset 0 0 0 0.0625rem rgba(82, 79, 68, 0.06);
+          --dao-popover-button-bg: rgba(240, 239, 234, 0.9);
+          --dao-popover-button-bg-hover: rgb(240, 239, 234);
+          --dao-popover-action-border: rgba(156, 123, 44, 0.4);
+          --dao-popover-action-border-hover: rgba(156, 123, 44, 0.62);
+          --dao-popover-focus-ring: rgba(156, 123, 44, 0.6);
+          --dao-popover-text: #2b2a26;
+          --dao-popover-muted: #6c6960;
+          --dao-popover-gold: #9c7b2c;
+          --dao-popover-gold-hover: #7f631f;
+          --dao-popover-lore: #4c7a5e;
+          --dao-popover-lore-hover: #3a6350;
+          --dao-popover-kind-bg: rgba(156, 123, 44, 0.1);
+          --dao-popover-kind-border: rgba(156, 123, 44, 0.22);
+          --dao-popover-kind-bg-character: rgba(156, 123, 44, 0.1);
+          --dao-popover-kind-border-character: rgba(156, 123, 44, 0.24);
+          --dao-popover-kind-bg-lore: rgba(76, 122, 94, 0.09);
+          --dao-popover-kind-border-lore: rgba(76, 122, 94, 0.24);
+          --dao-popover-related-bg: rgba(76, 122, 94, 0.07);
+          --dao-popover-related-bg-hover: rgba(76, 122, 94, 0.12);
+          --dao-popover-related-border: rgba(76, 122, 94, 0.3);
+          --dao-popover-related-border-hover: rgba(76, 122, 94, 0.5);
+          --dao-popover-related-divider: rgba(76, 122, 94, 0.2);
+          --dao-popover-related-bg-character: rgba(156, 123, 44, 0.09);
+          --dao-popover-related-bg-hover-character: rgba(156, 123, 44, 0.14);
+          --dao-popover-related-border-character: rgba(156, 123, 44, 0.32);
+          --dao-popover-related-border-hover-character: rgba(156, 123, 44, 0.56);
+          --dao-popover-related-divider-character: rgba(156, 123, 44, 0.22);
         }
 
         .c-term-popover__shell {
@@ -287,10 +358,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
           background: var(--dao-popover-bg);
           border: 0.0625rem solid var(--dao-popover-border);
           border-radius: 0.5rem;
-          box-shadow:
-            0 0.875rem 2rem rgba(6, 7, 4, 0.36),
-            0 0.25rem 0.75rem rgba(6, 7, 4, 0.24),
-            inset 0 0 0 0.0625rem rgba(242, 234, 216, 0.055);
+          box-shadow: var(--dao-popover-card-shadow);
           box-sizing: border-box;
           max-block-size: min(52dvh, 18rem);
           overflow: auto;
@@ -316,8 +384,6 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__kind {
-          --dao-popover-kind-bg: rgba(200, 164, 90, 0.12);
-          --dao-popover-kind-border: rgba(228, 200, 120, 0.2);
           --dao-popover-kind-color: var(--dao-popover-gold);
           background: var(--dao-popover-kind-bg);
           border: 0.0625rem solid var(--dao-popover-kind-border);
@@ -332,14 +398,13 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__kind[data-kind="character"] {
-          --dao-popover-kind-bg: rgba(228, 200, 120, 0.12);
-          --dao-popover-kind-border: rgba(228, 200, 120, 0.24);
-          --dao-popover-kind-color: var(--dao-popover-gold);
+          --dao-popover-kind-bg: var(--dao-popover-kind-bg-character);
+          --dao-popover-kind-border: var(--dao-popover-kind-border-character);
         }
 
         .c-term-popover__kind[data-kind="lore"] {
-          --dao-popover-kind-bg: rgba(121, 205, 193, 0.1);
-          --dao-popover-kind-border: rgba(121, 205, 193, 0.26);
+          --dao-popover-kind-bg: var(--dao-popover-kind-bg-lore);
+          --dao-popover-kind-border: var(--dao-popover-kind-border-lore);
           --dao-popover-kind-color: var(--dao-popover-lore);
         }
 
@@ -378,7 +443,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         .c-term-popover__related-button {
           align-items: center;
           background: var(--dao-popover-button-bg);
-          border: 0.0625rem solid rgba(228, 200, 120, 0.44);
+          border: 0.0625rem solid var(--dao-popover-action-border);
           border-radius: 0.3125rem;
           box-sizing: border-box;
           color: var(--dao-popover-gold);
@@ -407,7 +472,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         .c-term-popover__action-button:hover,
         .c-term-popover__related-button:hover {
           background: var(--dao-popover-button-bg-hover);
-          border-color: rgba(228, 200, 120, 0.68);
+          border-color: var(--dao-popover-action-border-hover);
           color: var(--dao-popover-gold-hover);
         }
 
@@ -418,7 +483,7 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
 
         .c-term-popover__action-button:focus-visible,
         .c-term-popover__related-button:focus-visible {
-          outline: 0.125rem solid rgba(228, 200, 120, 0.72);
+          outline: 0.125rem solid var(--dao-popover-focus-ring);
           outline-offset: 0.125rem;
         }
 
@@ -445,13 +510,6 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__related-button {
-          --dao-popover-related-bg: rgba(121, 205, 193, 0.08);
-          --dao-popover-related-bg-hover: rgba(121, 205, 193, 0.13);
-          --dao-popover-related-border: rgba(121, 205, 193, 0.32);
-          --dao-popover-related-border-hover: rgba(121, 205, 193, 0.58);
-          --dao-popover-related-color: var(--dao-popover-lore);
-          --dao-popover-related-color-hover: var(--dao-popover-lore-hover);
-          --dao-popover-related-divider: rgba(121, 205, 193, 0.24);
           background: var(--dao-popover-related-bg);
           border-color: var(--dao-popover-related-border);
           border-radius: 999rem;
@@ -467,23 +525,13 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
         }
 
         .c-term-popover__related-button[data-kind="character"] {
-          --dao-popover-related-bg: rgba(228, 200, 120, 0.1);
-          --dao-popover-related-bg-hover: rgba(228, 200, 120, 0.16);
-          --dao-popover-related-border: rgba(228, 200, 120, 0.34);
-          --dao-popover-related-border-hover: rgba(228, 200, 120, 0.62);
-          --dao-popover-related-color: var(--dao-popover-gold);
-          --dao-popover-related-color-hover: var(--dao-popover-gold-hover);
-          --dao-popover-related-divider: rgba(228, 200, 120, 0.26);
-        }
-
-        .c-term-popover__related-button[data-kind="lore"] {
-          --dao-popover-related-bg: rgba(121, 205, 193, 0.08);
-          --dao-popover-related-bg-hover: rgba(121, 205, 193, 0.13);
-          --dao-popover-related-border: rgba(121, 205, 193, 0.32);
-          --dao-popover-related-border-hover: rgba(121, 205, 193, 0.58);
-          --dao-popover-related-color: var(--dao-popover-lore);
-          --dao-popover-related-color-hover: var(--dao-popover-lore-hover);
-          --dao-popover-related-divider: rgba(121, 205, 193, 0.24);
+          --dao-popover-related-bg: var(--dao-popover-related-bg-character);
+          --dao-popover-related-bg-hover: var(--dao-popover-related-bg-hover-character);
+          --dao-popover-related-border: var(--dao-popover-related-border-character);
+          --dao-popover-related-border-hover: var(--dao-popover-related-border-hover-character);
+          --dao-popover-related-color: var(--dao-popover-related-color-character);
+          --dao-popover-related-color-hover: var(--dao-popover-related-color-hover-character);
+          --dao-popover-related-divider: var(--dao-popover-related-divider-character);
         }
 
         .c-term-popover__related-button:hover {

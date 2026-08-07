@@ -14,13 +14,13 @@ const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({
     push: pushMock,
     replace: replaceMock,
     prefetch: prefetchMock,
   }),
-}));
+}); });
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');

@@ -29,6 +29,7 @@ import {
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { loadScriptsToolingEnv } from './load-env';
+import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-key-registry';
 import {
   createScriptReleaseManifest,
   serializeScriptReleaseManifest,
@@ -308,7 +309,7 @@ function readWorkshopDymodPublicKeyRegistry(
   let input: unknown = configured;
   if (input === undefined) {
     const raw =
-      process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
+      process.env[WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV];
     if (raw !== undefined && raw !== '') {
       try {
         input = JSON.parse(raw) as unknown;

@@ -20,12 +20,8 @@ import {
   readStoredSharePayload,
   type ShareReader,
 } from '@/modules/catalog/sharing/server';
-const FONT_URLS = {
-  400: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-400-normal.woff',
-  700: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-700-normal.woff',
-  900: 'https://ade4fua3saoosdoi.public.blob.vercel-storage.com/fonts/noto-sans-sc-chinese-simplified-900-normal.woff',
-};
-
+import { ogFontUrl, OG_FONT_WEIGHTS } from '@/platform/fonts/config';
+import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 
 type ImageResponseFont = {
   name: string;
@@ -130,17 +126,24 @@ async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
   }
 
   ogFontsPromise = (async () => {
+    const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
+    if (!origin) {
+      if (invalidVariables.length > 0) {
+        throw new Error(`OG font origin is not configured (${invalidVariables.join(', ')})`);
+      }
+      return [];
+    }
+
     return Promise.all(
-      Object.entries(FONT_URLS).map(async ([weightStr, url]) => {
-        const weight = parseInt(weightStr, 10) as 400 | 700 | 900;
+      OG_FONT_WEIGHTS.map(async (weight) => {
+        const url = ogFontUrl(origin, weight);
         const response = await fetch(url);
         if (!response.ok) {
           throw new Error(`Failed to fetch font from ${url}: ${response.statusText}`);
         }
-        const data = await response.arrayBuffer();
         return {
           name: OG_FONT_NAME,
-          data,
+          data: await response.arrayBuffer(),
           weight,
           style: 'normal' as const,
         };
