@@ -55,11 +55,13 @@ export function ChangelogCharacterLink({
             shareLanding: undefined,
             resolveRoute: resolveChangelogModalRoute,
           },
-          portrait,
-          imageHandoff: decodedImageHandoffFrom(
-            portrait?.url,
-            event.currentTarget.querySelector<HTMLImageElement>('img'),
-          ),
+          openingImage: portrait ? {
+            portrait,
+            handoff: decodedImageHandoffFrom(
+              portrait.url,
+              event.currentTarget.querySelector<HTMLImageElement>('img'),
+            ),
+          } : undefined,
           label,
         });
       }}

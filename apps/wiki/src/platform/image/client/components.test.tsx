@@ -168,6 +168,10 @@ describe('shared image components', () => {
       'src',
       resolvedThumbnailUrl,
     );
+
+    fireEvent.load(screen.getByRole('img', { name: '林若悠' }));
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(modalThumbnail);
+    expect(screen.getByRole('img', { name: '林若悠' })).not.toHaveStyle({ opacity: '0' });
   });
 
   it('starts the complete progressive lifecycle again when the source changes', () => {

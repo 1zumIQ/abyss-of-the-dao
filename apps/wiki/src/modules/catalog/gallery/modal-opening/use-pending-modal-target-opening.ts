@@ -96,7 +96,9 @@ export function useGalleryPendingModalTargetOpening({
         shareLanding: undefined,
         resolveRoute: resolveGalleryRoute,
       },
-      portrait: targetKind === 'character' ? pendingTargetAsset : undefined,
+      openingImage: targetKind === 'character' && pendingTargetAsset
+        ? { portrait: pendingTargetAsset }
+        : undefined,
       label: targetKind === 'lore'
         ? (targetLoreTitle ? `正在打开 ${targetLoreTitle}` : '正在打开设定词条')
         : (targetName ? `正在打开 ${targetName} 详情` : '正在打开人物详情'),

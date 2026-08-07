@@ -36,6 +36,7 @@ import {
   ModalBackdrop,
   useModalFocusContainment,
   useModalInteraction,
+  useRouteModalOpeningState,
 } from '@/modules/catalog/modal/client';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from '@/modules/catalog/sharing/ui';
@@ -247,6 +248,8 @@ function CharacterModalShellContent({
   useApplauseCharacterConsumer(character.id);
   const router = useRouter();
   const { state: modalInteraction } = useModalInteraction();
+  const openingState = useRouteModalOpeningState();
+  const [openingImage] = useState(() => openingState?.image);
   const routerRef = useRef(router);
   const focusScopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -1246,7 +1249,7 @@ function CharacterModalShellContent({
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
             mediaStyle={mediaStyle}
-            imageHandoff={modalInteraction.imageHandoff}
+            openingImage={openingImage}
             imagePreviewButtonRef={previewTriggerRef}
             onOpenImagePreview={openImagePreview}
             contentRef={contentRef}

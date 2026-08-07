@@ -21,7 +21,7 @@ function RouteModalOpeningStateView() {
       ) : (
         <CharacterModalLoadingState
           label={state.label}
-          portrait={state.portrait}
+          image={state.image}
           onCancel={state.onCancel}
         />
       )}

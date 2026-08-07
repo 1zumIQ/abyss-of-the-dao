@@ -127,9 +127,6 @@ export function useModalRouteSession({
       modalRouteTarget.displayPath,
     );
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-    patchModalInteractionState({
-      openingPortrait: undefined,
-    });
 
     return releaseMountedRouteModal;
   }, [
@@ -138,7 +135,6 @@ export function useModalRouteSession({
     isOpeningCancelled,
     modalRouteTarget.displayPath,
     modalRouteTarget.href,
-    patchModalInteractionState,
     router,
     trackMountedRouteModal,
   ]);
