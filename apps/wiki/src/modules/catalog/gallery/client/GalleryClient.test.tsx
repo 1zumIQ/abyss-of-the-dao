@@ -1191,6 +1191,15 @@ describe('GalleryClient', () => {
     const trigger = screen.getByRole('button', { name: '打开页面操作菜单' });
     expect(trigger.closest('.c-action-drawer')).toHaveClass('c-action-drawer--expand-left');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    const rankingsLink = screen.getByRole('link', { name: '人物热度榜' });
+    expect(rankingsLink).toHaveAttribute('href', '/applause/rankings');
+    expect(rankingsLink).toHaveClass(
+      'c-page-header__utility-link',
+      'c-wiki-main-navigation-link',
+    );
+    expect(rankingsLink.closest('.c-action-drawer')).toBeNull();
+
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();

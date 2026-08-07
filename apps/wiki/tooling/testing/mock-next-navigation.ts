@@ -18,6 +18,7 @@ export function createNextNavigationMock(
     })),
     useSearchParams: vi.fn(() => new URLSearchParams()),
     useParams: vi.fn(() => ({})),
+    useSelectedLayoutSegments: vi.fn(() => []),
     notFound: vi.fn(),
     redirect: vi.fn(),
     ...overrides,
