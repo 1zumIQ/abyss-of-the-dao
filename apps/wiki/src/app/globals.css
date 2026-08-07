@@ -9,6 +9,7 @@
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../modules/catalog/modal/embed/close-surface.css";
 @import "../shared/styles/base.css";
+@import "../shared/ui/icon-button.css";
 @import "../shared/styles/scrollbars.css";
 @import "../shared/ui/toast.css";
 @import "../modules/catalog/preferences/ui/migration.css";
