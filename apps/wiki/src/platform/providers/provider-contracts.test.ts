@@ -24,6 +24,9 @@ import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
+  rejectMissingStaticAssetRequest,
+} from '#wiki/provider/static-asset-boundary';
+import {
   createWikiProviderRankingCache as createCloudflareRankingCache,
 } from './cloudflare/ranking-cache';
 import {
@@ -205,6 +208,28 @@ describe('Wiki provider leaf contracts', () => {
     expect(privateAsset?.status).toBe(404);
     expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
     expect(publicRoute).toBeNull();
+  });
+
+  it('answers 404 for missing static assets instead of the app shell', () => {
+    const missingChunk = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/_next/static/chunks/does-not-exist-ABC123.js',
+    ));
+    const barePrefix = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/_next/static',
+    ));
+    const canonicalRoute = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/v53',
+    ));
+    const shareRoute = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/share/abc',
+    ));
+
+    expect(missingChunk?.status).toBe(404);
+    expect(missingChunk?.headers.get('Cache-Control')).toBe('no-store');
+    expect(missingChunk?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(barePrefix?.status).toBe(404);
+    expect(canonicalRoute).toBeNull();
+    expect(shareRoute).toBeNull();
   });
 
   it('keeps modal slot routes private to RSC navigation', () => {

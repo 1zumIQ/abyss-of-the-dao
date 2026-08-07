@@ -2,10 +2,7 @@ import 'server-only';
 
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 
-const NO_STORE_HEADERS = Object.freeze({
-  'Cache-Control': 'no-store',
-  'Cloudflare-CDN-Cache-Control': 'no-store',
-});
+import { notFoundResponse } from './boundary-response';
 
 function isRscRequest(request: Request, pathname: string): boolean {
   return pathname.endsWith('.rsc') || request.headers.get('RSC') === '1';
@@ -18,10 +15,6 @@ function isCurrentModalNamespace(pathname: string): boolean {
 function isLegacyModalNamespace(pathname: string): boolean {
   const [, backgroundVersion, namespace] = pathname.split('/');
   return namespace === 'modal' && normalizeVersionKey(backgroundVersion) !== undefined;
-}
-
-function notFoundResponse(): Response {
-  return new Response(null, { status: 404, headers: NO_STORE_HEADERS });
 }
 
 /**
