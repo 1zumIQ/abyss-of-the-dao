@@ -145,10 +145,10 @@ await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term
   - 插件词条弹窗与内嵌页面会跟随宿主页面主题自动切换。
 
 - **登录优化：**
-  - **修复 Discord 登录**：修复了部分环境（尤其是酒馆内嵌页面）点击 **使用 Discord 登录** 后弹出空白窗口或没有反应、无法完成授权的问题，现在点击登录会直接打开 Discord 授权窗口，登录更稳定可靠。
+  - **修复 Discord 登录**：修复了几乎所有酒馆内嵌页面点击 **使用 Discord 登录** 后弹出空白窗口或没有反应、无法完成授权的问题，现在在大部分较新版本的浏览器/webview 中都恢复了正常。
 
 - **插件优化：**
-  - 修复词条插件错误包裹、创建空白词条的问题，并自动清理历史残留；
+  - 修复可能存在的（极罕见）词条插件错误包裹、创建空白词条的问题（不确定有没有完全修复，如有问题联系我）；
   - 修复词条文本缩进等显示问题。
 
 - **WIKI 体验优化：**
@@ -156,11 +156,3 @@ await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term
   - 修复弹窗相关 BUG：打开深层链接时保留弹窗状态，直接访问弹窗链接不再出错；
   - 修复搜索高亮破坏词条链接和更新内容丢失的问题；
   - 一些 UI 和交互 BUG 修复（**如果有 BUG 欢迎敲我**）。
-
-## 插件安装方式（**不需要手动更新**）
-
-在 **扩展程序** > **酒馆助手** > **脚本** 中新建脚本，将下面这行代码复制粘贴进去，随便起一个标题，保存后刷新页面：
-
-```javascript
-await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js');
-```
