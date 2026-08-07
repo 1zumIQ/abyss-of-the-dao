@@ -8,6 +8,7 @@ import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog
 import { primeModalPageScrollLock } from './modal-page-scroll-lock';
 import { afterNextPaint } from './after-next-paint';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 import { prefetchFullModalRoute } from './prefetch';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
@@ -40,6 +41,7 @@ export type OpenRouteModalInput = {
   navigate?: RouteModalNavigationMode;
   targetKind?: RouteModalTarget['kind'];
   portrait?: WikiPortraitSource;
+  imageHandoff?: DecodedImageHandoff;
   label?: string;
 };
 
@@ -149,6 +151,7 @@ export function RouteModalCoordinatorStateProvider({
     cancelledRef.current = null;
     const openingPortraitPatch = {
       openingPortrait: input.portrait,
+      imageHandoff: input.imageHandoff,
     };
     if (typeof input.context === 'function') {
       const contextFn = input.context;

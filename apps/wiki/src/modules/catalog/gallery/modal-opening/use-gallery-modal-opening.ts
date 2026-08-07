@@ -16,6 +16,7 @@ import {
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
 import type { PortraitPreferences } from '@/modules/catalog/preferences/domain';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,
@@ -109,7 +110,10 @@ export function useGalleryModalOpening({
     };
   }, [characterSequenceEntries, galleryBackgroundSearch, patchModalInteractionState, resolveGalleryRoute, version]);
 
-  const selectCharacter = useCallback((character: GalleryCharacter) => {
+  const selectCharacter = useCallback((
+    character: GalleryCharacter,
+    imageHandoff?: DecodedImageHandoff,
+  ) => {
     const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
     const portrait = galleryPortraitFor(character, portraitVariant);
     const path = characterPathWithPortrait(version, character, portraitVariant);
@@ -130,6 +134,7 @@ export function useGalleryModalOpening({
         resolveRoute: resolveGalleryRoute,
       },
       portrait,
+      imageHandoff,
       label: `正在打开 ${character.name} 详情`,
     });
   }, [characterSequenceEntries, getGalleryModalRouteScope, openRouteModal, portraitPreferences, resolveGalleryRoute, version]);

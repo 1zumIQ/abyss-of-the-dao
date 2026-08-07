@@ -162,7 +162,7 @@ describe('ChangelogCharacterLink', () => {
     expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
   });
 
-  it('keeps the list thumbnail independent from the modal progressive lifecycle', async () => {
+  it('hands the decoded list thumbnail to the modal progressive lifecycle', async () => {
     renderChangelogLink(
       <ThumbnailImage
         source={changelogPortrait}
@@ -170,7 +170,13 @@ describe('ChangelogCharacterLink', () => {
         alt="林若悠"
       />,
     );
-    const listThumbnail = screen.getByRole('img', { name: '林若悠' });
+    const listThumbnail = screen.getByRole('img', { name: '林若悠' }) as HTMLImageElement;
+    const decodedThumbnailUrl = '/_next/image?url=changelog-link.webp&w=256&q=75';
+    Object.defineProperties(listThumbnail, {
+      complete: { configurable: true, value: true },
+      naturalWidth: { configurable: true, value: 256 },
+      currentSrc: { configurable: true, value: decodedThumbnailUrl },
+    });
     await act(async () => {
       fireEvent.load(listThumbnail);
     });
@@ -182,11 +188,7 @@ describe('ChangelogCharacterLink', () => {
     );
     expect(modalThumbnail).toBeInTheDocument();
     expect(modalThumbnail).not.toBe(listThumbnail);
-    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.load(modalThumbnail!);
-    });
+    expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
     expect(document.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ import type {
   ModalRouteResolver,
 } from '@/modules/catalog/modal/contracts';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
 
 export type ModalInteractionVariant = 'gallery' | 'changelog';
 export type ModalCloseStrategy = 'history-first' | 'replace';
@@ -27,6 +28,8 @@ export type ModalInteractionState = {
   suppressDisplayPathSync?: boolean;
   /** Canonical portrait for the currently-opening modal, used by loading.tsx shells. */
   openingPortrait?: WikiPortraitSource;
+  /** Explicit decoded gallery/changelog resource shown until the matching original loads. */
+  imageHandoff?: DecodedImageHandoff;
 };
 
 type ModalInteractionContextValue = {

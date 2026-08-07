@@ -67,8 +67,16 @@ function sha256(value: string): `sha256:${string}` {
   return `sha256:${createHash('sha256').update(value, 'utf8').digest('hex')}`;
 }
 
-function payload(value: unknown): CatalogSearchPayload {
-  const bytes = canonicalizeJson(value);
+const prettyJsonIndent = 2;
+
+function formatPayloadBytes(value: unknown, pretty: boolean): string {
+  const canonical = canonicalizeJson(value);
+  if (!pretty) return canonical;
+  return `${JSON.stringify(JSON.parse(canonical) as unknown, null, prettyJsonIndent)}\n`;
+}
+
+function payload(value: unknown, pretty = false): CatalogSearchPayload {
+  const bytes = formatPayloadBytes(value, pretty);
   return Object.freeze({ bytes, sha256: sha256(bytes) });
 }
 
@@ -291,7 +299,7 @@ async function buildScopeArtifacts(
     scope,
     documentSetHash,
     documents: [...documents],
-  }));
+  }), true);
   assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
   assertPayloadBudget(`${scope}.legacy.json`, legacy, CATALOG_SEARCH_LIMITS.legacyBytes);
 
@@ -357,7 +365,7 @@ export async function buildCatalogSearchVersionArtifacts({
     searchRevision,
   };
   const manifest = catalogSearchManifestCodec.encode(manifestData);
-  const manifestPayload = payload(manifest);
+  const manifestPayload = payload(manifest, true);
   assertPayloadBudget(
     'manifest.json',
     manifestPayload,

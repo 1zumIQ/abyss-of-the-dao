@@ -44,3 +44,8 @@ export type ImageRequest = Readonly<{
   srcSet?: string;
   sizes?: string;
 }>;
+
+export type DecodedImageHandoff = Readonly<{
+  sourceUrl: string;
+  resourceUrl: string;
+}>;

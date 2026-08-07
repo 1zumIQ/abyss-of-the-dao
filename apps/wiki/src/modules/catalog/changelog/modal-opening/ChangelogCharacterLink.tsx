@@ -4,6 +4,7 @@ import type { ComponentProps, MouseEvent } from 'react';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import { IntentLink } from '@/shared/ui/IntentLink';
+import { decodedImageHandoffFrom } from '@/modules/catalog/character/contracts';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 
 type ChangelogCharacterLinkProps = Omit<
@@ -55,6 +56,10 @@ export function ChangelogCharacterLink({
             resolveRoute: resolveChangelogModalRoute,
           },
           portrait,
+          imageHandoff: decodedImageHandoffFrom(
+            portrait?.url,
+            event.currentTarget.querySelector<HTMLImageElement>('img'),
+          ),
           label,
         });
       }}

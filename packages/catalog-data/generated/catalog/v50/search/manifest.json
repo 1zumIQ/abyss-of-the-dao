@@ -1,1 +1,54 @@
-{"data":{"format":{"documentSchemaVersion":1,"engineVersion":"3.1.18","oramaSchemaFingerprint":"orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials","persistenceFormatVersion":1,"rankingFingerprint":"catalog-ranking:v1:exact,important,pinyin,content,initials:boost=3,2,1:bm25","tokenizerFingerprint":"orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"},"generatedAt":"2026-08-03T12:00:02.000Z","scopes":{"characters":{"artifacts":{"legacy":{"sha256":"sha256:68041e29b8fc67456bda7529a7751690e4f07f26bb17e3cd8e859a4f63d9bba5"},"orama":{"sha256":"sha256:8d10a93b249060609db2a405d22e0729041d719d04cc35907cda5787273ddcff"}},"documentCount":146,"documentSetHash":"sha256:d1b59e25c9587543ea29b5a8d3994a136e6835247c4c6a2511cd7d7772637194"},"fortunes":{"artifacts":{"legacy":{"sha256":"sha256:469eeca83c689d5622db31c6042fd774fa31b36aff41d4c2998c1892331aa8e6"},"orama":{"sha256":"sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"}},"documentCount":749,"documentSetHash":"sha256:182542ba343827b3d4802e2268a7bd7ddceb19a62595363d4a557fd114faa30d"},"lore":{"artifacts":{"legacy":{"sha256":"sha256:f21b38b80020cb9830d4e687658e6f73a0db3f6a9c27b2cfdf049c828f24e51d"},"orama":{"sha256":"sha256:470bf23b5f637d82a3a67b5da03b3b630e794d11b61890307fd9c5a34fe2d081"}},"documentCount":133,"documentSetHash":"sha256:7cfbab8a0fe5a17bb8d8fde6a4bf5e7389267a315d09f1ab4e054b5e815a99a9"}},"searchRevision":"sha256:9f9c5d21550180abc90047aea358ffae9bc749047863708fa6667daf1d7870cf","sourceVersion":"v50"},"schemaVersion":1}
+{
+  "data": {
+    "format": {
+      "documentSchemaVersion": 1,
+      "engineVersion": "3.1.18",
+      "oramaSchemaFingerprint": "orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials",
+      "persistenceFormatVersion": 1,
+      "rankingFingerprint": "catalog-ranking:v1:exact,important,pinyin,content,initials:boost=3,2,1:bm25",
+      "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
+    },
+    "generatedAt": "2026-08-07T12:00:32.000Z",
+    "scopes": {
+      "characters": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:f3b2cad06ab5a9ffbadddee8e1ca72dae5d3d5fd8deddf1e7e9d0ca1c8de1351"
+          },
+          "orama": {
+            "sha256": "sha256:8d10a93b249060609db2a405d22e0729041d719d04cc35907cda5787273ddcff"
+          }
+        },
+        "documentCount": 146,
+        "documentSetHash": "sha256:d1b59e25c9587543ea29b5a8d3994a136e6835247c4c6a2511cd7d7772637194"
+      },
+      "fortunes": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:0848cc190a564f87a4d5d0bad84a1f3eb7acc62484bb681cee57bf86569236ba"
+          },
+          "orama": {
+            "sha256": "sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"
+          }
+        },
+        "documentCount": 749,
+        "documentSetHash": "sha256:182542ba343827b3d4802e2268a7bd7ddceb19a62595363d4a557fd114faa30d"
+      },
+      "lore": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:fee104ba661c8d25b5901a76930078df3c001057680fcb284dc4e3cbe424a123"
+          },
+          "orama": {
+            "sha256": "sha256:470bf23b5f637d82a3a67b5da03b3b630e794d11b61890307fd9c5a34fe2d081"
+          }
+        },
+        "documentCount": 133,
+        "documentSetHash": "sha256:7cfbab8a0fe5a17bb8d8fde6a4bf5e7389267a315d09f1ab4e054b5e815a99a9"
+      }
+    },
+    "searchRevision": "sha256:60e9a2bf1d0d558ec17345780e8fa446613eeb8bcfe49f465531422147861d32",
+    "sourceVersion": "v50"
+  },
+  "schemaVersion": 1
+}

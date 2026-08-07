@@ -124,6 +124,52 @@ describe('shared image components', () => {
     expect(original).not.toHaveStyle({ opacity: '0' });
   });
 
+  it('hands an already decoded thumbnail to the progressive image while the original loads', () => {
+    const handoffPortrait = {
+      ...portrait,
+      url: `${portrait.url}?handoff`,
+    };
+    const resolvedThumbnailUrl = '/_next/image?url=lin.webp&w=1200&q=75';
+    const thumbnailRender = render(
+      <ThumbnailImage source={handoffPortrait} sizes="12rem" alt="林若悠" />,
+    );
+    const galleryThumbnail = screen.getByRole('img', { name: '林若悠' }) as HTMLImageElement;
+    Object.defineProperty(galleryThumbnail, 'currentSrc', {
+      configurable: true,
+      value: resolvedThumbnailUrl,
+    });
+    const handoff = {
+      sourceUrl: handoffPortrait.url,
+      resourceUrl: galleryThumbnail.currentSrc,
+    };
+    thumbnailRender.unmount();
+
+    render(
+      <ProgressiveImage
+        source={handoffPortrait}
+        handoff={handoff}
+        alt="林若悠"
+        loadingFallback={<span>正在加载</span>}
+      />,
+    );
+
+    const modalThumbnail = document.querySelector<HTMLImageElement>(
+      '[data-image-layer="thumbnail"]',
+    );
+    expect(modalThumbnail).toHaveAttribute('src', resolvedThumbnailUrl);
+    expect(modalThumbnail).toHaveAttribute('data-unoptimized', 'true');
+    expect(modalThumbnail).not.toHaveAttribute('data-placeholder', 'blur');
+    expect(modalThumbnail).not.toHaveAttribute('data-blur-data-url');
+    expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveStyle({ opacity: '0' });
+
+    fireEvent.load(modalThumbnail!);
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toHaveAttribute(
+      'src',
+      resolvedThumbnailUrl,
+    );
+  });
+
   it('starts the complete progressive lifecycle again when the source changes', () => {
     const nextPortrait = { ...portrait, url: `${portrait.url}?female` };
     const { rerender } = render(
@@ -134,7 +180,12 @@ describe('shared image components', () => {
     expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
 
     rerender(
-      <ProgressiveImage source={nextPortrait} alt="韩立" fallback={<span>韩立</span>} />,
+      <ProgressiveImage
+        source={nextPortrait}
+        handoff={{ sourceUrl: portrait.url, resourceUrl: '/stale-thumbnail.webp' }}
+        alt="韩立"
+        fallback={<span>韩立</span>}
+      />,
     );
 
     expect(document.querySelector('[data-image-layer="thumbnail"]')).toHaveAttribute(

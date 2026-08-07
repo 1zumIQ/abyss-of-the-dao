@@ -1246,6 +1246,7 @@ function CharacterModalShellContent({
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
             mediaStyle={mediaStyle}
+            imageHandoff={modalInteraction.imageHandoff}
             imagePreviewButtonRef={previewTriggerRef}
             onOpenImagePreview={openImagePreview}
             contentRef={contentRef}
