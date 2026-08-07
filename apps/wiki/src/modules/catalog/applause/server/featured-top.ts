@@ -37,15 +37,6 @@ export function unavailableFeaturedTop(): ApplauseFeaturedTop {
   return { state: 'unavailable' };
 }
 
-export function unavailableFeaturedTopByVersion(
-  publishedVersionKeys: readonly string[],
-): ApplauseFeaturedTopByVersion {
-  return Object.fromEntries(publishedVersionKeys.map((version) => [
-    version,
-    unavailableFeaturedTop(),
-  ])) as ApplauseFeaturedTopByVersion;
-}
-
 function resolveTop(
   weekId: string,
   candidates: readonly WeeklySortableCharacter[],

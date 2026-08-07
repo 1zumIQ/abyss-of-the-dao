@@ -13,9 +13,11 @@ DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
 DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
 DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
+APPLAUSE_CRON_TOKEN=<任意随机串；周界 cron 内部失效路由的共享凭证>
 ```
 
 - Production、Preview、Development 的 Redis namespace、共享 HMAC 与会话密钥必须分别隔离。
+- `APPLAUSE_CRON_TOKEN` 是 Cloudflare Wiki Worker 周界 cron（每周日 16:05 UTC = 北京时间周一 00:05）的内部请求凭证：`scheduled()` 把它作为 `x-applause-cron-token` header 派发到 `POST /api/cron/applause-revalidate`，route 校验后才执行 `revalidatePath` 失效所有 Gallery 版本页与排行榜 layout。未配置该变量时 cron 与 route 都 fail closed（跳过并记录日志，返回 403），不影响公开页面；Vercel 线不配置 cron，只依赖页面级 `revalidate = 604800` 兜底。
 - Production 使用独立 Discord Application。Preview 与 Development 使用另一个非生产 Application。
 - Production、Preview 和 Development 的 callback 都由 `DAOYUAN_AUTH_ORIGIN` 补全，且不带查询参数。
 - Preview Discord Application 注册裸 callback。测试者必须先通过 Deployment Protection 进入 Preview；禁止将 Vercel automation bypass token 放入 OAuth URL。自动化需要绕过保护时，只能在受控请求的服务端 header 中使用 token。

@@ -43,6 +43,42 @@ export function wikiCronOrigin(env: Readonly<Record<string, string | undefined>>
   return siteUrl ?? DEFAULT_WIKI_ORIGIN;
 }
 
+export type WeeklyCronDispatchResult =
+  | { dispatched: false }
+  | { dispatched: true; status: number };
+
+export type WeeklyCronDispatchOptions = {
+  env?: Readonly<Record<string, string | undefined>>;
+  log?: (record: Record<string, unknown>) => void;
+};
+
+/**
+ * The weekly scheduled() entry point: dispatches one internal POST to the
+ * revalidation route and fails closed when the deployment token is absent.
+ * `dispatch` runs the request through the real vinext fetch handler so the
+ * route executes inside a request context (edge purge included).
+ */
+export async function dispatchWeeklyCronRevalidation(
+  dispatch: (request: Request) => Promise<Response>,
+  options: WeeklyCronDispatchOptions = {},
+): Promise<WeeklyCronDispatchResult> {
+  const token = readCronToken(options.env);
+  if (!token) {
+    options.log?.({
+      event: 'skipped',
+      reason: `missing ${APPLAUSE_CRON_TOKEN_ENV}`,
+    });
+    return { dispatched: false };
+  }
+  const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
+  const response = await dispatch(request);
+  options.log?.({
+    event: 'completed',
+    status: response.status,
+  });
+  return { dispatched: true, status: response.status };
+}
+
 /**
  * Invalidates every published Gallery version page (their previous-week
  * Top N changes exactly at the Beijing Monday boundary) and the rankings

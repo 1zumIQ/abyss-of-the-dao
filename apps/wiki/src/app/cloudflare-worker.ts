@@ -10,9 +10,7 @@ import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
-  buildWeeklyCronRequest,
-  readCronToken,
-  wikiCronOrigin,
+  dispatchWeeklyCronRevalidation,
 } from '@/modules/catalog/applause/server';
 
 export default {
@@ -28,22 +26,19 @@ export default {
 
   async scheduled(controller, environment, context) {
     // Weekly Beijing Monday boundary: regenerate every Gallery version page
-    // (previous-week Top N) and the rankings board subtree. The token var is
-    // a deployment input; without it the cron stays disabled (fail closed).
-    const token = readCronToken();
-    if (!token) {
-      console.info('[applause-cron]', {
-        event: 'skipped',
-        reason: 'missing APPLAUSE_CRON_TOKEN',
-      });
-      return;
-    }
-    const request = buildWeeklyCronRequest(wikiCronOrigin(), token);
-    const response = await handler.fetch(request, environment, context);
-    console.info('[applause-cron]', {
-      event: 'completed',
-      scheduledAt: new Date(controller.scheduledTime).toISOString(),
-      status: response.status,
-    });
+    // (previous-week Top N) and the rankings board subtree. Dispatched
+    // through the real fetch handler so the route runs with a request
+    // context (edge purge included).
+    await dispatchWeeklyCronRevalidation(
+      async (request) => handler.fetch(request, environment, context),
+      {
+        log(record) {
+          console.info('[applause-cron]', {
+            scheduledAt: new Date(controller.scheduledTime).toISOString(),
+            ...record,
+          });
+        },
+      },
+    );
   },
 } satisfies ExportedHandler<CloudflareEnv>;
