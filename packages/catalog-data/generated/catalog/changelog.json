@@ -233,6 +233,122 @@
             }
           },
           {
+            "name": "叶焚渊",
+            "settings": [],
+            "textUpdatedFields": [],
+            "gender": "女",
+            "realm": "合体中期",
+            "realmTier": "合体期",
+            "affiliation": "散修",
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.4c881b3a77.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAAAQAgCdASoHAAoAAkA4JZwCdAYq1kqUlZGAAP6cPJClkrDnIrnkb72W9/G/4x87qhJioy1MvZy1FNgenKn0QsAvfKQPzkNx/aWwXskXyfsrS0AA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.f3900871b6.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZwC7AEPEBo0XEL4AP77k0Tv3+5wSVAuy1pYjXekF1IR5QinrHeDqblsAAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.f3900871b6.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAAAQAgCdASoHAAoAAkA4JZwC7AEPEBo0XEL4AP77k0Tv3+5wSVAuy1pYjXekF1IR5QinrHeDqblsAAAA"
+            }
+          },
+          {
+            "name": "姬觅弥",
+            "settings": [],
+            "textUpdatedFields": [],
+            "gender": "女",
+            "realm": "金丹初期",
+            "realmTier": "金丹期",
+            "affiliation": "散修",
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E8%A7%85%E5%BC%A5.image.187624eadc.webp",
+                "width": 1199,
+                "height": 1312,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoJAAoAAkA4JZQAAxPD73hBAAD+9kHNKqfMefnpB5ulEIOiXQPC+jx/1GlWNsR9IHP7+e5/0HnWVL3AS80SAdIAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E8%A7%85%E5%BC%A5.image.2b065e2e5c.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JQBOgCHePfpvONAA/sKtIeLCObeXrDhr2H8HoTV+FIqolFRW4AO7JE3P7Nsk+n0FXO20kvUxxrSIIAAAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E8%A7%85%E5%BC%A5.image.2b065e2e5c.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JQBOgCHePfpvONAA/sKtIeLCObeXrDhr2H8HoTV+FIqolFRW4AO7JE3P7Nsk+n0FXO20kvUxxrSIIAAAAA=="
+            }
+          },
+          {
+            "name": "燕重微",
+            "settings": [],
+            "textUpdatedFields": [],
+            "gender": "男",
+            "realm": "筑基后期",
+            "realmTier": "筑基期",
+            "affiliation": "散修",
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%87%95%E9%87%8D%E5%BE%AE.image.562c7b5247.webp",
+                "width": 1198,
+                "height": 1313,
+                "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAABQAgCdASoJAAoAAkA4JZwCdAYuv2wnL55HCAAA/vKNTBz53uL8amPmMmtB3M7b+VTcwyG7Nq/5l/IJmyxhjXU7GgJ8UWxDc+aGqv8zA11HSw8io4LmgAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%87%95%E9%87%8D%E5%BE%AE.image.85a53821c5.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwAApyqKhAKKQAA/vNhZzAx46/zr3fSfGwEb5PH8E+ChY/WUmBK4E94V/c3z+NLg78927xcAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%87%95%E9%87%8D%E5%BE%AE.image.85a53821c5.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwAApyqKhAKKQAA/vNhZzAx46/zr3fSfGwEb5PH8E+ChY/WUmBK4E94V/c3z+NLg78927xcAA=="
+            }
+          },
+          {
+            "name": "林素铃",
+            "settings": [],
+            "textUpdatedFields": [],
+            "gender": "女",
+            "realm": "金丹后期",
+            "realmTier": "金丹期",
+            "affiliation": "万法宗",
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E7%B4%A0%E9%93%83.image.0c3d725bda.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYwC7ADzdEWsAAD+/A2xRqqHsD1MMD8T/mQBX5G8CVs9VV3uHVa988QdMSsJKwLWkhjmPYYdukbAAAA="
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E7%B4%A0%E9%93%83.image.b7cfb7625a.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZwCdAEXfuCscAAA/upVpbszY8CUELx1+643S3ruYtjV1McZTL8ZRnXgtqYMG8YAAA=="
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E7%B4%A0%E9%93%83.image.b7cfb7625a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZwCdAEXfuCscAAA/upVpbszY8CUELx1+643S3ruYtjV1McZTL8ZRnXgtqYMG8YAAA=="
+            }
+          },
+          {
             "name": "顾清清",
             "settings": [],
             "textUpdatedFields": [],
