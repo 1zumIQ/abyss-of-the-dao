@@ -26,6 +26,7 @@ function deploymentInput(target: 'preview' | 'production') {
     DAOYUAN_DISCORD_CLIENT_SECRET: 'discord-value',
     DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
     APPLAUSE_IP_HMAC_SECRET: HMAC_SECRET,
+    APPLAUSE_CRON_TOKEN: 'cron-token',
     ...(target === 'production'
       ? { DAOYUAN_PRODUCTION_READINESS_SECRET: READINESS_SECRET }
       : {}),

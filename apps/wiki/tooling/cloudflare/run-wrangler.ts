@@ -52,6 +52,7 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_AUTH_SESSION_SECRET: nonEmptyStringSchema,
   APPLAUSE_IP_HMAC_SECRET: nonEmptyStringSchema,
   DAOYUAN_PRODUCTION_READINESS_SECRET: readinessSecretSchema.optional(),
+  APPLAUSE_CRON_TOKEN: nonEmptyStringSchema.optional(),
   KV_REST_API_URL: bareHttpsOriginSchema,
   KV_REST_API_TOKEN: nonEmptyStringSchema,
   NEXT_PUBLIC_SITE_URL: bareHttpsOriginSchema,
@@ -147,6 +148,7 @@ export function parseDeploymentInput(
 
 export const RUNTIME_VARIABLES = [
   'APPLAUSE_IP_HMAC_SECRET',
+  'APPLAUSE_CRON_TOKEN',
   'DAOYUAN_AUTH_SESSION_SECRET',
   'DAOYUAN_DISCORD_CLIENT_SECRET',
   'DAOYUAN_PRODUCTION_READINESS_SECRET',
