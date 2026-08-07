@@ -1,0 +1,69 @@
+import type { Route } from 'next';
+import Link from 'next/link';
+
+import { getApplauseBadgeTier } from '@daoyuan/catalog/applause/domain/ranking';
+
+import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
+import { ApplauseRankBadge } from '@/modules/catalog/applause/ui/ApplauseRankBadge';
+import { TextAvatar } from '@/modules/catalog/character/ui/TextAvatar';
+import { ThumbnailImage } from '@/platform/image/client';
+
+const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
+const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 60vw, 17rem';
+const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 42vw, 13.5rem';
+
+/** Top-three hero: DOM order stays 1-2-3; CSS visually seats #1 in the center. */
+export function RankingsPodium({
+  entries,
+}: {
+  entries: RankingsBoardPresentationEntry[];
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <ol className="c-rankings-board__podium" aria-label="本期前三名">
+      {entries.map((entry) => (
+        <li
+          key={entry.characterId}
+          className="c-rankings-board__podium-item"
+          data-rank={entry.rank}
+        >
+          <Link href={entry.href as Route} className="c-rankings-board__podium-link">
+            <span className="c-rankings-board__podium-portrait">
+              <ThumbnailImage
+                source={entry.portrait}
+                sizes={entry.rank === 1 ? FIRST_PORTRAIT_SIZES : PODIUM_PORTRAIT_SIZES}
+                coverAspectRatio={PODIUM_PORTRAIT_ASPECT_RATIO}
+                alt={entry.name}
+                fallback={(
+                  <TextAvatar alt={entry.name} text={entry.name.slice(0, 2)} />
+                )}
+                loading="eager"
+                decoding="async"
+              />
+              <ApplauseRankBadge
+                className="c-rankings-board__podium-badge"
+                resolution="2x"
+                shadow="lg"
+                visual={{
+                  state: 'ranked',
+                  tier: getApplauseBadgeTier(entry.rank),
+                  rank: entry.rank,
+                }}
+              />
+            </span>
+            <span className="c-rankings-board__podium-name">{entry.name}</span>
+            {entry.affiliation ? (
+              <span className="c-rankings-board__podium-affiliation">
+                {entry.affiliation}
+              </span>
+            ) : null}
+            <span className="c-rankings-board__podium-count">
+              <strong>{entry.formattedCount}</strong>
+              次点赞
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}
