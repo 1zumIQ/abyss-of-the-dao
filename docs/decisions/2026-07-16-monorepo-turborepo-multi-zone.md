@@ -262,14 +262,19 @@ shadcn 配置使用 `rsc: true`。每个 Next app 保留自己的 `globals.css` 
 ### 12. Tasks、缓存与命令兼容
 
 公开 pnpm command 由根命令转发到 Turbo 或精确 workspace filter；Workshop 独立开发入口
-显式包含 Provider，避免同名命令受隐含环境变量影响。
+显式包含 Provider，避免同名命令受隐含环境变量影响。Dev 入口按平台双线：无后缀入口
+默认 Cloudflare 运行时（与 `build` 默认 Cloudflare 一致），Vercel 运行时显式用
+`dev:vercel`。
 
 ```text
 pnpm dev
+pnpm dev:cloudflare
+pnpm dev:vercel
 pnpm dev:wiki
 pnpm dev:workshop:cloudflare
 pnpm dev:workshop:vercel
 pnpm dev:scripts
+pnpm dev:check-ip
 pnpm build
 pnpm build:data
 pnpm build:script
@@ -281,7 +286,10 @@ pnpm release:script:prod
 pnpm release:script:preview
 ```
 
-本地端口：Wiki 3000、Workshop 3001、Scripts 3002。三个 app 都通过各自已链接项目的 `vercel dev` 启动。每个 zone 返回 `X-Daoyuan-Zone`，用于端口复用检查和 rewrite 排障。
+本地端口：Wiki 3000、Workshop 3001、Scripts 3002、Check IP 3003。全量 `pnpm dev` 运行
+各 app 的 `dev:cloudflare` 任务（Wiki/Check IP 用 vinext、Workshop 用 Cloudflare
+开发运行时、Scripts 用 next dev）；`pnpm dev:vercel` 通过各自已链接项目的 `vercel dev`
+启动。每个 zone 返回 `X-Daoyuan-Zone`，用于端口复用检查和 rewrite 排障。
 
 Remote Cache 只用于确定性、无副作用任务。Dev、release、publish、外部同步、migration 与真实 Redis provider test 禁止缓存。未登录 Vercel 的开发者仍可使用本地 Turbo cache。
 

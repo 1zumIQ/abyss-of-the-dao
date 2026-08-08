@@ -264,13 +264,19 @@ describe('monorepo operational safety', () => {
   });
 
   it('selects one Wiki build provider at each supported entry point', () => {
-    expect(rootPackage.scripts?.dev).toContain(
+    expect(rootPackage.scripts?.dev).toBe('pnpm dev:cloudflare');
+    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
       'WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001',
     );
-    expect(rootPackage.scripts?.dev).toContain(
+    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
       'SCRIPTS_ZONE_ORIGIN=http://127.0.0.1:3002',
     );
-    expect(rootPackage.scripts?.dev).toContain('turbo run dev:vercel');
+    expect(rootPackage.scripts?.['dev:cloudflare']).toContain(
+      'turbo run dev:cloudflare',
+    );
+    expect(rootPackage.scripts?.['dev:vercel']).toContain(
+      'turbo run dev:vercel',
+    );
     expect(rootPackage.scripts?.build).toBe('pnpm build:cloudflare');
     expect(rootPackage.scripts?.['build:cloudflare']).toContain(
       'DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare',
