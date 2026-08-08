@@ -6,6 +6,7 @@
   "scripts": {
     "predev": "pnpm build:test-assets",
     "dev": "next dev --hostname 127.0.0.1 --port 3002",
+    "dev:cloudflare": "pnpm dev",
     "predev:vercel": "pnpm build:test-assets",
     "dev:vercel": "pnpm exec vercel dev --listen 127.0.0.1:3002",
     "build": "pnpm build:test-assets && next build",

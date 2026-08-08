@@ -76,7 +76,7 @@
       ],
       "outputs": ["public/scripts/*/latest/**"]
     },
-    "dev": {
+    "dev:cloudflare": {
       "cache": false,
       "passThroughEnv": [
         "DAOYUAN_ENABLE_AGENT_FRIENDLY",

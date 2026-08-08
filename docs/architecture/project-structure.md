@@ -698,12 +698,14 @@ Wiki 显式 `@source` 扫描 `apps/wiki/src`、`packages/ui/src` 与 `packages/c
 根命令：
 
 ```text
-pnpm dev             # Wiki + Workshop + Scripts + Check IP
-pnpm dev:wiki        # Wiki 3000
-pnpm dev:workshop:cloudflare # Workshop Cloudflare runtime，3001
-pnpm dev:workshop:vercel     # Workshop Vercel runtime，3001
-pnpm dev:scripts     # Scripts 3002
-pnpm dev:check-ip    # Check IP 3003
+pnpm dev                      # Wiki + Workshop + Scripts + Check IP（Cloudflare 运行时，默认平台）
+pnpm dev:cloudflare           # 同上，显式 Cloudflare 运行时
+pnpm dev:vercel               # Wiki + Workshop + Scripts + Check IP（Vercel 运行时）
+pnpm dev:wiki                 # Wiki 3000（Cloudflare）
+pnpm dev:workshop:cloudflare  # Workshop Cloudflare runtime，3001
+pnpm dev:workshop:vercel      # Workshop Vercel runtime，3001
+pnpm dev:scripts              # Scripts 3002（next dev）
+pnpm dev:check-ip             # Check IP 3003（Cloudflare）
 pnpm build           # 完整仓库
 pnpm test            # Turbo：各 workspace unit/integration + Workshop Workflow
 pnpm test:workflow   # 只执行 Workshop Local World integration suite
