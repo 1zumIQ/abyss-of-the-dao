@@ -21,12 +21,12 @@ import {
 
 export default {
   async fetch(request, environment, context) {
+    const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
+    if (privateAssetResponse) return privateAssetResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
     if (missingStaticAssetResponse) return missingStaticAssetResponse;
     const modalRouteResponse = rejectDirectModalRouteRequest(request);
     if (modalRouteResponse) return modalRouteResponse;
-    const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
-    if (privateAssetResponse) return privateAssetResponse;
     const characterRegistryResponse = await serveCharacterRegistryAsset(
       request,
       environment.ASSETS,
