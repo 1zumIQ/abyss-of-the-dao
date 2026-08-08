@@ -3259,7 +3259,7 @@ const termsUiAllowedEdges = [
 
 const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.client-data.domain', to: 'catalog.versioning' },
-  { from: 'catalog.client-data.domain', to: 'catalog-data.artifacts' },
+  { from: 'catalog.client-data.domain', to: 'catalog.character.domain' },
   { from: 'catalog.client-data.domain', to: 'catalog.lore.domain' },
   { from: 'catalog.client-data.client', to: 'catalog.client-data.domain' },
   { from: 'catalog.client-data.client', to: 'catalog.versioning' },

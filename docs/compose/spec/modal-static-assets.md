@@ -1,6 +1,6 @@
 ---
 feature: modal-static-assets
-status: designed
+status: in-progress
 updated: 2026-08-09
 branch: compose/modal-static-assets
 commits: e30f24a93440c7dbcdb6c004a8e79890d1f7d54a..<head-sha>
@@ -57,7 +57,7 @@ Tests cover the Character domain codec, envelope decoding and identity rejection
 - [x] T3: Replace found-character modal RSC payloads with descriptors — acceptance: canonical-name, alias redirect, not-found, and missing-version behavior is preserved while a found route result contains asset identities rather than character/link arrays (covers: S3, S4; depends: T2)
 - [x] T4: Load and render modal assets on the client — acceptance: both resources start concurrently, validated data renders the existing character modal, and failure supports retry and close without exposing unvalidated content (covers: S3; depends: T3)
 - [x] T5: Verify the integrated delivery — acceptance: focused tests, Wiki typecheck/lint, and Cloudflare Wiki build pass, and emitted artifacts demonstrate both canonical prerender output and direct static modal assets (covers: S2, S3, S4, S5; depends: T4)
-- [ ] T6: Move the CharacterRecord codec to Catalog domain — acceptance: Catalog Data and Wiki modal codecs reuse the explicit Catalog character contract with no duplicated field schema or browser import from Catalog Data artifacts (covers: S3, S5)
+- [x] T6: Move the CharacterRecord codec to Catalog domain — acceptance: Catalog Data and Wiki modal codecs reuse the explicit Catalog character contract with no duplicated field schema or browser import from Catalog Data artifacts (covers: S3, S5)
 - [ ] T7: Generate one typed modal asset manifest with the assets — acceptance: one deterministic generator result produces every fingerprinted JSON body and a compact typed module whose identities and timestamps are the exact resource values, covering canonical, alias, missing-version and shared-links cases (covers: S3, S4, S5; depends: T6)
 - [ ] T8: Replace request-time descriptor/fallback work with manifest lookup — acceptance: both intercepted modal routes resolve from the generated module in O(1), the private descriptor request boundary is removed, and the request graph cannot invoke Catalog/Lore loaders, projection creation, image projection or SHA-256 (covers: S1, S3, S4; depends: T7)
 - [ ] T9: Remove browser body hashing for fingerprinted modal assets — acceptance: asset references bind revision to pathname, the client retains bounded unknown decoding and source identity checks, ordinary API revision-header validation remains unchanged, and retry/close behavior is preserved (covers: S3, S4, S5; depends: T7)

@@ -4,10 +4,9 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  GENDERS,
-  REALM_TIERS,
-  WORLDS,
-} from '@daoyuan/catalog/character/domain';
+  characterImageSizeSchema,
+  characterRecordSchema,
+} from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
@@ -27,52 +26,6 @@ const canonicalIsoTimestampSchema = z.string().refine((value) => {
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 }, { message: 'Expected a canonical ISO timestamp' });
 
-const characterImageSizeSchema = z.object({
-  width: positiveSafeIntegerSchema,
-  height: positiveSafeIntegerSchema,
-});
-
-const portraitAssetSchema = z.strictObject({
-  url: z.string().url(),
-  width: positiveSafeIntegerSchema,
-  height: positiveSafeIntegerSchema,
-  blurDataURL: z.string().regex(/^data:image\/webp;base64,/u),
-  og: z.strictObject({
-    url: z.string().url(),
-    width: positiveSafeIntegerSchema,
-    height: positiveSafeIntegerSchema,
-  }),
-});
-
-const characterRecordBaseSchema = z.strictObject({
-  id: positiveSafeIntegerSchema,
-  name: z.string().min(1),
-  aliases: z.array(z.string()),
-  enabled: z.boolean(),
-  sourceComment: z.string(),
-  description: z.string().optional(),
-  identity: z.string().optional(),
-  position: z.string().optional(),
-  appearance: z.string().optional(),
-  personality: z.string().optional(),
-  ability: z.string().optional(),
-  deeds: z.string().optional(),
-  affiliation: z.string(),
-  affiliations: z.array(z.string()).optional(),
-  gender: z.enum(GENDERS),
-  world: z.enum(WORLDS),
-  realm: z.string(),
-  realmTier: z.enum(REALM_TIERS),
-  rawText: z.string(),
-  portraits: z.strictObject({
-    default: z.array(portraitAssetSchema),
-    female: z.array(portraitAssetSchema),
-    special: z.array(portraitAssetSchema),
-  }),
-});
-
-const characterRecordSchema = characterRecordBaseSchema;
-
 const datasetIndexStatsSchema = z.object({
   sourceEntries: nonNegativeSafeIntegerSchema,
   characterCount: nonNegativeSafeIntegerSchema,
@@ -84,7 +37,7 @@ const datasetIndexStatsSchema = z.object({
   missingImageCount: nonNegativeSafeIntegerSchema,
   femalePortraitVariantCount: nonNegativeSafeIntegerSchema.optional(),
 });
-const datasetIndexCharacterSchema = characterRecordBaseSchema.pick({
+const datasetIndexCharacterSchema = characterRecordSchema.pick({
   id: true,
   name: true,
   aliases: true,

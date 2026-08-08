@@ -1,4 +1,4 @@
-import { datasetCharacterDataSchema } from '@daoyuan/catalog-data/artifacts';
+import { characterRecordSchema } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import {
   PUBLISHED_VERSION_KEYS,
@@ -99,8 +99,9 @@ export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
-const modalCharacterAssetDataSchema = datasetCharacterDataSchema.extend({
+const modalCharacterAssetDataSchema = z.object({
   sourceVersion: publishedVersionSchema,
+  character: characterRecordSchema,
   generatedAt: canonicalIsoTimestampSchema,
   versionsWithCharacter: z.array(publishedVersionSchema).max(
     PUBLISHED_VERSION_KEYS.length,
