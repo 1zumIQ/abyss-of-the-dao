@@ -20,9 +20,11 @@ export function resolveModalCharacterAssetFromManifest(
   if (!name) return null;
 
   const bucket = manifest.versions[version];
-  const canonicalName = bucket.characters[name]
+  const canonicalName = Object.hasOwn(bucket.characters, name)
     ? name
-    : bucket.aliases[name];
+    : Object.hasOwn(bucket.aliases, name)
+      ? bucket.aliases[name]
+      : undefined;
   if (canonicalName) {
     return {
       kind: 'found',
@@ -34,7 +36,9 @@ export function resolveModalCharacterAssetFromManifest(
     };
   }
 
-  const route = manifest.routes[name];
+  const route = Object.hasOwn(manifest.routes, name)
+    ? manifest.routes[name]
+    : undefined;
   return route ? {
     kind: 'missing-in-version',
     version,

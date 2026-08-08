@@ -1,11 +1,19 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
 } from '@/modules/catalog/client-data/domain';
 import { generateModalCatalogAssets } from './modal-assets';
+
+beforeEach(() => {
+  vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('modal Catalog asset generation', () => {
   it('derives deterministic manifest references from the generated asset set', async () => {
@@ -34,5 +42,28 @@ describe('modal Catalog asset generation', () => {
     expect(character.sourceVersion).toBe(characterReference.identity.sourceVersion);
     expect(links.generatedAt).toBe(linksReference.identity.generatedAt);
     expect(links.sourceVersion).toBe(linksReference.identity.sourceVersion);
+  });
+
+  it('projects portraits through the selected build provider origin', async () => {
+    vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+    vi.stubEnv('DAOYUAN_ASSET_ORIGIN', 'https://cloudflare-assets.example');
+    vi.stubEnv('NEXT_PUBLIC_ASSET_CDN_BASE_URL', 'https://vercel-assets.example');
+
+    const generated = await generateModalCatalogAssets();
+    const reference = generated.manifest.versions.v53.characters['林若悠'];
+    if (!reference) throw new Error('Missing generated modal character');
+    const body = generated.assets.find((asset) => asset.pathname === reference.pathname)?.body;
+    if (!body) throw new Error('Missing generated modal character body');
+    const character = modalCharacterAssetCodec.decodeJson(body).data.character;
+    const portraitUrls = character.portraits.default.flatMap((portrait) => [
+      portrait.url,
+      portrait.og.url,
+    ]);
+
+    expect(portraitUrls.length).toBeGreaterThan(0);
+    expect(portraitUrls.every((url) => (
+      new URL(url).origin === 'https://cloudflare-assets.example'
+    ))).toBe(true);
   });
 });

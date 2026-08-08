@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   materializeModalCatalogAssets,
   materializeModalAssetsManifest,
+  removeRetiredModalDescriptorAssets,
 } from './sync-modal-assets';
 
 const temporaryRoots: string[] = [];
@@ -36,6 +37,21 @@ describe('modal Catalog static asset materialization', () => {
     const relative = path.join('v53', `links.${'a'.repeat(64)}.json`);
     expect(fs.readFileSync(path.join(firstRoot, relative), 'utf8')).toBe(asset.body);
     expect(fs.readFileSync(path.join(secondRoot, relative), 'utf8')).toBe(asset.body);
+  });
+
+  it('removes retired descriptor assets from reused delivery roots', () => {
+    const publicRoot = temporaryDirectory();
+    const clientRoot = temporaryDirectory();
+    const retiredFile = path.join('v53', 'characters', '林若悠.json');
+    for (const root of [publicRoot, clientRoot]) {
+      fs.mkdirSync(path.join(root, path.dirname(retiredFile)), { recursive: true });
+      fs.writeFileSync(path.join(root, retiredFile), '{"retired":true}', 'utf8');
+    }
+
+    removeRetiredModalDescriptorAssets([publicRoot, clientRoot]);
+
+    expect(fs.existsSync(publicRoot)).toBe(false);
+    expect(fs.existsSync(clientRoot)).toBe(false);
   });
 
   it('fails closed for duplicate, oversized, or escaped asset paths', () => {

@@ -398,6 +398,24 @@ describe('catalog changelog migrations', () => {
     });
   });
 
+  it('keeps accepting additive fields inside historical image sizes', () => {
+    const additiveLegacyEntry = {
+      ...legacyEntry,
+      added: [{
+        ...legacyEntry.added[0],
+        imageThumbSize: {
+          ...legacyEntry.added[0]?.imageThumbSize,
+          additive: true,
+        },
+      }],
+    };
+
+    expect(catalogChangelogCodec.decode([additiveLegacyEntry])).toEqual({
+      schemaVersion: 3,
+      data: { entries: [migratedEntry] },
+    });
+  });
+
   it('migrates v2 Envelopes without inventing blur placeholders', () => {
     expect(catalogChangelogCodec.decode({
       schemaVersion: 2,

@@ -18,6 +18,10 @@ const modalAssetTargetRoots = [
   path.join(monorepoRoot, 'apps/wiki/public/_daoyuan/catalog-modal'),
   path.join(monorepoRoot, 'apps/wiki/dist/client/_daoyuan/catalog-modal'),
 ] as const;
+const retiredModalDescriptorRoots = [
+  path.join(monorepoRoot, 'apps/wiki/public/_daoyuan/modal-descriptor'),
+  path.join(monorepoRoot, 'apps/wiki/dist/client/_daoyuan/modal-descriptor'),
+] as const;
 const modalAssetsManifestTarget = path.join(
   monorepoRoot,
   'apps/wiki/src/modules/catalog/client-data/server/generated/modal-assets-manifest.ts',
@@ -44,6 +48,14 @@ export function materializeModalCatalogAssets(
   targetRoots: readonly string[] = modalAssetTargetRoots,
 ): void {
   materializeAssets(assets, '/_daoyuan/catalog-modal/', targetRoots);
+}
+
+export function removeRetiredModalDescriptorAssets(
+  targetRoots: readonly string[] = retiredModalDescriptorRoots,
+): void {
+  for (const targetRoot of targetRoots) {
+    fs.rmSync(targetRoot, { force: true, recursive: true });
+  }
 }
 
 export function materializeModalAssetsManifest(
@@ -97,6 +109,7 @@ function materializeAssets(
 export async function syncModalCatalogAssets(
 ): Promise<void> {
   const { assets, manifest } = await generateModalCatalogAssets();
+  removeRetiredModalDescriptorAssets();
   materializeModalCatalogAssets(assets);
   materializeModalAssetsManifest(manifest);
 }

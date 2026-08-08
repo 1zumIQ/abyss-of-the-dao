@@ -28,7 +28,7 @@ export type RealmTier = (typeof REALM_TIERS)[number];
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
 
-export const characterImageSizeSchema = z.strictObject({
+export const characterImageSizeSchema = z.object({
   width: positiveSafeIntegerSchema,
   height: positiveSafeIntegerSchema,
 });
@@ -78,4 +78,3 @@ export type CharacterImageSize = z.infer<typeof characterImageSizeSchema>;
 export type PortraitAsset = z.infer<typeof portraitAssetSchema>;
 export type CharacterPortraits = z.infer<typeof characterPortraitsSchema>;
 export type CharacterRecord = z.infer<typeof characterRecordSchema>;
-

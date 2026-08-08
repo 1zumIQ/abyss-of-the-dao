@@ -11,8 +11,10 @@ import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
+import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
 import { projectCharacterAssetOrigin } from '@/modules/catalog/character/query';
+import { parseAssetOriginConfig } from '@/platform/assets/config';
 import {
   MODAL_ASSETS_MANIFEST_SCHEMA_VERSION,
   modalAssetsManifestSchema,
@@ -129,6 +131,19 @@ function assetOriginCacheKey(): string {
   ].join(':');
 }
 
+function resolveBuildAssetOrigin(): string | null {
+  const provider = resolvePlatformProvider(
+    process.env,
+    'DAOYUAN_WIKI_PLATFORM_PROVIDER',
+  );
+  return parseAssetOriginConfig(
+    process.env,
+    provider === 'cloudflare'
+      ? 'DAOYUAN_ASSET_ORIGIN'
+      : 'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
+  ).origin;
+}
+
 async function getCharacterAssetResource(
   snapshot: ModalCatalogSnapshot,
   version: VersionKey,
@@ -148,7 +163,7 @@ async function getCharacterAssetResource(
     return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
       sourceVersion: version,
       generatedAt: requireVersionIndex(snapshot, version).generatedAt,
-      character: projectCharacterAssetOrigin(file.character),
+      character: projectCharacterAssetOrigin(file.character, resolveBuildAssetOrigin()),
       versionsWithCharacter: availability.versions,
     });
   });
