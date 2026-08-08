@@ -248,9 +248,16 @@ export function createImageComponents(Image: ImageComponent) {
       // the modal. Keep the handoff layer alive until this component unmounts
       // so mobile compositors do not recycle it during the original-image swap.
       const preserveHandoffLayer = Boolean(handoffResource);
-      const originalStyle: CSSProperties | undefined = originalLoaded
-        ? style
-        : { ...style, opacity: 0 };
+      // `will-change` pins the original to its own composited layer from the
+      // start, so the opacity flip on load is a compositor-only property
+      // change. Without it the flip creates/destroys the layer, and the
+      // layer-tree change forces the surrounding surface (e.g. the
+      // full-screen modal backdrop) to re-raster, dropping frames on mobile.
+      const originalStyle: CSSProperties = {
+        ...style,
+        willChange: 'opacity',
+        ...(originalLoaded ? {} : { opacity: 0 }),
+      };
 
       return (
         <>
