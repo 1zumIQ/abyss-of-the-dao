@@ -260,7 +260,7 @@ export const modalAssetsManifestSchema = z.strictObject({
       });
     }
     for (const [canonicalName, reference] of Object.entries(bucket.characters)) {
-      if (!manifest.routes[canonicalName]) {
+      if (!Object.hasOwn(manifest.routes, canonicalName)) {
         context.addIssue({
           code: 'custom',
           path: ['versions', version, 'characters', canonicalName],
@@ -276,14 +276,19 @@ export const modalAssetsManifestSchema = z.strictObject({
       }
     }
     for (const [alias, canonicalName] of Object.entries(bucket.aliases)) {
-      if (alias in bucket.characters || !bucket.characters[canonicalName]) {
+      if (
+        Object.hasOwn(bucket.characters, alias)
+        || !Object.hasOwn(bucket.characters, canonicalName)
+      ) {
         context.addIssue({
           code: 'custom',
           path: ['versions', version, 'aliases', alias],
           message: 'Modal version alias must resolve to a distinct present character',
         });
       }
-      const route = manifest.routes[alias];
+      const route = Object.hasOwn(manifest.routes, alias)
+        ? manifest.routes[alias]
+        : undefined;
       if (!route || !route.versionsWithCharacter.includes(version)) {
         context.addIssue({
           code: 'custom',
@@ -303,10 +308,16 @@ export const modalAssetsManifestSchema = z.strictObject({
     }
     for (const version of route.versionsWithCharacter) {
       const bucket = manifest.versions[version];
-      const versionCanonicalName = bucket?.characters[routeName]
+      const versionCanonicalName = bucket && Object.hasOwn(bucket.characters, routeName)
         ? routeName
-        : bucket?.aliases[routeName];
-      if (!versionCanonicalName || !bucket?.characters[versionCanonicalName]) {
+        : bucket && Object.hasOwn(bucket.aliases, routeName)
+          ? bucket.aliases[routeName]
+          : undefined;
+      if (
+        !versionCanonicalName
+        || !bucket
+        || !Object.hasOwn(bucket.characters, versionCanonicalName)
+      ) {
         context.addIssue({
           code: 'custom',
           path: ['routes', routeName, 'versionsWithCharacter'],

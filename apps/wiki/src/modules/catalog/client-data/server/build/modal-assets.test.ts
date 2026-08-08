@@ -5,7 +5,10 @@ import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
 } from '@/modules/catalog/client-data/domain';
-import { generateModalCatalogAssets } from './modal-assets';
+import {
+  createVersionAliases,
+  generateModalCatalogAssets,
+} from './modal-assets';
 
 beforeEach(() => {
   vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
@@ -16,6 +19,18 @@ afterEach(() => {
 });
 
 describe('modal Catalog asset generation', () => {
+  it('treats JavaScript prototype names as ordinary aliases', () => {
+    const aliases = createVersionAliases([
+      { name: '林若悠', aliases: ['toString', 'constructor', '__proto__'] },
+    ]);
+
+    expect(Object.keys(aliases)).toEqual(['toString', 'constructor', '__proto__']);
+    expect(Object.hasOwn(aliases, 'toString')).toBe(true);
+    expect(Object.hasOwn(aliases, 'constructor')).toBe(true);
+    expect(Object.hasOwn(aliases, '__proto__')).toBe(true);
+    expect(aliases.__proto__).toBe('林若悠');
+  });
+
   it('derives deterministic manifest references from the generated asset set', async () => {
     const first = await generateModalCatalogAssets();
     const second = await generateModalCatalogAssets();

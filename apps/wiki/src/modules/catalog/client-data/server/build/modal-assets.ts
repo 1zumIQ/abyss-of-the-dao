@@ -215,20 +215,24 @@ function toAssetReference(
   };
 }
 
-function createVersionAliases(index: DatasetIndex): Record<string, string> {
-  const canonicalNames = new Set(index.characters.map((entry) => entry.name));
-  const aliases: Record<string, string> = {};
-  for (const entry of index.characters) {
+type ModalAliasSource = Pick<DatasetIndex['characters'][number], 'aliases' | 'name'>;
+
+export function createVersionAliases(
+  characters: readonly ModalAliasSource[],
+): Record<string, string> {
+  const canonicalNames = new Set(characters.map((entry) => entry.name));
+  const aliases = new Map<string, string>();
+  for (const entry of characters) {
     for (const alias of entry.aliases) {
       if (canonicalNames.has(alias)) continue;
-      const existing = aliases[alias];
+      const existing = aliases.get(alias);
       if (existing && existing !== entry.name) {
         throw new Error(`Ambiguous modal character alias ${alias}`);
       }
-      aliases[alias] = entry.name;
+      aliases.set(alias, entry.name);
     }
   }
-  return aliases;
+  return Object.fromEntries(aliases);
 }
 
 /**
@@ -268,7 +272,7 @@ export async function generateModalCatalogAssets(): Promise<GeneratedModalCatalo
         characters: Object.fromEntries(characterResources.map(({ canonicalName, reference }) => (
           [canonicalName, reference]
         ))),
-        aliases: createVersionAliases(index),
+        aliases: createVersionAliases(index.characters),
       },
     };
   }));
