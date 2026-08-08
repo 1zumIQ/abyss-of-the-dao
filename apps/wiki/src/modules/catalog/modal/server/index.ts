@@ -3,8 +3,11 @@ import 'server-only';
 export {
   getAllModalCharacterAssetParams,
   getModalCharacterAssetRouteData,
+  resolveModalCharacterAssetPage,
+  type ModalCharacterAssetPageParams,
+  type ModalCharacterAssetPageResolution,
   type ModalCharacterAssetRouteData,
-} from './character-asset-projection';
+} from './asset-route';
 export {
   getAllModalCharacterRouteParams,
   getModalCharacterRouteData,
@@ -19,11 +22,9 @@ export {
 } from './lore-projection';
 export {
   resolveModalCharacterPage,
-  resolveModalCharacterAssetPage,
   resolveModalLorePage,
   type ModalCharacterPageParams,
   type ModalCharacterPageResolution,
-  type ModalCharacterAssetPageResolution,
   type ModalLorePageParams,
   type ModalLorePageResolution,
 } from './route-resolution';

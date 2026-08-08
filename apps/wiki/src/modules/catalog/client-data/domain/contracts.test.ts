@@ -7,10 +7,10 @@ import {
   fortuneDescriptionsPath,
   modalCharacterAssetCodec,
   modalCharacterAssetPath,
+  modalAssetsManifestSchema,
   modalLinksAssetCodec,
   modalLinksAssetPath,
-  modalRouteDescriptorAssetPath,
-  modalRouteDescriptorCodec,
+  wikiCatalogAssetReferenceSchema,
 } from './contracts';
 
 const GENERATED_AT = '2026-07-16T11:36:40.000Z';
@@ -117,7 +117,7 @@ describe('Wiki Catalog detail projection contracts', () => {
     expect(() => modalLinksAssetPath('v52', 'sha256:short')).toThrow();
   });
 
-  it('decodes current modal route descriptors and rejects mismatched identities', () => {
+  it('ties modal asset identity to its fingerprinted pathname', () => {
     const reference = {
       pathname: `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
       identity: {
@@ -126,36 +126,50 @@ describe('Wiki Catalog detail projection contracts', () => {
         revision: REVISION,
       },
     };
-    const encoded = modalRouteDescriptorCodec.encode({
-      sourceVersion: 'v52',
-      routeName: '林若悠',
-      resolution: {
-        kind: 'found',
-        version: 'v52',
-        canonicalName: '林若悠',
-        matchedBy: 'name',
-        characterAsset: {
-          ...reference,
-          pathname: `/_daoyuan/catalog-modal/v52/characters/2.${'a'.repeat(64)}.json`,
-        },
-        linksAsset: reference,
-      },
-    });
+    expect(wikiCatalogAssetReferenceSchema.parse(reference)).toEqual(reference);
+    expect(() => wikiCatalogAssetReferenceSchema.parse({
+      ...reference,
+      pathname: `/_daoyuan/catalog-modal/v52/links.${'b'.repeat(64)}.json`,
+    })).toThrow('revision digest');
+  });
 
-    expect(modalRouteDescriptorCodec.decode(encoded)).toEqual(encoded);
-    expect(modalRouteDescriptorAssetPath('v52', '林若悠')).toBe(
-      '/_daoyuan/modal-descriptor/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0.json',
+  it('validates manifest route availability and version asset identities', () => {
+    const versions = Object.fromEntries(
+      ['v49', 'v50', 'v51', 'v52', 'v53'].map((version) => {
+        const digest = version === 'v53' ? 'b'.repeat(64) : 'a'.repeat(64);
+        const reference = {
+          pathname: `/_daoyuan/catalog-modal/${version}/links.${digest}.json`,
+          identity: {
+            sourceVersion: version,
+            generatedAt: GENERATED_AT,
+            revision: `sha256:${digest}`,
+          },
+        };
+        return [version, {
+          linksAsset: reference,
+          characters: version === 'v53'
+            ? { 林若悠: { ...reference, pathname: `/_daoyuan/catalog-modal/v53/characters/2.${digest}.json` } }
+            : {},
+          aliases: version === 'v53' ? { 玉灵宫圣女: '林若悠' } : {},
+        }];
+      }),
     );
-    expect(() => modalRouteDescriptorCodec.decode({
-      ...encoded,
-      schemaVersion: 2,
-    })).toThrow();
-    expect(() => modalRouteDescriptorCodec.decode({
-      ...encoded,
-      data: {
-        ...encoded.data,
-        sourceVersion: 'v51',
+    const manifest = {
+      schemaVersion: 1,
+      routes: {
+        林若悠: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },
+        玉灵宫圣女: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },
       },
-    })).toThrow('version');
+      versions,
+    };
+
+    expect(modalAssetsManifestSchema.parse(manifest)).toEqual(manifest);
+    expect(() => modalAssetsManifestSchema.parse({
+      ...manifest,
+      routes: {
+        ...manifest.routes,
+        林若悠: { canonicalName: '林若悠', versionsWithCharacter: ['v52'] },
+      },
+    })).toThrow('version route');
   });
 });

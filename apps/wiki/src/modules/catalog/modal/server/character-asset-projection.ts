@@ -8,7 +8,7 @@ import {
   getAllModalCharacterAssetRouteParams,
   resolveModalCharacterAssetData,
   type ResolvedModalCharacterAssetData,
-} from '@/modules/catalog/client-data/server';
+} from '@/modules/catalog/client-data/server/modal-assets-manifest';
 
 export type ModalCharacterAssetRouteData = ResolvedModalCharacterAssetData;
 
@@ -21,9 +21,9 @@ export async function getModalCharacterAssetRouteData(
   return resolveModalCharacterAssetData(version, rawName);
 }
 
-export async function getAllModalCharacterAssetParams(): Promise<Array<{
+export function getAllModalCharacterAssetParams(): Array<{
   version: VersionKey;
   name: string;
-}>> {
+}> {
   return getAllModalCharacterAssetRouteParams();
 }

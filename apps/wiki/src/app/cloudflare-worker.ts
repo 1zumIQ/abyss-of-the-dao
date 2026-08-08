@@ -17,10 +17,6 @@ import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
-  prepareModalDescriptorRequest,
-  rejectDirectModalDescriptorRequest,
-} from '#wiki/provider/modal-descriptor-asset';
-import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import {
@@ -29,8 +25,6 @@ import {
 
 export default {
   async fetch(request, environment, context) {
-    const privateModalDescriptorResponse = rejectDirectModalDescriptorRequest(request);
-    if (privateModalDescriptorResponse) return privateModalDescriptorResponse;
     const privatePrerenderResponse = rejectDirectPrerenderAssetRequest(request);
     if (privatePrerenderResponse) return privatePrerenderResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
@@ -42,16 +36,9 @@ export default {
     // Vinext executes this entry under Node while generating prerender output,
     // before a Cloudflare Assets binding exists. That pass must reach the
     // framework renderer; deployed requests use the materialized artifacts.
-    let routedRequest: Request = request;
     if (environment.ASSETS) {
-      const preparedRequest = await prepareModalDescriptorRequest(
-        request,
-        environment.ASSETS,
-      );
-      if (preparedRequest instanceof Response) return preparedRequest;
-      routedRequest = preparedRequest;
       const canonicalPrerenderResponse = await serveCanonicalCharacterPrerender(
-        routedRequest,
+        request,
         environment.ASSETS,
       );
       if (canonicalPrerenderResponse) return canonicalPrerenderResponse;
@@ -63,7 +50,7 @@ export default {
     if (characterRegistryResponse) return characterRegistryResponse;
     const imageResponse = await handleWikiImageOptimization(request, environment);
     if (imageResponse) return imageResponse;
-    return handler.fetch(routedRequest, environment, context);
+    return handler.fetch(request, environment, context);
   },
 
   async scheduled(controller, environment, context) {

@@ -1,7 +1,6 @@
 import 'server-only';
 
 import type { CharacterNavigationEntry } from '@daoyuan/catalog/character/domain';
-import { decodeCharacterRouteName } from '@daoyuan/catalog/character/routes';
 import {
   loadDatasetCharacter,
   loadDatasetIndex,
@@ -15,35 +14,36 @@ import {
 
 import { projectCharacterAssetOrigin } from '@/modules/catalog/character/query';
 import {
+  MODAL_ASSETS_MANIFEST_SCHEMA_VERSION,
+  modalAssetsManifestSchema,
   modalCharacterAssetCodec,
   modalCharacterAssetPath,
   modalLinksAssetCodec,
   modalLinksAssetPath,
-  modalRouteDescriptorAssetPath,
-  modalRouteDescriptorCodec,
-  type ModalCharacterAssetRouteResolution,
+  type ModalAssetsManifest,
   type ModalCharacterAssetData,
   type ModalLinksAssetData,
   type WikiCatalogAssetReference,
 } from '@/modules/catalog/client-data/domain';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,
-} from './projection-resource';
+} from '../projection-resource';
 
 type PublishedDatasetIndex = DatasetIndex & { sourceVersion: VersionKey };
 
 type ModalCatalogSnapshot = Readonly<{
   indexes: ReadonlyMap<VersionKey, PublishedDatasetIndex>;
-  knownCharacterNames: readonly string[];
 }>;
-
-export type ResolvedModalCharacterAssetData = ModalCharacterAssetRouteResolution;
 
 export type MaterializedModalCatalogAsset = Readonly<{
   pathname: string;
   body: string;
+}>;
+
+export type GeneratedModalCatalogAssets = Readonly<{
+  assets: readonly MaterializedModalCatalogAsset[];
+  manifest: ModalAssetsManifest;
 }>;
 
 let snapshotPromise: Promise<ModalCatalogSnapshot> | undefined;
@@ -79,13 +79,9 @@ async function getModalCatalogSnapshot(): Promise<ModalCatalogSnapshot> {
       throw new Error(`Modal Catalog index identity mismatch for ${version}`);
     }
     return [version, { ...index, sourceVersion: version }] as const;
-  })).then((entries) => {
-    const indexes = new Map<VersionKey, PublishedDatasetIndex>(entries);
-    const knownCharacterNames = Array.from(new Set(entries.flatMap(([, index]) => (
-      index.characters.map((character) => character.name)
-    ))));
-    return { indexes, knownCharacterNames };
-  }).catch((error: unknown) => {
+  })).then((entries) => ({
+    indexes: new Map<VersionKey, PublishedDatasetIndex>(entries),
+  })).catch((error: unknown) => {
     snapshotPromise = undefined;
     throw error;
   });
@@ -121,7 +117,6 @@ function resolveAvailability(snapshot: ModalCatalogSnapshot, name: string) {
   const canonical = matches.find((match) => match.matchedBy === 'name') ?? matches[0];
   return {
     canonicalName: canonical.canonicalName,
-    matchedBy: canonical.matchedBy,
     versions: matches.map((match) => match.version),
   };
 }
@@ -205,61 +200,29 @@ function toAssetReference(
   };
 }
 
-export async function resolveModalCharacterAssetData(
-  version: VersionKey,
-  rawName: string,
-): Promise<ResolvedModalCharacterAssetData | null> {
-  const name = decodeCharacterRouteName(rawName).trim();
-  if (!name) return null;
-
-  const snapshot = await getModalCatalogSnapshot();
-  const entry = findCharacterIndexEntry(requireVersionIndex(snapshot, version), name);
-  if (!entry) {
-    const availability = resolveAvailability(snapshot, name);
-    return availability ? {
-      kind: 'missing-in-version',
-      version,
-      canonicalName: availability.canonicalName,
-      matchedBy: availability.matchedBy,
-      versionsWithCharacter: availability.versions,
-    } : null;
+function createVersionAliases(index: DatasetIndex): Record<string, string> {
+  const canonicalNames = new Set(index.characters.map((entry) => entry.name));
+  const aliases: Record<string, string> = {};
+  for (const entry of index.characters) {
+    for (const alias of entry.aliases) {
+      if (canonicalNames.has(alias)) continue;
+      const existing = aliases[alias];
+      if (existing && existing !== entry.name) {
+        throw new Error(`Ambiguous modal character alias ${alias}`);
+      }
+      aliases[alias] = entry.name;
+    }
   }
-
-  const [characterResource, linksResource] = await Promise.all([
-    getCharacterAssetResource(snapshot, version, entry.id, entry.name),
-    getLinksAssetResource(snapshot, version),
-  ]);
-  return {
-    kind: 'found',
-    version,
-    canonicalName: entry.name,
-    matchedBy: entry.name === name ? 'name' : 'alias',
-    characterAsset: toAssetReference(
-      modalCharacterAssetPath(version, entry.id, characterResource.revision),
-      characterResource,
-    ),
-    linksAsset: toAssetReference(
-      modalLinksAssetPath(version, linksResource.revision),
-      linksResource,
-    ),
-  };
+  return aliases;
 }
 
-export async function getAllModalCharacterAssetRouteParams(): Promise<Array<{
-  version: VersionKey;
-  name: string;
-}>> {
-  const { knownCharacterNames } = await getModalCatalogSnapshot();
-  return PUBLISHED_VERSION_KEYS.flatMap((version) => (
-    knownCharacterNames.map((name) => ({ version, name }))
-  ));
-}
-
-export async function getAllMaterializedModalCatalogAssets(): Promise<
-  MaterializedModalCatalogAsset[]
-> {
+/**
+ * Generate immutable JSON assets and their typed lookup manifest from the same
+ * in-memory projection resources. Runtime modal routes never import this module.
+ */
+export async function generateModalCatalogAssets(): Promise<GeneratedModalCatalogAssets> {
   const snapshot = await getModalCatalogSnapshot();
-  const versionAssets = await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
+  const generatedVersions = await Promise.all(PUBLISHED_VERSION_KEYS.map(async (version) => {
     const index = requireVersionIndex(snapshot, version);
     const [linksResource, characterResources] = await Promise.all([
       getLinksAssetResource(snapshot, version),
@@ -270,50 +233,52 @@ export async function getAllMaterializedModalCatalogAssets(): Promise<
           entry.id,
           entry.name,
         );
+        const pathname = modalCharacterAssetPath(version, entry.id, resource.revision);
         return {
-          pathname: modalCharacterAssetPath(version, entry.id, resource.revision),
-          body: resource.body,
+          canonicalName: entry.name,
+          asset: { pathname, body: resource.body },
+          reference: toAssetReference(pathname, resource),
         };
       })),
     ]);
-    return [
-      {
-        pathname: modalLinksAssetPath(version, linksResource.revision),
-        body: linksResource.body,
+    const linksPathname = modalLinksAssetPath(version, linksResource.revision);
+    return {
+      version,
+      assets: [
+        { pathname: linksPathname, body: linksResource.body },
+        ...characterResources.map(({ asset }) => asset),
+      ],
+      manifest: {
+        linksAsset: toAssetReference(linksPathname, linksResource),
+        characters: Object.fromEntries(characterResources.map(({ canonicalName, reference }) => (
+          [canonicalName, reference]
+        ))),
+        aliases: createVersionAliases(index),
       },
-      ...characterResources,
-    ];
+    };
   }));
-  return versionAssets.flat();
-}
 
-/**
- * Build the tiny route-to-asset descriptors consumed by the Cloudflare entry.
- * This intentionally performs projection and hashing only during catalog sync;
- * deployed modal requests read one descriptor asset and never rebuild payloads.
- */
-export async function getAllMaterializedModalRouteDescriptors(): Promise<
-  MaterializedModalCatalogAsset[]
-> {
-  const snapshot = await getModalCatalogSnapshot();
-  const routeNames = Array.from(new Set(
-    Array.from(snapshot.indexes.values()).flatMap((index) => (
-      index.characters.flatMap((entry) => [entry.name, ...entry.aliases])
-    )),
-  ));
+  const routeNames = Array.from(new Set(Array.from(snapshot.indexes.values()).flatMap((index) => (
+    index.characters.flatMap((entry) => [entry.name, ...entry.aliases])
+  )))).sort();
+  const routes = Object.fromEntries(routeNames.map((routeName) => {
+    const availability = resolveAvailability(snapshot, routeName);
+    if (!availability) throw new Error(`Missing modal route availability for ${routeName}`);
+    return [routeName, {
+      canonicalName: availability.canonicalName,
+      versionsWithCharacter: availability.versions,
+    }];
+  }));
+  const manifest = modalAssetsManifestSchema.parse({
+    schemaVersion: MODAL_ASSETS_MANIFEST_SCHEMA_VERSION,
+    routes,
+    versions: Object.fromEntries(generatedVersions.map((entry) => (
+      [entry.version, entry.manifest]
+    ))),
+  });
 
-  const descriptorAssets = await Promise.all(PUBLISHED_VERSION_KEYS.flatMap((version) => (
-    routeNames.map(async (routeName) => {
-      const resolution = await resolveModalCharacterAssetData(version, routeName);
-      return {
-        pathname: modalRouteDescriptorAssetPath(version, routeName),
-        body: canonicalizeJson(modalRouteDescriptorCodec.encode({
-          sourceVersion: version,
-          routeName,
-          resolution,
-        })),
-      };
-    })
-  )));
-  return descriptorAssets;
+  return {
+    assets: generatedVersions.flatMap((entry) => entry.assets),
+    manifest,
+  };
 }
