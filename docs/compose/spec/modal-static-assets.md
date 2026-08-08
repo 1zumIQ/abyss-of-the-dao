@@ -1,6 +1,6 @@
 ---
 feature: modal-static-assets
-status: designed
+status: in-progress
 updated: 2026-08-09
 branch: compose/modal-static-assets
 commits: 0d0d1656e4815c41ef52adb88ffca5cac14e2a38..<head-sha>
