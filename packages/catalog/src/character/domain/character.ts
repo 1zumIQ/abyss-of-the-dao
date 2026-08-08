@@ -2,32 +2,28 @@ import type {
   ConcreteVersionKey,
   VersionKey,
 } from '@daoyuan/catalog/versioning';
+import {
+  REALM_TIERS,
+  type CharacterImageSize,
+  type CharacterPortraits,
+  type CharacterRecord,
+  type Gender,
+  type PortraitAsset,
+  type RealmTier,
+} from './contracts';
 
-export const GENDERS = ['男', '女', '未知'] as const;
-export const WORLDS = ['玄天界', '仙界', '未知'] as const;
-export const REALM_TIERS = [
-  '凡人',
-  '炼气期',
-  '筑基期',
-  '金丹期',
-  '元婴期',
-  '化神期',
-  '炼虚期',
-  '合体期',
-  '大乘期',
-  '渡劫期',
-  '真仙境',
-  '金仙境',
-  '玄仙境',
-  '仙帝境',
-  '半步超脱境',
-  '超脱境',
-  '未知',
-] as const;
-
-export type Gender = (typeof GENDERS)[number];
-export type World = (typeof WORLDS)[number];
-export type RealmTier = (typeof REALM_TIERS)[number];
+export {
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
+  type CharacterImageSize,
+  type CharacterPortraits,
+  type CharacterRecord,
+  type Gender,
+  type PortraitAsset,
+  type RealmTier,
+  type World,
+} from './contracts';
 
 export const XUANTIAN_REALM_TIERS = [
   '凡人',
@@ -73,29 +69,6 @@ export const AFFILIATIONS = [...XUANTIAN_AFFILIATIONS, ...IMMORTAL_AFFILIATIONS]
 
 export type Affiliation = (typeof AFFILIATIONS)[number];
 
-export interface CharacterImageSize {
-  width: number;
-  height: number;
-}
-
-export interface PortraitAsset {
-  url: string;
-  width: number;
-  height: number;
-  blurDataURL: string;
-  og: {
-    url: string;
-    width: number;
-    height: number;
-  };
-}
-
-export interface CharacterPortraits {
-  default: PortraitAsset[];
-  female: PortraitAsset[];
-  special: PortraitAsset[];
-}
-
 export type PortraitVariant = 'male' | 'female' | 'special';
 
 export interface CharacterPortraitAsset {
@@ -109,29 +82,6 @@ export interface CharacterPortraitAsset {
 
 export interface CharacterPortraitVariants {
   female?: CharacterPortraitAsset;
-}
-
-export interface CharacterRecord {
-  id: number;
-  name: string;
-  aliases: string[];
-  enabled: boolean;
-  sourceComment: string;
-  description?: string;
-  identity?: string;
-  position?: string;
-  appearance?: string;
-  personality?: string;
-  ability?: string;
-  deeds?: string;
-  affiliation: string;
-  affiliations?: string[];
-  gender: Gender;
-  world: World;
-  realm: string;
-  realmTier: RealmTier;
-  rawText: string;
-  portraits: CharacterPortraits;
 }
 
 export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'aliases'>;

@@ -10,6 +10,7 @@
     "./versioning/normalization": "./src/versioning/normalization.ts",
     "./versioning/core-version": "./src/versioning/core-version.ts",
     "./character/domain": "./src/character/domain/index.ts",
+    "./character/domain/contracts": "./src/character/domain/contracts.ts",
     "./character/routes": "./src/character/routes/index.ts",
     "./lore/domain": "./src/lore/domain/index.ts",
     "./lore/routes": "./src/lore/routes/index.ts",
