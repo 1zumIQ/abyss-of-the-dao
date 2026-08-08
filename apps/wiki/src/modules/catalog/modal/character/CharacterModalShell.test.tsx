@@ -795,8 +795,8 @@ describe('CharacterModalShell', () => {
         decoding: 'async',
         fetchPriority: 'low',
       });
-      expect(femaleThumbnail.srcset).toContain('w=256');
-      expect(femaleThumbnail.srcset).toContain('w=640');
+      expect(new URL(femaleThumbnail.src, window.location.href).searchParams.get('w')).toBe('640');
+      expect(femaleThumbnail.srcset).toBe('');
 
       await act(async () => {
         femaleThumbnail.onload?.();
@@ -810,8 +810,8 @@ describe('CharacterModalShell', () => {
       );
       expect(original).toHaveAttribute('src', femalePortrait.url);
       expect(thumbnail).toBeInTheDocument();
-      expect(thumbnail?.srcset).toContain('w=256');
-      expect(thumbnail?.srcset).toContain('w=640');
+      expect(new URL(thumbnail!.src, window.location.href).searchParams.get('w')).toBe('640');
+      expect(thumbnail?.srcset).toBe('');
 
       let finishOriginalDecode: (() => void) | undefined;
       const originalDecode = vi.fn(() => new Promise<void>((resolve) => {

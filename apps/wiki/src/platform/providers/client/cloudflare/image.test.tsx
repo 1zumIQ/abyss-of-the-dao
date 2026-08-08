@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { getImageRequest, Image } from './image';
+import { decodedImageHandoffFor } from '@daoyuan/ui/image/handoff';
 
 const portraitUrl = [
   'https://assets.example/characters/images/v1/',
@@ -127,6 +128,26 @@ describe('Cloudflare image adapter', () => {
       />,
     );
     expect(image.style.backgroundImage).toContain('data:image/webp;base64,UklGRg==');
+  });
+
+  it('records settled decodes as reusable handoffs', async () => {
+    const recordedPortraitUrl = portraitUrl.replace('0123456789', 'fedcba9876');
+    render(
+      <Image
+        src={recordedPortraitUrl}
+        alt="林若悠"
+        width={1024}
+        height={1536}
+        quality={75}
+      />,
+    );
+    const image = renderedImage('林若悠');
+    expect(decodedImageHandoffFor(recordedPortraitUrl)).toBeUndefined();
+
+    fireEvent.load(image);
+    await waitFor(() => {
+      expect(decodedImageHandoffFor(recordedPortraitUrl)).toBe(image.src);
+    });
   });
 
   it('builds fixed thumbnail requests through the private Worker optimizer', () => {

@@ -8,6 +8,7 @@ import {
   getImageRequest,
   progressiveImageThumbnailDimensions,
 } from '@/platform/image/client';
+import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 const pendingThumbnails = new Map<string, HTMLImageElement>();
 const prefetchedThumbnails = new Set<string>();
@@ -45,6 +46,7 @@ async function settleLoadedThumbnail(url: string, image: HTMLImageElement) {
     }
   }
   settleThumbnailPrefetch(url, image, true);
+  recordDecodedImageHandoff(url, image.currentSrc || image.src);
 }
 
 export function prefetchCharacterPortraitThumbnails(
@@ -76,9 +78,6 @@ export function prefetchCharacterPortraitThumbnails(
     };
     image.onerror = () => settleThumbnailPrefetch(url, image, false);
     pendingThumbnails.set(url, image);
-
-    if (request.sizes) image.sizes = request.sizes;
-    if (request.srcSet) image.srcset = request.srcSet;
     image.src = request.src;
   }
 }
