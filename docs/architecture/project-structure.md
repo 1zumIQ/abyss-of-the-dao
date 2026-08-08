@@ -827,6 +827,11 @@ Next 构建结构不变量（路由专属重依赖与 Sharp/Workflow owner 断�
 `minimatch@3/5/9` 的 ESLint、Workflow CLI/build adapter 仍要求旧 major；
 这些路径不接收产品用户 glob 输入，因此本地门禁暂时显式忽略该公告，并把
 旧 major 固定到各自可用的最新补丁。依赖方发布兼容升级后必须删除该例外。
+`image-size` 的 `GHSA-w3rx-r6r6-pgpr`（ICNS）与 `GHSA-5p2g-fcmc-qvqq`
+（JXL/HEIF）无限循环公告同理：官方尚无修复版本发布，唯一调用方 vinext 仅在
+构建期读取仓库自有图片尺寸（`metadata-route-build-data`），不接触用户输入，
+因此本地门禁暂时显式忽略这两个公告；`packages/catalog-data` 中未使用的
+`image-size` 直接依赖已移除。上游发布修复后必须删除该例外。
 该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
 deployment、release 或其它外部写入。Cloudflare Workers Builds 的 Git deployment
 独立遵守

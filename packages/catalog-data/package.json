@@ -37,7 +37,6 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cli-progress": "catalog:",
-    "image-size": "catalog:",
     "parse5": "catalog:",
     "picocolors": "catalog:",
     "pinyin-pro": "catalog:",
