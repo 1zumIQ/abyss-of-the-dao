@@ -1,0 +1,50 @@
+import 'server-only';
+
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+import type * as schema from '@/platform/database/schema';
+
+export type WorkshopDatabase = NodePgDatabase<typeof schema>;
+
+/** Shared transaction shape; feature modules must not import it from Identity. */
+export type WorkshopDatabaseTransaction = Parameters<
+  Parameters<WorkshopDatabase['transaction']>[0]
+>[0];
+
+export type WorkshopDatabaseSession = Readonly<{
+  db: WorkshopDatabase;
+  close: () => Promise<void>;
+  onFatal?: (listener: () => void) => () => void;
+}>;
+
+export type WorkshopDatabaseSessionFactory = (
+  environment?: Readonly<Record<string, string | undefined>>,
+) => WorkshopDatabaseSession | Promise<WorkshopDatabaseSession>;
+
+export type WorkshopDatabaseExecutor = <Result>(
+  operation: (database: WorkshopDatabase) => Promise<Result>,
+  environment?: Readonly<Record<string, string | undefined>>,
+) => Promise<Result>;
+
+export type WorkshopDatabaseEnvironment = 'preview' | 'production';
+
+export type WorkshopRuntimeDatabaseConfig = Readonly<{
+  environment: WorkshopDatabaseEnvironment;
+}>;
+
+export type WorkshopDatabaseConfigurationVariable =
+  | 'STORAGE_PREVIEW_DATABASE_URL'
+  | 'STORAGE_PROD_DATABASE_URL'
+  | 'WORKSHOP_DATABASE';
+
+export class WorkshopDatabaseConfigurationError extends Error {
+  readonly code = 'WORKSHOP_DATABASE_CONFIGURATION_INVALID';
+
+  constructor(
+    readonly environment: WorkshopDatabaseEnvironment,
+    readonly variableName: WorkshopDatabaseConfigurationVariable,
+  ) {
+    super(`Workshop ${environment} database configuration is invalid`);
+    this.name = 'WorkshopDatabaseConfigurationError';
+  }
+}

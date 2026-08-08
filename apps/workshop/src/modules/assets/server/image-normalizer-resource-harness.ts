@@ -130,6 +130,7 @@ function childEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     NODE_ENV: 'test',
     DAOYUAN_ENVIRONMENT: 'development',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
   };
   for (const name of ['PATH', 'TMPDIR', 'TMP', 'TEMP', 'SystemRoot']) {
     const value = process.env[name];

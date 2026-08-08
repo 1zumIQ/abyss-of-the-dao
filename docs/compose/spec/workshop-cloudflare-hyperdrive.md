@@ -1,6 +1,6 @@
 ---
 feature: workshop-cloudflare-hyperdrive
-status: designed
+status: in-progress
 updated: 2026-08-08
 branch: compose/workshop-hyperdrive
 commits:

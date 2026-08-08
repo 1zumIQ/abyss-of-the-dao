@@ -3,6 +3,8 @@ import type {
   WorkflowStep,
 } from 'cloudflare:workers';
 
+export const env = {} as Cloudflare.Env;
+
 /**
  * Node-test replacement for the Cloudflare Workflow base class.
  *

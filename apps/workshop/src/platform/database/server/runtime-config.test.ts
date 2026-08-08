@@ -16,7 +16,7 @@ describe('Workshop runtime database config', () => {
         VERCEL_ENV: vercelEnvironment,
         STORAGE_PREVIEW_DATABASE_URL: previewUrl,
         STORAGE_PROD_DATABASE_URL: productionUrl,
-      })).toEqual({ environment: 'preview', connectionString: previewUrl });
+      })).toEqual({ environment: 'preview' });
     },
   );
 
@@ -25,7 +25,7 @@ describe('Workshop runtime database config', () => {
       VERCEL_ENV: 'production',
       STORAGE_PREVIEW_DATABASE_URL: previewUrl,
       STORAGE_PROD_DATABASE_URL: productionUrl,
-    })).toEqual({ environment: 'production', connectionString: productionUrl });
+    })).toEqual({ environment: 'production' });
   });
 
   it('fails closed without falling back to the other environment', () => {
