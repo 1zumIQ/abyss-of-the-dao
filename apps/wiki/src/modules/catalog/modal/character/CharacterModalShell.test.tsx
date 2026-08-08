@@ -1283,14 +1283,18 @@ describe('CharacterModalShell', () => {
     expect(replaceMock.mock.calls.at(-1)?.[0]).not.toContain('modalVersion');
   });
 
-  it('prefetches only the previous and next modal routes without preloading portraits', async () => {
+  it('prefetches adjacent modal routes only after navigation-button intent without preloading portraits', async () => {
     renderShell({ character: lin, navigationCharacters: [huo, lin, qiao] });
     await waitForPreferenceHydration();
 
-    await waitFor(() => {
-      expect(prefetchMock).toHaveBeenCalledWith(currentHuoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
-      expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
-    });
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '上一个角色' }));
+    expect(prefetchMock).toHaveBeenCalledWith(currentHuoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
+    expect(prefetchMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), expect.anything());
+
+    fireEvent.touchStart(screen.getByRole('button', { name: '下一个角色' }));
+    expect(prefetchMock).toHaveBeenCalledWith(currentQiaoModalPath(), { kind: 'full', onInvalidate: expect.any(Function) });
     expect(prefetchMock).not.toHaveBeenCalledWith(currentLinModalPath(), expect.anything());
     expect(document.head.querySelector('link[rel="preload"][as="image"]')).toBeNull();
   });
