@@ -223,6 +223,9 @@ describe('Wiki provider leaf contracts', () => {
     const removedDescriptor = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_daoyuan/modal-descriptor/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0.json',
     ));
+    const unknownInternalAsset = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/_daoyuan/retired/v51/page.html',
+    ));
     const canonicalRoute = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/v53',
     ));
@@ -236,6 +239,7 @@ describe('Wiki provider leaf contracts', () => {
     expect(barePrefix?.status).toBe(404);
     expect(missingModalAsset?.status).toBe(404);
     expect(removedDescriptor?.status).toBe(404);
+    expect(unknownInternalAsset?.status).toBe(404);
     expect(canonicalRoute).toBeNull();
     expect(shareRoute).toBeNull();
   });
