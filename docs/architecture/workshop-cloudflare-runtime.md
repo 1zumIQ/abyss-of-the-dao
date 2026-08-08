@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-03
+> 最近更新：2026-08-08
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -43,7 +43,7 @@ Workshop vinext Worker        Wiki vinext Worker
           ├── Validation Workflow binding
           ├── Publication Workflow binding
           ├── Workers Cache + Production access KV
-          ├── Neon PostgreSQL over supported Workers transport
+          ├── cache-disabled Hyperdrive → Neon unpooled PostgreSQL
           ├── Upstash Redis REST
           └── Cron / WAF / Workers Logs
 ```
@@ -361,9 +361,19 @@ Provider retention 到期不能删除业务历史，也不能让 cleanup 把未�
 
 本次迁移冻结现有 Postgres schema、表、列、约束、索引和 migration lineage：不生成
 migration，不改 Drizzle schema，不新增 provider discriminator，也不为平台切换增加
-状态表。Drizzle repositories、transactions 与 leases 原样保留。Workers runtime
-使用已验证的 connectionless/WebSocket transport；不打开传统长期 TCP pool，也不把
-Workflow step 间共享 connection。
+状态表。Drizzle repositories、transactions 与 leases 原样保留。
+
+Cloudflare runtime 只通过每环境独立的 `WORKSHOP_DATABASE` Hyperdrive binding 连接
+对应 Neon branch 的非 pooled endpoint。每次 request、scheduled invocation 或 Workflow
+step 内的 database operation 都创建并连接新的 `pg.Client` 与请求级 Drizzle 实例；
+不在 module scope 缓存 Client、Pool、Promise 或 transaction，也不在 Workflow step 间
+共享连接。Worker invocation 结束时由 runtime 清理到 Hyperdrive 的 edge connection，
+Hyperdrive 继续复用到 Neon 的 origin pool，因此应用不调用 `client.end()`。
+
+Workshop 鉴权、权限、lease、fence、创作和发布状态要求 fresh read/read-after-write；
+Hyperdrive configuration 必须关闭 query caching。Hyperdrive origin 不使用 Neon pooled
+endpoint，也不叠加 `@neondatabase/serverless`。Vercel Node artifact 仍可在其 provider
+leaf 内使用有界 Pool，但该 Pool 不得进入 Cloudflare build graph。
 
 ### 7.2 Upstash
 
@@ -504,6 +514,9 @@ Cloudflare target input 只从部署进程环境或未跟踪的
 API token 只用于 Wrangler authentication，绝不进入 Worker binding。构建产物写入无值的
 Provider/target manifest，发布前同时核对 manifest、Worker name、runtime identity、
 runtime variable names 与 artifact paths，防止跨 Provider 或跨环境发布旧产物。
+PostgreSQL credential 不作为 Worker var 上传；Wrangler 在 top-level、Preview 与
+Production 显式声明 `WORKSHOP_DATABASE` binding，分别指向对应的 cache-disabled
+Hyperdrive configuration。
 
 普通 `build`、`workshop:deploy:prepare:*` 和 `workshop:deploy:check:*` 不发布远端
 deployment；`workshop:deploy:publish:*` 与 `workshop:deploy:<provider>:<target>` 是仅有的
@@ -529,6 +542,7 @@ Preview/Production 至少隔离：
 
 - Worker；
 - Workflow resources；
+- cache-disabled Hyperdrive configuration 与 Neon branch；
 - public/private R2 data；
 - canonical public object origin；
 - Neon/Upstash credentials and namespaces；
@@ -536,9 +550,15 @@ Preview/Production 至少隔离：
 - scheduler、WAF 与 maintenance transport secrets。
 
 bindings、vars、routes、Cron 与 resource names 必须在每个 Wrangler env 重复显式声明。
-部署输入从被 Git 忽略且权限为 `0600` 的 dotenv 文件读取；包括 credential、HMAC、keyring
-与 public-key registry 在内的运行时值都以 Dashboard 可见的 Text/JSON `vars` 上传，
-不使用 Worker Secret，也不进入 Git 或日志。
+部署输入从被 Git 忽略且权限为 `0600` 的 dotenv 文件读取；HMAC、keyring 与
+public-key registry 等现有运行时值继续以 Dashboard 可见的 Text/JSON `vars` 上传，
+不使用 Worker Secret，也不进入 Git 或日志。Neon credential 只由 Hyperdrive
+configuration 持有，不进入该 runtime variable projection。
+
+本地 `pnpm dev:workshop:cloudflare` 使用 Wrangler 官方
+`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE` process input，把未跟踪
+Preview pooled URL 作为 local direct connection。它不进入 `.dev.vars`、artifact 或
+部署变量；local mode 不经过 Hyperdrive，也不验证远端 pooling/query-cache 行为。
 
 ## 12. Offline replacement
 
@@ -574,7 +594,8 @@ idempotency、fencing、retry、recovery 与失败关闭。
 - Cloudflare Workflow entrypoint 使用 Node fallback runner 执行真实入口与编排代码，
   仅替换 Cloudflare 运行时边界；该套件不声称 workerd/durable lifecycle integration，
   真实 binding、持久化与 instance lifecycle 由 remote Preview canary 验证。
-- Neon/Upstash Workers runtime provider tests。
+- Hyperdrive request-scoped Client lifecycle、Vercel Pool isolation 与 Upstash Workers
+  runtime provider tests。
 - upload、validation、publication、Registry browse、private download、maintenance、
   readiness 与 WAF end-to-end。
 - Preview/Production resource inventory、binding/readback 与 secret isolation。
@@ -601,6 +622,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Accepted |
 | 2026-07-30 | Cloudflare Images 取代 Workshop runtime Sharp | Accepted |
 | 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |
+| 2026-08-08 | Cloudflare PostgreSQL 改用 request-scoped `pg.Client` + cache-disabled Hyperdrive + Neon unpooled endpoint | Accepted |
 
 ## 15. Preview 部署事实（2026-08-02）
 

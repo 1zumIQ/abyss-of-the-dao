@@ -18,6 +18,12 @@
   "cache": {
     "enabled": true
   },
+  "hyperdrive": [
+    {
+      "binding": "WORKSHOP_DATABASE",
+      "id": "6b1b4100c5ed44729f85372639074d42"
+    }
+  ],
   "r2_buckets": [
     {
       "binding": "WORKSHOP_PUBLIC_OBJECTS",
@@ -70,6 +76,12 @@
       "images": {
         "binding": "IMAGES"
       },
+      "hyperdrive": [
+        {
+          "binding": "WORKSHOP_DATABASE",
+          "id": "730ee51c44634c32842d9e398dd52d5b"
+        }
+      ],
       "r2_buckets": [
         {
           "binding": "WORKSHOP_PUBLIC_OBJECTS",
@@ -123,6 +135,12 @@
       "images": {
         "binding": "IMAGES"
       },
+      "hyperdrive": [
+        {
+          "binding": "WORKSHOP_DATABASE",
+          "id": "6b1b4100c5ed44729f85372639074d42"
+        }
+      ],
       "r2_buckets": [
         {
           "binding": "WORKSHOP_PUBLIC_OBJECTS",

@@ -2624,6 +2624,16 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/database.ts',
+        importPath: '#workshop/provider/database',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/database-config.ts',
+        importPath: '#workshop/provider/database-config',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/download-ranking-runtime.ts',
         importPath: '#workshop/provider/download-ranking-runtime',
       },
@@ -2723,6 +2733,13 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
     ],
     runtimeKind: 'client',
+  },
+  {
+    id: 'workshop.database.contract',
+    sourceRoot: 'apps/workshop/src/platform/database/contract',
+    entryFile: 'apps/workshop/src/platform/database/contract/index.ts',
+    importPath: '@/platform/database/contract',
+    runtimeKind: 'server',
   },
   {
     id: 'workshop.database.schema',
@@ -3441,6 +3458,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.dymod.server', to: 'workshop.dymod.domain' },
   { from: 'workshop.dymod.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.dymod.server', to: 'workshop.validation.domain' },
+  { from: 'workshop.database.contract', to: 'workshop.database.schema' },
+  { from: 'workshop.database.server', to: 'workshop.database.contract' },
   { from: 'workshop.database.server', to: 'workshop.database.schema' },
   { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
   { from: 'workshop.identity.domain', to: 'shared-auth.contracts' },
@@ -3718,6 +3737,8 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },
   { from: 'workshop.providers.server', to: 'workshop.blob.server' },
+  { from: 'workshop.providers.server', to: 'workshop.database.contract' },
+  { from: 'workshop.providers.server', to: 'workshop.database.schema' },
   { from: 'workshop.providers.server', to: 'workshop.maintenance' },
   { from: 'workshop.providers.server', to: 'workshop.publication.domain' },
   { from: 'workshop.providers.server', to: 'workshop.publication.server' },

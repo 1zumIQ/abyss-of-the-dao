@@ -1,0 +1,55 @@
+import 'server-only';
+
+import { env } from 'cloudflare:workers';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Client, type ClientConfig } from 'pg';
+
+import * as schema from '@/platform/database/schema';
+import {
+  type WorkshopDatabaseSessionFactory,
+} from '@/platform/database/contract';
+import {
+  WorkshopDatabaseConfigurationError,
+} from '@/platform/database/contract';
+import {
+  resolveWorkshopProviderDatabaseConfig,
+} from './database-config';
+
+type WorkshopPgClientFactory = (config: ClientConfig) => Client;
+
+function resolveHyperdriveConnectionString(
+  binding: Hyperdrive | undefined,
+): string | null {
+  return typeof binding?.connectionString === 'string'
+    && binding.connectionString.length > 0
+    ? binding.connectionString
+    : null;
+}
+
+export function createCloudflareWorkshopDatabaseSessionFactory(
+  resolveBinding: () => Hyperdrive | undefined = () => env.WORKSHOP_DATABASE,
+  createClient: WorkshopPgClientFactory = (config) => new Client(config),
+): WorkshopDatabaseSessionFactory {
+  return async function openCloudflareWorkshopDatabaseSession(environment) {
+    const config = resolveWorkshopProviderDatabaseConfig(environment);
+    const connectionString = resolveHyperdriveConnectionString(resolveBinding());
+    if (!connectionString) {
+      throw new WorkshopDatabaseConfigurationError(
+        config.environment,
+        'WORKSHOP_DATABASE',
+      );
+    }
+
+    const client = createClient({ connectionString });
+    await client.connect();
+    return Object.freeze({
+      db: drizzle(client, { schema }),
+      // Workers cleans up this edge connection at invocation completion while
+      // Hyperdrive retains the origin pool. Calling end() is unnecessary.
+      close: () => Promise.resolve(),
+    });
+  };
+}
+
+export const openWorkshopDatabaseSession =
+  createCloudflareWorkshopDatabaseSessionFactory();

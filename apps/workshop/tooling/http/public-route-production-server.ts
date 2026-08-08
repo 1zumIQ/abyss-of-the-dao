@@ -57,7 +57,7 @@ function loopbackDispatcherNodeOptions(
 function productionServerEnvironment(
   fixture: PublicRouteRegistryFixture,
   zoneEnabled: boolean,
-): NodeJS.ProcessEnv {
+): Record<string, string | undefined> {
   return {
     PATH: process.env.PATH,
     LANG: process.env.LANG,
@@ -148,7 +148,12 @@ export async function startWorkshopProductionServer(
     [NEXT_ENTRYPOINT, 'start', '--hostname', HOST, '--port', String(port)],
     {
       cwd: WORKSHOP_ROOT,
-      env: productionServerEnvironment(fixture, options.zoneEnabled),
+      // Generated Worker binding types narrow the deployed Cloudflare value to
+      // "true"; this Vercel fixture intentionally exercises the disabled value.
+      env: productionServerEnvironment(
+        fixture,
+        options.zoneEnabled,
+      ) as NodeJS.ProcessEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );

@@ -2,17 +2,31 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabase } from './client';
 import {
-  createReusableWorkshopDatabaseSessionFactory,
   createWorkshopDatabaseExecutor,
-  WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS,
 } from './client';
-import type { WorkshopRuntimeDatabaseConfig } from './runtime-config';
+import {
+  createReusableWorkshopDatabaseSessionFactory,
+  WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS,
+} from '#workshop/provider/database';
+import {
+  resolveVercelWorkshopDatabaseConnectionConfig,
+  type VercelWorkshopDatabaseConnectionConfig,
+} from '#workshop/provider/database-config';
 
 const previewUrl = 'postgresql://preview:secret@ep-preview-pooler.us-east-1.aws.neon.tech/workshop';
 const rotatedPreviewUrl =
   'postgresql://preview:rotated@ep-preview-pooler.us-east-1.aws.neon.tech/workshop';
 const productionUrl =
   'postgresql://production:secret@ep-production-pooler.us-east-1.aws.neon.tech/workshop';
+
+function createVercelDatabaseExecutor(
+  openSession: Parameters<typeof createReusableWorkshopDatabaseSessionFactory>[0],
+) {
+  const acquireSession = createReusableWorkshopDatabaseSessionFactory(openSession);
+  return createWorkshopDatabaseExecutor((environment = process.env) => (
+    acquireSession(resolveVercelWorkshopDatabaseConnectionConfig(environment))
+  ));
+}
 
 describe('Workshop database executor', () => {
   it('opens lazily on invocation and always closes after success', async () => {
@@ -48,7 +62,7 @@ describe('Workshop database executor', () => {
       db: {} as WorkshopDatabase,
       close: vi.fn<() => Promise<void>>().mockResolvedValue(),
     }));
-    const execute = createWorkshopDatabaseExecutor(open);
+    const execute = createVercelDatabaseExecutor(open);
 
     await expect(execute(async () => undefined, {})).rejects.toMatchObject({
       code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
@@ -62,13 +76,11 @@ describe('Reusable Workshop database sessions', () => {
     const previewDatabase = { environment: 'preview' } as unknown as WorkshopDatabase;
     const productionDatabase = { environment: 'production' } as unknown as WorkshopDatabase;
     const close = vi.fn<() => Promise<void>>().mockResolvedValue();
-    const open = vi.fn((config: WorkshopRuntimeDatabaseConfig) => ({
+    const open = vi.fn((config: VercelWorkshopDatabaseConnectionConfig) => ({
       db: config.environment === 'production' ? productionDatabase : previewDatabase,
       close,
     }));
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     const previewResults = await Promise.all(Array.from({ length: 32 }, () => (
       execute(async (database) => database, {
@@ -106,9 +118,7 @@ describe('Reusable Workshop database sessions', () => {
     });
     const close = vi.fn<() => Promise<void>>().mockResolvedValue();
     const open = vi.fn(() => ({ db: {} as WorkshopDatabase, close }));
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     const operations = Array.from(
       { length: WORKSHOP_RUNTIME_DATABASE_POOL_MAX_CONNECTIONS },
@@ -152,9 +162,7 @@ describe('Reusable Workshop database sessions', () => {
       openIndex += 1;
       return { db: databases[index], close: closes[index] };
     });
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     const firstOperation = execute(async (database) => {
       expect(database).toBe(databases[0]);
@@ -201,9 +209,7 @@ describe('Reusable Workshop database sessions', () => {
         },
       };
     });
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     await expect(execute(async (database) => database, {
       STORAGE_PREVIEW_DATABASE_URL: previewUrl,
@@ -233,9 +239,7 @@ describe('Reusable Workshop database sessions', () => {
       openIndex += 1;
       return { db: {} as WorkshopDatabase, close: closes[index] };
     });
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     await expect(execute(async () => {
       throw operationError;
@@ -257,15 +261,13 @@ describe('Reusable Workshop database sessions', () => {
   it('keeps the current exact pool when opening a rotated configuration fails', async () => {
     const database = {} as WorkshopDatabase;
     const close = vi.fn<() => Promise<void>>().mockResolvedValue();
-    const open = vi.fn((config: WorkshopRuntimeDatabaseConfig) => {
+    const open = vi.fn((config: VercelWorkshopDatabaseConnectionConfig) => {
       if (config.connectionString === rotatedPreviewUrl) {
         throw new Error('pool initialization failed');
       }
       return { db: database, close };
     });
-    const execute = createWorkshopDatabaseExecutor(
-      createReusableWorkshopDatabaseSessionFactory(open),
-    );
+    const execute = createVercelDatabaseExecutor(open);
 
     await expect(execute(async (received) => received, {
       STORAGE_PREVIEW_DATABASE_URL: previewUrl,
