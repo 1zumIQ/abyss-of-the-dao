@@ -81,6 +81,7 @@ describe('Workshop isolated Vercel environment runner', () => {
       HTTPS_PROXY: 'http://127.0.0.1:8080',
       NODE_ENV: 'development',
       DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
       DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING: 'preview-value',
       POSTGRES_URL: 'preview-database',
       BLOB_READ_WRITE_TOKEN: 'preview-blob',

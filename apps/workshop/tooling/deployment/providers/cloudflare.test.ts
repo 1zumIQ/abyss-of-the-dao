@@ -10,6 +10,7 @@ import {
   cloudflareDevelopmentEnvironment,
   formatCloudflareDevelopmentVariables,
   parseCloudflareWorkersBuildInput,
+  WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE,
 } from '../../environment/cloudflare-environment';
 import {
   cloudflareDirectDeployArguments,
@@ -43,15 +44,6 @@ function deploymentEnvironment(
       : 'https://workshop-objects.preview.example.com',
     DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: ACCOUNT_ID,
     KV_REST_API_URL: 'https://example.upstash.io',
-    ...(target === 'production'
-      ? {
-        STORAGE_PROD_DATABASE_URL:
-          'postgresql://user:password@example-pooler.neon.tech/database',
-      }
-      : {
-        STORAGE_PREVIEW_DATABASE_URL:
-          'postgresql://user:password@example-pooler.neon.tech/database',
-      }),
   };
 }
 
@@ -70,6 +62,7 @@ describe('Cloudflare Workshop deployment input', () => {
       const environment = await cloudflareWorkersBuildEnvironment(projectRoot, {
         NODE_ENV: 'production',
         DAOYUAN_ENVIRONMENT: 'production',
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         PATH: '/bin',
         DAOYUAN_AUTH_SESSION_SECRET: 'must-not-survive',
         STORAGE_PROD_DATABASE_URL: 'must-not-survive',
@@ -125,6 +118,9 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(input.runtimeVariables).not.toHaveProperty(
       'STORAGE_PROD_DATABASE_URL',
     );
+    expect(input.runtimeVariables).not.toHaveProperty(
+      'STORAGE_PREVIEW_DATABASE_URL',
+    );
   });
 
   it('materializes every selected runtime value as a plaintext Worker var', () => {
@@ -179,7 +175,11 @@ describe('Cloudflare Workshop deployment input', () => {
     try {
       await writeFile(
         join(projectRoot, '.env.cloudflare.preview'),
-        Object.entries(preview).map(([name, value]) => (
+        Object.entries({
+          ...preview,
+          STORAGE_PREVIEW_DATABASE_URL:
+            'postgresql://user:password@example-pooler.neon.tech/database?sslmode=require',
+        }).map(([name, value]) => (
           `${name}="${value}"`
         )).join('\n'),
         'utf8',
@@ -208,6 +208,9 @@ describe('Cloudflare Workshop deployment input', () => {
       });
       expect(environment.CRON_SECRET).toBe('');
       expect(environment.VERCEL_ENV).toBe('');
+      expect(environment[WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]).toBe(
+        'postgresql://user:password@example-pooler.neon.tech/database?sslmode=require',
+      );
       const devVars = formatCloudflareDevelopmentVariables(environment);
       expect(devVars).toContain(
         `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN='${
@@ -215,6 +218,7 @@ describe('Cloudflare Workshop deployment input', () => {
         }'`,
       );
       expect(devVars).not.toContain('CLOUDFLARE_API_TOKEN');
+      expect(devVars).not.toContain(WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE);
       expect(devVars).not.toContain('CRON_SECRET');
       expect(parseDotenv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
         .toBe(preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY);

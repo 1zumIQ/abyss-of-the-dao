@@ -18,6 +18,14 @@
       "cloudflare": "./src/platform/providers/cloudflare/cache-headers.ts",
       "default": "./src/platform/providers/vercel/cache-headers.ts"
     },
+    "#workshop/provider/database": {
+      "cloudflare": "./src/platform/providers/cloudflare/database.ts",
+      "default": "./src/platform/providers/vercel/database.ts"
+    },
+    "#workshop/provider/database-config": {
+      "cloudflare": "./src/platform/providers/cloudflare/database-config.ts",
+      "default": "./src/platform/providers/vercel/database-config.ts"
+    },
     "#workshop/provider/client-upload": {
       "cloudflare": "./src/platform/providers/client/cloudflare/client-upload.ts",
       "default": "./src/platform/providers/client/vercel/client-upload.ts"
@@ -187,6 +195,7 @@
     "lucide-react": "catalog:",
     "next": "catalog:",
     "p-map": "catalog:",
+    "pg": "catalog:",
     "postcss": "catalog:",
     "postcss-value-parser": "catalog:",
     "react": "catalog:",
@@ -219,6 +228,7 @@
     "@testing-library/react": "catalog:",
     "@types/mdast": "catalog:",
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/semver": "catalog:",
