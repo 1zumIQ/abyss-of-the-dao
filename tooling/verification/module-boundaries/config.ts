@@ -617,6 +617,12 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/modal/server',
     entryFile: 'apps/wiki/src/modules/catalog/modal/server/index.ts',
     importPath: '@/modules/catalog/modal/server',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/modal/server/asset-route.ts',
+        importPath: '@/modules/catalog/modal/server/asset-route',
+      }
+    ],
     runtimeKind: 'server'
   },
   {
@@ -796,10 +802,6 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '#wiki/provider/image-optimization',
       },
       {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/modal-descriptor-asset.ts',
-        importPath: '#wiki/provider/modal-descriptor-asset',
-      },
-      {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
         importPath: '#wiki/provider/modal-route-boundary',
       },
@@ -854,6 +856,16 @@ const corePublicEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/wiki/src/modules/catalog/client-data/server',
     entryFile: 'apps/wiki/src/modules/catalog/client-data/server/index.ts',
     importPath: '@/modules/catalog/client-data/server',
+    additionalEntries: [
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/client-data/server/build/modal-assets.ts',
+        importPath: '@/modules/catalog/client-data/server/build/modal-assets',
+      },
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/client-data/server/modal-assets-manifest.ts',
+        importPath: '@/modules/catalog/client-data/server/modal-assets-manifest',
+      }
+    ],
     runtimeKind: 'server'
   },
   {

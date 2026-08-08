@@ -13,9 +13,7 @@ import { z } from 'zod';
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
 export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 1 as const;
 export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 1 as const;
-export const MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION = 1 as const;
-export const MODAL_ROUTE_DESCRIPTOR_ASSET_PREFIX =
-  '/_daoyuan/modal-descriptor';
+export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
 export const WIKI_CATALOG_RESPONSE_MAX_BYTES = 2 * 1_024 * 1_024;
@@ -177,7 +175,7 @@ export const modalLinksAssetCodec = createVersionedEnvelopeCodec({
 export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
-const wikiCatalogAssetReferenceSchema = z.object({
+export const wikiCatalogAssetReferenceSchema = z.object({
   pathname: z.string().regex(
     /^\/_daoyuan\/catalog-modal\/v\d+\/(?:characters\/\d+|links)\.[a-f0-9]{64}\.json$/u,
   ),
@@ -189,73 +187,137 @@ const wikiCatalogAssetReferenceSchema = z.object({
       { message: 'Expected a SHA-256 revision' },
     ),
   }),
-});
-
-const modalFoundRouteDescriptorSchema = z.object({
-  kind: z.literal('found'),
-  version: publishedVersionSchema,
-  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-  matchedBy: z.enum(['name', 'alias']),
-  characterAsset: wikiCatalogAssetReferenceSchema,
-  linksAsset: wikiCatalogAssetReferenceSchema,
-});
-const modalMissingRouteDescriptorSchema = z.object({
-  kind: z.literal('missing-in-version'),
-  version: publishedVersionSchema,
-  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-  matchedBy: z.enum(['name', 'alias']),
-  versionsWithCharacter: z.array(publishedVersionSchema).max(PUBLISHED_VERSION_KEYS.length),
-});
-const modalRouteDescriptorResolutionSchema = z.discriminatedUnion('kind', [
-  modalFoundRouteDescriptorSchema,
-  modalMissingRouteDescriptorSchema,
-]);
-const modalRouteDescriptorDataSchema = z.object({
-  sourceVersion: publishedVersionSchema,
-  routeName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
-  resolution: modalRouteDescriptorResolutionSchema.nullable(),
 }).superRefine((value, context) => {
-  if (value.resolution && value.resolution.version !== value.sourceVersion) {
+  const digest = value.identity.revision.slice('sha256:'.length);
+  if (!value.pathname.endsWith(`.${digest}.json`)) {
     context.addIssue({
       code: 'custom',
-      path: ['resolution', 'version'],
-      message: 'Modal route descriptor version must match its source version',
+      path: ['pathname'],
+      message: 'Modal asset pathname must contain its revision digest',
     });
   }
-  if (
-    value.resolution?.kind === 'found'
-    && (
-      value.resolution.characterAsset.identity.sourceVersion !== value.sourceVersion
-      || value.resolution.linksAsset.identity.sourceVersion !== value.sourceVersion
-    )
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['resolution'],
-      message: 'Modal route assets must match the descriptor source version',
-    });
-  }
-});
-const modalRouteDescriptorEnvelopeSchema = createEnvelopeSchema(
-  MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION,
-  modalRouteDescriptorDataSchema,
-);
-
-export const modalRouteDescriptorCodec = createVersionedEnvelopeCodec({
-  schemaVersion: MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION,
-  dataSchema: modalRouteDescriptorDataSchema,
-  persistedSchema: modalRouteDescriptorEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export type WikiCatalogAssetReference = z.infer<typeof wikiCatalogAssetReferenceSchema>;
-export type ModalCharacterAssetRouteResolution = z.infer<
-  typeof modalRouteDescriptorResolutionSchema
->;
-export type ModalRouteDescriptorData = z.infer<typeof modalRouteDescriptorDataSchema>;
-export type ModalRouteDescriptorHint = Readonly<{
-  resolution: ModalCharacterAssetRouteResolution | null;
-}>;
+export type ModalCharacterAssetRouteResolution =
+  | Readonly<{
+    kind: 'found';
+    version: VersionKey;
+    canonicalName: string;
+    matchedBy: 'name' | 'alias';
+    characterAsset: WikiCatalogAssetReference;
+    linksAsset: WikiCatalogAssetReference;
+  }>
+  | Readonly<{
+    kind: 'missing-in-version';
+    version: VersionKey;
+    canonicalName: string;
+    matchedBy: 'name' | 'alias';
+    versionsWithCharacter: VersionKey[];
+  }>;
+
+const modalManifestRouteSchema = z.strictObject({
+  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+  versionsWithCharacter: z.array(publishedVersionSchema)
+    .min(1)
+    .max(PUBLISHED_VERSION_KEYS.length),
+});
+const modalManifestVersionSchema = z.strictObject({
+  linksAsset: wikiCatalogAssetReferenceSchema,
+  characters: z.record(
+    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+    wikiCatalogAssetReferenceSchema,
+  ),
+  aliases: z.record(
+    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+  ),
+});
+
+export const modalAssetsManifestSchema = z.strictObject({
+  schemaVersion: z.literal(MODAL_ASSETS_MANIFEST_SCHEMA_VERSION),
+  routes: z.record(
+    z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+    modalManifestRouteSchema,
+  ),
+  versions: z.record(publishedVersionSchema, modalManifestVersionSchema),
+}).superRefine((manifest, context) => {
+  for (const version of PUBLISHED_VERSION_KEYS) {
+    const bucket = manifest.versions[version];
+    if (!bucket) {
+      context.addIssue({
+        code: 'custom',
+        path: ['versions', version],
+        message: 'Modal manifest must include every published version',
+      });
+      continue;
+    }
+    if (bucket.linksAsset.identity.sourceVersion !== version) {
+      context.addIssue({
+        code: 'custom',
+        path: ['versions', version, 'linksAsset'],
+        message: 'Modal links asset must match its version bucket',
+      });
+    }
+    for (const [canonicalName, reference] of Object.entries(bucket.characters)) {
+      if (!manifest.routes[canonicalName]) {
+        context.addIssue({
+          code: 'custom',
+          path: ['versions', version, 'characters', canonicalName],
+          message: 'Modal character asset must reference a canonical character',
+        });
+      }
+      if (reference.identity.sourceVersion !== version) {
+        context.addIssue({
+          code: 'custom',
+          path: ['versions', version, 'characters', canonicalName],
+          message: 'Modal character asset must match its version bucket',
+        });
+      }
+    }
+    for (const [alias, canonicalName] of Object.entries(bucket.aliases)) {
+      if (alias in bucket.characters || !bucket.characters[canonicalName]) {
+        context.addIssue({
+          code: 'custom',
+          path: ['versions', version, 'aliases', alias],
+          message: 'Modal version alias must resolve to a distinct present character',
+        });
+      }
+      const route = manifest.routes[alias];
+      if (!route || !route.versionsWithCharacter.includes(version)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['versions', version, 'aliases', alias],
+          message: 'Modal version alias must have matching route availability',
+        });
+      }
+    }
+  }
+  for (const [routeName, route] of Object.entries(manifest.routes)) {
+    if (new Set(route.versionsWithCharacter).size !== route.versionsWithCharacter.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['routes', routeName, 'versionsWithCharacter'],
+        message: 'Modal character versions must be unique',
+      });
+    }
+    for (const version of route.versionsWithCharacter) {
+      const bucket = manifest.versions[version];
+      const versionCanonicalName = bucket?.characters[routeName]
+        ? routeName
+        : bucket?.aliases[routeName];
+      if (!versionCanonicalName || !bucket?.characters[versionCanonicalName]) {
+        context.addIssue({
+          code: 'custom',
+          path: ['routes', routeName, 'versionsWithCharacter'],
+          message: 'Modal route availability must have a version route',
+        });
+      }
+    }
+  }
+});
+
+export type ModalAssetsManifest = z.infer<typeof modalAssetsManifestSchema>;
 
 function revisionDigest(revision: `sha256:${string}`): string {
   const match = /^sha256:([a-f0-9]{64})$/u.exec(revision);
@@ -279,17 +341,6 @@ export function modalLinksAssetPath(
   revision: `sha256:${string}`,
 ): string {
   return `/_daoyuan/catalog-modal/${version}/links.${revisionDigest(revision)}.json`;
-}
-
-export function modalRouteDescriptorAssetPath(
-  version: VersionKey,
-  routeName: string,
-): string {
-  const normalizedName = routeName.trim();
-  if (!normalizedName || normalizedName.length > CATALOG_PROJECTION_MAX_TEXT_LENGTH) {
-    throw new Error('Invalid modal route descriptor name');
-  }
-  return `${MODAL_ROUTE_DESCRIPTOR_ASSET_PREFIX}/${version}/characters/${encodeURIComponent(normalizedName)}.json`;
 }
 
 function revisionQuery(revision: string): string {

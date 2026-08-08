@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   materializeModalCatalogAssets,
-  materializeModalRouteDescriptors,
+  materializeModalAssetsManifest,
 } from './sync-modal-assets';
 
 const temporaryRoots: string[] = [];
@@ -58,22 +58,33 @@ describe('modal Catalog static asset materialization', () => {
     }], [root])).toThrow('escaped its target root');
   });
 
-  it('materializes private route descriptors under their own namespace', () => {
+  it('materializes the same deterministic typed manifest source', () => {
     const root = temporaryDirectory();
-    const asset = {
-      pathname: '/_daoyuan/modal-descriptor/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0.json',
-      body: '{"schemaVersion":1,"data":{}}',
+    const first = path.join(root, 'first.ts');
+    const second = path.join(root, 'second.ts');
+    const reference = {
+      pathname: `/_daoyuan/catalog-modal/v53/links.${'a'.repeat(64)}.json`,
+      identity: {
+        sourceVersion: 'v53' as const,
+        generatedAt: '2026-08-07T15:34:40.000Z',
+        revision: `sha256:${'a'.repeat(64)}` as const,
+      },
     };
+    const versions = Object.fromEntries(['v52', 'v53'].map((version) => [version, {
+      linksAsset: {
+        ...reference,
+        pathname: `/_daoyuan/catalog-modal/${version}/links.${'a'.repeat(64)}.json`,
+        identity: { ...reference.identity, sourceVersion: version },
+      },
+      characters: {},
+      aliases: {},
+    }])) as never;
+    const manifest = { schemaVersion: 1, routes: {}, versions } as const;
 
-    materializeModalRouteDescriptors([asset], [root]);
+    materializeModalAssetsManifest(manifest, first);
+    materializeModalAssetsManifest(manifest, second);
 
-    expect(fs.readFileSync(
-      path.join(root, 'v53', 'characters', '林若悠.json'),
-      'utf8',
-    )).toBe(asset.body);
-    expect(() => materializeModalRouteDescriptors([{
-      ...asset,
-      pathname: '/_daoyuan/modal-descriptor/../../private.json',
-    }], [root])).toThrow('escaped its target root');
+    expect(fs.readFileSync(first, 'utf8')).toBe(fs.readFileSync(second, 'utf8'));
+    expect(fs.readFileSync(first, 'utf8')).toContain('satisfies ModalAssetsManifest');
   });
 });

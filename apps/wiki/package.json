@@ -65,10 +65,6 @@
       "default": "./src/platform/providers/vercel/catalog-search.ts"
     },
     "#wiki/provider/canonical-prerender-asset": "./src/platform/providers/cloudflare/canonical-prerender-asset.ts",
-    "#wiki/provider/modal-descriptor-asset": {
-      "cloudflare": "./src/platform/providers/cloudflare/modal-descriptor-asset.ts",
-      "default": "./src/platform/providers/vercel/modal-descriptor-asset.ts"
-    },
     "#wiki/provider/character-registry-asset": "./src/platform/providers/cloudflare/character-registry-asset.ts",
     "#wiki/provider/fonts": {
       "cloudflare": "./src/platform/providers/cloudflare/fonts.ts",

@@ -43,7 +43,6 @@ blob-report/
 # Generated Wiki-private Catalog search delivery assets
 /apps/wiki/public/_daoyuan/catalog-search/
 /apps/wiki/public/_daoyuan/catalog-modal/
-/apps/wiki/public/_daoyuan/modal-descriptor/
 
 # Generated Workshop Workflow SDK routes
 /apps/workshop/src/app/.well-known/workflow/
