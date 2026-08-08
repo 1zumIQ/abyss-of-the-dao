@@ -48,4 +48,3 @@ describe('CharacterRecord contract', () => {
       .toBe(false);
   });
 });
-
