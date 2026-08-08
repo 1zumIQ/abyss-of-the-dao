@@ -1,14 +1,60 @@
 ---
 feature: workshop-cloudflare-hyperdrive
-status: in-progress
+status: delivered
 updated: 2026-08-08
 branch: compose/workshop-hyperdrive
-commits:
+commits: 18c2ffd6d309fac82ce8a80fc88c684ad7220b8e..bb910f8ea149121788867970895b652345d6ae5b
 ---
 
 # Workshop Cloudflare Hyperdrive
 
 ## Report
+
+**What was built** — Workshop 数据库 composition 已按 provider 拆分。Cloudflare/Vinext
+artifact 每次 database operation 都从 `cloudflare:workers` 读取
+`WORKSHOP_DATABASE`，新建并连接一个 `pg.Client`，创建请求级 Drizzle 实例；模块级不再
+持有 Client、Pool、Promise、transaction 或其它 I/O 状态，也不调用 `client.end()`。
+Vercel Node artifact 则在独立 provider leaf 内继续使用环境隔离、上限为 4 的
+`pg.Pool`。共享 database contract 与 executor 保持 repository/transaction 调用形态，
+并通过 conditional imports 和模块边界阻止两个 provider 串入对方 artifact。
+
+Cloudflare Preview 与 Production 已在明确授权下分别创建独立 Hyperdrive
+configuration；两者 readback 均确认连接对应 Neon 非 pooled endpoint，且
+`caching.disabled=true`。`wrangler.jsonc` 的 top-level、Preview、Production 已显式绑定
+真实 configuration ID，生成类型把 `WORKSHOP_DATABASE` 标为必需 `Hyperdrive`。
+Cloudflare 部署变量不再接收数据库 URL；本地开发只通过 Wrangler 官方
+`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE` process input 使用
+Preview 直连地址。未修改 PostgreSQL schema、migration 或数据，也未部署 Worker。
+
+**Verification** — `wrangler hyperdrive get` 对两个 configuration 的名称、非 pooled
+origin、端口 5432 和禁用缓存 readback 均通过。定向 Workshop lint、四套 TypeScript
+配置、22 个数据库/部署 unit tests、2 个 Hyperdrive workerd tests 与 3281 个生产源模块
+边界检查通过；`wrangler types` 成功生成 binding 类型。实现提交的 pre-commit gate
+41/41 通过；最终 `pnpm check` 42/42 通过。`pnpm build:cloudflare` 与
+`pnpm build:vercel` 均为 5/5；artifact 检查确认 Cloudflare server 不含 Neon
+serverless/pooled runtime marker，Vercel server 不含 Cloudflare database provider
+marker。全新独立 reviewer 对规格符合性、正确性/安全性、代码库一致性三类均报告无
+critical 或非 critical finding。
+
+**Residual risks** — 本次未获授权部署 Worker，因此真实 Preview/Production 上的
+vinext + pg + Hyperdrive 连接、readiness、transaction 与并发仍需发布后 canary。
+`keep_vars` 不会自动删除远端 Worker 可能残留的旧 `STORAGE_*_DATABASE_URL`，迁移窗口需
+显式核对并移除。Hyperdrive 是远端可变配置，仍需防止 origin/query-cache drift。
+当前 readback 显示 origin 使用 Neon owner 角色；迁移到专用最小权限 runtime role 应作为
+单独的凭据轮换任务处理。
+
+**Journey log**
+
+- Vercel Node 允许 warm process 复用 Pool，但 Workers I/O 归属于 invocation；同一模块级
+  Pool 进入 Cloudflare artifact 才是跨请求错误的根因。
+- Cloudflare lifecycle 的正确分工是应用每次 invocation 新建 `pg.Client`，Worker 结束时
+  清理 edge connection，Hyperdrive 继续复用 origin pool；应用不需要 `end()`。
+- Workshop 的鉴权、lease、fence、发布状态与 readiness 都要求 fresh read；写入不会使
+  Hyperdrive SELECT cache 失效，因此单一 cache-disabled binding 是安全默认。
+- Wrangler 本地 Hyperdrive 变量只在开发子进程中映射 Preview URL；生产 Worker vars、
+  artifact 和 Git 都不再承载数据库凭据。
+- 新 provider 与 database server 的双向类型依赖由中立 database contract 收口；最终模块
+  边界和双 artifact 搜索同时证明 provider isolation。
 
 ## [S1] Problem
 
@@ -79,13 +125,13 @@ lifecycle 与本地开发例外。迁移不改 PostgreSQL schema、migration lin
 - 不修改数据库 schema、表数据、migration 或 Neon branch 拓扑；
 - 不启用 Hyperdrive query cache，也不增加第二个 cached binding；
 - 不改变 Better Stack monitor、readiness URL、频率或 incident confirmation policy；
-- 不部署 Worker、不切流量、不删除旧 Worker variables；外部资源创建与发布仍需要单独
+- 不部署 Worker、不切流量、不删除旧 Worker variables；发布和远端变量删除仍需要单独
   授权。
 
 ## Tasks
 
-- [ ] T1: 建立 provider-specific database composition 与 request-scoped Cloudflare adapter — acceptance: Cloudflare 每次 operation 使用新的 `pg.Client`/Drizzle，Vercel-only Pool 不进入 Cloudflare provider，现有 database consumers 无需改 API (covers: S2)
-- [ ] T2: 配置独立 cache-disabled Hyperdrive bindings 与生成类型 — acceptance: top-level/Preview/Production 都声明 `WORKSHOP_DATABASE`，生成类型把它标为必需 `Hyperdrive`，origin 使用对应 Neon 非 pooled endpoint (covers: S3; depends: T1)
-- [ ] T3: 收紧 Cloudflare deployment/local-development input — acceptance: deployed vars 不含 database URL，本地 Preview URL 仅进入 Wrangler local Hyperdrive system variable，Vercel/migration contracts 保持 (covers: S3; depends: T2)
-- [ ] T4: 更新 regression tests 与 runtime architecture — acceptance: S4 的 lifecycle、provider isolation、deployment projection 和文档约束均有对应自动或静态证据 (covers: S4; depends: T1, T2, T3)
-- [ ] T5: 执行完整相关验证并独立审查 — acceptance: 规格列出的 gates 有新鲜结果，review 对 spec compliance、correctness、codebase consistency 均无 critical finding (covers: S4; depends: T4)
+- [x] T1: 建立 provider-specific database composition 与 request-scoped Cloudflare adapter — acceptance: Cloudflare 每次 operation 使用新的 `pg.Client`/Drizzle，Vercel-only Pool 不进入 Cloudflare provider，现有 `withWorkshopDb` consumers 无需改 API (covers: S2)
+- [x] T2: 配置独立 cache-disabled Hyperdrive bindings 与生成类型 — acceptance: top-level/Preview/Production 都声明 `WORKSHOP_DATABASE`，生成类型把它标为必需 `Hyperdrive`，origin 使用对应 Neon 非 pooled endpoint (covers: S3; depends: T1)
+- [x] T3: 收紧 Cloudflare deployment/local-development input — acceptance: deployed vars 不含 database URL，本地 Preview URL 仅进入 Wrangler local Hyperdrive system variable，Vercel/migration contracts 保持 (covers: S3; depends: T2)
+- [x] T4: 更新 regression tests 与 runtime architecture — acceptance: S4 的 lifecycle、provider isolation、deployment projection 和文档约束均有对应自动或静态证据 (covers: S4; depends: T1, T2, T3)
+- [x] T5: 执行完整相关验证并独立审查 — acceptance: 规格列出的 gates 有新鲜结果，review 对 spec compliance、correctness、codebase consistency 均无 critical finding (covers: S4; depends: T4)
