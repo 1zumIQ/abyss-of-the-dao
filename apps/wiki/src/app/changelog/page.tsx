@@ -12,6 +12,9 @@ export const metadata = {
   description: '《道渊》WIKI 的版本更新记录，包含各版本人物新增、设定修改及头像更迭。',
 };
 
+export const dynamic = 'force-static';
+export const revalidate = false;
+
 // The changelog page owns its full shell (header, app-shell main, version
 // sidebar) instead of delegating it to a segment layout: when a root-level
 // `/modal/**` navigation preserves this page as the modal background, only the

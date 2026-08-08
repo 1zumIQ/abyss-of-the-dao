@@ -16,6 +16,9 @@ type LoreEmbedPageProps = {
   params: Promise<LoreEmbedPageParams>;
 };
 
+export const dynamic = 'force-static';
+export const revalidate = false;
+
 export async function generateStaticParams() {
   return getAllLoreEntryRouteParams();
 }

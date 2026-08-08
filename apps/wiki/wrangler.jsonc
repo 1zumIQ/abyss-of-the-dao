@@ -18,7 +18,6 @@
     "not_found_handling": "none",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/_daoyuan/prerender*",
       "/_daoyuan/catalog-search*",
       "/_daoyuan/modal-descriptor*",
       "/applause-character-registry.json"

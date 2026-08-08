@@ -21,11 +21,10 @@ type CharacterPageParams = {
   name: string;
 };
 
-// Vinext's current route classifier does not infer this from
-// generateStaticParams alone. Keep the canonical document/RSC pair eligible
-// for the explicit prerender pass while intercepted modal variants remain
-// contextual and no-store.
+// Keep the canonical document/RSC pair cacheable while intercepted modal
+// variants remain contextual and no-store.
 export const dynamic = 'force-static';
+export const revalidate = false;
 
 export async function generateStaticParams() {
   return getAllCharacterRouteParams();

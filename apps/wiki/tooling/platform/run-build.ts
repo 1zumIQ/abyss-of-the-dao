@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
-import { materializePrerenderAssets } from '../cloudflare/materialize-prerender-assets';
-
 const projectRoot = resolve(import.meta.dirname, '../..');
 
 async function runCommand(
@@ -46,9 +44,6 @@ export async function runWikiBuild(
     ['build'],
     environment,
   );
-  if (provider === 'cloudflare') {
-    await materializePrerenderAssets({ projectRoot });
-  }
 }
 
 if (

@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   description: '《道渊》人物点赞热度的周榜、月榜与年榜历史排行。',
 };
 
+export const dynamic = 'force-static';
 export const revalidate = 604800;
 
 /** 排行榜没有独立总览:入口默认落到最新周榜,期次切换由榜单页内的周期导航承担。 */
