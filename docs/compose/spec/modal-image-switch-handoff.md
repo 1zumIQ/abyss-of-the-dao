@@ -1,14 +1,22 @@
 ---
 feature: modal-image-switch-handoff
-status: in-progress
+status: delivered
 updated: 2026-08-08
 branch: dev-cf
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: 6a79d1825..9e8536abc
 ---
 
 # Modal 内切换图片的缩略图 handoff
 
 ## Report
+
+**What was built** — 新增会话级解码资源 registry(`packages/ui/src/image/handoff.ts`,`@daoyuan/ui/image/handoff` 导出),任何成功 settle 的解码结果按 `sourceUrl → resourceUrl` 记录:adapter `settleImageLoad` 统一记录画廊卡片/loading 态/排行等所有图片,`ProgressiveImage` 缩略图层 onLoad 与 portrait prefetch settle 补充记录(拒绝 `source→source` 自引用)。`ProgressiveImage` 的 handoff 解析顺序改为 显式 prop → registry → 自动请求,registry 命中与显式 handoff 完全一致(unoptimized 精确复用、无 blur 占位、直接计入缩略图已加载);显式 handoff 仍保留 `preserveHandoffLayer`(modal 下层视图可能仍在绘制该资源),registry 命中的层在 original 加载后正常卸载。
+
+无 handoff 时的自动缩略图请求改为确定性单 URL(`getImageRequest(...).src`),与 prefetch 完全一致(prefetch 去掉 srcset/sizes 歧义选择)。结果:modal 内切换立绘变体/索引/版本时,已解码或已预取的缩略图直接显示,不再因不同 DPR 选出的宽度不一致而重复下载不同尺寸、闪烁 blur 占位;预取与首次渲染竞态合并为单次下载。
+
+**Verification** — `pnpm check`(全仓 typecheck+lint+test+module-boundaries)42/42 PASS,wiki 1455 passed / 34 skipped;`pnpm build:cloudflare` 5/5 PASS;`pnpm build:vercel` 5/5 PASS;`pnpm --filter @daoyuan/ui typecheck`、`pnpm --filter @daoyuan/ui lint` PASS;定向套件 5 文件 104 tests PASS(loading-state、CharacterModalShell 83、components、cloudflare adapter、prefetch)。
+
+**Journey log** — ① 首版 registry 记录所有 settle 包括自引用(`source→source`,原图层/unoptimized 直连层),loading-state 测试暴露反馈回路:原图层 settle 后 registry 把原图 URL 当 handoff,`preserveHandoffLayer` 使缩略图层永久不卸载。修复:registry 拒绝自引用;`preserveHandoffLayer` 收窄为仅显式 handoff。② prefetch 去 srcset 后 `CharacterModalShell.test` 断言旧行为(w=256/w=640 srcset),改为断言确定性单 URL(w=640、srcset 为空)——这也顺带验证了注册表查询在切换时命中预取资源。③ 适配器 settle 按 `src` prop 作键,而确定性缩略图层/原图层都是 unoptimized 直连图(`currentSrc===src`),适配器层永远无法产生 `source→缩略URL` 记录;必须由 `ProgressiveImage` 缩略图层 onLoad 按 source URL 记录,否则"切回已看图"只能靠 HTTP 缓存。④ vitest 环境经 `#wiki/provider/image` 条件解析走 cloudflare 线,loading-state 的 fixture 文件名不满足不可变 catalog 模式 → `resolveSource` 返回 null → 走纯 `<img>` 路径,间接覆盖了退化路径。
 
 ## [S1] Problem
 
@@ -27,9 +35,9 @@ commits: <base-sha>..<head-sha> # filled at delivery
 - 在 `packages/ui/package.json` 增加导出 `"./image/handoff"`。
 - 不做容量上限/过期(与会话规模一致,与现有 `prefetchedThumbnails` Set 同一取舍);不导出 reset。
 
-### S2.2 adapter settle 时记录 handoff
+### S2.2 解码 settle 时记录 handoff
 
-`packages/ui/src/image/client.tsx` 的 `settleImageLoad` 在解码 gate 通过、确认 settle 之后调用 `recordDecodedImageHandoff(src, loadedResource)`。这是唯一的记录点:画廊卡片、modal 缩略图层/原图层、loading 态、排行、changelog 等所有走 adapter `Image` 的图片统一受益,调用方零改动。
+`packages/ui/src/image/client.tsx` 的 `settleImageLoad` 在解码 gate 通过、确认 settle 之后调用 `recordDecodedImageHandoff(src, loadedResource)` —— 画廊卡片、loading 态、排行、changelog 等所有走 adapter `Image` 的图片由这一处统一记录,调用方零改动。另有两处补充记录点(见 S2.3/S2.4):`ProgressiveImage` 缩略图层 onLoad、portrait prefetch settle。
 
 记录失败静默跳过,不影响渲染路径。
 
@@ -38,7 +46,7 @@ commits: <base-sha>..<head-sha> # filled at delivery
 `packages/ui/src/image/components.tsx`:
 
 - handoff 解析顺序:显式 `handoff` prop(sourceUrl 匹配)→ registry → 无。registry 命中与显式 handoff 行为完全一致:`unoptimized` 精确复用该资源、不带 blur placeholder、计入 `thumbnailLoaded`(不显示 `loadingFallback`)、缩略图层保留到组件卸载。
-- 无 handoff 时的自动缩略图请求改为**确定性单 URL**:`getImageRequest({ src: sourceUrl, ...thumbnailDimensions }).src`,与 prefetch(S2.4)同一 URL;浏览器对该 URL 的 cache/coalescing 使竞态(modal 先渲染、prefetch 后执行)只发生一次下载。仅在 `thumbnailDimensions` 缺失的 fill 路径保留原响应式请求。
+- 无 handoff 时的自动缩略图请求改为**确定性单 URL**:`getImageRequest({ src: sourceUrl, ...thumbnailDimensions }).src`,与 prefetch(S2.4)同一 URL;浏览器对该 URL 的 cache/coalescing 使竞态(modal 先渲染、prefetch 后执行)只发生一次下载。仅在 `thumbnailDimensions` 缺失的 fill 路径保留原响应式请求。缩略图层 onLoad 时记录 `recordDecodedImageHandoff(sourceUrl, currentSrc || src)` —— 适配器 settle 记录以 `src` prop 为键,而确定性缩略图层是 unoptimized 直连图(`currentSrc === src`,自引用被跳过),只有组件层能按 source URL 键产生这条记录。
 - `createImageComponents` 签名增加 `getImageRequest` 参数;三个调用点同步更新:wiki `apps/wiki/src/platform/image/client/index.ts`、workshop `apps/workshop/src/platform/image/components/index.ts`、测试 double `components.test.tsx`。
 
 ### S2.4 prefetch 对齐同一确定性请求并记录
@@ -52,7 +60,7 @@ commits: <base-sha>..<head-sha> # filled at delivery
 
 - registry 未命中时行为与现状一致(自动请求 + blur 占位),不新增失败路径。
 - 显式 `DecodedImageHandoff` 契约、`ModalOpeningImage`、loading 态组件不变;画廊卡片的响应式缩略图(`sizes`/`coverAspectRatio`)不改。
-- 原图层渐进淡入逻辑不变;切回已看过的图时 registry 中可能已是原图 URL(原图层 settle 时记录 `source→source`),缩略图层直接复用解码过的原图,零网络。
+- 原图层渐进淡入逻辑不变;切回已看过的图时 registry 中已有该 source 的缩略图记录(缩略图层 settle 时记录 `source→确定性URL`),缩略图层直接复用已解码资源,零网络。registry 拒绝 `source === resource` 的自引用记录:原图层 settle 的 `source→source` 无复用价值,且会让缩略图层被误判为显式 handoff 而永久保留。
 
 ## [S3] Out of Scope
 
@@ -64,7 +72,7 @@ commits: <base-sha>..<head-sha> # filled at delivery
 
 ## Tasks
 
-- [ ] T1: 新增 `packages/ui/src/image/handoff.ts`(record/consult)+ `./image/handoff` 导出;`client.tsx` `settleImageLoad` 记录 `src → loadedResource` — acceptance: `image.test.tsx` 新增用例 —— `fireEvent.load` 后 `decodedImageHandoffFor(src)` 返回实际加载资源;packages/ui typecheck/lint 通过 (covers: S2.1, S2.2)
-- [ ] T2: `components.tsx` 按 S2.3 解析 registry handoff 并改为确定性缩略图请求;`createImageComponents` 签名与 wiki/workshop/测试 double 三处调用点更新 — acceptance: `components.test.tsx` 新增用例 —— 预置 registry 后 `ProgressiveImage` 缩略图层直接使用记录的 URL(unoptimized、无 blur placeholder、无 loadingFallback);无 registry 时缩略图 src 等于 `getImageRequest(...).src`;既有用例全部通过 (covers: S2.3; depends: T1)
-- [ ] T3: `prefetch-character-portrait-thumbnails.ts` 只设 `image.src = request.src`(去掉 srcset/sizes)并在成功 settle 后记录 handoff — acceptance: 新增 prefetch 单测(stub `window.Image`)——请求 URL 恰为 `getImageRequest(...).src`、无 srcset、load 后 registry 可查到该 source 的 handoff (covers: S2.4; depends: T1)
-- [ ] T4: 全量验证 — acceptance: `pnpm --filter @daoyuan/wiki test`、`pnpm --filter @daoyuan/wiki typecheck`、`pnpm --filter @daoyuan/wiki lint`、workshop typecheck、`pnpm check` 结果记录,失败项标记 PRE-EXISTING 并说明 (covers: S2.1–S2.5; depends: T1–T3)
+- [x] T1: 新增 `packages/ui/src/image/handoff.ts`(record/consult)+ `./image/handoff` 导出;`client.tsx` `settleImageLoad` 记录 `src → loadedResource` — acceptance: `image.test.tsx` 新增用例 —— `fireEvent.load` 后 `decodedImageHandoffFor(src)` 返回实际加载资源;packages/ui typecheck/lint 通过 (covers: S2.1, S2.2)
+- [x] T2: `components.tsx` 按 S2.3 解析 registry handoff 并改为确定性缩略图请求;`createImageComponents` 签名与 wiki/workshop/测试 double 三处调用点更新 — acceptance: `components.test.tsx` 新增用例 —— 预置 registry 后 `ProgressiveImage` 缩略图层直接使用记录的 URL(unoptimized、无 blur placeholder、无 loadingFallback);无 registry 时缩略图 src 等于 `getImageRequest(...).src`;既有用例全部通过 (covers: S2.3; depends: T1)
+- [x] T3: `prefetch-character-portrait-thumbnails.ts` 只设 `image.src = request.src`(去掉 srcset/sizes)并在成功 settle 后记录 handoff — acceptance: 新增 prefetch 单测(stub `window.Image`)——请求 URL 恰为 `getImageRequest(...).src`、无 srcset、load 后 registry 可查到该 source 的 handoff (covers: S2.4; depends: T1)
+- [x] T4: 全量验证 — acceptance: `pnpm --filter @daoyuan/wiki test`、`pnpm --filter @daoyuan/wiki typecheck`、`pnpm --filter @daoyuan/wiki lint`、workshop typecheck、`pnpm check` 结果记录,失败项标记 PRE-EXISTING 并说明 (covers: S2.1–S2.5; depends: T1–T3)
