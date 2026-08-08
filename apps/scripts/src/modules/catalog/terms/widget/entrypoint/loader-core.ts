@@ -57,6 +57,11 @@ type RuntimeModule = {
   autoInstall?: DaoYuanTermWidgetApi['autoInstall'];
 };
 
+type SourceWindowLifecycle = {
+  adopt(instance: WidgetInstance | undefined): WidgetInstance | undefined;
+  release(): void;
+};
+
 export type TermWidgetLoaderDependencies = {
   findParentWindow(sourceWindow: Window): Window | undefined;
   createBridge(sourceWindow: Window): TavernBridge | undefined;
@@ -160,8 +165,15 @@ export async function loadTermWidget({
     type: 'runtime-ready',
     mode: runtimeMode,
   });
-  notify(observer, { type: 'install-started' });
-  const instance = await runtimeApi.autoInstall();
+  const sourceLifecycle = createSourceWindowLifecycle(sourceWindow);
+  let instance: WidgetInstance | undefined;
+  try {
+    notify(observer, { type: 'install-started' });
+    instance = sourceLifecycle.adopt(await runtimeApi.autoInstall());
+  } catch (error) {
+    sourceLifecycle.release();
+    throw error;
+  }
   notify(observer, {
     type: 'install-completed',
     instance,
@@ -173,6 +185,47 @@ export async function loadTermWidget({
     bridgeKeys,
     runtimeMode,
     instance,
+  };
+}
+
+function createSourceWindowLifecycle(sourceWindow: Window): SourceWindowLifecycle {
+  let ended = false;
+  let listening = true;
+  let ownedInstance: WidgetInstance | undefined;
+
+  const handlePageHide = (): void => {
+    ended = true;
+    listening = false;
+    ownedInstance?.uninstall();
+    ownedInstance = undefined;
+  };
+  const removeListener = (): void => {
+    if (!listening) {
+      return;
+    }
+    listening = false;
+    sourceWindow.removeEventListener('pagehide', handlePageHide);
+  };
+
+  sourceWindow.addEventListener('pagehide', handlePageHide, { once: true });
+
+  return {
+    adopt(instance) {
+      if (!instance) {
+        removeListener();
+        return undefined;
+      }
+      if (ended) {
+        instance.uninstall();
+        return undefined;
+      }
+      ownedInstance = instance;
+      return instance;
+    },
+    release() {
+      ownedInstance = undefined;
+      removeListener();
+    },
   };
 }
 
