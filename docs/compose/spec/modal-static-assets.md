@@ -1,14 +1,32 @@
 ---
 feature: modal-static-assets
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-static-assets
-commits: pending
+commits: dde420027..7efe8702 (implementation, independently reviewed)
 ---
 
 # Modal Static Assets and Lazy Page Cache
 
 ## Report
+
+Delivered the lazy CDN-backed page cache architecture and removed the eager canonical replay subsystem. The reviewed implementation is `dde420027..7efe8702`; an independent reviewer passed spec compliance, correctness, and codebase consistency with no critical or high-severity finding. The review's one medium documentation finding—making the Vinext static-RSC patch an explicit, removable dependency—is resolved in S4 and this report.
+
+### Delivery evidence
+
+- Cloudflare config contains only `vinext({ cache: { cdn: cdnAdapter() } })` for page caching. The final build has no eager prerender phase, `dist/server/prerendered-routes`, `dist/server/vinext-prerender.json`, `dist/client/_daoyuan/prerender`, client `.html`/`.rsc` page bodies, replay materializer/provider, custom Flight request helper, replay Worker branch, replay header rule, replay `run_worker_first` entry, page KV namespace, or cross-version cache.
+- The final Cloudflare artifact is 82 MiB total: 16 MiB server and 66 MiB client, with 1,199 client files and 774 fingerprinted modal JSON files. The baseline was 349 MiB total and 3,506 client files; removing 2,307 replay files reduced the client file count by exactly that amount. The immutable modal JSON content hash matches its pathname revision and local Static Assets returns `Cache-Control: public, max-age=31536000, immutable` with `Cf-Cache-Status: HIT`.
+- Final Wrangler dry-run reports 1,789 Worker modules / 11,331.04 KiB module size, 1,230 files read from the assets directory, and 11,721.53 KiB raw / 3,158.53 KiB gzip total upload. Raw is about 11.45 MiB and passes the 64 MiB gate; gzip is about 3.08 MiB and passes the paid 10 MiB gate, but is 86.53 KiB above the free 3 MiB gate. The baseline dry-run was 11,755.34 KiB raw / 3,165.23 KiB gzip.
+- Final local Wrangler preview proves permanent SSG HTML and context-free RSC use browser revalidation plus one-year `CDN-Cache-Control`, while Gallery/rankings ISR uses `max-age=604800` plus finite SWR. Both carry implicit `Cache-Tag` and native Vinext `Vary`; contextual modal RSC remains `no-store` without adapter policy or tags. Alias and rankings redirects, not-found, dynamic root/Share/Auth, Embed, `_rsc` isolation, the removed namespace's 404, and the scheduled applause invalidation's local 204 completion were also observed. No remote purge or store write occurred.
+- Vercel's final Next.js build generated all 9,069 static pages and retained the expected SSG/ISR route table while Share, API, catch-all, and contextual routes remained dynamic. `pnpm install --frozen-lockfile`, focused tests, Wiki typecheck/lint, the affected 41-task check, route-runtime validation, and module boundaries for 3,288 production sources passed. Production Cloudflare HIT/UPDATING behavior and pre-Worker bypass remain explicitly unverified because no deployment was authorized.
+
+### Journey
+
+1. Audited the former eager build and measured that 2,307 replay files carried 272 MiB of duplicated page bodies while most intended static families still rendered dynamically on Cloudflare.
+2. Reclassified only audited leaf routes as permanent SSG or finite ISR and removed the complete materialize/replay/Flight subsystem rather than extending it.
+3. Preserved true immutable modal assets and made unknown internal asset paths fail closed without introducing a page body store.
+4. Found that Vinext beta.5's permanent-static RSC finalizer bypassed the configured CDN adapter, then extended the existing repository patch narrowly for cacheable non-mounted RSC.
+5. Verified both platform builds, local HTML/RSC/invalidation contracts, artifact limits, repository checks, and the independently reviewed implementation range.
 
 ## [S1] Problem
 
@@ -56,6 +74,8 @@ Cloudflare page classification is explicit at the audited leaf pages:
 
 HTML and RSC continue to use Vinext's native identity protocol. Responses carry Vinext's `Vary` coverage for `RSC`, router state, prefetch and segment-prefetch, `Next-Url`, interception context, mounted slots, and RSC render mode; `Vary: *` is forbidden. Vinext owns `_rsc` validation and cache-busting and incorporates variant headers into its hash, so Wiki neither strips nor reinterprets it. Canonical HTML, context-free RSC, navigation, prefetch, segment-prefetch, and contextual/mounted payloads must not cross-hit.
 
+Vinext `1.0.0-beta.5` preserves permanent-static RSC response headers before its CDN finalizer, which otherwise leaves raw shared `Cache-Control` on that variant and bypasses the configured adapter. The repository's existing Vinext patch therefore adds one narrow bridge: only a non-mounted response that already carries `s-maxage` is passed through the configured CDN adapter with the framework's page tags; no-store/dynamic and mounted-slot responses keep the upstream paths unchanged. The final local preview verified the permanent-static RSC result as browser revalidation plus one-year CDN policy, implicit tags, and native `Vary`. Remove this hunk when an upgraded Vinext version applies its configured CDN adapter to permanent-static RSC itself and the same preview contract passes without the patch.
+
 Vinext gathers implicit path/layout/page tags and render tags for cacheable HTML/RSC. The CDN adapter emits `Cache-Tag`; `revalidateTag()` invalidates Data Cache first and then calls the Workers Cache purge boundary, while `revalidatePath()` maps to the matching implicit path tag and follows the same order. No-store responses carry no tag and business pages do not construct tags manually. Local tests may observe the purge boundary but must not perform a remote purge.
 
 Wrangler does not enable `cache.cross_version_cache`; the default Worker version remains part of the cache identity. A deployment therefore starts with an empty page cache and cannot serve an older deployment's HTML/RSC to a newer client bundle.
@@ -76,8 +96,8 @@ The accepted operational tradeoff is a first Worker render after deployment, evi
 
 ## Tasks
 
-- [ ] T11: Make audited pages explicit SSG/ISR — acceptance: Cloudflare preview returns long-lived edge policy for representative permanent pages and finite 604800-second policy for Gallery/rankings, while dynamic/contextual responses remain no-store and Vercel retains eager static generation (covers: S1, S2, S4)
-- [ ] T12: Remove eager prerender and canonical Assets replay — acceptance: Cloudflare config has only the CDN adapter for page caching; build/runtime code contains no replay provider, materializer, private page-body namespace, replay header, or replay-only worker-first/header rule, while real Static Assets remain (covers: S1, S2, S3)
-- [ ] T13: Preserve native cache identity and invalidation — acceptance: observed HTML/RSC variants use Vinext `Vary` and `_rsc`, mounted/contextual output cannot enter the canonical cache, Cache-Tag reaches cacheable variants, and local invalidation reaches the Workers Cache purge boundary without a page store or remote purge (covers: S2, S4)
-- [ ] T14: Verify delivery artifacts and size — acceptance: focused tests, Wiki typecheck/lint, module boundaries, Cloudflare/Vercel Wiki builds, Wrangler dry-run, artifact inspection, and local representative probes pass or have an explicit external blocker; raw/gzip/module/asset counts and the Free/Paid gates are recorded (covers: S5, S6; depends: T11, T12, T13)
-- [ ] T15: Complete independent review and delivery record — acceptance: spec compliance, correctness, and codebase consistency have no critical finding after any required fixes, and this spec is finalized with reviewed commits and evidence (covers: S5; depends: T14)
+- [x] T11: Make audited pages explicit SSG/ISR — acceptance: Cloudflare preview returns long-lived edge policy for representative permanent pages and finite 604800-second policy for Gallery/rankings, while dynamic/contextual responses remain no-store and Vercel retains eager static generation (covers: S1, S2, S4)
+- [x] T12: Remove eager prerender and canonical Assets replay — acceptance: Cloudflare config has only the CDN adapter for page caching; build/runtime code contains no replay provider, materializer, private page-body namespace, replay header, or replay-only worker-first/header rule, while real Static Assets remain (covers: S1, S2, S3)
+- [x] T13: Preserve native cache identity and invalidation — acceptance: observed HTML/RSC variants use Vinext `Vary` and `_rsc`, mounted/contextual output cannot enter the canonical cache, Cache-Tag reaches cacheable variants, and local invalidation reaches the Workers Cache purge boundary without a page store or remote purge (covers: S2, S4)
+- [x] T14: Verify delivery artifacts and size — acceptance: focused tests, Wiki typecheck/lint, module boundaries, Cloudflare/Vercel Wiki builds, Wrangler dry-run, artifact inspection, and local representative probes pass or have an explicit external blocker; raw/gzip/module/asset counts and the Free/Paid gates are recorded (covers: S5, S6; depends: T11, T12, T13)
+- [x] T15: Complete independent review and delivery record — acceptance: spec compliance, correctness, and codebase consistency have no critical finding after any required fixes, and this spec is finalized with reviewed commits and evidence (covers: S5; depends: T14)
