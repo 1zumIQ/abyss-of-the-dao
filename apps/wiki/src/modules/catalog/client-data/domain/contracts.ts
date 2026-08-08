@@ -13,6 +13,9 @@ import { z } from 'zod';
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
 export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 1 as const;
 export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 1 as const;
+export const MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION = 1 as const;
+export const MODAL_ROUTE_DESCRIPTOR_ASSET_PREFIX =
+  '/_daoyuan/modal-descriptor';
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
 export const WIKI_CATALOG_RESPONSE_MAX_BYTES = 2 * 1_024 * 1_024;
@@ -173,13 +176,84 @@ export const modalLinksAssetCodec = createVersionedEnvelopeCodec({
 export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;
 export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
 
-export type WikiCatalogAssetReference = Readonly<{
-  pathname: string;
-  identity: Readonly<{
-    sourceVersion: VersionKey;
-    generatedAt: string;
-    revision: `sha256:${string}`;
-  }>;
+const wikiCatalogAssetReferenceSchema = z.object({
+  pathname: z.string().regex(
+    /^\/_daoyuan\/catalog-modal\/v\d+\/(?:characters\/\d+|links)\.[a-f0-9]{64}\.json$/u,
+  ),
+  identity: z.object({
+    sourceVersion: publishedVersionSchema,
+    generatedAt: canonicalIsoTimestampSchema,
+    revision: z.custom<`sha256:${string}`>(
+      (value) => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value),
+      { message: 'Expected a SHA-256 revision' },
+    ),
+  }),
+});
+
+const modalFoundRouteDescriptorSchema = z.object({
+  kind: z.literal('found'),
+  version: publishedVersionSchema,
+  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+  matchedBy: z.enum(['name', 'alias']),
+  characterAsset: wikiCatalogAssetReferenceSchema,
+  linksAsset: wikiCatalogAssetReferenceSchema,
+});
+const modalMissingRouteDescriptorSchema = z.object({
+  kind: z.literal('missing-in-version'),
+  version: publishedVersionSchema,
+  canonicalName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+  matchedBy: z.enum(['name', 'alias']),
+  versionsWithCharacter: z.array(publishedVersionSchema).max(PUBLISHED_VERSION_KEYS.length),
+});
+const modalRouteDescriptorResolutionSchema = z.discriminatedUnion('kind', [
+  modalFoundRouteDescriptorSchema,
+  modalMissingRouteDescriptorSchema,
+]);
+const modalRouteDescriptorDataSchema = z.object({
+  sourceVersion: publishedVersionSchema,
+  routeName: z.string().min(1).max(CATALOG_PROJECTION_MAX_TEXT_LENGTH),
+  resolution: modalRouteDescriptorResolutionSchema.nullable(),
+}).superRefine((value, context) => {
+  if (value.resolution && value.resolution.version !== value.sourceVersion) {
+    context.addIssue({
+      code: 'custom',
+      path: ['resolution', 'version'],
+      message: 'Modal route descriptor version must match its source version',
+    });
+  }
+  if (
+    value.resolution?.kind === 'found'
+    && (
+      value.resolution.characterAsset.identity.sourceVersion !== value.sourceVersion
+      || value.resolution.linksAsset.identity.sourceVersion !== value.sourceVersion
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['resolution'],
+      message: 'Modal route assets must match the descriptor source version',
+    });
+  }
+});
+const modalRouteDescriptorEnvelopeSchema = createEnvelopeSchema(
+  MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION,
+  modalRouteDescriptorDataSchema,
+);
+
+export const modalRouteDescriptorCodec = createVersionedEnvelopeCodec({
+  schemaVersion: MODAL_ROUTE_DESCRIPTOR_SCHEMA_VERSION,
+  dataSchema: modalRouteDescriptorDataSchema,
+  persistedSchema: modalRouteDescriptorEnvelopeSchema,
+  migrate: (persisted) => persisted.data,
+});
+
+export type WikiCatalogAssetReference = z.infer<typeof wikiCatalogAssetReferenceSchema>;
+export type ModalCharacterAssetRouteResolution = z.infer<
+  typeof modalRouteDescriptorResolutionSchema
+>;
+export type ModalRouteDescriptorData = z.infer<typeof modalRouteDescriptorDataSchema>;
+export type ModalRouteDescriptorHint = Readonly<{
+  resolution: ModalCharacterAssetRouteResolution | null;
 }>;
 
 function revisionDigest(revision: `sha256:${string}`): string {
@@ -204,6 +278,17 @@ export function modalLinksAssetPath(
   revision: `sha256:${string}`,
 ): string {
   return `/_daoyuan/catalog-modal/${version}/links.${revisionDigest(revision)}.json`;
+}
+
+export function modalRouteDescriptorAssetPath(
+  version: VersionKey,
+  routeName: string,
+): string {
+  const normalizedName = routeName.trim();
+  if (!normalizedName || normalizedName.length > CATALOG_PROJECTION_MAX_TEXT_LENGTH) {
+    throw new Error('Invalid modal route descriptor name');
+  }
+  return `${MODAL_ROUTE_DESCRIPTOR_ASSET_PREFIX}/${version}/characters/${encodeURIComponent(normalizedName)}.json`;
 }
 
 function revisionQuery(revision: string): string {

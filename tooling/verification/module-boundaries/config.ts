@@ -796,6 +796,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '#wiki/provider/image-optimization',
       },
       {
+        entryFile: 'apps/wiki/src/platform/providers/cloudflare/modal-descriptor-asset.ts',
+        importPath: '#wiki/provider/modal-descriptor-asset',
+      },
+      {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
         importPath: '#wiki/provider/modal-route-boundary',
       },
@@ -3266,6 +3270,7 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.client-data.server', to: 'catalog.data.server' },
   { from: 'catalog.client-data.server', to: 'catalog.versioning' },
   { from: 'catalog.client-data.server', to: 'schema.canonical-json' },
+  { from: 'catalog.modal.server', to: 'catalog.client-data.domain' },
   { from: 'catalog.modal.server', to: 'catalog.client-data.server' },
   { from: 'catalog.modal.ui', to: 'catalog.client-data.client' },
   { from: 'catalog.modal.ui', to: 'catalog.client-data.domain' },
@@ -3788,6 +3793,7 @@ const wikiProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'platform.image.client', to: 'platform.providers.client' },
   { from: 'platform.providers.client', to: 'platform.image' },
   { from: 'platform.providers.server', to: 'catalog.applause.server' },
+  { from: 'platform.providers.server', to: 'catalog.client-data.domain' },
   { from: 'platform.providers.server', to: 'catalog.data.server' },
   { from: 'platform.providers.server', to: 'catalog.search' },
   { from: 'platform.providers.server', to: 'catalog.versioning' },

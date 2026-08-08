@@ -36,7 +36,7 @@ describe('Cloudflare canonical prerender assets', () => {
       provider.assets,
     );
     const rsc = await serveCanonicalCharacterPrerender(
-      new Request(`https://wiki.example${pathname}`, { headers: { RSC: '1' } }),
+      new Request(`https://wiki.example${pathname}?_rsc`, { headers: { RSC: '1' } }),
       provider.assets,
     );
 
@@ -46,26 +46,46 @@ describe('Cloudflare canonical prerender assets', () => {
     expect(html?.headers.get('X-Daoyuan-Prerender')).toBe('ASSET');
     expect(html?.headers.get('X-Robots-Tag')).toBeNull();
     expect(html?.headers.get('Cloudflare-CDN-Cache-Control')).toContain('max-age=31536000');
+    expect(html?.headers.get('Vary')).toContain('Accept');
     await expect(rsc?.text()).resolves.toBe('0:canonical-rsc');
     expect(rsc?.headers.get('Content-Type')).toBe('text/x-component');
     expect(provider.fetch).toHaveBeenCalledTimes(4);
   });
 
-  it('leaves contextual RSC and unknown canonical paths to Vinext', async () => {
+  it('leaves negotiated documents and every contextual Flight variant to Vinext', async () => {
     const provider = createAssets();
-    const contextual = await serveCanonicalCharacterPrerender(
+    const markdown = await serveCanonicalCharacterPrerender(
       new Request(`https://wiki.example${pathname}`, {
-        headers: { RSC: '1', 'Next-Url': '/v53/characters' },
+        headers: { Accept: 'text/html, text/markdown; q=0.9' },
       }),
       provider.assets,
     );
-    const unknown = await serveCanonicalCharacterPrerender(
-      new Request('https://wiki.example/v53/lore'),
+    const variantHeaders = [
+      'Next-Router-State-Tree',
+      'Next-Router-Prefetch',
+      'Next-Router-Segment-Prefetch',
+      'Next-Url',
+      'X-Vinext-Interception-Context',
+      'X-Vinext-Mounted-Slots',
+      'X-Vinext-Rsc-Render-Mode',
+      'X-Vinext-Client-Reuse-Manifest',
+    ];
+    const contextual = await Promise.all(variantHeaders.map((header) => (
+      serveCanonicalCharacterPrerender(
+        new Request(`https://wiki.example${pathname}?_rsc`, {
+          headers: { RSC: '1', [header]: 'context' },
+        }),
+        provider.assets,
+      )
+    )));
+    const unvalidatedRsc = await serveCanonicalCharacterPrerender(
+      new Request(`https://wiki.example${pathname}`, { headers: { RSC: '1' } }),
       provider.assets,
     );
 
-    expect(contextual).toBeNull();
-    expect(unknown).toBeNull();
+    expect(markdown).toBeNull();
+    expect(contextual).toEqual(variantHeaders.map(() => null));
+    expect(unvalidatedRsc).toBeNull();
     expect(provider.fetch).not.toHaveBeenCalled();
   });
 

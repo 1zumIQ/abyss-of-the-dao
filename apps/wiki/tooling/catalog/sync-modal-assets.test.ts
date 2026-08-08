@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { materializeModalCatalogAssets } from './sync-modal-assets';
+import {
+  materializeModalCatalogAssets,
+  materializeModalRouteDescriptors,
+} from './sync-modal-assets';
 
 const temporaryRoots: string[] = [];
 
@@ -52,6 +55,25 @@ describe('modal Catalog static asset materialization', () => {
     expect(() => materializeModalCatalogAssets([{
       pathname: '/_daoyuan/catalog-modal/../../private.json',
       body: '{}',
+    }], [root])).toThrow('escaped its target root');
+  });
+
+  it('materializes private route descriptors under their own namespace', () => {
+    const root = temporaryDirectory();
+    const asset = {
+      pathname: '/_daoyuan/modal-descriptor/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0.json',
+      body: '{"schemaVersion":1,"data":{}}',
+    };
+
+    materializeModalRouteDescriptors([asset], [root]);
+
+    expect(fs.readFileSync(
+      path.join(root, 'v53', 'characters', '林若悠.json'),
+      'utf8',
+    )).toBe(asset.body);
+    expect(() => materializeModalRouteDescriptors([{
+      ...asset,
+      pathname: '/_daoyuan/modal-descriptor/../../private.json',
     }], [root])).toThrow('escaped its target root');
   });
 });

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
 import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
+import type { ModalRouteDescriptorHint } from '@/modules/catalog/client-data/domain';
 import { getModalCharacterRouteData, type ModalCharacterRouteData } from './character-projection';
 import {
   getModalCharacterAssetRouteData,
@@ -55,11 +56,14 @@ export async function resolveModalCharacterPage(
 
 export async function resolveModalCharacterAssetPage(
   params: ModalCharacterPageParams,
+  descriptorHint?: ModalRouteDescriptorHint,
 ): Promise<ModalCharacterAssetPageResolution> {
   const version = normalizeVersionKey(params.version);
   if (!version) return { kind: 'not-found' };
 
-  const data = await getModalCharacterAssetRouteData(version, params.name);
+  const data = descriptorHint
+    ? descriptorHint.resolution
+    : await getModalCharacterAssetRouteData(version, params.name);
   if (!data) return { kind: 'not-found' };
 
   if (data.matchedBy === 'alias' || !isCanonicalRouteName(params.name, data.canonicalName)) {

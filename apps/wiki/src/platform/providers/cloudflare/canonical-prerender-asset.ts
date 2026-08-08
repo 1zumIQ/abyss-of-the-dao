@@ -1,13 +1,24 @@
 import 'server-only';
 
 import { z } from 'zod';
+import {
+  acceptsMarkdown,
+  hasCanonicalRscCacheKey,
+  hasVinextFlightVariant,
+  VINEXT_FLIGHT_VARIANT_HEADERS,
+} from './flight-request';
 
 const PRERENDER_ASSET_PREFIX = '/_daoyuan/prerender';
 const CHARACTER_ROUTE_PATTERN = /^\/v\d+\/characters\/[^/]+$/u;
 const METADATA_RESPONSE_LIMIT_BYTES = 16 * 1024;
 const BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 const CDN_CACHE_CONTROL = 'public, max-age=31536000, stale-while-revalidate=31536000';
-const RSC_VARY = 'RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Url, Accept-Encoding';
+const RSC_VARY = [
+  'Accept',
+  'RSC',
+  ...VINEXT_FLIGHT_VARIANT_HEADERS,
+  'Accept-Encoding',
+].join(', ');
 
 const prerenderMetadataCodec = z.object({
   schemaVersion: z.literal(1),
@@ -18,11 +29,6 @@ const prerenderMetadataCodec = z.object({
 type AssetFetcher = Readonly<{
   fetch(request: Request): Promise<Response>;
 }>;
-
-function isContextualRscRequest(request: Request): boolean {
-  return request.headers.has('X-Vinext-Mounted-Slots')
-    || request.headers.has('Next-Url');
-}
 
 function createAssetRequest(
   request: Request,
@@ -74,11 +80,18 @@ export async function serveCanonicalCharacterPrerender(
 ): Promise<Response | null> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
 
-  const pathname = new URL(request.url).pathname;
+  const url = new URL(request.url);
+  const pathname = url.pathname;
   if (!CHARACTER_ROUTE_PATTERN.test(pathname)) return null;
 
   const isRsc = request.headers.get('RSC') === '1';
-  if (isRsc && isContextualRscRequest(request)) return null;
+  if (
+    acceptsMarkdown(request.headers)
+    || hasVinextFlightVariant(request.headers)
+    || (isRsc ? !hasCanonicalRscCacheKey(url) : url.search !== '')
+  ) {
+    return null;
+  }
 
   const [assetResponse, metadata] = await Promise.all([
     assets.fetch(createAssetRequest(
@@ -108,6 +121,13 @@ export async function serveCanonicalCharacterPrerender(
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Daoyuan-Prerender', 'ASSET');
   headers.set('X-Daoyuan-Zone', 'wiki');
+  if (isRsc) {
+    const compatibilityId = process.env.__VINEXT_RSC_COMPATIBILITY_ID;
+    const deploymentId = process.env.__VINEXT_DEPLOYMENT_ID
+      ?? process.env.NEXT_DEPLOYMENT_ID;
+    if (compatibilityId) headers.set('X-Vinext-RSC-Compatibility-Id', compatibilityId);
+    if (deploymentId) headers.set('x-deployment-id', deploymentId);
+  }
 
   return new Response(assetResponse.body, {
     status: 200,
