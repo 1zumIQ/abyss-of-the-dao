@@ -186,3 +186,9 @@ auditConfig:
   # build and CLI paths; see docs/architecture/project-structure.md.
   ignoreGhsas:
     - GHSA-mh99-v99m-4gvg
+    # image-size 2.0.2 infinite-loop advisories (ICNS, JXL/HEIF parsers):
+    # only reached at build time by vinext's metadata route on repo-owned
+    # images; no patched release exists yet; see
+    # docs/architecture/project-structure.md.
+    - GHSA-w3rx-r6r6-pgpr
+    - GHSA-5p2g-fcmc-qvqq
