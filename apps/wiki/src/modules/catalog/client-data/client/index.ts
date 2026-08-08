@@ -2,6 +2,7 @@
 
 export {
   isRetryableWikiCatalogDataError,
+  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   WikiCatalogDataError,
   type WikiCatalogDataErrorKind,
@@ -11,4 +12,7 @@ export {
   createWikiCatalogDataConfiguration,
   WikiCatalogDataProvider,
 } from './provider';
-export { useWikiCatalogData } from './use-wiki-catalog-data';
+export {
+  useWikiCatalogAssetData,
+  useWikiCatalogData,
+} from './use-wiki-catalog-data';

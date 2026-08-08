@@ -14,7 +14,7 @@
     "build": "tsx tooling/platform/run-build.ts",
     "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm build",
     "build:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm build",
-    "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public",
+    "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public && NODE_OPTIONS=--conditions=react-server tsx tooling/catalog/sync-modal-assets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
     "check:vinext": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
@@ -64,6 +64,7 @@
       "cloudflare": "./src/platform/providers/cloudflare/catalog-search.ts",
       "default": "./src/platform/providers/vercel/catalog-search.ts"
     },
+    "#wiki/provider/canonical-prerender-asset": "./src/platform/providers/cloudflare/canonical-prerender-asset.ts",
     "#wiki/provider/character-registry-asset": "./src/platform/providers/cloudflare/character-registry-asset.ts",
     "#wiki/provider/fonts": {
       "cloudflare": "./src/platform/providers/cloudflare/fonts.ts",

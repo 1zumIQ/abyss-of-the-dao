@@ -1,6 +1,11 @@
 import 'server-only';
 
 export {
+  getAllModalCharacterAssetParams,
+  getModalCharacterAssetRouteData,
+  type ModalCharacterAssetRouteData,
+} from './character-asset-projection';
+export {
   getAllModalCharacterRouteParams,
   getModalCharacterRouteData,
   type FoundModalCharacterRouteData,
@@ -14,9 +19,11 @@ export {
 } from './lore-projection';
 export {
   resolveModalCharacterPage,
+  resolveModalCharacterAssetPage,
   resolveModalLorePage,
   type ModalCharacterPageParams,
   type ModalCharacterPageResolution,
+  type ModalCharacterAssetPageResolution,
   type ModalLorePageParams,
   type ModalLorePageResolution,
 } from './route-resolution';

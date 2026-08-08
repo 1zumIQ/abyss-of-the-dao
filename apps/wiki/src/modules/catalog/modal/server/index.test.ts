@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
+  getModalCharacterAssetRouteData,
   getAllModalCharacterRouteParams,
   getModalCharacterRouteData,
   getModalLoreRouteData,
@@ -29,6 +30,37 @@ describe('modal server projection', () => {
     expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
     expect(params).toContainEqual({ version: 'v52', name: '璃宫花火' });
     expect(new Set(params.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
+  });
+
+  it('projects found route modals as lightweight immutable asset descriptors', async () => {
+    const data = await getModalCharacterAssetRouteData('v51', '玉灵宫圣女');
+
+    expect(data).toMatchObject({
+      kind: 'found',
+      canonicalName: '林若悠',
+      matchedBy: 'alias',
+      characterAsset: {
+        pathname: expect.stringMatching(
+          /^\/_daoyuan\/catalog-modal\/v51\/characters\/\d+\.[a-f0-9]{64}\.json$/u,
+        ),
+        identity: { sourceVersion: 'v51', revision: expect.stringMatching(/^sha256:/u) },
+      },
+      linksAsset: {
+        pathname: expect.stringMatching(
+          /^\/_daoyuan\/catalog-modal\/v51\/links\.[a-f0-9]{64}\.json$/u,
+        ),
+        identity: { sourceVersion: 'v51', revision: expect.stringMatching(/^sha256:/u) },
+      },
+    });
+    expect(data).not.toHaveProperty('character');
+    expect(data).not.toHaveProperty('charactersForNavigation');
+    expect(data).not.toHaveProperty('loreEntriesForLinks');
+
+    await expect(getModalCharacterAssetRouteData('v49', '姜梦')).resolves.toMatchObject({
+      kind: 'missing-in-version',
+      canonicalName: '姜梦',
+      versionsWithCharacter: expect.arrayContaining(['v52']),
+    });
   });
 
   it('composes lore modal data with all known character links', async () => {

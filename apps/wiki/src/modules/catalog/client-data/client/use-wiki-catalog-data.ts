@@ -7,6 +7,7 @@ import { preload } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
 import {
+  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   type WikiCatalogDataError,
   type WikiCatalogDataIdentity,
@@ -17,11 +18,14 @@ type IdentifiedWikiCatalogData = Readonly<{
   generatedAt: string;
 }>;
 
-export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
+type WikiCatalogRequester = typeof requestWikiCatalogData;
+
+function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
   pathname: string,
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
   enabled: boolean,
+  requestData: WikiCatalogRequester,
 ) {
   const {
     sourceVersion,
@@ -29,12 +33,12 @@ export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
     revision,
   } = expectedIdentity;
   const fetcher = useCallback(
-    (resourcePath: string) => requestWikiCatalogData(
+    (resourcePath: string) => requestData(
       resourcePath,
       decoder,
       { sourceVersion, generatedAt, revision },
     ),
-    [decoder, generatedAt, revision, sourceVersion],
+    [decoder, generatedAt, requestData, revision, sourceVersion],
   );
   const {
     data,
@@ -65,4 +69,34 @@ export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
     mutate,
     preload: preloadResource,
   };
+}
+
+export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
+  pathname: string,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+  enabled: boolean,
+) {
+  return useWikiCatalogResourceData(
+    pathname,
+    decoder,
+    expectedIdentity,
+    enabled,
+    requestWikiCatalogData,
+  );
+}
+
+export function useWikiCatalogAssetData<Data extends IdentifiedWikiCatalogData>(
+  pathname: string,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+  enabled: boolean,
+) {
+  return useWikiCatalogResourceData(
+    pathname,
+    decoder,
+    expectedIdentity,
+    enabled,
+    requestWikiCatalogAssetData,
+  );
 }

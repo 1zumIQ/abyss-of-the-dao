@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { env } from 'cloudflare:workers';
-
 import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
 import {
   decodeCatalogSearchArtifactResource,
@@ -24,6 +22,10 @@ async function readCatalogSearchAsset(
   pathname: string,
   request?: Request,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  // Vinext executes its prerender server with Node's ESM loader. Keep the
+  // Cloudflare-only scheme out of the eagerly loaded RSC graph; real search
+  // requests still resolve the binding from the Workers runtime.
+  const { env } = await import('cloudflare:workers');
   const response = await env.ASSETS.fetch(new Request(
     new URL(pathname, request?.url ?? CATALOG_SEARCH_ASSET_ORIGIN),
   ));
