@@ -16,6 +16,8 @@ type LoreIndexPageParams = {
 };
 
 export const dynamicParams = false;
+export const dynamic = 'force-static';
+export const revalidate = false;
 
 export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));

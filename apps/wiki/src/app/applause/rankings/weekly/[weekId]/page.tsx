@@ -21,6 +21,7 @@ export const metadata: Metadata = {
 
 // Weekly boards are immutable once the week closes; the weekly cron and this
 // stale-while-revalidate window keep the latest week fresh at the boundary.
+export const dynamic = 'force-static';
 export const revalidate = 604800;
 
 export function generateStaticParams() {

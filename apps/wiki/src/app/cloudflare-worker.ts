@@ -4,10 +4,6 @@ import {
   rejectDirectCatalogSearchAssetRequest,
 } from '#wiki/provider/catalog-search';
 import {
-  rejectDirectPrerenderAssetRequest,
-  serveCanonicalCharacterPrerender,
-} from '#wiki/provider/canonical-prerender-asset';
-import {
   serveCharacterRegistryAsset,
 } from '#wiki/provider/character-registry-asset';
 import {
@@ -25,24 +21,12 @@ import {
 
 export default {
   async fetch(request, environment, context) {
-    const privatePrerenderResponse = rejectDirectPrerenderAssetRequest(request);
-    if (privatePrerenderResponse) return privatePrerenderResponse;
     const missingStaticAssetResponse = rejectMissingStaticAssetRequest(request);
     if (missingStaticAssetResponse) return missingStaticAssetResponse;
     const modalRouteResponse = rejectDirectModalRouteRequest(request);
     if (modalRouteResponse) return modalRouteResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
-    // Vinext executes this entry under Node while generating prerender output,
-    // before a Cloudflare Assets binding exists. That pass must reach the
-    // framework renderer; deployed requests use the materialized artifacts.
-    if (environment.ASSETS) {
-      const canonicalPrerenderResponse = await serveCanonicalCharacterPrerender(
-        request,
-        environment.ASSETS,
-      );
-      if (canonicalPrerenderResponse) return canonicalPrerenderResponse;
-    }
     const characterRegistryResponse = await serveCharacterRegistryAsset(
       request,
       environment.ASSETS,

@@ -22,6 +22,7 @@ export const metadata: Metadata = {
 // Closed months are immutable; the weekly cron cascades invalidation to this
 // layout subtree so the newest closed month regenerates right after the
 // boundary, and this window backstops the gap between month changes.
+export const dynamic = 'force-static';
 export const revalidate = 604800;
 
 export function generateStaticParams() {

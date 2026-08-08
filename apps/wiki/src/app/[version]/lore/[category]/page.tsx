@@ -15,6 +15,8 @@ type LoreCategoryPageParams = {
 };
 
 export const dynamicParams = false;
+export const dynamic = 'force-static';
+export const revalidate = false;
 
 export async function generateStaticParams() {
   return getAllLoreCategoryRouteParams();

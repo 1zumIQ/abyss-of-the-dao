@@ -23,6 +23,7 @@ export const metadata: Metadata = {
 // The weekly cron revalidates this layout subtree, so the open year regenerates
 // on the next visit after each Beijing week boundary; this window backstops
 // the gap when the cron is unavailable.
+export const dynamic = 'force-static';
 export const revalidate = 604800;
 
 export function generateStaticParams() {
