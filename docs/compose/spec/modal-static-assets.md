@@ -18,7 +18,7 @@ Wiki character pages expose canonical SSG routes, but the Cloudflare Vinext buil
 
 The Cloudflare Vinext configuration enables `prerender: { routes: '*' }`. Existing canonical paths, `generateStaticParams`, metadata, redirects, content negotiation, and Vercel behavior remain unchanged. This is canonical route prerendering, not `output: 'export'`: dynamic APIs and contextual parallel-slot RSC requests remain Worker-owned.
 
-The Cloudflare build must emit a prerender manifest and static HTML/RSC artifacts for representative published character routes. Build verification, rather than source-text assertions, proves that the installed Vinext version accepts and applies the option.
+The Cloudflare build must emit a prerender manifest and static HTML/RSC artifacts for representative published character routes. Vinext beta.5 writes those artifacts below `dist/server`; with Wrangler `no_bundle`, that turns 251 MiB of static output into Worker modules and exceeds Cloudflare's 3/10 MiB compressed Worker limit. Wiki therefore materializes rendered canonical character HTML, RSC, and their response-header metadata into a private `/_daoyuan/prerender/` Assets namespace, then removes the redundant server copies before packaging. The Worker performs only HTML/RSC content negotiation and an Assets binding read for canonical requests; contextual RSC requests with navigation/slot context continue to Vinext. Direct access to the private artifact namespace fails closed. Build verification, rather than source-text assertions, proves that the installed Vinext version accepts and applies the option and that the deployable Worker remains below the paid-plan size limit.
 
 ## [S3] Modal asset contract
 
@@ -39,7 +39,7 @@ Missing-in-version modals remain a lightweight RSC-only branch because they cont
 
 The contextual intercepted RSC response remains `no-store`; this change does not attempt to cache slot-dependent RSC under a canonical URL. Its optimization is reducing serialization and render work to a descriptor shell. Canonical SSG artifacts and immutable modal JSON use separate cache identities.
 
-Static asset generation is deterministic and derived only from checked-in Catalog artifacts. Vercel builds may serve the same public JSON files from their static CDN, but no route URL or provider-specific runtime contract changes. No deployment, cache purge, production mutation, lore-modal migration, or global Catalog data-contract migration is included.
+Static asset generation is deterministic and derived only from checked-in Catalog artifacts and the selected provider's configured image origin. Vercel builds may serve the same public JSON files from their static CDN, but no route URL or provider-specific runtime contract changes. No deployment, cache purge, production mutation, lore-modal migration, or global Catalog data-contract migration is included.
 
 ## [S5] Verification boundaries
 
@@ -47,8 +47,8 @@ Tests cover envelope decoding and identity rejection, deterministic content-addr
 
 ## Tasks
 
-- [ ] T1: Enable canonical Vinext prerendering — acceptance: the Cloudflare Wiki build succeeds with `prerender: { routes: '*' }` and emits a prerender manifest containing representative published character routes (covers: S2)
-- [ ] T2: Define and materialize immutable modal projections — acceptance: catalog-public sync writes validated content-addressed character and shared-link envelopes plus an immutable `_headers` rule under the Cloudflare asset directory, without adding the namespace to `run_worker_first` (covers: S3, S4; depends: T1)
-- [ ] T3: Replace found-character modal RSC payloads with descriptors — acceptance: canonical-name, alias redirect, not-found, and missing-version behavior is preserved while a found route result contains asset identities rather than character/link arrays (covers: S3, S4; depends: T2)
-- [ ] T4: Load and render modal assets on the client — acceptance: both resources start concurrently, validated data renders the existing character modal, and failure supports retry and close without exposing unvalidated content (covers: S3; depends: T3)
+- [x] T1: Enable canonical Vinext prerendering — acceptance: the Cloudflare Wiki build succeeds with `prerender: { routes: '*' }`, emits a prerender manifest containing representative published character routes, moves canonical HTML/RSC into Assets, and keeps prerender bodies out of the Worker bundle (covers: S2)
+- [x] T2: Define and materialize immutable modal projections — acceptance: catalog-public sync writes validated content-addressed character and shared-link envelopes plus an immutable `_headers` rule under the Cloudflare asset directory, without adding the namespace to `run_worker_first` (covers: S3, S4; depends: T1)
+- [x] T3: Replace found-character modal RSC payloads with descriptors — acceptance: canonical-name, alias redirect, not-found, and missing-version behavior is preserved while a found route result contains asset identities rather than character/link arrays (covers: S3, S4; depends: T2)
+- [x] T4: Load and render modal assets on the client — acceptance: both resources start concurrently, validated data renders the existing character modal, and failure supports retry and close without exposing unvalidated content (covers: S3; depends: T3)
 - [ ] T5: Verify the integrated delivery — acceptance: focused tests, Wiki typecheck/lint, and Cloudflare Wiki build pass, and emitted artifacts demonstrate both canonical prerender output and direct static modal assets (covers: S2, S3, S4, S5; depends: T4)

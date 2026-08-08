@@ -147,7 +147,7 @@ export const datasetIndexCodec = createVersionedEnvelopeCodec({
     : persisted.data,
 });
 
-const datasetCharacterDataSchema = z.object({
+export const datasetCharacterDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   character: characterRecordSchema,
 });

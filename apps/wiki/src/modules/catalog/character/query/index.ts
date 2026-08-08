@@ -259,7 +259,7 @@ function parseCharacterId(value: unknown): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
+export function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
   const { origin } = parseWikiProviderAssetOriginConfig(process.env);
   if (!origin) return character;
 

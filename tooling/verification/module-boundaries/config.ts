@@ -780,6 +780,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '#wiki/provider/catalog-search',
       },
       {
+        entryFile: 'apps/wiki/src/platform/providers/cloudflare/canonical-prerender-asset.ts',
+        importPath: '#wiki/provider/canonical-prerender-asset',
+      },
+      {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/character-registry-asset.ts',
         importPath: '#wiki/provider/character-registry-asset',
       },
@@ -3251,10 +3255,20 @@ const termsUiAllowedEdges = [
 
 const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.client-data.domain', to: 'catalog.versioning' },
+  { from: 'catalog.client-data.domain', to: 'catalog-data.artifacts' },
+  { from: 'catalog.client-data.domain', to: 'catalog.lore.domain' },
   { from: 'catalog.client-data.client', to: 'catalog.client-data.domain' },
   { from: 'catalog.client-data.client', to: 'catalog.versioning' },
   { from: 'catalog.client-data.server', to: 'catalog.client-data.domain' },
+  { from: 'catalog.client-data.server', to: 'catalog.character.domain' },
+  { from: 'catalog.client-data.server', to: 'catalog.character.routes' },
+  { from: 'catalog.client-data.server', to: 'catalog.character.query' },
+  { from: 'catalog.client-data.server', to: 'catalog.data.server' },
+  { from: 'catalog.client-data.server', to: 'catalog.versioning' },
   { from: 'catalog.client-data.server', to: 'schema.canonical-json' },
+  { from: 'catalog.modal.server', to: 'catalog.client-data.server' },
+  { from: 'catalog.modal.ui', to: 'catalog.client-data.client' },
+  { from: 'catalog.modal.ui', to: 'catalog.client-data.domain' },
   { from: 'catalog.gallery.contracts', to: 'catalog.versioning' },
   { from: 'catalog.lore.client', to: 'catalog.versioning' },
   { from: 'catalog.search.client', to: 'catalog.search' },

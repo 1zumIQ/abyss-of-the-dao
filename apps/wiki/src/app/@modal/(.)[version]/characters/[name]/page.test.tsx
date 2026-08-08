@@ -37,19 +37,25 @@ describe('intercepted character modal route', () => {
   });
 
   it('renders a route-level modal for a canonical character', async () => {
-    render(
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion="v51">
-          <ModalInteractionProvider>
-            {await ModalCharacterPage({
-              params: Promise.resolve({ version: 'v51', name: '林若悠' }),
-            })}
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>,
-    );
+    const route = await ModalCharacterPage({
+      params: Promise.resolve({ version: 'v51', name: '林若悠' }),
+    });
 
-    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    expect(route).toMatchObject({
+      props: {
+        version: 'v51',
+        data: {
+          kind: 'found',
+          canonicalName: '林若悠',
+          characterAsset: {
+            pathname: expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/characters\//u),
+          },
+          linksAsset: {
+            pathname: expect.stringMatching(/^\/_daoyuan\/catalog-modal\/v51\/links\./u),
+          },
+        },
+      },
+    });
   });
 
   it('redirects alias modal URLs to canonical character paths', async () => {

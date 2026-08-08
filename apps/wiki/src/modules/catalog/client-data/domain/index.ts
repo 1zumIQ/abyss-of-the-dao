@@ -1,9 +1,18 @@
 export {
   FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
+  MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
+  MODAL_LINKS_ASSET_SCHEMA_VERSION,
   fortuneDescriptionsCodec,
   fortuneDescriptionsPath,
+  modalCharacterAssetCodec,
+  modalCharacterAssetPath,
+  modalLinksAssetCodec,
+  modalLinksAssetPath,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
   WIKI_CATALOG_RESPONSE_MAX_BYTES,
   type FortuneDescriptionEntry,
   type FortuneDescriptionsData,
+  type ModalCharacterAssetData,
+  type ModalLinksAssetData,
+  type WikiCatalogAssetReference,
 } from './contracts';

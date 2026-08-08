@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 import {
   fortuneDescriptionsCodec,
@@ -6,6 +7,7 @@ import {
 } from '../domain';
 import {
   isRetryableWikiCatalogDataError,
+  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   WikiCatalogDataError,
 } from './http';
@@ -53,6 +55,28 @@ describe('Wiki catalog client-data HTTP boundary', () => {
         headers: { Accept: 'application/json' },
       },
     );
+  });
+
+  it('verifies content-addressed static assets without a Worker response header', async () => {
+    const source = JSON.stringify(fortuneDescriptionsCodec.encode({
+      ...DATA_IDENTITY,
+      descriptions: [{ id: 1, description: '大吉' }],
+    }));
+    const revision = `sha256:${createHash('sha256').update(source).digest('hex')}`;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(source, {
+      headers: { 'Content-Type': 'application/json' },
+    })));
+
+    await expect(requestWikiCatalogAssetData(
+      `/catalog.${revision.slice('sha256:'.length)}.json`,
+      fortuneDescriptionsCodec,
+      { ...DATA_IDENTITY, revision },
+    )).resolves.toMatchObject(DATA_IDENTITY);
+    await expect(requestWikiCatalogAssetData(
+      '/catalog.stale.json',
+      fortuneDescriptionsCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
   });
 
   it('classifies network, HTTP, decode, and identity failures', async () => {

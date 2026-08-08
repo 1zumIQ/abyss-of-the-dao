@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
 import {
-  getAllModalCharacterRouteParams,
-  resolveModalCharacterPage,
+  getAllModalCharacterAssetParams,
+  resolveModalCharacterAssetPage,
   type ModalCharacterPageParams,
 } from '@/modules/catalog/modal/server';
 
@@ -11,11 +11,11 @@ type ModalCharacterPageProps = {
 };
 
 export async function generateStaticParams() {
-  return getAllModalCharacterRouteParams();
+  return getAllModalCharacterAssetParams();
 }
 
 export default async function ModalCharacterPage({ params }: ModalCharacterPageProps) {
-  const resolution = await resolveModalCharacterPage(await params);
+  const resolution = await resolveModalCharacterAssetPage(await params);
   if (resolution.kind === 'not-found') notFound();
   if (resolution.kind === 'redirect') redirect(resolution.href);
   return <ModalCharacterRouteView version={resolution.version} data={resolution.data} />;
