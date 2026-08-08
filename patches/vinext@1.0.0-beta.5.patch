@@ -1,3 +1,30 @@
+diff --git a/dist/server/app-page-cache-finalizer.js b/dist/server/app-page-cache-finalizer.js
+index a92289e738915ab0b7a5338d5d7c6cf72cdcf2ad..d6730b6f55f18bbece2cb402ca779ec53989f989 100644
+--- a/dist/server/app-page-cache-finalizer.js
++++ b/dist/server/app-page-cache-finalizer.js
+@@ -108,4 +108,18 @@ function finalizeAppPageHtmlCacheResponse(response, options) {
+-function finalizeAppPageRscCacheResponse(response, options) {
+-	scheduleAppPageRscCacheWrite(options);
+-	const isMountedSlotVariant = Boolean(options.mountedSlotsHeader);
+-	if (options.preserveClientResponseHeaders === true && !isMountedSlotVariant) return response;
++function finalizeAppPageRscCacheResponse(response, options) {
++	scheduleAppPageRscCacheWrite(options);
++	const isMountedSlotVariant = Boolean(options.mountedSlotsHeader);
++	if (options.preserveClientResponseHeaders === true && !isMountedSlotVariant) {
++		const cacheControl = response.headers.get("Cache-Control") ?? "";
++		if (!/(?:^|,)\s*s-maxage\s*=/i.test(cacheControl)) return response;
++		const staticHeaders = new Headers(response.headers);
++		clearSharedCacheOverrides(staticHeaders);
++		applyCdnResponseHeaders(staticHeaders, {
++			cacheControl,
++			tags: options.getPageTags()
++		});
++		return new Response(response.body, {
++			status: response.status,
++			statusText: response.statusText,
++			headers: staticHeaders
++		});
++	}
 diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.js
 --- a/dist/server/navigation-planner.js
 +++ b/dist/server/navigation-planner.js
