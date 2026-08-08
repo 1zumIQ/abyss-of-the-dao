@@ -31,6 +31,9 @@ export default defineConfig({
       cache: {
         cdn: cdnAdapter(),
       },
+      prerender: {
+        routes: '*',
+      },
     }),
     cloudflare({
       ...(localCloudflareVariables
