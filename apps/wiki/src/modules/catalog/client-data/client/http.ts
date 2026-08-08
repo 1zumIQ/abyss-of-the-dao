@@ -146,23 +146,6 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   return data;
 }
 
-async function sha256Revision(source: string): Promise<string> {
-  try {
-    const digest = await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(source),
-    );
-    return `sha256:${Array.from(new Uint8Array(digest), (byte) => (
-      byte.toString(16).padStart(2, '0')
-    )).join('')}`;
-  } catch {
-    throw new WikiCatalogDataError(
-      'identity',
-      '无法校验 Wiki 目录静态数据',
-    );
-  }
-}
-
 export async function requestWikiCatalogData<
   Data extends IdentifiedWikiCatalogData,
 >(
@@ -217,14 +200,6 @@ export async function requestWikiCatalogAssetData<
   }
 
   const source = await readJsonSource(response);
-  if (await sha256Revision(source) !== expectedIdentity.revision) {
-    throw new WikiCatalogDataError(
-      'identity',
-      'Wiki 目录静态数据缓存版本不匹配',
-      response.status,
-    );
-  }
-
   return decodeIdentifiedData(
     parseUnknownJson(source, response.status),
     decoder,

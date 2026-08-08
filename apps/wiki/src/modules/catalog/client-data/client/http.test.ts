@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHash } from 'node:crypto';
 
 import {
   fortuneDescriptionsCodec,
@@ -57,23 +56,31 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     );
   });
 
-  it('verifies content-addressed static assets without a Worker response header', async () => {
+  it('uses the fingerprinted URL as static cache identity without hashing the body', async () => {
     const source = JSON.stringify(fortuneDescriptionsCodec.encode({
       ...DATA_IDENTITY,
       descriptions: [{ id: 1, description: '大吉' }],
     }));
-    const revision = `sha256:${createHash('sha256').update(source).digest('hex')}`;
+    vi.stubGlobal('crypto', undefined);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(source, {
       headers: { 'Content-Type': 'application/json' },
     })));
 
     await expect(requestWikiCatalogAssetData(
-      `/catalog.${revision.slice('sha256:'.length)}.json`,
+      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
       fortuneDescriptionsCodec,
-      { ...DATA_IDENTITY, revision },
+      IDENTITY,
     )).resolves.toMatchObject(DATA_IDENTITY);
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+      fortuneDescriptionsCodec.encode({
+        ...DATA_IDENTITY,
+        sourceVersion: 'v51',
+        descriptions: [],
+      }),
+    )));
     await expect(requestWikiCatalogAssetData(
-      '/catalog.stale.json',
+      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
       fortuneDescriptionsCodec,
       IDENTITY,
     )).rejects.toMatchObject({ kind: 'identity', status: 200 });
@@ -142,6 +149,18 @@ describe('Wiki catalog client-data HTTP boundary', () => {
         descriptions: [],
       }),
     ))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      fortuneDescriptionsCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(Response.json(
+      fortuneDescriptionsCodec.encode({
+        ...DATA_IDENTITY,
+        descriptions: [],
+      }),
+    ), `sha256:${'b'.repeat(64)}`)));
     await expect(requestWikiCatalogData(
       '/catalog',
       fortuneDescriptionsCodec,
