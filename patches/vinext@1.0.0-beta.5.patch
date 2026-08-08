@@ -1,0 +1,64 @@
+diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.js
+--- a/dist/server/navigation-planner.js
++++ b/dist/server/navigation-planner.js
+@@ -489,6 +489,44 @@
+ 		seenSlotIds.add(binding.slotId);
+ 	}
+ 	return preservedSlotIds.sort(compareAppElementsSlotIds);
++}
++/**
++* Intercepted commit slot persistence law:
++*
++* The intercepted payload re-renders the interception source route into every
++* non-intercepted slot owned by a preserved layout. Swapping an active slot's
++* revealed element for that fresh pending flight chunk re-suspends the source
++* page's already revealed Suspense boundaries (React hides the revealed DOM
++* and flashes the loading fallback). The source page is by construction the
++* page that stays behind the modal, so its active slots reuse the previous
++* element, matching the default/unmatched slot preservation above. Restored
++* history snapshots skip source verification, so they keep the old swap.
++*/
++function resolveInterceptedCommitSlotPersistence(options) {
++	const preservedSlotIds = resolveDefaultOrUnmatchedSlotPersistenceForLayouts({
++		currentSlotBindings: options.currentSlotBindings,
++		preservedLayoutIds: options.preservedLayoutIds,
++		targetSlotBindings: options.targetSlotBindings
++	});
++	const seenSlotIds = new Set(preservedSlotIds);
++	if (!options.restoredHistorySnapshot) {
++		const preservedLayoutIdSet = new Set(options.preservedLayoutIds);
++		const slotIdsWithContent = /* @__PURE__ */ new Set();
++		for (const binding of options.currentSlotBindings) {
++			if (binding.state === "unmatched") continue;
++			slotIdsWithContent.add(binding.slotId);
++		}
++		for (const binding of options.targetSlotBindings) {
++			if (binding.state !== "active") continue;
++			if (binding.slotId === options.proofSlotId) continue;
++			if (binding.ownerLayoutId === null || !preservedLayoutIdSet.has(binding.ownerLayoutId)) continue;
++			if (!slotIdsWithContent.has(binding.slotId)) continue;
++			if (seenSlotIds.has(binding.slotId)) continue;
++			preservedSlotIds.push(binding.slotId);
++			seenSlotIds.add(binding.slotId);
++		}
++	}
++	return preservedSlotIds.filter((slotId) => slotId !== options.proofSlotId).sort(compareAppElementsSlotIds);
+ }
+ function getVisibleInterceptionSourceIdentity(snapshot) {
+ 	if (snapshot.interception) return {
+@@ -610,11 +648,13 @@
+ 	return {
+ 		kind: "approved",
+ 		preserveElementIds: preservedLayoutIds,
+-		preservePreviousSlotIds: resolveDefaultOrUnmatchedSlotPersistenceForLayouts({
++		preservePreviousSlotIds: resolveInterceptedCommitSlotPersistence({
+ 			currentSlotBindings: options.currentTopology.slotBindings,
+ 			preservedLayoutIds,
++			proofSlotId: proof.slotId,
++			restoredHistorySnapshot: options.restoredHistorySnapshot === true,
+ 			targetSlotBindings: options.targetTopology.slotBindings
+-		}).filter((slotId) => slotId !== proof.slotId)
++		})
+ 	};
+ }
+ function planFlightResponseArrived(options) {
