@@ -515,19 +515,25 @@ function CharacterModalShellContent({
     supportsSequentialCharacterNavigation: surfacePolicy.supportsSequentialCharacterNavigation,
   }), [character.name, modalInteraction.characterSequenceEntries, modalNavigationDepth, surfacePolicy.supportsSequentialCharacterNavigation, version]);
 
-  useEffect(() => {
+  const prefetchAdjacentCharacter = useCallback((target: typeof previousCharacter) => {
     if (!surfacePolicy.prefetchAdjacentCharacterSequenceTargets) return;
-    if (!canNavigateCharacters) return;
+    if (!canNavigateCharacters || !target) return;
+    if (target.name === character.name && target.version === version) return;
 
-    for (const target of [previousCharacter, nextCharacter]) {
-      if (!target || (target.name === character.name && target.version === version)) continue;
-      const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
-      const targetHref = routeAdapter
-        ? routeAdapter.resolveHref(targetPath)
-        : resolveModalPath(targetPath).href;
-      prefetchFullModalRoute(routerRef.current, targetHref);
-    }
-  }, [canNavigateCharacters, character.name, nextCharacter, previousCharacter, resolveModalPath, routeAdapter, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
+    const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
+    const targetHref = routeAdapter
+      ? routeAdapter.resolveHref(targetPath)
+      : resolveModalPath(targetPath).href;
+    prefetchFullModalRoute(routerRef.current, targetHref);
+  }, [canNavigateCharacters, character.name, resolveModalPath, routeAdapter, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
+
+  const prefetchPreviousCharacter = useCallback(() => {
+    prefetchAdjacentCharacter(previousCharacter);
+  }, [prefetchAdjacentCharacter, previousCharacter]);
+
+  const prefetchNextCharacter = useCallback(() => {
+    prefetchAdjacentCharacter(nextCharacter);
+  }, [nextCharacter, prefetchAdjacentCharacter]);
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
@@ -1280,6 +1286,9 @@ function CharacterModalShellContent({
               type="button"
               className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--prev"
               onClick={navigateToPreviousCharacter}
+              onFocus={prefetchPreviousCharacter}
+              onMouseEnter={prefetchPreviousCharacter}
+              onTouchStart={prefetchPreviousCharacter}
               disabled={!canNavigateCharacters}
               aria-label="上一个角色"
               aria-hidden={desktopNavigationHidden}
@@ -1291,6 +1300,9 @@ function CharacterModalShellContent({
               type="button"
               className="c-modal-wrapper__desktop-nav-btn c-modal-wrapper__desktop-nav-btn--next"
               onClick={navigateToNextCharacter}
+              onFocus={prefetchNextCharacter}
+              onMouseEnter={prefetchNextCharacter}
+              onTouchStart={prefetchNextCharacter}
               disabled={!canNavigateCharacters}
               aria-label="下一个角色"
               aria-hidden={desktopNavigationHidden}
