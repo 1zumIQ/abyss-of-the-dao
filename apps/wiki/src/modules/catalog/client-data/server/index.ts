@@ -7,6 +7,7 @@ export {
 } from './projection-resource';
 export {
   getAllMaterializedModalCatalogAssets,
+  getAllMaterializedModalRouteDescriptors,
   getAllModalCharacterAssetRouteParams,
   resolveModalCharacterAssetData,
   type MaterializedModalCatalogAsset,

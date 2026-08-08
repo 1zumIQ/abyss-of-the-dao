@@ -19,10 +19,14 @@ import {
   modalCharacterAssetPath,
   modalLinksAssetCodec,
   modalLinksAssetPath,
+  modalRouteDescriptorAssetPath,
+  modalRouteDescriptorCodec,
+  type ModalCharacterAssetRouteResolution,
   type ModalCharacterAssetData,
   type ModalLinksAssetData,
   type WikiCatalogAssetReference,
 } from '@/modules/catalog/client-data/domain';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,
@@ -35,22 +39,7 @@ type ModalCatalogSnapshot = Readonly<{
   knownCharacterNames: readonly string[];
 }>;
 
-export type ResolvedModalCharacterAssetData =
-  | Readonly<{
-    kind: 'found';
-    version: VersionKey;
-    canonicalName: string;
-    matchedBy: 'name' | 'alias';
-    characterAsset: WikiCatalogAssetReference;
-    linksAsset: WikiCatalogAssetReference;
-  }>
-  | Readonly<{
-    kind: 'missing-in-version';
-    version: VersionKey;
-    canonicalName: string;
-    matchedBy: 'name' | 'alias';
-    versionsWithCharacter: VersionKey[];
-  }>;
+export type ResolvedModalCharacterAssetData = ModalCharacterAssetRouteResolution;
 
 export type MaterializedModalCatalogAsset = Readonly<{
   pathname: string;
@@ -296,4 +285,35 @@ export async function getAllMaterializedModalCatalogAssets(): Promise<
     ];
   }));
   return versionAssets.flat();
+}
+
+/**
+ * Build the tiny route-to-asset descriptors consumed by the Cloudflare entry.
+ * This intentionally performs projection and hashing only during catalog sync;
+ * deployed modal requests read one descriptor asset and never rebuild payloads.
+ */
+export async function getAllMaterializedModalRouteDescriptors(): Promise<
+  MaterializedModalCatalogAsset[]
+> {
+  const snapshot = await getModalCatalogSnapshot();
+  const routeNames = Array.from(new Set(
+    Array.from(snapshot.indexes.values()).flatMap((index) => (
+      index.characters.flatMap((entry) => [entry.name, ...entry.aliases])
+    )),
+  ));
+
+  const descriptorAssets = await Promise.all(PUBLISHED_VERSION_KEYS.flatMap((version) => (
+    routeNames.map(async (routeName) => {
+      const resolution = await resolveModalCharacterAssetData(version, routeName);
+      return {
+        pathname: modalRouteDescriptorAssetPath(version, routeName),
+        body: canonicalizeJson(modalRouteDescriptorCodec.encode({
+          sourceVersion: version,
+          routeName,
+          resolution,
+        })),
+      };
+    })
+  )));
+  return descriptorAssets;
 }

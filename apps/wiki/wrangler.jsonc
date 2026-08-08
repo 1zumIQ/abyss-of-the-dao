@@ -19,6 +19,7 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/_daoyuan/prerender*",
+      "/_daoyuan/modal-descriptor*",
       "/_daoyuan/catalog-search*",
       "/applause-character-registry.json"
     ]

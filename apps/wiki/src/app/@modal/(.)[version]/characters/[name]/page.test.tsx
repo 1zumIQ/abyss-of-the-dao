@@ -20,6 +20,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers()),
+}));
 
 describe('intercepted character modal route', () => {
   beforeEach(() => {
