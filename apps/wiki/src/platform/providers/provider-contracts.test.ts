@@ -217,6 +217,12 @@ describe('Wiki provider leaf contracts', () => {
     const barePrefix = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_next/static',
     ));
+    const missingModalAsset = rejectMissingStaticAssetRequest(new Request(
+      `https://wiki.example/_daoyuan/catalog-modal/v53/characters/2.${'a'.repeat(64)}.json`,
+    ));
+    const removedDescriptor = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/_daoyuan/modal-descriptor/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0.json',
+    ));
     const canonicalRoute = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/v53',
     ));
@@ -228,6 +234,8 @@ describe('Wiki provider leaf contracts', () => {
     expect(missingChunk?.headers.get('Cache-Control')).toBe('no-store');
     expect(missingChunk?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(barePrefix?.status).toBe(404);
+    expect(missingModalAsset?.status).toBe(404);
+    expect(removedDescriptor?.status).toBe(404);
     expect(canonicalRoute).toBeNull();
     expect(shareRoute).toBeNull();
   });

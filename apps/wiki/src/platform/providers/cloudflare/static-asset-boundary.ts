@@ -2,10 +2,14 @@ import 'server-only';
 
 import { notFoundResponse } from './boundary-response';
 
-const NEXT_STATIC_ASSET_PREFIX = '/_next/static';
+const STATIC_ASSET_PREFIXES = [
+  '/_next/static',
+  '/_daoyuan/catalog-modal',
+  '/_daoyuan/modal-descriptor',
+] as const;
 
 /**
- * Keep missing `/_next/static/*` requests from reaching the framework. With
+ * Keep missing framework and Wiki-owned static assets from reaching the framework. With
  * assets-first routing (`run_worker_first` covers only Catalog search assets
  * and the character registry), any static request that reaches this worker is
  * by construction an asset miss — and the framework would otherwise answer it
@@ -14,10 +18,9 @@ const NEXT_STATIC_ASSET_PREFIX = '/_next/static';
  */
 export function rejectMissingStaticAssetRequest(request: Request): Response | null {
   const pathname = new URL(request.url).pathname;
-  if (
-    pathname !== NEXT_STATIC_ASSET_PREFIX
-    && !pathname.startsWith(`${NEXT_STATIC_ASSET_PREFIX}/`)
-  ) {
+  if (!STATIC_ASSET_PREFIXES.some((prefix) => (
+    pathname === prefix || pathname.startsWith(`${prefix}/`)
+  ))) {
     return null;
   }
   return notFoundResponse();
