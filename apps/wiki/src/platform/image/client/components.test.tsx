@@ -3,8 +3,9 @@
 import { forwardRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ImageProps } from '@daoyuan/ui/image';
+import type { ImageProps, ImageRequestOptions } from '@daoyuan/ui/image';
 import { createImageComponents } from '@daoyuan/ui/image/components';
+import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 const imageRender = vi.fn();
 
@@ -42,7 +43,15 @@ const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function Resource
   );
 });
 
-const { ProgressiveImage, ThumbnailImage } = createImageComponents(ResourceImage);
+const thumbnailRequest = vi.fn(({ src, width }: ImageRequestOptions) => ({
+  src: `${src}?thumb=${width}`,
+  srcSet: `${src}?thumb=${width} 1x`,
+}));
+
+const { ProgressiveImage, ThumbnailImage } = createImageComponents(
+  ResourceImage,
+  thumbnailRequest,
+);
 
 const portrait = {
   url: 'https://cdn.daoyuan.mayuworld.com/characters/images/v1/lin.webp',
@@ -106,7 +115,12 @@ describe('shared image components', () => {
       '[data-image-layer="thumbnail"]',
     );
     const original = screen.getByRole('img', { name: '林若悠' });
-    expect(thumbnail).toHaveAttribute('src', portrait.url);
+    expect(thumbnailRequest).toHaveBeenCalledWith({
+      src: portrait.url,
+      width: 256,
+      height: 384,
+    });
+    expect(thumbnail).toHaveAttribute('src', `${portrait.url}?thumb=256`);
     expect(thumbnail).toHaveAttribute('width', '256');
     expect(thumbnail).toHaveAttribute('height', '384');
     expect(original).toHaveAttribute('src', portrait.url);
@@ -194,8 +208,31 @@ describe('shared image components', () => {
 
     expect(document.querySelector('[data-image-layer="thumbnail"]')).toHaveAttribute(
       'src',
-      nextPortrait.url,
+      `${nextPortrait.url}?thumb=256`,
     );
     expect(screen.getByRole('img', { name: '韩立' })).toHaveStyle({ opacity: '0' });
+  });
+
+  it('reuses a recorded decoded thumbnail as handoff without the blur placeholder', () => {
+    const recordedPortrait = { ...portrait, url: `${portrait.url}?recorded` };
+    recordDecodedImageHandoff(recordedPortrait.url, '/decoded-thumbnail.webp');
+
+    render(
+      <ProgressiveImage
+        source={recordedPortrait}
+        alt="林若悠"
+        loadingFallback={<span>正在加载</span>}
+      />,
+    );
+
+    const thumbnail = document.querySelector<HTMLImageElement>(
+      '[data-image-layer="thumbnail"]',
+    );
+    expect(thumbnail).toHaveAttribute('src', '/decoded-thumbnail.webp');
+    expect(thumbnail).toHaveAttribute('data-unoptimized', 'true');
+    expect(thumbnail).not.toHaveAttribute('data-placeholder', 'blur');
+    expect(thumbnail).not.toHaveAttribute('data-blur-data-url');
+    expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveStyle({ opacity: '0' });
   });
 });

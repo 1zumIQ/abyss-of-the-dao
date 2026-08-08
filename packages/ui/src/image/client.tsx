@@ -17,6 +17,7 @@ import type {
   ImageRequest,
   ImageRequestOptions,
 } from '@daoyuan/ui/image';
+import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 type ImageOperations = Readonly<{
   width?: number | string;
@@ -254,6 +255,7 @@ export function createImageAdapter(
         ) return;
 
         settledLoadRef.current = nextPendingLoad;
+        recordDecodedImageHandoff(src, loadedResource);
         setLoadedSource(src);
         onLoadRef.current?.(createSyntheticLoadEvent(image));
       });

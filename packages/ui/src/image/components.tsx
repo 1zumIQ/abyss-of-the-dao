@@ -9,7 +9,16 @@ import {
   type RefAttributes,
 } from 'react';
 
-import type { DecodedImageHandoff, ImageProps } from '@daoyuan/ui/image';
+import type {
+  DecodedImageHandoff,
+  ImageProps,
+  ImageRequest,
+  ImageRequestOptions,
+} from '@daoyuan/ui/image';
+import {
+  decodedImageHandoffFor,
+  recordDecodedImageHandoff,
+} from '@daoyuan/ui/image/handoff';
 
 export type ImageSource = Readonly<{
   url: string;
@@ -175,7 +184,10 @@ export function progressiveImageThumbnailDimensions(
   };
 }
 
-export function createImageComponents(Image: ImageComponent) {
+export function createImageComponents(
+  Image: ImageComponent,
+  getImageRequest: (options: ImageRequestOptions) => ImageRequest,
+) {
   const ThumbnailImage = forwardRef<HTMLImageElement, ThumbnailImageProps>(
     function ThumbnailImage({
       source,
@@ -238,16 +250,22 @@ export function createImageComponents(Image: ImageComponent) {
       const matchingHandoffResource = handoff?.sourceUrl.trim() === sourceUrl
         ? handoff.resourceUrl.trim()
         : undefined;
-      const handoffResource = matchingHandoffResource
-        && matchingHandoffResource !== failedHandoffResource
-        ? matchingHandoffResource
+      const candidateHandoffResource = matchingHandoffResource
+        || decodedImageHandoffFor(sourceUrl);
+      const handoffResource = candidateHandoffResource
+        && candidateHandoffResource !== failedHandoffResource
+        ? candidateHandoffResource
+        : undefined;
+      const deterministicThumbnailResource = thumbnailDimensions
+        ? getImageRequest({ src: sourceUrl, ...thumbnailDimensions }).src.trim()
         : undefined;
       const thumbnailLoaded = loadedThumbnailSource === sourceUrl || Boolean(handoffResource);
       const thumbnailFailed = failedThumbnailSource === sourceUrl;
-      // The source view may still be painting this decoded resource underneath
-      // the modal. Keep the handoff layer alive until this component unmounts
-      // so mobile compositors do not recycle it during the original-image swap.
-      const preserveHandoffLayer = Boolean(handoffResource);
+      // An explicit handoff comes from a view that may still be painting this
+      // decoded resource underneath the modal. Keep that layer alive until this
+      // component unmounts so mobile compositors do not recycle it during the
+      // original-image swap. Registry handoffs have no background view.
+      const preserveHandoffLayer = Boolean(matchingHandoffResource);
       const originalStyle: CSSProperties | undefined = originalLoaded
         ? style
         : { ...style, opacity: 0 };
@@ -258,20 +276,24 @@ export function createImageComponents(Image: ImageComponent) {
             <Image
               {...(thumbnailDimensions ?? { fill: true as const })}
               {...(handoffResource ? {} : placeholderFor(source))}
-              key={`thumbnail:${sourceUrl}:${handoffResource ?? 'optimized'}`}
-              src={handoffResource ?? sourceUrl}
+              key={`thumbnail:${sourceUrl}:${handoffResource ?? deterministicThumbnailResource ?? 'optimized'}`}
+              src={handoffResource ?? deterministicThumbnailResource ?? sourceUrl}
               alt=""
               aria-hidden="true"
               className={className}
               style={style}
               sizes={thumbnailDimensions ? undefined : '16rem'}
               quality={DEFAULT_THUMBNAIL_QUALITY}
-              unoptimized={Boolean(handoffResource)}
+              unoptimized={Boolean(handoffResource || deterministicThumbnailResource)}
               loading="eager"
               decoding="async"
               fetchPriority="high"
               data-image-layer="thumbnail"
-              onLoad={() => {
+              onLoad={(event) => {
+                recordDecodedImageHandoff(
+                  sourceUrl,
+                  event.currentTarget.currentSrc || event.currentTarget.src,
+                );
                 if (!handoffResource) setLoadedThumbnailSource(sourceUrl);
               }}
               onError={() => {
