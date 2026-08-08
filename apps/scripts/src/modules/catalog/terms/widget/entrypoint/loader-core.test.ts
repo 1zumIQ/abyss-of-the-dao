@@ -9,6 +9,10 @@ import type { DaoYuanTermWidgetApi, WidgetInstance } from './runtime';
 
 const runtimeUrl = 'https://cdn.example.com/scripts/preview/latest/daoyuan-term-widget.runtime.min.js';
 
+function windowTarget(properties: Partial<Window> = {}): Window {
+  return Object.assign(new EventTarget(), properties) as unknown as Window;
+}
+
 function widgetInstance(id = 'dao-instance'): WidgetInstance {
   return {
     id,
@@ -50,7 +54,7 @@ describe('loadTermWidget', () => {
   it('imports and installs the runtime in the current window when no Tavern parent exists', async () => {
     const instance = widgetInstance();
     const autoInstall = vi.fn(async () => instance);
-    const sourceWindow = {} as Window;
+    const sourceWindow = windowTarget();
     const events: TermWidgetLoaderEvent[] = [];
     const importRuntime = vi.fn(async () => ({ autoInstall }));
 
@@ -86,8 +90,8 @@ describe('loadTermWidget', () => {
       eventOn: vi.fn(),
       tavern_events: { CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
     };
-    const sourceWindow = {} as Window;
-    const parentWindow = {} as Window;
+    const sourceWindow = windowTarget();
+    const parentWindow = windowTarget();
     const installBridge = vi.fn();
     const injectRuntime = vi.fn<TermWidgetLoaderDependencies['injectRuntime']>(async () => undefined);
     const waitForRuntimeApi = vi.fn(async () => api);
@@ -124,11 +128,12 @@ describe('loadTermWidget', () => {
   it('reuses an existing parent runtime without injecting a second module', async () => {
     const instance = widgetInstance('existing-instance');
     const api = widgetApi(instance);
-    const parentWindow = { DaoYuanTermWidget: api } as unknown as Window;
+    const sourceWindow = windowTarget();
+    const parentWindow = windowTarget({ DaoYuanTermWidget: api });
     const injectRuntime = vi.fn(async () => undefined);
 
     const result = await loadTermWidget({
-      sourceWindow: {} as Window,
+      sourceWindow,
       runtimeUrl,
       dependencies: dependencies({
         findParentWindow: () => parentWindow,
@@ -139,5 +144,72 @@ describe('loadTermWidget', () => {
     expect(injectRuntime).not.toHaveBeenCalled();
     expect(api.autoInstall).toHaveBeenCalledOnce();
     expect(result.runtimeMode).toBe('existing');
+  });
+
+  it('uninstalls the parent instance once when the source script window ends', async () => {
+    const instance = widgetInstance('parent-instance');
+    const api = widgetApi(instance);
+    const sourceWindow = windowTarget();
+    const parentWindow = windowTarget({ DaoYuanTermWidget: api });
+
+    await loadTermWidget({
+      sourceWindow,
+      runtimeUrl,
+      dependencies: dependencies({
+        findParentWindow: () => parentWindow,
+      }),
+    });
+
+    sourceWindow.dispatchEvent(new Event('pagehide'));
+    sourceWindow.dispatchEvent(new Event('pagehide'));
+
+    expect(instance.uninstall).toHaveBeenCalledOnce();
+  });
+
+  it('uninstalls a late instance before returning when the source ends during installation', async () => {
+    const instance = widgetInstance('late-instance');
+    let completeInstall: ((instance: WidgetInstance) => void) | undefined;
+    const autoInstall = vi.fn(() => new Promise<WidgetInstance>((resolve) => {
+      completeInstall = resolve;
+    }));
+    const sourceWindow = windowTarget();
+    const loading = loadTermWidget({
+      sourceWindow,
+      runtimeUrl,
+      dependencies: dependencies({
+        importRuntime: vi.fn(async () => ({ autoInstall })),
+      }),
+    });
+
+    await vi.waitFor(() => {
+      expect(autoInstall).toHaveBeenCalledOnce();
+    });
+    sourceWindow.dispatchEvent(new Event('pagehide'));
+    completeInstall?.(instance);
+
+    await expect(loading).resolves.toMatchObject({ instance: undefined });
+    expect(instance.uninstall).toHaveBeenCalledOnce();
+  });
+
+  it('releases the source lifecycle listener when installation fails', async () => {
+    const sourceWindow = windowTarget();
+    const addEventListener = vi.spyOn(sourceWindow, 'addEventListener');
+    const removeEventListener = vi.spyOn(sourceWindow, 'removeEventListener');
+    const failure = new Error('install failed');
+
+    await expect(loadTermWidget({
+      sourceWindow,
+      runtimeUrl,
+      dependencies: dependencies({
+        importRuntime: vi.fn(async () => ({
+          autoInstall: vi.fn(async () => {
+            throw failure;
+          }),
+        })),
+      }),
+    })).rejects.toBe(failure);
+
+    expect(addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), { once: true });
+    expect(removeEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
   });
 });

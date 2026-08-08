@@ -1,6 +1,6 @@
 ---
 feature: term-widget-source-lifecycle-teardown
-status: designed
+status: in-progress
 updated: 2026-08-08
 branch: dev-cf
 commits: 3a86e64db5ee0ea8851a73c2d7ded3284a051e95..HEAD
