@@ -1,15 +1,38 @@
 ---
 feature: modal-static-assets
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-static-assets
-commits: e30f24a93440c7dbcdb6c004a8e79890d1f7d54a..<head-sha>
+commits: e30f24a93440c7dbcdb6c004a8e79890d1f7d54a..1ce896691dd1bbb06be090f3603e52c032ed3e02
 ---
 
 # Modal Static Assets
 
 ## Report
 
+Delivered the modal request path as a build-artifact lookup. Catalog indexes, Character files and Lore indexes are now loaded only by `sync-modal-assets`; the same in-memory generation pass writes all fingerprinted character/link JSON and the typed generated manifest. Intercepted modal RSC imports only the manifest resolver, performs own-property O(1) canonical/alias/missing-version lookup, and returns two immutable asset references. Its request graph cannot import Catalog/Lore loaders, full projection construction, image-origin projection, Node crypto, or SHA-256. Share/embed retain the existing complete server projection.
+
+The focused `CharacterRecord` codec is now owned by `@daoyuan/catalog/character/domain/contracts` and reused by Catalog Data and Wiki's modal wire codec. Fingerprinted asset reads retain the 2 MiB limit, current-envelope Zod decode, `sourceVersion`/`generatedAt` identity checks, immutable SWR behavior and retry/close UI, but no longer calculate browser Web Crypto body hashes. Normal API projections still validate their revision response header.
+
+Verification completed on the delivered commits:
+
+- focused modal/manifest/client/Catalog tests, Wiki typecheck and lint, the request-graph regression, and module-boundary validation passed; the final affected hook completed 41/41 tasks, with Wiki at 223 passed files / 5 skipped and 1482 passed tests / 34 skipped;
+- the final Cloudflare Wiki build completed with 770 prerendered routes, 769 canonical character routes materialized into Assets, and the existing unrelated single prerender error; final Wrangler dry-run reported 1789 modules, 11,330.14 KiB module size, and 11,755.34 KiB upload / 3,165.23 KiB gzip;
+- the final Vercel Wiki build compiled successfully, generated 9069/9069 static pages, and continued to classify canonical character and modal routes as SSG; route-runtime boundary verification passed;
+- local Wrangler preview returned canonical HTML (301,303 B) and canonical RSC (38,181 B) from `X-Daoyuan-Prerender: ASSET`; the first contextual modal renderer response after startup returned a 154,711 B RSC payload with two modal asset references and approximately 30 ms Wrangler handling time (31 ms client TTFB); the representative JSON returned `200` with one-year immutable caching, while the retired descriptor and private prerender namespaces returned `404 no-store`;
+- repeated Cloudflare syncs produced the same generated manifest digest, `0a32358d415994063dd456dc2bfd65b7e10484114058fa122d4ad525ed16c0b9`.
+
+The independent review found four correctness risks around prototype-chain request keys, provider-specific image origins, historical additive Character fields, and stale retired descriptors. All were fixed and the reviewer confirmed them closed, with no Blocker/P1/P2 findings and a ready assessment. Its remaining P3 prototype-key build concern was then fixed in `1ce896691` with prototype-safe alias generation, own-property schema checks and focused coverage; the user waived another reviewer pass after the final checks.
+
+Residual risks are operational: the final Worker is 93.23 KiB above the Cloudflare free 3 MiB gzip limit but remains below the paid 10 MiB limit; there is no production CDN or true cold-isolate telemetry; and the canonical shim depends on Vinext beta.5 prerender-manifest and compatibility-header behavior, so a Vinext upgrade must retain the build and protocol probes. The lightweight Worker shim remains intentional because one canonical URL must negotiate HTML, context-free RSC, Markdown and contextual Flight variants correctly; only strict canonical HTML/RSC bypass Vinext rendering through `ASSETS.fetch`.
+
+### Journey
+
+1. Established canonical prerender Assets and immutable modal JSON as separate cache identities.
+2. Moved Character codec ownership to Catalog domain and generated the typed manifest in the asset pass.
+3. Replaced request-time descriptor/projection fallback with the manifest-only asset route.
+4. Removed browser body hashing while retaining protocol and identity validation.
+5. Closed review findings, verified both providers and local protocols, and recorded the Worker size boundary.
 
 ## [S1] Problem
 
@@ -61,4 +84,4 @@ Tests cover the Character domain codec, envelope decoding and identity rejection
 - [x] T7: Generate one typed modal asset manifest with the assets — acceptance: one deterministic generator result produces every fingerprinted JSON body and a compact typed module whose identities and timestamps are the exact resource values, covering canonical, alias, missing-version and shared-links cases (covers: S3, S4, S5; depends: T6)
 - [x] T8: Replace request-time descriptor/fallback work with manifest lookup — acceptance: both intercepted modal routes resolve from the generated module in O(1), the private descriptor request boundary is removed, and the request graph cannot invoke Catalog/Lore loaders, projection creation, image projection or SHA-256 (covers: S1, S3, S4; depends: T7)
 - [x] T9: Remove browser body hashing for fingerprinted modal assets — acceptance: asset references bind revision to pathname, the client retains bounded unknown decoding and source identity checks, ordinary API revision-header validation remains unchanged, and retry/close behavior is preserved (covers: S3, S4, S5; depends: T7)
-- [ ] T10: Verify both delivery targets and runtime probes — acceptance: focused tests, Wiki checks, module boundaries, Cloudflare/Vercel builds, Wrangler dry-run and local preview probes pass or have explicitly evidenced external blockers; modal RSC size/time and absence of request-time Catalog/hash work are recorded (covers: S2, S4, S5; depends: T8, T9)
+- [x] T10: Verify both delivery targets and runtime probes — acceptance: focused tests, Wiki checks, module boundaries, Cloudflare/Vercel builds, Wrangler dry-run and local preview probes pass or have explicitly evidenced external blockers; modal RSC size/time and absence of request-time Catalog/hash work are recorded (covers: S2, S4, S5; depends: T8, T9)
