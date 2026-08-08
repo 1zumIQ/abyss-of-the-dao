@@ -209,7 +209,11 @@ describe('loadTermWidget', () => {
       }),
     })).rejects.toBe(failure);
 
-    expect(addEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function), { once: true });
-    expect(removeEventListener).toHaveBeenCalledWith('pagehide', expect.any(Function));
+    const pageHideListener = addEventListener.mock.calls
+      .find(([type]) => type === 'pagehide')?.[1];
+
+    expect(pageHideListener).toEqual(expect.any(Function));
+    expect(addEventListener).toHaveBeenCalledWith('pagehide', pageHideListener, { once: true });
+    expect(removeEventListener).toHaveBeenCalledWith('pagehide', pageHideListener);
   });
 });
