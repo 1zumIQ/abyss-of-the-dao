@@ -3281,6 +3281,7 @@ const wikiCatalogClientDataAllowedEdges = [
   { from: 'catalog.client-data.server', to: 'catalog.character.query' },
   { from: 'catalog.client-data.server', to: 'catalog.data.server' },
   { from: 'catalog.client-data.server', to: 'catalog.versioning' },
+  { from: 'catalog.client-data.server', to: 'platform.assets' },
   { from: 'catalog.client-data.server', to: 'schema.canonical-json' },
   { from: 'catalog.modal.server', to: 'catalog.client-data.domain' },
   { from: 'catalog.modal.server', to: 'catalog.client-data.server' },

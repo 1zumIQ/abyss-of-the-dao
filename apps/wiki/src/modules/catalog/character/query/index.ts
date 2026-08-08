@@ -259,8 +259,10 @@ function parseCharacterId(value: unknown): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-export function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
-  const { origin } = parseWikiProviderAssetOriginConfig(process.env);
+export function projectCharacterAssetOrigin(
+  character: CharacterRecord,
+  origin: string | null = parseWikiProviderAssetOriginConfig(process.env).origin,
+): CharacterRecord {
   if (!origin) return character;
 
   const projectPortrait = (portrait: CharacterRecord['portraits']['default'][number]) => ({

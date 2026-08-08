@@ -37,6 +37,9 @@ describe('generated modal assets manifest', () => {
       versionsWithCharacter: ['v53'],
     });
     expect(resolveModalCharacterAssetData('v53', '不存在的人物')).toBeNull();
+    for (const inheritedName of ['toString', 'constructor', '__proto__']) {
+      expect(resolveModalCharacterAssetData('v53', inheritedName)).toBeNull();
+    }
   });
 
   it('emits canonical static params for every version', () => {
