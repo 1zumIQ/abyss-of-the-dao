@@ -28,15 +28,16 @@ export const cloudflareRuntimeVariableNames = Object.freeze({
   preview: Object.freeze([
     ...sharedRuntimeVariableNames,
     'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
-    'STORAGE_PREVIEW_DATABASE_URL',
   ]),
   production: Object.freeze([
     ...sharedRuntimeVariableNames,
     'CRON_SECRET',
     'DAOYUAN_PRODUCTION_READINESS_SECRET',
-    'STORAGE_PROD_DATABASE_URL',
   ]),
 } as const);
+
+export const WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE =
+  'CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE' as const;
 
 type CloudflareRuntimeVariableName =
   typeof cloudflareRuntimeVariableNames[
@@ -70,7 +71,7 @@ const canonicalHttpsOriginSchema = z.url().max(2_048).superRefine(
     }
   },
 );
-const pooledPostgresUrlSchema = z.string().superRefine((value, context) => {
+const localPostgresUrlSchema = z.string().superRefine((value, context) => {
   let url: URL;
   try {
     url = new URL(value);
@@ -172,13 +173,6 @@ export function parseCloudflareDeploymentInput(
   }
   if (runtimeVariables.DAOYUAN_WORKSHOP_R2_ACCOUNT_ID !== exactAccountId) {
     invalidVariables.push('DAOYUAN_WORKSHOP_R2_ACCOUNT_ID');
-  }
-
-  const databaseVariable = target === 'production'
-    ? 'STORAGE_PROD_DATABASE_URL'
-    : 'STORAGE_PREVIEW_DATABASE_URL';
-  if (!pooledPostgresUrlSchema.safeParse(runtimeVariables[databaseVariable]).success) {
-    invalidVariables.push(databaseVariable);
   }
 
   if (invalidVariables.length > 0) {
@@ -359,10 +353,17 @@ export async function cloudflareDevelopmentEnvironment(
   projectRoot: string,
   source: Readonly<NodeJS.ProcessEnv>,
 ): Promise<NodeJS.ProcessEnv> {
-  const input = await readCloudflareDeploymentInput(projectRoot, 'preview', {
+  const rawInput = await readCloudflareEnvironment(projectRoot, 'preview', {
     DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE:
       source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE,
   });
+  const input = parseCloudflareDeploymentInput('preview', rawInput);
+  const localConnectionString = localPostgresUrlSchema.safeParse(
+    rawInput.STORAGE_PREVIEW_DATABASE_URL,
+  );
+  if (!localConnectionString.success) {
+    throw new Error(formatInvalidVariables(['STORAGE_PREVIEW_DATABASE_URL']));
+  }
   return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
     input.runtimeVariables,
     {
@@ -372,6 +373,8 @@ export async function cloudflareDevelopmentEnvironment(
       CLOUDFLARE_ENV: '',
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+      [WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]:
+        localConnectionString.data,
     });
 }
 
