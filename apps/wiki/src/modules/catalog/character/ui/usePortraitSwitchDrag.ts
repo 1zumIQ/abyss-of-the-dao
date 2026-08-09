@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * Horizontal touch-drag with snap for the portrait switch pills.
+ * Axis-aware touch-drag with snap for the portrait switch pills.
  *
  * The character modal installs native touch listeners on the dialog to drive
  * card swipe and collapse gestures, so this hook uses native element-level
@@ -20,6 +20,8 @@ export const PORTRAIT_SWITCH_DRAG_THRESHOLD_PX = 10;
 const FLICK_VELOCITY_PX_PER_MS = 0.45;
 /** Resistance applied when dragging past the first/last segment. */
 const OVERDRAG_RESISTANCE = 0.32;
+
+export type PortraitSwitchOrientation = 'horizontal' | 'vertical';
 
 type ResolveTargetParams = {
   startIndex: number;
@@ -45,22 +47,31 @@ export function resolvePortraitSwitchTarget({
   return Math.min(count - 1, Math.max(0, target));
 }
 
-function measureSegmentPitchPx(root: HTMLElement, count: number): number {
+function measureSegmentPitchPx(
+  root: HTMLElement,
+  count: number,
+  orientation: PortraitSwitchOrientation,
+): number {
   const segments = root.querySelectorAll(SEGMENT_SELECTOR);
   if (segments.length > 1) {
-    const pitch =
-      segments[1].getBoundingClientRect().left - segments[0].getBoundingClientRect().left;
+    const firstRect = segments[0].getBoundingClientRect();
+    const secondRect = segments[1].getBoundingClientRect();
+    const pitch = orientation === 'vertical'
+      ? secondRect.top - firstRect.top
+      : secondRect.left - firstRect.left;
     if (pitch > 0) return pitch;
   }
-  const width = root.getBoundingClientRect().width;
-  return width > 0 && count > 0 ? width / count : 0;
+  const rootRect = root.getBoundingClientRect();
+  const extent = orientation === 'vertical' ? rootRect.height : rootRect.width;
+  return extent > 0 && count > 0 ? extent / count : 0;
 }
 
 type DragGesture = {
-  startX: number;
+  startPositionPx: number;
   startTime: number;
   startIndex: number;
   pitchPx: number;
+  orientation: PortraitSwitchOrientation;
   dragging: boolean;
   lastDeltaPx: number;
   previewIndex: number | null;
@@ -71,6 +82,7 @@ type UsePortraitSwitchDragParams = {
   activeIndex: number;
   onIndexChange?: (index: number) => void;
   onPreviewIndexChange?: (index: number | null) => void;
+  orientation?: PortraitSwitchOrientation;
 };
 
 export function usePortraitSwitchDrag({
@@ -78,6 +90,7 @@ export function usePortraitSwitchDrag({
   activeIndex,
   onIndexChange,
   onPreviewIndexChange,
+  orientation = 'horizontal',
 }: UsePortraitSwitchDragParams) {
   const rootRef = useRef<HTMLElement | null>(null);
   const [{ isDragging, dragOffsetPx }, setDragState] = useState({
@@ -85,11 +98,23 @@ export function usePortraitSwitchDrag({
     dragOffsetPx: 0,
   });
   const gestureRef = useRef<DragGesture | null>(null);
-  const latestRef = useRef({ count, activeIndex, onIndexChange, onPreviewIndexChange });
+  const latestRef = useRef({
+    count,
+    activeIndex,
+    onIndexChange,
+    onPreviewIndexChange,
+    orientation,
+  });
 
   useEffect(() => {
-    latestRef.current = { count, activeIndex, onIndexChange, onPreviewIndexChange };
-  }, [count, activeIndex, onIndexChange, onPreviewIndexChange]);
+    latestRef.current = {
+      count,
+      activeIndex,
+      onIndexChange,
+      onPreviewIndexChange,
+      orientation,
+    };
+  }, [count, activeIndex, onIndexChange, onPreviewIndexChange, orientation]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -113,11 +138,17 @@ export function usePortraitSwitchDrag({
         return;
       }
       const touch = event.touches[0];
+      const gestureOrientation = latestRef.current.orientation;
       gestureRef.current = {
-        startX: touch.clientX,
+        startPositionPx: gestureOrientation === 'vertical' ? touch.clientY : touch.clientX,
         startTime: performance.now(),
         startIndex: latestRef.current.activeIndex,
-        pitchPx: measureSegmentPitchPx(root, latestRef.current.count),
+        pitchPx: measureSegmentPitchPx(
+          root,
+          latestRef.current.count,
+          gestureOrientation,
+        ),
+        orientation: gestureOrientation,
         dragging: false,
         lastDeltaPx: 0,
         previewIndex: null,
@@ -128,7 +159,9 @@ export function usePortraitSwitchDrag({
       event.stopPropagation();
       const gesture = gestureRef.current;
       if (!gesture || event.touches.length !== 1) return;
-      const deltaPx = event.touches[0].clientX - gesture.startX;
+      const touch = event.touches[0];
+      const positionPx = gesture.orientation === 'vertical' ? touch.clientY : touch.clientX;
+      const deltaPx = positionPx - gesture.startPositionPx;
       if (!gesture.dragging) {
         if (Math.abs(deltaPx) < PORTRAIT_SWITCH_DRAG_THRESHOLD_PX) return;
         gesture.dragging = true;
@@ -209,6 +242,11 @@ export function usePortraitSwitchDrag({
   return { rootRef, isDragging, dragOffsetPx };
 }
 
-export function portraitSwitchThumbTransform(index: number, dragOffsetPx: number): string {
-  return `translateX(calc(${index} * (var(--portrait-switch-button-size) + var(--portrait-switch-gap)) + ${dragOffsetPx}px))`;
+export function portraitSwitchThumbTransform(
+  index: number,
+  dragOffsetPx: number,
+  orientation: PortraitSwitchOrientation = 'horizontal',
+): string {
+  const translate = orientation === 'vertical' ? 'translateY' : 'translateX';
+  return `${translate}(calc(${index} * (var(--portrait-switch-button-size) + var(--portrait-switch-gap)) + ${dragOffsetPx}px))`;
 }

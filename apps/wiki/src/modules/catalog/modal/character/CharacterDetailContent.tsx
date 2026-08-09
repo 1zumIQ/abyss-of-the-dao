@@ -60,6 +60,7 @@ export interface CharacterDetailContentProps {
   summaryRef?: Ref<HTMLDivElement>;
   mobileActionMenu?: ReactNode;
   mediaAction?: ReactNode;
+  isMobileViewport?: boolean;
   activePortraitVariant?: PortraitVariant;
   sharePortraitVariant?: PortraitVariant;
   onPortraitVariantChange?: (variant: PortraitVariant) => void;
@@ -103,6 +104,7 @@ export function CharacterDetailContent({
   summaryRef,
   mobileActionMenu,
   mediaAction,
+  isMobileViewport = false,
   activePortraitVariant,
   sharePortraitVariant,
   onPortraitVariantChange,
@@ -213,6 +215,7 @@ export function CharacterDetailContent({
             activeIndex={effectivePortraitIndex}
             activeVariant={effectivePortraitVariant}
             alternateVariant={alternatePortraitVariant}
+            isMobileViewport={isMobileViewport}
             onIndexChange={onPortraitIndexChange}
             onVariantChange={onPortraitVariantChange}
           />

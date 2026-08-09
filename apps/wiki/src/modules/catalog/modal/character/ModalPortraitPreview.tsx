@@ -12,13 +12,15 @@ import {
 const MAX_VISIBLE_PORTRAITS = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_PORTRAITS / 2);
 
+export type ModalPortraitPreviewPresentation = 'strip' | 'vertical' | 'stack';
+
 export interface ModalPortraitPreviewProps {
   portraits: readonly PortraitAsset[];
   previewIndex: number | null;
   selectedIndex: number | null;
   /** Allows a variant target with only one portrait to opt into the preview. */
   allowSingle?: boolean;
-  presentation?: 'strip' | 'stack';
+  presentation?: ModalPortraitPreviewPresentation;
 }
 
 export function ModalPortraitPreview({
