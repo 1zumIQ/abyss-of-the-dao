@@ -1,14 +1,42 @@
 ---
 feature: local-modal-slots
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/local-modal-slots
-commits:
+commits: f092ef8b3..eae665069
 ---
 
 # Wiki 局部 Modal Slots
 
 ## Report
+
+**What was built** — Wiki 根布局不再声明或渲染 `modal` prop。一个 URL 透明的
+`(route-modal)` route group 现在共同拥有 Gallery、Rankings、Changelog、Share 与单份
+`@modal` tree；其它 Wiki routes 留在该 group 之外。Gallery 移动后通过共享的
+`VersionNotFound` 保持原 not-found UI，公开 URL、canonical interception、Changelog
+hidden transport、Share composition 与 Embed 独立 modal surface 均未改变。稳定架构文档
+同步记录了新的 slot 所有权及 modal surface 内普通导航仍可能 `no-store` 的边界。
+
+**Verification** — test-first 的 Preview 基线在 `/v53/lore` 到 `/v53/fortunes` intent
+导航上观察到 `X-Vinext-Mounted-Slots: slot:modal:/` 并按预期失败；重构后的本地
+Cloudflare production artifact 通过全部 3 项请求预算测试，非 modal 导航的 mounted slot
+为 `null`，canonical/mounted cache policy 仍保持隔离。Gallery modal handoff、Changelog
+history、Rankings character modal 与 Share background/modal 的代表性浏览器验证通过；完整
+Wiki Vitest 为 1508 passed / 34 skipped。`pnpm check` 完成 42/42 tasks，模块边界覆盖
+3296 个 production sources；Cloudflare vinext build 与 Vercel Next build 均通过，后者生成
+9069 个静态页面。完整旧 Gallery E2E 中依赖 `?q=` 初始搜索状态的断言在现有线上 Preview
+也同样失败，记录为 PRE-EXISTING，未扩张本切片修复范围。独立审查未发现 blocking
+finding；其指出的旧 Changelog 物理路径和重复 Gallery 冒烟测试已在 `eae665069` 修正。
+
+**Journey log**
+
+- 先以生产请求捕获证明根 slot 令无关导航继承 mounted variant，再实施结构重组。
+- 将四个 modal-capable surfaces 放入同一 route group，避免复制 character、lore、share
+  与 hidden transport adapters。
+- Gallery 不再继承原 `[version]` segment 后，提取共享 `VersionNotFound`，保持两棵
+  `[version]` route tree 的缺失版本体验一致。
+- 双平台 route inventory 证明 route group 只改变物理所有权，不改变公开 route closure。
+- 新鲜独立审查确认实现与缓存目标一致，并促成最后一处文档路径和重复测试清理。
 
 ## [S1] Problem
 
@@ -58,7 +86,7 @@ build、typecheck 和 route E2E 证明，不新增源码文本断言。
 
 ## Tasks
 
-- [ ] T1: 增加生产导航回归，证明非 modal surface 的普通 RSC 不携带 mounted slot，同时保留 canonical/mounted cache-policy 基线 — acceptance: 新断言在现有根 slot 上因观察到 `slot:modal:/` 失败，重构后通过 (covers: S2)
-- [ ] T2: 建立单一 route-modal surface group，迁移 Gallery、Rankings、Changelog、Share 与现有 `@modal` tree，根布局移除 slot prop；同步窄范围命名与注释 — acceptance: 既有 URL 与 route exports 不变，wiki typecheck 和相关 route/unit tests 通过 (covers: S2; depends: T1)
-- [ ] T3: 更新稳定架构与 intercepted-modal ADR，记录局部 slot 所有权及本切片不解决 modal-surface 内 RSC BYPASS 的边界 — acceptance: 文档与最终 route topology 一致且没有继续声明根布局拥有 parallel slot (covers: S2; depends: T2)
-- [ ] T4: 验证 Wiki 的 modal surfaces 与双平台构建 — acceptance: Gallery、Rankings、Changelog、Share 的代表性 modal/history E2E 通过，wiki test/typecheck/lint、module-boundary validation、Cloudflare build 与 Vercel build 全部 PASS；基线问题标注 PRE-EXISTING (covers: S2; depends: T2, T3)
+- [x] T1: 增加生产导航回归，证明非 modal surface 的普通 RSC 不携带 mounted slot，同时保留 canonical/mounted cache-policy 基线 — acceptance: 新断言在现有根 slot 上因观察到 `slot:modal:/` 失败，重构后通过 (covers: S2)
+- [x] T2: 建立单一 route-modal surface group，迁移 Gallery、Rankings、Changelog、Share 与现有 `@modal` tree，根布局移除 slot prop；同步窄范围命名与注释 — acceptance: 既有 URL 与 route exports 不变，wiki typecheck 和相关 route/unit tests 通过 (covers: S2; depends: T1)
+- [x] T3: 更新稳定架构与 intercepted-modal ADR，记录局部 slot 所有权及本切片不解决 modal-surface 内 RSC BYPASS 的边界 — acceptance: 文档与最终 route topology 一致且没有继续声明根布局拥有 parallel slot (covers: S2; depends: T2)
+- [x] T4: 验证 Wiki 的 modal surfaces 与双平台构建 — acceptance: Gallery、Rankings、Changelog、Share 的代表性 modal/history E2E 通过，wiki test/typecheck/lint、module-boundary validation、Cloudflare build 与 Vercel build 全部 PASS；基线问题标注 PRE-EXISTING (covers: S2; depends: T2, T3)
