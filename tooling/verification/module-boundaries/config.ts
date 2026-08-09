@@ -650,6 +650,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/wiki/src/modules/catalog/modal/ui/EmbedWikiLink.tsx',
         importPath: '@/modules/catalog/modal/ui/EmbedWikiLink',
+      },
+      {
+        entryFile: 'apps/wiki/src/modules/catalog/modal/ui/ModalSearchHighlightProvider.tsx',
+        importPath: '@/modules/catalog/modal/ui/ModalSearchHighlightProvider',
       }
     ],
     runtimeKind: 'client'
