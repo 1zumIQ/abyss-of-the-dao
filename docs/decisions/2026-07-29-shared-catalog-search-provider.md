@@ -332,6 +332,8 @@ Registry 查询语义。wrapper 只把现有命中、优先级和顺序机械适
 中文字段使用 Orama 官方 Mandarin tokenizer。首版采用 token/前缀召回，不额外生成
 任意 infix/ngram 字段；中间片段命中不是 Orama primary 的保证。legacy fallback
 继续使用 substring，但只在 primary 可降级失败时启用，不能因 Orama 零命中启动。
+每个分层查询显式使用 `threshold: 0`，只召回 tokenizer 产生的全部 query token
+在至少一个当前查询字段中共同命中的文档，不继承允许部分 token 命中的默认值。
 
 Orama adapter 必须显式把 query limit 设为当前 scope 的 `documentCount`，不能继承
 默认 top-10；完整召回后才执行领域 tie-break、筛选和分页。

@@ -5,7 +5,7 @@
       "engineVersion": "3.1.18",
       "oramaSchemaFingerprint": "orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials",
       "persistenceFormatVersion": 1,
-      "rankingFingerprint": "catalog-ranking:v1:exact,important,pinyin,content,initials:boost=3,2,1:bm25",
+      "rankingFingerprint": "catalog-ranking:v2:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
     "generatedAt": "2026-08-07T12:00:32.000Z",
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:018e258a809623d239983c43a437f0d7c685e553ce519ebfc2b688e0558e1e73"
       }
     },
-    "searchRevision": "sha256:25395350caa90972113f5c09b4ae0b431723f91637f336eba1f8fa8711be9403",
+    "searchRevision": "sha256:d334da6c24539b3372b9d654f9be8402bc7e693094d55a4bfa24a0c4eaecec07",
     "sourceVersion": "v52"
   },
   "schemaVersion": 1

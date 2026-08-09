@@ -316,6 +316,8 @@ Registry 查询语义。wrapper 只把现有命中、优先级和顺序机械适
 中文字段使用 Orama 官方 Mandarin tokenizer。首版采用 token/前缀召回，不额外生成
 任意 infix/ngram 字段；中间片段命中不是 Orama primary 的保证。legacy fallback
 继续使用 substring，但只在 primary 可降级失败时启用，不能因 Orama 零命中启动。
+每个分层查询必须显式使用 `threshold: 0`，要求 tokenizer 产生的全部 query token
+在至少一个当前查询字段中共同命中；不得继承 Orama 允许部分 token 命中的默认值。
 
 Orama adapter 必须显式把 query limit 设为当前 scope 的 `documentCount`，不能继承
 默认 top-10；完整召回后才执行领域 tie-break、筛选和分页。
@@ -799,7 +801,7 @@ Fortune descriptions endpoint 当前同时服务详情展示，因此保留；�
 | D-030 | Accepted | pinyin 是按 title、aliases、keywords 逐项生成并稳定去重的字符串数组 |
 | D-031 | Accepted | raw 文本与 query 共用 NFKC、trim、Unicode lowercase；保留标点、变音符号与内部空白 |
 | D-032 | Accepted | 首版 Orama 关闭 typo tolerance；以后只能基于真实漏搜评测集启用 |
-| D-033 | Accepted | 使用官方 Mandarin tokenizer 与 token/前缀召回；首版不构建任意 infix/ngram |
+| D-033 | Accepted (Refined) | 使用官方 Mandarin tokenizer 与 token/前缀召回；每个分层查询显式使用 `threshold: 0` 要求全部 query token 共同命中；首版不构建任意 infix/ngram |
 | D-034 | Accepted | 首版使用 Orama 默认 BM25，不引入 QPS/PT15 插件 |
 | D-035 | Accepted (Refined) | 只对 content 应用官方 Mandarin stopwords；重要字段保留停用词，拼音字段不应用中文 stopwords |
 | D-036 | Accepted | 首版使用固定版本的官方 Mandarin stopwords，不复制列表或维护自定义增删 |

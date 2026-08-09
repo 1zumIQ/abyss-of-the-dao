@@ -226,11 +226,12 @@ export function createOramaSearchProvider<
           const result = await search<AnyOrama, NativeOramaSearchDocument>(
             index.database,
             {
-            term: tierQuery.term,
-            properties: [...tierQuery.properties],
-            limit: documentCount,
-            tolerance: 0,
-            ...(tierQuery.boost ? { boost: tierQuery.boost } : {}),
+              term: tierQuery.term,
+              properties: [...tierQuery.properties],
+              limit: documentCount,
+              tolerance: 0,
+              threshold: 0,
+              ...(tierQuery.boost ? { boost: tierQuery.boost } : {}),
             },
           );
           throwIfSearchAborted(signal);
