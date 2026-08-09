@@ -1,14 +1,59 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
-commits:
+commits: 07427f180..544cecf52
 ---
 
 # Modal Portrait Thumbnail Preview
 
 ## Report
+
+**交付内容** — 移动端当前图片组超过四张时，原有
+`PortraitIndexToggle` 通过唯一的 `vertical?: boolean` 开关切换为图片
+右缘纵向 rail；四张及以下的移动组和所有桌面组仍为底部横向。
+normal/female/special 保持左下角水平切换和多卡叠放预览，不受数字
+rail 方向影响。
+
+水平与纵向切换复用同一套 threshold、flick、越界阻尼、thumb 跟手、
+preview 清理、cancel 和 commit 路径，仅在手势开始时根据 `vertical`
+捕获主轴。同一个 `ModalPortraitPreview` 以独立的 `vertical` 布尔值把
+index 胶片轨切为纵向，预览保持最多五张、压缩 WebP、blur placeholder
+和 decoded-thumbnail handoff。共享 side-zone 变量让 rail 贴合图片右缘，
+预览位于其内侧，并在 expanded/collapsed 媒体高度内收敛。
+
+**验证** — 重构前的新契约测试出现 9 项预期失败；实现后控件定向测试
+37/37、modal 回归测试 104/104、Wiki typecheck、Wiki lint 和根 E2E lint
+全部通过。Pixel 5 Chromium 的专用 Playwright 回归以真实 CDP touch
+从第 1 项拖到第 4 项，验证 Y 轴 thumb 跟手、纵向五图暂态预览、松手后
+才提交，并对 expanded/collapsed 复用 rail/preview 容器、右缘和不相交
+几何断言，1/1 通过。
+
+真实浏览器手检覆盖 390×844 暗/亮主题的展开与折叠、1280×800
+桌面横向七图组、variant 叠卡预览和 reduced-motion，控制台无警告/错误。
+667×375 中新 rail/preview 仍包含在媒体内；该极端横屏下既有 modal
+本身仅约 94px 宽且原控件已重叠，记为 `PRE-EXISTING` 密度边界，本次不扩展
+为横屏 modal 重构。两次实现提交的 pre-commit gate 均为 41/41 tasks，
+Wiki 1,505 项通过、34 项环境跳过，模块边界覆盖 3,291 个生产源。
+
+**独立审查** — 新审查者对 `07427f180..b163deb61` 的 spec compliance、
+手势正确性、React/Next 可维护性、CSS 级联和截图回归约束给出 PASS，无
+critical blocker。审查发现的 collapsed vertical 卡片宽度优先级分叉已在
+`544cecf52` 修正；聚焦测试、真实触摸 E2E 和完整 pre-commit gate 重新通过，
+审查者对追加 diff 再次给出 PASS。
+
+**Journey log**
+
+- 用户截图暴露了根因：旧纵向实现由 orientation、data attribute、preview
+  presentation 和两套响应式 CSS 拼装，并非原组件的完整 variant。
+- 方向 API 收敛为原组件上的 `vertical?: boolean`，共享 hook 只切换坐标、
+  pitch 和 thumb transform 主轴。
+- modal 只决定 `>4` 阈值和右缘 slot，variant、短组与桌面不分叉。
+- 浏览器关系几何测试会直接拒绝截图中“向内多推一列”的旧位置，CDP
+  touch 同时锁定了暂态预览和松手提交时序。
+- 独立审查发现唯一非阻断的 CSS specificity 分叉，交付前收敛为同一纵向
+  尺寸变量并完成复审。
 
 ## [S1] Problem
 
@@ -69,6 +114,6 @@ commits:
 
 ## Tasks
 
-- [ ] T8: 将数字切换器方向 API 收敛为 `vertical?: boolean`，并让共享 drag/thumb primitive 仅按该属性切换主轴 — acceptance: 默认水平行为不变；开启 vertical 后原组件自身形成纵向布局，Y 拖动完整复用 preview/threshold/flick/阻尼/清理/提交，纯 X 移动不触发 (covers: S2.1, S2.2, S2.5)
-- [ ] T9: 将 modal 长索引与暂态 preview 接到同一个 vertical 事实和右缘 side zone，移除分叉的纵向视觉参数 — acceptance: 390×844 的七图 rail 与 close/applause 同轴贴近图片右缘，纵向 preview 位于内侧并有与水平版一致的清晰拖动反馈；四图移动、桌面长组与 variant 均保持水平，压缩缩略图、blur 与 handoff 不变 (covers: S2.1-S2.4; depends: T8)
-- [ ] T10: 运行定向行为测试、Wiki typecheck/lint 与真实浏览器移动/桌面矩阵并完成独立审查 — acceptance: expanded/collapsed、暗/亮、390×844 移动视口中 rail/preview 均不遮挡边角控件且交互同步；短高视口中 rail/preview 仍收敛在媒体区内，不扩展本次范围去重构既有横屏 modal 密度；所有相关验证完成，基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T8, T9)
+- [x] T8: 将数字切换器方向 API 收敛为 `vertical?: boolean`，并让共享 drag/thumb primitive 仅按该属性切换主轴 — acceptance: 默认水平行为不变；开启 vertical 后原组件自身形成纵向布局，Y 拖动完整复用 preview/threshold/flick/阻尼/清理/提交，纯 X 移动不触发 (covers: S2.1, S2.2, S2.5)
+- [x] T9: 将 modal 长索引与暂态 preview 接到同一个 vertical 事实和右缘 side zone，移除分叉的纵向视觉参数 — acceptance: 390×844 的七图 rail 与 close/applause 同轴贴近图片右缘，纵向 preview 位于内侧并有与水平版一致的清晰拖动反馈；四图移动、桌面长组与 variant 均保持水平，压缩缩略图、blur 与 handoff 不变 (covers: S2.1-S2.4; depends: T8)
+- [x] T10: 运行定向行为测试、Wiki typecheck/lint 与真实浏览器移动/桌面矩阵并完成独立审查 — acceptance: expanded/collapsed、暗/亮、390×844 移动视口中 rail/preview 均不遮挡边角控件且交互同步；短高视口中 rail/preview 仍收敛在媒体区内，不扩展本次范围去重构既有横屏 modal 密度；所有相关验证完成，基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T8, T9)
