@@ -45,9 +45,11 @@ describe('IntentLink', () => {
     );
 
     const link = screen.getByRole('link', { name: 'Target' });
-    fireEvent.mouseEnter(link);
-    fireEvent.touchStart(link);
     fireEvent.focus(link);
+    fireEvent.blur(link);
+    fireEvent.mouseEnter(link);
+    fireEvent.mouseLeave(link);
+    fireEvent.touchStart(link);
 
     expect(onIntent).toHaveBeenCalledTimes(3);
     expect(onMouseEnter).toHaveBeenCalledTimes(1);
@@ -98,7 +100,7 @@ describe('IntentLink', () => {
     expect(onTouchCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores compatibility mouse intent after touch until the pointer leaves', () => {
+  it('ignores compatibility mouse and focus intent after touch', () => {
     render(<IntentPrefetchLink href="/target">Target</IntentPrefetchLink>);
     const link = screen.getByRole('link', { name: 'Target' });
 
@@ -108,7 +110,18 @@ describe('IntentLink', () => {
     expect(link).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseEnter(link);
     expect(link).toHaveAttribute('data-prefetch', 'false');
+    fireEvent.focus(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
 
+    fireEvent.blur(link);
+    fireEvent.focus(link);
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    fireEvent.blur(link);
+
+    fireEvent.touchStart(link);
+    fireEvent.touchEnd(link);
+    fireEvent.mouseEnter(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseLeave(link);
     fireEvent.mouseEnter(link);
     expect(link).toHaveAttribute('data-prefetch', 'null');

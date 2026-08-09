@@ -15,6 +15,7 @@ export type IntentLinkProps = ComponentPropsWithoutRef<typeof Link> & {
 
 export function IntentLink({
   onIntent,
+  onBlur,
   onFocus,
   onMouseEnter,
   onMouseLeave,
@@ -26,8 +27,14 @@ export function IntentLink({
   return (
     <Link
       {...props}
+      onBlur={(event: FocusEvent<HTMLAnchorElement>) => {
+        suppressCompatibilityMouseIntentRef.current = false;
+        onBlur?.(event);
+      }}
       onFocus={(event: FocusEvent<HTMLAnchorElement>) => {
-        onIntent();
+        if (!suppressCompatibilityMouseIntentRef.current) {
+          onIntent();
+        }
         onFocus?.(event);
       }}
       onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
