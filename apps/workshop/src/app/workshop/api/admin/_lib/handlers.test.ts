@@ -4,6 +4,10 @@ import {
 } from '@/modules/identity/domain';
 import type {
   WorkshopPublisherAdministrationRequestService,
+  WorkshopPublisherAdministrationService,
+} from '@/modules/identity/server';
+import {
+  createWorkshopPublisherAdministrationRequestService,
 } from '@/modules/identity/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -293,6 +297,34 @@ describe('Workshop publisher administration HTTP handlers', () => {
     });
     await expect(missing.json()).resolves.toMatchObject({
       data: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('returns 403 when the primary session has no provisioned profile', async () => {
+    const identity = {
+      readActor: vi.fn(async () => null),
+    };
+    const requestService = createWorkshopPublisherAdministrationRequestService(
+      identity,
+      {} as WorkshopPublisherAdministrationService<object>,
+      async <Result>(operation: (transaction: object) => Promise<Result>) => (
+        operation({})
+      ),
+    );
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => requestService,
+      requirePrimarySession: allowPrimarySession,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+
+    const response = await handlers.listPublishers(new Request(
+      'https://daoyuan.example/workshop/api/admin/publishers?limit=10',
+    ));
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'FORBIDDEN' },
     });
   });
 

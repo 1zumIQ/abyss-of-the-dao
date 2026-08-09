@@ -9,6 +9,7 @@ import {
 import {
   readCardManifestAdministrationView,
 } from '@/modules/administration/server';
+import { WorkshopIdentityError } from '@/modules/identity/domain';
 
 import { createWorkshopCardManifestAdminHttpHandlers } from './handlers';
 
@@ -96,6 +97,27 @@ describe('Card Manifest administration GET', () => {
     ));
 
     expect(response.status).toBe(503);
+    expect(readView).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 when authenticated administration access is forbidden', async () => {
+    const readView = vi.fn();
+    const handlers = createWorkshopCardManifestAdminHttpHandlers({
+      environment,
+      requireAccess: vi.fn(async () => {
+        throw new WorkshopIdentityError('FORBIDDEN', 'private role state');
+      }),
+      readView,
+    });
+
+    const response = await handlers.getCardManifest(new Request(
+      'https://daoyuan.example/workshop/api/admin/card-manifests',
+    ));
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'FORBIDDEN' },
+    });
     expect(readView).not.toHaveBeenCalled();
   });
 

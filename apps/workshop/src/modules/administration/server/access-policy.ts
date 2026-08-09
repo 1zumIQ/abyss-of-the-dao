@@ -36,8 +36,8 @@ export async function requireCardManifestAdministrationAccess(
   const actor = await requestIdentity.readActor(request, environment);
   if (!actor) {
     throw new WorkshopIdentityError(
-      'AUTHENTICATION_REQUIRED',
-      'A provisioned Workshop profile is required for administration',
+      'FORBIDDEN',
+      'Workshop administration permission is required',
     );
   }
   requireWorkshopCapability(actor, 'manage_dlc');
