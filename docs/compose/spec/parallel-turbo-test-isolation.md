@@ -1,14 +1,30 @@
 ---
 feature: parallel-turbo-test-isolation
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: dev-cf
-commits: # filled at delivery
+commits: 3bdf4b639..6884d8431
 ---
 
 # Parallel Turbo Test Isolation
 
 ## Report
+
+**What was built** — When two `turbo run test` invocations overlapped in one checkout (pre-commit `check:affected` alongside a manual `pnpm test`, or a second terminal), every run failed: `packages/catalog-data`'s dataset-build integration test wrote into a fixed `.next/tmp-datasets-test` directory that both runs `rmSync`'d and rebuilt concurrently (ENOENT/ENOTEMPTY), `staged-version-compile` exceeded its 60s full-app tsc budget, and `apps/wiki`'s gallery SSR tests blew vitest's 5s default timeout under the 42-task oversubscription. The change isolates each run: the dataset build now uses a per-process unique `mkdtemp` root under `.next/`, wiki vitest follows the repository's established workshop/catalog-data concurrency pattern (`maxWorkers: '33%'`, `pool: 'forks'`, 30s timeouts), and the full-app compile budget is raised to 120s. No test assertions or product code changed.
+
+**Verification** —
+- 2× concurrent `pnpm turbo run test --force` (same checkout): PASS ×2, 21/21 tasks each, exit 0 (pre-fix: both failed, 18/21).
+- 2× concurrent `pnpm vitest run` in `packages/catalog-data`: PASS ×2, 292 tests each.
+- `pnpm turbo run typecheck lint test --force`: PASS, 41/41.
+- `pnpm check:affected` (pre-commit gate): PASS, 41/41 + module boundaries; full forced re-run of the hook command PASS (41/41 uncached).
+- One transient pre-commit failure during the run was traced to a branch fast-forward merge racing the hook; the identical command passed immediately after.
+
+**Journey log** —
+- A single forced `turbo run test` passes 21/21 — the conflict only appears with two concurrent turbo instances; reproduce with `(pnpm turbo run test --force &) && (pnpm turbo run test --force &) && wait`.
+- Turbo truncates per-task output for failing tasks, hiding vitest error details; narrow reproduction (parallel runs of a single workspace) is needed to see failures.
+- wiki's failures were pure load timeouts (5.4-6s just past the 5s default); the workshop config already solved this class with `maxWorkers: '33%'` + 30s — the repo pattern was the fix, not new design.
+- `staged-version-compile` is a read-only in-memory tsc program of the whole wiki app; 60s is adequate alone but not under doubled load — budget raise only, no compile changes.
+- All other suites (scripts, check-ip, packages) passed under 2× load unchanged; no worker bounding was needed outside wiki.
 
 ## [S1] Problem
 
@@ -65,7 +81,7 @@ defect instead of parallel scheduling noise.
 
 ## Tasks
 
-- [ ] T1: unique dataset build output root in `build-data.integration.test.ts` — acceptance: two concurrent `vitest run --config vitest.config.ts` in `packages/catalog-data` both exit 0 (covers: D1)
-- [ ] T2: wiki vitest `maxWorkers`/timeout bounds — acceptance: `apps/wiki` vitest suite passes under 2x parallel full-suite load (covers: D2)
-- [ ] T3: raise `staged-version-compile` timeout to 120s — acceptance: test passes under 2x parallel full-suite load (covers: D3)
-- [ ] T4: end-to-end parallel gate — acceptance: two concurrent `pnpm turbo run test --force` in the same checkout both exit 0 (covers: D1, D2, D3; depends: T1, T2, T3)
+- [x] T1: unique dataset build output root in `build-data.integration.test.ts` — acceptance: two concurrent `vitest run --config vitest.config.ts` in `packages/catalog-data` both exit 0 (covers: D1)
+- [x] T2: wiki vitest `maxWorkers`/timeout bounds — acceptance: `apps/wiki` vitest suite passes under 2x parallel full-suite load (covers: D2)
+- [x] T3: raise `staged-version-compile` timeout to 120s — acceptance: test passes under 2x parallel full-suite load (covers: D3)
+- [x] T4: end-to-end parallel gate — acceptance: two concurrent `pnpm turbo run test --force` in the same checkout both exit 0 (covers: D1, D2, D3; depends: T1, T2, T3)
