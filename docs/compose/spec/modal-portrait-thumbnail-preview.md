@@ -1,6 +1,6 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: designed
+status: in-progress
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
 ---
