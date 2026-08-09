@@ -9,7 +9,10 @@ import {
 } from '@/modules/client-data';
 import { StatePanel } from '@/modules/shell/ui';
 
-import { AdministrationAccessNotice } from '../access-notice';
+import {
+  AdministrationAccessNotice,
+  AdministrationForbiddenNotice,
+} from '../access-notice';
 
 export function AdministrationStaleData({
   children,
@@ -63,7 +66,8 @@ export function AdministrationDataFailure({
   returnTo: string;
 }>) {
   const access = workshopDataAccessKind(error);
-  if (access === 'not_found' || access === 'forbidden') notFound();
+  if (access === 'not_found') notFound();
+  if (access === 'forbidden') return <AdministrationForbiddenNotice />;
   if (access === 'authentication') {
     return <AdministrationAccessNotice returnTo={returnTo} />;
   }

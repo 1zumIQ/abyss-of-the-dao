@@ -121,6 +121,25 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('keeps Workshop public CORS writes target-explicit and opt-in', () => {
+    expect(workshopPackage.scripts).toMatchObject({
+      'sync:public-cors:preview':
+        'tsx tooling/storage/sync-public-bucket-cors.ts preview',
+      'sync:public-cors:production':
+        'tsx tooling/storage/sync-public-bucket-cors.ts production',
+    });
+    expect(rootPackage.scripts).toMatchObject({
+      'workshop:sync:public-cors:preview':
+        'pnpm --filter @daoyuan/workshop sync:public-cors:preview',
+      'workshop:sync:public-cors:production':
+        'pnpm --filter @daoyuan/workshop sync:public-cors:production',
+    });
+    expect(workshopPackage.scripts?.['sync:public-cors:preview'])
+      .not.toContain('--apply');
+    expect(workshopPackage.scripts?.['sync:public-cors:production'])
+      .not.toContain('--apply');
+  });
+
   it('fails Catalog builds closed when published CardManifest projections are stale', () => {
     expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests'])
       .toContain('generate-published-manifests.ts --check');
