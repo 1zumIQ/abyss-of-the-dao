@@ -1,14 +1,42 @@
 ---
 feature: main-navigation-intent-prefetch
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: codex/main-navigation-intent-prefetch
-commits:
+commits: 54d3f3cb0c719364dd83948226ac394ccf24d878..e81c16b4a4038c7e88c7449449de5c1f6eaa863b
 ---
 
 # Main Navigation Intent Prefetch
 
 ## Report
+
+### What shipped
+
+`IntentPrefetchLink` 现在把意图策略与意图生命周期分开：普通链接继续使用 Next.js 自动预取，
+Wiki 主导航在 mouse、keyboard 或 touch 意图期间请求完整路由。目标 `href` 变化会重建内部
+状态，意图结束会撤销后续预取资格，同时保留框架已经写入 Router Cache 的响应供点击复用。
+
+触摸交互额外识别浏览器在 `touchend` 后合成的 `mouseenter` 与 `focus`，避免一次 tap 把
+持久导航链接重新留在 active 状态；真实 blur 或 mouseleave 会恢复后续键盘和鼠标意图。
+生产预取预算 E2E 覆盖移动端 Changelog → Fortunes 的 tap、hover、click 完整链路。
+
+### Verification
+
+- PASS — `pnpm --filter @daoyuan/wiki exec vitest run src/shared/ui/IntentLink.test.tsx src/shared/ui/WikiMainNavigationLink.test.tsx src/app/testing/integration/detail-route-prefetching.test.tsx`（3 files，34 tests）
+- PASS — `pnpm check`（42/42 tasks）；最终 affected 提交钩子再次通过（41/41 tasks，Wiki 1512 passed、34 skipped）
+- PASS — `pnpm --filter @daoyuan/wiki build:cloudflare`
+- PASS — `pnpm --filter @daoyuan/wiki build:vercel`（一次 `fonts.gstatic.com` 瞬时下载失败后重试通过）
+- PASS — Cloudflare 生产产物上的 `wiki-prefetch-budget.spec.ts --project=chromium-mobile`（3/3）
+- PASS — 真实浏览器网络记录：Changelog → Fortunes 仅 1 个完整 Fortunes RSC，0 个 Changelog RSC
+- PASS — `git diff --check`
+
+### Journey
+
+1. HAR 显示 Fortunes 首个 11.4 KB RSC 带 segment-prefetch headers，只是 loading shell；点击后又请求约 79.3 KB 的完整 RSC。
+2. 两个多余 Changelog RSC 响应体完全相同，只是 mounted-slot 上下文不同，指向持久导航中的残留意图状态。
+3. Next.js 16 本地文档确认 `prefetch={null}` 遇到 `loading.tsx` 只到 loading boundary，`prefetch={true}` 才强制完整路由。
+4. 实现改为主导航 full intent prefetch，并通过目标级重建与触摸来源门控关闭状态复活、兼容 mouse/focus 两个边界。
+5. 全新上下文的独立审查在两轮修正后确认规格、正确性与代码库一致性均无 critical findings。
 
 ## [S1] Problem
 
@@ -47,6 +75,6 @@ RSC 请求才能取得完整页面。与此同时，意图状态一旦开启便�
 
 ## Tasks
 
-- [ ] T1: 为意图链接增加可复用的活跃生命周期与 `auto`/`full` 策略 — acceptance: 链接在无意图时为 `prefetch={false}`，活跃意图期间按策略分别为 `null`/`true`，意图结束或目标变化后回到 `false`，且调用方事件处理器保持生效 (covers: S2)
-- [ ] T2: 将 Wiki 主导航接入意图触发的完整路由预取 — acceptance: 主导航在 intent 前不预取，intent 后请求完整目标路由，点击可复用该响应而无需第二个目标 RSC (covers: S2; depends: T1)
-- [ ] T3: 验证 Changelog → Fortunes 请求时序回归 — acceptance: 离开 Changelog 后不因残留意图产生 Changelog RSC，并保留键盘、鼠标和触摸导航语义 (covers: S2; depends: T1, T2)
+- [x] T1: 为意图链接增加可复用的活跃生命周期与 `auto`/`full` 策略 — acceptance: 链接在无意图时为 `prefetch={false}`，活跃意图期间按策略分别为 `null`/`true`，意图结束或目标变化后回到 `false`，且调用方事件处理器保持生效 (covers: S2)
+- [x] T2: 将 Wiki 主导航接入意图触发的完整路由预取 — acceptance: 主导航在 intent 前不预取，intent 后请求完整目标路由，点击可复用该响应而无需第二个目标 RSC (covers: S2; depends: T1)
+- [x] T3: 验证 Changelog → Fortunes 请求时序回归 — acceptance: 离开 Changelog 后不因残留意图产生 Changelog RSC，并保留键盘、鼠标和触摸导航语义 (covers: S2; depends: T1, T2)
