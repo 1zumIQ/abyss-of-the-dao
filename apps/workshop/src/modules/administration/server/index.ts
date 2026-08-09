@@ -5,6 +5,10 @@ export {
   requirePrimaryAdministrationSession,
 } from './access-policy';
 export {
+  workshopAdministrationAccessHttpErrorCode,
+  type WorkshopAdministrationAccessHttpErrorCode,
+} from './http-access-error';
+export {
   projectCardManifestAdministrationView,
   readCardManifestAdministrationView,
 } from './card-manifest';

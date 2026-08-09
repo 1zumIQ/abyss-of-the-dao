@@ -19,6 +19,7 @@ import {
   type WorkshopConsumerRegistrySessionStatus,
   type WorkshopConsumerRegistrySnapshotSourceV1,
   type WorkshopConsumerReleaseContentClient,
+  type WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
 import {
   createBrowserWorkshopConsumerRegistrySession,
@@ -32,6 +33,7 @@ type DeferredWorkshopConsumerRegistrySessionSnapshot =
 
 const INITIAL_SESSION_SNAPSHOT = Object.freeze({
   status: 'loading',
+  failureReason: null,
   registrySnapshotSource: null,
   readOnly: true,
   sessionRevision: 0,
@@ -39,6 +41,7 @@ const INITIAL_SESSION_SNAPSHOT = Object.freeze({
 
 export type WorkshopConsumerRegistryContextValue = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
+  failureReason: WorkshopRegistrySnapshotFailureReason | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
   readOnly: boolean;
   consumerRegistry: WorkshopConsumerRegistryClient;
@@ -178,6 +181,7 @@ implements WorkshopConsumerRegistrySessionPort {
   #publishSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
     if (
       this.#snapshot.status === snapshot.status
+      && this.#snapshot.failureReason === snapshot.failureReason
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
       && this.#snapshot.readOnly === snapshot.readOnly
@@ -212,6 +216,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   const value = useMemo<WorkshopConsumerRegistryContextValue>(
     () => Object.freeze({
       status: snapshot.status,
+      failureReason: snapshot.failureReason,
       registrySnapshotSource: snapshot.registrySnapshotSource,
       readOnly: snapshot.readOnly,
       consumerRegistry: session.consumerRegistry,

@@ -40,6 +40,7 @@ export function ConsumerPackagePage({
     return (
       <ConsumerMissingContent
         checking={pinned.status === 'loading'}
+        failureReason={pinned.failureReason}
         onRetry={pinned.retry}
         unavailable={pinned.unavailable}
       />
@@ -64,6 +65,7 @@ export function ConsumerPackagePage({
     <div data-registry-source={pinned.source}>
       <div className="l-container">
         <RegistryStatus
+          failureCategory={pinned.failureCategory}
           interactive={pinned.interactive}
           onRetry={pinned.retry}
           status={pinned.status}

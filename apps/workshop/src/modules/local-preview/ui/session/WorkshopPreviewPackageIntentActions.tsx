@@ -17,11 +17,16 @@ import {
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
+import type {
+  ConsumerRegistryStatusProps,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+import {
+  presentWorkshopRegistryFailureCategory,
+} from '@/modules/registry/ui/client';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];
 type PackageIntentCommandStatus = 'idle' | 'pending' | 'failed';
-type RegistryProjectionStatus = 'loading' | 'ready' | 'failed' | 'not-found';
 
 type PackageIntentCommandState = Readonly<{
   lastIntent: WorkshopPreviewPackageIntent | null;
@@ -147,18 +152,16 @@ function CatalogActionNote({
 }
 
 export function PackageIntentRegistryStatus({
+  failureCategory,
   interactive,
   onRetry,
   status,
-}: Readonly<{
-  interactive: boolean;
-  onRetry(): void;
-  status: RegistryProjectionStatus;
-}>) {
+}: ConsumerRegistryStatusProps) {
   if (status === 'not-found' || (status === 'ready' && interactive)) {
     return null;
   }
   if (status === 'failed') {
+    const failure = presentWorkshopRegistryFailureCategory(failureCategory);
     return (
       <WorkshopNotice
         action={(
@@ -171,10 +174,10 @@ export function PackageIntentRegistryStatus({
           </button>
         )}
         role="alert"
-        title="公开目录暂时无法加载"
+        title={failure.title}
         tone="error"
       >
-        本地方案调整已暂停。
+        {failure.description} 本地方案调整已暂停。
       </WorkshopNotice>
     );
   }

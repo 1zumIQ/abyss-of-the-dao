@@ -69,11 +69,27 @@ export type WorkshopDeploymentProvider = Readonly<{
   ) => Promise<void>;
 }>;
 
-const deploymentManifestSchema = z.strictObject({
+const deploymentManifestV1Schema = z.strictObject({
   schemaVersion: z.literal(1),
   provider: workshopPlatformProviderSchema,
   target: workshopDeploymentTargetSchema,
 });
+
+const deploymentConfigurationSha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
+
+const deploymentManifestV2Schema = z.strictObject({
+  schemaVersion: z.literal(2),
+  data: z.strictObject({
+    provider: workshopPlatformProviderSchema,
+    target: workshopDeploymentTargetSchema,
+    buildConfigurationSha256: deploymentConfigurationSha256Schema.nullable(),
+  }),
+});
+
+const deploymentManifestSchema = z.discriminatedUnion('schemaVersion', [
+  deploymentManifestV1Schema,
+  deploymentManifestV2Schema,
+]);
 
 function invalidSelection(variableName: string): never {
   throw new Error(`Invalid Workshop deployment selection: ${variableName}`);
@@ -144,19 +160,21 @@ export async function writeWorkshopDeploymentManifest(
   path: string,
   provider: WorkshopPlatformProvider,
   target: WorkshopDeploymentTarget,
+  buildConfigurationSha256: string | null = null,
 ): Promise<void> {
+  const data = deploymentManifestV2Schema.parse({
+    schemaVersion: 2,
+    data: { provider, target, buildConfigurationSha256 },
+  });
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify({
-    schemaVersion: 1,
-    provider,
-    target,
-  }, null, 2)}\n`, 'utf8');
+  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 }
 
 export async function assertWorkshopDeploymentManifest(
   path: string,
   provider: WorkshopPlatformProvider,
   target: WorkshopDeploymentTarget,
+  buildConfigurationSha256: string | null = null,
 ): Promise<void> {
   let decoded: unknown;
   try {
@@ -165,10 +183,17 @@ export async function assertWorkshopDeploymentManifest(
     throw new Error('Workshop deployment artifact manifest is unavailable');
   }
   const manifest = deploymentManifestSchema.safeParse(decoded);
+  if (!manifest.success) {
+    throw new Error('Workshop deployment artifact does not match the selection');
+  }
+  if (manifest.data.schemaVersion === 1) {
+    throw new Error('Workshop deployment artifact manifest is stale');
+  }
   if (
-    !manifest.success
-    || manifest.data.provider !== provider
-    || manifest.data.target !== target
+    manifest.data.data.provider !== provider
+    || manifest.data.data.target !== target
+    || manifest.data.data.buildConfigurationSha256
+      !== buildConfigurationSha256
   ) {
     throw new Error('Workshop deployment artifact does not match the selection');
   }

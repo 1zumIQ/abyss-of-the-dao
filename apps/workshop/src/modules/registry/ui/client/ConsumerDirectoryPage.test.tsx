@@ -243,6 +243,7 @@ describe('consumer directory Registry takeover', () => {
     mockedRegistry.retry.mockResolvedValue(true);
     mockedRegistry.value = {
       consumerRegistry: { query: mockedRegistry.query },
+      failureReason: null,
       readOnly: false,
       retry: mockedRegistry.retry,
       status: 'ready',
@@ -335,7 +336,9 @@ describe('consumer directory Registry takeover', () => {
 
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
     expect(screen.getByText('公开目录暂时无法加载')).toBeInTheDocument();
-    expect(screen.getByText('可以直接重试，无需刷新页面。'))
+    expect(screen.getByText(
+      '暂时无法确认公开目录状态。请稍后重试，无需刷新页面。',
+    ))
       .toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Server Next' }))
       .not.toBeInTheDocument();

@@ -440,6 +440,9 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     await expect(failedFirst).rejects.toBeInstanceOf(
       WorkshopRegistrySnapshotUnavailableError,
     );
+    await expect(failedFirst).rejects.toMatchObject({
+      reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+    });
     await expect(failedSecond).rejects.toBeInstanceOf(
       WorkshopRegistrySnapshotUnavailableError,
     );
@@ -733,10 +736,12 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       root?: WorkshopRegistryBuildTrustRoot;
       descriptorBytes?: Uint8Array;
       indexBytes?: Uint8Array;
+      reason: WorkshopRegistrySnapshotUnavailableError['reason'];
     }>> = [
       {
         label: 'unknown key',
         chain: valid,
+        reason: 'DESCRIPTOR_KEY_UNTRUSTED',
         root: trustRoot(valid, {
           keys: [{ keyId: 'another-preview-key', rawPublicKey: valid.rawPublicKey }],
         }),
@@ -744,15 +749,31 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       {
         label: 'trust domain',
         chain: valid,
+        reason: 'DESCRIPTOR_TRUST_MISMATCH',
         root: trustRoot(valid, { trustDomain: 'production' }),
       },
-      { label: 'schema', chain: valid, descriptorBytes: unknownSchemaBytes },
-      { label: 'Index schema', chain: unknownIndexSchema },
-      { label: 'expiry', chain: expired },
-      { label: 'signature', chain: valid, descriptorBytes: badSignatureBytes },
+      {
+        label: 'schema',
+        chain: valid,
+        descriptorBytes: unknownSchemaBytes,
+        reason: 'DESCRIPTOR_RESPONSE_INVALID',
+      },
+      {
+        label: 'Index schema',
+        chain: unknownIndexSchema,
+        reason: 'INDEX_INTEGRITY_INVALID',
+      },
+      { label: 'expiry', chain: expired, reason: 'DESCRIPTOR_EXPIRED' },
+      {
+        label: 'signature',
+        chain: valid,
+        descriptorBytes: badSignatureBytes,
+        reason: 'DESCRIPTOR_SIGNATURE_INVALID',
+      },
       {
         label: 'Index hash',
         chain: valid,
+        reason: 'INDEX_INTEGRITY_INVALID',
         indexBytes: utf8Encoder.encode(
           new TextDecoder().decode(valid.indexBytes).replace(
             '"schemaVersion":3',
@@ -775,9 +796,9 @@ describe('Workshop browser Registry snapshot acceptance', () => {
         fetch: fetchRegistry,
         storage: null,
         root: testCase.root,
-      }).load(), testCase.label).rejects.toBeInstanceOf(
-        WorkshopRegistrySnapshotUnavailableError,
-      );
+      }).load(), testCase.label).rejects.toMatchObject({
+        reason: testCase.reason,
+      });
     }
   });
 });

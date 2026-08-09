@@ -1,8 +1,88 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { resolveWorkshopDeploymentRequest } from './contracts';
+import {
+  assertWorkshopDeploymentManifest,
+  resolveWorkshopDeploymentRequest,
+  writeWorkshopDeploymentManifest,
+} from './contracts';
 
 describe('Workshop deployment selection', () => {
+  it('writes v2 configuration identity and fails closed for stale manifests', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'workshop-manifest-'));
+    const path = join(directory, 'workshop-deployment.json');
+    const fingerprint = 'a'.repeat(64);
+    try {
+      await writeWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        fingerprint,
+      );
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+        schemaVersion: 2,
+        data: {
+          provider: 'cloudflare',
+          target: 'preview',
+          buildConfigurationSha256: fingerprint,
+        },
+      });
+      await expect(assertWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        fingerprint,
+      )).resolves.toBeUndefined();
+      await expect(assertWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        'b'.repeat(64),
+      )).rejects.toThrow('does not match');
+
+      await writeFile(path, JSON.stringify({
+        schemaVersion: 1,
+        provider: 'cloudflare',
+        target: 'preview',
+      }));
+      await expect(assertWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        fingerprint,
+      )).rejects.toThrow('manifest is stale');
+
+      await writeFile(path, JSON.stringify({
+        schemaVersion: 2,
+        data: {
+          provider: 'cloudflare',
+          target: 'preview',
+          buildConfigurationSha256: fingerprint,
+          futureField: true,
+        },
+      }));
+      await expect(assertWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        fingerprint,
+      )).rejects.toThrow('does not match');
+
+      await writeFile(path, JSON.stringify({ schemaVersion: 3, data: {} }));
+      await expect(assertWorkshopDeploymentManifest(
+        path,
+        'cloudflare',
+        'preview',
+        fingerprint,
+      )).rejects.toThrow('does not match');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('accepts the provider from the internal Turbo build task', () => {
     expect(resolveWorkshopDeploymentRequest(['build'], {
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',

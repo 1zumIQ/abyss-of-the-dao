@@ -33,6 +33,16 @@ import {
   readRegistryResponseBytesWithinLimit,
   settleRegistryOperationBeforeAbort,
 } from './bounded-response';
+import {
+  asWorkshopRegistrySnapshotUnavailableError,
+  WorkshopRegistrySnapshotUnavailableError,
+  type WorkshopRegistrySnapshotFailureReason,
+} from './snapshot-failure';
+
+export {
+  WorkshopRegistrySnapshotUnavailableError,
+  type WorkshopRegistrySnapshotFailureReason,
+} from './snapshot-failure';
 
 export type WorkshopRegistrySnapshotIdentity = Readonly<{
   trustDomain: RegistryTrustDomain;
@@ -80,15 +90,6 @@ export type WorkshopRegistrySnapshotBytesAcceptanceInput = Readonly<{
   observedAtEpochMilliseconds: number;
 }>;
 
-export class WorkshopRegistrySnapshotUnavailableError extends Error {
-  readonly code = 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' as const;
-
-  constructor() {
-    super('Workshop Registry content is temporarily unavailable');
-    this.name = 'WorkshopRegistrySnapshotUnavailableError';
-  }
-}
-
 type VerifiedSnapshotBytes = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
   index: VerifiedRegistryIndex;
@@ -131,6 +132,20 @@ function requireObservedAt(now: () => number): number {
     throw new TypeError('Workshop Registry observed time must be a safe integer');
   }
   return observedAt;
+}
+
+function classifySnapshotFailure(
+  error: unknown,
+  fallback: WorkshopRegistrySnapshotFailureReason = 'UNKNOWN',
+): WorkshopRegistrySnapshotUnavailableError {
+  if (error instanceof RegistrySnapshotFreshnessError) {
+    return new WorkshopRegistrySnapshotUnavailableError(
+      error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
+        ? 'DESCRIPTOR_EXPIRED'
+        : 'DESCRIPTOR_NOT_YET_VALID',
+    );
+  }
+  return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
 }
 
 function deepFreeze<Output>(value: Output): Output {
@@ -192,24 +207,43 @@ async function verifyDescriptorBytes(
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
 ) {
-  const verified = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-    descriptorBytes,
-  );
+  let verified;
+  try {
+    verified = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      descriptorBytes,
+    );
+  } catch {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_RESPONSE_INVALID',
+    );
+  }
   const wire = verified.wire;
   if (
     wire.trustDomain !== trustRoot.trustDomain
     || wire.contentBaseUrl !== trustRoot.contentBaseUrl
   ) {
-    throw new WorkshopRegistrySnapshotUnavailableError();
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_TRUST_MISMATCH',
+    );
   }
   const rawPublicKey = trustRoot.findRawPublicKey(wire.signature.keyId);
-  if (!rawPublicKey) throw new WorkshopRegistrySnapshotUnavailableError();
+  if (!rawPublicKey) {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_KEY_UNTRUSTED',
+    );
+  }
 
-  await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(wire, {
-    trustDomain: trustRoot.trustDomain,
-    keyId: wire.signature.keyId,
-    rawPublicKey,
-  });
+  try {
+    await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(wire, {
+      trustDomain: trustRoot.trustDomain,
+      keyId: wire.signature.keyId,
+      rawPublicKey,
+    });
+  } catch {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_SIGNATURE_INVALID',
+    );
+  }
   assertRegistrySnapshotDescriptorFreshAtV1(wire, observedAt);
   const descriptor = deepFreeze(
     migrateRegistrySnapshotDescriptorWireToCurrent(wire),
@@ -229,20 +263,35 @@ async function verifyCompleteSnapshotBytes(
   if (
     !(descriptorBytes instanceof Uint8Array)
     || descriptorBytes.byteLength > REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES
-    || !(indexBytes instanceof Uint8Array)
+  ) {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_RESPONSE_INVALID',
+    );
+  }
+  if (
+    !(indexBytes instanceof Uint8Array)
     || indexBytes.byteLength > REGISTRY_INDEX_MAX_CANONICAL_BYTES
   ) {
-    throw new WorkshopRegistrySnapshotUnavailableError();
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'INDEX_RESPONSE_INVALID',
+    );
   }
   const verifiedDescriptor = await verifyDescriptorBytes(
     descriptorBytes,
     observedAt,
     trustRoot,
   );
-  const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-    verifiedDescriptor.descriptor,
-    indexBytes,
-  );
+  let verifiedIndex;
+  try {
+    verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
+      verifiedDescriptor.descriptor,
+      indexBytes,
+    );
+  } catch {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'INDEX_INTEGRITY_INVALID',
+    );
+  }
   const index = deepFreeze(verifiedIndex.current);
   return Object.freeze({
     handle: createSnapshotHandle(
@@ -296,10 +345,10 @@ export function readWorkshopRegistryVerifiedSnapshotCapability(
   input: unknown,
 ): WorkshopRegistryVerifiedSnapshotCapabilityValue {
   if (typeof input !== 'object' || input === null) {
-    throw new WorkshopRegistrySnapshotUnavailableError();
+    throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
   }
   const value = verifiedSnapshotCapabilities.get(input);
-  if (!value) throw new WorkshopRegistrySnapshotUnavailableError();
+  if (!value) throw new WorkshopRegistrySnapshotUnavailableError('UNKNOWN');
   return value;
 }
 
@@ -309,7 +358,11 @@ function resolveAuthenticatedIndexUrl(
 ): string {
   const resolved = new URL(descriptor.indexPath, descriptor.contentBaseUrl).toString();
   const expected = `${trustRoot.contentBaseUrl}${descriptor.indexPath}`;
-  if (resolved !== expected) throw new WorkshopRegistrySnapshotUnavailableError();
+  if (resolved !== expected) {
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_TRUST_MISMATCH',
+    );
+  }
   return resolved;
 }
 
@@ -322,7 +375,9 @@ function requireCurrentEtag(
     ? null
     : `"${descriptorSha256}"`;
   if (!/^"[0-9a-f]{64}"$/u.test(etag ?? '') || (expected && etag !== expected)) {
-    throw new WorkshopRegistrySnapshotUnavailableError();
+    throw new WorkshopRegistrySnapshotUnavailableError(
+      'DESCRIPTOR_RESPONSE_INVALID',
+    );
   }
   return etag!;
 }
@@ -333,14 +388,18 @@ async function tryReadVerifiedLkg(
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
 ): Promise<VerifiedCachedSnapshot | null> {
-  if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
+  if (signal.aborted) {
+    throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+  }
   if (!storage) return null;
   try {
     const stored = await readWorkshopRegistryLkgBytes(
       storage,
       trustRoot.trustDomain,
     );
-    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
+    if (signal.aborted) {
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+    }
     if (!stored) return null;
     const snapshot = await verifyCompleteSnapshotBytes(
       stored.descriptorBytes,
@@ -348,7 +407,9 @@ async function tryReadVerifiedLkg(
       observedAt,
       trustRoot,
     );
-    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
+    if (signal.aborted) {
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+    }
     if (
       stored.pointer.descriptorSha256 !== snapshot.descriptorSha256
       || stored.pointer.indexSha256 !== snapshot.handle.identity.indexSha256
@@ -357,7 +418,9 @@ async function tryReadVerifiedLkg(
     }
     return Object.freeze({ snapshot, pointer: stored.pointer });
   } catch {
-    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
+    if (signal.aborted) {
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+    }
     return null;
   }
 }
@@ -388,21 +451,33 @@ async function fetchCurrentSnapshot(
   try {
     const headers = new Headers({ Accept: 'application/json' });
     if (cached) headers.set('If-None-Match', cached.pointer.currentEtag);
-    const response = await settleRegistryOperationBeforeAbort(
-      fetchRegistry(currentUrl, {
-        method: 'GET',
-        headers,
-        cache: 'no-cache',
-        credentials: 'same-origin',
-        redirect: 'error',
+    let response: Response;
+    try {
+      response = await settleRegistryOperationBeforeAbort(
+        fetchRegistry(currentUrl, {
+          method: 'GET',
+          headers,
+          cache: 'no-cache',
+          credentials: 'same-origin',
+          redirect: 'error',
+          signal,
+        }),
         signal,
-      }),
-      signal,
-    );
+      );
+    } catch (error) {
+      throw classifySnapshotFailure(
+        error,
+        lifetimeSignal.aborted
+          ? 'SNAPSHOT_ABORTED'
+          : 'DESCRIPTOR_SOURCE_UNAVAILABLE',
+      );
+    }
 
     if (response.status === 304) {
       if (!cached || requireCurrentEtag(response) !== cached.pointer.currentEtag) {
-        throw new WorkshopRegistrySnapshotUnavailableError();
+        throw new WorkshopRegistrySnapshotUnavailableError(
+          'DESCRIPTOR_RESPONSE_INVALID',
+        );
       }
       return Object.freeze({
         snapshot: cached.snapshot,
@@ -411,14 +486,26 @@ async function fetchCurrentSnapshot(
       });
     }
     if (response.status !== 200) {
-      throw new WorkshopRegistrySnapshotUnavailableError();
+      throw new WorkshopRegistrySnapshotUnavailableError(
+        'DESCRIPTOR_SOURCE_UNAVAILABLE',
+      );
     }
 
-    const descriptorBytes = await readRegistryResponseBytesWithinLimit(
-      response,
-      REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-      signal,
-    );
+    let descriptorBytes: Uint8Array;
+    try {
+      descriptorBytes = await readRegistryResponseBytesWithinLimit(
+        response,
+        REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+        signal,
+      );
+    } catch (error) {
+      throw classifySnapshotFailure(
+        error,
+        lifetimeSignal.aborted
+          ? 'SNAPSHOT_ABORTED'
+          : 'DESCRIPTOR_RESPONSE_INVALID',
+      );
+    }
     const verifiedDescriptor = await verifyDescriptorBytes(
       descriptorBytes,
       observedAt,
@@ -432,25 +519,47 @@ async function fetchCurrentSnapshot(
       verifiedDescriptor.descriptor,
       trustRoot,
     );
-    const indexResponse = await settleRegistryOperationBeforeAbort(
-      fetchRegistry(indexUrl, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        cache: 'force-cache',
-        credentials: 'omit',
-        redirect: 'error',
+    let indexResponse: Response;
+    try {
+      indexResponse = await settleRegistryOperationBeforeAbort(
+        fetchRegistry(indexUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'force-cache',
+          credentials: 'omit',
+          redirect: 'error',
+          signal,
+        }),
         signal,
-      }),
-      signal,
-    );
-    if (indexResponse.status !== 200) {
-      throw new WorkshopRegistrySnapshotUnavailableError();
+      );
+    } catch (error) {
+      throw classifySnapshotFailure(
+        error,
+        lifetimeSignal.aborted
+          ? 'SNAPSHOT_ABORTED'
+          : 'INDEX_SOURCE_UNAVAILABLE',
+      );
     }
-    const indexBytes = await readRegistryResponseBytesWithinLimit(
-      indexResponse,
-      REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      signal,
-    );
+    if (indexResponse.status !== 200) {
+      throw new WorkshopRegistrySnapshotUnavailableError(
+        'INDEX_SOURCE_UNAVAILABLE',
+      );
+    }
+    let indexBytes: Uint8Array;
+    try {
+      indexBytes = await readRegistryResponseBytesWithinLimit(
+        indexResponse,
+        REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+        signal,
+      );
+    } catch (error) {
+      throw classifySnapshotFailure(
+        error,
+        lifetimeSignal.aborted
+          ? 'SNAPSHOT_ABORTED'
+          : 'INDEX_RESPONSE_INVALID',
+      );
+    }
     const snapshot = await verifyCompleteSnapshotBytes(
       descriptorBytes,
       indexBytes,
@@ -534,7 +643,7 @@ export async function acceptWorkshopRegistrySnapshotBytesCapability(
     ));
   } catch (error) {
     if (error instanceof RegistrySnapshotFreshnessError) throw error;
-    throw new WorkshopRegistrySnapshotUnavailableError();
+    throw classifySnapshotFailure(error);
   }
 }
 
@@ -550,9 +659,14 @@ export function createWorkshopRegistrySnapshotClient(
   options: WorkshopRegistrySnapshotClientOptions,
 ): WorkshopRegistrySnapshotClient {
   const currentUrl = validateCurrentUrl(options.currentUrl);
-  const trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
-    getWorkshopRegistryBuildTrustRoot(),
-  );
+  let trustRoot: StableWorkshopRegistryBuildTrustRoot;
+  try {
+    trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
+      getWorkshopRegistryBuildTrustRoot(),
+    );
+  } catch {
+    throw new WorkshopRegistrySnapshotUnavailableError('BUILD_TRUST_INVALID');
+  }
   const fetchRegistry = resolveFetch(options.fetch);
   const now = options.now ?? Date.now;
   const storage = options.cacheStorage === undefined
@@ -564,7 +678,7 @@ export function createWorkshopRegistrySnapshotClient(
   let fixedAcceptance: Promise<WorkshopRegistrySnapshotAcceptance> | null = null;
   const loadOnce = async (): Promise<WorkshopRegistrySnapshotAcceptance> => {
     if (lifetimeSignal.aborted) {
-      throw new WorkshopRegistrySnapshotUnavailableError();
+      throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
     }
     const observedAt = requireObservedAt(now);
     const cached = await tryReadVerifiedLkg(
@@ -583,7 +697,7 @@ export function createWorkshopRegistrySnapshotClient(
         lifetimeSignal,
       );
       if (lifetimeSignal.aborted) {
-        throw new WorkshopRegistrySnapshotUnavailableError();
+        throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
       current.snapshot.handle.assertFreshAt(requireObservedAt(now));
       if (!current.notModified) {
@@ -594,9 +708,9 @@ export function createWorkshopRegistrySnapshotClient(
         );
       }
       return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
-    } catch {
+    } catch (error) {
       if (lifetimeSignal.aborted) {
-        throw new WorkshopRegistrySnapshotUnavailableError();
+        throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
       if (cached) {
         try {
@@ -609,7 +723,7 @@ export function createWorkshopRegistrySnapshotClient(
           // A network check must not extend an LKG beyond its signed expiry.
         }
       }
-      throw new WorkshopRegistrySnapshotUnavailableError();
+      throw classifySnapshotFailure(error);
     }
   };
 

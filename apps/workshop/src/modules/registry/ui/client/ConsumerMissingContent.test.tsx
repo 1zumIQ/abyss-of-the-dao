@@ -32,7 +32,7 @@ describe('ConsumerMissingContent', () => {
     expect(screen.getByRole('heading', {
       name: '公开目录暂时无法加载',
     })).toBeInTheDocument();
-    expect(screen.getByText('可以直接重试，无需刷新页面。'))
+    expect(screen.getByText('暂时无法确认公开目录状态。请稍后重试，无需刷新页面。'))
       .toBeInTheDocument();
     expect(screen.getByRole('button', {
       name: '重新加载公开目录',
@@ -44,6 +44,25 @@ describe('ConsumerMissingContent', () => {
     expect(screen.getByRole('link', {
       name: '返回公开目录',
     })).toHaveAttribute('href', '/workshop');
+  });
+
+  it('explains a trust failure without exposing verification material', () => {
+    render(
+      <ConsumerMissingContent
+        failureReason="DESCRIPTOR_TRUST_MISMATCH"
+        unavailable
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', {
+      name: '公开目录安全校验未通过',
+    })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '当前页面与公开目录的信任配置不一致',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('keyId');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('signature');
   });
 
   it('uses a real page heading for a settled not-found state', () => {

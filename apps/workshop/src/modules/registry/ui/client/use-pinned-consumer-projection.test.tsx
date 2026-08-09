@@ -135,6 +135,7 @@ describe('pinned consumer projection generation ownership', () => {
     mockedRegistry.retry.mockResolvedValue(true);
     mockedRegistry.value = {
       consumerRegistry: { query: mockedRegistry.query },
+      failureReason: null,
       readOnly: false,
       retry: mockedRegistry.retry,
       status: 'ready',

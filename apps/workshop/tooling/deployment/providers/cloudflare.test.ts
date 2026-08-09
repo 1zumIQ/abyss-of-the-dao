@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,6 +13,8 @@ import {
   WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE,
 } from '../../environment/cloudflare-environment';
 import {
+  assertCloudflareBrowserBuildArtifact,
+  cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
   cloudflareRuntimeVariableNames,
@@ -21,6 +23,27 @@ import {
 } from './cloudflare';
 
 const ACCOUNT_ID = 'a'.repeat(32);
+
+function browserBuildEnvironment(): Record<string, string> {
+  return {
+    DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        trustDomain: 'preview',
+        keys: {
+          'preview-v1': {
+            algorithm: 'Ed25519',
+            format: 'raw',
+            encoding: 'base64url',
+            value: 'A'.repeat(43),
+          },
+        },
+      },
+    }),
+    DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'https://objects.preview.example',
+    PUBLIC_SITE_ORIGIN: 'https://preview.example',
+  };
+}
 
 function deploymentEnvironment(
   target: 'preview' | 'production',
@@ -48,6 +71,48 @@ function deploymentEnvironment(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('attests the exact browser trust values in the generated client chunk', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-client-artifact-'));
+    const environment = browserBuildEnvironment();
+    const chunkPath = join(
+      projectRoot,
+      'dist/client/workshop-static/_next/static/chunks/registry.js',
+    );
+    try {
+      await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
+      await mkdir(join(chunkPath, '..'), { recursive: true });
+      await writeFile(
+        join(projectRoot, 'dist/client/.vite/manifest.json'),
+        JSON.stringify({
+          registry: {
+            file: 'workshop-static/_next/static/chunks/registry.js',
+            name: 'WorkshopConsumerRegistryProvider',
+          },
+        }),
+      );
+      await writeFile(
+        chunkPath,
+        `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
+        + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`,
+      );
+
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).resolves.toBeUndefined();
+      expect(cloudflareBrowserBuildConfigurationSha256(environment))
+        .toMatch(/^[a-f0-9]{64}$/u);
+
+      await writeFile(chunkPath, 'https://objects.preview.cf.example/');
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).rejects.toThrow('does not match deployment input');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('isolates the public Workers Builds input from runtime variables', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-builds-env-'));
     const input = parseCloudflareWorkersBuildInput({

@@ -5,7 +5,9 @@ import {
   WorkshopPublisherAdministrationError,
   workshopPublisherAdministrationErrorCodeSchema,
 } from '@/modules/identity/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import {
+  workshopAdministrationAccessHttpErrorCode,
+} from '@/modules/administration/server';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiJsonErrorCodeSchema,
@@ -18,6 +20,7 @@ const workshopPublisherAdminTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,
   z.enum([
     'AUTHENTICATION_REQUIRED',
+    'FORBIDDEN',
     'NOT_FOUND',
     'SERVICE_UNAVAILABLE',
   ]),
@@ -50,6 +53,7 @@ const messages = Object.freeze({
   PAYLOAD_TOO_LARGE: 'The Workshop publisher administration request is too large',
   UNSUPPORTED_MEDIA_TYPE: 'The Workshop publisher administration media type is not supported',
   AUTHENTICATION_REQUIRED: 'A verified Discord session is required',
+  FORBIDDEN: 'Workshop administration permission is required',
   NOT_FOUND: 'The requested Workshop administration resource does not exist',
   SERVICE_UNAVAILABLE: 'The Workshop publisher administration service is unavailable',
   PUBLISHER_NOT_FOUND: 'The requested Workshop administration resource does not exist',
@@ -64,6 +68,7 @@ const statuses = Object.freeze({
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   AUTHENTICATION_REQUIRED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   SERVICE_UNAVAILABLE: 503,
   PUBLISHER_NOT_FOUND: 404,
@@ -95,17 +100,7 @@ export function mapWorkshopPublisherAdminHttpError(error: unknown): Response {
       );
     }
   }
-  if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopPublisherAdminHttpError('AUTHENTICATION_REQUIRED');
-    }
-    if (
-      error.code === 'PROFILE_BANNED'
-      || error.code === 'FORBIDDEN'
-      || error.code === 'TARGET_PROFILE_NOT_FOUND'
-    ) {
-      return workshopPublisherAdminHttpError('NOT_FOUND');
-    }
-  }
+  const accessCode = workshopAdministrationAccessHttpErrorCode(error);
+  if (accessCode) return workshopPublisherAdminHttpError(accessCode);
   return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
 }
