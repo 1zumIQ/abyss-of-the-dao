@@ -6,6 +6,7 @@ import { portraitSwitchThumbTransform, usePortraitSwitchDrag } from './usePortra
 type PortraitVariantToggleProps = {
   activeVariant: PortraitVariant;
   onChange?: (variant: PortraitVariant) => void;
+  onPreviewVariantChange?: (variant: PortraitVariant | null) => void;
   className?: string;
   alternateVariant?: 'female' | 'special';
 };
@@ -30,6 +31,7 @@ const ALTERNATE_OPTIONS = {
 export function PortraitVariantToggle({
   activeVariant,
   onChange,
+  onPreviewVariantChange,
   className,
   alternateVariant = 'female',
 }: PortraitVariantToggleProps) {
@@ -49,6 +51,9 @@ export function PortraitVariantToggle({
       const target = options[index];
       if (target && target.variant !== activeVariant) onChange?.(target.variant);
     },
+    onPreviewIndexChange: (index) => {
+      onPreviewVariantChange?.(index === null ? null : (options[index]?.variant ?? null));
+    },
   });
 
   return (
@@ -64,6 +69,12 @@ export function PortraitVariantToggle({
       aria-label={alternate.ariaLabel}
       aria-checked={isAlternateActive}
       title={title}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') onPreviewVariantChange?.(nextVariant);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') onPreviewVariantChange?.(null);
+      }}
       onMouseDown={(event) => {
         event.preventDefault();
         event.stopPropagation();

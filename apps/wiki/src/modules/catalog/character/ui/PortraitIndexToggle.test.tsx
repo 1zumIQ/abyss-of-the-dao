@@ -9,6 +9,7 @@ describe('PortraitIndexToggle', () => {
 
     const group = screen.getByRole('group', { name: '切换立绘' });
     expect(group).toHaveTextContent('123');
+    expect(group).not.toHaveClass('c-portrait-switch--vertical');
 
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(3);
@@ -29,6 +30,37 @@ describe('PortraitIndexToggle', () => {
     expect(onChange).toHaveBeenCalledWith(1);
   });
 
+  it('previews fine-pointer hover targets without committing and clears on leave', () => {
+    const onChange = vi.fn();
+    const onPreviewIndexChange = vi.fn();
+
+    render(
+      <PortraitIndexToggle
+        count={3}
+        activeIndex={0}
+        onChange={onChange}
+        onPreviewIndexChange={onPreviewIndexChange}
+      />,
+    );
+
+    const group = screen.getByRole('group', { name: '切换立绘' });
+    const [, secondButton, thirdButton] = screen.getAllByRole('button');
+
+    fireEvent.pointerEnter(secondButton, { pointerType: 'touch' });
+    expect(onPreviewIndexChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerEnter(secondButton, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(thirdButton, { pointerType: 'mouse' });
+
+    expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
+    expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+    expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('renders nothing when there is only a single portrait', () => {
     const { container } = render(<PortraitIndexToggle count={1} activeIndex={0} onChange={vi.fn()} />);
 
@@ -38,16 +70,31 @@ describe('PortraitIndexToggle', () => {
   describe('touch drag', () => {
     let now = 0;
 
-    const fireTouch = (element: Element, type: 'touchstart' | 'touchmove' | 'touchend', clientX = 0) => {
+    const fireTouch = (
+      element: Element,
+      type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
+      {
+        clientX = 0,
+        clientY = 0,
+      }: {
+        clientX?: number;
+        clientY?: number;
+      } = {},
+    ) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.assign(event, { touches: type === 'touchend' ? [] : [{ clientX, clientY: 0 }] });
+      Object.assign(event, {
+        touches: type === 'touchend' || type === 'touchcancel' ? [] : [{ clientX, clientY }],
+      });
       fireEvent(element, event);
     };
 
     beforeEach(() => {
       now = 0;
       // jsdom reports zero layout; give the three-segment pill a 132px track (44px pitch).
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 132 } as DOMRect);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 132,
+        height: 132,
+      } as DOMRect);
       vi.spyOn(performance, 'now').mockImplementation(() => now);
     });
 
@@ -60,9 +107,9 @@ describe('PortraitIndexToggle', () => {
       render(<PortraitIndexToggle count={3} activeIndex={1} onChange={onChange} />);
 
       const group = screen.getByRole('group', { name: '切换立绘' });
-      fireTouch(group, 'touchstart', 0);
-      fireTouch(group, 'touchmove', 12);
-      fireTouch(group, 'touchmove', 30);
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 12 });
+      fireTouch(group, 'touchmove', { clientX: 30 });
       now = 200;
       fireTouch(group, 'touchend');
 
@@ -70,16 +117,150 @@ describe('PortraitIndexToggle', () => {
       expect(onChange).toHaveBeenCalledWith(2);
     });
 
+    it('previews the nearest segment while dragging and clears before release commits', () => {
+      const events: string[] = [];
+      const onChange = vi.fn((index: number) => events.push(`change:${index}`));
+      const onPreviewIndexChange = vi.fn((index: number | null) =>
+        events.push(`preview:${index}`),
+      );
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 12 });
+      fireTouch(group, 'touchmove', { clientX: 30 });
+
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
+      expect(onChange).not.toHaveBeenCalled();
+
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(events).toEqual(['preview:1', 'preview:2', 'preview:null', 'change:2']);
+    });
+
+    it('clears a drag preview on touchcancel without committing', () => {
+      const onChange = vi.fn();
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 30 });
+      fireTouch(group, 'touchcancel');
+
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 2);
+      expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('snaps back to the active illustration below half a segment', () => {
       const onChange = vi.fn();
       render(<PortraitIndexToggle count={3} activeIndex={1} onChange={onChange} />);
 
       const group = screen.getByRole('group', { name: '切换立绘' });
-      fireTouch(group, 'touchstart', 0);
-      fireTouch(group, 'touchmove', 15);
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 15 });
       now = 200;
       fireTouch(group, 'touchend');
 
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('previews and commits higher indices from positive vertical movement', () => {
+      const events: string[] = [];
+      const onChange = vi.fn((index: number) => events.push(`change:${index}`));
+      const onPreviewIndexChange = vi.fn((index: number | null) =>
+        events.push(`preview:${index}`),
+      );
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          vertical
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      const thumb = group.querySelector<HTMLElement>('.c-portrait-switch__thumb');
+      expect(group).toHaveClass('c-portrait-switch--vertical');
+
+      fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
+      fireTouch(group, 'touchmove', { clientX: 100, clientY: 12 });
+      fireTouch(group, 'touchmove', { clientX: 100, clientY: 30 });
+
+      expect(thumb?.style.transform).toContain('translateY');
+      expect(thumb?.style.transform).toContain('+ 30px');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
+
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(events).toEqual(['preview:1', 'preview:2', 'preview:null', 'change:2']);
+    });
+
+    it('clears a vertical drag preview on touchcancel without committing', () => {
+      const onChange = vi.fn();
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          vertical
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
+      fireTouch(group, 'touchmove', { clientX: 100, clientY: -30 });
+      fireTouch(group, 'touchcancel');
+
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 0);
+      expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('ignores cross-axis movement in the vertical variant', () => {
+      const onChange = vi.fn();
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={7}
+          activeIndex={3}
+          vertical
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0, clientY: 100 });
+      fireTouch(group, 'touchmove', { clientX: 44, clientY: 100 });
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(onPreviewIndexChange).not.toHaveBeenCalled();
       expect(onChange).not.toHaveBeenCalled();
     });
   });
