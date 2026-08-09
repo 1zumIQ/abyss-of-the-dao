@@ -5,7 +5,7 @@ import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { LoreModalShell } from './LoreModalShell';
 import type { ModalSurfaceName } from '../ui/modal-surface';
-import { SearchHighlightLocationProvider } from '@/shared/ui/SearchHighlight';
+import { ModalSearchHighlightProvider } from '@/modules/catalog/modal/ui/ModalSearchHighlightProvider';
 
 type ModalLoreRouteViewData = {
   entry: LoreRecord;
@@ -23,7 +23,7 @@ export function ModalLoreRouteView({
   surface?: ModalSurfaceName;
 }) {
   return (
-    <SearchHighlightLocationProvider>
+    <ModalSearchHighlightProvider>
       <LoreModalShell
         version={version}
         entry={data.entry}
@@ -31,6 +31,6 @@ export function ModalLoreRouteView({
         characterLinks={data.characterLinks}
         surface={surface}
       />
-    </SearchHighlightLocationProvider>
+    </ModalSearchHighlightProvider>
   );
 }
