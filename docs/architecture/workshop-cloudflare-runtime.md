@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-08
+> 最近更新：2026-08-10
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -19,7 +19,7 @@
 ownership 与 dependency direction。Production 已部署在 `daoyuan.mayuworld.com`。
 
 当前本地源码、配置、provider tests、WAF Rulesets tooling、vinext/Next 两套
-production build 已落地。Cloudflare Preview 与 Production Workers、KV、各自 R2
+production build 已落地。Cloudflare Preview 与 Production Workers、Flagship binding、各自 R2
 bindings、Images、Assets、Cron 与两条 Workflow triggers 已部署；Workflow/Images
 真实业务 E2E 已通过，Production Registry/R2 已从空状态重建并通过 readiness。WAF
 免费套餐不能承载的规则仍是显式阻碍，正式域名切换仍待独立迁移窗口。
@@ -42,7 +42,7 @@ Workshop vinext Worker        Wiki vinext Worker
           ├── Cloudflare Images binding
           ├── Validation Workflow binding
           ├── Publication Workflow binding
-          ├── Workers Cache + Production access KV
+          ├── Workers Cache + Cloudflare Flagship binding
           ├── cache-disabled Hyperdrive → Neon unpooled PostgreSQL
           ├── Upstash Redis REST
           └── Cron / WAF / Workers Logs
@@ -157,7 +157,7 @@ exact Workshop pathname classification
    ↓
 DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"
    ↓
-security headers / Production access classification
+security headers / Preview-or-Production access classification
    ↓
 Auth / origin / RBAC / DPoP
    ↓
@@ -409,11 +409,14 @@ principal 或 revision 污染。
 
 ## 9. Access、scheduler 与 security plane
 
-- Production access gate 查询独立 KV namespace：
-  `workshop-access:v1:<sha256(verified Discord subject)>`。value 严格解码；binding/key
-  missing、invalid 或读取异常均拒绝。KV 只保存非识别性 allowlist key，不是 Auth/RBAC
-  authority；Preview/Development 在读取 session/KV 前保持现有短路。KV 允许短暂旧读，
-  因此紧急全局停服走 WAF emergency stop，不把 allowlist deletion 当即时 kill switch。
+- Preview 与 Production access gate 都通过 `WORKSHOP_ACCESS_FLAGS` 原生 Flagship binding
+  评估 `workshop-production-access`。adapter 把 verified raw Discord ID 只作为
+  `{ userId }` evaluation context，调用 `getBooleanDetails(key, false, context)`；合法
+  `false` 拒绝，任意 `errorCode` 或异常进入 `unavailable` 并失败关闭。两环境共享
+  `daoyuan-workshop-access` app；Development 在 session/Flagship I/O 前短路放行。
+  Flagship 不替代 Auth/RBAC；紧急全局停服继续走 zone/WAF emergency stop，不能把
+  target 删除当同步 kill switch。完整隐私与 HTTP 契约见
+  [`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 - Preview 与 Production 各配置 `10 */2 * * *` Cron Trigger。custom Worker entry 的
   `scheduled()` 直接、并发且有界地调用三项现有 maintenance services，并分别记录结果；
   不通过 HTTP self-fetch，也不跨环境 relay。
@@ -619,10 +622,11 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | 每环境独立 public/private R2 buckets；binding + presigned PUT/GET | Accepted |
 | 2026-07-30 | database run ID 作为 Workflow instance ID | Accepted |
 | 2026-07-30 | path Routes + custom Worker entry 组成同源 ingress/runtime | Accepted |
-| 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Accepted |
+| 2026-07-30 | Cache API + waitUntil + KV + Cron + WAF 取代其余 Vercel 能力 | Access 部分于 2026-08-10 被取代 |
 | 2026-07-30 | Cloudflare Images 取代 Workshop runtime Sharp | Accepted |
 | 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |
 | 2026-08-08 | Cloudflare PostgreSQL 改用 request-scoped `pg.Client` + cache-disabled Hyperdrive + Neon unpooled endpoint | Accepted |
+| 2026-08-10 | Preview/Production access KV 由共享 Cloudflare Flagship app/binding 取代 | Accepted |
 
 ## 15. Preview 部署事实（2026-08-02）
 

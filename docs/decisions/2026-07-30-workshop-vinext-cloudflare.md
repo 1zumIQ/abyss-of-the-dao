@@ -14,6 +14,12 @@
 > 目标运行时：
 > [`../architecture/workshop-cloudflare-runtime.md`](../architecture/workshop-cloudflare-runtime.md)
 
+> 2026-08-10 修订：本 ADR 原定的 Production access KV adapter 已由 Cloudflare
+> Flagship binding 取代，且门禁扩展到 Preview。provider port、raw Discord ID
+> targeting、默认拒绝与 fail-closed 语义见
+> [`workshop-cloudflare-flagship-access`](../compose/spec/workshop-cloudflare-flagship-access.md)。
+> 下文 KV access 内容保留为历史背景，不再是当前实现要求。
+
 ## Context
 
 `apps/wiki` 已在 `dev-cf` 完成本地 vinext / Cloudflare Workers 迁移，但

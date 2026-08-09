@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-03
+> 最近更新：2026-08-10
 >
 > 决策依据：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -60,7 +60,7 @@ Vercel 与 Cloudflare implementations 同时保留，具体 artifact 由构建�
 | Image processing | native `sharp` normalization/reverification | Cloudflare Images binding + versioned output profiles |
 | Runtime cache | `@vercel/functions#getCache` | provider-neutral port + Workers Cache API |
 | Background refresh | `next/server#after` | `cloudflare:workers#waitUntil` adapter |
-| Production access | Flags SDK Vercel adapter | fail-closed Workers KV digest allowlist |
+| Preview/Production access | Flags SDK Vercel adapter | native Cloudflare Flagship binding；同 key、raw Discord ID targeting、fail closed |
 | Maintenance | 三条 Vercel Cron，每两小时 | 每环境 Cron Trigger + direct service calls |
 | Preview relay | Vercel Protection bypass header | 删除 relay；Preview 自己调度，手动 route 使用独立 secret |
 | Artifact edge policy | Vercel Project Firewall + emergency stop | Cloudflare WAF Rulesets/rate limiting |
@@ -94,8 +94,7 @@ Vercel 与 Cloudflare implementations 同时保留，具体 artifact 由构建�
 - 用 D1 替换 Neon，或改变 Workshop database migration lineage。
 - 修改任何 Neon schema/table/column/constraint/index，新增平台切换状态表，或生成
   新数据库 migration。
-- 用 KV、Durable Objects 或 Queues 替换当前 Upstash business authority；Production
-  beta allowlist 这一非权威配置使用 KV 不属于该禁令。
+- 用 KV、Durable Objects 或 Queues 替换当前 Upstash business authority。
 - 修改 Registry、ReleaseDocument、`.dymod`、Auth、DPoP、Widget 或 HTTP schema。
 - 以 Cloudflare Pipelines 代替 durable execution。
 - 在本地 build/deploy 中发布 CDN 或写远端 Provider。
@@ -107,7 +106,7 @@ Vercel 与 Cloudflare implementations 同时保留，具体 artifact 由构建�
 
 - route pathname、method、status、body、headers、redirect、canonical 和 asset URL
   语义；
-- Workshop disabled 时在任何 Auth、route、database、R2、Workflow、Redis、KV 或 Images
+- Workshop disabled 时在任何 Auth、route、database、R2、Workflow、Redis、Flagship 或 Images
   I/O 前失败关闭；
 - primary/embed Cookie 分区、Wiki-origin session、RBAC、same-origin mutation guard、
   DPoP、download envelope 和 limiter；
@@ -150,7 +149,7 @@ Vercel build 污染新的 route graph。
 | :--- | :--- | :--- |
 | App Router | nested layouts、route groups、dynamic routes | build 与真实导航等价 |
 | Route Handlers | public/admin/internal/readiness APIs | method、body、headers、Cookie 等价 |
-| Proxy | zone gate、Provider-specific Workflow machine、Production access | Vercel 保留 WDK 分类；Cloudflare 分类恒 false，其余策略等价 |
+| Proxy | zone gate、Provider-specific Workflow machine、Preview/Production access | Vercel 保留 WDK 分类；Cloudflare 分类恒 false，其余策略等价 |
 | Multi-Zone | `/workshop*` 与独立 asset prefix | hard navigation 与 asset isolation 等价 |
 | Images | Registry remote assets、Sharp normalization | Images optimizer/binding；行为等价，bytes 由新 version 标识 |
 | Node APIs | crypto、Buffer、ZIP、database clients | `vinext check` + Workers runtime 验证；生产图不含 Sharp |
@@ -317,7 +316,7 @@ contract 负责。
 | :--- | :--- |
 | Cache | rankings 的 provider-neutral port 使用 `caches.default`、canonical synthetic Request、versioned JSON Response 与现有短 TTL；Cache API 每 colo 且非 authority |
 | Background | `waitUntil()` 只执行已有 best-effort rankings cache write，并保留 deadline/observability；关键写入不得脱离响应 |
-| Access flag | Production 使用独立 KV allowlist，key 为 `workshop-access:v1:<sha256(subject)>`；value 严格解码；missing/invalid/error 均拒绝；短暂旧读不用于紧急停服 |
+| Access flag | Preview/Production 使用 `WORKSHOP_ACCESS_FLAGS` 原生 Flagship binding；共享 app 与兼容 key `workshop-production-access`，以 verified raw Discord ID 作为 `userId`；默认 false，details error/异常失败关闭；Development 无 I/O 放行 |
 | Scheduler | Preview/Production 各配置同一 `10 */2 * * *` Cron Trigger；单个 `scheduled()` 并发调用三项现有 maintenance services 并记录各自结果 |
 | Manual maintenance | 保留精确 route 与公开命令；每环境使用独立应用 secret，命令显式选环境；删除 Production-to-Preview relay 和 Protection bypass |
 | WAF | Rulesets API 管理 exact artifact route/method、50/10s rate limit 和默认关闭的 emergency block；JA4 可用时与 IP 组合，否则使用 IP，应用 subject limiter 保持 |
@@ -400,13 +399,13 @@ contract 负责。
 - Cloudflare artifact 不含 `@vercel/blob`、`@vercel/functions`、
   `@flags-sdk/vercel`、`x-vercel-id` 或 WDK route handlers；Vercel artifact 不含
   `cloudflare:workers` 或 `cloudflare:workflows`；
-- 本地 Wrangler production artifact 已装载 R2、KV、Images 与两条 Workflows
+- 本地 Wrangler production artifact 已装载 R2、Flagship、Images 与两条 Workflows
   bindings；`/workshop/api/healthz` 返回 `204` 和
   `Cloudflare-CDN-Cache-Control`，`/workshop` 返回 `200`；
 - `apps/workshop/drizzle/**` 与 `apps/workshop/src/platform/database/schema/**`
   没有变更。
 
-2026-08-02 已部署 Cloudflare Preview Worker 与其 KV、R2 bindings、Images、Assets、
+2026-08-02 已部署 Cloudflare Preview Worker 与其当时所需的 runtime bindings、Images、Assets、
 Cron、Workflow triggers、secrets 和两条 path Routes；基础 HTTP readback 通过。
 Preview 核心业务表与两只 R2 bucket 经精确核对均为空后，受保护的 Preview-only
 运维命令在事务锁内清理旧空 Registry 派生账本、重置两条 Registry 序列，再由已部署
@@ -440,7 +439,7 @@ Production R2 重新生成一个 signed Index 与一个 private pointer，公开
 | WCF-006 | R2 物理布局与 capability transport | Accepted | 每环境 public/private buckets；binding I/O + presigned PUT/GET |
 | WCF-007 | Workflow identity/retry/versioning | Accepted | database run ID + stable steps + explicit retry/non-retryable failure |
 | WCF-008 | 同源 ingress 与 Worker composition | Accepted | path Routes + custom Worker entry |
-| WCF-009 | Cache/access/scheduler/security | Accepted | Cache API + waitUntil + KV + Cron + WAF |
+| WCF-009 | Cache/access/scheduler/security | Accepted / amended 2026-08-10 | Cache API + waitUntil + Flagship + Cron + WAF |
 | WCF-010 | Runtime image processing | Accepted | Cloudflare Images + 冻结的 normalizer 兼容标识 |
 | WCF-011 | Provider composition | Accepted | 每项 capability 双 adapter；构建显式单选，无双写/自动探测/fallback |
 | WCF-012 | Neon 数据边界 | Accepted | schema、表、约束、索引和 migration lineage 全部冻结 |
@@ -463,7 +462,7 @@ identity/versioning、ingress、cache/security 与 environment 配置直接按�
 - [Cloudflare Workflows limits](https://developers.cloudflare.com/workflows/reference/limits/)
 - [Cloudflare Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
 - [Cloudflare `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/)
-- [Cloudflare Workers KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+- [Cloudflare Flagship binding](https://developers.cloudflare.com/flagship/binding/)
 - [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 - [Cloudflare WAF rate limiting](https://developers.cloudflare.com/waf/rate-limiting-rules/)
 - [Cloudflare environment variables and secrets](https://developers.cloudflare.com/workers/configuration/environment-variables/)
