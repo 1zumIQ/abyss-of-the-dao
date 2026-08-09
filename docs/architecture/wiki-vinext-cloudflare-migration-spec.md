@@ -74,7 +74,7 @@
 
 - 所有 Wiki-owned 页面与 API URL、method、status、response body、headers、redirect 和
   canonical URL。现有 Workshop/Scripts-owned prefixes 明确不属于 CF Wiki 行为保持范围。
-- App Router 的 route params、metadata、SSG/ISR、loading/not-found、根级 parallel
+- App Router 的 route params、metadata、SSG/ISR、loading/not-found、route-modal 局部 parallel
   modal slot 与 intercepted modal navigation/history。
 - Auth session、Cookie attributes、OAuth/PKCE、embed probe、external attempt、
   DPoP grant/token/proof 和来源校验语义。
@@ -95,7 +95,7 @@
 | 能力 | 当前使用 | 迁移验收 |
 | :--- | :--- | :--- |
 | App Router | nested layout、route group、dynamic/catch-all routes | production build 与真实导航等价 |
-| Parallel / intercepted routes | 根级 `@modal` 与 `(.)` 路由 | soft navigation、refresh、back/forward 与 close path 等价 |
+| Parallel / intercepted routes | `(route-modal)` 局部 `@modal` 与 `(.)` 路由 | soft navigation、refresh、back/forward 与 close path 等价 |
 | Route Handlers | 29 个 `route.ts` | method、body、headers、Cookie、静态/动态语义等价 |
 | Server Actions | Sharing action | action、错误、redirect 与重渲染等价 |
 | Static generation | `generateStaticParams`、`force-static` Markdown routes | 路由闭包与构建产物完整 |

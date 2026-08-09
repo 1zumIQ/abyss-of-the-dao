@@ -90,19 +90,20 @@ proof 过期。浏览器回归必须同时证明同一 modal 二次打开不请�
 skeleton。
 
 Gallery 的 canonical intercepted leaves 与隐藏 `/modal/**` leaves 均不声明 route-level
-`loading.tsx`。首次从 Gallery 或 Changelog 打开时由根级 `RouteModalCoordinator` 统一提供
+`loading.tsx`。首次从 Gallery 或 Changelog 打开时由 route-modal surface 的
+`RouteModalCoordinator` 统一提供
 单一 optimistic surface：backdrop 立即稳定背景，skeleton 内容延迟显示；已打开 modal 内的链接
 导航则保留当前 modal，直到下一目标就绪后原子替换。这样不会把完整 modal 先替换成不同尺寸的
 loading modal 再替换为目标内容，避免 vinext 在移动端产生整层闪烁。
 
 Cloudflare Worker 将 `/modal/**` 视为仅供 RSC 导航使用的内部 transport：document 请求返回
 不可缓存的 `404`，RSC 请求继续交给 vinext；已删除的 `/{backgroundVersion}/modal/**` 无论
-请求类型都返回 `404`。根级 parallel slot 的 `[...catchAll]` 会被 vinext 合成为可匹配路由，
+请求类型都返回 `404`。局部 parallel slot 的 `[...catchAll]` 会被 vinext 合成为可匹配路由，
 因此这层入口约束同时防止隐藏 URL 硬加载落入空 children、空 modal 的 `200` shell。
 
 Changelog linked modal push 前必须同样绕过框架补丁，把当前 history entry 从 canonical 投影恢复为
 其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
-的 canonical URL 渲染独立详情页，而不是恢复根级 parallel modal；新一层提交后仍投影自己的
+的 canonical URL 渲染独立详情页，而不是恢复 route-modal surface 的 parallel modal；新一层提交后仍投影自己的
 canonical URL，因此当前地址栏、分享与刷新语义不变。Gallery、Changelog 与 Embed 继续复用
 同一 modal route session；Gallery 与 Embed 的真实 router URL 已分别是 canonical 详情 URL 与
 `/embed/**`，恢复操作为 no-op。
@@ -125,13 +126,13 @@ Gallery loading shell 的桌面 filter panel 使用 viewport-fixed 定位；其�
 `filter`，因为 filtered ancestor 会成为 fixed descendant 的 containing block，令左侧
 skeleton 被约束到内容列并产生细长错位。Loading 视觉弱化只调整 opacity，不改变定位参照系。
 
-changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到根级 `/modal/` 隐藏路由契约：
+changelog modal 已从 `app/changelog/@modal/(..)` 拦截路由迁到 `/modal/` 隐藏路由契约：
 `(..)` 拦截内容在所有实测 vinext 版本（beta.4 dev/prod、main、线上
 preview.cf）都不渲染，modal 永远停在 skeleton，而 Vercel/Next 正常。迁移后 Wiki 不再
-使用 `(..)` interception；Gallery 的根级 `(.)` canonical interception 在同一基线上保持背景
+使用 `(..)` interception；Gallery 在 `(route-modal)` group 中的 `(.)` canonical interception 在同一基线上保持背景
 DOM identity，继续作为标准路径。
 
-另一个实测差异：导航到根级 `/modal/**` 时，vinext client router 保留背景 slot 的 page
+另一个实测差异：导航到 `/modal/**` 时，vinext client router 保留背景 slot 的 page
 叶子，但会丢弃其上方的 segment layout。因此使用该 transport 的 Changelog page 必须自己
 渲染完整 shell：`app/changelog/page.tsx`
 已合并原 `changelog/layout.tsx` 的 header/app-shell/版本目录结构（layout 与遗留的
