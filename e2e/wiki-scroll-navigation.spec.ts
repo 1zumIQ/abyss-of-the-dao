@@ -16,6 +16,12 @@ type ModalBackgroundGeometry = {
   anchor: BackgroundRect | null;
 };
 
+type GalleryBackgroundGeometry = {
+  dialog: boolean;
+  scrollY: number;
+  anchorTop: number | null;
+};
+
 const backgroundRectKeys = ['header', 'sidebar', 'layout', 'anchor'] as const;
 
 function maximumBackgroundGeometryDelta(
@@ -250,6 +256,81 @@ test('route modal keeps the mounted gallery background through open and close', 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/v52$/u);
   await expect(page.locator('main[data-modal-background-anchor]')).toBeAttached();
+});
+
+test('closing a Gallery route modal preserves virtual row geometry', async ({ browser }, testInfo) => {
+  const context = await browser.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    deviceScaleFactor: 1,
+    hasTouch: false,
+    isMobile: false,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await page.goto('/v53');
+  await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible();
+
+  await page.evaluate(async () => {
+    document.documentElement.style.scrollBehavior = 'auto';
+    window.scrollTo({ top: 5_000, left: 0, behavior: 'instant' });
+    document.documentElement.style.scrollBehavior = '';
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
+      '.c-character-card__open-btn',
+    )).find((link) => {
+      const rect = link.getBoundingClientRect();
+      return rect.top >= 100 && rect.bottom <= window.innerHeight - 100;
+    });
+    const row = anchor?.closest<HTMLElement>('.c-character-virtual-grid__row');
+    if (!anchor || !row) throw new Error('No fully visible virtual Gallery row found');
+
+    row.dataset.modalBackgroundAnchor = '';
+    anchor.click();
+  });
+
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+
+  const closing = await page.evaluate(async () => {
+    const capture = (): GalleryBackgroundGeometry => ({
+      dialog: document.querySelector('[role="dialog"]') !== null,
+      scrollY: window.scrollY,
+      anchorTop: document.querySelector('[data-modal-background-anchor]')
+        ?.getBoundingClientRect().top ?? null,
+    });
+
+    const baseline = capture();
+    document.querySelector<HTMLButtonElement>('button[aria-label="关闭详情"]')?.click();
+    const frames: GalleryBackgroundGeometry[] = [];
+    let closedFrameCount = 0;
+
+    for (let index = 0; index < 180; index += 1) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const frame = capture();
+      frames.push(frame);
+      closedFrameCount = frame.dialog ? 0 : closedFrameCount + 1;
+      if (closedFrameCount >= 12) break;
+    }
+
+    return { baseline, frames };
+  });
+
+  const finalUrl = page.url();
+  await context.close();
+  expect(closing.baseline.anchorTop).not.toBeNull();
+  expect(closing.frames.at(-1)?.dialog).toBe(false);
+  expect(Math.max(...closing.frames.map((frame) => (
+    Math.abs(frame.scrollY - closing.baseline.scrollY)
+  )))).toBe(0);
+  expect(Math.max(...closing.frames.map((frame) => (
+    frame.anchorTop === null || closing.baseline.anchorTop === null
+      ? Number.POSITIVE_INFINITY
+      : Math.abs(frame.anchorTop - closing.baseline.anchorTop)
+  )))).toBeLessThanOrEqual(0.5);
+  expect(finalUrl).toMatch(/\/v53$/u);
 });
 
 test('first Gallery modal load uses one stable optimistic surface', async ({ page }) => {

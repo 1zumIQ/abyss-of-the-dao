@@ -402,19 +402,38 @@ export function VirtualizedCharacterGrid({
       && instance.scrollDirection !== 'backward';
   };
 
-  useEffect(() => {
-    if (freezeMeasurements) return;
-    rowVirtualizer.measure();
-  }, [
-    freezeMeasurements,
+  const rowMeasurementKey = [
     hasFeaturedCharacterRow,
     metrics.columns,
     metrics.featuredRowChromePx,
     metrics.gapPx,
     metrics.rowHeightPx,
     isVirtualizing,
-    rowVirtualizer,
     rows.length,
+  ].join(':');
+  const lastRowMeasurementRef = useRef<{
+    key: string;
+    virtualizer: typeof rowVirtualizer;
+  } | null>(null);
+
+  useEffect(() => {
+    if (freezeMeasurements) return;
+
+    const lastMeasurement = lastRowMeasurementRef.current;
+    if (
+      lastMeasurement?.key === rowMeasurementKey
+      && lastMeasurement.virtualizer === rowVirtualizer
+    ) return;
+
+    rowVirtualizer.measure();
+    lastRowMeasurementRef.current = {
+      key: rowMeasurementKey,
+      virtualizer: rowVirtualizer,
+    };
+  }, [
+    freezeMeasurements,
+    rowMeasurementKey,
+    rowVirtualizer,
   ]);
   const gridStyle: VirtualGridStyle = {
     '--virtual-grid-columns': String(metrics.columns),
