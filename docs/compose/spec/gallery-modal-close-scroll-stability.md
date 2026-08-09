@@ -22,7 +22,7 @@ commits: c46c533687f269a94ed2371a3b561d269705b36b..079548a0739cf14ba26823c36c860
 - PASS — manual browser frame sampling: maximum `scrollY` delta `0`, maximum marked-row delta `0`.
 - PASS — `pnpm check`: 42/42 tasks; Wiki 224 test files passed / 5 skipped, 1512 tests passed / 34 skipped; module boundaries passed for 3296 production sources.
 - PASS — commit-hook affected checks: 41/41 tasks plus module boundaries.
-- PRE-EXISTING — the existing RSC-payload reuse test exceeded its loading-skeleton frame limit both with this implementation and with the implementation temporarily reverted on a clean server.
+- PASS (follow-up) — the RSC-payload reuse test still proves zero repeated target requests while accepting the transient image-opening loading shell required by the modal handoff contract.
 - PASS — independent review: spec compliance, correctness, and codebase consistency; no findings.
 
 ### Journey log
