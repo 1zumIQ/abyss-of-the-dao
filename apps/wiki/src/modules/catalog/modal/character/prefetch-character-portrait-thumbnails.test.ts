@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterPortraits } from '@daoyuan/catalog/character/domain';
-import { decodedImageHandoffFor } from '@daoyuan/ui/image/handoff';
+import {
+  decodedImageHandoffFor,
+  recordDecodedImageHandoff,
+} from '@daoyuan/ui/image/handoff';
 import { getImageRequest } from '@/platform/image/client';
 import { prefetchCharacterPortraitThumbnails } from './prefetch-character-portrait-thumbnails';
 
@@ -84,5 +87,19 @@ describe('character portrait thumbnail prefetch', () => {
     prefetchCharacterPortraitThumbnails(secondPortraits);
     prefetchCharacterPortraitThumbnails(secondPortraits);
     expect(createdImages).toHaveLength(1);
+  });
+
+  it('skips portraits already available through the decoded handoff registry', () => {
+    vi.stubGlobal('Image', FakeImage);
+    const recordedPortraitUrl = portraitUrl.replace('0123456789', 'recorded01');
+    const recordedPortraits: CharacterPortraits = {
+      ...portraits,
+      default: [{ ...portraits.default[0]!, url: recordedPortraitUrl }],
+    };
+    recordDecodedImageHandoff(recordedPortraitUrl, '/decoded-thumbnail.webp');
+
+    prefetchCharacterPortraitThumbnails(recordedPortraits);
+
+    expect(createdImages).toHaveLength(0);
   });
 });
