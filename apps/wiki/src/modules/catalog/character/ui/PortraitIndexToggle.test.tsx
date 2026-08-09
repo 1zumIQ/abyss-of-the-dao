@@ -29,6 +29,37 @@ describe('PortraitIndexToggle', () => {
     expect(onChange).toHaveBeenCalledWith(1);
   });
 
+  it('previews fine-pointer hover targets without committing and clears on leave', () => {
+    const onChange = vi.fn();
+    const onPreviewIndexChange = vi.fn();
+
+    render(
+      <PortraitIndexToggle
+        count={3}
+        activeIndex={0}
+        onChange={onChange}
+        onPreviewIndexChange={onPreviewIndexChange}
+      />,
+    );
+
+    const group = screen.getByRole('group', { name: '切换立绘' });
+    const [, secondButton, thirdButton] = screen.getAllByRole('button');
+
+    fireEvent.pointerEnter(secondButton, { pointerType: 'touch' });
+    expect(onPreviewIndexChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerEnter(secondButton, { pointerType: 'mouse' });
+    fireEvent.pointerEnter(thirdButton, { pointerType: 'mouse' });
+
+    expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
+    expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+    expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('renders nothing when there is only a single portrait', () => {
     const { container } = render(<PortraitIndexToggle count={1} activeIndex={0} onChange={vi.fn()} />);
 
@@ -38,9 +69,15 @@ describe('PortraitIndexToggle', () => {
   describe('touch drag', () => {
     let now = 0;
 
-    const fireTouch = (element: Element, type: 'touchstart' | 'touchmove' | 'touchend', clientX = 0) => {
+    const fireTouch = (
+      element: Element,
+      type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
+      clientX = 0,
+    ) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.assign(event, { touches: type === 'touchend' ? [] : [{ clientX, clientY: 0 }] });
+      Object.assign(event, {
+        touches: type === 'touchend' || type === 'touchcancel' ? [] : [{ clientX, clientY: 0 }],
+      });
       fireEvent(element, event);
     };
 
@@ -68,6 +105,58 @@ describe('PortraitIndexToggle', () => {
 
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith(2);
+    });
+
+    it('previews the nearest segment while dragging and clears before release commits', () => {
+      const events: string[] = [];
+      const onChange = vi.fn((index: number) => events.push(`change:${index}`));
+      const onPreviewIndexChange = vi.fn((index: number | null) =>
+        events.push(`preview:${index}`),
+      );
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', 0);
+      fireTouch(group, 'touchmove', 12);
+      fireTouch(group, 'touchmove', 30);
+
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
+      expect(onChange).not.toHaveBeenCalled();
+
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(events).toEqual(['preview:1', 'preview:2', 'preview:null', 'change:2']);
+    });
+
+    it('clears a drag preview on touchcancel without committing', () => {
+      const onChange = vi.fn();
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', 0);
+      fireTouch(group, 'touchmove', 30);
+      fireTouch(group, 'touchcancel');
+
+      expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 2);
+      expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
     });
 
     it('snaps back to the active illustration below half a segment', () => {

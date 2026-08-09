@@ -64,12 +64,61 @@ describe('PortraitVariantToggle', () => {
     expect(onChange).toHaveBeenCalledWith('male');
   });
 
+  it.each([
+    {
+      label: 'female',
+      activeVariant: 'male',
+      alternateVariant: undefined,
+      accessibleName: '使用女版立绘',
+      expectedVariant: 'female',
+    },
+    {
+      label: 'special',
+      activeVariant: 'special',
+      alternateVariant: 'special',
+      accessibleName: '使用特殊立绘',
+      expectedVariant: 'male',
+    },
+  ] as const)(
+    'previews the $label switch target on mouse hover without committing',
+    ({ activeVariant, alternateVariant, accessibleName, expectedVariant }) => {
+      const onChange = vi.fn();
+      const onPreviewVariantChange = vi.fn();
+      render(
+        <PortraitVariantToggle
+          activeVariant={activeVariant}
+          alternateVariant={alternateVariant}
+          onChange={onChange}
+          onPreviewVariantChange={onPreviewVariantChange}
+        />,
+      );
+
+      const switchControl = screen.getByRole('switch', { name: accessibleName });
+      fireEvent.pointerEnter(switchControl, { pointerType: 'touch' });
+      expect(onPreviewVariantChange).not.toHaveBeenCalled();
+
+      fireEvent.pointerEnter(switchControl, { pointerType: 'mouse' });
+      expect(onPreviewVariantChange).toHaveBeenCalledWith(expectedVariant);
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.pointerLeave(switchControl, { pointerType: 'mouse' });
+      expect(onPreviewVariantChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
   describe('touch drag', () => {
     let now = 0;
 
-    const fireTouch = (element: Element, type: 'touchstart' | 'touchmove' | 'touchend', clientX = 0) => {
+    const fireTouch = (
+      element: Element,
+      type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
+      clientX = 0,
+    ) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.assign(event, { touches: type === 'touchend' ? [] : [{ clientX, clientY: 0 }] });
+      Object.assign(event, {
+        touches: type === 'touchend' || type === 'touchcancel' ? [] : [{ clientX, clientY: 0 }],
+      });
       fireEvent(element, event);
     };
 
@@ -99,6 +148,62 @@ describe('PortraitVariantToggle', () => {
       expect(onChange).toHaveBeenCalledWith('female');
     });
 
+    it('previews the nearest variant while dragging and clears before release commits', () => {
+      const events: string[] = [];
+      const onChange = vi.fn((variant: string) => events.push(`change:${variant}`));
+      const onPreviewVariantChange = vi.fn((variant: string | null) =>
+        events.push(`preview:${variant}`),
+      );
+      render(
+        <PortraitVariantToggle
+          activeVariant="male"
+          onChange={onChange}
+          onPreviewVariantChange={onPreviewVariantChange}
+        />,
+      );
+
+      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      fireTouch(switchControl, 'touchstart', 0);
+      fireTouch(switchControl, 'touchmove', 12);
+      fireTouch(switchControl, 'touchmove', 30);
+
+      expect(onPreviewVariantChange).toHaveBeenNthCalledWith(1, 'male');
+      expect(onPreviewVariantChange).toHaveBeenNthCalledWith(2, 'female');
+      expect(onChange).not.toHaveBeenCalled();
+
+      now = 200;
+      fireTouch(switchControl, 'touchend');
+
+      expect(events).toEqual([
+        'preview:male',
+        'preview:female',
+        'preview:null',
+        'change:female',
+      ]);
+    });
+
+    it('clears a special-variant drag preview on touchcancel without committing', () => {
+      const onChange = vi.fn();
+      const onPreviewVariantChange = vi.fn();
+      render(
+        <PortraitVariantToggle
+          activeVariant="male"
+          alternateVariant="special"
+          onChange={onChange}
+          onPreviewVariantChange={onPreviewVariantChange}
+        />,
+      );
+
+      const switchControl = screen.getByRole('switch', { name: '使用特殊立绘' });
+      fireTouch(switchControl, 'touchstart', 0);
+      fireTouch(switchControl, 'touchmove', 30);
+      fireTouch(switchControl, 'touchcancel');
+
+      expect(onPreviewVariantChange).toHaveBeenNthCalledWith(1, 'special');
+      expect(onPreviewVariantChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('follows the finger while dragging and snaps back below half a segment', () => {
       const onChange = vi.fn();
       const { container } = render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
@@ -120,7 +225,14 @@ describe('PortraitVariantToggle', () => {
 
     it('treats movements below the drag threshold as a tap', () => {
       const onChange = vi.fn();
-      render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
+      const onPreviewVariantChange = vi.fn();
+      render(
+        <PortraitVariantToggle
+          activeVariant="male"
+          onChange={onChange}
+          onPreviewVariantChange={onPreviewVariantChange}
+        />,
+      );
 
       const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
       fireTouch(switchControl, 'touchstart', 0);
@@ -129,6 +241,7 @@ describe('PortraitVariantToggle', () => {
       fireTouch(switchControl, 'touchend');
 
       expect(onChange).not.toHaveBeenCalled();
+      expect(onPreviewVariantChange).not.toHaveBeenCalled();
     });
   });
 });
