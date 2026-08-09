@@ -211,7 +211,9 @@
     border-radius: 0.5rem;
   }
 
-  .c-character-modal.is-collapsed .c-modal-portrait-preview__item {
+  .c-character-modal.is-collapsed
+    .c-modal-portrait-preview:not(.c-modal-portrait-preview--vertical)
+    .c-modal-portrait-preview__item {
     width: clamp(2.25rem, 11vw, 2.75rem);
   }
 
