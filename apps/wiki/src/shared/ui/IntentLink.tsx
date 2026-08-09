@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import type {
-  ComponentPropsWithoutRef,
-  FocusEvent,
-  MouseEvent,
-  TouchEvent,
+import {
+  useRef,
+  type ComponentPropsWithoutRef,
+  type FocusEvent,
+  type MouseEvent,
+  type TouchEvent,
 } from 'react';
 
 export type IntentLinkProps = ComponentPropsWithoutRef<typeof Link> & {
@@ -16,9 +17,12 @@ export function IntentLink({
   onIntent,
   onFocus,
   onMouseEnter,
+  onMouseLeave,
   onTouchStart,
   ...props
 }: IntentLinkProps) {
+  const suppressCompatibilityMouseIntentRef = useRef(false);
+
   return (
     <Link
       {...props}
@@ -27,10 +31,17 @@ export function IntentLink({
         onFocus?.(event);
       }}
       onMouseEnter={(event: MouseEvent<HTMLAnchorElement>) => {
-        onIntent();
+        if (!suppressCompatibilityMouseIntentRef.current) {
+          onIntent();
+        }
         onMouseEnter?.(event);
       }}
+      onMouseLeave={(event: MouseEvent<HTMLAnchorElement>) => {
+        suppressCompatibilityMouseIntentRef.current = false;
+        onMouseLeave?.(event);
+      }}
       onTouchStart={(event: TouchEvent<HTMLAnchorElement>) => {
+        suppressCompatibilityMouseIntentRef.current = true;
         onIntent();
         onTouchStart?.(event);
       }}
