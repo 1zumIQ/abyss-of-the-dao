@@ -73,15 +73,15 @@ export type WorkshopPublisherAdministrationRequestService = Readonly<{
 export type WorkshopPublisherAdministrationTransactionRunner<Transaction> =
   <Result>(operation: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
 
-function authenticationRequired(): WorkshopIdentityError {
+function administrationPermissionRequired(): WorkshopIdentityError {
   return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop administration',
+    'FORBIDDEN',
+    'Workshop administration permission is required',
   );
 }
 
 export function createWorkshopPublisherAdministrationRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
+  identity: Pick<WorkshopRequestIdentity<Transaction>, 'readActor'>,
   administration: WorkshopPublisherAdministrationService<Transaction>,
   runInTransaction: WorkshopPublisherAdministrationTransactionRunner<Transaction>,
 ): WorkshopPublisherAdministrationRequestService {
@@ -91,7 +91,7 @@ export function createWorkshopPublisherAdministrationRequestService<Transaction>
     environment: WorkshopEnvironment | undefined,
   ): Promise<Result> {
     const actor = await identity.readActor(request, environment);
-    if (!actor) throw authenticationRequired();
+    if (!actor) throw administrationPermissionRequired();
     return runInTransaction((transaction) => operation(actor, transaction));
   }
 
