@@ -87,7 +87,7 @@ Workshop Function、private current pointer、public immutable Index、正常 ve
 snapshot cache 和版本化响应编码。API 只有在内部 schema 校验通过后才返回
 `200`，因此 Monitor 不另行解析 Provider 内容。L1 不访问 Neon。
 
-Production 的临时 Flags access gate 对这个精确 pathname 的 `GET` 与 `HEAD`
+Preview/Production 的 Flags access gate 对这个精确 pathname 的 `GET` 与 `HEAD`
 显式旁路；query 不参与分类。其它 Registry 路径和方法仍按内测准入 ADR
 失败关闭，L1 不获得用户、创作、下载或管理能力。
 

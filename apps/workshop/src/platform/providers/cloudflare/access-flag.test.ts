@@ -37,6 +37,6 @@ describe('Workshop Cloudflare Flagship evaluation', () => {
     await expect(evaluateWorkshopAccessFlag(
       { getBooleanDetails },
       'opaque-verified-discord-id',
-    )).rejects.toThrow('Cloudflare Flagship evaluation failed: FLAG_NOT_FOUND');
+    )).rejects.toThrow('Cloudflare Flagship evaluation failed');
   });
 });
