@@ -113,6 +113,7 @@ export function RankingsPeriodPicker({
               <li key={id}>
                 <Link
                   href={`/applause/rankings/${kind}/${id}` as Route}
+                  prefetch={false}
                   className="c-rankings-board__period-picker-item"
                   data-current={isCurrent ? 'true' : undefined}
                   aria-current={isCurrent ? 'page' : undefined}

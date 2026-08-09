@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Route } from 'next';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BookOpen,
@@ -76,6 +77,7 @@ import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-ca
 export interface GalleryClientProps {
   initialData: GalleryData;
   initialVersion: VersionKey;
+  rankingsHref: Route;
   initialShareToastMessage?: string;
 }
 
@@ -87,7 +89,12 @@ export function GalleryClient(props: GalleryClientProps) {
   );
 }
 
-function GalleryClientContent({ initialData, initialVersion, initialShareToastMessage }: GalleryClientProps) {
+function GalleryClientContent({
+  initialData,
+  initialVersion,
+  rankingsHref,
+  initialShareToastMessage,
+}: GalleryClientProps) {
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
@@ -309,7 +316,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               key: 'rankings',
               label: '排行榜',
               icon: Trophy,
-              onSelect: () => router.push('/applause/rankings'),
+              onSelect: () => router.push(rankingsHref),
             },
             { kind: 'separator', key: 'rankings-filters-separator' },
             {
@@ -380,7 +387,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
             <VersionControl version={version} onVersionChange={changeVersion} />
           </div>
           <WikiMainNavigationLink
-            href="/applause/rankings"
+            href={rankingsHref}
             className="c-page-header__utility-link"
             title="排行榜"
             aria-label="排行榜"

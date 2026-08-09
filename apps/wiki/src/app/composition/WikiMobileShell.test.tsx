@@ -92,7 +92,7 @@ describe('WikiMobileShell', () => {
     for (const name of ['人物', '设定', '气运', '变更']) {
       const link = within(tabBar).getByRole('link', { name });
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
     }
     expect(within(tabBar).getByRole('link', { name: '工坊' }))
       .not.toHaveAttribute('data-next-link');

@@ -39,6 +39,7 @@ const prefetchMock = vi.hoisted(() => vi.fn());
 const pendingMainNavigationHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
+const LATEST_RANKINGS_HREF = '/applause/rankings/weekly/2026-W31' as const;
 const gallerySearchStateOverride = vi.hoisted(() => ({
   current: null as null | {
     status: 'ready';
@@ -512,7 +513,11 @@ function renderGallery(
             resolveFortuneIndexPath: fortuneIndexPath,
             resolveLoreIndexPath: loreIndexPath,
           }}>
-            <GalleryClient initialData={initialData} initialVersion="v51" />
+            <GalleryClient
+              initialData={initialData}
+              initialVersion="v51"
+              rankingsHref={LATEST_RANKINGS_HREF}
+            />
             <ModalSequenceProbe />
           </GalleryClientProvider>
         </RouteModalCoordinatorProvider>
@@ -1193,7 +1198,7 @@ describe('GalleryClient', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     const rankingsLink = screen.getByRole('link', { name: '排行榜' });
-    expect(rankingsLink).toHaveAttribute('href', '/applause/rankings');
+    expect(rankingsLink).toHaveAttribute('href', LATEST_RANKINGS_HREF);
     expect(rankingsLink).toHaveClass(
       'c-page-header__utility-link',
       'c-wiki-main-navigation-link',
@@ -1218,7 +1223,7 @@ describe('GalleryClient', () => {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
       expect(link).toHaveClass(
         'c-page-header__utility-link',
         'c-wiki-main-navigation-link',

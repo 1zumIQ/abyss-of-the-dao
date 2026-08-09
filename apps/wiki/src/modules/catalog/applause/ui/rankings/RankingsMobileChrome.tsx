@@ -61,6 +61,7 @@ export function RankingsMobileChrome({ latest }: { latest: RankingsPeriodLatest 
       leadingActions={(
         <Link
           href={versionPath(defaultVersion) as Route}
+          prefetch={false}
           className="c-mobile-topbar__action c-rankings-board__mobile-back"
           aria-label="返回人物小全"
           title="返回人物小全"

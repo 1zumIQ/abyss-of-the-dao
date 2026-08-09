@@ -53,7 +53,7 @@ async function renderChangelogPage() {
 }
 
 describe('Changelog route chrome', () => {
-  it('keeps top navigation prefetching in the page chrome', async () => {
+  it('keeps intent-only top navigation in the page chrome', async () => {
     await renderChangelogPage();
 
     expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
@@ -61,7 +61,7 @@ describe('Changelog route chrome', () => {
     for (const name of ['人物列表', '设定集', '气运库', 'Changelog']) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
     expect(screen.getByRole('link', { name: 'Changelog' }))

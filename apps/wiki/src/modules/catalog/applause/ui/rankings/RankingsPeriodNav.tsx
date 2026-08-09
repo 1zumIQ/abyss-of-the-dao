@@ -76,6 +76,7 @@ export function RankingsPeriodNav({
               <Link
                 key={kind}
                 href={href}
+                prefetch={false}
                 aria-current={kind === active ? 'page' : undefined}
                 className="c-rankings-board__period-segment"
               >
@@ -100,7 +101,12 @@ export function RankingsPeriodNav({
       {previousHref || nextHref ? (
         <div className="c-rankings-board__period-siblings">
           {previousHref ? (
-            <Link href={previousHref} className="c-rankings-board__period-sibling" rel="prev">
+            <Link
+              href={previousHref}
+              prefetch={false}
+              className="c-rankings-board__period-sibling"
+              rel="prev"
+            >
               <ChevronLeft aria-hidden="true" />
               上一期
             </Link>
@@ -109,7 +115,12 @@ export function RankingsPeriodNav({
             <span className="c-rankings-board__period-current">{currentPeriodId}</span>
           ) : null}
           {nextHref ? (
-            <Link href={nextHref} className="c-rankings-board__period-sibling" rel="next">
+            <Link
+              href={nextHref}
+              prefetch={false}
+              className="c-rankings-board__period-sibling"
+              rel="next"
+            >
               下一期
               <ChevronRight aria-hidden="true" />
             </Link>
@@ -139,6 +150,7 @@ function PeriodArrow({
   return (
     <Link
       href={href}
+      prefetch={false}
       className={className}
       rel={direction === 'previous' ? 'prev' : 'next'}
       aria-label={label}

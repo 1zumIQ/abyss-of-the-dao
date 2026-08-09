@@ -27,7 +27,11 @@ export function RankingsPodium({
           className="c-rankings-board__podium-item"
           data-rank={entry.rank}
         >
-          <Link href={entry.href as Route} className="c-rankings-board__podium-link">
+          <Link
+            href={entry.href as Route}
+            prefetch={false}
+            className="c-rankings-board__podium-link"
+          >
             <span className="c-rankings-board__podium-portrait">
               <ThumbnailImage
                 source={entry.portrait}

@@ -454,7 +454,7 @@ const baseCharacter = {
 } satisfies CharacterRecord;
 
 describe('StandaloneCharacterPage detail route navigation', () => {
-  it('uses full prefetch for fixed header links and intent prefetch for breadcrumbs', () => {
+  it('prefetches fixed header links and breadcrumbs only after intent', () => {
     mockUsePathname.mockReturnValue('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
     render(<WikiRouteHeader version="v51" section="character" />);
@@ -464,8 +464,14 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     for (const linkName of ['人物列表', '设定集', '气运库', 'Changelog']) {
       const link = screen.getByRole('link', { name: linkName });
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'true');
+      expect(link).toHaveAttribute('data-prefetch', 'false');
     }
+
+    const fortunesLink = screen.getByRole('link', { name: '气运库' });
+    fireEvent.mouseEnter(fortunesLink);
+    expect(fortunesLink).toHaveAttribute('data-prefetch', 'null');
+    expect(screen.getByRole('link', { name: '设定集' }))
+      .toHaveAttribute('data-prefetch', 'false');
 
     expect(screen.getByRole('link', { name: '人物列表' }))
       .toHaveAttribute('aria-current', 'page');
