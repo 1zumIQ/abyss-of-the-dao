@@ -1,13 +1,62 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
+commits: 412029ecc7842ae760deebe28fda0e18f4b76cb5..b847fc0aa06e125d9c2554252343d68db4daf6d7
 ---
 
 # Modal Portrait Thumbnail Preview
 
 ## Report
+
+**What was built** — The existing modal portrait preview now adapts only the
+numeric picker whose active group exceeds four images on mobile: its shared
+switch component changes to a top-to-bottom rail on the media's right edge,
+while normal/female/special remains a horizontal switch at bottom-left. The
+same discriminated preview state selects a compact vertical five-card filmstrip
+for that rail; desktop and mobile groups of four or fewer retain the original
+horizontal strip, and variant targets retain the stacked multi-card preview.
+
+The shared drag hook now resolves either X or Y without duplicating gesture
+logic. It captures the axis at touch start and preserves threshold, resistance,
+flick, preview cleanup, release, cancel, and modal gesture isolation semantics.
+The modal reuses its existing viewport signal, its controls layer passes pointer
+events only through actual controls, and size-container units compact both rail
+and preview inside short media heights. Existing compressed thumbnails, blur
+placeholder, decoded-thumbnail handoff, routes, focus order, and modal geometry
+remain unchanged.
+
+**Verification** — Test-first work produced two vertical-gesture failures and
+four controls-boundary failures before implementation. The final focused suite
+passed 7 files and 140 tests; Wiki typecheck and full Wiki lint passed. The
+implementation commit's pre-commit gate completed all 41 affected tasks,
+including 1,504 passing Wiki tests (34 environment-dependent skips) and module
+boundary validation across 3,291 production sources. Real-browser inspection
+covered light and dark themes, 390×844 mobile and 1280×800 desktop, seven-image
+expanded/collapsed rails, five-card vertical preview, horizontal variant stack,
+desktop horizontal strip, a two-image representative for the mobile `≤4`
+layout, and 667×375 short-height containment; the console remained clean. The
+exact four/five threshold is component-tested. Reduced-motion behavior was
+verified from the direct animation/transition overrides rather than a separate
+emulated browser run. The existing `modal-opening-layout` Playwright test is
+`PRE-EXISTING`: it stops before opening a modal because it expects the obsolete
+heading `《道渊》人物小全` instead of the current `道渊 WIKI 人物小全`. A fresh
+independent review passed spec compliance, correctness/accessibility, and
+codebase consistency with no critical findings.
+
+**Journey log**
+
+- Real v53 data confirmed 李铭 has seven default portraits, making the original
+  bottom-row collision deterministic rather than hypothetical.
+- The axis was added to the shared drag primitive and only the numeric switch
+  received orientation, keeping variant behavior structurally horizontal.
+- A full-media pointer-through layer separated bottom-left variants from the
+  right rail without changing DOM or Tab order.
+- Pre-commit review exposed short-height clipping; existing size containment
+  enabled a container-relative fix without scrolling, pagination, or device
+  breakpoints.
+- Final review approved the recorded commit range with no critical findings.
 
 ## [S1] Problem
 
@@ -66,6 +115,6 @@ branch: compose/modal-portrait-preview
 
 ## Tasks
 
-- [ ] T5: 让共享 portrait drag hook 按控件实际主轴解析触摸位置，并为数字切换器增加移动端纵向布局能力 — acceptance: 横向既有行为通过，纵向代表性拖动会按 Y 位置暂态预览、先清理再提交，取消仅清理；variant 继续保持横向语义 (covers: S2.1, S2.2, S2.5)
-- [ ] T6: 重构 modal portrait controls 定位层并接入五张阈值、右缘纵排数字与同步纵向缩略图预览 — acceptance: 四张移动组仍在左下横排，五张及以上移动组位于图片右缘从上到下排列且预览在其内侧纵排；桌面长组、variant 横排、压缩缩略图、blur 与 handoff 均保持原行为 (covers: S2.1-S2.4; depends: T5)
-- [ ] T7: 运行定向测试、Wiki typecheck/lint、相关 modal 浏览器矩阵与必要的全仓 gate，记录实际结果 — acceptance: 所有相关验证完成，任何基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T5, T6)
+- [x] T5: 让共享 portrait drag hook 按控件实际主轴解析触摸位置，并为数字切换器增加移动端纵向布局能力 — acceptance: 横向既有行为通过，纵向代表性拖动会按 Y 位置暂态预览、先清理再提交，取消仅清理；variant 继续保持横向语义 (covers: S2.1, S2.2, S2.5)
+- [x] T6: 重构 modal portrait controls 定位层并接入五张阈值、右缘纵排数字与同步纵向缩略图预览 — acceptance: 四张移动组仍在左下横排，五张及以上移动组位于图片右缘从上到下排列且预览在其内侧纵排；桌面长组、variant 横排、压缩缩略图、blur 与 handoff 均保持原行为 (covers: S2.1-S2.4; depends: T5)
+- [x] T7: 运行定向测试、Wiki typecheck/lint、相关 modal 浏览器矩阵与必要的全仓 gate，记录实际结果 — acceptance: 所有相关验证完成，任何基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T5, T6)
