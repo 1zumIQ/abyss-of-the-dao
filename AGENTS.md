@@ -41,3 +41,4 @@
 - Run the narrowest relevant checks first; use `pnpm check`, `pnpm build:cloudflare` (the root `pnpm build` default), and `pnpm build:vercel` when the change crosses workspace, build, or deployment boundaries. Report what was and was not verified.
 - Use root `deploy:wiki:check:preview|production` for a dry-run Wiki upload and `deploy:wiki:preview|production` only after explicit deployment authorization. The same rule applies to root `deploy:check-ip:check` and `deploy:check-ip`.
 - `dev` deploys Vercel Preview; `main` deploys Production. Do not push, deploy, or run release commands unless the user explicitly requests that external action.
+- Husky `pre-commit` and `pre-push` hooks run the full suite (builds, tests, Playwright) and take several minutes. Run `git commit`/`git push` with a generous timeout (e.g. 15 minutes) instead of the default 2-minute tool timeout.
