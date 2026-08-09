@@ -4,7 +4,6 @@ import type { CSSProperties } from 'react';
 
 import {
   portraitSwitchThumbTransform,
-  type PortraitSwitchOrientation,
   usePortraitSwitchDrag,
 } from './usePortraitSwitchDrag';
 
@@ -13,7 +12,7 @@ type PortraitIndexToggleProps = {
   activeIndex: number;
   onChange?: (index: number) => void;
   onPreviewIndexChange?: (index: number | null) => void;
-  orientation?: PortraitSwitchOrientation;
+  vertical?: boolean;
   className?: string;
 };
 
@@ -22,7 +21,7 @@ export function PortraitIndexToggle({
   activeIndex,
   onChange,
   onPreviewIndexChange,
-  orientation = 'horizontal',
+  vertical = false,
   className,
 }: PortraitIndexToggleProps) {
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
@@ -30,7 +29,7 @@ export function PortraitIndexToggle({
     activeIndex,
     onIndexChange: onChange,
     onPreviewIndexChange,
-    orientation,
+    vertical,
   });
 
   if (count < 2) return null;
@@ -41,12 +40,11 @@ export function PortraitIndexToggle({
       className={[
         'c-portrait-switch',
         'c-portrait-switch--indices',
-        orientation === 'vertical' ? 'c-portrait-switch--vertical' : undefined,
+        vertical ? 'c-portrait-switch--vertical' : undefined,
         isDragging ? 'c-portrait-switch--dragging' : undefined,
         className,
       ].filter(Boolean).join(' ')}
-      data-orientation={orientation}
-      style={orientation === 'vertical'
+      style={vertical
         ? { '--portrait-switch-segment-count': count } as CSSProperties
         : undefined}
       role="group"
@@ -58,7 +56,7 @@ export function PortraitIndexToggle({
       <span
         className="c-portrait-switch__thumb"
         aria-hidden="true"
-        style={{ transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx, orientation) }}
+        style={{ transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx, vertical) }}
       />
       {Array.from({ length: count }, (_, index) => (
         <button

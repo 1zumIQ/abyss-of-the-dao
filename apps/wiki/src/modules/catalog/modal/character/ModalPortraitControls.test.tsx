@@ -52,8 +52,12 @@ describe('ModalPortraitControls', () => {
         />,
       );
 
-      expect(screen.getByRole('group', { name: '切换立绘' }))
-        .toHaveAttribute('data-orientation', orientation);
+      const indexGroup = screen.getByRole('group', { name: '切换立绘' });
+      if (orientation === 'vertical') {
+        expect(indexGroup).toHaveClass('c-portrait-switch--vertical');
+      } else {
+        expect(indexGroup).not.toHaveClass('c-portrait-switch--vertical');
+      }
     },
   );
 
@@ -72,14 +76,14 @@ describe('ModalPortraitControls', () => {
 
     const indexGroup = screen.getByRole('group', { name: '切换立绘' });
     const variantSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
-    expect(indexGroup).toHaveAttribute('data-orientation', 'vertical');
+    expect(indexGroup).toHaveClass('c-portrait-switch--vertical');
     expect(variantSwitch).not.toHaveClass('c-portrait-switch--vertical');
 
     fireEvent.pointerEnter(screen.getByRole('button', { name: '第 4 张立绘' }), {
       pointerType: 'mouse',
     });
     expect(document.querySelector('.c-modal-portrait-preview'))
-      .toHaveAttribute('data-presentation', 'vertical');
+      .toHaveClass('c-modal-portrait-preview--vertical');
 
     fireEvent.pointerEnter(variantSwitch, { pointerType: 'mouse' });
     expect(document.querySelector('.c-modal-portrait-preview'))

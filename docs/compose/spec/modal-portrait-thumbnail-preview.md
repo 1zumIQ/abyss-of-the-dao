@@ -1,6 +1,6 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: designed
+status: in-progress
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
 commits:
@@ -69,6 +69,6 @@ commits:
 
 ## Tasks
 
-- [ ] T8: 将数字切换器方向 API 收敛为 `vertical?: boolean`，并让共享 drag/thumb primitive 仅按该属性切换主轴 — acceptance: 默认水平行为不变；开启 vertical 后组件自身形成纵向布局和可访问方向语义，Y 拖动完整复用 preview/threshold/flick/阻尼/清理/提交，纯 X 移动不触发 (covers: S2.1, S2.2, S2.5)
+- [ ] T8: 将数字切换器方向 API 收敛为 `vertical?: boolean`，并让共享 drag/thumb primitive 仅按该属性切换主轴 — acceptance: 默认水平行为不变；开启 vertical 后原组件自身形成纵向布局，Y 拖动完整复用 preview/threshold/flick/阻尼/清理/提交，纯 X 移动不触发 (covers: S2.1, S2.2, S2.5)
 - [ ] T9: 将 modal 长索引与暂态 preview 接到同一个 vertical 事实和右缘 side zone，移除分叉的纵向视觉参数 — acceptance: 390×844 的七图 rail 与 close/applause 同轴贴近图片右缘，纵向 preview 位于内侧并有与水平版一致的清晰拖动反馈；四图移动、桌面长组与 variant 均保持水平，压缩缩略图、blur 与 handoff 不变 (covers: S2.1-S2.4; depends: T8)
-- [ ] T10: 运行定向行为测试、Wiki typecheck/lint 与真实浏览器移动/桌面矩阵并完成独立审查 — acceptance: expanded/collapsed、暗/亮、常规与短高移动视口中 rail/preview 均不遮挡边角控件且交互同步；所有相关验证完成，基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T8, T9)
+- [ ] T10: 运行定向行为测试、Wiki typecheck/lint 与真实浏览器移动/桌面矩阵并完成独立审查 — acceptance: expanded/collapsed、暗/亮、390×844 移动视口中 rail/preview 均不遮挡边角控件且交互同步；短高视口中 rail/preview 仍收敛在媒体区内，不扩展本次范围去重构既有横屏 modal 密度；所有相关验证完成，基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T8, T9)

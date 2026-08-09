@@ -12,7 +12,7 @@ import {
 const MAX_VISIBLE_PORTRAITS = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_PORTRAITS / 2);
 
-export type ModalPortraitPreviewPresentation = 'strip' | 'vertical' | 'stack';
+export type ModalPortraitPreviewPresentation = 'strip' | 'stack';
 
 export interface ModalPortraitPreviewProps {
   portraits: readonly PortraitAsset[];
@@ -21,6 +21,7 @@ export interface ModalPortraitPreviewProps {
   /** Allows a variant target with only one portrait to opt into the preview. */
   allowSingle?: boolean;
   presentation?: ModalPortraitPreviewPresentation;
+  vertical?: boolean;
 }
 
 export function ModalPortraitPreview({
@@ -29,6 +30,7 @@ export function ModalPortraitPreview({
   selectedIndex,
   allowSingle = false,
   presentation = 'strip',
+  vertical = false,
 }: ModalPortraitPreviewProps) {
   const minimumPortraitCount = allowSingle ? 1 : 2;
   if (
@@ -51,7 +53,12 @@ export function ModalPortraitPreview({
 
   return (
     <div
-      className="c-modal-portrait-preview"
+      className={[
+        'c-modal-portrait-preview',
+        vertical && presentation === 'strip'
+          ? 'c-modal-portrait-preview--vertical'
+          : undefined,
+      ].filter(Boolean).join(' ')}
       aria-hidden="true"
       data-presentation={presentation}
       data-count={visiblePortraits.length}
