@@ -469,9 +469,12 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     const fortunesLink = screen.getByRole('link', { name: '气运库' });
     fireEvent.mouseEnter(fortunesLink);
-    expect(fortunesLink).toHaveAttribute('data-prefetch', 'null');
+    expect(fortunesLink).toHaveAttribute('data-prefetch', 'true');
     expect(screen.getByRole('link', { name: '设定集' }))
       .toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseLeave(fortunesLink);
+    expect(fortunesLink).toHaveAttribute('data-prefetch', 'false');
 
     expect(screen.getByRole('link', { name: '人物列表' }))
       .toHaveAttribute('aria-current', 'page');

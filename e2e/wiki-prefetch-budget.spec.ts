@@ -5,6 +5,8 @@ import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/perio
 type RscRequest = {
   pathname: string;
   mountedSlots: string | null;
+  prefetch: string | null;
+  segmentPrefetch: string | null;
 };
 
 const productionBudgetEnabled = process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true';
@@ -14,9 +16,12 @@ function captureRscRequests(page: Page): RscRequest[] {
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (!url.searchParams.has('_rsc')) return;
+    const headers = request.headers();
     requests.push({
       pathname: url.pathname,
-      mountedSlots: request.headers()['x-vinext-mounted-slots'] ?? null,
+      mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
+      prefetch: headers['next-router-prefetch'] ?? null,
+      segmentPrefetch: headers['next-router-segment-prefetch'] ?? null,
     });
   });
   return requests;
@@ -25,28 +30,49 @@ function captureRscRequests(page: Page): RscRequest[] {
 test.describe('production Wiki prefetch budget', () => {
   test.skip(!productionBudgetEnabled, 'requires a production Wiki artifact');
 
-  test('idle navigation is silent and intent permits only its target', async ({ page }) => {
-    await page.setViewportSize({ width: 1_280, height: 720 });
-    await page.mouse.move(8, 700);
+  test('mobile intent prefetches one complete target without reviving the previous route', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.mouse.move(8, 100);
     const requests = captureRscRequests(page);
 
     await page.goto('/v53/lore');
-    await expect(page.getByRole('heading', { name: '设定集' })).toBeVisible();
+    await expect(page.getByRole('main', { name: '设定集' })).toBeVisible();
     await page.waitForTimeout(1_500);
 
     expect(requests).toEqual([]);
 
-    const target = page.getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: '气运库' });
+    const tabBar = page.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
+    await tabBar.getByRole('link', { name: '变更' }).click();
+    await expect(page).toHaveURL('/changelog');
+    await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+    await page.waitForTimeout(500);
+    requests.splice(0);
+
+    const target = tabBar.getByRole('link', { name: '气运' });
+    const targetResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/v53/fortunes' && url.searchParams.has('_rsc');
+    });
     await target.hover();
-    await expect.poll(() => requests.length).toBeGreaterThan(0);
+    expect((await targetResponse).status()).toBe(200);
+
+    expect(requests).toEqual([
+      expect.objectContaining({
+        pathname: '/v53/fortunes',
+        prefetch: null,
+        segmentPrefetch: null,
+      }),
+    ]);
+
+    await target.click();
+    await expect(page).toHaveURL('/v53/fortunes');
+    await expect(page.getByRole('main', { name: '气运库' })).toBeVisible();
     await page.waitForTimeout(500);
 
+    expect(requests.filter(({ pathname }) => pathname === '/v53/fortunes')).toHaveLength(1);
+    expect(requests.filter(({ pathname }) => pathname === '/changelog')).toEqual([]);
     expect(new Set(requests.map(({ pathname }) => pathname))).toEqual(
       new Set(['/v53/fortunes']),
-    );
-    expect(new Set(requests.map(({ mountedSlots }) => mountedSlots))).toEqual(
-      new Set([null]),
     );
   });
 

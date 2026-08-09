@@ -55,20 +55,69 @@ describe('IntentLink', () => {
     expect(onFocus).toHaveBeenCalledTimes(1);
   });
 
-  it('activates automatic prefetch only for the current intent target', () => {
+  it('activates automatic prefetch only while the current target has intent', () => {
+    const onBlur = vi.fn();
+    const onMouseLeave = vi.fn();
+    const onTouchCancel = vi.fn();
+    const onTouchEnd = vi.fn();
     const { rerender } = render(
-      <IntentPrefetchLink href="/first">Target</IntentPrefetchLink>,
+      <IntentPrefetchLink
+        href="/first"
+        onBlur={onBlur}
+        onMouseLeave={onMouseLeave}
+        onTouchCancel={onTouchCancel}
+        onTouchEnd={onTouchEnd}
+      >
+        Target
+      </IntentPrefetchLink>,
     );
     const link = screen.getByRole('link', { name: 'Target' });
 
     expect(link).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseEnter(link);
     expect(link).toHaveAttribute('data-prefetch', 'null');
+    fireEvent.mouseLeave(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onMouseLeave).toHaveBeenCalledTimes(1);
+
+    fireEvent.focus(link);
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    fireEvent.blur(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onBlur).toHaveBeenCalledTimes(1);
+
+    fireEvent.touchStart(link);
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    fireEvent.touchEnd(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onTouchEnd).toHaveBeenCalledTimes(1);
+
+    fireEvent.touchStart(link);
+    fireEvent.touchCancel(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(onTouchCancel).toHaveBeenCalledTimes(1);
 
     rerender(<IntentPrefetchLink href="/second">Target</IntentPrefetchLink>);
     expect(link).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.focus(link);
     expect(link).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('opts into full-route prefetch only during intent', () => {
+    render(
+      <IntentPrefetchLink href="/full" prefetchMode="full">
+        Full target
+      </IntentPrefetchLink>,
+    );
+
+    const link = screen.getByRole('link', { name: 'Full target' });
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(link);
+    expect(link).toHaveAttribute('data-prefetch', 'true');
+
+    fireEvent.mouseLeave(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
   });
 });
