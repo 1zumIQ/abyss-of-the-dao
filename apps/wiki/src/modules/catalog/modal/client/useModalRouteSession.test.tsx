@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '@/modules/catalog/modal/client';
@@ -12,6 +12,12 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 import { useModalRouteSession } from './useModalRouteSession';
+import {
+  RouteModalCoordinatorStateProvider,
+  useRouteModalCoordinator,
+  useRouteModalOpeningState,
+} from './RouteModalCoordinator';
+import { RouteModalCoordinatorProvider } from '../ui/RouteModalCoordinatorProvider';
 import {
   isModalNavigationPendingStale,
   MODAL_NAVIGATION_SESSION_SCHEMA_VERSION,
@@ -151,6 +157,8 @@ type SessionProbeProps = {
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
   onTransitionReplace?: () => void;
+  completeOpeningWhenMounted?: boolean;
+  renderPendingDialog?: boolean;
 };
 
 function SessionProbe({
@@ -160,6 +168,8 @@ function SessionProbe({
   onBeforeClose,
   onBeforeReplace,
   onTransitionReplace,
+  completeOpeningWhenMounted,
+  renderPendingDialog,
 }: SessionProbeProps) {
   const session = useModalRouteSession({
     version,
@@ -167,6 +177,7 @@ function SessionProbe({
     routeAdapter,
     onBeforeClose,
     onBeforeReplace,
+    completeOpeningWhenMounted,
   });
 
   return (
@@ -174,6 +185,9 @@ function SessionProbe({
       <output aria-label="depth">{session.modalNavigationDepth}</output>
       <output aria-label="href">{session.modalRouteTarget.href}</output>
       <output aria-label="display">{session.modalRouteTarget.displayPath ?? ''}</output>
+      {renderPendingDialog ? (
+        <div role="dialog" aria-label="mounted pending route" aria-busy="true" />
+      ) : null}
       <button type="button" onClick={() => session.pushLinkedModalRoute(currentQiaoPath())}>push qiao</button>
       <button type="button" onClick={() => session.replaceModalRoute(currentQiaoPath())}>replace qiao</button>
       <button
@@ -190,6 +204,45 @@ function SessionProbe({
       <button type="button" onClick={session.goBackToPreviousModalTarget}>linked back</button>
       <button type="button" onClick={session.closeModal}>close modal</button>
       <button type="button" onClick={session.clearShareLanding}>clear share</button>
+    </div>
+  );
+}
+
+function OpeningHandoffProbe({
+  backgroundPath = '/v51' as import('next').Route,
+}: {
+  backgroundPath?: import('next').Route;
+} = {}) {
+  const [stage, setStage] = useState<'idle' | 'pending' | 'ready'>('idle');
+  const { openRouteModal } = useRouteModalCoordinator();
+  const opening = useRouteModalOpeningState();
+
+  return (
+    <div>
+      <output aria-label="opening handoff">{opening ? 'opening' : 'closed'}</output>
+      <button
+        type="button"
+        onClick={() => {
+          const href = currentLinPath() as import('next').Route;
+          openRouteModal({
+            source: 'gallery',
+            targetRoute: { href, displayPath: href },
+            backgroundPath,
+            context: {},
+          });
+          setStage('pending');
+        }}
+      >
+        open pending route
+      </button>
+      <button type="button" onClick={() => setStage('ready')}>mount ready route</button>
+      <button type="button" onClick={() => setStage('idle')}>unmount route</button>
+      {stage !== 'idle' ? (
+        <SessionProbe
+          completeOpeningWhenMounted={stage === 'ready'}
+          renderPendingDialog={stage === 'pending'}
+        />
+      ) : null}
     </div>
   );
 }
@@ -233,6 +286,108 @@ describe('useModalRouteSession', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+  });
+
+  it('retains the opening handoff for a pending route and completes it for the ready route', async () => {
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorStateProvider>
+          <OpeningHandoffProbe />
+        </RouteModalCoordinatorStateProvider>
+      </ModalInteractionProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
+
+    fireEvent.click(screen.getByRole('button', { name: 'mount ready route' }));
+    await waitFor(() => {
+      expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('closed');
+    });
+  });
+
+  it('keeps opening data without stacking its optimistic shell over a mounted pending route', async () => {
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorProvider>
+          <OpeningHandoffProbe />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+
+    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'mounted pending route' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  });
+
+  it('cancels a mounted pending opening without reviving its optimistic shell after unmount', async () => {
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorProvider>
+          <OpeningHandoffProbe />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'mounted pending route' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('closed');
+    expect(replaceMock).toHaveBeenCalledWith('/v51', MODAL_ROUTE_NAVIGATION_OPTIONS);
+
+    fireEvent.click(screen.getByRole('button', { name: 'unmount route' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('closed');
+    });
+  });
+
+  it('does not leak a cancelled changelog close target into the next Gallery modal', async () => {
+    const changelogOpening = render(
+      <ModalInteractionProvider
+        initialState={{
+          variant: 'changelog',
+          closeToPath: '/changelog',
+          closeStrategy: 'replace',
+          characterSequenceEntries: [],
+          resolveRoute: resolveChangelogModalRoute,
+        }}
+      >
+        <RouteModalCoordinatorProvider>
+          <OpeningHandoffProbe backgroundPath="/changelog" />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+    await waitFor(() => {
+      expect(readModalCloseToPath()).toBe('/changelog');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith('/changelog', MODAL_ROUTE_NAVIGATION_OPTIONS);
+    expect(replaceMock).not.toHaveBeenCalledWith('/v51');
+    changelogOpening.unmount();
+
+    replaceMock.mockClear();
+    const restoreHistoryLength = mockHistoryLength(1);
+    try {
+      renderSessionProbe();
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(replaceMock).toHaveBeenCalledWith('/v51');
+      expect(replaceMock).not.toHaveBeenCalledWith('/changelog');
+    } finally {
+      restoreHistoryLength();
+    }
   });
 
   it('lazily normalizes raw-string and unversioned flat sessions into the current envelope', () => {

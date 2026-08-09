@@ -1218,7 +1218,7 @@ describe('GalleryClient', () => {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('href', href);
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).not.toHaveAttribute('data-prefetch');
+      expect(link).toHaveAttribute('data-prefetch', 'true');
       expect(link).toHaveClass(
         'c-page-header__utility-link',
         'c-wiki-main-navigation-link',
