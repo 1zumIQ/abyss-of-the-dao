@@ -247,6 +247,7 @@ function renderGallery(options: {
                     initialData={options.initialData ?? mockData}
                     initialVersion={initialVersion}
                     initialShareToastMessage={options.initialShareToastMessage}
+                    rankingsHref="/applause/rankings/weekly/2026-W31"
                   />
                 </GalleryClientProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +31,7 @@ vi.mock('next/link', async () => {
 });
 
 describe('WikiMainNavigationLink', () => {
-  it('forces reusable full-route prefetching and merges the navigation class', () => {
+  it('waits for user intent before prefetching and merges the navigation class', () => {
     render(
       <WikiMainNavigationLink
         href="/v52/lore"
@@ -44,9 +44,13 @@ describe('WikiMainNavigationLink', () => {
 
     const link = screen.getByRole('link', { name: '设定集' });
     expect(link).toHaveAttribute('data-next-link', 'true');
-    expect(link).toHaveAttribute('data-prefetch', 'true');
+    expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(link).toHaveClass('c-wiki-main-navigation-link', 'custom-link');
+
+    fireEvent.mouseEnter(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
   });
 
   it('exposes pending as a busy state without changing the link name', () => {

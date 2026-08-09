@@ -28,7 +28,11 @@ export function RankingsBoardList({
           className="c-rankings-board__row"
           style={{ '--stagger-index': index } as CSSProperties}
         >
-          <Link href={entry.href as Route} className="c-rankings-board__row-link">
+          <Link
+            href={entry.href as Route}
+            prefetch={false}
+            className="c-rankings-board__row-link"
+          >
             <span className="c-rankings-board__rank" data-rank={entry.rank}>
               {entry.rank <= RANK_BADGE_LIMIT ? (
                 <ApplauseRankBadge

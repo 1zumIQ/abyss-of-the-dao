@@ -1,15 +1,16 @@
 'use client';
 
 import { cn } from '@daoyuan/ui/cn';
-import Link, { useLinkStatus } from 'next/link';
+import { useLinkStatus } from 'next/link';
 import {
   useEffect,
   useState,
   type ComponentPropsWithoutRef,
 } from 'react';
+import { IntentPrefetchLink } from './IntentPrefetchLink';
 
 type WikiMainNavigationLinkProps = Omit<
-  ComponentPropsWithoutRef<typeof Link>,
+  ComponentPropsWithoutRef<typeof IntentPrefetchLink>,
   'aria-busy' | 'prefetch'
 >;
 
@@ -41,14 +42,13 @@ export function WikiMainNavigationLink({
   const [pending, setPending] = useState(false);
 
   return (
-    <Link
+    <IntentPrefetchLink
       {...props}
       aria-busy={pending ? 'true' : undefined}
       className={cn('c-wiki-main-navigation-link', className)}
-      prefetch={true}
     >
       {children}
       <PendingMarker onPendingChange={setPending} />
-    </Link>
+    </IntentPrefetchLink>
   );
 }

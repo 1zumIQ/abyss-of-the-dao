@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
@@ -10,6 +11,29 @@ import { RankingsPeriodNav } from './RankingsPeriodNav';
 import { RankingsPodium } from './RankingsPodium';
 
 const selectedSegmentsMock = vi.hoisted(() => vi.fn((): string[] => []));
+
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href,
+      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+      ...props,
+    }, children),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
 
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
@@ -48,10 +72,12 @@ describe('RankingsPodium', () => {
     expect(items).toHaveLength(3);
     expect(items[0].textContent).toContain('甲');
     expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
-    expect(screen.getByRole('link', { name: /甲/ })).toHaveAttribute(
+    const firstLink = screen.getByRole('link', { name: /甲/ });
+    expect(firstLink).toHaveAttribute(
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,
     );
+    expect(firstLink).toHaveAttribute('data-prefetch', 'false');
   });
 });
 
@@ -71,6 +97,9 @@ describe('RankingsBoardList', () => {
     expect(rows).toHaveLength(2);
     expect(rows[1].textContent).toContain('8');
     expect(rows[1].textContent).toContain('辛');
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
   });
 
   it('renders nothing for an empty board', () => {
@@ -105,6 +134,9 @@ describe('RankingsPeriodNav', () => {
     expect(previousLinks).toHaveLength(2);
     for (const link of previousLinks) {
       expect(link).toHaveAttribute('href', '/applause/rankings/weekly/2026-W30');
+    }
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
     }
     expect(screen.queryByRole('link', { name: '下一期' })).toBeNull();
   });
@@ -190,6 +222,9 @@ describe('RankingsPeriodPicker', () => {
       'aria-current',
       'page',
     );
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
   });
 
   it('switches kind tabs and marks the open year as in-progress', async () => {
