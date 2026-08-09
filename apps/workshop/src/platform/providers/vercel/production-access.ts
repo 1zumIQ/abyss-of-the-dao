@@ -3,12 +3,13 @@ import 'server-only';
 import { createVercelAdapter } from '@flags-sdk/vercel';
 import { flag, type Flag } from 'flags/next';
 
-import type {
-  WorkshopAccessFlagProvider,
+import {
+  WORKSHOP_ACCESS_FLAG_KEY,
+  type WorkshopAccessFlagProvider,
 } from '@/modules/access/server/provider';
 
 export const WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY =
-  'workshop-production-access';
+  WORKSHOP_ACCESS_FLAG_KEY;
 
 export type WorkshopAccessEntities = Readonly<{
   user: Readonly<{
@@ -24,8 +25,8 @@ let configuredFlag:
 
 function createWorkshopAccessFlag(sdkKey: string): WorkshopAccessFlag {
   return flag<boolean, WorkshopAccessEntities>({
-    key: WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY,
-    description: 'Allow a verified Discord account into the Workshop Production beta',
+    key: WORKSHOP_ACCESS_FLAG_KEY,
+    description: 'Allow a verified Discord account into Workshop preview and production',
     options: [
       { value: false, label: 'Blocked' },
       { value: true, label: 'Allowed' },
