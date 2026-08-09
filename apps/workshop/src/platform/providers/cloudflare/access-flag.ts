@@ -23,9 +23,7 @@ export async function evaluateWorkshopAccessFlag(
     { userId: verifiedDiscordId },
   );
   if (details.errorCode !== undefined) {
-    throw new Error(
-      `Cloudflare Flagship evaluation failed: ${details.errorCode}`,
-    );
+    throw new Error('Cloudflare Flagship evaluation failed');
   }
   return details.value;
 }
