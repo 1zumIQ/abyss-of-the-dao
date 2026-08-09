@@ -133,6 +133,14 @@
 }
 
 .c-character-modal__media {
+  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
+  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
+  --portrait-control-gap: 0.375rem;
+  --portrait-control-block-clearance: calc(
+    var(--modal-header-controls-offset, 1.125rem)
+    + var(--portrait-control-size)
+    + var(--portrait-control-gap)
+  );
   position: relative;
   isolation: isolate;
   display: flex;
@@ -173,7 +181,7 @@
   --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
   --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
-  right: var(--modal-header-controls-inline-offset, 1.125rem);
+  right: var(--portrait-control-edge-inset);
   bottom: var(--modal-header-controls-offset, 1.125rem);
   z-index: var(--z-modal-absolute);
   block-size: var(--modal-header-control-size, 2.125rem);
@@ -226,6 +234,12 @@
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-y;
+}
+
+/* A vertical switch is the same component on the block axis. */
+.c-portrait-switch--vertical {
+  flex-direction: column;
+  touch-action: pan-x;
 }
 
 .c-portrait-switch__button {
@@ -330,7 +344,7 @@
 }
 
 .c-portrait-switch--indices .c-portrait-switch__button:active:not([data-active="true"]) {
-  transform: translateY(0.0625rem);
+  transform: scale(0.94);
 }
 
 .c-portrait-switch--indices .c-portrait-switch__button:focus-visible {
@@ -338,20 +352,62 @@
   outline-offset: 0.0625rem;
 }
 
+/* Full-media positioning layer; empty space stays transparent to the portrait preview trigger. */
 .c-character-modal__portrait-controls {
   position: absolute;
-  left: var(--modal-header-controls-inline-offset, 1.125rem);
-  bottom: var(--modal-header-controls-offset, 1.125rem);
+  inset: 0;
   z-index: var(--z-modal-absolute);
   display: flex;
-  align-items: center;
-  gap: 0.375rem;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: var(--portrait-control-gap);
+  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
+  padding-inline-start: var(--portrait-control-edge-inset);
+  pointer-events: none;
 }
 
 .c-character-modal__portrait-controls .c-portrait-switch {
-  --portrait-switch-button-size: calc(var(--modal-header-control-size, 2.125rem) - 0.5rem);
+  --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
   position: relative;
   flex: 0 0 auto;
+  pointer-events: auto;
+}
+
+@media (max-width: 45rem) {
+  /* The rail shares the close/applause edge and fits between their block-axis clearances. */
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical {
+    --portrait-switch-button-size: max(
+      0.625rem,
+      min(
+        calc(var(--portrait-control-size) - 0.5rem),
+        calc(
+          (
+            100cqh
+            - var(--portrait-control-block-clearance)
+            - var(--portrait-control-block-clearance)
+            - 0.5rem
+          )
+          / var(--portrait-switch-segment-count)
+          - var(--portrait-switch-gap)
+        )
+      )
+    );
+    position: absolute;
+    top: 50%;
+    right: var(--portrait-control-edge-inset);
+    left: auto;
+    bottom: auto;
+    max-height: calc(100cqh - 0.25rem);
+    overflow: hidden;
+    transform: translateY(-50%);
+  }
+
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
+    .c-portrait-switch__button {
+    font-size: min(0.8125rem, var(--portrait-switch-button-size));
+  }
 }
 
 .c-character-detail__portrait-switch {

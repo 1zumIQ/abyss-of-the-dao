@@ -361,6 +361,60 @@ describe('CharacterDetailContent', () => {
     expect(onPortraitVariantChange).toHaveBeenCalledWith('male');
   });
 
+  it.each([
+    {
+      label: 'female',
+      character: han,
+      switchName: '使用女版立绘',
+      mainPortrait: hanMalePortrait,
+      previewPortrait: hanFemalePortrait,
+    },
+    {
+      label: 'special',
+      character: su,
+      switchName: '使用特殊立绘',
+      mainPortrait: suDefaultPortrait,
+      previewPortrait: suSpecialPortrait,
+    },
+  ])('previews the $label portrait group on hover without committing', ({
+    character,
+    switchName,
+    mainPortrait,
+    previewPortrait,
+  }) => {
+    const onPortraitVariantChange = vi.fn();
+
+    render(
+      <CharacterDetailContent
+        character={character}
+        version="v52"
+        navigationCharacters={[character]}
+        favorite={false}
+        activePortraitVariant="male"
+        onPortraitVariantChange={onPortraitVariantChange}
+      />,
+    );
+
+    const variantSwitch = screen.getByRole('switch', { name: switchName });
+    fireEvent.pointerEnter(variantSwitch, { pointerType: 'mouse' });
+
+    const preview = document.querySelector('.c-modal-portrait-preview');
+    const previewedThumbnail = preview?.querySelector<HTMLImageElement>(
+      '.c-modal-portrait-preview__item[data-active="true"] img',
+    );
+    expect(preview).toBeInTheDocument();
+    expect(previewedThumbnail?.src).toContain(previewPortrait.url.split('/').at(-1));
+    expect(preview?.querySelector('[data-selected="true"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: character.name })).toHaveAttribute(
+      'src',
+      mainPortrait.url,
+    );
+    expect(onPortraitVariantChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerLeave(variantSwitch, { pointerType: 'mouse' });
+    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+  });
+
   it('renders numbered illustration buttons for characters with multiple default portraits', async () => {
     const user = userEvent.setup();
     const onPortraitIndexChange = vi.fn();
@@ -385,6 +439,41 @@ describe('CharacterDetailContent', () => {
     await user.click(buttons[1]);
 
     expect(onPortraitIndexChange).toHaveBeenCalledWith(1);
+  });
+
+  it('previews adjacent portraits on desktop hover without committing the main image', () => {
+    const onPortraitIndexChange = vi.fn();
+
+    render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="male"
+        activePortraitIndex={0}
+        onPortraitIndexChange={onPortraitIndexChange}
+      />,
+    );
+
+    const group = screen.getByRole('group', { name: '切换立绘' });
+    const secondPortraitButton = screen.getByRole('button', { name: '第 2 张立绘' });
+    fireEvent.pointerEnter(secondPortraitButton, { pointerType: 'mouse' });
+
+    const preview = document.querySelector('.c-modal-portrait-preview');
+    const previewedThumbnail = preview?.querySelector<HTMLImageElement>(
+      '.c-modal-portrait-preview__item[data-active="true"] img',
+    );
+    expect(preview).toBeInTheDocument();
+    expect(previewedThumbnail?.src).toContain('su-default-2.webp');
+    expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute(
+      'src',
+      suDefaultPortrait.url,
+    );
+    expect(onPortraitIndexChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
   });
 
   it('shows the indexed default portrait when an illustration is selected', () => {

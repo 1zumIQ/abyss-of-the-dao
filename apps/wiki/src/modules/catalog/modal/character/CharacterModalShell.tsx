@@ -1273,6 +1273,7 @@ function CharacterModalShellContent({
                 onBeforeOpen={prepareStatsOpen}
               />
             )}
+            isMobileViewport={isMobileViewport}
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}
