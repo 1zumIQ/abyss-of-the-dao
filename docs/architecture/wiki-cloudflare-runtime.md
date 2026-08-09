@@ -134,7 +134,7 @@ DOM identity，继续作为标准路径。
 
 另一个实测差异：导航到 `/modal/**` 时，vinext client router 保留背景 slot 的 page
 叶子，但会丢弃其上方的 segment layout。因此使用该 transport 的 Changelog page 必须自己
-渲染完整 shell：`app/changelog/page.tsx`
+渲染完整 shell：`app/(route-modal)/changelog/page.tsx`
 已合并原 `changelog/layout.tsx` 的 header/app-shell/版本目录结构（layout 与遗留的
 `default.tsx` 一并删除），否则桌面端打开 modal 时背景会丢layout、宽度占满全屏。
 

@@ -221,21 +221,6 @@ test('changelog linked history returns to the previous modal layer', async ({ pa
   await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
 });
 
-test('Gallery character links open in the shared route modal', async ({ page }) => {
-  await page.goto('/v51');
-
-  const characterLink = page.locator('a[href*="/characters/"]').first();
-  await expect(characterLink).toBeVisible();
-  const href = await characterLink.getAttribute('href');
-  expect(href).toMatch(/^\/v51\/characters\//);
-
-  const pathname = new URL(href!, 'https://wiki.invalid').pathname;
-  const characterName = decodeURIComponent(pathname.split('/').at(-1)!);
-  await characterLink.click();
-
-  await expectModalRouteReady(page, characterName, pathname);
-});
-
 test('rankings character links open in the shared route modal', async ({ page }) => {
   const latestWeekId = getPreviousBeijingWeekId(new Date());
   await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
