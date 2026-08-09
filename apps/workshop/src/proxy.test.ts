@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   classifyWorkshopAccessRequest,
   createWorkshopAccessProxy,
-  createWorkshopProductionAccessPolicy,
+  createWorkshopAccessPolicy,
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
   WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
@@ -22,7 +22,7 @@ import {
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
   WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
   WORKSHOP_WORKFLOW_ROOT_PATH,
-  type WorkshopProductionAccessResult,
+  type WorkshopAccessResult,
 } from '@/modules/access/server';
 
 const { config: PROXY_CONFIG } = await vi.importActual<{
@@ -37,7 +37,7 @@ function workshopRequest(
   return new NextRequest(`https://${host}${pathname}`, init);
 }
 
-function accessProxy(result: WorkshopProductionAccessResult) {
+function accessProxy(result: WorkshopAccessResult) {
   const readAccess = vi.fn(async () => result);
   return {
     readAccess,
@@ -159,9 +159,9 @@ describe('Workshop access Proxy coverage', () => {
     pathname,
     method,
   ) => {
-    const readAccess = vi.fn(async (): Promise<WorkshopProductionAccessResult> => ({
+    const readAccess = vi.fn(async (): Promise<WorkshopAccessResult> => ({
       kind: 'allowed',
-      source: 'non-production',
+      source: 'development',
     }));
     const proxy = createWorkshopAccessProxy({
       readAccess,
@@ -257,10 +257,10 @@ describe('Workshop access Proxy coverage', () => {
     expect(gate.readAccess).toHaveBeenCalledOnce();
   });
 
-  it('adds Production cache and indexing headers without forwarding authority', async () => {
+  it('adds deployment gate headers without forwarding authority', async () => {
     const gate = accessProxy({
       kind: 'allowed',
-      source: 'production-flag',
+      source: 'access-flag',
     });
 
     const response = await gate.proxy(workshopRequest('/workshop/api/admin'));
@@ -278,7 +278,7 @@ describe('Workshop access Proxy coverage', () => {
 
   it('does not expose the verified targeting subject in a rejected response', async () => {
     const verifiedSubject = 'opaque-verified-subject';
-    const policy = createWorkshopProductionAccessPolicy({
+    const policy = createWorkshopAccessPolicy({
       readSession: async () => ({
         principal: { provider: 'discord', subject: verifiedSubject },
         identitySnapshot: {
@@ -289,7 +289,6 @@ describe('Workshop access Proxy coverage', () => {
         issuedAt: 1_722_000_000,
       }),
       accessProvider: {
-        isConfigured: () => true,
         evaluate: async () => false,
       },
     });
@@ -313,10 +312,10 @@ describe('Workshop access Proxy coverage', () => {
     expect(responseSurface).not.toContain(verifiedSubject);
   });
 
-  it('leaves non-Production responses byte-for-byte outside the temporary gate', async () => {
+  it('leaves Development responses byte-for-byte outside the temporary gate', async () => {
     const gate = accessProxy({
       kind: 'allowed',
-      source: 'non-production',
+      source: 'development',
     });
 
     const response = await gate.proxy(workshopRequest('/workshop'));
@@ -346,13 +345,12 @@ describe('Workshop access Proxy coverage', () => {
     expect(gate.readAccess).toHaveBeenCalledTimes(2);
   });
 
-  it('does not treat client overrides or DPoP credentials as Production access', async () => {
+  it('does not treat client overrides or DPoP credentials as deployment access', async () => {
     const readSession = vi.fn(async () => null);
     const evaluateFlag = vi.fn(async () => true);
-    const policy = createWorkshopProductionAccessPolicy({
+    const policy = createWorkshopAccessPolicy({
       readSession,
       accessProvider: {
-        isConfigured: () => true,
         evaluate: evaluateFlag,
       },
     });

@@ -1,6 +1,6 @@
 ---
 feature: workshop-cloudflare-flagship-access
-status: designed
+status: in-progress
 updated: 2026-08-10
 branch: compose/workshop-cloudflare-flagship
 commits:

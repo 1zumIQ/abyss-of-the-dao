@@ -9,12 +9,9 @@ export const workshopProductionAccessRecordSchemaV1 = z.strictObject({
   }),
 });
 
-export type WorkshopProductionAccessProvider = Readonly<{
-  isConfigured(
-    environment: Readonly<Record<string, string | undefined>>,
-  ): boolean;
+export type WorkshopAccessFlagProvider = Readonly<{
   evaluate(
-    verifiedDiscordSubject: string,
+    verifiedDiscordId: string,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<boolean>;
 }>;
