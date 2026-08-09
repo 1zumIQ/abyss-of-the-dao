@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-03
+> 最近更新：2026-08-10
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -54,6 +54,15 @@ Cloudflare adapters，构建入口必须显式单选一组实现。Vercel 只作
 和 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)。目标明确排除用
 Cloudflare Pipelines 代替 durable execution，也不迁移 Upstash。Neon 的现有 schema、
 表、约束和 migration lineage 在本次迁移中冻结，不允许生成或修改数据库迁移。
+
+Workshop 的临时 access gate 同时覆盖 Preview 与 Production。业务 policy 只依赖
+`WorkshopAccessFlagProvider` 窄端口：Vercel adapter 通过 Vercel Flags 的 `user.id`，
+Cloudflare adapter 通过 `WORKSHOP_ACCESS_FLAGS` Flagship binding 的 `userId`，两者都
+直接使用当前请求已验证的 raw Discord ID 和兼容 key
+`workshop-production-access`。Cloudflare Preview/Production 共用一个 Flagship app，
+Development/未设置环境在 Auth 与 flag I/O 前放行；不存在 KV 兼容读取、双写或运行时
+provider fallback。完整边界见
+[`workshop-production-access-gate.md`](./workshop-production-access-gate.md)。
 
 ## 1. 架构原则
 

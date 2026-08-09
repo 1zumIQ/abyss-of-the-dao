@@ -1,20 +1,10 @@
 import 'server-only';
 
-import { z } from 'zod';
+export const WORKSHOP_ACCESS_FLAG_KEY = 'workshop-production-access';
 
-export const workshopProductionAccessRecordSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
-  data: z.strictObject({
-    allowed: z.boolean(),
-  }),
-});
-
-export type WorkshopProductionAccessProvider = Readonly<{
-  isConfigured(
-    environment: Readonly<Record<string, string | undefined>>,
-  ): boolean;
+export type WorkshopAccessFlagProvider = Readonly<{
   evaluate(
-    verifiedDiscordSubject: string,
+    verifiedDiscordId: string,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<boolean>;
 }>;

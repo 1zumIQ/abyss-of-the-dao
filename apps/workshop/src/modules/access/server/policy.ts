@@ -5,19 +5,19 @@ import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
 import {
-  workshopProductionAccessProvider,
+  workshopAccessFlagProvider,
 } from '#workshop/provider/production-access';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
 import type {
-  WorkshopProductionAccessProvider,
+  WorkshopAccessFlagProvider,
 } from './provider';
 
-export type WorkshopProductionAccessResult =
+export type WorkshopAccessResult =
   | Readonly<{
       kind: 'allowed';
-      source: 'non-production' | 'production-flag';
+      source: 'development' | 'access-flag';
     }>
   | Readonly<{ kind: 'unauthenticated' }>
   | Readonly<{ kind: 'denied' }>
@@ -26,34 +26,34 @@ export type WorkshopProductionAccessResult =
       reason: 'deployment-environment' | 'session' | 'flags';
     }>;
 
-type WorkshopProductionAccessDependencies = Readonly<{
+type WorkshopAccessDependencies = Readonly<{
   readSession: typeof readVerifiedAuthSession;
-  accessProvider: WorkshopProductionAccessProvider;
+  accessProvider: WorkshopAccessFlagProvider;
 }>;
 
-const ALLOWED_OUTSIDE_PRODUCTION = Object.freeze({
+const ALLOWED_IN_DEVELOPMENT = Object.freeze({
   kind: 'allowed',
-  source: 'non-production',
+  source: 'development',
 } as const);
 const UNAUTHENTICATED = Object.freeze({ kind: 'unauthenticated' } as const);
 const DENIED = Object.freeze({ kind: 'denied' } as const);
 
 function unavailable(
-  reason: Extract<WorkshopProductionAccessResult, { kind: 'unavailable' }>['reason'],
-): WorkshopProductionAccessResult {
+  reason: Extract<WorkshopAccessResult, { kind: 'unavailable' }>['reason'],
+): WorkshopAccessResult {
   return Object.freeze({ kind: 'unavailable', reason });
 }
 
-export function createWorkshopProductionAccessPolicy(
-  dependencies: WorkshopProductionAccessDependencies = {
+export function createWorkshopAccessPolicy(
+  dependencies: WorkshopAccessDependencies = {
     readSession: readVerifiedAuthSession,
-    accessProvider: workshopProductionAccessProvider,
+    accessProvider: workshopAccessFlagProvider,
   },
 ) {
-  return async function readWorkshopProductionAccess(
+  return async function readWorkshopAccess(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> = process.env,
-  ): Promise<WorkshopProductionAccessResult> {
+  ): Promise<WorkshopAccessResult> {
     let deployment;
     try {
       deployment = readWorkshopRuntimeEnvironment(environment);
@@ -61,10 +61,10 @@ export function createWorkshopProductionAccessPolicy(
       return unavailable('deployment-environment');
     }
     if (deployment === null) {
-      return ALLOWED_OUTSIDE_PRODUCTION;
+      return ALLOWED_IN_DEVELOPMENT;
     }
-    if (deployment === 'preview' || deployment === 'development') {
-      return ALLOWED_OUTSIDE_PRODUCTION;
+    if (deployment === 'development') {
+      return ALLOWED_IN_DEVELOPMENT;
     }
 
     let session: Awaited<ReturnType<typeof readVerifiedAuthSession>>;
@@ -78,17 +78,13 @@ export function createWorkshopProductionAccessPolicy(
     if (!session) return UNAUTHENTICATED;
     if (session.principal.provider !== 'discord') return unavailable('session');
 
-    if (!dependencies.accessProvider.isConfigured(environment)) {
-      return unavailable('flags');
-    }
-
     try {
       const allowed = await dependencies.accessProvider.evaluate(
         session.principal.subject,
         environment,
       );
       return allowed
-        ? Object.freeze({ kind: 'allowed', source: 'production-flag' })
+        ? Object.freeze({ kind: 'allowed', source: 'access-flag' })
         : DENIED;
     } catch {
       return unavailable('flags');
@@ -96,5 +92,4 @@ export function createWorkshopProductionAccessPolicy(
   };
 }
 
-export const readWorkshopProductionAccess =
-  createWorkshopProductionAccessPolicy();
+export const readWorkshopAccess = createWorkshopAccessPolicy();

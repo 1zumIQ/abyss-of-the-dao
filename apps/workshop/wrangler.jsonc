@@ -34,9 +34,11 @@
       "bucket_name": "daoyuan-workshop-local-private"
     }
   ],
-  "kv_namespaces": [
+  "flagship": [
     {
-      "binding": "WORKSHOP_ACCESS"
+      "binding": "WORKSHOP_ACCESS_FLAGS",
+      "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
+      "remote": true
     }
   ],
   "workflows": [
@@ -92,10 +94,11 @@
           "bucket_name": "daoyuan-workshop-private"
         }
       ],
-      "kv_namespaces": [
+      "flagship": [
         {
-          "binding": "WORKSHOP_ACCESS",
-          "id": "f3051d28b5cd452fab15f4672fc1857e"
+          "binding": "WORKSHOP_ACCESS_FLAGS",
+          "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
+          "remote": true
         }
       ],
       "workflows": [
@@ -151,10 +154,11 @@
           "bucket_name": "daoyuan-workshop-preview-private"
         }
       ],
-      "kv_namespaces": [
+      "flagship": [
         {
-          "binding": "WORKSHOP_ACCESS",
-          "id": "2096c2e2689f4c62945a18c0eea46a08"
+          "binding": "WORKSHOP_ACCESS_FLAGS",
+          "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
+          "remote": true
         }
       ],
       "workflows": [
