@@ -26,7 +26,7 @@ import {
   resolveModalSurface,
   type ModalSurfaceName,
 } from '../ui/modal-surface';
-import { SearchHighlightLocationProvider } from '@/shared/ui/SearchHighlight';
+import { ModalSearchHighlightProvider } from '@/modules/catalog/modal/ui/ModalSearchHighlightProvider';
 
 type ModalCharacterRouteViewData =
   | {
@@ -153,7 +153,7 @@ function FoundModalCharacterRouteView({
   }
 
   return (
-    <SearchHighlightLocationProvider>
+    <ModalSearchHighlightProvider>
       <CharacterModalShell
         character={characterResource.data.character}
         version={version}
@@ -162,7 +162,7 @@ function FoundModalCharacterRouteView({
         availableVersions={characterResource.data.versionsWithCharacter}
         surface={surface}
       />
-    </SearchHighlightLocationProvider>
+    </ModalSearchHighlightProvider>
   );
 }
 
@@ -177,14 +177,14 @@ export function ModalCharacterRouteView({
 }) {
   if (data.kind === 'missing-in-version') {
     return (
-      <SearchHighlightLocationProvider>
+      <ModalSearchHighlightProvider>
         <MissingCharacterModalShell
           name={data.canonicalName}
           version={version}
           availableVersions={data.versionsWithCharacter}
           surface={surface}
         />
-      </SearchHighlightLocationProvider>
+      </ModalSearchHighlightProvider>
     );
   }
 
