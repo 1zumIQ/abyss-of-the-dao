@@ -106,6 +106,7 @@ describe('Cloudflare Wiki image optimization', () => {
     );
     expect(response?.headers.get('Set-Cookie')).toBeNull();
     expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
   });
 
   it('delegates unrelated image requests to vinext without becoming a remote proxy', async () => {
@@ -148,6 +149,7 @@ describe('Cloudflare Wiki image optimization', () => {
       const response = await handleWikiImageOptimization(request, provider.environment);
       expect(response?.status).toBe(400);
       expect(response?.headers.get('Cache-Control')).toBe('no-store');
+      expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     }
 
     const methodResponse = await handleWikiImageOptimization(
@@ -156,6 +158,7 @@ describe('Cloudflare Wiki image optimization', () => {
     );
     expect(methodResponse?.status).toBe(405);
     expect(methodResponse?.headers.get('Allow')).toBe('GET');
+    expect(methodResponse?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

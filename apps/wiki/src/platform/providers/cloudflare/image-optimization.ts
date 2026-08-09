@@ -10,6 +10,8 @@ import {
   WIKI_IMAGE_QUALITY,
 } from '@/platform/image';
 
+import { wikiResponseHeaders } from '../response-headers';
+
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
 const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
@@ -41,13 +43,13 @@ export type WikiImageOptimizationEnvironment = Readonly<{
 function errorResponse(status: number, message: string, allow?: string): Response {
   return new Response(message, {
     status,
-    headers: {
+    headers: wikiResponseHeaders({
       ...(allow ? { Allow: allow } : {}),
       'Cache-Control': 'no-store',
       'Cloudflare-CDN-Cache-Control': 'no-store',
       'Content-Type': 'text/plain; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
-    },
+    }),
   });
 }
 
@@ -110,7 +112,7 @@ function upstreamImageRequest(assetOrigin: string, assetPath: string): Request {
 }
 
 function optimizedImageResponse(response: Response): Response {
-  const headers = new Headers(response.headers);
+  const headers = wikiResponseHeaders(response.headers);
   headers.delete('Set-Cookie');
   headers.set('Cache-Control', IMAGE_CACHE_CONTROL);
   headers.set('Cloudflare-CDN-Cache-Control', IMAGE_CDN_CACHE_CONTROL);

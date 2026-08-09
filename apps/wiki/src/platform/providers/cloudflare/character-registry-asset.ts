@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { wikiResponseHeaders } from '../response-headers';
+
 /**
  * Serve the public character registry with the CORS contract the asset
  * infrastructure would otherwise drop: Workers Static Assets serve
@@ -13,7 +15,6 @@ const CHARACTER_REGISTRY_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
   'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
   'X-Content-Type-Options': 'nosniff',
-  'X-Daoyuan-Zone': 'wiki',
 });
 
 type AssetFetcher = Readonly<{
@@ -29,7 +30,7 @@ export async function serveCharacterRegistryAsset(
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
 
   const response = await assets.fetch(request);
-  const headers = new Headers(response.headers);
+  const headers = wikiResponseHeaders(response.headers);
   for (const [key, value] of Object.entries(CHARACTER_REGISTRY_HEADERS)) {
     headers.set(key, value);
   }

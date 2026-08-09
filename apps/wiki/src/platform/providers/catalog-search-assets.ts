@@ -2,8 +2,9 @@ import 'server-only';
 
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 
+import { wikiResponseHeaders } from './response-headers';
+
 const CATALOG_SEARCH_ASSET_PREFIX = '/_daoyuan/catalog-search';
-const NO_STORE_HEADERS = Object.freeze({ 'Cache-Control': 'no-store' });
 
 export function catalogSearchAssetPath(
   version: ConcreteVersionKey,
@@ -22,5 +23,8 @@ export function rejectDirectCatalogSearchAssetRequest(
   ) {
     return null;
   }
-  return new Response(null, { status: 404, headers: NO_STORE_HEADERS });
+  return new Response(null, {
+    status: 404,
+    headers: wikiResponseHeaders({ 'Cache-Control': 'no-store' }),
+  });
 }
