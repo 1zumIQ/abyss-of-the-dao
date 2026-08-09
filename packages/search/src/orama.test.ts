@@ -13,7 +13,7 @@ const documents = [
     title: '林若悠',
     aliases: ['若悠'],
     keywords: ['玉灵宫'],
-    content: '来自天南的修士',
+    content: '林若悠来自玉灵宫，是天南修士',
     pinyin: ['linruoyou', 'ruoyou', 'yulinggong'],
     pinyinInitials: 'lry',
   },
@@ -22,7 +22,7 @@ const documents = [
     title: '林若',
     aliases: [],
     keywords: ['归元宗'],
-    content: '游历北境',
+    content: '一名女子游历北境',
     pinyin: ['linruo', 'guiyuanzong'],
     pinyinInitials: 'lr',
   },
@@ -42,6 +42,21 @@ async function restored() {
   });
 }
 
+function searchProvider() {
+  return createOramaSearchProvider({
+    provider: 'orama',
+    documentCount: documents.length,
+    loadIndex: restored,
+    tiers: {
+      titleExact: 0,
+      important: 1,
+      pinyin: 2,
+      content: 3,
+      pinyinInitials: 4,
+    },
+  });
+}
+
 describe('Orama search adapter', () => {
   it('restores and validates every document through public search results', async () => {
     const index = await restored();
@@ -52,18 +67,7 @@ describe('Orama search adapter', () => {
   });
 
   it('combines hard tiers before engine score', async () => {
-    const provider = createOramaSearchProvider({
-      provider: 'orama',
-      documentCount: documents.length,
-      loadIndex: restored,
-      tiers: {
-        titleExact: 0,
-        important: 1,
-        pinyin: 2,
-        content: 3,
-        pinyinInitials: 4,
-      },
-    });
+    const provider = searchProvider();
     const signal = new AbortController().signal;
 
     const exact = await provider.search('林若悠', signal);
@@ -81,5 +85,21 @@ describe('Orama search adapter', () => {
     if (initials.status === 'success') {
       expect(initials.hits.find(({ key }) => key === 'character:1')?.matchTier).toBe(4);
     }
+  });
+
+  it('requires every query token to match within a tier query', async () => {
+    const provider = searchProvider();
+    const signal = new AbortController().signal;
+
+    const matching = await provider.search('林若悠 玉灵宫', signal);
+    expect(matching).toMatchObject({
+      status: 'success',
+      hits: [
+        expect.objectContaining({ key: 'character:1', matchTier: 3 }),
+      ],
+    });
+
+    const partial = await provider.search('女客人', signal);
+    expect(partial).toMatchObject({ status: 'success', hits: [] });
   });
 });

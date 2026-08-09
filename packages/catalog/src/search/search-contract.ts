@@ -36,7 +36,7 @@ export const CATALOG_SEARCH_FORMAT = Object.freeze({
   tokenizerFingerprint:
     `orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=${CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256}`,
   rankingFingerprint:
-    'catalog-ranking:v1:exact,important,pinyin,content,initials:boost=3,2,1:bm25',
+    'catalog-ranking:v2:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:bm25',
 } as const);
 
 export const CATALOG_SEARCH_LIMITS = Object.freeze({
