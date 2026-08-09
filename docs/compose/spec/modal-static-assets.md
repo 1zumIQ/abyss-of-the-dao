@@ -1,9 +1,9 @@
 ---
 feature: modal-static-assets
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-static-assets
-commits: 0d12268a2..7efe8702 (initial delivery, independently reviewed); post-deployment amendment pending
+commits: 0d12268a2..7efe8702 (initial delivery, independently reviewed); c96dd8a7c (post-deployment amendment, independently reviewed)
 ---
 
 # Modal Static Assets and Lazy Page Cache
@@ -12,7 +12,7 @@ commits: 0d12268a2..7efe8702 (initial delivery, independently reviewed); post-de
 
 Delivered the lazy CDN-backed page cache architecture and removed the eager canonical replay subsystem. The reviewed implementation is `0d12268a2..7efe8702`; an independent reviewer passed spec compliance, correctness, and codebase consistency with no critical or high-severity finding. The review's one medium documentation finding—making the Vinext static-RSC patch an explicit, removable dependency—is resolved in S4 and this report.
 
-### Post-deployment amendment (in progress)
+### Post-deployment amendment (delivered)
 
 The deployed `/v52` and `/v53` route families retain the intended HTML, context-free RSC, modal JSON, and image cache boundaries, but the supplied HARs and a live browser trace exposed two client delivery regressions. Main-navigation links used Next's automatic loading-shell prefetch, which Vinext marks non-reusable for navigation; after the modal slot header stabilizes, an otherwise equivalent decoded payload is also rejected and fetched again as a mounted `no-store` variant. Character modal asset loading clears the local opening handoff before the immutable JSON resolves, while the opening CSS initially hides the decoded thumbnail. S7-S9 and T16-T19 amend the delivered contract without disabling prefetch or weakening mounted/contextual cache isolation.
 
