@@ -1,9 +1,9 @@
 import 'server-only';
 
 export {
-  createWorkshopProductionAccessPolicy,
-  readWorkshopProductionAccess,
-  type WorkshopProductionAccessResult,
+  createWorkshopAccessPolicy,
+  readWorkshopAccess,
+  type WorkshopAccessResult,
 } from './policy';
 export {
   classifyWorkshopAccessRequest,

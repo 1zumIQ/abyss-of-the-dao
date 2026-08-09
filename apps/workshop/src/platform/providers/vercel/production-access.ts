@@ -3,12 +3,13 @@ import 'server-only';
 import { createVercelAdapter } from '@flags-sdk/vercel';
 import { flag, type Flag } from 'flags/next';
 
-import type {
-  WorkshopProductionAccessProvider,
+import {
+  WORKSHOP_ACCESS_FLAG_KEY,
+  type WorkshopAccessFlagProvider,
 } from '@/modules/access/server/provider';
 
 export const WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY =
-  'workshop-production-access';
+  WORKSHOP_ACCESS_FLAG_KEY;
 
 export type WorkshopAccessEntities = Readonly<{
   user: Readonly<{
@@ -24,8 +25,8 @@ let configuredFlag:
 
 function createWorkshopAccessFlag(sdkKey: string): WorkshopAccessFlag {
   return flag<boolean, WorkshopAccessEntities>({
-    key: WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY,
-    description: 'Allow a verified Discord account into the Workshop Production beta',
+    key: WORKSHOP_ACCESS_FLAG_KEY,
+    description: 'Allow a verified Discord account into Workshop preview and production',
     options: [
       { value: false, label: 'Blocked' },
       { value: true, label: 'Allowed' },
@@ -50,13 +51,13 @@ function sanitizedEvaluationRequest(): Request {
   });
 }
 
-export async function evaluateWorkshopProductionAccessFlag(
-  verifiedDiscordSubject: string,
+export async function evaluateWorkshopAccessFlag(
+  verifiedDiscordId: string,
   sdkKey: string,
 ): Promise<boolean> {
   return getWorkshopAccessFlag(sdkKey).run({
     identify: Object.freeze({
-      user: Object.freeze({ id: verifiedDiscordSubject }),
+      user: Object.freeze({ id: verifiedDiscordId }),
     }),
     request: sanitizedEvaluationRequest(),
   });
@@ -73,19 +74,15 @@ function flagsSdkKey(
     : null;
 }
 
-export const workshopProductionAccessProvider:
-WorkshopProductionAccessProvider = Object.freeze({
-  isConfigured(environment) {
-    return flagsSdkKey(environment) !== null;
-  },
-
-  async evaluate(verifiedDiscordSubject, environment) {
+export const workshopAccessFlagProvider:
+WorkshopAccessFlagProvider = Object.freeze({
+  async evaluate(verifiedDiscordId, environment) {
     const sdkKey = flagsSdkKey(environment);
     if (!sdkKey) {
       throw new Error('Vercel Flags is not configured');
     }
-    return evaluateWorkshopProductionAccessFlag(
-      verifiedDiscordSubject,
+    return evaluateWorkshopAccessFlag(
+      verifiedDiscordId,
       sdkKey,
     );
   },

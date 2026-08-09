@@ -1,6 +1,6 @@
 # ADR：Workshop Production 使用 Vercel Flags 控制内测准入
 
-> 状态：Accepted（D-001 至 D-019 已确认，决策已冻结）
+> 状态：Accepted historical；provider 与环境范围已由 2026-08-10 修订
 >
 > 日期：2026-07-25
 >
@@ -9,6 +9,14 @@
 > 部署上位 ADR：[`2026-07-16-monorepo-turborepo-multi-zone.md`](./2026-07-16-monorepo-turborepo-multi-zone.md)
 >
 > 认证事实源：[`../architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md)
+
+> 2026-08-10 修订：当前门禁同时覆盖 Preview 与 Production；Vercel 继续使用
+> Vercel Flags，Cloudflare 使用原生 Flagship binding，两端都直接以 verified raw
+> Discord ID targeting。当前事实源见
+> [`workshop-production-access-gate.md`](../architecture/workshop-production-access-gate.md)
+> 与
+> [`workshop-cloudflare-flagship-access`](../compose/spec/workshop-cloudflare-flagship-access.md)。
+> 本文以下 Vercel-only、Production-only 内容保留为历史决策背景，不再描述当前完整实现。
 
 > 2026-07-27 临时执行状态：质量整改期间，Wiki、Workshop 与 Scripts 均关闭
 > `main` 自动 Production。本文保留内测准入的目标设计，但发布序列与 D-013

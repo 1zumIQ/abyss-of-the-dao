@@ -4,8 +4,8 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import {
-  readWorkshopProductionAccess,
-  type WorkshopProductionAccessResult,
+  readWorkshopAccess,
+  type WorkshopAccessResult,
 } from './policy';
 import {
   createWorkshopProviderCacheHeaders,
@@ -32,14 +32,14 @@ const WORKSHOP_MAINTENANCE_PATH = '/workshop/api/internal/maintenance';
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
 const RETRY_AFTER_SECONDS = '60';
 
-const PRODUCTION_GATE_HEADERS = Object.freeze({
+const ACCESS_GATE_HEADERS = Object.freeze({
   ...createWorkshopProviderCacheHeaders('no-store'),
   'X-Daoyuan-Zone': 'workshop',
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
 } satisfies Readonly<Record<string, string>>);
 
-const PRODUCTION_GATE_REJECTION_HEADERS = Object.freeze({
-  ...PRODUCTION_GATE_HEADERS,
+const ACCESS_GATE_REJECTION_HEADERS = Object.freeze({
+  ...ACCESS_GATE_HEADERS,
   'Cache-Control': 'private, no-store',
 } satisfies Readonly<Record<string, string>>);
 
@@ -102,7 +102,7 @@ export function classifyWorkshopAccessRequest(
 }
 
 type WorkshopAccessProxyDependencies = Readonly<{
-  readAccess: typeof readWorkshopProductionAccess;
+  readAccess: typeof readWorkshopAccess;
   environment?: Readonly<Record<string, string | undefined>>;
 }>;
 
@@ -126,7 +126,7 @@ function assertNever(_value: never): never {
 }
 
 function rejectedApiResponse(
-  result: Exclude<WorkshopProductionAccessResult, { kind: 'allowed' }>,
+  result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
 ): NextResponse {
   let status: 401 | 403 | 503;
   switch (result.kind) {
@@ -144,7 +144,7 @@ function rejectedApiResponse(
   }
   const response = setHeaders(
     new NextResponse(null, { status }),
-    PRODUCTION_GATE_REJECTION_HEADERS,
+    ACCESS_GATE_REJECTION_HEADERS,
   );
   if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
   return response;
@@ -152,7 +152,7 @@ function rejectedApiResponse(
 
 function rejectedPageResponse(
   request: NextRequest,
-  result: Exclude<WorkshopProductionAccessResult, { kind: 'allowed' }>,
+  result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
 ): NextResponse {
   const destination = request.nextUrl.clone();
   switch (result.kind) {
@@ -170,20 +170,20 @@ function rejectedPageResponse(
   destination.hash = '';
   return setHeaders(
     NextResponse.rewrite(destination),
-    PRODUCTION_GATE_REJECTION_HEADERS,
+    ACCESS_GATE_REJECTION_HEADERS,
   );
 }
 
 function disabledZoneResponse(): NextResponse {
   return setHeaders(
     new NextResponse(null, { status: 404 }),
-    PRODUCTION_GATE_REJECTION_HEADERS,
+    ACCESS_GATE_REJECTION_HEADERS,
   );
 }
 
 export function createWorkshopAccessProxy(
   dependencies: WorkshopAccessProxyDependencies = {
-    readAccess: readWorkshopProductionAccess,
+    readAccess: readWorkshopAccess,
   },
 ) {
   return async function workshopAccessProxy(
@@ -205,8 +205,8 @@ export function createWorkshopAccessProxy(
     const access = await dependencies.readAccess(request);
     switch (access.kind) {
       case 'allowed':
-        return access.source === 'production-flag'
-          ? setHeaders(NextResponse.next(), PRODUCTION_GATE_HEADERS)
+        return access.source === 'access-flag'
+          ? setHeaders(NextResponse.next(), ACCESS_GATE_HEADERS)
           : NextResponse.next();
       case 'unauthenticated':
       case 'denied':
