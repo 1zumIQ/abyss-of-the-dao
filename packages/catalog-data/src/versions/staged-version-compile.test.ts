@@ -63,7 +63,9 @@ describe('staged Catalog version compile contract', () => {
 
     const diagnostics = compileAppWithOverrides(overrides);
     expect(formatDiagnostics(diagnostics)).toEqual([]);
-  }, 60_000);
+    // The full-app TypeScript program must stay within budget even when a
+    // second parallel turbo test run shares the machine.
+  }, 120_000);
 });
 
 function read(pathname: string): string {

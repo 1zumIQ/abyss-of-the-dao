@@ -59,6 +59,13 @@ export default defineConfig({
   test: {
     clearMocks: true,
     environment: 'jsdom',
+    // Bound concurrent workers while Turbo runs the other workspaces (and
+    // parallel turbo test gates), matching the Workshop and catalog-data
+    // suites. The gallery SSR tests otherwise exceed Vitest's 5s default.
+    maxWorkers: '33%',
+    pool: 'forks',
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     exclude: [
       ...configDefaults.exclude,
       'scratch/**',

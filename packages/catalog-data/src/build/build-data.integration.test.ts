@@ -258,9 +258,10 @@ describe('real data build', () => {
   });
 
   it('writes dataset module artifacts and removes stale dataset character files', async () => {
-    const testOutputRoot = path.join(root, '.next/tmp-datasets-test');
-    // Ensure clean start
-    fs.rmSync(testOutputRoot, { recursive: true, force: true });
+    // A unique output root keeps concurrent parallel turbo test runs (and the
+    // pre-commit check:affected gate) from deleting each other's build state.
+    fs.mkdirSync(path.join(root, '.next'), { recursive: true });
+    const testOutputRoot = fs.mkdtempSync(path.join(root, '.next/tmp-datasets-test-'));
 
     const staleCharacterPath = path.join(testOutputRoot, 'generated/catalog/v52/characters/999999.json');
     fs.mkdirSync(path.dirname(staleCharacterPath), { recursive: true });
