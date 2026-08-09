@@ -1,62 +1,14 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: delivered
+status: designed
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
-commits: 6b0ab5b0cf772378a13573f20d9573c42b3375a5..e6ba81ada64c0bdf2c69d04b99226bc822f18041
+commits:
 ---
 
 # Modal Portrait Thumbnail Preview
 
 ## Report
-
-**What was built** — The existing modal portrait preview now adapts only the
-numeric picker whose active group exceeds four images on mobile: its shared
-switch component changes to a top-to-bottom rail on the media's right edge,
-while normal/female/special remains a horizontal switch at bottom-left. The
-same discriminated preview state selects a compact vertical five-card filmstrip
-for that rail; desktop and mobile groups of four or fewer retain the original
-horizontal strip, and variant targets retain the stacked multi-card preview.
-
-The shared drag hook now resolves either X or Y without duplicating gesture
-logic. It captures the axis at touch start and preserves threshold, resistance,
-flick, preview cleanup, release, cancel, and modal gesture isolation semantics.
-The modal reuses its existing viewport signal, its controls layer passes pointer
-events only through actual controls, and size-container units compact both rail
-and preview inside short media heights. Existing compressed thumbnails, blur
-placeholder, decoded-thumbnail handoff, routes, focus order, and modal geometry
-remain unchanged.
-
-**Verification** — Test-first work produced two vertical-gesture failures and
-four controls-boundary failures before implementation. The final focused suite
-passed 7 files and 140 tests; Wiki typecheck and full Wiki lint passed. The
-implementation commit's pre-commit gate completed all 41 affected tasks,
-including 1,504 passing Wiki tests (34 environment-dependent skips) and module
-boundary validation across 3,291 production sources. Real-browser inspection
-covered light and dark themes, 390×844 mobile and 1280×800 desktop, seven-image
-expanded/collapsed rails, five-card vertical preview, horizontal variant stack,
-desktop horizontal strip, a two-image representative for the mobile `≤4`
-layout, and 667×375 short-height containment; the console remained clean. The
-exact four/five threshold is component-tested. Reduced-motion behavior was
-verified from the direct animation/transition overrides rather than a separate
-emulated browser run. The existing `modal-opening-layout` Playwright test is
-`PRE-EXISTING`: it stops before opening a modal because it expects the obsolete
-heading `《道渊》人物小全` instead of the current `道渊 WIKI 人物小全`. A fresh
-independent review passed spec compliance, correctness/accessibility, and
-codebase consistency with no critical findings.
-
-**Journey log**
-
-- Real v53 data confirmed 李铭 has seven default portraits, making the original
-  bottom-row collision deterministic rather than hypothetical.
-- The axis was added to the shared drag primitive and only the numeric switch
-  received orientation, keeping variant behavior structurally horizontal.
-- A full-media pointer-through layer separated bottom-left variants from the
-  right rail without changing DOM or Tab order.
-- Pre-commit review exposed short-height clipping; existing size containment
-  enabled a container-relative fix without scrolling, pagination, or device
-  breakpoints.
-- Final review approved the recorded commit range with no critical findings.
 
 ## [S1] Problem
 
@@ -73,12 +25,13 @@ codebase consistency with no critical findings.
 - 预览作用于人物 modal 中现有 variant 控件和当前 variant 的数字控件；男版、女版、特殊版仍是彼此独立的有序数组，variant URL、分享与偏好语义不变。
 - 当前组少于两张时不渲染数字切换器，也不会由数字交互打开预览带；variant 预览即使目标组只有一张也要展示。多图组使用图片 URL 作为稳定渲染 key，数组 index 仅表示本次会话中的位置。
 - 预览最多同时挂载五张。数字预览以暂态 index 为中心尽量保留前后各两张，位于边缘时平移窗口补足另一侧；variant 预览与既有提交后重置首图的语义一致，从目标组首图开始取窗口。更长数组不假设固定上限。
-- 数字索引的响应式阈值严格按当前 variant 的图片数判断：移动端一至四张沿用底部横排，五张及以上改用右缘纵排；桌面无论数量均保持底部横排。variant 切换器始终是左下角横排，不随图片数量改变方向。
+- 数字索引的响应式阈值严格按当前 variant 的图片数判断：移动端一至四张沿用底部横排，五张及以上改用右缘纵排；桌面无论数量均保持底部横排。`PortraitIndexToggle` 只暴露默认关闭的 `vertical?: boolean` 作为方向 API，调用方不组合 orientation 字符串、DOM data 属性或独立纵向组件。variant 切换器始终是左下角横排，不随图片数量改变方向。
 
 ### S2.2 hover、拖动与提交
 
 - 桌面 fine pointer 进入数字分段时显示当前 variant 的底部预览带；进入 variant 控件时改为显示点击该控件将切换到的目标 variant 图片组。hover 只更新预览目标和相邻窗口，离开对应控件后关闭预览。
-- 移动端沿控件的视觉主轴拖动：底部数字和 variant 控件继续按横向位置解析，右缘纵向数字控件按纵向位置从上到下解析；超过既有拖动阈值后显示预览并更新暂态目标，松手的 nearest-segment、flick、越界阻尼与提交顺序在两个方向一致，`touchcancel` 关闭预览且不切图。
+- 移动端沿控件的视觉主轴拖动：底部数字和 variant 控件继续按横向位置解析，右缘纵向数字控件按纵向位置从上到下解析；超过既有拖动阈值后显示预览并更新暂态目标，松手的 nearest-segment、flick、越界阻尼与提交顺序在两个方向一致，`touchcancel` 关闭预览且不切图。共享 drag primitive 在手势开始时从 `vertical` 捕获主轴，纯交叉轴移动不应触发暂态目标或提交。
+- `vertical` 只旋转主轴：纵向版必须复用水平版的 button size、gap、padding、thumb、hover/focus/active、dragging、回弹与 reduced-motion 反馈；除容器高度确实不足时的统一密度收敛外，不得另设一套字号、间距或命中节奏。
 - hover 或拖动中的暂态目标不改变主图。桌面点击、键盘激活或移动端松手继续走现有提交回调；松手的 flick/nearest-segment 规则保持不变。
 - 预览带不接管点击、焦点或触摸，标记为装饰性内容；原数字按钮的名称、按下状态与键盘能力继续作为可访问交互面。
 - 两类 portrait 控件继续阻止外层 modal 的换角色/折叠手势；variant 变更、控件卸载或手势取消时清理暂态预览。variant 提交继续重置到目标组首图，预览焦点与这一既有语义一致。
@@ -92,10 +45,11 @@ codebase consistency with no critical findings.
 
 ### S2.4 视觉与布局
 
-- 预览使用当前墨绿/绢纸面板、暖金描边、柔和阴影与克制的 backdrop blur。底部数字预览使用横向胶片轨道；右缘纵向数字控件打开的预览同步改为纵向胶片，候选窗口顺序从上到下并放在控件内侧，暂态项尺寸与亮度更强、相邻项按距离逐级收敛。normal/female/special 的组预览仍在底部使用首图置顶、其余图片向两侧错位露出的叠卡牌面，表达“切换整组”而不是“指向单张”。
+- 预览使用当前墨绿/绢纸面板、暖金描边、柔和阴影与克制的 backdrop blur。`ModalPortraitPreview` 保留 `presentation?: 'strip' | 'stack'` 表达单图序列与 variant 叠卡，另以默认关闭的 `vertical?: boolean` 只控制 strip 主轴；调用方不再把 vertical 塞进 presentation 三态。底部数字预览使用横向胶片轨道；右缘纵向数字控件打开的同一预览组件同步改为纵向胶片，候选窗口顺序从上到下并放在控件内侧，暂态项尺寸与亮度更强、相邻项按距离逐级收敛。normal/female/special 的组预览仍在底部使用首图置顶、其余图片向两侧错位露出的叠卡牌面，表达“切换整组”而不是“指向单张”。
 - 桌面与移动端沿用 `45rem` 断点。移动宽度、边距和高度只使用 `rem`、viewport-relative 单位、百分比或 `clamp()`，不新增移动布局 `px` 边界。
-- portrait controls 使用覆盖媒体区但不截获事件的统一定位容器，使左下 variant、短横排数字和右缘长纵排数字可以复用同一套控件而独立排布；只有控件自身可接收指针事件，DOM 与 Tab 顺序不因视觉位置改变。
-- 右缘索引和纵向预览必须留出媒体边距，不能越出图片、遮住右上关闭按钮或左下 variant；预览窗口仍最多五张，并在 expanded/collapsed 媒体高度内收敛。两者不改变 modal 的媒体比例、expanded/collapsed 高度、loading shell 几何或 applause 控件位置，不产生外层布局跳动。
+- portrait controls 使用覆盖媒体区但不截获事件的统一定位容器，使左下 variant、短横排数字和右缘长纵排数字可以复用同一套控件而独立排布；只有控件自身可接收指针事件，DOM 与 Tab 顺序不因视觉位置改变。通用 `.c-portrait-switch--vertical` 只负责组件轴向，modal 的右缘位置由语义化 index slot 单独负责。
+- 右缘索引与右上 close、右下 applause 对齐到同一图片右缘操作轴，在两者之间的可用纵向带内居中；避让只从上下 clearance 取得，不能通过向图片中央横移一整个控件列来解决。纵向预览放在 rail 的图片内侧并复用同一 side-zone 锚点，二者间距从 rail 外尺寸与统一 gap 派生，不能分别猜测多个 control width。
+- 右缘索引和纵向预览必须留出媒体边距，不能越出图片、遮住右上关闭按钮、右下 applause 或左下 variant；预览窗口仍最多五张，并在 expanded/collapsed 媒体高度内收敛。常规移动视口维持与水平版相同的控件密度，只有可用纵向带不足时才按共享尺寸变量整体收敛。两者不改变 modal 的媒体比例、expanded/collapsed 高度、loading shell 几何或 applause 控件位置，不产生外层布局跳动。
 - 动画只使用 opacity/transform；`prefers-reduced-motion: reduce` 下取消位移和缩放过渡。暗色、亮色均从现有 tokens 派生，不引入独立色彩体系。
 
 ### S2.5 验证边界
@@ -115,6 +69,6 @@ codebase consistency with no critical findings.
 
 ## Tasks
 
-- [x] T5: 让共享 portrait drag hook 按控件实际主轴解析触摸位置，并为数字切换器增加移动端纵向布局能力 — acceptance: 横向既有行为通过，纵向代表性拖动会按 Y 位置暂态预览、先清理再提交，取消仅清理；variant 继续保持横向语义 (covers: S2.1, S2.2, S2.5)
-- [x] T6: 重构 modal portrait controls 定位层并接入五张阈值、右缘纵排数字与同步纵向缩略图预览 — acceptance: 四张移动组仍在左下横排，五张及以上移动组位于图片右缘从上到下排列且预览在其内侧纵排；桌面长组、variant 横排、压缩缩略图、blur 与 handoff 均保持原行为 (covers: S2.1-S2.4; depends: T5)
-- [x] T7: 运行定向测试、Wiki typecheck/lint、相关 modal 浏览器矩阵与必要的全仓 gate，记录实际结果 — acceptance: 所有相关验证完成，任何基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T5, T6)
+- [ ] T8: 将数字切换器方向 API 收敛为 `vertical?: boolean`，并让共享 drag/thumb primitive 仅按该属性切换主轴 — acceptance: 默认水平行为不变；开启 vertical 后组件自身形成纵向布局和可访问方向语义，Y 拖动完整复用 preview/threshold/flick/阻尼/清理/提交，纯 X 移动不触发 (covers: S2.1, S2.2, S2.5)
+- [ ] T9: 将 modal 长索引与暂态 preview 接到同一个 vertical 事实和右缘 side zone，移除分叉的纵向视觉参数 — acceptance: 390×844 的七图 rail 与 close/applause 同轴贴近图片右缘，纵向 preview 位于内侧并有与水平版一致的清晰拖动反馈；四图移动、桌面长组与 variant 均保持水平，压缩缩略图、blur 与 handoff 不变 (covers: S2.1-S2.4; depends: T8)
+- [ ] T10: 运行定向行为测试、Wiki typecheck/lint 与真实浏览器移动/桌面矩阵并完成独立审查 — acceptance: expanded/collapsed、暗/亮、常规与短高移动视口中 rail/preview 均不遮挡边角控件且交互同步；所有相关验证完成，基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T8, T9)
