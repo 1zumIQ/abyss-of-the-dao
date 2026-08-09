@@ -1,33 +1,36 @@
 ---
 feature: workshop-registry-admin-recovery
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: dev-cf
-commits: 444b49015fb3eed51a9f68842782bdbd0800f2d6..b193c2d7380dc714673821a1235f80f6a9111096
+commits: 3b1bc7d060ebeb9710c1b7b7873bdf32008ea1bd..2e4e941d1b11743dc30484425763965ad6dd5f86
 ---
 
 # Workshop Registry And Admin Recovery
 
 ## Report
 
-**What was built** — Added target-explicit, repository-owned commands that plan the public Workshop R2 CORS policy by default and require an explicit `--apply` before writing through Wrangler. An applied policy is immediately read back and must exactly match the canonical environment contract. Preview now allows `https://preview.example.com`; Production was inspected read-only and remains unchanged.
+**What was built** — RegistrySnapshot loading remains fail closed, but the browser session now retains privacy-safe reasons for source, trust, freshness, and Index integrity failures. Directory and local-adjustment UI reuse one presentation mapper to show category-specific recovery copy; `retry()` still resolves `false` and replaces the retained reason after each attempt without exposing keys, signatures, hashes, response bodies, or verifier details.
 
-Administration `403` responses now render a permission-specific state with links back to the creation center and public directory. Existing `401` login recovery, genuine `404` handling, and API authorization behavior remain unchanged. The application code was not deployed to Preview in this delivery at the user's request.
+Administration read APIs now preserve transport meaning end to end: a missing primary session is `401`, an authenticated account without a provisioned profile or management capability is `403`, banned profiles remain concealed as `404`, and genuine missing resources remain `404`. The package-governance backend-to-client-to-notice integration proves the permission-specific management copy instead of the public-content not-found page.
 
-**Verification** — PASS — focused Workshop regressions: 2 files, 9 tests. PASS — operational script safety: 1 file, 19 tests. PASS — Workshop and verification typecheck/lint. PASS — pre-commit affected gate: 41/41 tasks, including full Workshop suites; module boundaries passed for 3296 production sources. PASS — Workshop Cloudflare build. PASS — Preview CORS apply/readback, exact response header check, and live browser recovery with no registry warning, paused-adjustment state, or console error. PASS — Production dry-run reported drift without mutation. PASS — independent review of `444b49015..b193c2d73`: spec compliance, correctness, and codebase consistency with no findings.
+Cloudflare preparation and publication now bind the selected environment to the actual browser artifact. New strict v2 manifests store only a non-secret SHA-256 configuration fingerprint; historical v1 manifests report stale, future or malformed manifests fail closed, and publish/check paths attest the exact Registry client chunk before Wrangler can run. All three local Preview worktrees use the canonical site/auth and public Blob origins. No remote application deployment was performed.
+
+**Verification** — PASS — focused amendment regressions: 14 files, 95 tests; review-finding regressions: 4 files, 16 tests. PASS — Workshop typecheck and lint. PASS — repository `pnpm check`: 42/42 tasks, including 3,369 Workshop tests and all workflow suites. PASS — both implementation commits passed the affected pre-commit gate: 41/41 tasks; module boundaries passed for 3,300 production sources. PASS — final-HEAD Preview Cloudflare target build and artifact inspection: strict v2 Preview manifest, 64-character lowercase fingerprint, one Registry client chunk, canonical Blob origin once, retired `.cf` origin zero times. PASS — read-only live browser diagnosis isolated the deployed stale client domain and concealed administration response before the fix. PASS — independent review of `3b1bc7d06..2e4e941d1`: spec compliance, correctness/security, and codebase consistency with no findings after one critical 401/403 gap was found, fixed, and re-reviewed.
 
 **Journey log** —
 
-1. The server-rendered directory and current pointer were healthy; the failure began only when the browser fetched the versioned Index from the R2 custom domain, isolating the fault to bucket CORS.
-2. Both public buckets still named retired `*.cf.daoyuan.mayuworld.com` origins, so the new command makes target selection explicit and keeps remote writes opt-in.
-3. Administration pages reused one failure boundary that mapped both `403` and `404` to `notFound()`; separating those branches corrected the message without weakening API authorization.
-4. Preview CORS was repaired immediately, while Production remained read-only and the reviewed administration code was intentionally left undeployed.
+1. The live server-rendered directory and current pointer were healthy, but the browser never requested the versioned Index; the loaded client chunk still contained the retired Preview Blob domain.
+2. All local Preview environments already agreed on the canonical public origins, proving the redeployment had combined current runtime values with a stale browser build artifact; v2 fingerprinting plus chunk attestation now blocks that mismatch.
+3. The retry loop intentionally contained trust failures, so the browser stayed fail closed without console noise; retaining a stable internal reason made safe, actionable UI categories possible without weakening verification.
+4. Administration capability failures were being concealed as public `404` responses. The first review also found that authenticated accounts without a Workshop profile still received `401`; the shared semantics now reserve `401` for a genuinely missing primary session and use `403` for every authenticated access denial.
+5. The complete fix was built and reviewed locally only. Preview remains on the previously deployed artifact until a separately authorized deployment publishes this reviewed range.
 
 ## [S1] Problem
 
 The Preview Workshop server can read the current registry pointer and render its server-side fallback, but browsers cannot fetch the versioned public Index from the separate object origin. The Preview R2 bucket still allows the retired `legacy-preview.example.com` origin instead of the canonical `preview.example.com` origin, so the browser session falls back to “公开目录暂时无法加载” and pauses local package adjustments.
 
-Administration pages have a separate presentation defect. Their APIs correctly return `403` when an authenticated account lacks administrator privileges, but the shared administration data boundary converts both `403` and `404` into the Workshop public not-found page. Users therefore see “这里没有可公开的内容”, which incorrectly describes an authorization failure as missing public content.
+Administration pages have a separate transport and presentation defect. Their HTTP mappers conceal authenticated authorization failures as `404`, and the shared administration data boundary consequently renders the Workshop public not-found page. Users therefore see “这里没有可公开的内容”, which incorrectly describes an authorization failure as missing public content.
 
 ## [S2] Design
 
@@ -79,8 +82,8 @@ Administration pages have a separate presentation defect. Their APIs correctly r
 - [x] T2: Correct the administration forbidden state and add a regression test — acceptance: a `403` renders permission-specific copy with creation-center and public-directory actions, while `401` and `404` retain their existing behavior (covers: S2)
 - [x] T3: Apply and verify Preview CORS while inspecting Production read-only — acceptance: the Preview object response allows `https://preview.example.com`, the Preview Workshop no longer shows the registry-load warning, and Production state is reported without mutation (covers: S2; depends: T1)
 - [x] T4: Run focused and repository verification — acceptance: every relevant test, typecheck, lint, build, and browser check is recorded as PASS, FAIL, or PRE-EXISTING with observed results (covers: S2; depends: T1, T2, T3)
-- [ ] T5: Synchronize the three Preview worktree origins — acceptance: each local Preview environment selects the canonical site/auth and public Blob origins without changing secret values (covers: S4)
-- [ ] T6: Correct the administration API permission mapping — acceptance: an authenticated non-admin package-governance request returns `403` and renders the permission-specific management notice, while `401`, banned profiles, and genuine `404` retain their intended behavior (covers: S4)
-- [ ] T7: Bind Cloudflare publication to the prepared browser trust configuration — acceptance: new v2 manifests carry only non-secret trust fingerprints, matching artifacts publish, historical or mismatched artifacts fail before Wrangler, and unknown future manifests fail closed (covers: S4)
-- [ ] T8: Preserve classified RegistrySnapshot failures through retry and UI projection — acceptance: representative source, trust/freshness, and Index failures remain fail closed with stable internal reasons; the directory and paused-adjustment notices use safe category-specific copy and never expose verification material (covers: S4)
-- [ ] T9: Rebuild and verify the regression amendment — acceptance: focused tests, Workshop checks, a target-specific Cloudflare build, artifact inspection, and browser evidence are recorded; no remote application deployment is performed without separate authorization (covers: S4; depends: T5, T6, T7, T8)
+- [x] T5: Synchronize the three Preview worktree origins — acceptance: each local Preview environment selects the canonical site/auth and public Blob origins without changing secret values (covers: S4)
+- [x] T6: Correct the administration API permission mapping — acceptance: an authenticated non-admin package-governance request returns `403` and renders the permission-specific management notice, while `401`, banned profiles, and genuine `404` retain their intended behavior (covers: S4)
+- [x] T7: Bind Cloudflare publication to the prepared browser trust configuration — acceptance: new v2 manifests carry only non-secret trust fingerprints, matching artifacts publish, historical or mismatched artifacts fail before Wrangler, and unknown future manifests fail closed (covers: S4)
+- [x] T8: Preserve classified RegistrySnapshot failures through retry and UI projection — acceptance: representative source, trust/freshness, and Index failures remain fail closed with stable internal reasons; the directory and paused-adjustment notices use safe category-specific copy and never expose verification material (covers: S4)
+- [x] T9: Rebuild and verify the regression amendment — acceptance: focused tests, Workshop checks, a target-specific Cloudflare build, artifact inspection, and browser evidence are recorded; no remote application deployment is performed without separate authorization (covers: S4; depends: T5, T6, T7, T8)
