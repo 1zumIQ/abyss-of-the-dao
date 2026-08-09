@@ -77,12 +77,19 @@ export function SearchHighlightProvider({
   );
 }
 
-export function SearchHighlightLocationProvider({ children }: { children: ReactNode }) {
+export function SearchHighlightLocationProvider({
+  children,
+  fallbackSearch,
+}: {
+  children: ReactNode;
+  fallbackSearch?: string;
+}) {
   const locationSearch = useCatalogLocationSearch();
-  const query = useMemo(
-    () => new URLSearchParams(locationSearch).get('q') ?? '',
-    [locationSearch],
-  );
+  const query = useMemo(() => (
+    new URLSearchParams(locationSearch).get('q')
+      ?? new URLSearchParams(fallbackSearch).get('q')
+      ?? ''
+  ), [fallbackSearch, locationSearch]);
 
   return (
     <SearchHighlightProvider query={query}>
