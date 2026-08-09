@@ -1,14 +1,30 @@
 ---
 feature: modal-portrait-thumbnail-preview
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-portrait-preview
-commits: pending
+commits: fc972c4a6ed3db1dfbe96c635a20cee05a216e11..a0a96d85cb2f0a90341e82947d09eba70f582874
 ---
 
 # Modal Portrait Thumbnail Preview
 
 ## Report
+
+**What was built** — 人物 modal 的数字切换器现在会在桌面 hover 与移动拖动时显示最多五张压缩缩略图组成的底部胶片预览，暂态项居中强化并保留前后图片上下文。normal/female/special 的切换器使用目标分组首图置顶、其余图片向两侧露出的叠卡预览；单图目标也有预览，多图目标最多展示五张。hover/拖动不改变主图，点击或松手仍沿用原提交语义，variant 提交仍从目标组首图开始。
+
+预览状态被隔离在 modal-local controls 子树中，不触发正文或主图的暂态重渲染。缩略图复用平台图片适配器生成的确定性压缩 WebP URL、Catalog blur placeholder 与 decoded-thumbnail handoff registry；提交后现有 `ProgressiveImage` 可直接承接已经解码的缩略图，再淡入正式原图。预览 DOM 为装饰性、不可点击且不接管焦点或触摸，视觉沿用双主题的墨绿/绢纸、暖金描边、玻璃面板和克制叠卡层次。
+
+**Verification** — 五个定向 Vitest 文件共 130 tests 通过，覆盖数字/variant hover、drag、release、cancel、单图与五图窗口、压缩 URL、blur 和 handoff；Wiki typecheck、Wiki lint、`pnpm check` 与 `git diff --check` 均通过。实现提交及审查修复提交的 pre-commit affected gate 均完成 41/41 tasks；最终 gate 包含 1,498 个 Wiki tests（另 34 skipped）与 3,291 个 production sources 的 module-boundary validation。真实浏览器审看覆盖暗/亮主题的桌面 1280×800 与移动 390×844：数字胶片、两图和五图 variant 叠卡、暂态不提交、点击提交后的原图 handoff、媒体区边界与 console 均正常；移动 native TouchEvent 的 release/cancel 行为由组件测试验证。
+
+`e2e/modal-opening-layout.spec.ts` 在打开 modal 前因已有标题断言失败：测试仍期望 `《道渊》人物小全`，当前基线页面为 `道渊 WIKI 人物小全`。本变更未触碰标题或该测试，记为 `PRE-EXISTING`。独立审查最初发现预览卡片还 transition 了描边与阴影，违反 S2.4；`a0a96d85c` 移除这两项后，窄复核确认 spec compliance、correctness 与 codebase consistency / maintainability 全部通过，无剩余 critical finding。
+
+**Journey log**
+
+- 沿用既有 portrait switch 与拖动阈值，只增加暂态预览信号，避免引入 carousel 或改变 URL、键盘、flick 与手势隔离契约。
+- 数字切换使用以候选项为中心的胶片窗口；需求扩展到 normal/female/special 后，目标分组改用叠卡表达“切换整组”，并保留分组首图提交语义。
+- 暂态状态下沉到 `ModalPortraitControls`，使高频 hover/drag 不重渲染主图、Markdown 或详情内容。
+- 缩略图与 modal 既有 prefetch 共用压缩请求与 handoff registry，从而保留 blur 加载和正式原图接力。
+- 独立审查捕获了非 opacity/transform 的视觉过渡；修复后再次通过 affected gate 与独立窄复核。
 
 ## [S1] Problem
 
@@ -61,7 +77,7 @@ commits: pending
 
 ## Tasks
 
-- [ ] T1: 扩展数字与 variant 立绘切换器的暂态预览信号，覆盖桌面 hover 与移动拖动，并保留点击/松手才提交的既有语义 — acceptance: 两类控件的组件测试均观察到 hover/drag 更新候选但不调用提交，click/release 提交，leave/touchcancel 清理 (covers: S2.2, S2.5)
-- [ ] T2: 新增 modal-local 图片组预览组件，支持 variant 单图目标与最多五张的相邻窗口，并以确定性优化 URL + blur placeholder 渲染缩略图、decode 后登记 handoff — acceptance: 单图与代表性首/中/尾窗口、压缩 URL、blur 和 registry handoff 测试通过，DOM 不请求正式原图 (covers: S2.1, S2.3, S2.5; depends: T1)
-- [ ] T3: 将数字与 variant 预览接入人物 modal 媒体区并完成双主题、响应式与 reduced-motion 样式 — acceptance: 两类控件的桌面 hover 与移动拖动均可见精致的底部图片组预览，暂态不切主图，提交后主图沿现有 handoff 渐进切换且 modal 几何不变 (covers: S2.1-S2.4; depends: T1, T2)
-- [ ] T4: 运行定向单测、Wiki typecheck/lint、相关 modal 浏览器检查与必要的全仓 gate，记录实际结果 — acceptance: 所有相关验证完成，任何基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T1-T3)
+- [x] T1: 扩展数字与 variant 立绘切换器的暂态预览信号，覆盖桌面 hover 与移动拖动，并保留点击/松手才提交的既有语义 — acceptance: 两类控件的组件测试均观察到 hover/drag 更新候选但不调用提交，click/release 提交，leave/touchcancel 清理 (covers: S2.2, S2.5)
+- [x] T2: 新增 modal-local 图片组预览组件，支持 variant 单图目标与最多五张的相邻窗口，并以确定性优化 URL + blur placeholder 渲染缩略图、decode 后登记 handoff — acceptance: 单图与代表性首/中/尾窗口、压缩 URL、blur 和 registry handoff 测试通过，DOM 不请求正式原图 (covers: S2.1, S2.3, S2.5; depends: T1)
+- [x] T3: 将数字与 variant 预览接入人物 modal 媒体区并完成双主题、响应式与 reduced-motion 样式 — acceptance: 两类控件的桌面 hover 与移动拖动均可见精致的底部图片组预览，暂态不切主图，提交后主图沿现有 handoff 渐进切换且 modal 几何不变 (covers: S2.1-S2.4; depends: T1, T2)
+- [x] T4: 运行定向单测、Wiki typecheck/lint、相关 modal 浏览器检查与必要的全仓 gate，记录实际结果 — acceptance: 所有相关验证完成，任何基线失败明确标记 `PRE-EXISTING` (covers: S2.5; depends: T1-T3)
