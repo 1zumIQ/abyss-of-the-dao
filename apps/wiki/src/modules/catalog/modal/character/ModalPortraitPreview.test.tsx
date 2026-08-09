@@ -80,21 +80,27 @@ describe('ModalPortraitPreview', () => {
   });
 
   it.each([
-    { previewIndex: 0, expected: [0, 1, 2, 3, 4] },
-    { previewIndex: 3, expected: [1, 2, 3, 4, 5] },
-    { previewIndex: 6, expected: [2, 3, 4, 5, 6] },
-  ])('keeps a five-item window around index $previewIndex', ({ previewIndex, expected }) => {
+    { previewIndex: 0, vertical: false, expected: [0, 1, 2, 3, 4] },
+    { previewIndex: 3, vertical: true, expected: [1, 2, 3, 4, 5] },
+    { previewIndex: 6, vertical: false, expected: [2, 3, 4, 5, 6] },
+  ])('keeps a five-item window around index $previewIndex', ({ previewIndex, vertical, expected }) => {
     const { container } = render(
       <ModalPortraitPreview
         portraits={portraits}
         previewIndex={previewIndex}
         selectedIndex={2}
+        vertical={vertical}
       />,
     );
 
     const preview = container.querySelector('.c-modal-portrait-preview');
     expect(preview).toHaveAttribute('aria-hidden', 'true');
     expect(preview).toHaveAttribute('data-presentation', 'strip');
+    if (vertical) {
+      expect(preview).toHaveClass('c-modal-portrait-preview--vertical');
+    } else {
+      expect(preview).not.toHaveClass('c-modal-portrait-preview--vertical');
+    }
     expect(renderedIndices(container)).toEqual(expected);
 
     const activeItem = container.querySelector('.c-modal-portrait-preview__item[data-active="true"]');

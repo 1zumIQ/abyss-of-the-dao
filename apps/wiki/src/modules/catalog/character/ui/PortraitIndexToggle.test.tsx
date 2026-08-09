@@ -9,6 +9,7 @@ describe('PortraitIndexToggle', () => {
 
     const group = screen.getByRole('group', { name: '切换立绘' });
     expect(group).toHaveTextContent('123');
+    expect(group).not.toHaveClass('c-portrait-switch--vertical');
 
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(3);
@@ -191,20 +192,22 @@ describe('PortraitIndexToggle', () => {
         <PortraitIndexToggle
           count={3}
           activeIndex={1}
-          orientation="vertical"
+          vertical
           onChange={onChange}
           onPreviewIndexChange={onPreviewIndexChange}
         />,
       );
 
       const group = screen.getByRole('group', { name: '切换立绘' });
+      const thumb = group.querySelector<HTMLElement>('.c-portrait-switch__thumb');
       expect(group).toHaveClass('c-portrait-switch--vertical');
-      expect(group).toHaveAttribute('data-orientation', 'vertical');
 
       fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 12 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 30 });
 
+      expect(thumb?.style.transform).toContain('translateY');
+      expect(thumb?.style.transform).toContain('+ 30px');
       expect(onChange).not.toHaveBeenCalled();
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
@@ -222,7 +225,7 @@ describe('PortraitIndexToggle', () => {
         <PortraitIndexToggle
           count={3}
           activeIndex={1}
-          orientation="vertical"
+          vertical
           onChange={onChange}
           onPreviewIndexChange={onPreviewIndexChange}
         />,
@@ -235,6 +238,29 @@ describe('PortraitIndexToggle', () => {
 
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 0);
       expect(onPreviewIndexChange).toHaveBeenLastCalledWith(null);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('ignores cross-axis movement in the vertical variant', () => {
+      const onChange = vi.fn();
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={7}
+          activeIndex={3}
+          vertical
+          onChange={onChange}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0, clientY: 100 });
+      fireTouch(group, 'touchmove', { clientX: 44, clientY: 100 });
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(onPreviewIndexChange).not.toHaveBeenCalled();
       expect(onChange).not.toHaveBeenCalled();
     });
   });

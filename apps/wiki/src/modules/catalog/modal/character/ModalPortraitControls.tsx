@@ -43,13 +43,11 @@ export function ModalPortraitControls({
 }: ModalPortraitControlsProps) {
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const portraits = portraitGroups[activeVariant];
-  const indexOrientation = isMobileViewport && portraits.length > 4
-    ? 'vertical'
-    : 'horizontal';
+  const vertical = isMobileViewport && portraits.length > 4;
   const previewPortraits = previewTarget ? portraitGroups[previewTarget.variant] : portraits;
   const previewPresentation: ModalPortraitPreviewPresentation = previewTarget?.kind === 'variant'
     ? 'stack'
-    : indexOrientation === 'vertical' ? 'vertical' : 'strip';
+    : 'strip';
 
   const previewIndex = useCallback((index: number | null) => {
     setPreviewTarget(index === null ? null : {
@@ -78,6 +76,7 @@ export function ModalPortraitControls({
         selectedIndex={previewTarget?.variant === activeVariant ? activeIndex : null}
         allowSingle={previewTarget?.kind === 'variant'}
         presentation={previewPresentation}
+        vertical={vertical && previewTarget?.kind === 'index'}
       />
       <div className="c-character-modal__portrait-controls">
         {alternateVariant ? (
@@ -93,7 +92,7 @@ export function ModalPortraitControls({
           <PortraitIndexToggle
             count={portraits.length}
             activeIndex={activeIndex}
-            orientation={indexOrientation}
+            vertical={vertical}
             onChange={onIndexChange}
             onPreviewIndexChange={previewIndex}
             className="c-character-modal__portrait-index-switch"
