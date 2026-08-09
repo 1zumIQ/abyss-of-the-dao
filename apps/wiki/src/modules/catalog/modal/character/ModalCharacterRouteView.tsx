@@ -59,7 +59,12 @@ function ModalCharacterAssetPendingState({
   const {
     closeModal,
     isOpeningCancelled,
-  } = useModalRouteSession({ version, canonicalPath, routeAdapter });
+  } = useModalRouteSession({
+    version,
+    canonicalPath,
+    routeAdapter,
+    completeOpeningWhenMounted: error,
+  });
 
   if (isOpeningCancelled) return null;
   if (!error) {

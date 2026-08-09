@@ -12,6 +12,11 @@
   animation: c-route-modal-opening-reveal 120ms ease-out 100ms forwards;
 }
 
+.c-route-modal-opening--with-image > .l-modal-backdrop > * {
+  opacity: 1;
+  animation: none;
+}
+
 .c-character-modal--loading {
   pointer-events: none;
 }

@@ -61,7 +61,7 @@ describe('Changelog route chrome', () => {
     for (const name of ['人物列表', '设定集', '气运库', 'Changelog']) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).not.toHaveAttribute('data-prefetch');
+      expect(link).toHaveAttribute('data-prefetch', 'true');
     }
 
     expect(screen.getByRole('link', { name: 'Changelog' }))
