@@ -63,26 +63,33 @@ type DragGesture = {
   pitchPx: number;
   dragging: boolean;
   lastDeltaPx: number;
+  previewIndex: number | null;
 };
 
 type UsePortraitSwitchDragParams = {
   count: number;
   activeIndex: number;
   onIndexChange?: (index: number) => void;
+  onPreviewIndexChange?: (index: number | null) => void;
 };
 
-export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: UsePortraitSwitchDragParams) {
+export function usePortraitSwitchDrag({
+  count,
+  activeIndex,
+  onIndexChange,
+  onPreviewIndexChange,
+}: UsePortraitSwitchDragParams) {
   const rootRef = useRef<HTMLElement | null>(null);
   const [{ isDragging, dragOffsetPx }, setDragState] = useState({
     isDragging: false,
     dragOffsetPx: 0,
   });
   const gestureRef = useRef<DragGesture | null>(null);
-  const latestRef = useRef({ count, activeIndex, onIndexChange });
+  const latestRef = useRef({ count, activeIndex, onIndexChange, onPreviewIndexChange });
 
   useEffect(() => {
-    latestRef.current = { count, activeIndex, onIndexChange };
-  }, [count, activeIndex, onIndexChange]);
+    latestRef.current = { count, activeIndex, onIndexChange, onPreviewIndexChange };
+  }, [count, activeIndex, onIndexChange, onPreviewIndexChange]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -102,6 +109,7 @@ export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: Use
       if (event.touches.length !== 1) {
         gestureRef.current = null;
         resetDragState();
+        latestRef.current.onPreviewIndexChange?.(null);
         return;
       }
       const touch = event.touches[0];
@@ -112,6 +120,7 @@ export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: Use
         pitchPx: measureSegmentPitchPx(root, latestRef.current.count),
         dragging: false,
         lastDeltaPx: 0,
+        previewIndex: null,
       };
     };
 
@@ -138,6 +147,17 @@ export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: Use
         offsetPx = maxOffset + (offsetPx - maxOffset) * OVERDRAG_RESISTANCE;
       }
       setDragState({ isDragging: true, dragOffsetPx: offsetPx });
+
+      const previewIndex = resolvePortraitSwitchTarget({
+        startIndex: gesture.startIndex,
+        count: segmentCount,
+        deltaPx,
+        pitchPx: gesture.pitchPx,
+      });
+      if (previewIndex !== gesture.previewIndex) {
+        gesture.previewIndex = previewIndex;
+        latestRef.current.onPreviewIndexChange?.(previewIndex);
+      }
     };
 
     const finishGesture = (commit: boolean) => (event: TouchEvent) => {
@@ -151,6 +171,7 @@ export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: Use
       // Belt and suspenders: a canceled touchend also suppresses the click.
       if (event.cancelable) event.preventDefault();
       resetDragState();
+      latestRef.current.onPreviewIndexChange?.(null);
       if (!commit) return;
 
       const durationMs = Math.max(1, performance.now() - gesture.startTime);
@@ -178,6 +199,10 @@ export function usePortraitSwitchDrag({ count, activeIndex, onIndexChange }: Use
       root.removeEventListener('touchmove', handleTouchMove);
       root.removeEventListener('touchend', handleTouchEnd);
       root.removeEventListener('touchcancel', handleTouchCancel);
+      // Clear either a drag preview or a desktop hover preview when the
+      // control itself unmounts.
+      latestRef.current.onPreviewIndexChange?.(null);
+      gestureRef.current = null;
     };
   }, []);
 

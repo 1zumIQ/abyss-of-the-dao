@@ -15,8 +15,6 @@ import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton'
 import {
   CharacterGenderSymbol,
   InfoGrid,
-  PortraitIndexToggle,
-  PortraitVariantToggle,
   TextAvatar,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
@@ -26,6 +24,7 @@ import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import { ProgressiveImage } from '@/platform/image/client';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
+import { ModalPortraitControls } from './ModalPortraitControls';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -150,8 +149,13 @@ export function CharacterDetailContent({
   const alternatePortraitVariant: 'female' | 'special' | undefined = showFemalePortraitToggle
     ? 'female'
     : hasSpecialPortraitVariant(character) ? 'special' : undefined;
-  const portraitAssetCount = characterPortraitAssetsFor(character, effectivePortraitVariant).length;
-  const showPortraitControls = alternatePortraitVariant !== undefined || portraitAssetCount > 1;
+  const portraitGroups = useMemo(() => ({
+    male: characterPortraitAssetsFor(character, 'male'),
+    female: characterPortraitAssetsFor(character, 'female'),
+    special: characterPortraitAssetsFor(character, 'special'),
+  }), [character]);
+  const portraitAssets = portraitGroups[effectivePortraitVariant];
+  const showPortraitControls = alternatePortraitVariant !== undefined || portraitAssets.length > 1;
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
@@ -203,22 +207,15 @@ export function CharacterDetailContent({
           modalImage
         )}
         {showPortraitControls ? (
-          <div className="c-character-modal__portrait-controls">
-            {alternatePortraitVariant ? (
-              <PortraitVariantToggle
-                activeVariant={effectivePortraitVariant}
-                alternateVariant={alternatePortraitVariant}
-                onChange={onPortraitVariantChange}
-              />
-            ) : null}
-            {portraitAssetCount > 1 ? (
-              <PortraitIndexToggle
-                count={portraitAssetCount}
-                activeIndex={effectivePortraitIndex}
-                onChange={onPortraitIndexChange}
-              />
-            ) : null}
-          </div>
+          <ModalPortraitControls
+            key={`${version}:${character.id}:${effectivePortraitVariant}`}
+            portraitGroups={portraitGroups}
+            activeIndex={effectivePortraitIndex}
+            activeVariant={effectivePortraitVariant}
+            alternateVariant={alternatePortraitVariant}
+            onIndexChange={onPortraitIndexChange}
+            onVariantChange={onPortraitVariantChange}
+          />
         ) : null}
         {mediaAction}
       </div>
