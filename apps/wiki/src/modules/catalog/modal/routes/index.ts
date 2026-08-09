@@ -76,7 +76,7 @@ export function restoreModalRouterHistoryPath(routerPath: import('next').Route) 
   if (typeof window === 'undefined') return;
   if (currentCleanModalPath() === cleanModalRoutePath(routerPath)) return;
 
-  // A root modal projects its canonical detail URL into the address bar while
+  // A route modal projects its canonical detail URL into the address bar while
   // the framework still owns a hidden `/modal/**` route. Before adding another
   // modal entry, restore that router URL on the current history entry. vinext
   // otherwise restores the canonical standalone page on Back instead of the
