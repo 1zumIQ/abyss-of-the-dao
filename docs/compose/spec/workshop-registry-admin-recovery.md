@@ -1,13 +1,27 @@
 ---
 feature: workshop-registry-admin-recovery
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: compose/workshop-registry-admin-recovery
+commits: 444b49015fb3eed51a9f68842782bdbd0800f2d6..b193c2d7380dc714673821a1235f80f6a9111096
 ---
 
 # Workshop Registry And Admin Recovery
 
 ## Report
+
+**What was built** — Added target-explicit, repository-owned commands that plan the public Workshop R2 CORS policy by default and require an explicit `--apply` before writing through Wrangler. An applied policy is immediately read back and must exactly match the canonical environment contract. Preview now allows `https://preview.example.com`; Production was inspected read-only and remains unchanged.
+
+Administration `403` responses now render a permission-specific state with links back to the creation center and public directory. Existing `401` login recovery, genuine `404` handling, and API authorization behavior remain unchanged. The application code was not deployed to Preview in this delivery at the user's request.
+
+**Verification** — PASS — focused Workshop regressions: 2 files, 9 tests. PASS — operational script safety: 1 file, 19 tests. PASS — Workshop and verification typecheck/lint. PASS — pre-commit affected gate: 41/41 tasks, including full Workshop suites; module boundaries passed for 3296 production sources. PASS — Workshop Cloudflare build. PASS — Preview CORS apply/readback, exact response header check, and live browser recovery with no registry warning, paused-adjustment state, or console error. PASS — Production dry-run reported drift without mutation. PASS — independent review of `444b49015..b193c2d73`: spec compliance, correctness, and codebase consistency with no findings.
+
+**Journey log** —
+
+1. The server-rendered directory and current pointer were healthy; the failure began only when the browser fetched the versioned Index from the R2 custom domain, isolating the fault to bucket CORS.
+2. Both public buckets still named retired `*.cf.daoyuan.mayuworld.com` origins, so the new command makes target selection explicit and keeps remote writes opt-in.
+3. Administration pages reused one failure boundary that mapped both `403` and `404` to `notFound()`; separating those branches corrected the message without weakening API authorization.
+4. Preview CORS was repaired immediately, while Production remained read-only and the reviewed administration code was intentionally left undeployed.
 
 ## [S1] Problem
 
@@ -34,7 +48,7 @@ Administration pages have a separate presentation defect. Their APIs correctly r
 
 ## Tasks
 
-- [ ] T1: Add the public-bucket CORS plan/apply/readback command and regression tests — acceptance: Preview and Production resolve to their canonical bucket/origin pairs, dry-run performs no write, explicit apply verifies exact remote readback, and mismatched readback fails (covers: S2)
-- [ ] T2: Correct the administration forbidden state and add a regression test — acceptance: a `403` renders permission-specific copy with creation-center and public-directory actions, while `401` and `404` retain their existing behavior (covers: S2)
-- [ ] T3: Apply and verify Preview CORS while inspecting Production read-only — acceptance: the Preview object response allows `https://preview.example.com`, the Preview Workshop no longer shows the registry-load warning, and Production state is reported without mutation (covers: S2; depends: T1)
-- [ ] T4: Run focused and repository verification — acceptance: every relevant test, typecheck, lint, build, and browser check is recorded as PASS, FAIL, or PRE-EXISTING with observed results (covers: S2; depends: T1, T2, T3)
+- [x] T1: Add the public-bucket CORS plan/apply/readback command and regression tests — acceptance: Preview and Production resolve to their canonical bucket/origin pairs, dry-run performs no write, explicit apply verifies exact remote readback, and mismatched readback fails (covers: S2)
+- [x] T2: Correct the administration forbidden state and add a regression test — acceptance: a `403` renders permission-specific copy with creation-center and public-directory actions, while `401` and `404` retain their existing behavior (covers: S2)
+- [x] T3: Apply and verify Preview CORS while inspecting Production read-only — acceptance: the Preview object response allows `https://preview.example.com`, the Preview Workshop no longer shows the registry-load warning, and Production state is reported without mutation (covers: S2; depends: T1)
+- [x] T4: Run focused and repository verification — acceptance: every relevant test, typecheck, lint, build, and browser check is recorded as PASS, FAIL, or PRE-EXISTING with observed results (covers: S2; depends: T1, T2, T3)
