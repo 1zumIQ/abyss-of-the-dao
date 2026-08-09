@@ -13,7 +13,10 @@ import {
   PUBLISHED_VERSION_KEYS,
 } from '@daoyuan/catalog/versioning';
 import RootPage from '../page';
-import VersionPage, { dynamicParams, generateStaticParams } from './(gallery)/page';
+import VersionPage, {
+  dynamicParams,
+  generateStaticParams,
+} from '@/app/(route-modal)/[version]/(gallery)/page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);

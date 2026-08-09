@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
-import ShareModalPage from './page';
+import ShareIdModalPage from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 import {
   encodeFavoriteListPreference,
@@ -15,13 +14,11 @@ import {
   VERSION_STORAGE_KEY,
 } from '@/modules/catalog/preferences/domain';
 
-const replaceMock = vi.hoisted(() => vi.fn());
-const backMock = vi.hoisted(() => vi.fn());
+const mockResolveCachedShortShareLanding = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
-const mockResolveCachedDirectShareLanding = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
-  useRouter: () => ({ push: pushMock, replace: replaceMock, back: backMock }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
@@ -32,19 +29,20 @@ vi.mock('@/modules/catalog/sharing/server', async () => {
   );
   return {
     ...actual,
-    resolveCachedDirectShareLanding: (...args: unknown[]) => mockResolveCachedDirectShareLanding(...args),
+    resolveCachedShortShareLanding: (...args: unknown[]) => mockResolveCachedShortShareLanding(...args),
   };
 });
 
 const readyResult = {
   kind: 'ready',
-  source: 'direct',
+  source: 'short',
   backgroundVersion: 'v51',
   modalClosePath: '/v51',
   title: '林若悠 的角色设定片段 - 《道渊》WIKI',
   description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
-  ogImagePath: '/api/og?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49&rev=2',
+  ogImagePath: '/api/og?share=frag123xyz',
   version: 'v49',
+  shareId: 'frag123xyz',
   character: { name: '林若悠' },
   shareLanding: {
     name: '林若悠',
@@ -72,60 +70,38 @@ async function waitForPreferenceHydration() {
   });
 }
 
-describe('/@modal/share page', () => {
+describe('/(route-modal)/@modal/share/[id] page', () => {
   beforeEach(() => {
-    replaceMock.mockClear();
-    backMock.mockClear();
+    mockResolveCachedShortShareLanding.mockReset();
     pushMock.mockClear();
-    mockResolveCachedDirectShareLanding.mockReset();
-    window.history.replaceState({}, '', '/share?name=%E6%9E%97%E8%8B%A5%E6%82%A0&version=v49');
+    window.history.replaceState({}, '', '/share/frag123xyz');
     window.localStorage.clear();
     window.sessionStorage.clear();
   });
 
-  it('renders the direct share modal and closes back to the clean gallery path', async () => {
-    const user = userEvent.setup();
-    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+  it('renders the stored short-share modal without expanding the share payload into the URL', async () => {
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
-    renderShareModal(await ShareModalPage({
-      searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+    renderShareModal(await ShareIdModalPage({
+      params: Promise.resolve({ id: 'frag123xyz' }),
     }));
     await waitForPreferenceHydration();
 
+    expect(mockResolveCachedShortShareLanding).toHaveBeenCalledWith('frag123xyz');
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '关闭详情' }));
-
-    expect(replaceMock).toHaveBeenCalledWith('/v51');
-    expect(backMock).not.toHaveBeenCalled();
+    expect(window.location.href).toContain('/share/frag123xyz');
+    expect(window.location.href).not.toContain('fragment=');
+    expect(window.location.href).not.toContain('message=');
   });
 
-  it('renders nothing for terminal non-ready share states', async () => {
-    mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
-      kind: 'expired',
-      backgroundVersion: 'v51',
-      modalClosePath: '/v51',
-      toastMessage: '分享链接已过期',
-      title: '分享已过期 - 《道渊》WIKI',
-      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
-      ogImagePath: '/api/og?expired=1',
-    } satisfies ShareLandingResult);
-
-    const { container } = renderShareModal(await ShareModalPage({
-      searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
-    }));
-    await waitForPreferenceHydration();
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('renders the direct-share modal with the dataset image aspect without runtime probing', async () => {
+  it('renders the short-share modal with the server-resolved image aspect', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
-    mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce(readyResult);
 
     try {
-      renderShareModal(await ShareModalPage({
-        searchParams: Promise.resolve({ name: '林若悠', version: 'v49', rev: '2' }),
+      renderShareModal(await ShareIdModalPage({
+        params: Promise.resolve({ id: 'frag123xyz' }),
       }));
       await waitForPreferenceHydration();
 
@@ -136,5 +112,24 @@ describe('/@modal/share page', () => {
     } finally {
       fetchMock.mockRestore();
     }
+  });
+
+  it('renders nothing when the short share is expired', async () => {
+    mockResolveCachedShortShareLanding.mockResolvedValueOnce({
+      kind: 'expired',
+      backgroundVersion: 'v51',
+      modalClosePath: '/v51',
+      toastMessage: '分享链接已过期',
+      title: '分享已过期 - 《道渊》WIKI',
+      description: '这条分享链接已过期，点击进入《道渊》WIKI首页。',
+      ogImagePath: '/api/og?expired=1',
+    } satisfies ShareLandingResult);
+
+    const { container } = renderShareModal(await ShareIdModalPage({
+      params: Promise.resolve({ id: 'expired1' }),
+    }));
+    await waitForPreferenceHydration();
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/periods';
+
 const TARGET_NAME = '林若悠';
 const TARGET_NAME_SEGMENT = encodeURIComponent(TARGET_NAME);
 const BACKGROUND_PATH = `/v51?q=${TARGET_NAME_SEGMENT}`;
@@ -217,4 +219,49 @@ test('changelog linked history returns to the previous modal layer', async ({ pa
 
   await expectModalRouteReady(page, TARGET_NAME, V50_CHARACTER_PATH);
   await expect(page.getByRole('main', { name: `${TARGET_NAME} 详情页` })).toHaveCount(0);
+});
+
+test('Gallery character links open in the shared route modal', async ({ page }) => {
+  await page.goto('/v51');
+
+  const characterLink = page.locator('a[href*="/characters/"]').first();
+  await expect(characterLink).toBeVisible();
+  const href = await characterLink.getAttribute('href');
+  expect(href).toMatch(/^\/v51\/characters\//);
+
+  const pathname = new URL(href!, 'https://wiki.invalid').pathname;
+  const characterName = decodeURIComponent(pathname.split('/').at(-1)!);
+  await characterLink.click();
+
+  await expectModalRouteReady(page, characterName, pathname);
+});
+
+test('rankings character links open in the shared route modal', async ({ page }) => {
+  const latestWeekId = getPreviousBeijingWeekId(new Date());
+  await page.goto(`/applause/rankings/weekly/${latestWeekId}`);
+
+  const characterLink = page.locator('a[href*="/characters/"]').first();
+  await expect(characterLink).toBeVisible();
+  const href = await characterLink.getAttribute('href');
+  expect(href).toMatch(/^\/v\d+\/characters\//);
+
+  const pathname = new URL(href!, 'https://wiki.invalid').pathname;
+  const characterName = decodeURIComponent(pathname.split('/').at(-1)!);
+  await characterLink.click();
+
+  await expectModalRouteReady(page, characterName, pathname);
+});
+
+test('direct shares compose a Gallery background with the shared route modal', async ({ page }) => {
+  await page.goto(
+    `/share?name=${TARGET_NAME_SEGMENT}&version=v49&message=route-modal`,
+  );
+
+  await expect(page.locator('[data-testid^="character-card-"]').first()).toBeVisible();
+  await expect(page.getByRole('dialog', { name: TARGET_NAME, exact: true })).toBeVisible();
+  await expectLocation(
+    page,
+    '/share',
+    `?name=${TARGET_NAME_SEGMENT}&version=v49&message=route-modal`,
+  );
 });

@@ -75,7 +75,7 @@ describe('modal route contracts', () => {
     );
   });
 
-  it('recognizes only the new root modal slot path shape', () => {
+  it('recognizes only the shared modal slot path shape', () => {
     expect(isRootModalSlotPath('/modal/v51/characters/%E6%9E%97')).toBe(true);
     expect(isRootModalSlotPath('/modal/v51/lore/%E5%A2%83%E7%95%8C/10-%E5%A2%83%E7%95%8C')).toBe(true);
     expect(isRootModalSlotPath('/v49/modal/v51/characters/%E6%9E%97')).toBe(false);

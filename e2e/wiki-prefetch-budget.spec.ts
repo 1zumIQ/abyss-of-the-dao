@@ -45,6 +45,9 @@ test.describe('production Wiki prefetch budget', () => {
     expect(new Set(requests.map(({ pathname }) => pathname))).toEqual(
       new Set(['/v53/fortunes']),
     );
+    expect(new Set(requests.map(({ mountedSlots }) => mountedSlots))).toEqual(
+      new Set([null]),
+    );
   });
 
   test('rankings stay idle and Gallery links to the concrete latest week', async ({ page }) => {

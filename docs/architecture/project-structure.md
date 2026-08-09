@@ -155,7 +155,11 @@ turbo.json
   decode 后交接。Wiki 的私有 Catalog source 映射、Cloudflare endpoint、Images
   binding、Workers Cache 与 modal 画像缩略图预取仍归 Wiki app-local。
 - Vercel Provider 的 Multi-Zone rewrites，以及两个 Provider 各自的主域名 canonical。
-- 根级 parallel modal slot；Gallery 直接使用 canonical `(.)` intercepted route，背景版本与筛选只属于当前导航上下文；Changelog 继续使用 `/modal/{targetVersion}/**` 单层隐藏 transport。详细契约见 [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)。
+- URL 透明的 `(route-modal)` surface group 局部拥有 parallel modal slot，只覆盖 Gallery、
+  Rankings、Changelog 与 Share；根布局不挂载命名 slot。Gallery 直接使用 canonical `(.)`
+  intercepted route，背景版本与筛选只属于当前导航上下文；Changelog 继续使用
+  `/modal/{targetVersion}/**` 单层隐藏 transport。详细契约见
+  [`2026-08-06-gallery-canonical-intercepted-modal-routes.md`](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md)。
 
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
 Wiki 的 workspace `build` 必须经平台选择器分派到 `next build` 或 `vinext build`；
