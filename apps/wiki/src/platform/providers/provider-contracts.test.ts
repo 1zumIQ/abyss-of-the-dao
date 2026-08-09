@@ -207,12 +207,16 @@ describe('Wiki provider leaf contracts', () => {
 
     expect(privateAsset?.status).toBe(404);
     expect(privateAsset?.headers.get('Cache-Control')).toBe('no-store');
+    expect(privateAsset?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     expect(publicRoute).toBeNull();
   });
 
   it('answers 404 for missing static assets instead of the app shell', () => {
     const missingChunk = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_next/static/chunks/does-not-exist-ABC123.js',
+    ));
+    const encodedMissingChunk = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/%5Fne%78t/static/chunks/does-not-exist-ABC123.js',
     ));
     const barePrefix = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_next/static',
@@ -226,6 +230,12 @@ describe('Wiki provider leaf contracts', () => {
     const unknownInternalAsset = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/_daoyuan/retired/v51/page.html',
     ));
+    const encodedUnknownInternalAsset = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/%5F%64aoyuan/retired/v51/page.html',
+    ));
+    const encodedReservedSeparator = rejectMissingStaticAssetRequest(new Request(
+      'https://wiki.example/_next%2Fstatic/chunks/does-not-exist-ABC123.js',
+    ));
     const canonicalRoute = rejectMissingStaticAssetRequest(new Request(
       'https://wiki.example/v53',
     ));
@@ -236,10 +246,14 @@ describe('Wiki provider leaf contracts', () => {
     expect(missingChunk?.status).toBe(404);
     expect(missingChunk?.headers.get('Cache-Control')).toBe('no-store');
     expect(missingChunk?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(missingChunk?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
+    expect(encodedMissingChunk?.status).toBe(404);
     expect(barePrefix?.status).toBe(404);
     expect(missingModalAsset?.status).toBe(404);
     expect(removedDescriptor?.status).toBe(404);
     expect(unknownInternalAsset?.status).toBe(404);
+    expect(encodedUnknownInternalAsset?.status).toBe(404);
+    expect(encodedReservedSeparator).toBeNull();
     expect(canonicalRoute).toBeNull();
     expect(shareRoute).toBeNull();
   });
@@ -263,6 +277,7 @@ describe('Wiki provider leaf contracts', () => {
     expect(currentDocument?.status).toBe(404);
     expect(currentDocument?.headers.get('Cache-Control')).toBe('no-store');
     expect(currentDocument?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(currentDocument?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
     expect(currentRsc).toBeNull();
     expect(legacyRsc?.status).toBe(404);
     expect(canonicalDocument).toBeNull();

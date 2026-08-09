@@ -9,10 +9,10 @@ import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
+import { runWikiBuild } from '../platform/run-build';
 import { validateRuntimeEnvironment } from '../runtime/validate-runtime-env';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
-const monorepoRoot = resolve(projectRoot, '../..');
 
 const deploymentTargetSchema = z.enum(['preview', 'production']);
 const actionSchema = z.enum(['build', 'upload', 'check', 'deploy', 'rollback']);
@@ -308,16 +308,7 @@ async function runCommand(
 
 async function build(input: DeploymentInput): Promise<void> {
   const env = await isolatedBuildEnv(input);
-  await runCommand(
-    resolve(monorepoRoot, 'node_modules/.bin/tsx'),
-    [resolve(monorepoRoot, 'packages/catalog-data/src/public/sync-wiki-public.ts')],
-    env,
-  );
-  await runCommand(
-    resolve(projectRoot, 'node_modules/.bin/vinext'),
-    ['build'],
-    env,
-  );
+  await runWikiBuild({ ...process.env, ...env });
 }
 
 export function wranglerArguments(

@@ -1,0 +1,8 @@
+/*
+  X-Daoyuan-Zone: workshop
+
+/workshop-static/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/workshop-static/_next/static/css/*
+  Content-Type: text/css; charset=utf-8

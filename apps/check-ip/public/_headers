@@ -1,0 +1,8 @@
+/*
+  X-Daoyuan-Zone: check-ip
+
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/_next/static/css/*
+  Content-Type: text/css; charset=utf-8
