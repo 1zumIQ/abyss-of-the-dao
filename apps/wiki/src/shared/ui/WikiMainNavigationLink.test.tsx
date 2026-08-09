@@ -50,7 +50,11 @@ describe('WikiMainNavigationLink', () => {
 
     fireEvent.mouseEnter(link);
 
-    expect(link).toHaveAttribute('data-prefetch', 'null');
+    expect(link).toHaveAttribute('data-prefetch', 'true');
+
+    fireEvent.mouseLeave(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('exposes pending as a busy state without changing the link name', () => {

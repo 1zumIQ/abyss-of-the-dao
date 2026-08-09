@@ -11,7 +11,7 @@ import { IntentPrefetchLink } from './IntentPrefetchLink';
 
 type WikiMainNavigationLinkProps = Omit<
   ComponentPropsWithoutRef<typeof IntentPrefetchLink>,
-  'aria-busy' | 'prefetch'
+  'aria-busy' | 'prefetch' | 'prefetchMode'
 >;
 
 function PendingMarker({
@@ -46,6 +46,7 @@ export function WikiMainNavigationLink({
       {...props}
       aria-busy={pending ? 'true' : undefined}
       className={cn('c-wiki-main-navigation-link', className)}
+      prefetchMode="full"
     >
       {children}
       <PendingMarker onPendingChange={setPending} />
