@@ -93,6 +93,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(session.getSnapshot()).toEqual({
       status: 'ready',
+      failureReason: null,
       registrySnapshotSource: 'current',
       readOnly: false,
     });
@@ -122,6 +123,7 @@ describe('WorkshopConsumerRegistrySession', () => {
     expect(await session.retry()).toBe(false);
     expect(session.getSnapshot()).toEqual({
       status: 'expired',
+      failureReason: null,
       registrySnapshotSource: 'current',
       readOnly: true,
     });
@@ -152,8 +154,12 @@ describe('WorkshopConsumerRegistrySession', () => {
     });
 
     expect(await session.retry()).toBe(false);
-    expect(session.getSnapshot().status).toBe('failed');
+    expect(session.getSnapshot()).toMatchObject({
+      status: 'failed',
+      failureReason: 'UNKNOWN',
+    });
     expect(await session.retry()).toBe(true);
+    expect(session.getSnapshot().failureReason).toBeNull();
     expect(session.getSnapshot().registrySnapshotSource).toBe('last-known-good');
     expect((await session.copyPinnedBytesForPreview()).source)
       .toBe('last-known-good');

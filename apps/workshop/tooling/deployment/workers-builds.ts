@@ -9,7 +9,6 @@ import {
 } from '../environment/cloudflare-environment';
 import {
   runWorkshopCommand,
-  writeWorkshopDeploymentManifest,
 } from './contracts';
 import {
   assertCloudflareDeploymentArtifact,
@@ -41,11 +40,6 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     runCommand: runWorkshopCommand,
   }, target);
   await assertCloudflareDeploymentArtifact(projectRoot, target);
-  await writeWorkshopDeploymentManifest(
-    resolve(projectRoot, 'dist/workshop-deployment.json'),
-    'cloudflare',
-    target,
-  );
 }
 
 export function workshopWorkersBuildCheckArguments(): readonly string[] {

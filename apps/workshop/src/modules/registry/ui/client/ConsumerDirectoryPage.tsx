@@ -56,6 +56,7 @@ export function ConsumerDirectoryPage({
         <DirectoryMobileChrome query={query} />
         <ConsumerMissingContent
           checking={pinned.status === 'loading'}
+          failureReason={pinned.failureReason}
           onRetry={pinned.retry}
           unavailable={pinned.unavailable}
         />
@@ -77,6 +78,7 @@ export function ConsumerDirectoryPage({
         description="浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。"
       />
       <RegistryStatus
+        failureCategory={pinned.failureCategory}
         interactive={pinned.interactive}
         onRetry={pinned.retry}
         status={pinned.status}

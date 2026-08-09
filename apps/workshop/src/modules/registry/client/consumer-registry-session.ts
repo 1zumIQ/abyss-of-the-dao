@@ -37,10 +37,13 @@ import type {
 } from './authenticated-release-document-fetch';
 import {
   createWorkshopRegistrySnapshotClient,
-  WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotAcceptance,
   type WorkshopRegistrySnapshotClient,
 } from './snapshot-client';
+import {
+  asWorkshopRegistrySnapshotUnavailableError,
+  WorkshopRegistrySnapshotUnavailableError,
+} from './snapshot-failure';
 
 const WORKSHOP_REGISTRY_CURRENT_PATHNAME =
   '/workshop-static/registry/v1/current.json';
@@ -48,6 +51,7 @@ const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
 
 const INITIAL_SNAPSHOT = Object.freeze({
   status: 'loading',
+  failureReason: null,
   registrySnapshotSource: null,
   readOnly: true,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
@@ -359,16 +363,17 @@ implements WorkshopConsumerRegistrySessionPort {
         snapshotClient = this.#createSnapshotClient();
         this.#snapshotClient = snapshotClient;
       } catch (error) {
+        const failure = asWorkshopRegistrySnapshotUnavailableError(
+          error,
+          'UNKNOWN',
+        );
         this.#setSnapshot(Object.freeze({
           status: 'failed',
+          failureReason: failure.reason,
           registrySnapshotSource: null,
           readOnly: true,
         }));
-        return Promise.reject(
-          error instanceof Error
-            ? error
-            : new WorkshopRegistrySnapshotUnavailableError(),
-        );
+        return Promise.reject(failure);
       }
     }
     const pending = snapshotClient.load().then((acceptance) => {
@@ -384,14 +389,19 @@ implements WorkshopConsumerRegistrySessionPort {
       this.#refreshFreshnessState();
       return acceptance;
     }).catch((error: unknown) => {
+      const failure = asWorkshopRegistrySnapshotUnavailableError(
+        error,
+        'UNKNOWN',
+      );
       if (!this.#disposed) {
         this.#setSnapshot(Object.freeze({
           status: 'failed',
+          failureReason: failure.reason,
           registrySnapshotSource: null,
           readOnly: true,
         }));
       }
-      throw error;
+      throw failure;
     }).finally(() => {
       if (this.#loadPromise === pending) this.#loadPromise = null;
     });
@@ -405,6 +415,7 @@ implements WorkshopConsumerRegistrySessionPort {
     const fresh = acceptance.handle.isFreshAt(this.#now());
     this.#setSnapshot(Object.freeze({
       status: fresh ? 'ready' : 'expired',
+      failureReason: null,
       registrySnapshotSource: acceptance.source,
       readOnly: !fresh,
     }));
@@ -439,6 +450,7 @@ implements WorkshopConsumerRegistrySessionPort {
   #setSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
     if (
       this.#snapshot.status === snapshot.status
+      && this.#snapshot.failureReason === snapshot.failureReason
       && this.#snapshot.registrySnapshotSource
         === snapshot.registrySnapshotSource
       && this.#snapshot.readOnly === snapshot.readOnly

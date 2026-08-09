@@ -253,7 +253,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     );
   });
 
-  it('uses the same 404 transport shape for forbidden and missing detail resources', async () => {
+  it('distinguishes forbidden administration from missing detail resources', async () => {
     const forbiddenService = createService({
       getPublisher: vi.fn(async () => {
         throw new WorkshopIdentityError('FORBIDDEN', 'forbidden');
@@ -286,9 +286,14 @@ describe('Workshop publisher administration HTTP handlers', () => {
       forbiddenHandlers.getPublisher(request, Promise.resolve({ publisherId })),
       missingHandlers.getPublisher(request, Promise.resolve({ publisherId })),
     ]);
-    expect(forbidden.status).toBe(404);
+    expect(forbidden.status).toBe(403);
     expect(missing.status).toBe(404);
-    expect(await forbidden.json()).toEqual(await missing.json());
+    await expect(forbidden.json()).resolves.toMatchObject({
+      data: { code: 'FORBIDDEN' },
+    });
+    await expect(missing.json()).resolves.toMatchObject({
+      data: { code: 'NOT_FOUND' },
+    });
   });
 
   it('exposes paginated release history with package moderation state', async () => {

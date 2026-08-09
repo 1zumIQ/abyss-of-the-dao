@@ -2,9 +2,6 @@ import 'server-only';
 
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import {
-  WorkshopIdentityError,
-} from '@/modules/identity/domain';
-import {
   WorkshopModerationError,
   WorkshopModerationProtocolSchemaVersion,
   WorkshopReleaseModerationError,
@@ -13,6 +10,9 @@ import {
   type WorkshopModerationErrorCode,
   type WorkshopReleaseModerationErrorCode,
 } from '@/modules/moderation/domain';
+import {
+  workshopAdministrationAccessHttpErrorCode,
+} from '@/modules/administration/server';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiJsonErrorCodeSchema,
@@ -27,6 +27,7 @@ const workshopModerationTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,
   z.enum([
     'AUTHENTICATION_REQUIRED',
+    'FORBIDDEN',
     'NOT_FOUND',
     'SERVICE_UNAVAILABLE',
   ]),
@@ -74,6 +75,10 @@ const transportErrors = Object.freeze({
   AUTHENTICATION_REQUIRED: {
     message: 'A verified Discord session is required',
     status: 401,
+  },
+  FORBIDDEN: {
+    message: 'Workshop administration permission is required',
+    status: 403,
   },
   NOT_FOUND: {
     message: 'The requested Workshop package does not exist',
@@ -161,13 +166,7 @@ export function mapWorkshopModerationHttpError(error: unknown): Response {
     const parsed = workshopReleaseModerationErrorCodeSchema.safeParse(error.code);
     if (parsed.success) return workshopModerationHttpError(parsed.data);
   }
-  if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopModerationHttpError('AUTHENTICATION_REQUIRED');
-    }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopModerationHttpError('NOT_FOUND');
-    }
-  }
+  const accessCode = workshopAdministrationAccessHttpErrorCode(error);
+  if (accessCode) return workshopModerationHttpError(accessCode);
   return workshopModerationHttpError('SERVICE_UNAVAILABLE');
 }

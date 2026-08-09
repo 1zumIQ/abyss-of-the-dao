@@ -27,6 +27,7 @@ export {
   createWorkshopRegistrySnapshotClient,
   readWorkshopRegistryVerifiedSnapshotCapability,
   type WorkshopRegistryFetch,
+  type WorkshopRegistrySnapshotFailureReason,
   type WorkshopRegistrySnapshotAcceptance,
   type WorkshopRegistrySnapshotClient,
   type WorkshopRegistrySnapshotClientOptions,

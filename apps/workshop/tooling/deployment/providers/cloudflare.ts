@@ -1,4 +1,5 @@
 import { constants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import {
   access,
   mkdtemp,
@@ -10,6 +11,9 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
 import { z } from 'zod';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+
+import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
 
 import {
   cloudflareRuntimeVariableNames,
@@ -39,6 +43,23 @@ const generatedWranglerConfigSchema = z.looseObject({
   env: z.never().optional(),
 });
 
+const viteClientManifestSchema = z.record(
+  z.string(),
+  z.object({
+    file: z.string().min(1),
+    name: z.string().optional(),
+  }),
+);
+
+const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
+  'WorkshopConsumerRegistryProvider';
+
+type CloudflareBrowserBuildConfiguration = Readonly<{
+  buildConfigurationSha256: string;
+  contentBaseUrl: string;
+  publicKeyRegistryJson: string;
+}>;
+
 type GeneratedWranglerConfig = z.infer<
   typeof generatedWranglerConfigSchema
 >;
@@ -60,6 +81,44 @@ function artifactManifestPath(projectRoot: string): string {
 
 function generatedWranglerConfigPath(projectRoot: string): string {
   return resolve(projectRoot, 'dist/server/wrangler.json');
+}
+
+function readCloudflareBrowserBuildConfiguration(
+  environment: Readonly<Record<string, string | undefined>>,
+): CloudflareBrowserBuildConfiguration {
+  const registry = dymodPublicKeyRegistryCodec.safeDecodeJson(
+    environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY ?? '',
+  );
+  const publicBlobOrigin = z.url().safeParse(
+    environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN,
+  );
+  const publicSiteOrigin = z.url().safeParse(environment.PUBLIC_SITE_ORIGIN);
+  if (!registry.success || !publicBlobOrigin.success || !publicSiteOrigin.success) {
+    throw new Error('Cloudflare Workshop browser build configuration is invalid');
+  }
+  const publicKeyRegistryJson = dymodPublicKeyRegistryCodec.encodeJson(
+    registry.data.data,
+  );
+  const contentBaseUrl = `${publicBlobOrigin.data}/`;
+  const fingerprintInput = canonicalizeJson({
+    contentBaseUrl,
+    publicKeyRegistryJson,
+    publicSiteOrigin: publicSiteOrigin.data,
+  });
+  return Object.freeze({
+    buildConfigurationSha256: createHash('sha256')
+      .update(fingerprintInput)
+      .digest('hex'),
+    contentBaseUrl,
+    publicKeyRegistryJson,
+  });
+}
+
+export function cloudflareBrowserBuildConfigurationSha256(
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
+  return readCloudflareBrowserBuildConfiguration(environment)
+    .buildConfigurationSha256;
 }
 
 export function materializeCloudflareDeploymentConfig(
@@ -125,6 +184,52 @@ function assertArtifactPath(
     throw new Error(`Cloudflare ${description} path is invalid`);
   }
   return absolutePath;
+}
+
+export async function assertCloudflareBrowserBuildArtifact(
+  projectRoot: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
+  const clientRoot = resolve(projectRoot, 'dist/client');
+  let manifestInput: unknown;
+  try {
+    manifestInput = JSON.parse(await readFile(
+      resolve(clientRoot, '.vite/manifest.json'),
+      'utf8',
+    )) as unknown;
+  } catch {
+    throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
+  }
+  const manifest = viteClientManifestSchema.safeParse(manifestInput);
+  const registryChunks = manifest.success
+    ? Object.values(manifest.data).filter(
+      (entry) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
+    )
+    : [];
+  if (registryChunks.length !== 1) {
+    throw new Error('Cloudflare Workshop Registry client artifact is unavailable');
+  }
+  const chunkPath = assertArtifactPath(
+    clientRoot,
+    clientRoot,
+    registryChunks[0]!.file,
+    'Registry client chunk',
+  );
+  const expected = readCloudflareBrowserBuildConfiguration(environment);
+  let chunk: string;
+  try {
+    chunk = await readFile(chunkPath, 'utf8');
+  } catch {
+    throw new Error('Cloudflare Workshop Registry client artifact is unavailable');
+  }
+  if (
+    !chunk.includes(expected.publicKeyRegistryJson)
+    || !chunk.includes(expected.contentBaseUrl)
+  ) {
+    throw new Error(
+      'Cloudflare Workshop browser trust artifact does not match deployment input',
+    );
+  }
 }
 
 export async function assertCloudflareDeploymentArtifact(
@@ -222,14 +327,22 @@ async function publishCloudflareArtifact(
     target,
     context.environment,
   );
+  const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
+    input.runtimeVariables,
+  );
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
     target,
+    buildConfigurationSha256,
   );
   const generatedConfig = await assertCloudflareDeploymentArtifact(
     context.projectRoot,
     target,
+  );
+  await assertCloudflareBrowserBuildArtifact(
+    context.projectRoot,
+    input.runtimeVariables,
   );
 
   const temporaryDirectory = await mkdtemp(
@@ -275,12 +388,20 @@ export async function publishCloudflareWorkersBuildArtifact(
   target: WorkshopDeploymentTarget,
   action: 'deploy' | 'upload',
 ): Promise<void> {
+  const buildConfigurationSha256 = cloudflareBrowserBuildConfigurationSha256(
+    context.environment,
+  );
   await assertWorkshopDeploymentManifest(
     artifactManifestPath(context.projectRoot),
     'cloudflare',
     target,
+    buildConfigurationSha256,
   );
   await assertCloudflareDeploymentArtifact(context.projectRoot, target);
+  await assertCloudflareBrowserBuildArtifact(
+    context.projectRoot,
+    context.environment,
+  );
   await context.runCommand(
     resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
     cloudflareWorkersDeployArguments(context.projectRoot, action),
@@ -328,7 +449,16 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
 
       if (target !== null) {
         await assertCloudflareDeploymentArtifact(context.projectRoot, target);
-        await writeWorkshopDeploymentManifest(manifest, 'cloudflare', target);
+        await assertCloudflareBrowserBuildArtifact(
+          context.projectRoot,
+          environment,
+        );
+        await writeWorkshopDeploymentManifest(
+          manifest,
+          'cloudflare',
+          target,
+          cloudflareBrowserBuildConfigurationSha256(environment),
+        );
       }
     },
 
@@ -343,6 +473,11 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         artifactManifestPath(context.projectRoot),
         'cloudflare',
         target,
+        cloudflareBrowserBuildConfigurationSha256(input.runtimeVariables),
+      );
+      await assertCloudflareBrowserBuildArtifact(
+        context.projectRoot,
+        input.runtimeVariables,
       );
     },
 

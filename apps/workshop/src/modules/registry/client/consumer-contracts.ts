@@ -19,6 +19,9 @@ import type {
   ConsumerReleaseStyleDetailPageV1,
   ConsumerReleaseStylePageV1,
 } from '@/modules/registry/domain';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from './snapshot-failure';
 
 export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   'kind',
@@ -183,6 +186,7 @@ export type WorkshopConsumerRegistrySessionStatus =
 
 export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
   status: WorkshopConsumerRegistrySessionStatus;
+  failureReason: WorkshopRegistrySnapshotFailureReason | null;
   registrySnapshotSource: WorkshopConsumerRegistrySnapshotSourceV1 | null;
   readOnly: boolean;
 }>;

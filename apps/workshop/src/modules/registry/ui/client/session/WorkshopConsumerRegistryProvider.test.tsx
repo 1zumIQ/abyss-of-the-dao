@@ -56,6 +56,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     const listeners = new Set<() => void>();
     let snapshot: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
       status: 'loading',
+      failureReason: null,
       registrySnapshotSource: null,
       readOnly: true,
     });
@@ -90,6 +91,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     act(() => {
       snapshot = Object.freeze({
         status: 'ready',
+        failureReason: null,
         registrySnapshotSource: 'current',
         readOnly: false,
       });
@@ -111,6 +113,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     act(() => {
       snapshot = Object.freeze({
         status: 'ready',
+        failureReason: null,
         registrySnapshotSource: 'last-known-good',
         readOnly: false,
       });
@@ -137,6 +140,7 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     const connect = vi.fn(() => cleanup);
     const snapshot = Object.freeze({
       status: 'loading' as const,
+      failureReason: null,
       registrySnapshotSource: null,
       readOnly: true,
     });
@@ -175,11 +179,13 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
     const snapshots = [
       Object.freeze({
         status: 'loading' as const,
+        failureReason: null,
         registrySnapshotSource: null,
         readOnly: true,
       }),
       Object.freeze({
         status: 'loading' as const,
+        failureReason: null,
         registrySnapshotSource: null,
         readOnly: true,
       }),

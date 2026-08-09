@@ -8,6 +8,13 @@ export type ConsumerRegistryProjectionStatus =
   | 'failed'
   | 'not-found';
 
+export type WorkshopRegistryFailureCategory =
+  | 'connectivity'
+  | 'freshness'
+  | 'integrity'
+  | 'trust'
+  | 'unknown';
+
 export type ConsumerDirectoryPackageActionProps = Readonly<{
   item: ConsumerDirectoryItemV2;
   interactive: boolean;
@@ -26,6 +33,7 @@ export type ConsumerUnavailablePackageActionProps = Readonly<{
 }>;
 
 export type ConsumerRegistryStatusProps = Readonly<{
+  failureCategory: WorkshopRegistryFailureCategory;
   interactive: boolean;
   onRetry(): void;
   status: ConsumerRegistryProjectionStatus;

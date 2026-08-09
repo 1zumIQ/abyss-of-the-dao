@@ -120,7 +120,7 @@ describe('Workshop package governance HTTP handlers', () => {
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
-  it('does not reveal missing governance capability', async () => {
+  it('returns a privacy-safe forbidden response for missing governance capability', async () => {
     const routeService = service();
     vi.mocked(routeService.listPublishedPackages).mockRejectedValueOnce(
       new WorkshopIdentityError('FORBIDDEN', 'private role state'),
@@ -130,8 +130,10 @@ describe('Workshop package governance HTTP handlers', () => {
       requirePrimarySession: allowPrimarySession,
       environment,
     }).listPublishedPackages(request());
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(403);
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
-    await expect(response.text()).resolves.not.toContain('private role state');
+    const body = await response.text();
+    expect(body).toContain('FORBIDDEN');
+    expect(body).not.toContain('private role state');
   });
 });

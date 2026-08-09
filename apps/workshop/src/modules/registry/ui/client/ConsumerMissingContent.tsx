@@ -2,11 +2,18 @@
 
 import Link from 'next/link';
 
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@/modules/registry/client';
+
+import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
+
 type ConsumerMissingContentProps = Readonly<{
   checking?: boolean;
 }> & (
   | Readonly<{
     unavailable: boolean;
+    failureReason?: WorkshopRegistrySnapshotFailureReason | null;
     onRetry(): void | Promise<void>;
   }>
   | Readonly<{
@@ -32,6 +39,9 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
   }
 
   const unavailable = props.unavailable ?? false;
+  const failure = presentWorkshopRegistryFailure(
+    props.unavailable ? props.failureReason ?? null : null,
+  );
   return (
     <section
       className="l-container c-empty c-pub-missing"
@@ -39,11 +49,11 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
       aria-atomic={unavailable ? 'true' : undefined}
     >
       <h1 className="c-empty__title">
-        {unavailable ? '公开目录暂时无法加载' : '没有找到这个公开内容'}
+        {unavailable ? failure.title : '没有找到这个公开内容'}
       </h1>
       <p className="c-empty__description">
         {unavailable
-          ? '可以直接重试，无需刷新页面。'
+          ? failure.description
           : '它可能尚未发布、已经撤回，或链接不完整。'}
       </p>
       <div className="c-empty__action">

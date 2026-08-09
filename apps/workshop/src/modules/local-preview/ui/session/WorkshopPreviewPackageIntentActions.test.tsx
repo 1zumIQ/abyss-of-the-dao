@@ -456,6 +456,7 @@ describe('consumer package intent actions', () => {
     const onRetry = vi.fn();
     render(
       <PackageIntentRegistryStatus
+        failureCategory="unknown"
         interactive={false}
         onRetry={onRetry}
         status="ready"
@@ -472,6 +473,7 @@ describe('consumer package intent actions', () => {
   it('keeps the server-rendered loading copy truthful without JavaScript', () => {
     render(
       <PackageIntentRegistryStatus
+        failureCategory="unknown"
         interactive={false}
         onRetry={vi.fn()}
         status="loading"
@@ -485,6 +487,21 @@ describe('consumer package intent actions', () => {
     );
     expect(status).not.toHaveTextContent('正在');
     expect(status).not.toHaveTextContent('稍后');
+  });
+
+  it('keeps a classified integrity failure while pausing local changes', () => {
+    render(
+      <PackageIntentRegistryStatus
+        failureCategory="integrity"
+        interactive={false}
+        onRetry={vi.fn()}
+        status="failed"
+      />,
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('公开目录内容校验未通过');
+    expect(alert).toHaveTextContent('本地方案调整已暂停');
   });
 
   it('describes actual and proposed sides without inventing a solver verdict', () => {
