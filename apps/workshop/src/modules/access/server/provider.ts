@@ -1,13 +1,6 @@
 import 'server-only';
 
-import { z } from 'zod';
-
-export const workshopProductionAccessRecordSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
-  data: z.strictObject({
-    allowed: z.boolean(),
-  }),
-});
+export const WORKSHOP_ACCESS_FLAG_KEY = 'workshop-production-access';
 
 export type WorkshopAccessFlagProvider = Readonly<{
   evaluate(
