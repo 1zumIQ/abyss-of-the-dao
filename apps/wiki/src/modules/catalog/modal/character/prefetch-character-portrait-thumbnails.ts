@@ -8,7 +8,10 @@ import {
   getImageRequest,
   progressiveImageThumbnailDimensions,
 } from '@/platform/image/client';
-import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
+import {
+  decodedImageHandoffFor,
+  recordDecodedImageHandoff,
+} from '@daoyuan/ui/image/handoff';
 
 const pendingThumbnails = new Map<string, HTMLImageElement>();
 const prefetchedThumbnails = new Set<string>();
@@ -60,6 +63,7 @@ export function prefetchCharacterPortraitThumbnails(
     const url = portrait.url.trim();
     if (
       url === activeUrl
+      || decodedImageHandoffFor(url)
       || prefetchedThumbnails.has(url)
       || pendingThumbnails.has(url)
     ) {
