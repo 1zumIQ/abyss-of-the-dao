@@ -31,7 +31,7 @@ vi.mock('next/link', async () => {
 });
 
 describe('WikiMainNavigationLink', () => {
-  it('keeps Next default prefetching and merges the navigation class', () => {
+  it('forces reusable full-route prefetching and merges the navigation class', () => {
     render(
       <WikiMainNavigationLink
         href="/v52/lore"
@@ -44,7 +44,7 @@ describe('WikiMainNavigationLink', () => {
 
     const link = screen.getByRole('link', { name: '设定集' });
     expect(link).toHaveAttribute('data-next-link', 'true');
-    expect(link).not.toHaveAttribute('data-prefetch');
+    expect(link).toHaveAttribute('data-prefetch', 'true');
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(link).toHaveClass('c-wiki-main-navigation-link', 'custom-link');
   });
