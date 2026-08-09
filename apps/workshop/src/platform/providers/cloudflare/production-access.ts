@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 
 import {
   workshopProductionAccessRecordSchemaV1,
-  type WorkshopProductionAccessProvider,
+  type WorkshopAccessFlagProvider,
 } from '@/modules/access/server/provider';
 
 export const WORKSHOP_ACCESS_KV_KEY_PREFIX =
@@ -21,12 +21,8 @@ async function accessKey(verifiedDiscordSubject: string): Promise<string> {
   return `${WORKSHOP_ACCESS_KV_KEY_PREFIX}${hex}`;
 }
 
-export const workshopProductionAccessProvider:
-WorkshopProductionAccessProvider = Object.freeze({
-  isConfigured() {
-    return true;
-  },
-
+export const workshopAccessFlagProvider:
+WorkshopAccessFlagProvider = Object.freeze({
   async evaluate(verifiedDiscordSubject) {
     const persisted = await env.WORKSHOP_ACCESS.get(
       await accessKey(verifiedDiscordSubject),

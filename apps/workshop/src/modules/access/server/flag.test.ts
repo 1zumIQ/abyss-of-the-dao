@@ -40,13 +40,14 @@ vi.mock('flags/next', () => ({
 }));
 
 import {
-  evaluateWorkshopProductionAccessFlag,
+  evaluateWorkshopAccessFlag,
+  workshopAccessFlagProvider,
   WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY,
 } from '@/platform/providers/vercel/production-access';
 
 describe('Workshop Vercel Flag declaration', () => {
   it('uses only the verified entity and a sanitized server request', async () => {
-    await expect(evaluateWorkshopProductionAccessFlag(
+    await expect(evaluateWorkshopAccessFlag(
       'opaque-verified-subject',
       'configured-for-test',
     )).resolves.toBe(true);
@@ -90,5 +91,18 @@ describe('Workshop Vercel Flag declaration', () => {
     expect([...evaluationRequest.headers]).toEqual([]);
     expect(evaluationRequest.headers.get('cookie')).toBeNull();
     expect(evaluationRequest.headers.get('vercel-flag-overrides')).toBeNull();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['surrounding whitespace', ' configured-for-test '],
+  ])('rejects a %s FLAGS SDK key', async (_name, flags) => {
+    await expect(workshopAccessFlagProvider.evaluate(
+      'opaque-verified-subject',
+      { FLAGS: flags },
+    )).rejects.toThrow('Vercel Flags is not configured');
+    expect(mocks.createVercelAdapter).not.toHaveBeenCalled();
+    expect(mocks.flag).not.toHaveBeenCalled();
   });
 });

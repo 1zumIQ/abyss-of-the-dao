@@ -4,7 +4,7 @@ import { createVercelAdapter } from '@flags-sdk/vercel';
 import { flag, type Flag } from 'flags/next';
 
 import type {
-  WorkshopProductionAccessProvider,
+  WorkshopAccessFlagProvider,
 } from '@/modules/access/server/provider';
 
 export const WORKSHOP_PRODUCTION_ACCESS_FLAG_KEY =
@@ -50,13 +50,13 @@ function sanitizedEvaluationRequest(): Request {
   });
 }
 
-export async function evaluateWorkshopProductionAccessFlag(
-  verifiedDiscordSubject: string,
+export async function evaluateWorkshopAccessFlag(
+  verifiedDiscordId: string,
   sdkKey: string,
 ): Promise<boolean> {
   return getWorkshopAccessFlag(sdkKey).run({
     identify: Object.freeze({
-      user: Object.freeze({ id: verifiedDiscordSubject }),
+      user: Object.freeze({ id: verifiedDiscordId }),
     }),
     request: sanitizedEvaluationRequest(),
   });
@@ -73,19 +73,15 @@ function flagsSdkKey(
     : null;
 }
 
-export const workshopProductionAccessProvider:
-WorkshopProductionAccessProvider = Object.freeze({
-  isConfigured(environment) {
-    return flagsSdkKey(environment) !== null;
-  },
-
-  async evaluate(verifiedDiscordSubject, environment) {
+export const workshopAccessFlagProvider:
+WorkshopAccessFlagProvider = Object.freeze({
+  async evaluate(verifiedDiscordId, environment) {
     const sdkKey = flagsSdkKey(environment);
     if (!sdkKey) {
       throw new Error('Vercel Flags is not configured');
     }
-    return evaluateWorkshopProductionAccessFlag(
-      verifiedDiscordSubject,
+    return evaluateWorkshopAccessFlag(
+      verifiedDiscordId,
       sdkKey,
     );
   },

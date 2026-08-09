@@ -3,7 +3,7 @@ import {
 } from '@daoyuan/auth/session/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createWorkshopProductionAccessPolicy } from './policy';
+import { createWorkshopAccessPolicy } from './policy';
 
 const request = new Request('https://workshop.example/workshop', {
   headers: {
@@ -35,36 +35,29 @@ function createDependencies(
   const readSession = vi.fn(async () => session);
   const evaluateFlag = vi.fn(async () => flagValue);
   const accessProvider = {
-    isConfigured(environment: Readonly<Record<string, string | undefined>>) {
-      const value = environment.FLAGS;
-      return typeof value === 'string'
-        && value.length > 0
-        && value === value.trim();
-    },
     evaluate: evaluateFlag,
   };
   return {
     readSession,
     evaluateFlag,
-    policy: createWorkshopProductionAccessPolicy({
+    policy: createWorkshopAccessPolicy({
       readSession,
       accessProvider,
     }),
   };
 }
 
-describe('Workshop Production access policy', () => {
+describe('Workshop access policy', () => {
   it.each([
     ['local unset', {}],
     ['local empty', { VERCEL_ENV: '' }],
-    ['Preview', { VERCEL_ENV: 'preview' }],
     ['Development', { VERCEL_ENV: 'development' }],
   ] as const)('opens %s before session or provider I/O', async (_name, environment) => {
     const dependencies = createDependencies();
 
     await expect(dependencies.policy(request, environment)).resolves.toEqual({
       kind: 'allowed',
-      source: 'non-production',
+      source: 'development',
     });
     expect(dependencies.readSession).not.toHaveBeenCalled();
     expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
@@ -81,6 +74,24 @@ describe('Workshop Production access policy', () => {
     });
     expect(dependencies.readSession).not.toHaveBeenCalled();
     expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
+  });
+
+  it('requires the access flag in Preview', async () => {
+    const dependencies = createDependencies();
+    const environment = {
+      VERCEL_ENV: 'preview',
+      FLAGS: 'configured-for-test',
+    };
+
+    await expect(dependencies.policy(request, environment)).resolves.toEqual({
+      kind: 'allowed',
+      source: 'access-flag',
+    });
+    expect(dependencies.readSession).toHaveBeenCalledOnce();
+    expect(dependencies.evaluateFlag).toHaveBeenCalledWith(
+      'opaque-verified-subject',
+      environment,
+    );
   });
 
   it('distinguishes missing, rejected, and allowed Production sessions', async () => {
@@ -104,7 +115,7 @@ describe('Workshop Production access policy', () => {
     };
     await expect(allowed.policy(request, environment)).resolves.toEqual({
       kind: 'allowed',
-      source: 'production-flag',
+      source: 'access-flag',
     });
     expect(allowed.readSession).toHaveBeenCalledOnce();
     expect(allowed.readSession).toHaveBeenCalledWith(
@@ -119,33 +130,14 @@ describe('Workshop Production access policy', () => {
     );
   });
 
-  it.each([
-    ['missing', undefined],
-    ['empty', ''],
-    ['surrounding whitespace', ' configured-for-test '],
-  ])('treats a %s Production FLAGS key as unavailable', async (_name, flags) => {
-    const dependencies = createDependencies();
-
-    await expect(dependencies.policy(request, {
-      VERCEL_ENV: 'production',
-      FLAGS: flags,
-    })).resolves.toEqual({
-      kind: 'unavailable',
-      reason: 'flags',
-    });
-    expect(dependencies.readSession).toHaveBeenCalledOnce();
-    expect(dependencies.evaluateFlag).not.toHaveBeenCalled();
-  });
-
   it('maps session and flag failures to stable unavailable categories', async () => {
     const readSession = vi.fn(async () => {
       throw new Error('session configuration failed');
     });
     const evaluateFlag = vi.fn(async () => true);
-    const sessionFailure = createWorkshopProductionAccessPolicy({
+    const sessionFailure = createWorkshopAccessPolicy({
       readSession,
       accessProvider: {
-        isConfigured: () => true,
         evaluate: evaluateFlag,
       },
     });
