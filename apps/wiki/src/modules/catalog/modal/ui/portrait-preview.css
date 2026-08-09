@@ -1,4 +1,5 @@
 .c-modal-portrait-preview {
+  --modal-portrait-preview-item-width: clamp(4rem, 12.5vw, 5.125rem);
   --modal-portrait-preview-surface: color-mix(in srgb, var(--panel) 62%, transparent);
   --modal-portrait-preview-line: color-mix(in srgb, var(--gold-bright) 20%, transparent);
   --modal-portrait-preview-glow: color-mix(in srgb, var(--gold) 14%, transparent);
@@ -11,7 +12,7 @@
   );
   z-index: var(--z-modal-absolute);
   width: max-content;
-  max-width: min(calc(100% - 2rem), 27.5rem);
+  max-width: min(calc(100% - 2rem), 32rem);
   pointer-events: none;
   transform: translateX(-50%);
   transform-origin: center bottom;
@@ -44,7 +45,7 @@
 .c-modal-portrait-preview__item {
   position: relative;
   flex: 0 0 auto;
-  width: clamp(3.375rem, 10.5vw, 4.25rem);
+  width: var(--modal-portrait-preview-item-width);
   aspect-ratio: 2 / 3;
   overflow: hidden;
   border: 0.0625rem solid color-mix(in srgb, var(--text) 16%, transparent);
@@ -117,8 +118,8 @@
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__track {
   display: grid;
-  width: clamp(12.5rem, 34vw, 14.5rem);
-  min-height: 7.75rem;
+  width: clamp(14.5rem, 40vw, 17rem);
+  min-height: 9.25rem;
   padding: 0.875rem 1rem;
   place-items: center;
 }
@@ -136,25 +137,25 @@
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(2) {
   z-index: 4;
   opacity: 0.94;
-  transform: translateX(-2.3rem) translateY(0.125rem) rotate(-4deg) scale(0.97);
+  transform: translateX(-2.75rem) translateY(0.125rem) rotate(-4deg) scale(0.97);
 }
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(3) {
   z-index: 3;
   opacity: 0.92;
-  transform: translateX(2.3rem) translateY(0.125rem) rotate(4deg) scale(0.97);
+  transform: translateX(2.75rem) translateY(0.125rem) rotate(4deg) scale(0.97);
 }
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(4) {
   z-index: 2;
   opacity: 0.76;
-  transform: translateX(-4rem) translateY(0.375rem) rotate(-7deg) scale(0.9);
+  transform: translateX(-4.75rem) translateY(0.375rem) rotate(-7deg) scale(0.9);
 }
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(5) {
   z-index: 1;
   opacity: 0.72;
-  transform: translateX(4rem) translateY(0.375rem) rotate(7deg) scale(0.9);
+  transform: translateX(4.75rem) translateY(0.375rem) rotate(7deg) scale(0.9);
 }
 
 .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item[data-active='true'] {
@@ -199,6 +200,7 @@
 
 @media (max-width: 45rem) {
   .c-modal-portrait-preview {
+    --modal-portrait-preview-item-width: clamp(3.25rem, 16.5vw, 4.25rem);
     bottom: calc(
       var(--modal-header-controls-offset, 0.625rem)
       + var(--modal-header-control-size, 1.875rem)
@@ -208,26 +210,25 @@
   }
 
   .c-modal-portrait-preview__track {
-    gap: clamp(0.25rem, 1.6vw, 0.5rem);
-    padding: 0.625rem 0.6875rem;
+    gap: clamp(0.1875rem, 1.4vw, 0.4375rem);
+    padding: 0.625rem;
     border-radius: 1rem;
   }
 
   .c-modal-portrait-preview__item {
-    width: clamp(2.875rem, 13.5vw, 3.625rem);
     border-radius: 0.625rem;
   }
 
   .c-character-modal.is-collapsed
     .c-modal-portrait-preview:not(.c-modal-portrait-preview--vertical)
     .c-modal-portrait-preview__item {
-    width: clamp(2.5rem, 12vw, 3rem);
+    width: clamp(3rem, 14vw, 3.5rem);
   }
 
   .c-modal-portrait-preview--vertical {
-    --modal-portrait-preview-vertical-item-width: min(
-      clamp(3.25rem, 14.5vw, 3.875rem),
-      calc(15cqh + 1rem)
+    --modal-portrait-preview-item-width: min(
+      clamp(3.75rem, 17vw, 4.5rem),
+      calc(17cqh + 1rem)
     );
     top: 50%;
     right: calc(
@@ -255,13 +256,12 @@
 
   .c-modal-portrait-preview--vertical
     .c-modal-portrait-preview__item {
-    width: var(--modal-portrait-preview-vertical-item-width);
     transform-origin: center;
   }
 
   .c-modal-portrait-preview--vertical
     .c-modal-portrait-preview__item + .c-modal-portrait-preview__item {
-    margin-top: calc(0rem - var(--modal-portrait-preview-vertical-item-width));
+    margin-top: calc(0rem - var(--modal-portrait-preview-item-width));
   }
 
   .c-modal-portrait-preview--vertical
@@ -270,24 +270,24 @@
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__track {
-    width: clamp(11.25rem, 56vw, 12.75rem);
-    min-height: 6.875rem;
+    width: clamp(13rem, 62vw, 14.5rem);
+    min-height: 8.25rem;
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(2) {
-    transform: translateX(-2rem) translateY(0.125rem) rotate(-4deg) scale(0.97);
+    transform: translateX(-2.375rem) translateY(0.125rem) rotate(-4deg) scale(0.97);
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(3) {
-    transform: translateX(2rem) translateY(0.125rem) rotate(4deg) scale(0.97);
+    transform: translateX(2.375rem) translateY(0.125rem) rotate(4deg) scale(0.97);
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(4) {
-    transform: translateX(-3.4rem) translateY(0.375rem) rotate(-7deg) scale(0.9);
+    transform: translateX(-4rem) translateY(0.375rem) rotate(-7deg) scale(0.9);
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item:nth-child(5) {
-    transform: translateX(3.4rem) translateY(0.375rem) rotate(7deg) scale(0.9);
+    transform: translateX(4rem) translateY(0.375rem) rotate(7deg) scale(0.9);
   }
 
   .c-modal-portrait-preview[data-presentation='stack'] .c-modal-portrait-preview__item[data-active='true'] {
