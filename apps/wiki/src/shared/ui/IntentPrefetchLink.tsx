@@ -21,6 +21,19 @@ function intentTargetKey(href: IntentLinkProps['href']): string {
 
 export function IntentPrefetchLink({
   href,
+  ...props
+}: IntentPrefetchLinkProps) {
+  return (
+    <IntentPrefetchTargetLink
+      key={intentTargetKey(href)}
+      {...props}
+      href={href}
+    />
+  );
+}
+
+function IntentPrefetchTargetLink({
+  href,
   onBlur,
   onIntentPrefetch,
   onMouseLeave,
@@ -29,27 +42,24 @@ export function IntentPrefetchLink({
   prefetchMode = 'auto',
   ...props
 }: IntentPrefetchLinkProps) {
-  const targetKey = intentTargetKey(href);
-  const activatedTargetRef = useRef<string | null>(null);
-  const [activatedTarget, setActivatedTarget] = useState<string | null>(null);
+  const prefetchEnabledRef = useRef(false);
+  const [prefetchEnabled, setPrefetchEnabled] = useState(false);
   const enablePrefetch = useCallback(() => {
-    if (activatedTargetRef.current === targetKey) return;
-    activatedTargetRef.current = targetKey;
-    setActivatedTarget(targetKey);
+    if (prefetchEnabledRef.current) return;
+    prefetchEnabledRef.current = true;
+    setPrefetchEnabled(true);
     onIntentPrefetch?.();
-  }, [onIntentPrefetch, targetKey]);
+  }, [onIntentPrefetch]);
   const disablePrefetch = useCallback(() => {
-    activatedTargetRef.current = null;
-    setActivatedTarget((currentTarget) => (
-      currentTarget === targetKey ? null : currentTarget
-    ));
-  }, [targetKey]);
+    prefetchEnabledRef.current = false;
+    setPrefetchEnabled(false);
+  }, []);
 
   return (
     <IntentLink
       {...props}
       href={href}
-      prefetch={activatedTarget === targetKey
+      prefetch={prefetchEnabled
         ? prefetchMode === 'full'
           ? true
           : null

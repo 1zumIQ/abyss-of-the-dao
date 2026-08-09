@@ -60,7 +60,7 @@ describe('IntentLink', () => {
     const onMouseLeave = vi.fn();
     const onTouchCancel = vi.fn();
     const onTouchEnd = vi.fn();
-    const { rerender } = render(
+    render(
       <IntentPrefetchLink
         href="/first"
         onBlur={onBlur}
@@ -96,12 +96,43 @@ describe('IntentLink', () => {
     fireEvent.touchCancel(link);
     expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(onTouchCancel).toHaveBeenCalledTimes(1);
+  });
 
-    rerender(<IntentPrefetchLink href="/second">Target</IntentPrefetchLink>);
+  it('ignores compatibility mouse intent after touch until the pointer leaves', () => {
+    render(<IntentPrefetchLink href="/target">Target</IntentPrefetchLink>);
+    const link = screen.getByRole('link', { name: 'Target' });
+
+    fireEvent.touchStart(link);
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    fireEvent.touchEnd(link);
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    fireEvent.mouseEnter(link);
     expect(link).toHaveAttribute('data-prefetch', 'false');
 
-    fireEvent.focus(link);
+    fireEvent.mouseLeave(link);
+    fireEvent.mouseEnter(link);
     expect(link).toHaveAttribute('data-prefetch', 'null');
+  });
+
+  it('does not restore intent when href returns to an earlier target', () => {
+    const { rerender } = render(
+      <IntentPrefetchLink href="/first">Target</IntentPrefetchLink>,
+    );
+    const firstLink = screen.getByRole('link', { name: 'Target' });
+
+    fireEvent.mouseEnter(firstLink);
+    expect(firstLink).toHaveAttribute('data-prefetch', 'null');
+
+    rerender(<IntentPrefetchLink href="/second">Target</IntentPrefetchLink>);
+    expect(screen.getByRole('link', { name: 'Target' }))
+      .toHaveAttribute('data-prefetch', 'false');
+
+    rerender(<IntentPrefetchLink href="/first">Target</IntentPrefetchLink>);
+    const restoredLink = screen.getByRole('link', { name: 'Target' });
+    expect(restoredLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(restoredLink);
+    expect(restoredLink).toHaveAttribute('data-prefetch', 'null');
   });
 
   it('opts into full-route prefetch only during intent', () => {

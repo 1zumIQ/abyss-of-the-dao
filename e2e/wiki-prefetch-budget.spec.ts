@@ -42,7 +42,7 @@ test.describe('production Wiki prefetch budget', () => {
     expect(requests).toEqual([]);
 
     const tabBar = page.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
-    await tabBar.getByRole('link', { name: '变更' }).click();
+    await tabBar.getByRole('link', { name: '变更' }).tap();
     await expect(page).toHaveURL('/changelog');
     await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
     await page.waitForTimeout(500);
