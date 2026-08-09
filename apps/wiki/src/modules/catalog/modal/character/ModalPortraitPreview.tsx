@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
@@ -24,6 +25,39 @@ export interface ModalPortraitPreviewProps {
   vertical?: boolean;
 }
 
+function syncPreviewRail(
+  viewport: HTMLDivElement,
+  rail: HTMLDivElement,
+  vertical: boolean,
+) {
+  const activeItem = viewport.querySelector<HTMLElement>(
+    '.c-modal-portrait-preview__item[data-active="true"]',
+  );
+  if (!activeItem) return;
+
+  const viewportStyle = getComputedStyle(viewport);
+  const viewportWidth = viewport.clientWidth
+    - Number.parseFloat(viewportStyle.paddingLeft)
+    - Number.parseFloat(viewportStyle.paddingRight);
+  const viewportHeight = viewport.clientHeight
+    - Number.parseFloat(viewportStyle.paddingTop)
+    - Number.parseFloat(viewportStyle.paddingBottom);
+  const centeredLeft = (viewportWidth - activeItem.offsetWidth) / 2
+    - activeItem.offsetLeft;
+  const centeredTop = (viewportHeight - activeItem.offsetHeight) / 2
+    - activeItem.offsetTop;
+  const left = Math.min(0, Math.max(viewportWidth - rail.scrollWidth, centeredLeft));
+  const top = Math.min(0, Math.max(viewportHeight - rail.scrollHeight, centeredTop));
+  const axisOffset = vertical ? top : left;
+  const viewportSize = vertical ? viewportHeight : viewportWidth;
+  const railSize = vertical ? rail.scrollHeight : rail.scrollWidth;
+
+  rail.style.setProperty('--modal-portrait-preview-offset-x', `${vertical ? 0 : left}px`);
+  rail.style.setProperty('--modal-portrait-preview-offset-y', `${vertical ? top : 0}px`);
+  viewport.toggleAttribute('data-overflow-before', axisOffset < -0.5);
+  viewport.toggleAttribute('data-overflow-after', axisOffset + railSize > viewportSize + 0.5);
+}
+
 export function ModalPortraitPreview({
   portraits,
   previewIndex,
@@ -32,6 +66,23 @@ export function ModalPortraitPreview({
   presentation = 'strip',
   vertical = false,
 }: ModalPortraitPreviewProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const rail = railRef.current;
+    if (!viewport || !rail || presentation !== 'strip') return;
+
+    const sync = () => syncPreviewRail(viewport, rail, vertical);
+    sync();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const resizeObserver = new ResizeObserver(sync);
+    resizeObserver.observe(viewport);
+    resizeObserver.observe(rail);
+    return () => resizeObserver.disconnect();
+  }, [presentation, previewIndex, vertical]);
+
   const minimumPortraitCount = allowSingle ? 1 : 2;
   if (
     previewIndex === null
@@ -43,12 +94,13 @@ export function ModalPortraitPreview({
     return null;
   }
 
-  const visibleCount = Math.min(MAX_VISIBLE_PORTRAITS, portraits.length);
+  const visibleCount = presentation === 'stack'
+    ? Math.min(MAX_VISIBLE_PORTRAITS, portraits.length)
+    : portraits.length;
   const maximumStart = portraits.length - visibleCount;
-  const startIndex = Math.min(
-    Math.max(previewIndex - TARGET_OFFSET, 0),
-    maximumStart,
-  );
+  const startIndex = presentation === 'stack'
+    ? Math.min(Math.max(previewIndex - TARGET_OFFSET, 0), maximumStart)
+    : 0;
   const visiblePortraits = portraits.slice(startIndex, startIndex + visibleCount);
 
   return (
@@ -64,44 +116,55 @@ export function ModalPortraitPreview({
       data-count={visiblePortraits.length}
     >
       <div className="c-modal-portrait-preview__track">
-        {visiblePortraits.map((portrait, offset) => {
-          const portraitIndex = startIndex + offset;
-          const dimensions = progressiveImageThumbnailDimensions(portrait);
-          if (!dimensions) return null;
+        <div ref={viewportRef} className="c-modal-portrait-preview__viewport">
+          <div ref={railRef} className="c-modal-portrait-preview__rail">
+            {visiblePortraits.map((portrait, offset) => {
+              const portraitIndex = startIndex + offset;
+              const dimensions = progressiveImageThumbnailDimensions(portrait);
+              if (!dimensions) return null;
 
-          const resourceUrl = getImageRequest({
-            src: portrait.url,
-            ...dimensions,
-          }).src;
+              const resourceUrl = getImageRequest({
+                src: portrait.url,
+                ...dimensions,
+              }).src;
+              const distance = Math.abs(portraitIndex - previewIndex);
 
-          return (
-            <div
-              key={portrait.url}
-              className="c-modal-portrait-preview__item"
-              data-active={portraitIndex === previewIndex ? 'true' : undefined}
-              data-selected={portraitIndex === selectedIndex ? 'true' : undefined}
-              data-distance={Math.min(Math.abs(portraitIndex - previewIndex), 2)}
-            >
-              <Image
-                {...dimensions}
-                src={resourceUrl}
-                alt=""
-                className="c-modal-portrait-preview__image"
-                placeholder="blur"
-                blurDataURL={portrait.blurDataURL}
-                unoptimized
-                loading="eager"
-                decoding="async"
-                onLoad={(event) => {
-                  recordDecodedImageHandoff(
-                    portrait.url,
-                    event.currentTarget.currentSrc || resourceUrl,
-                  );
-                }}
-              />
-            </div>
-          );
-        })}
+              return (
+                <div
+                  key={portrait.url}
+                  className="c-modal-portrait-preview__item"
+                  // Vertical rail cards overlap, so paint order falls off with
+                  // distance from the active card; otherwise a later card would
+                  // cover a nearer one when the active card is raised.
+                  style={vertical && presentation === 'strip' ? {
+                    zIndex: visiblePortraits.length + 1 - distance,
+                  } : undefined}
+                  data-active={portraitIndex === previewIndex ? 'true' : undefined}
+                  data-selected={portraitIndex === selectedIndex ? 'true' : undefined}
+                  data-distance={Math.min(distance, 2)}
+                >
+                  <Image
+                    {...dimensions}
+                    src={resourceUrl}
+                    alt=""
+                    className="c-modal-portrait-preview__image"
+                    placeholder="blur"
+                    blurDataURL={portrait.blurDataURL}
+                    unoptimized
+                    loading={distance <= TARGET_OFFSET ? 'eager' : 'lazy'}
+                    decoding="async"
+                    onLoad={(event) => {
+                      recordDecodedImageHandoff(
+                        portrait.url,
+                        event.currentTarget.currentSrc || resourceUrl,
+                      );
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

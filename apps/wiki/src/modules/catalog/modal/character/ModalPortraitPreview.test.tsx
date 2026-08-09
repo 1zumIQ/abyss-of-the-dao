@@ -80,10 +80,10 @@ describe('ModalPortraitPreview', () => {
   });
 
   it.each([
-    { previewIndex: 0, vertical: false, expected: [0, 1, 2, 3, 4] },
-    { previewIndex: 3, vertical: true, expected: [1, 2, 3, 4, 5] },
-    { previewIndex: 6, vertical: false, expected: [2, 3, 4, 5, 6] },
-  ])('keeps a five-item window around index $previewIndex', ({ previewIndex, vertical, expected }) => {
+    { previewIndex: 0, vertical: false },
+    { previewIndex: 3, vertical: true },
+    { previewIndex: 6, vertical: false },
+  ])('renders the full sliding strip around index $previewIndex', ({ previewIndex, vertical }) => {
     const { container } = render(
       <ModalPortraitPreview
         portraits={portraits}
@@ -94,21 +94,28 @@ describe('ModalPortraitPreview', () => {
     );
 
     const preview = container.querySelector('.c-modal-portrait-preview');
+    const activeItem = container.querySelector<HTMLElement>(
+      '.c-modal-portrait-preview__item[data-active="true"]',
+    );
+    const selectedItem = container.querySelector('.c-modal-portrait-preview__item[data-selected="true"]');
     expect(preview).toHaveAttribute('aria-hidden', 'true');
     expect(preview).toHaveAttribute('data-presentation', 'strip');
     if (vertical) {
       expect(preview).toHaveClass('c-modal-portrait-preview--vertical');
+      const activeLayer = Number(activeItem?.style.zIndex);
+      const surroundingLayers = renderedItems(container)
+        .filter((item) => item !== activeItem)
+        .map((item) => Number(item.style.zIndex));
+      expect(activeLayer).toBeGreaterThan(Math.max(...surroundingLayers));
     } else {
       expect(preview).not.toHaveClass('c-modal-portrait-preview--vertical');
     }
-    expect(renderedIndices(container)).toEqual(expected);
+    expect(renderedIndices(container)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 
-    const activeItem = container.querySelector('.c-modal-portrait-preview__item[data-active="true"]');
-    const selectedItem = container.querySelector('.c-modal-portrait-preview__item[data-selected="true"]');
     expect(activeItem?.querySelector('img')?.src).toContain(`portrait-${previewIndex}.image`);
     expect(selectedItem?.querySelector('img')?.src).toContain('portrait-2.image');
     expect(renderedItems(container).map((item) => item.dataset.distance))
-      .toEqual(expected.map((index) => String(Math.min(Math.abs(index - previewIndex), 2))));
+      .toEqual(portraits.map((_, index) => String(Math.min(Math.abs(index - previewIndex), 2))));
   });
 
   it('keeps only the visible five-item window in stack presentation', () => {
