@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { resolve } from 'node:path';
-import VersionLoading from './[version]/(gallery)/loading';
+import VersionLoading from './(route-modal)/[version]/(gallery)/loading';
 import FortuneLoading from './[version]/fortunes/loading';
 import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { GalleryLoadingState } from '@/modules/catalog/gallery/ui';

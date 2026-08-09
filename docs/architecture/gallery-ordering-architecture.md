@@ -248,15 +248,18 @@ Gallery URL 只接受：
 
 `sort=random`、`sort=weekly` 和其他值不作为别名；构造新的 Gallery background search 时会被规范化掉。
 
-Gallery modal 直接使用人物或设定详情的 canonical URL，由根级 `(.)` intercepted route
+Gallery modal 直接使用人物或设定详情的 canonical URL，由 `(route-modal)` surface group
+中的 `(.)` intercepted route
 渲染。背景版本、`q / gender / world / realm / affiliation / favorites / sort=legacy|ranked`
 只保留在原 Gallery history entry 与 modal interaction state，不进入 modal RSC URL。
 
 因此，从 Gallery 打开 modal 再关闭/后退会恢复 ranked 状态；刷新或复制 Gallery URL 也会保留。直接复制或刷新可见的 canonical 详情 URL 不承诺重建此前的 Gallery 排序上下文。
 
-Gallery modal 由根级 `app/@modal/(.)[version]/**` 统一拥有。Changelog 的隐藏 modal 继续由
-`app/@modal/modal/[version]/**` 拥有，并对全部人物/Lore 目标各预渲染一次；不得把背景版本
-重新加入隐藏路径或静态参数，否则会恢复 `背景版本 × 目标` 的笛卡尔积。
+Gallery modal 由 `app/(route-modal)/@modal/(.)[version]/**` 统一拥有。Changelog 的隐藏
+modal 继续由 `app/(route-modal)/@modal/modal/[version]/**` 拥有，并对全部人物/Lore 目标各
+预渲染一次；不得把背景版本重新加入隐藏路径或静态参数，否则会恢复
+`背景版本 × 目标` 的笛卡尔积。该 slot 只覆盖 Gallery、Rankings、Changelog 与 Share；
+根布局及其它 Wiki 页面不挂载命名 slot。
 
 ## 11. Toolbar 与 reset
 
@@ -314,7 +317,7 @@ pnpm build
 | 搜索清空后随机尾部变化 | seed 是否仍存于实际 `Document`，是否引入模块级或组件级随机状态 |
 | SSR 出现一张全宽巨型骨架 | `--unmeasured` 单行 auto-flow/crop 是否丢失，placeholder 上限是否覆盖最大列数 |
 | 热榜框与下一行书签重叠 | featured chrome 是否进入 block 几何和 row-0 estimate |
-| modal 返回后顺序不同 | 网格与 modal sequence 是否仍共用 `ordering.characters`，hidden background search 是否保留非默认 sort，根级 parallel slot 是否仍保留原 Gallery |
+| modal 返回后顺序不同 | 网格与 modal sequence 是否仍共用 `ordering.characters`，hidden background search 是否保留非默认 sort，局部 parallel slot 是否仍保留原 Gallery |
 | ranked 保持随机 | 周榜是否完整、是否处于 cooldown/failed、`appliedMode` 是否仍为 `random` |
 | legacy 没有热榜首行 | 是否误把传统 comparator 提前返回，绕过共享 weekly/featured 注入与去重流水线 |
 | 搜索/筛选后仍显示热榜 | `isFilteredView` 是否由 normalized query 和全部筛选集合统一计算 |
