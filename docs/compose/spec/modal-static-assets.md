@@ -1,14 +1,54 @@
 ---
 feature: modal-static-assets
-status: in-progress
+status: delivered
 updated: 2026-08-09
 branch: compose/modal-static-assets
-commits:
+commits: febd0a7be..1ca0de6af
 ---
 
 # Modal Static Assets and Lazy Page Cache
 
 ## Report
+
+**What was built** — Wiki main-navigation links now reuse the existing
+intent-prefetch component: they begin inert and enable Next's automatic policy
+only for the link receiving pointer, keyboard, or touch intent. Rankings
+character, period, sibling, picker, and mobile-return links explicitly disable
+automatic prefetch, so an idle board no longer fans out mounted-slot RSC work.
+Gallery computes the latest closed Beijing week on the server and gives both its
+desktop and mobile rankings entry the concrete weekly URL; the public rankings
+landing redirect remains compatible. A production-only Playwright budget now
+guards the idle, single-target intent, rankings, concrete-link, and
+canonical-versus-mounted cache boundaries. No Vinext cache patch, mounted-slot
+header, contextual RSC policy, public URL, or deployment setting changed.
+
+**Verification** — `git diff --check febd0a7be..1ca0de6af` passed. Focused
+Vitest passed 7 files and 106 tests. The implementation commit's pre-commit gate
+completed all 41 affected tasks, including 1,481 passing Wiki tests (34 skipped)
+and module-boundary validation across 3,288 production sources; Wiki typecheck,
+Wiki lint, and the E2E ESLint check also passed. `pnpm build:cloudflare` completed
+5/5 tasks, and the resulting local production artifact passed all 3 Playwright
+network-budget scenarios. `pnpm build:vercel` completed 5/5 tasks on retry; its
+first attempt was blocked only by a transient `fonts.gstatic.com` download
+failure. Two read-only requests against the existing Cloudflare Preview returned
+the same canonical RSC from `CF-Cache-Status: HIT` with increasing `Age`, while
+the mounted-slot variant remained `BYPASS` and `no-store`. Production still runs
+the older cache policy and was not deployed by this task. A fresh independent
+review reported no critical or high findings in spec compliance, correctness,
+or codebase consistency.
+
+**Journey log**
+
+- The network audit confirmed that mounted-slot RSC being `no-store` was the
+  required isolation boundary; eager visible-link prefetch was the waste source.
+- Nine red regression assertions first located forced main-navigation prefetch,
+  rankings fan-out, and the Gallery redirect hop.
+- Existing intent-link and Beijing-period primitives kept the implementation
+  small and avoided new client date or cache logic.
+- Local production browser budgets and remote Preview probes separately proved
+  application demand and edge-cache behavior.
+- A fresh reviewer confirmed the cache patch was byte-identical to the baseline
+  and approved T20–T23 without critical or high findings.
 
 ## [S1] Problem
 
@@ -68,7 +108,7 @@ Wrangler does not enable `cache.cross_version_cache`; the default Worker version
 
 Verification proceeds from focused tests and checks through both delivery builds. Cloudflare build evidence must show no `dist/server/prerendered-routes`, no `vinext-prerender.json` requirement, no canonical page HTML/RSC in Static Assets, no replay materialization step, and no KV bulk upload. Wrangler dry-run records module count, raw upload, gzip upload, and Static Assets count. Hard gates are raw below 64 MiB and gzip below the paid 10 MiB limit; the report also states whether gzip is below the free 3 MiB limit.
 
-Local production preview probes cover representative SSG HTML and context-free RSC, Gallery and weekly-ranking ISR, canonical Character, Embed, rankings redirect, alias, not-found, dynamic `/` and Share/Auth, contextual modal RSC, fingerprinted modal JSON, and the removed prerender namespace. Probes assert browser/edge header separation, explicit finite SWR, absence of stale adapter headers/tags on no-store responses, native `Vary`/`_rsc` isolation, and unchanged status/redirect behavior. Local Wrangler preview can prove configuration and protocol but not that a production `Cf-Cache-Status: HIT` bypasses Worker execution; production HIT/UPDATING remains explicitly unverified because this task does not deploy.
+Local production preview probes cover representative SSG HTML and context-free RSC, Gallery and weekly-ranking ISR, canonical Character, Embed, rankings redirect, alias, not-found, dynamic `/` and Share/Auth, contextual modal RSC, fingerprinted modal JSON, and the removed prerender namespace. Probes assert browser/edge header separation, explicit finite SWR, absence of stale adapter headers/tags on no-store responses, native `Vary`/`_rsc` isolation, and unchanged status/redirect behavior. Local Wrangler preview can prove configuration and protocol but not that a Cloudflare `Cf-Cache-Status: HIT` bypasses Worker execution. A later read-only probe against the existing Cloudflare Preview did prove repeated canonical RSC `HIT` while mounted-slot RSC remained `BYPASS` and `no-store`; the production hostname retains its older deployment because this task does not deploy.
 
 The Vercel Wiki build must continue eager SSG/ISR through Next.js, preserve `generateStaticParams`, route metadata, redirects, dynamic params, and parallel routes, and pass the existing route-runtime boundaries. Module-boundary validation must show no app-to-app/deep import regression. A fresh independent review separately concludes spec compliance, correctness, and codebase consistency before this document is finalized.
 
@@ -76,7 +116,7 @@ The Vercel Wiki build must continue eager SSG/ISR through Next.js, preserve `gen
 
 This amendment does not deploy, push, release, purge a remote cache, write KV, add R2/database storage, implement a Worker Cache API page store, warm pages, pre-render hot traffic, or split the Wiki into multiple Workers. It does not migrate modal JSON back into RSC or remove true Static Assets.
 
-The accepted operational tradeoff is a first Worker render after deployment, eviction, cold-region traffic, or revalidation. Local preview cannot prove Cloudflare's pre-Worker HIT path or production SWR timing. Vinext remains beta software, so response policy, `Vary`, `_rsc`, Cache-Tag, invalidation, and bundle probes remain delivery gates. If the Worker remains above 10 MiB gzip after eager bodies and replay code are removed, evidence must first identify accidental datasets, duplicate dependencies, root barrels, or build-only tooling in the runtime graph; canonical replay, KV/R2 page bodies, runtime module loading, and hand-built Flight are not fallback options.
+The accepted operational tradeoff is a first Worker render after deployment, eviction, cold-region traffic, or revalidation. Local preview cannot prove Cloudflare's pre-Worker HIT path or production SWR timing; the read-only Cloudflare Preview probe proves the current canonical/contextual split but does not substitute for a new production deployment. Vinext remains beta software, so response policy, `Vary`, `_rsc`, Cache-Tag, invalidation, and bundle probes remain delivery gates. If the Worker remains above 10 MiB gzip after eager bodies and replay code are removed, evidence must first identify accidental datasets, duplicate dependencies, root barrels, or build-only tooling in the runtime graph; canonical replay, KV/R2 page bodies, runtime module loading, and hand-built Flight are not fallback options.
 
 ## [S7] Effective route prefetch contract
 
@@ -121,7 +161,7 @@ A production-mode browser network budget must show: an idle Wiki page issues no 
 - [x] T17: Preserve compatible-prefetch reuse safety — acceptance: Vinext reuses a completed decoded entry only when its payload proves the current mounted-slot topology, without relaxing contextual cache isolation; eager full-prefetch activation is superseded by T20 (covers: S7)
 - [x] T18: Verify deployed and local cache behavior — acceptance: focused tests, install, Wiki checks, both delivery builds, read-only deployed probes, and a production-mode browser trace pass or record an explicit external platform boundary (covers: S7, S8, S9; depends: T16, T17)
 - [x] T19: Complete independent amendment review — acceptance: a fresh reviewer finds no unresolved critical/high issue in spec compliance, correctness, or codebase consistency, and the report records final commits and evidence (covers: S9; depends: T18)
-- [ ] T20: Make Wiki main navigation intent-prefetched — acceptance: links emit no route prefetch before pointer, focus, or touch intent; intent enables only that target while pending and navigation behavior remain stable (covers: S7)
-- [ ] T21: Remove rankings-page speculative fan-out — acceptance: every visible character, period, sibling, picker, and mobile-return Link is demand-driven, so idle RSC requests do not scale with rendered entries (covers: S7)
-- [ ] T22: Link Gallery directly to the latest weekly board — acceptance: server rendering supplies the previous Beijing week URL to desktop and mobile Gallery navigation while `/applause/rankings` retains its redirect compatibility (covers: S7)
-- [ ] T23: Verify and independently review the network budget — acceptance: focused tests, Wiki checks, both delivery builds, production-mode browser budgets, cache-isolation probes, and a fresh three-part review pass without unresolved critical findings (covers: S9; depends: T20, T21, T22)
+- [x] T20: Make Wiki main navigation intent-prefetched — acceptance: links emit no route prefetch before pointer, focus, or touch intent; intent enables only that target while pending and navigation behavior remain stable (covers: S7)
+- [x] T21: Remove rankings-page speculative fan-out — acceptance: every visible character, period, sibling, picker, and mobile-return Link is demand-driven, so idle RSC requests do not scale with rendered entries (covers: S7)
+- [x] T22: Link Gallery directly to the latest weekly board — acceptance: server rendering supplies the previous Beijing week URL to desktop and mobile Gallery navigation while `/applause/rankings` retains its redirect compatibility (covers: S7)
+- [x] T23: Verify and independently review the network budget — acceptance: focused tests, Wiki checks, both delivery builds, production-mode browser budgets, cache-isolation probes, and a fresh three-part review pass without unresolved critical findings (covers: S9; depends: T20, T21, T22)
