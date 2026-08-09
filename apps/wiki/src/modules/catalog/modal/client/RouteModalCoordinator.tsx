@@ -36,7 +36,13 @@ export type RouteModalOpeningState = Pick<
   onCancel: () => void;
 };
 
-type CancelledRouteModal = Pick<OpeningRouteModal, 'href' | 'displayPath'>;
+type CancelledRouteModal = Pick<
+  OpeningRouteModal,
+  'href' | 'displayPath' | 'backgroundPath'
+> & {
+  navigationIssued: boolean;
+};
+type RouteModalIdentity = Pick<OpeningRouteModal, 'href' | 'displayPath'>;
 
 export type OpenRouteModalInput = {
   source: RouteModalSource;
@@ -52,7 +58,8 @@ export type OpenRouteModalInput = {
 type RouteModalCoordinatorValue = {
   prefetchRouteModal: (targetRoute: ScopedModalRouteTarget) => void;
   openRouteModal: (input: OpenRouteModalInput) => void;
-  cancelRouteModalOpen: () => void;
+  cancelRouteModalOpen: () => boolean;
+  redirectCancelledRouteModal: (...targets: Array<string | undefined>) => boolean;
   completeRouteModalOpen: (...targets: Array<string | undefined>) => boolean;
   isRouteModalOpeningCancelled: (...targets: Array<string | undefined>) => boolean;
   trackMountedRouteModal: (...targets: Array<string | undefined>) => () => void;
@@ -63,7 +70,8 @@ type RouteModalCoordinatorValue = {
 const noopCoordinator: RouteModalCoordinatorValue = {
   prefetchRouteModal: () => undefined,
   openRouteModal: () => undefined,
-  cancelRouteModalOpen: () => undefined,
+  cancelRouteModalOpen: () => false,
+  redirectCancelledRouteModal: () => false,
   completeRouteModalOpen: () => true,
   isRouteModalOpeningCancelled: () => false,
   trackMountedRouteModal: () => () => undefined,
@@ -80,17 +88,17 @@ function cleanRouteTarget(target: string | undefined): string | undefined {
   return cleanModalRoutePath(target);
 }
 
-function routeMatches(cancelled: CancelledRouteModal | null, targets: Array<string | undefined>): boolean {
-  if (!cancelled) return false;
-  const cancelledTargets = new Set([
-    cleanRouteTarget(cancelled.href),
-    cleanRouteTarget(cancelled.displayPath),
+function routeMatches(candidate: RouteModalIdentity | null, targets: Array<string | undefined>): boolean {
+  if (!candidate) return false;
+  const candidateTargets = new Set([
+    cleanRouteTarget(candidate.href),
+    cleanRouteTarget(candidate.displayPath),
   ].filter(Boolean));
 
   return targets
     .map(cleanRouteTarget)
     .filter(Boolean)
-    .some((target) => cancelledTargets.has(target));
+    .some((target) => candidateTargets.has(target));
 }
 
 function routeModalPresenceKey(targets: Array<string | undefined>): string | null {
@@ -168,20 +176,33 @@ export function RouteModalCoordinatorStateProvider({
 
   const cancelRouteModalOpen = useCallback(() => {
     const currentOpening = openingRef.current;
-    if (!currentOpening) return;
-
-    cancelledRef.current = {
-      href: currentOpening.href,
-      displayPath: currentOpening.displayPath,
-    };
-    setOpeningState(null);
+    if (!currentOpening) return false;
 
     const currentPath = currentCleanPath();
     const backgroundPath = cleanRouteTarget(currentOpening.backgroundPath);
-    if (backgroundPath && currentPath && currentPath !== backgroundPath) {
+    const navigationIssued = !currentPath || !backgroundPath || currentPath !== backgroundPath;
+    cancelledRef.current = {
+      href: currentOpening.href,
+      displayPath: currentOpening.displayPath,
+      backgroundPath: currentOpening.backgroundPath,
+      navigationIssued,
+    };
+    setOpeningState(null);
+    if (navigationIssued) {
       router.replace(currentOpening.backgroundPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     }
+    return true;
   }, [router, setOpeningState]);
+
+  const redirectCancelledRouteModal = useCallback<RouteModalCoordinatorValue['redirectCancelledRouteModal']>((...targets) => {
+    const cancelled = cancelledRef.current;
+    if (!cancelled || !routeMatches(cancelled, targets)) return false;
+    if (cancelled.navigationIssued) return true;
+
+    cancelled.navigationIssued = true;
+    router.replace(cancelled.backgroundPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
+    return true;
+  }, [router]);
 
   const isRouteModalOpeningCancelled = useCallback<RouteModalCoordinatorValue['isRouteModalOpeningCancelled']>((...targets) => (
     routeMatches(cancelledRef.current, targets)
@@ -232,6 +253,7 @@ export function RouteModalCoordinatorStateProvider({
     prefetchRouteModal,
     openRouteModal,
     cancelRouteModalOpen,
+    redirectCancelledRouteModal,
     completeRouteModalOpen,
     isRouteModalOpeningCancelled,
     trackMountedRouteModal,
@@ -245,6 +267,7 @@ export function RouteModalCoordinatorStateProvider({
     openRouteModal,
     opening,
     prefetchRouteModal,
+    redirectCancelledRouteModal,
     trackMountedRouteModal,
   ]);
   const openingState = useMemo<RouteModalOpeningState | null>(() => (

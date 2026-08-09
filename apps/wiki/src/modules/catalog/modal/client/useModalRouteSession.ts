@@ -43,6 +43,7 @@ export type UseModalRouteSessionInput = {
   routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
+  completeOpeningWhenMounted?: boolean;
 };
 
 export type UseModalRouteSessionResult = {
@@ -78,11 +79,18 @@ export function useModalRouteSession({
   routeAdapter,
   onBeforeClose,
   onBeforeReplace,
+  completeOpeningWhenMounted = true,
 }: UseModalRouteSessionInput): UseModalRouteSessionResult {
   const router = useRouter();
   const routerRef = useRef(router);
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
-  const { completeRouteModalOpen, isRouteModalOpeningCancelled, trackMountedRouteModal } = useRouteModalCoordinator();
+  const {
+    cancelRouteModalOpen,
+    completeRouteModalOpen,
+    isRouteModalOpeningCancelled,
+    redirectCancelledRouteModal,
+    trackMountedRouteModal,
+  } = useRouteModalCoordinator();
   const modalNavigationDepthRef = useRef(0);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const closeToPath = modalInteraction.closeToPath;
@@ -118,7 +126,7 @@ export function useModalRouteSession({
 
   useBrowserLayoutEffect(() => {
     if (isOpeningCancelled) {
-      router.replace(backgroundPath);
+      redirectCancelledRouteModal(modalRouteTarget.href, modalRouteTarget.displayPath);
       return;
     }
 
@@ -126,16 +134,18 @@ export function useModalRouteSession({
       modalRouteTarget.href,
       modalRouteTarget.displayPath,
     );
-    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
+    if (completeOpeningWhenMounted) {
+      completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
+    }
 
     return releaseMountedRouteModal;
   }, [
-    backgroundPath,
+    completeOpeningWhenMounted,
     completeRouteModalOpen,
     isOpeningCancelled,
     modalRouteTarget.displayPath,
     modalRouteTarget.href,
-    router,
+    redirectCancelledRouteModal,
     trackMountedRouteModal,
   ]);
 
@@ -243,6 +253,12 @@ export function useModalRouteSession({
     clearShareLanding();
     callBeforeClose();
 
+    if (cancelRouteModalOpen()) {
+      updateModalNavigationState(0);
+      clearModalCloseToPath();
+      return;
+    }
+
     if (routeAdapter?.onClose) {
       updateModalNavigationState(0);
       clearModalCloseToPath();
@@ -282,7 +298,7 @@ export function useModalRouteSession({
       return;
     }
     routerRef.current.replace(backgroundPathRef.current);
-  }, [callBeforeClose, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, routeAdapter, updateModalNavigationState]);
+  }, [callBeforeClose, cancelRouteModalOpen, clearShareLanding, closeStrategy, closeToPath, reconcilePendingNavigation, routeAdapter, updateModalNavigationState]);
 
   const goBackToPreviousModalTarget = useCallback(() => {
     if (reconcilePendingNavigation()) return;

@@ -45,6 +45,7 @@ export function WikiMainNavigationLink({
       {...props}
       aria-busy={pending ? 'true' : undefined}
       className={cn('c-wiki-main-navigation-link', className)}
+      prefetch={true}
     >
       {children}
       <PendingMarker onPendingChange={setPending} />

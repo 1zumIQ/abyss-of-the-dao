@@ -1,3 +1,20 @@
+diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtime.d.ts
+--- a/dist/client/navigation-runtime.d.ts
++++ b/dist/client/navigation-runtime.d.ts
+@@ -38,6 +38,7 @@ type NavigationRuntimeFunctions = {
+   commitHashNavigation?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode, scroll: boolean) => void;
+   navigateExternal?: (href: string, historyUpdateMode: NavigationRuntimeHistoryUpdateMode) => Promise<void>;
+   navigate?: NavigationRuntimeNavigate;
++  getPrefetchInterceptionContext?: (targetHref: string) => string | null | undefined;
+   getPrefetchRouterState?: () => NavigationRuntimePrefetchRouterState | null;
+   /**
+    * Called at the start of every App Router navigation so the <Link> shim can
+diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.js
+--- a/dist/client/navigation-runtime.js
++++ b/dist/client/navigation-runtime.js
+@@ -34 +34 @@ function isNavigationRuntimeFunctions(value) {
+-	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse"));
++	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchInterceptionContext")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse"));
 diff --git a/dist/server/app-page-cache-finalizer.js b/dist/server/app-page-cache-finalizer.js
 index a92289e738915ab0b7a5338d5d7c6cf72cdcf2ad..d6730b6f55f18bbece2cb402ca779ec53989f989 100644
 --- a/dist/server/app-page-cache-finalizer.js
@@ -89,3 +106,47 @@ diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.
  	};
  }
  function planFlightResponseArrived(options) {
+diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
+--- a/dist/server/app-browser-entry.js
++++ b/dist/server/app-browser-entry.js
+@@ -849,2 +849,9 @@
+-		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
+-		getPrefetchRouterState: () => {
++		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
++		getPrefetchInterceptionContext: (targetHref) => {
++			try {
++				return getRequestState("navigate", new URL(targetHref, window.location.origin).pathname).interceptionContext;
++			} catch {
++				return void 0;
++			}
++		},
++		getPrefetchRouterState: () => {
+diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
+--- a/dist/shims/navigation.js
++++ b/dist/shims/navigation.js
+@@ -3,7 +3,7 @@
+ import { assertSafeNavigationUrl } from "./url-safety.js";
+ import { isExternalUrl } from "../utils/external-url.js";
+ import { AppElementsWire } from "../server/app-elements-wire.js";
+-import "../server/app-elements.js";
++import { getMountedSlotIdsHeader } from "../server/app-elements.js";
+ import { markPprFallbackShellDynamicBoundary } from "./ppr-fallback-shell.js";
+ import { AppRouterContext } from "./internal/app-router-context.js";
+ import { resolveDirectHybridClientRouteOwner } from "./internal/hybrid-client-route-owner-direct.js";
+@@ -115,3 +115,5 @@
+ function getPrefetchInterceptionContext(targetHref) {
+-	if (isServer) return null;
+-	let targetUrl;
++	if (isServer) return null;
++	const runtimeInterceptionContext = getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref);
++	if (runtimeInterceptionContext !== void 0) return runtimeInterceptionContext;
++	let targetUrl;
+@@ -245,4 +245,6 @@
+ function isPrefetchCacheEntryCompatibleWithMountedSlots(entry, mountedSlotsHeader) {
+-	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
+-	return (entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader;
++	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
++	if ((entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader) return true;
++	if (!entry.preparedElements) return false;
++	return getMountedSlotIdsHeader(entry.preparedElements) === mountedSlotsHeader;
+ }

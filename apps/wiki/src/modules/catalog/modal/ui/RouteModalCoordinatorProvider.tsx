@@ -1,7 +1,9 @@
 'use client';
 
+import { cn } from '@daoyuan/ui/cn';
 import {
   RouteModalCoordinatorStateProvider,
+  useRouteModalCoordinator,
   useRouteModalOpeningState,
 } from '@/modules/catalog/modal/client/RouteModalCoordinator';
 import {
@@ -12,10 +14,14 @@ import type { ReactNode } from 'react';
 
 function RouteModalOpeningStateView() {
   const state = useRouteModalOpeningState();
-  if (!state) return null;
+  const { hasActiveRouteModal } = useRouteModalCoordinator();
+  if (!state || hasActiveRouteModal) return null;
 
   return (
-    <div className="c-route-modal-opening">
+    <div className={cn(
+      'c-route-modal-opening',
+      state.image && 'c-route-modal-opening--with-image',
+    )}>
       {state.targetKind === 'lore' ? (
         <LoreModalLoadingState label={state.label} onCancel={state.onCancel} />
       ) : (
