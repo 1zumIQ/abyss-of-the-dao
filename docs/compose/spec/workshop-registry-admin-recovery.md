@@ -1,6 +1,6 @@
 ---
 feature: workshop-registry-admin-recovery
-status: delivered
+status: in-progress
 updated: 2026-08-10
 branch: dev-cf
 commits: 61d318ed2d09a0d57cbf5fc9b1666a1ad9c69308..8cf0f77f0733a52d72b1f8be00c0f3bd951a088d
@@ -76,6 +76,20 @@ Administration pages have a separate transport and presentation defect. Their HT
   `https://preview.daoyuan.mayuworld.com` site/auth origin. The public Blob
   origin remains `https://workshop-objects.preview.daoyuan.mayuworld.com`.
 
+## [S5] Cloud Build Efficiency Amendment
+
+- Cloudflare Workers Builds for the Node-only delivery units must not install
+  Python merely because the monorepo contains optional Python tooling.
+- Python compatibility remains owned by `pyproject.toml` and `uv.lock`, which
+  require Python 3.12 or newer when that tooling is intentionally used.
+- Removing the repository-wide `.python-version` is the smallest compatible
+  boundary: Cloudflare no longer detects Python from its documented version
+  file, while Node and pnpm stay pinned by their existing build variables and
+  `.node-version`.
+- The Preview Workshop runtime configuration and Git trigger must be inspected
+  read-only before push. Any credential limitation must be reported explicitly
+  rather than treating an unverified trigger as passing.
+
 ## Tasks
 
 - [x] T1: Add the public-bucket CORS plan/apply/readback command and regression tests — acceptance: Preview and Production resolve to their canonical bucket/origin pairs, dry-run performs no write, explicit apply verifies exact remote readback, and mismatched readback fails (covers: S2)
@@ -87,3 +101,6 @@ Administration pages have a separate transport and presentation defect. Their HT
 - [x] T7: Bind Cloudflare publication to the prepared browser trust configuration — acceptance: new v2 manifests carry only non-secret trust fingerprints, matching artifacts publish, historical or mismatched artifacts fail before Wrangler, and unknown future manifests fail closed (covers: S4)
 - [x] T8: Preserve classified RegistrySnapshot failures through retry and UI projection — acceptance: representative source, trust/freshness, and Index failures remain fail closed with stable internal reasons; the directory and paused-adjustment notices use safe category-specific copy and never expose verification material (covers: S4)
 - [x] T9: Rebuild and verify the regression amendment — acceptance: focused tests, Workshop checks, a target-specific Cloudflare build, artifact inspection, and browser evidence are recorded; no remote application deployment is performed without separate authorization (covers: S4; depends: T5, T6, T7, T8)
+- [ ] T10: Stop implicit Python installation in Workers Builds — acceptance: the repository no longer exposes a Cloudflare-recognized root Python version file, while `pyproject.toml` and `uv.lock` continue to constrain intentional Python usage to Python 3.12 or newer (covers: S5)
+- [ ] T11: Audit the Preview Workshop remote configuration — acceptance: runtime variables and bindings match the canonical Preview environment, and the Git trigger/build variables are either verified with an authorized control-plane credential or reported as unverified with the exact credential boundary (covers: S5)
+- [ ] T12: Verify and push the build-efficiency amendment — acceptance: relevant local checks pass, an independent review finds no critical issue, and `dev-cf` is pushed only after the remote audit yields no blocking mismatch (covers: S5; depends: T10, T11)
