@@ -1,54 +1,14 @@
 ---
 feature: modal-static-assets
-status: delivered
-updated: 2026-08-09
-branch: compose/modal-static-assets
-commits: 128d089bc..9c5718242
+status: designed
+updated: 2026-08-10
+branch: dev-cf
+commits: pending
 ---
 
 # Modal Static Assets and Lazy Page Cache
 
 ## Report
-
-**What was built** — Wiki main-navigation links now reuse the existing
-intent-prefetch component: they begin inert and enable Next's automatic policy
-only for the link receiving pointer, keyboard, or touch intent. Rankings
-character, period, sibling, picker, and mobile-return links explicitly disable
-automatic prefetch, so an idle board no longer fans out mounted-slot RSC work.
-Gallery computes the latest closed Beijing week on the server and gives both its
-desktop and mobile rankings entry the concrete weekly URL; the public rankings
-landing redirect remains compatible. A production-only Playwright budget now
-guards the idle, single-target intent, rankings, concrete-link, and
-canonical-versus-mounted cache boundaries. No Vinext cache patch, mounted-slot
-header, contextual RSC policy, public URL, or deployment setting changed.
-
-**Verification** — `git diff --check 128d089bc..9c5718242` passed. Focused
-Vitest passed 7 files and 106 tests. The implementation commit's pre-commit gate
-completed all 41 affected tasks, including 1,481 passing Wiki tests (34 skipped)
-and module-boundary validation across 3,288 production sources; Wiki typecheck,
-Wiki lint, and the E2E ESLint check also passed. `pnpm build:cloudflare` completed
-5/5 tasks, and the resulting local production artifact passed all 3 Playwright
-network-budget scenarios. `pnpm build:vercel` completed 5/5 tasks on retry; its
-first attempt was blocked only by a transient `fonts.gstatic.com` download
-failure. Two read-only requests against the existing Cloudflare Preview returned
-the same canonical RSC from `CF-Cache-Status: HIT` with increasing `Age`, while
-the mounted-slot variant remained `BYPASS` and `no-store`. Production still runs
-the older cache policy and was not deployed by this task. A fresh independent
-review reported no critical or high findings in spec compliance, correctness,
-or codebase consistency.
-
-**Journey log**
-
-- The network audit confirmed that mounted-slot RSC being `no-store` was the
-  required isolation boundary; eager visible-link prefetch was the waste source.
-- Nine red regression assertions first located forced main-navigation prefetch,
-  rankings fan-out, and the Gallery redirect hop.
-- Existing intent-link and Beijing-period primitives kept the implementation
-  small and avoided new client date or cache logic.
-- Local production browser budgets and remote Preview probes separately proved
-  application demand and edge-cache behavior.
-- A fresh reviewer confirmed the cache patch was byte-identical to the baseline
-  and approved T20–T23 without critical or high findings.
 
 ## [S1] Problem
 
@@ -150,6 +110,36 @@ Focused component/integration tests prove that main links are inert until pointe
 
 A production-mode browser network budget must show: an idle Wiki page issues no main-navigation route RSC; intent permits only the intended target; an idle rankings page issues no route RSC proportional to characters or periods; and Gallery exposes a concrete weekly board URL. Context-free canonical RSC remains cacheable on repeat while a mounted/contextual RSC remains `no-store`; `CF-Cache-Status`, Worker invocation, and CPU metrics are authoritative over a cached `x-nextjs-cache` header. This amendment does not deploy, push, purge, change Cloudflare settings, split the Worker, remove the root modal slot, strip mounted-slot headers, or make a remote write.
 
+## [S10] Gallery document lazy ISR recovery
+
+Gallery SSR reads the previous-week featured ranking through `@upstash/redis`.
+The client emits an explicit `cache: "no-store"` fetch; Vinext records that
+fetch as dynamic usage and consequently makes the complete document HTML
+`no-store`. The route previously neutralized that request-level dynamic marker
+with the explicit `dynamic = 'force-static'` page contract, but the export was
+lost when Gallery moved into the local `(route-modal)` route group.
+
+The Gallery leaf page restores its explicit static classification while keeping
+`revalidate = 604800`. Direct document requests for every published `/[version]`
+Gallery therefore use lazy ISR: the first request after a cold cache renders the
+complete Gallery, including the best-effort Redis result, and the resulting HTML
+can be retained by the CDN for subsequent HITs. Context-free Gallery RSC keeps
+the same finite lazy-ISR policy. The Redis request itself remains uncached and is
+executed only when Gallery regeneration actually renders.
+
+Mounted or intercepted Gallery RSC remains request-contextual and `no-store`.
+The fix does not cache a mounted-slot payload, strip or reinterpret
+`X-Vinext-Mounted-Slots`, alter RSC cache identity, change the weekly cron or
+featured-ranking fallback, add a Redis/Data Cache layer, deploy, purge, or warm
+a remote environment.
+
+Focused regression coverage treats the Gallery route-segment exports as the
+framework-facing cache contract. A fresh Cloudflare production build and local
+Wrangler preview must then prove the observable split: direct Gallery HTML has
+the 604800-second CDN policy, context-free Gallery RSC has the same policy, and
+mounted Gallery RSC has only `Cache-Control: no-store` with no shared-cache
+override.
+
 ## Tasks
 
 - [x] T11: Make audited pages explicit SSG/ISR — acceptance: Cloudflare preview returns long-lived edge policy for representative permanent pages and finite 604800-second policy for Gallery/rankings, while dynamic/contextual responses remain no-store and Vercel retains eager static generation (covers: S1, S2, S4)
@@ -165,3 +155,7 @@ A production-mode browser network budget must show: an idle Wiki page issues no 
 - [x] T21: Remove rankings-page speculative fan-out — acceptance: every visible character, period, sibling, picker, and mobile-return Link is demand-driven, so idle RSC requests do not scale with rendered entries (covers: S7)
 - [x] T22: Link Gallery directly to the latest weekly board — acceptance: server rendering supplies the previous Beijing week URL to desktop and mobile Gallery navigation while `/applause/rankings` retains its redirect compatibility (covers: S7)
 - [x] T23: Verify and independently review the network budget — acceptance: focused tests, Wiki checks, both delivery builds, production-mode browser budgets, cache-isolation probes, and a fresh three-part review pass without unresolved critical findings (covers: S9; depends: T20, T21, T22)
+- [ ] T24: Lock the Gallery page cache contract with a regression test — acceptance: the test fails when the Gallery leaf loses explicit static classification or its 604800-second revalidation window (covers: S10)
+- [ ] T25: Restore Gallery document lazy ISR — acceptance: the Gallery leaf is explicitly force-static without changing its Redis data flow, modal slot topology, URLs, or weekly revalidation interval (covers: S10; depends: T24)
+- [ ] T26: Verify the three Gallery response variants — acceptance: focused tests and Wiki checks pass, a fresh Cloudflare build/local preview returns finite shared-cache policy for direct HTML and context-free RSC, and mounted RSC remains no-store without CDN cache headers (covers: S10; depends: T25)
+- [ ] T27: Complete independent Gallery ISR review — acceptance: a fresh reviewer reports no critical finding in spec compliance, correctness, or codebase consistency, and the amendment delivery record is finalized (covers: S10; depends: T26)
