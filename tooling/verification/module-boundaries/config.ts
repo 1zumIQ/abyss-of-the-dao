@@ -3259,6 +3259,8 @@ const uiAllowedEdges: AllowedEntryEdge[] = [
 const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
   { from: 'cloudflare-waf.rules', to: 'cloudflare-waf.fingerprint' },
   { from: 'cloudflare-waf.waf-client', to: 'cloudflare-waf.rules' },
+  { from: 'cloudflare-waf.sync', to: 'cloudflare-waf.rules' },
+  { from: 'cloudflare-waf.sync', to: 'cloudflare-waf.waf-client' },
 ];
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
