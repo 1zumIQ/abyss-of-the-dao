@@ -364,12 +364,19 @@ export async function cloudflareDevelopmentEnvironment(
   if (!localConnectionString.success) {
     throw new Error(formatInvalidVariables(['STORAGE_PREVIEW_DATABASE_URL']));
   }
+  const apiToken = nonEmptyValueSchema.safeParse(rawInput.CLOUDFLARE_API_TOKEN);
+  if (!apiToken.success) {
+    throw new Error(formatInvalidVariables(['CLOUDFLARE_API_TOKEN']));
+  }
   return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
     input.runtimeVariables,
     {
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      // Remote R2 bindings authenticate through miniflare's process
+      // environment; the token stays out of .dev.vars.
+      CLOUDFLARE_API_TOKEN: apiToken.data,
       CLOUDFLARE_ENV: '',
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',

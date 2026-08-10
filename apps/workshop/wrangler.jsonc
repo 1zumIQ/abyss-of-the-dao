@@ -27,11 +27,13 @@
   "r2_buckets": [
     {
       "binding": "WORKSHOP_PUBLIC_OBJECTS",
-      "bucket_name": "daoyuan-workshop-local-public"
+      "bucket_name": "daoyuan-workshop-preview-public",
+      "remote": true
     },
     {
       "binding": "WORKSHOP_PRIVATE_OBJECTS",
-      "bucket_name": "daoyuan-workshop-local-private"
+      "bucket_name": "daoyuan-workshop-preview-private",
+      "remote": true
     }
   ],
   "flagship": [
