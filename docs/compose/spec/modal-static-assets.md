@@ -1,6 +1,6 @@
 ---
 feature: modal-static-assets
-status: designed
+status: in-progress
 updated: 2026-08-10
 branch: dev-cf
 commits: pending
