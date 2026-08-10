@@ -5,7 +5,7 @@ import {
 } from '@/modules/registry/ui/client/ConsumerMissingContent';
 import {
   WorkshopPreviewConsumerNotFoundRecovery,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery';
 
 export default function ConsumerNotFoundPage() {
   return (

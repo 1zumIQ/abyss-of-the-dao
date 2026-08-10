@@ -1,12 +1,19 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+
 import {
   type ConsumerReleaseContentV1,
   type ConsumerReleaseReadmePageV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import { formatBytes } from '@/modules/registry/domain/presentation';
-import { SafeReadme } from '@/modules/registry/ui/SafeReadme';
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
+
+const SafeReadme = dynamic(() => (
+  import('@/modules/registry/ui/SafeReadme').then((module) => (
+    module.SafeReadme
+  ))
+));
 
 export function ConsumerReleaseReadmeSection({
   onContinue,
