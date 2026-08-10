@@ -43,13 +43,23 @@ const cloudflareRateLimitSchema = z.object({
   mitigation_timeout: z.number().int().positive(),
 }).loose();
 
-const wafBlockRuleSchema = z.object({
+const wafCustomRuleSchema = z.object({
   id: z.string().min(1).optional(),
   ref: z.string().min(1),
   description: z.string(),
   expression: z.string().min(1),
-  action: z.literal('block'),
+  action: z.enum(['block', 'redirect']),
   enabled: z.boolean(),
+  action_parameters: z.object({
+    from_value: z.object({
+      status_code: z.number().int(),
+      target_url: z.object({
+        url: z.string().min(1),
+      }).loose(),
+      preserve_path_suffix: z.boolean().optional(),
+      preserve_query_string: z.boolean().optional(),
+    }).loose(),
+  }).loose().optional(),
 }).loose();
 
 const wafRateLimitRuleSchema = z.object({
@@ -87,8 +97,18 @@ export type CloudflareWafManagedRule = {
   ref: string;
   description: string;
   expression: string;
-  action: 'block';
+  action: 'block' | 'redirect';
   enabled: boolean;
+  action_parameters?: {
+    from_value: {
+      status_code: number;
+      target_url: {
+        url: string;
+      };
+      preserve_path_suffix?: boolean;
+      preserve_query_string?: boolean;
+    };
+  };
   ratelimit?: {
     characteristics: string[];
     period: number;
@@ -172,8 +192,11 @@ export function cloudflareWafRuleInput(
     ref: rule.ref,
     description: rule.description,
     expression: rule.expression,
-    action: 'block',
+    action: rule.action,
     enabled: rule.enabled,
+    ...(rule.action_parameters
+      ? { action_parameters: rule.action_parameters }
+      : {}),
     ...(rule.ratelimit
       ? {
           ratelimit: {
@@ -229,6 +252,21 @@ export function createCloudflareWafRuleToolkit(
         return condition.op === 'inc' ? set : `(not ${set})`;
       }
     }
+    if (condition.type === 'country') {
+      if (
+        (condition.op === 'eq' || condition.op === 'ne')
+        && typeof value === 'string'
+      ) {
+        return `ip.geoip.country ${condition.op} ${wireString(value)}`;
+      }
+      if (
+        Array.isArray(value)
+        && (condition.op === 'inc' || condition.op === 'ninc')
+      ) {
+        const set = `ip.geoip.country in ${wireStringSet([...value].sort())}`;
+        return condition.op === 'inc' ? set : `(not ${set})`;
+      }
+    }
     throw new Error(
       `Unsupported Firewall condition for Cloudflare: ${condition.type} ${condition.op}`,
     );
@@ -260,6 +298,29 @@ export function createCloudflareWafRuleToolkit(
     const rateLimit = mitigate.rateLimit;
     if (mitigate.action === 'deny' && rateLimit == null) {
       return { ...base, phase: CLOUDFLARE_WAF_PHASES.custom };
+    }
+    if (mitigate.action === 'redirect') {
+      const redirect = mitigate.redirect as
+        | { location?: unknown; permanent?: unknown; preservePath?: unknown }
+        | null
+        | undefined;
+      if (typeof redirect?.location !== 'string' || redirect.location.length === 0) {
+        throw new Error(`Unsupported Firewall action for Cloudflare: ${rule.name}`);
+      }
+      const preservePath = redirect.preservePath === true;
+      return {
+        ...base,
+        phase: CLOUDFLARE_WAF_PHASES.custom,
+        action: 'redirect',
+        action_parameters: {
+          from_value: {
+            status_code: redirect.permanent === true ? 301 : 302,
+            target_url: { url: redirect.location },
+            preserve_path_suffix: preservePath,
+            preserve_query_string: preservePath,
+          },
+        },
+      };
     }
     if (
       mitigate.action === 'rate_limit'
@@ -310,7 +371,7 @@ export function createCloudflareWafRuleToolkit(
   ): CloudflareWafManagedRule {
     const schema = phase === CLOUDFLARE_WAF_PHASES.ratelimit
       ? wafRateLimitRuleSchema
-      : wafBlockRuleSchema;
+      : wafCustomRuleSchema;
     const decoded = schema.safeParse(state);
     if (decoded.success) return decoded.data as CloudflareWafManagedRule;
     throw new Error(`Invalid managed Cloudflare WAF rule: ${ref}`, {
