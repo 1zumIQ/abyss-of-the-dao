@@ -2,10 +2,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import {
-  parseDirectorySearchParams,
-  type DirectorySearchParams,
-} from '@/modules/registry/domain/presentation';
-import {
   WorkshopPreviewConsumerDirectoryPage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
 import {
@@ -17,6 +13,8 @@ import {
   loadPublicPackageDirectory,
 } from '../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = createWorkshopPageMetadata(
   {
@@ -30,24 +28,18 @@ export const metadata: Metadata = createWorkshopPageMetadata(
   },
 );
 
-export default async function WorkshopDirectoryPage({
-  searchParams,
-}: {
-  searchParams: Promise<DirectorySearchParams>;
-}) {
-  let query;
-  try {
-    query = parseDirectorySearchParams(await searchParams);
-  } catch {
-    notFound();
-  }
+/**
+ * Renders only the default directory projection. Filters, search, and keyset
+ * pagination live in the client URL state (nuqs), so route changes never
+ * re-render the page. The route stays dynamic: a fixed-route `revalidate`
+ * would force a build-time Registry read on the Vercel line (Next prerenders
+ * fixed ISR routes), so the directory cannot participate in page caching;
+ * package, release, and publisher routes below use on-demand ISR instead.
+ */
+export default async function WorkshopDirectoryPage() {
   let result;
   try {
-    result = await loadPublicPackageDirectory(
-      query.query,
-      query.type,
-      query.cursor,
-    );
+    result = await loadPublicPackageDirectory(null, 'all', null);
   } catch (error) {
     if (isPublicRegistryNotFound(error)) notFound();
     throw error;
@@ -55,7 +47,6 @@ export default async function WorkshopDirectoryPage({
   return (
     <WorkshopPreviewConsumerDirectoryPage
       initialProjection={result}
-      query={query}
     />
   );
 }

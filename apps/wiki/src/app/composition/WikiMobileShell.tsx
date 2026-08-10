@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, History, Settings, Sparkles, Store, Sun, Users } from 'lucide-react';
+import { BookOpen, History, Settings, Sparkles, Store, Users } from 'lucide-react';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
@@ -16,8 +16,8 @@ import {
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
+  useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
-import { useThemeMode } from '@daoyuan/ui/theme';
 
 import { useAuth } from '@/modules/auth/client/AuthProvider';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
@@ -54,7 +54,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   const pathname = usePathname() ?? '';
   const { defaultVersion } = useUserPreferences();
   const { openSettings } = useAuth();
-  const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
+  const themeMenuItem = useMobileShellThemeMenuItem();
 
   // 路由模态以 /modal/* 内部路径渲染,按底层 wiki 路由解析区段与版本
   const wikiPathname = pathname.startsWith('/modal/')
@@ -105,14 +105,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   ], [section, version]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
-    {
-      kind: 'toggle',
-      key: 'theme',
-      label: '亮色模式',
-      icon: Sun,
-      checked: themeMode === 'light',
-      onCheckedChange: (checked) => setThemeMode(checked ? 'light' : 'dark'),
-    },
+    themeMenuItem,
     {
       kind: 'action',
       key: 'settings',
@@ -120,7 +113,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
       icon: Settings,
       onSelect: () => openSettings(),
     },
-  ], [openSettings, themeMode, setThemeMode]);
+  ], [openSettings, themeMenuItem]);
 
   return (
     <MobileShell

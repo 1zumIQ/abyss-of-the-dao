@@ -1,58 +1,63 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DirectoryFilters } from './DirectoryFilters';
 
-vi.mock('next/form', () => ({
-  default: ({
-    action,
-    ...props
-  }: ComponentPropsWithoutRef<'form'> & { action: string }) => (
-    <form action={action} {...props} />
-  ),
-}));
-vi.mock('next/link', () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: Readonly<{ children: ReactNode; href: string }>) => (
-    <a href={href} {...props}>{children}</a>
-  ),
-}));
+function defaultQuery() {
+  return {
+    query: null,
+    type: 'all' as const,
+    cursor: null,
+    limit: 30,
+  };
+}
 
-describe('DirectoryFilters progressive enhancement', () => {
-  it('renders a complete native search form before mobile enhancement hydrates', () => {
+describe('DirectoryFilters', () => {
+  it('submits the native search form into the owning page state', () => {
+    const setQuery = vi.fn();
+    const setType = vi.fn();
     render(
       <DirectoryFilters
-        query={{
-          cursor: null,
-          limit: 30,
-          query: '角色卡',
-          type: 'mod',
-        }}
+        query={defaultQuery()}
+        setQuery={setQuery}
+        setType={setType}
       />,
     );
 
     const form = screen.getByRole('search');
-    expect(form).toHaveAttribute('action', '/workshop');
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
-      .toHaveValue('角色卡');
-    expect(screen.getByRole('combobox', { name: '内容类型' }))
-      .toHaveValue('mod');
-    expect(screen.getByRole('button', { name: '搜索' })).toHaveAttribute(
-      'type',
-      'submit',
+    fireEvent.change(
+      screen.getByRole('searchbox', { name: '搜索公开内容' }),
+      { target: { value: '角色卡' } },
     );
-    expect(screen.getByRole('link', { name: '清除' })).toHaveAttribute(
-      'href',
-      '/workshop',
+    fireEvent.change(screen.getByRole('combobox', { name: '内容类型' }), {
+      target: { value: 'mod' },
+    });
+    fireEvent.submit(form);
+
+    expect(setQuery).toHaveBeenCalledWith('角色卡');
+    expect(setType).toHaveBeenCalledWith('mod');
+  });
+
+  it('clears both filter keys from the owning page state', () => {
+    const setQuery = vi.fn();
+    const setType = vi.fn();
+    render(
+      <DirectoryFilters
+        query={{
+          ...defaultQuery(),
+          query: '角色卡',
+          type: 'mod',
+        }}
+        setQuery={setQuery}
+        setType={setType}
+      />,
     );
-    expect(document.documentElement).not.toHaveAttribute(
-      'data-workshop-directory-enhanced',
-    );
+
+    fireEvent.click(screen.getByRole('button', { name: '清除' }));
+
+    expect(setQuery).toHaveBeenCalledWith(null);
+    expect(setType).toHaveBeenCalledWith('all');
   });
 });

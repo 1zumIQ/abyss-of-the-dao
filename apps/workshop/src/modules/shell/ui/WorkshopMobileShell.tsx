@@ -2,23 +2,24 @@
 
 import { BookOpen, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 import type { Route } from 'next';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, type ReactNode } from 'react';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
   type MobileShellTab,
+  useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
 
 function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
-  return <Link href={href as Route} {...props} />;
+  return <IntentPrefetchLink href={href as Route} prefetchMode="full" {...props} />;
 }
 
 function resolveWorkshopMobileTitle(pathname: string): string {
@@ -42,6 +43,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const embedMode = useWorkshopEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const themeMenuItem = useMobileShellThemeMenuItem();
   // 草稿编辑器自带移动顶条,不叠加全局 chrome
   const hideChrome = pathname.startsWith('/workshop/drafts/');
   const isDirectorySection =
@@ -99,6 +101,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    themeMenuItem,
     {
       kind: 'action',
       key: 'settings',
@@ -112,7 +115,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
         );
       },
     },
-  ], [auth]);
+  ], [auth, themeMenuItem]);
 
   return (
     <MobileShell

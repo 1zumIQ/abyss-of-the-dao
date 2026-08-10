@@ -23,6 +23,8 @@ interface PackagePageProps {
   params: Promise<{ packageId: string }>;
 }
 
+export const revalidate = 300;
+
 async function packagePageData(packageId: string) {
   try {
     return await loadLatestPublicPackage(packageId);

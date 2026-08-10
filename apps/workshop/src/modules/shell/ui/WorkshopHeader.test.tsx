@@ -34,6 +34,29 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
 }));
 
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href,
+      'data-next-link': 'true',
+      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+      ...props,
+    }, children),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
+
 const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
@@ -155,6 +178,7 @@ describe('WorkshopHeader', () => {
 
     expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
+    expect(desktopPreviewLink).toHaveAttribute('data-prefetch', 'false');
     expect(desktopGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(desktopGovernanceLink).not.toHaveAttribute('target');
     expect(desktopGovernanceLink).not.toHaveAttribute('rel');
@@ -202,6 +226,40 @@ describe('WorkshopHeader', () => {
       name: '关闭导航菜单',
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('prefetches the full navigation target only while it has intent', () => {
+    renderHeader();
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    const previewLink = within(desktopNavigation).getByRole('link', {
+      name: '本地预览',
+    });
+    const governanceLink = within(desktopNavigation).getByRole('link', {
+      name: '管理中心',
+    });
+
+    expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'true');
+    expect(governanceLink).toHaveAttribute('data-prefetch', 'false');
+    fireEvent.mouseLeave(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.focus(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'true');
+    fireEvent.blur(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.touchStart(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'true');
+    fireEvent.touchEnd(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+    fireEvent.mouseEnter(previewLink);
+    expect(previewLink).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('hides the Wiki exit from desktop and mobile navigation inside Tavern', async () => {

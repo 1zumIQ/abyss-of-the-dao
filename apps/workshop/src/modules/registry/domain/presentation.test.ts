@@ -5,7 +5,6 @@ import {
   exactReleasePageRoute,
   formatBytes,
   packagePageRoute,
-  parseDirectorySearchParams,
   publisherInitial,
   sortedReleaseRelations,
   summarizeReleaseEntries,
@@ -13,18 +12,6 @@ import {
 } from './presentation';
 
 describe('Workshop Registry presentation projections', () => {
-  it('normalizes directory search and resets unsupported type values', () => {
-    expect(parseDirectorySearchParams({
-      query: '  cafe\u0301   snow  ',
-      type: 'unsupported',
-    })).toEqual({
-      query: 'café snow',
-      type: 'all',
-      cursor: null,
-      limit: 30,
-    });
-  });
-
   it('builds canonical, encoded public routes without leaking raw package IDs', () => {
     const publisherId = `pub_v1_${'a'.repeat(32)}`;
     const packageId = `mod:${publisherId}.snow`;

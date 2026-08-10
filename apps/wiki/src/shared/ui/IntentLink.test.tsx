@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  IntentLink,
+  IntentPrefetchLink,
+} from '@daoyuan/ui/intent-prefetch-link';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { IntentLink } from './IntentLink';
-import { IntentPrefetchLink } from './IntentPrefetchLink';
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
