@@ -1,23 +1,32 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DirectoryFilters } from './DirectoryFilters';
 
-describe('DirectoryFilters client URL state', () => {
-  it('submits the native search form into the URL query keys', async () => {
-    const onUrlUpdate = vi.fn();
+function defaultQuery() {
+  return {
+    query: null,
+    type: 'all' as const,
+    cursor: null,
+    limit: 30,
+  };
+}
+
+describe('DirectoryFilters', () => {
+  it('submits the native search form into the owning page state', () => {
+    const setQuery = vi.fn();
+    const setType = vi.fn();
     render(
-      <NuqsTestingAdapter onUrlUpdate={onUrlUpdate}>
-        <DirectoryFilters />
-      </NuqsTestingAdapter>,
+      <DirectoryFilters
+        query={defaultQuery()}
+        setQuery={setQuery}
+        setType={setType}
+      />,
     );
 
     const form = screen.getByRole('search');
-    expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
-      .toHaveValue('');
     fireEvent.change(
       screen.getByRole('searchbox', { name: '搜索公开内容' }),
       { target: { value: '角色卡' } },
@@ -27,32 +36,28 @@ describe('DirectoryFilters client URL state', () => {
     });
     fireEvent.submit(form);
 
-    await waitFor(() => {
-      const lastUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as
-        | { searchParams: URLSearchParams }
-        | undefined;
-      expect(lastUpdate?.searchParams.get('query')).toBe('角色卡');
-      expect(lastUpdate?.searchParams.get('type')).toBe('mod');
-    });
+    expect(setQuery).toHaveBeenCalledWith('角色卡');
+    expect(setType).toHaveBeenCalledWith('mod');
   });
 
-  it('clears both filter keys from the URL', async () => {
-    const onUrlUpdate = vi.fn();
+  it('clears both filter keys from the owning page state', () => {
+    const setQuery = vi.fn();
+    const setType = vi.fn();
     render(
-      <NuqsTestingAdapter
-        searchParams="?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod"
-        onUrlUpdate={onUrlUpdate}
-      >
-        <DirectoryFilters />
-      </NuqsTestingAdapter>,
+      <DirectoryFilters
+        query={{
+          ...defaultQuery(),
+          query: '角色卡',
+          type: 'mod',
+        }}
+        setQuery={setQuery}
+        setType={setType}
+      />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: '清除' }));
 
-    await waitFor(() => {
-      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
-        queryString: '',
-      });
-    });
+    expect(setQuery).toHaveBeenCalledWith(null);
+    expect(setType).toHaveBeenCalledWith('all');
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 
 import type {
   ConsumerRegistryActionSlots,
@@ -37,7 +37,6 @@ export function ConsumerNotFoundRecovery({
   actionSlots: ConsumerRegistryActionSlots;
 }>) {
   const pathname = usePathname() ?? '';
-  const searchParams = useSearchParams();
   const segments = pathname.split('/').filter(Boolean);
   if (
     segments.length === 3

@@ -33,6 +33,8 @@ export function ConsumerDirectoryPage({
     query,
     isDefault,
     setCursor,
+    setQuery,
+    setType,
   } = useDirectoryQueryState();
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
@@ -85,7 +87,12 @@ export function ConsumerDirectoryPage({
         onRetry={pinned.retry}
         status={pinned.status}
       />
-      <DirectoryFilters key={routeKey} />
+      <DirectoryFilters
+        key={routeKey}
+        query={query}
+        setQuery={setQuery}
+        setType={setType}
+      />
       <section className="l-stack" aria-labelledby="workshop-directory-title">
         <div className="c-pub-list-head">
           <h2 id="workshop-directory-title" tabIndex={-1}>
@@ -103,7 +110,10 @@ export function ConsumerDirectoryPage({
             />
           )}
         />
-        <DirectoryPagination nextCursor={result.nextCursor} />
+        <DirectoryPagination
+          query={query}
+          nextCursor={result.nextCursor}
+        />
         <span aria-atomic="true" aria-live="polite" className="sr-only">
           {paginationFocus.liveMessage}
         </span>

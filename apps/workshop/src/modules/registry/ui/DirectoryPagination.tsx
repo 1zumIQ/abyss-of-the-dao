@@ -1,19 +1,18 @@
-'use client';
-
 import {
   workshopDirectoryPath,
+  type PublicDirectoryQuery,
 } from '@/modules/registry/domain/presentation';
-import { useDirectoryQueryState } from '@/modules/registry/ui/client/use-directory-query-state';
 import { RegistryPagination } from './RegistryPagination';
 
 export interface DirectoryPaginationProps {
+  query: PublicDirectoryQuery;
   nextCursor: string | null;
 }
 
 export function DirectoryPagination({
+  query,
   nextCursor,
 }: DirectoryPaginationProps) {
-  const { query } = useDirectoryQueryState();
   return (
     <RegistryPagination
       ariaLabel="公开目录分页"

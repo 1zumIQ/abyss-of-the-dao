@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import {
-  parseAsString,
   parseAsStringLiteral,
   useQueryState,
 } from 'nuqs';
@@ -50,7 +49,9 @@ export function useRegistryCursorState(): {
 
   return {
     cursor,
-    setCursor: (next) => setRawCursor(next ?? ''),
+    setCursor: (next) => {
+      void setRawCursor(next ?? '');
+    },
   };
 }
 
@@ -73,7 +74,7 @@ export function useDirectoryQueryState(): {
     parse: (value) => value,
     serialize: (value) => value,
   });
-  const [type, setType] = useQueryState(
+  const [type, setTypeState] = useQueryState(
     'type',
     parseAsStringLiteral(packageListTypeFilterSchemaV1.options).withDefault('all'),
   );
@@ -87,8 +88,12 @@ export function useDirectoryQueryState(): {
   return {
     query: directoryQuery,
     isDefault: query === null && type === 'all' && cursor === null,
-    setQuery: (next) => setRawQuery(next ?? ''),
-    setType,
+    setQuery: (next) => {
+      void setRawQuery(next ?? '');
+    },
+    setType: (next) => {
+      void setTypeState(next);
+    },
     setCursor,
   };
 }

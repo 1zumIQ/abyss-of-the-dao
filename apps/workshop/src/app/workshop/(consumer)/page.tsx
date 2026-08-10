@@ -14,7 +14,7 @@ import {
 } from '../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = createWorkshopPageMetadata(
   {
@@ -30,8 +30,11 @@ export const metadata: Metadata = createWorkshopPageMetadata(
 
 /**
  * Renders only the default directory projection. Filters, search, and keyset
- * pagination live in the client URL state (nuqs), so this page stays
- * ISR-cacheable regardless of the query the browser carries.
+ * pagination live in the client URL state (nuqs), so route changes never
+ * re-render the page. The route stays dynamic: a fixed-route `revalidate`
+ * would force a build-time Registry read on the Vercel line (Next prerenders
+ * fixed ISR routes), so the directory cannot participate in page caching;
+ * package, release, and publisher routes below use on-demand ISR instead.
  */
 export default async function WorkshopDirectoryPage() {
   let result;
