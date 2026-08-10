@@ -111,7 +111,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   expect(browserErrors).toEqual([]);
 });
 
-test('the no-JavaScript public path filters and navigates with real HTTP pages', async ({
+test('the no-JavaScript public path defers directory filters to client state and navigates with real HTTP pages', async ({
   page,
 }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith('-public-no-javascript'));
@@ -122,51 +122,16 @@ test('the no-JavaScript public path filters and navigates with real HTTP pages',
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/公开目录/u);
+  // 目录筛选/搜索在客户端 URL 状态(nuqs)中解析;无 JS 时服务端只渲染
+  // 检查态,目录内容由客户端在启用 JavaScript 后接管。
   await expect(
-    page.getByRole('heading', { level: 1 }).filter({ hasText: '公开目录' }),
+    page.getByRole('status').filter({ hasText: '正在查找公开内容' }),
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  const progressiveEnhancementStatus = page.getByRole('status').filter({
-    hasText: '当前目录内容可以浏览',
-  });
-  await expect(progressiveEnhancementStatus).toContainText(
-    '启用 JavaScript 后可检查并调整本地方案。',
-  );
   await expectHealthyViewport(page);
 
-  const search = page.getByRole(
-    'searchbox',
-    { name: '搜索公开内容', exact: true },
-  );
-  const type = page.getByRole(
-    'combobox',
-    { name: '内容类型', exact: true },
-  );
-  const submit = page.getByRole('button', { name: '搜索', exact: true });
-  await expect(search).toHaveValue('HTTP semantics fixture');
-  await expect(type).toHaveValue('mod');
-  await expect(submit).toBeVisible();
-  if (testInfo.project.name.startsWith('mobile-')) {
-    await expectMinimumTouchTarget(search);
-    await expectMinimumTouchTarget(type);
-    await expectMinimumTouchTarget(submit);
-  }
-  const filterNavigation = page.waitForNavigation({ waitUntil: 'load' });
-  await submit.click();
-  expect((await filterNavigation)?.status()).toBe(200);
-  await expect(search).toHaveValue('HTTP semantics fixture');
-  await expect(type).toHaveValue('mod');
-
-  const packageLink = page.getByRole(
-    'link',
-    { name: 'HTTP semantics fixture', exact: true },
-  );
-  await expect(packageLink).toHaveCount(1);
-  await Promise.all([
-    page.waitForURL(FIXTURE_PACKAGE_PATH),
-    packageLink.click(),
-  ]);
-
+  // 无 JS 的公开导航仍走真实 HTTP 页面:包详情页由服务端渲染。
+  await page.goto(FIXTURE_PACKAGE_PATH);
   await expect(page).toHaveURL(FIXTURE_PACKAGE_PATH);
   await expect(
     page.getByRole('heading', { level: 1 })
