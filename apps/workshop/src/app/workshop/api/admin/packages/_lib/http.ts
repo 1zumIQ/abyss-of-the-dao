@@ -12,7 +12,7 @@ import {
 } from '@/modules/moderation/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server';
+} from '@/modules/administration/server/http-access-error';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiJsonErrorCodeSchema,
