@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   parseAsStringLiteral,
   useQueryState,
@@ -37,6 +37,8 @@ function sanitizeCursor(value: string): string | null {
 export function useRegistryCursorState(): {
   cursor: string | null;
   setCursor: (cursor: string | null) => void;
+  /** Drops the page position so a new filter scope never inherits a stale key. */
+  clearCursor: () => void;
 } {
   const [rawCursor, setRawCursor] = useQueryState('cursor', {
     ...QUERY_URL_OPTIONS,
@@ -52,6 +54,9 @@ export function useRegistryCursorState(): {
     setCursor: (next) => {
       void setRawCursor(next ?? '');
     },
+    clearCursor: () => {
+      void setRawCursor('');
+    },
   };
 }
 
@@ -59,7 +64,9 @@ export function useRegistryCursorState(): {
  * Client-owned directory URL state. The server page renders only the default
  * projection (ISR-cacheable); every filter or pagination change updates the URL
  * shallowly and re-queries the browser registry session. Values that fail the
- * domain codecs fall back to the defaults instead of 404ing.
+ * domain codecs fall back to the defaults instead of 404ing. Changing the
+ * query/type scope clears the keyset cursor so a stale page position can never
+ * outlive its filter scope (the Registry rejects scope/cursor mismatches).
  */
 export function useDirectoryQueryState(): {
   query: PublicDirectoryQuery;
@@ -78,22 +85,27 @@ export function useDirectoryQueryState(): {
     'type',
     parseAsStringLiteral(packageListTypeFilterSchemaV1.options).withDefault('all'),
   );
-  const { cursor, setCursor } = useRegistryCursorState();
+  const { cursor, setCursor, clearCursor } = useRegistryCursorState();
 
   const query = useMemo(() => sanitizeSearchQuery(rawQuery), [rawQuery]);
   const directoryQuery = useMemo<PublicDirectoryQuery>(() => (
     Object.freeze({ query, type, cursor, limit: DEFAULT_PACKAGE_LIST_PAGE_SIZE })
   ), [cursor, query, type]);
 
+  const setQuery = useCallback((next: string | null) => {
+    void setRawQuery(next ?? '');
+    clearCursor();
+  }, [clearCursor, setRawQuery]);
+  const setType = useCallback((next: PackageListQueryScopeV1['type']) => {
+    void setTypeState(next);
+    clearCursor();
+  }, [clearCursor, setTypeState]);
+
   return {
     query: directoryQuery,
     isDefault: query === null && type === 'all' && cursor === null,
-    setQuery: (next) => {
-      void setRawQuery(next ?? '');
-    },
-    setType: (next) => {
-      void setTypeState(next);
-    },
+    setQuery,
+    setType,
     setCursor,
   };
 }

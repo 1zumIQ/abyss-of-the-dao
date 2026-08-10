@@ -65,8 +65,10 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
     `registrySearchQuerySchemaV1` 校验失败时回退 `null`；
   - `type`：`parseAsStringLiteral(['all','dlc','mod']).withDefault('all')`；
   - `cursor`：`parseAsString`，`opaqueRegistryCursorSchemaV1.safeParse` 失败时回退 `null`；
-  - 返回 `{ query, type, cursor, isDefault, setQuery, setType, setCursor, reset }`，
-    URL 写入统一走 nuqs（shallow replace）。
+  - 返回 `{ query, type, cursor, isDefault, setQuery, setType, setCursor }`，
+    URL 写入统一走 nuqs（shallow replace）；`setQuery`/`setType`（范围变更）同时清除
+    `cursor` 键，避免分页游标越过其筛选范围（Registry 拒绝 scope/cursor 不匹配）；
+    `useRegistryCursorState` 额外提供 `clearCursor` 供该清除复用。
 - 发布者页新增同构的 `cursor` 读取（`usePublisherCursor` 或复用同一 hook 的最小变体），
   服务端页面与 `generateMetadata` 不再读取 `searchParams`。
 - `DirectoryFilters`（桌面 GET form）与 `DirectoryMobileChrome`（移动端顶栏搜索/类型菜单）

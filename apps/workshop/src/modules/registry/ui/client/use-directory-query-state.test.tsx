@@ -67,6 +67,40 @@ describe('useDirectoryQueryState', () => {
     expect(result.current.isDefault).toBe(true);
   });
 
+  it('clears the keyset cursor when the filter scope changes', async () => {
+    const onUrlUpdate = vi.fn();
+    const { result } = renderHook(() => useDirectoryQueryState(), {
+      wrapper: ({ children }) => (
+        <NuqsTestingAdapter
+          searchParams="?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod&cursor=cursor_value"
+          hasMemory
+          onUrlUpdate={onUrlUpdate}
+        >
+          {children}
+        </NuqsTestingAdapter>
+      ),
+    });
+
+    await act(async () => {
+      result.current.setType('dlc');
+    });
+
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        queryString: '?query=角色卡&type=dlc',
+      });
+    });
+
+    await act(async () => {
+      result.current.setQuery('新查询');
+    });
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        queryString: '?query=新查询&type=dlc',
+      });
+    });
+  });
+
   it('removes keys from the URL when setting default values', async () => {
     const onUrlUpdate = vi.fn();
     const { result } = renderHook(() => useDirectoryQueryState(), {
