@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FirewallRule } from './artifact-firewall-config';
 import {
   CLOUDFLARE_WAF_PHASES,
+  type CloudflareWafRuleState,
+} from '@daoyuan/cloudflare-waf/rules';
+
+import type { FirewallRule } from './artifact-firewall-config';
+import {
   CLOUDFLARE_WAF_RULE_REFS,
   cloudflareWafExpression,
   cloudflareWafPreservationFingerprint,
   createCloudflareWafRules,
   decodeManagedCloudflareWafRule,
   planCloudflareWafRules,
-  type CloudflareWafRuleState,
 } from './cloudflare-waf-rules';
 
 const ARTIFACT_PATH = '(http.request.uri.path strict wildcard '

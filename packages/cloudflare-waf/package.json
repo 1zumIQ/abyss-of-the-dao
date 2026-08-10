@@ -6,11 +6,13 @@
   "exports": {
     "./fingerprint": "./src/fingerprint.ts",
     "./rules": "./src/rules.ts",
+    "./sync": "./src/sync.ts",
     "./waf-client": "./src/waf-client.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src --max-warnings=0"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "vitest run"
   },
   "dependencies": {
     "zod": "catalog:"
@@ -19,6 +21,7 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

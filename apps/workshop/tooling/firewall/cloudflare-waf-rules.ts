@@ -1,45 +1,16 @@
 import {
-  assertCloudflareWafResponse,
-  cloudflareWafRuleInput,
   createCloudflareWafRuleToolkit,
-  decodeCloudflareWafResponse,
-  decodeCloudflareWafRulesetResponse,
-  CLOUDFLARE_WAF_HOSTS,
-  CLOUDFLARE_WAF_PHASES,
-  CLOUDFLARE_RATE_LIMIT_CHARACTERISTICS,
   wireString,
   type CloudflareWafDesiredRule,
-  type CloudflareWafManagedRule,
   type CloudflareWafPhase,
-  type CloudflareWafResponse,
   type CloudflareWafRulePlan,
   type CloudflareWafRuleState,
-  type CloudflareWafRuleUpdate,
-  type CloudflareWafRuleset,
 } from '@daoyuan/cloudflare-waf/rules';
 import {
   WORKSHOP_ARTIFACT_FIREWALL_PATH,
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
   WORKSHOP_ARTIFACT_FIREWALL_RULES,
 } from './artifact-firewall-config';
-
-export {
-  CLOUDFLARE_WAF_HOSTS,
-  CLOUDFLARE_WAF_PHASES,
-  CLOUDFLARE_RATE_LIMIT_CHARACTERISTICS,
-  assertCloudflareWafResponse,
-  cloudflareWafRuleInput,
-  decodeCloudflareWafResponse,
-  decodeCloudflareWafRulesetResponse,
-  type CloudflareWafDesiredRule,
-  type CloudflareWafManagedRule,
-  type CloudflareWafPhase,
-  type CloudflareWafResponse,
-  type CloudflareWafRulePlan,
-  type CloudflareWafRuleState,
-  type CloudflareWafRuleUpdate,
-  type CloudflareWafRuleset,
-};
 
 export const CLOUDFLARE_WAF_RULE_REFS = Object.freeze({
   methodDeny: 'daoyuan_workshop_artifact_method_deny',
@@ -94,7 +65,7 @@ function translatePathCondition(value: string): string | null {
   )).join(' or ')})`;
 }
 
-const toolkit = createCloudflareWafRuleToolkit({
+export const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
   ruleRefByName: RULE_REF_BY_NAME,
   managedRefs: CLOUDFLARE_WAF_MANAGED_REFS,
   emergencyRefs: CLOUDFLARE_WAF_EMERGENCY_REFS,
@@ -102,10 +73,11 @@ const toolkit = createCloudflareWafRuleToolkit({
   desiredRules: WORKSHOP_ARTIFACT_FIREWALL_RULES,
 });
 
-export const cloudflareWafExpression = toolkit.cloudflareWafExpression;
+export const cloudflareWafExpression =
+  cloudflareWafToolkit.cloudflareWafExpression;
 
 export function createCloudflareWafRules(): readonly CloudflareWafDesiredRule[] {
-  return toolkit.createCloudflareWafRules(WORKSHOP_ARTIFACT_FIREWALL_RULES);
+  return cloudflareWafToolkit.createCloudflareWafRules(WORKSHOP_ARTIFACT_FIREWALL_RULES);
 }
 
 export function desiredCloudflareWafEmergencyRule(
@@ -121,18 +93,18 @@ export function desiredCloudflareWafEmergencyRule(
 }
 
 export const cloudflareWafRuleFingerprint =
-  toolkit.cloudflareWafRuleFingerprint;
+  cloudflareWafToolkit.cloudflareWafRuleFingerprint;
 export const cloudflareWafPreservationFingerprint =
-  toolkit.cloudflareWafPreservationFingerprint;
+  cloudflareWafToolkit.cloudflareWafPreservationFingerprint;
 export const decodeManagedCloudflareWafRule =
-  toolkit.decodeManagedCloudflareWafRule;
+  cloudflareWafToolkit.decodeManagedCloudflareWafRule;
 
 export function planCloudflareWafRules(
   phase: CloudflareWafPhase,
   currentRules: readonly CloudflareWafRuleState[],
   desiredRules?: readonly CloudflareWafDesiredRule[],
 ): CloudflareWafRulePlan {
-  return toolkit.planCloudflareWafRules(
+  return cloudflareWafToolkit.planCloudflareWafRules(
     phase,
     currentRules,
     desiredRules ?? createCloudflareWafRules(),

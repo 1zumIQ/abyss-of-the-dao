@@ -39,6 +39,7 @@
     "generate:redis-scripts": "tsx tooling/applause/generate-redis-scripts.ts",
     "validate:redis-scripts": "tsx tooling/applause/generate-redis-scripts.ts --check",
     "sync:applause:waf": "tsx tooling/applause/sync-applause-firewall.ts",
+    "sync:site:waf": "tsx tooling/firewall/sync-site-firewall.ts",
     "migrate:applause:global-limiter": "tsx tooling/applause/retire-applause-global-limiter.ts",
     "test:redis:provider": "tsx tooling/applause/run-redis-provider-tests.ts",
     "validate:runtime-env": "tsx tooling/runtime/validate-runtime-env.ts",
