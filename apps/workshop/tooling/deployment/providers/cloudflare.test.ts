@@ -143,14 +143,14 @@ describe('Cloudflare Workshop deployment input', () => {
     }
   });
 
-  it('preserves dashboard runtime bindings in Workers Builds deploys', () => {
+  it('preserves dashboard runtime bindings without treating them as conflicts', () => {
     for (const action of ['deploy', 'upload'] as const) {
       const arguments_ = cloudflareWorkersDeployArguments(
         '/workspace/apps/workshop',
         action,
       );
       expect(arguments_).toContain('--keep-vars');
-      expect(arguments_).toContain('--strict');
+      expect(arguments_).not.toContain('--strict');
       expect(arguments_).not.toContain('--secrets-file');
     }
   });

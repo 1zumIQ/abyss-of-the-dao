@@ -86,6 +86,12 @@ Administration pages have a separate transport and presentation defect. Their HT
   boundary: Cloudflare no longer detects Python from its documented version
   file, while Node and pnpm stay pinned by their existing build variables and
   `.node-version`.
+- Workers Builds deploys preserve Dashboard-owned runtime variables with
+  Wrangler `--keep-vars`. They do not combine that ownership model with
+  `--strict`, because Wrangler classifies every intentionally omitted Dashboard
+  variable as a conflict and aborts before upload. Existing target identity,
+  artifact manifest, browser trust attestation, and generated configuration
+  checks continue to fail closed before Wrangler runs.
 - The Preview Workshop runtime configuration and Git trigger must be inspected
   read-only before push. Any credential limitation must be reported explicitly
   rather than treating an unverified trigger as passing.
