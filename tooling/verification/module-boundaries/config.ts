@@ -1484,6 +1484,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/administration/server/card-manifest.ts',
         importPath: '@/modules/administration/server/card-manifest',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/administration/server/http-access-error.ts',
+        importPath: '@/modules/administration/server/http-access-error',
+      },
     ],
     runtimeKind: 'server',
   },
@@ -1671,6 +1676,12 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage.tsx',
         importPath:
           '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery.tsx',
+        importPath:
+          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery',
       },
       {
         entryFile:
@@ -2201,6 +2212,12 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/ui/client/ConsumerNotFoundRecovery.tsx',
         importPath:
           '@/modules/registry/ui/client/ConsumerNotFoundRecovery',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/registry-failure-presentation.ts',
+        importPath:
+          '@/modules/registry/ui/client/registry-failure-presentation',
       },
       {
         entryFile:
