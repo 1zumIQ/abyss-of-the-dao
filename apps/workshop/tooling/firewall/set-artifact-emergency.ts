@@ -7,6 +7,16 @@ import {
 } from '@daoyuan/schema/platform-provider';
 
 import {
+  CLOUDFLARE_WAF_PHASES,
+  type CloudflareWafDesiredRule,
+  type CloudflareWafRuleset,
+} from '@daoyuan/cloudflare-waf/rules';
+import {
+  createCloudflareWafSyncDependencies,
+  type CloudflareWafSyncDependencies,
+} from '@daoyuan/cloudflare-waf/sync';
+
+import {
   WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME,
   desiredEmergencyRule,
   firewallPreservationFingerprint,
@@ -17,18 +27,14 @@ import {
 } from './artifact-firewall-config';
 import {
   CLOUDFLARE_WAF_EMERGENCY_RULE_REF,
-  CLOUDFLARE_WAF_PHASES,
   cloudflareWafPreservationFingerprint,
   cloudflareWafRuleFingerprint,
   decodeManagedCloudflareWafRule,
   desiredCloudflareWafEmergencyRule,
-  type CloudflareWafDesiredRule,
-  type CloudflareWafRuleset,
 } from './cloudflare-waf-rules';
 import {
-  createCloudflareWafSyncDependencies,
   createVercelFirewallSyncDependencies,
-  type CloudflareWafSyncDependencies,
+  WORKSHOP_PACKAGE_FILTER,
   type FirewallOverview,
 } from './sync-artifact-firewall';
 
@@ -313,7 +319,10 @@ const defaultArtifactEmergencyProviderHandlers:
         active: input.active,
         apply: input.apply,
       },
-      createCloudflareWafSyncDependencies(input.zoneId.trim()),
+      createCloudflareWafSyncDependencies(
+        input.zoneId.trim(),
+        WORKSHOP_PACKAGE_FILTER,
+      ),
     );
   },
   vercel: async (input) => {

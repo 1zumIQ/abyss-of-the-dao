@@ -6,22 +6,11 @@ import {
 import {
   assertFirewallMigrationPreserved,
   runApplauseFirewallSync,
-  syncApplauseCloudflareWaf,
   syncApplauseFirewall,
-  type CloudflareWafSyncDependencies,
   type FirewallConfig,
   type FirewallOverview,
   type FirewallSyncDependencies,
 } from './sync-applause-firewall';
-import {
-  CLOUDFLARE_WAF_PHASES,
-  CLOUDFLARE_WAF_RULE_REFS,
-  cloudflareWafRuleInput,
-  createCloudflareWafRules,
-  type CloudflareWafPhase,
-  type CloudflareWafRuleState,
-  type CloudflareWafRuleset,
-} from './cloudflare-waf-rules';
 
 const UNRELATED_RULE: FirewallRule = {
   id: 'unrelated-rule',
@@ -243,137 +232,6 @@ describe('applause Firewall synchronization', () => {
 
     expect(() => assertFirewallMigrationPreserved(before, changed))
       .toThrow(/setting or rule changed/u);
-  });
-});
-
-const UNRELATED_CLOUDFLARE_RULE: CloudflareWafRuleState = {
-  id: 'unrelated-cf',
-  ref: 'third_party_rule',
-  expression: 'http.request.uri.path eq "/unrelated"',
-  action: 'log',
-  enabled: true,
-};
-
-function convergedCloudflareRules(
-  phase: CloudflareWafPhase,
-): CloudflareWafRuleState[] {
-  return createCloudflareWafRules()
-    .filter((rule) => rule.phase === phase)
-    .map((rule) => ({ id: `cf-${rule.ref}`, ...cloudflareWafRuleInput(rule) }));
-}
-
-function cloudflareRuleset(
-  phase: CloudflareWafPhase,
-  rules: CloudflareWafRuleState[],
-): CloudflareWafRuleset {
-  return { id: `ruleset-${phase}`, rules };
-}
-
-function cloudflareDependencies(
-  readQueue: Array<CloudflareWafRuleset | null>,
-): CloudflareWafSyncDependencies & {
-  createPhase: Mock;
-  addRule: Mock;
-  updateRule: Mock;
-  log: Mock;
-} {
-  return {
-    readPhase: vi.fn(async () => {
-      const value = readQueue.shift();
-      if (value === undefined) throw new Error('Unexpected phase read');
-      return value;
-    }),
-    createPhase: vi.fn(),
-    addRule: vi.fn(),
-    updateRule: vi.fn(),
-    log: vi.fn(),
-  };
-}
-
-describe('applause Cloudflare WAF synchronization', () => {
-  it('keeps the default dry run read-only', async () => {
-    const custom = convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)
-      .map((rule) => (
-        rule.ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny
-          ? { ...rule, enabled: false }
-          : rule
-      ));
-    const deps = cloudflareDependencies([
-      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, custom),
-      cloudflareRuleset(
-        CLOUDFLARE_WAF_PHASES.ratelimit,
-        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
-      ),
-    ]);
-
-    await syncApplauseCloudflareWaf(false, deps);
-
-    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('1 to update'));
-    expect(deps.createPhase).not.toHaveBeenCalled();
-    expect(deps.updateRule).not.toHaveBeenCalled();
-    expect(deps.addRule).not.toHaveBeenCalled();
-  });
-
-  it('updates owned drift and verifies unmanaged-rule preservation', async () => {
-    const before = [
-      UNRELATED_CLOUDFLARE_RULE,
-      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom).map((rule) => (
-        rule.ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny
-          ? { ...rule, enabled: false }
-          : rule
-      )),
-    ];
-    const readback = [
-      UNRELATED_CLOUDFLARE_RULE,
-      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
-    ];
-    const deps = cloudflareDependencies([
-      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, before),
-      cloudflareRuleset(
-        CLOUDFLARE_WAF_PHASES.ratelimit,
-        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
-      ),
-      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, readback),
-    ]);
-
-    await syncApplauseCloudflareWaf(true, deps);
-
-    expect(deps.updateRule).toHaveBeenCalledWith(
-      'ruleset-http_request_firewall_custom',
-      `cf-${CLOUDFLARE_WAF_RULE_REFS.methodDeny}`,
-      expect.objectContaining({
-        ref: CLOUDFLARE_WAF_RULE_REFS.methodDeny,
-        enabled: true,
-      }),
-    );
-    expect(deps.log).toHaveBeenCalledWith(
-      expect.stringContaining('Applied and verified'),
-    );
-  });
-
-  it('rejects a readback that changes an unmanaged rule', async () => {
-    const before = [
-      UNRELATED_CLOUDFLARE_RULE,
-      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom).map((rule) => (
-        rule.ref === CLOUDFLARE_WAF_RULE_REFS.methodDeny
-          ? { ...rule, enabled: false }
-          : rule
-      )),
-    ];
-    const deps = cloudflareDependencies([
-      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, before),
-      cloudflareRuleset(
-        CLOUDFLARE_WAF_PHASES.ratelimit,
-        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
-      ),
-      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, [
-        { ...UNRELATED_CLOUDFLARE_RULE, enabled: false },
-        ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
-      ]),
-    ]);
-
-    await expect(syncApplauseCloudflareWaf(true, deps))
-      .rejects.toThrow('changed an unmanaged rule');
   });
 });
 

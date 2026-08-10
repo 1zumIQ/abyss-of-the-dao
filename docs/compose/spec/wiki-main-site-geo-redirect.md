@@ -6,6 +6,10 @@ branch: compose/wiki-main-site-geo-redirect
 commits: 19a0232d6..74de63f77
 ---
 
+> 修订（2026-08-10）：`refactor/cloudflare-waf-sync-unification` 将 Cloudflare
+> phase 同步编排抽入 `packages/cloudflare-waf` 的 `./sync`；本 spec 的 S2.2
+> 相应更新为站点 sync 调用共享编排 `syncCloudflareWafPhases`，行为契约不变。
+
 # Wiki 主域非 CN 地理重定向
 
 ## Report
@@ -114,10 +118,10 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
   `daoyuan_wiki_site_geo_redirect`（`CLOUDFLARE_WAF_RULE_REFS.geoRedirect`），
   managed refs 集合仅含该 ref；无 emergency refs；`translatePathCondition`
   恒返回 `null`。
-- `sync-site-firewall.ts`：仅 `http_request_firewall_custom` phase 的
-  plan/apply/readback 同步（镜像 `syncApplauseCloudflareWaf` 的 Cloudflare
-  流程），CLI 复用 `--apply` 与 `--zone-id` / `CLOUDFLARE_ZONE_ID`；复用
-  `../applause/cloudflare-waf-client`（同 app 内的 wiki 专属 client）。
+- `sync-site-firewall.ts`：Cloudflare-only 的 CLI 与 `runSiteFirewallSync`
+  （dry-run / `--apply`），调用共享编排 `syncCloudflareWafPhases`（`./sync`）
+  并传入 `http_request_firewall_custom` 单 phase 与本站 toolkit；CLI 复用
+  `--zone-id` / `CLOUDFLARE_ZONE_ID`。
 - 脚本：wiki `package.json` 增 `sync:site:waf`，根 `package.json` 增同名转发。
 - 与既有 sync 的共存：双方都以"非本 app managed refs 的规则"进入
   `cloudflareWafPreservationFingerprint`，因此 applause sync 把站点规则视为

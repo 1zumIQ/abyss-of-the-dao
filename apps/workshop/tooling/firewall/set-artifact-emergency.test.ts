@@ -1,18 +1,21 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
 import {
+  CLOUDFLARE_WAF_PHASES,
+  cloudflareWafRuleInput,
+  type CloudflareWafRuleState,
+  type CloudflareWafRuleset,
+} from '@daoyuan/cloudflare-waf/rules';
+
+import {
   WORKSHOP_ARTIFACT_FIREWALL_RULES,
   desiredEmergencyRule,
   type FirewallConfiguration,
   type FirewallRule,
 } from './artifact-firewall-config';
 import {
-  CLOUDFLARE_WAF_PHASES,
   CLOUDFLARE_WAF_RULE_REFS,
-  cloudflareWafRuleInput,
   createCloudflareWafRules,
-  type CloudflareWafRuleState,
-  type CloudflareWafRuleset,
 } from './cloudflare-waf-rules';
 import {
   runWorkshopArtifactEmergency,
