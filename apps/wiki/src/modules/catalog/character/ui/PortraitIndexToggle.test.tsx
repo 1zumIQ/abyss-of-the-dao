@@ -30,6 +30,26 @@ describe('PortraitIndexToggle', () => {
     expect(onChange).toHaveBeenCalledWith(1);
   });
 
+  it('reports a click tap through onTapIndexChange alongside onChange', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onTapIndexChange = vi.fn();
+
+    render(
+      <PortraitIndexToggle
+        count={3}
+        activeIndex={0}
+        onChange={onChange}
+        onTapIndexChange={onTapIndexChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+
+    expect(onChange).toHaveBeenCalledWith(2);
+    expect(onTapIndexChange).toHaveBeenCalledWith(2);
+  });
+
   it('previews fine-pointer hover targets without committing and clears on leave', () => {
     const onChange = vi.fn();
     const onPreviewIndexChange = vi.fn();
@@ -115,6 +135,28 @@ describe('PortraitIndexToggle', () => {
 
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith(2);
+    });
+
+    it('does not report a drag commit as a tap', () => {
+      const onChange = vi.fn();
+      const onTapIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onChange={onChange}
+          onTapIndexChange={onTapIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 30 });
+      now = 200;
+      fireTouch(group, 'touchend');
+
+      expect(onChange).toHaveBeenCalledWith(2);
+      expect(onTapIndexChange).not.toHaveBeenCalled();
     });
 
     it('previews the nearest segment while dragging and clears before release commits', () => {

@@ -99,7 +99,13 @@ async function expectVerticalRailGeometry(dialog: Locator) {
   const preview = dialog.locator('.c-modal-portrait-preview--vertical');
   const previewBox = await readBox(preview, 'vertical portrait preview');
   expectContained(previewBox, mediaBox);
-  expect(right(previewBox)).toBeLessThanOrEqual(railBox.x);
+  // The container carries fade padding that may extend under the rail; the
+  // visible cards must stay clear of it.
+  const activeCardBox = await readBox(
+    preview.locator('[data-active="true"]'),
+    'active preview card',
+  );
+  expect(right(activeCardBox)).toBeLessThanOrEqual(railBox.x);
 
   await rail.dispatchEvent('pointerout', { pointerType: 'mouse' });
   await expect(preview).toHaveCount(0);
@@ -162,4 +168,46 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
   await expect(content).not.toHaveClass(/is-transitioning/);
 
   await expectVerticalRailGeometry(dialog);
+});
+
+test('mobile taps briefly preview the tapped portrait and the variant stack', async ({ page }) => {
+  const dialog = await openTargetModal(page);
+  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
+  const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  const variant = dialog.locator('.c-character-modal__portrait-variant-switch');
+  const preview = dialog.locator('.c-modal-portrait-preview');
+  const session = await page.context().newCDPSession(page);
+
+  const tap = async (locator: Locator) => {
+    const box = await readBox(locator, 'tap target');
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+
+  try {
+    // Tapping a different digit shows the vertical preview and commits, then
+    // auto-dismisses within the tap-preview window.
+    await tap(digits.nth(3));
+    await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
+    await expect(preview).toHaveClass(/c-modal-portrait-preview--vertical/);
+    await expect(preview.locator('[data-active="true"]')).toBeVisible();
+    await expect(preview).toHaveCount(0, { timeout: 2_000 });
+
+    // Tapping the now-active digit commits nothing and shows no preview.
+    await tap(digits.nth(3));
+    await page.waitForTimeout(300);
+    await expect(preview).toHaveCount(0);
+
+    // Tapping the variant switch previews the target group's stack through
+    // the commit and auto-dismisses.
+    await tap(variant);
+    await expect(preview).toHaveAttribute('data-presentation', 'stack');
+    await expect(preview.locator('[data-active="true"]')).toBeVisible();
+    await expect(preview).toHaveCount(0, { timeout: 2_000 });
+  } finally {
+    await session.detach();
+  }
 });

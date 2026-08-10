@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   PortraitAsset,
   PortraitVariant,
@@ -22,6 +22,9 @@ type PreviewTarget = {
   index: number;
 };
 
+/** How long a tap-confirmed portrait preview stays visible before auto-dismissing. */
+const TAP_PREVIEW_DURATION_MS = 1_100;
+
 type ModalPortraitControlsProps = {
   portraitGroups: PortraitGroups;
   activeIndex: number;
@@ -42,41 +45,84 @@ export function ModalPortraitControls({
   onVariantChange,
 }: ModalPortraitControlsProps) {
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
+  const tapPreviewTimerRef = useRef<number | null>(null);
   const portraits = portraitGroups[activeVariant];
   const vertical = isMobileViewport && portraits.length > 4;
-  const previewPortraits = previewTarget ? portraitGroups[previewTarget.variant] : portraits;
-  const previewPresentation: ModalPortraitPreviewPresentation = previewTarget?.kind === 'variant'
+
+  // An index target is only meaningful for the variant it was set under, so a
+  // variant change elsewhere (route navigation) drops it at render time.
+  // Variant targets legitimately describe the *next* variant (hover) or the
+  // just-committed one (tap confirmation), so they render regardless.
+  const effectivePreviewTarget = useMemo(() => (
+    previewTarget
+    && (previewTarget.kind === 'variant' || previewTarget.variant === activeVariant)
+      ? previewTarget
+      : null
+  ), [activeVariant, previewTarget]);
+
+  const previewPortraits = effectivePreviewTarget
+    ? portraitGroups[effectivePreviewTarget.variant]
+    : portraits;
+  const previewPresentation: ModalPortraitPreviewPresentation = effectivePreviewTarget?.kind === 'variant'
     ? 'stack'
     : 'strip';
 
+  const clearTapPreviewTimer = useCallback(() => {
+    if (tapPreviewTimerRef.current !== null) {
+      window.clearTimeout(tapPreviewTimerRef.current);
+      tapPreviewTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTapPreviewTimer, [clearTapPreviewTimer]);
+
+  const showTapPreview = useCallback((target: PreviewTarget) => {
+    clearTapPreviewTimer();
+    setPreviewTarget(target);
+    tapPreviewTimerRef.current = window.setTimeout(() => {
+      tapPreviewTimerRef.current = null;
+      setPreviewTarget(null);
+    }, TAP_PREVIEW_DURATION_MS);
+  }, [clearTapPreviewTimer]);
+
   const previewIndex = useCallback((index: number | null) => {
+    clearTapPreviewTimer();
     setPreviewTarget(index === null ? null : {
       kind: 'index',
       variant: activeVariant,
       index,
     });
-  }, [activeVariant]);
+  }, [activeVariant, clearTapPreviewTimer]);
   const previewVariant = useCallback((variant: PortraitVariant | null) => {
+    clearTapPreviewTimer();
     setPreviewTarget(variant === null ? null : {
       kind: 'variant',
       variant,
       index: 0,
     });
-  }, []);
+  }, [clearTapPreviewTimer]);
+  const tapIndex = useCallback((index: number) => {
+    if (!isMobileViewport || index === activeIndex) return;
+    showTapPreview({ kind: 'index', variant: activeVariant, index });
+  }, [activeIndex, activeVariant, isMobileViewport, showTapPreview]);
+  const tapVariant = useCallback((variant: PortraitVariant) => {
+    if (isMobileViewport) showTapPreview({ kind: 'variant', variant, index: 0 });
+  }, [isMobileViewport, showTapPreview]);
   const changeVariant = useCallback((variant: PortraitVariant) => {
+    clearTapPreviewTimer();
     setPreviewTarget(null);
     onVariantChange?.(variant);
-  }, [onVariantChange]);
+  }, [clearTapPreviewTimer, onVariantChange]);
 
   return (
     <>
       <ModalPortraitPreview
         portraits={previewPortraits}
-        previewIndex={previewTarget?.index ?? null}
-        selectedIndex={previewTarget?.variant === activeVariant ? activeIndex : null}
-        allowSingle={previewTarget?.kind === 'variant'}
+        previewIndex={effectivePreviewTarget?.index ?? null}
+        selectedIndex={effectivePreviewTarget?.variant === activeVariant ? activeIndex : null}
+        allowSingle={effectivePreviewTarget?.kind === 'variant'}
         presentation={previewPresentation}
-        vertical={vertical && previewTarget?.kind === 'index'}
+        vertical={vertical && effectivePreviewTarget?.kind === 'index'}
       />
       <div className="c-character-modal__portrait-controls">
         {alternateVariant ? (
@@ -85,6 +131,7 @@ export function ModalPortraitControls({
             alternateVariant={alternateVariant}
             onChange={changeVariant}
             onPreviewVariantChange={previewVariant}
+            onTapVariantChange={tapVariant}
             className="c-character-modal__portrait-variant-switch"
           />
         ) : null}
@@ -95,6 +142,7 @@ export function ModalPortraitControls({
             vertical={vertical}
             onChange={onIndexChange}
             onPreviewIndexChange={previewIndex}
+            onTapIndexChange={tapIndex}
             className="c-character-modal__portrait-index-switch"
           />
         ) : null}

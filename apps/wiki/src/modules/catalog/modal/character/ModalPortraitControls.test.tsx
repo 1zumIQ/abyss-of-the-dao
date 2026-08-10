@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   PortraitAsset,
   PortraitVariant,
@@ -88,5 +88,143 @@ describe('ModalPortraitControls', () => {
     fireEvent.pointerEnter(variantSwitch, { pointerType: 'mouse' });
     expect(document.querySelector('.c-modal-portrait-preview'))
       .toHaveAttribute('data-presentation', 'stack');
+  });
+
+  describe('mobile tap preview', () => {
+    const TAP_PREVIEW_DURATION_MS = 1_100;
+
+    const renderControls = (activeVariant: PortraitVariant = 'male') => render(
+      <ModalPortraitControls
+        portraitGroups={portraitGroups(4)}
+        activeIndex={0}
+        activeVariant={activeVariant}
+        alternateVariant="special"
+        isMobileViewport
+        onIndexChange={vi.fn()}
+        onVariantChange={vi.fn()}
+      />,
+    );
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('shows the tapped portrait briefly and auto-dismisses', () => {
+      renderControls();
+      fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+
+      const preview = document.querySelector('.c-modal-portrait-preview');
+      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
+        '.c-modal-portrait-preview__item[data-active="true"] img',
+      );
+      expect(preview).toBeInTheDocument();
+      expect(activeThumbnail?.src).toContain('portrait-2.image');
+
+      act(() => {
+        vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
+      });
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('does not preview a tap on the already active portrait', () => {
+      renderControls();
+      fireEvent.click(screen.getByRole('button', { name: '第 1 张立绘' }));
+
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('shows the tapped variant stack until the timer expires even after commit', () => {
+      const { rerender } = renderControls();
+      fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+
+      const preview = document.querySelector('.c-modal-portrait-preview');
+      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
+        '.c-modal-portrait-preview__item[data-active="true"] img',
+      );
+      expect(preview).toHaveAttribute('data-presentation', 'stack');
+      expect(activeThumbnail?.src).toContain('portrait-100.image');
+
+      rerender(
+        <ModalPortraitControls
+          portraitGroups={portraitGroups(4)}
+          activeIndex={0}
+          activeVariant="special"
+          alternateVariant="special"
+          isMobileViewport
+          onIndexChange={vi.fn()}
+          onVariantChange={vi.fn()}
+        />,
+      );
+      expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
+      });
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('keeps desktop clicks preview-free', () => {
+      render(
+        <ModalPortraitControls
+          portraitGroups={portraitGroups(4)}
+          activeIndex={0}
+          activeVariant="male"
+          alternateVariant="special"
+          onIndexChange={vi.fn()}
+          onVariantChange={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('lets a following hover take over and cancels the pending auto-dismiss', () => {
+      renderControls();
+      fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireEvent.pointerEnter(screen.getByRole('button', { name: '第 4 张立绘' }), {
+        pointerType: 'mouse',
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
+      });
+      const preview = document.querySelector('.c-modal-portrait-preview');
+      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
+        '.c-modal-portrait-preview__item[data-active="true"] img',
+      );
+      expect(preview).toBeInTheDocument();
+      expect(activeThumbnail?.src).toContain('portrait-3.image');
+
+      fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('drops an index preview whose variant is no longer active', () => {
+      const { rerender } = renderControls();
+      fireEvent.pointerEnter(screen.getByRole('button', { name: '第 3 张立绘' }), {
+        pointerType: 'mouse',
+      });
+      expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+
+      rerender(
+        <ModalPortraitControls
+          portraitGroups={portraitGroups(4)}
+          activeIndex={0}
+          activeVariant="female"
+          alternateVariant="special"
+          isMobileViewport
+          onIndexChange={vi.fn()}
+          onVariantChange={vi.fn()}
+        />,
+      );
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
   });
 });

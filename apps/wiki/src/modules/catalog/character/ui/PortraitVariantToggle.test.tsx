@@ -64,6 +64,25 @@ describe('PortraitVariantToggle', () => {
     expect(onChange).toHaveBeenCalledWith('male');
   });
 
+  it('reports a click tap through onTapVariantChange alongside onChange', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onTapVariantChange = vi.fn();
+
+    render(
+      <PortraitVariantToggle
+        activeVariant="male"
+        onChange={onChange}
+        onTapVariantChange={onTapVariantChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+
+    expect(onChange).toHaveBeenCalledWith('female');
+    expect(onTapVariantChange).toHaveBeenCalledWith('female');
+  });
+
   it.each([
     {
       label: 'female',
@@ -146,6 +165,27 @@ describe('PortraitVariantToggle', () => {
 
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith('female');
+    });
+
+    it('does not report a drag commit as a tap', () => {
+      const onChange = vi.fn();
+      const onTapVariantChange = vi.fn();
+      render(
+        <PortraitVariantToggle
+          activeVariant="male"
+          onChange={onChange}
+          onTapVariantChange={onTapVariantChange}
+        />,
+      );
+
+      const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
+      fireTouch(switchControl, 'touchstart', 0);
+      fireTouch(switchControl, 'touchmove', 30);
+      now = 200;
+      fireTouch(switchControl, 'touchend');
+
+      expect(onChange).toHaveBeenCalledWith('female');
+      expect(onTapVariantChange).not.toHaveBeenCalled();
     });
 
     it('previews the nearest variant while dragging and clears before release commits', () => {
