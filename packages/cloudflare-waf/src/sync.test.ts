@@ -47,15 +47,31 @@ const FIXTURE_RULES = [
       },
     },
   },
+  {
+    name: 'Fixture preview emergency',
+    active: false,
+    conditionGroup: [{
+      conditions: [
+        { type: 'environment', op: 'eq', value: 'preview' },
+        { type: 'method', op: 'ninc', value: ['POST'] },
+      ],
+    }],
+    action: { mitigate: { action: 'deny' } },
+  },
 ];
 
 const toolkit = createCloudflareWafRuleToolkit({
   ruleRefByName: new Map([
     ['Fixture method deny', 'fixture_method_deny'],
     ['Fixture rate limit', 'fixture_rate_limit'],
+    ['Fixture preview emergency', 'fixture_preview_emergency'],
   ]),
-  managedRefs: new Set(['fixture_method_deny', 'fixture_rate_limit']),
-  emergencyRefs: new Set(),
+  managedRefs: new Set([
+    'fixture_method_deny',
+    'fixture_rate_limit',
+    'fixture_preview_emergency',
+  ]),
+  emergencyRefs: new Set(['fixture_preview_emergency']),
   translatePathCondition: () => null,
   desiredRules: FIXTURE_RULES,
 });
@@ -235,5 +251,65 @@ describe('Cloudflare WAF phase synchronization', () => {
 
     await expect(syncCloudflareWafPhases(true, deps, OPTIONS))
       .rejects.toThrow('readback does not match the repository contract');
+  });
+
+  it('keeps an activated emergency stop enabled during structural sync', async () => {
+    const activated = convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom)
+      .map((rule) => (
+        rule.ref === 'fixture_preview_emergency'
+          ? { ...rule, enabled: true }
+          : rule
+      ));
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, activated),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+    ]);
+
+    await syncCloudflareWafPhases(true, deps, OPTIONS);
+
+    expect(deps.log).toHaveBeenCalledWith(
+      expect.stringContaining('already matches'),
+    );
+    expect(deps.updateRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+  });
+
+  it('refuses a managed ref sitting in the wrong phase', async () => {
+    const misplaced = [
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+    ];
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.custom,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ),
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.ratelimit, misplaced),
+    ]);
+
+    await expect(syncCloudflareWafPhases(false, deps, OPTIONS))
+      .rejects.toThrow('another phase');
+  });
+
+  it('refuses a duplicate managed ref', async () => {
+    const duplicated = [
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom),
+      ...convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.custom).filter(
+        ({ ref }) => ref === 'fixture_method_deny',
+      ),
+    ];
+    const deps = cloudflareDependencies([
+      cloudflareRuleset(CLOUDFLARE_WAF_PHASES.custom, duplicated),
+      cloudflareRuleset(
+        CLOUDFLARE_WAF_PHASES.ratelimit,
+        convergedCloudflareRules(CLOUDFLARE_WAF_PHASES.ratelimit),
+      ),
+    ]);
+
+    await expect(syncCloudflareWafPhases(false, deps, OPTIONS))
+      .rejects.toThrow('Duplicate Cloudflare WAF rule ref');
   });
 });

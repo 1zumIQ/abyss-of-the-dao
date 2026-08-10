@@ -105,4 +105,68 @@ describe('Cloudflare WAF client', () => {
       }),
     );
   });
+
+  it('creates a phase entrypoint with the desired rule inputs', async () => {
+    const fetchMock = stubFetch(() => jsonResponse(200, {
+      success: true,
+      errors: [],
+      result: {},
+    }));
+
+    await client().createPhase(CLOUDFLARE_WAF_PHASES.custom, [RULE]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/phases/http_request_firewall_custom/entrypoint',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          rules: [cloudflareWafRuleInput(RULE)],
+        }),
+      }),
+    );
+  });
+
+  it('adds and updates rules on their ruleset paths', async () => {
+    const fetchMock = stubFetch(() => jsonResponse(200, {
+      success: true,
+      errors: [],
+      result: {},
+    }));
+    const input = JSON.stringify(cloudflareWafRuleInput(RULE));
+
+    await client().addRule('ruleset-id', RULE);
+    await client().updateRule('ruleset-id', 'rule-id', RULE);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules',
+      expect.objectContaining({ method: 'POST', body: input }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://api.cloudflare.com/client/v4/zones/zone-id/rulesets/ruleset-id/rules/rule-id',
+      expect.objectContaining({ method: 'PATCH', body: input }),
+    );
+  });
+
+  it('throws the provider error details on a failed request', async () => {
+    stubFetch(() => jsonResponse(403, {
+      success: false,
+      errors: [{ code: 10000, message: 'forbidden' }],
+    }));
+
+    await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
+      .rejects.toThrow('forbidden');
+  });
+
+  it('throws on unreadable JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => 'not json',
+    } as Response)));
+
+    await expect(client().readPhase(CLOUDFLARE_WAF_PHASES.custom))
+      .rejects.toThrow('unreadable JSON');
+  });
 });
