@@ -1,14 +1,30 @@
 ---
 feature: workshop-dev-preview-environment
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: compose/workshop-dev-preview-environment
-commits: # filled at delivery
+commits: b7eaea4c1..c814a3ed1
 ---
 
 # Workshop Dev Preview Environment
 
 ## Report
+
+**What was built** — Workshop 本地 dev 的 R2 绑定从空模拟桶切换为 preview 真实桶(`daoyuan-workshop-preview-public` / `daoyuan-workshop-preview-private` + `remote: true`,`apps/workshop/wrangler.jsonc` 默认环境),与已远程的 hyperdrive(真实预览 Neon)、KV、flagship 对齐,使 dev 与 preview 使用同一套环境。`cloudflareDevelopmentEnvironment` 从 `.env.cloudflare.preview` 注入 `CLOUDFLARE_API_TOKEN` 到 dev 进程环境(miniflare 远程 R2 认证用,token 不落 `.dev.vars`),缺失时 fail closed。`.env.cloudflare.example` 注释同步更新。consumer 目录页 `/workshop` 现可在本地直接渲染 preview 的 materialized registry。
+
+**Verification** —
+- `pnpm --filter @daoyuan/workshop cf:types` — PASS(remote: true 通过 wrangler 4.115 schema)
+- `pnpm --filter @daoyuan/workshop typecheck` — PASS(4 个 tsconfig)
+- `pnpm --filter @daoyuan/workshop lint` — PASS
+- 实证 dev 运行(`pnpm dev:workshop:cloudflare`):`GET /workshop-static/registry/v1/current.json` → 200(原 404),返回真实签名指针(generation 1);`GET /workshop` → 200,0 处 "Materialized Registry is unavailable",目录内容渲染
+- pre-commit 全量(41 任务)+ 模块边界(3300 源文件)— PASS
+- 独立审查:无 critical 发现,判定 ready to finalize
+
+**Journey log** —
+1. 原故障根因:指针从本地空模拟桶读 null → `MaterializedRegistryReadError`;DB/KV/flagship 早已远程,只有 R2 落后于 ADR「dev 与 Preview 共用同一 Neon/R2」的声明。
+2. 机制验证:`r2_buckets.remote` 是 wrangler 4.115 官方字段,`@cloudflare/vite-plugin` 1.48 已透传给 miniflare——直接查已安装版本源码确认,未依赖在线文档。
+3. 认证缺口:本机无 `wrangler login`,env 文件 token 为空 → 用户填入真实 token;dev 构建器注入到进程环境而非 `.dev.vars`。
+4. 后续项(未在本次范围):`preview:cloudflare`(基于构建产物 `dist/server/wrangler.json`)需要重新 build 才拿到新绑定,且其 token 需来自 shell 导出——主 dev 路径 `dev:cloudflare` 不受影响。
 
 ## [S1] Problem
 
@@ -68,8 +84,8 @@ wiki 的 dev 命令通过 `sync:catalog-public` 同步数据,workshop 没有等�
 
 ## Tasks
 
-- [ ] T1: `apps/workshop/wrangler.jsonc` 默认环境 `r2_buckets` 指向 preview 桶并加 `remote: true` — acceptance: wrangler 配置 schema 校验通过(`pnpm cf:types`),`git diff` 仅含默认环境两处 r2 条目 (covers: S2)
-- [ ] T2: `apps/workshop/tooling/environment/cloudflare-environment.ts` 的 `cloudflareDevelopmentEnvironment` 注入 `CLOUDFLARE_API_TOKEN` — acceptance: 缺失时启动报错;typecheck 通过 (covers: S2; depends: T1)
-- [ ] T3: 更新 `docs/architecture/workshop-local-configuration-preview.md` 中与实现矛盾的本地 R2 表述(如有) — acceptance: 文档描述与实现一致 (covers: S2)
-- [ ] T4: 实证验证 — acceptance: `pnpm dev` 后 `GET /workshop` 正常渲染 preview registry(不再报 Materialized Registry is unavailable),`GET /workshop-static/registry/v1/current.json` 返回指针内容 (covers: S2; depends: T1, T2)
-- [ ] T5: 回归检查 — acceptance: `pnpm --filter @daoyuan/workshop typecheck`、`lint` 通过 (covers: S2; depends: T1, T2)
+- [x] T1: `apps/workshop/wrangler.jsonc` 默认环境 `r2_buckets` 指向 preview 桶并加 `remote: true` — acceptance: wrangler 配置 schema 校验通过(`pnpm cf:types`),`git diff` 仅含默认环境两处 r2 条目 (covers: S2)
+- [x] T2: `apps/workshop/tooling/environment/cloudflare-environment.ts` 的 `cloudflareDevelopmentEnvironment` 注入 `CLOUDFLARE_API_TOKEN` — acceptance: 缺失时启动报错;typecheck 通过 (covers: S2; depends: T1)
+- [x] T3: 更新 `docs/architecture/workshop-local-configuration-preview.md` 中与实现矛盾的本地 R2 表述(如有) — acceptance: 文档描述与实现一致 (covers: S2)
+- [x] T4: 实证验证 — acceptance: `pnpm dev` 后 `GET /workshop` 正常渲染 preview registry(不再报 Materialized Registry is unavailable),`GET /workshop-static/registry/v1/current.json` 返回指针内容 (covers: S2; depends: T1, T2)
+- [x] T5: 回归检查 — acceptance: `pnpm --filter @daoyuan/workshop typecheck`、`lint` 通过 (covers: S2; depends: T1, T2)
