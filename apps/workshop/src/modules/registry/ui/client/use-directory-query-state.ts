@@ -48,15 +48,17 @@ export function useRegistryCursorState(): {
   });
 
   const cursor = useMemo(() => sanitizeCursor(rawCursor), [rawCursor]);
+  const setCursor = useCallback((next: string | null) => {
+    void setRawCursor(next ?? '');
+  }, [setRawCursor]);
+  const clearCursor = useCallback(() => {
+    void setRawCursor('');
+  }, [setRawCursor]);
 
   return {
     cursor,
-    setCursor: (next) => {
-      void setRawCursor(next ?? '');
-    },
-    clearCursor: () => {
-      void setRawCursor('');
-    },
+    setCursor,
+    clearCursor,
   };
 }
 
