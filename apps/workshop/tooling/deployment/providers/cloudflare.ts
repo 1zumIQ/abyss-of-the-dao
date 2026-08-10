@@ -152,7 +152,6 @@ export function cloudflareWorkersDeployArguments(
     generatedWranglerConfigPath(projectRoot),
     '--cwd',
     projectRoot,
-    '--strict',
     '--keep-vars',
   ];
 }
