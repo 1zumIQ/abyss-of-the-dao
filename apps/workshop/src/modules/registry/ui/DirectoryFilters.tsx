@@ -1,17 +1,41 @@
-import Form from 'next/form';
-import Link from 'next/link';
+'use client';
 
-import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
+import type { FormEvent } from 'react';
 
-export interface DirectoryFiltersProps {
-  query: PublicDirectoryQuery;
-}
+import { useDirectoryQueryState } from '@/modules/registry/ui/client/use-directory-query-state';
 
-export function DirectoryFilters({ query }: DirectoryFiltersProps) {
+const DIRECTORY_TYPE_OPTIONS = [
+  { value: 'all', label: '全部类型' },
+  { value: 'dlc', label: '官方 DLC' },
+  { value: 'mod', label: '社区 MOD' },
+] as const;
+
+/**
+ * Desktop directory filters. Submitting updates the URL query/type keys
+ * shallowly and re-queries the client registry session; the same URL state
+ * drives the mobile chrome and pagination.
+ */
+export function DirectoryFilters() {
+  const {
+    query,
+    setQuery,
+    setType,
+  } = useDirectoryQueryState();
   const active = query.query !== null || query.type !== 'all';
 
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const rawQuery = String(data.get('query') ?? '').trim();
+    const typeValue = String(data.get('type') ?? 'all');
+    setQuery(rawQuery === '' ? null : rawQuery);
+    if (DIRECTORY_TYPE_OPTIONS.some((option) => option.value === typeValue)) {
+      setType(typeValue as (typeof DIRECTORY_TYPE_OPTIONS)[number]['value']);
+    }
+  }
+
   return (
-    <Form className="c-pub-filters" action="/workshop" role="search">
+    <form className="c-pub-filters" role="search" onSubmit={submit}>
       <div className="c-pub-filters__search">
         <label className="sr-only" htmlFor="workshop-query">搜索公开内容</label>
         <input
@@ -31,14 +55,25 @@ export function DirectoryFilters({ query }: DirectoryFiltersProps) {
         name="type"
         defaultValue={query.type}
       >
-        <option value="all">全部类型</option>
-        <option value="dlc">官方 DLC</option>
-        <option value="mod">社区 MOD</option>
+        {DIRECTORY_TYPE_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
       </select>
       <button className="c-button" type="submit">搜索</button>
       {active ? (
-        <Link className="c-button c-button--ghost" href="/workshop">清除</Link>
+        <button
+          className="c-button c-button--ghost"
+          type="button"
+          onClick={() => {
+            setQuery(null);
+            setType('all');
+          }}
+        >
+          清除
+        </button>
       ) : null}
-    </Form>
+    </form>
   );
 }

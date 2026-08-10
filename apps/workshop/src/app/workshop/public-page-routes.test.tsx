@@ -61,19 +61,18 @@ describe('Workshop public page routes', () => {
     routeState.loadPublisher.mockRejectedValue(routeState.missing);
   });
 
-  it('terminates invalid public filters before reading Registry data', async () => {
-    await expect(WorkshopDirectoryPage({
-      searchParams: Promise.resolve({ query: 'x'.repeat(257) }),
-    })).rejects.toBe(routeState.notFoundError);
+  it('renders the default directory projection with no URL state dependency', async () => {
+    routeState.loadDirectory.mockResolvedValue({ items: [] });
 
-    expect(routeState.loadDirectory).not.toHaveBeenCalled();
-    expect(routeState.notFound).toHaveBeenCalledOnce();
+    await expect(WorkshopDirectoryPage()).resolves.not.toBe(undefined);
+
+    expect(routeState.loadDirectory).toHaveBeenCalledOnce();
+    expect(routeState.loadDirectory).toHaveBeenCalledWith(null, 'all', null);
+    expect(routeState.notFound).not.toHaveBeenCalled();
   });
 
   it('terminates a missing directory projection with notFound', async () => {
-    await expect(WorkshopDirectoryPage({
-      searchParams: Promise.resolve({ cursor: 'missing' }),
-    })).rejects.toBe(routeState.notFoundError);
+    await expect(WorkshopDirectoryPage()).rejects.toBe(routeState.notFoundError);
 
     expect(routeState.loadDirectory).toHaveBeenCalledOnce();
     expect(routeState.notFound).toHaveBeenCalledOnce();
@@ -136,7 +135,6 @@ describe('Workshop public page routes', () => {
   it('terminates a missing publisher with notFound', async () => {
     await expect(PublisherPage({
       params: Promise.resolve({ publisherId: 'missing-publisher' }),
-      searchParams: Promise.resolve({}),
     })).rejects.toBe(routeState.notFoundError);
 
     expect(routeState.loadPublisher).toHaveBeenCalledWith(

@@ -37,7 +37,6 @@ export function ConsumerNotFoundRecovery({
       return (
         <ConsumerPublisherPage
           actionSlots={actionSlots}
-          cursor={searchParams.get('cursor')}
           initialProjection={null}
           publisherId={publisherId}
         />

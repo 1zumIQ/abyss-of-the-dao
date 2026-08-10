@@ -1,58 +1,58 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DirectoryFilters } from './DirectoryFilters';
 
-vi.mock('next/form', () => ({
-  default: ({
-    action,
-    ...props
-  }: ComponentPropsWithoutRef<'form'> & { action: string }) => (
-    <form action={action} {...props} />
-  ),
-}));
-vi.mock('next/link', () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: Readonly<{ children: ReactNode; href: string }>) => (
-    <a href={href} {...props}>{children}</a>
-  ),
-}));
-
-describe('DirectoryFilters progressive enhancement', () => {
-  it('renders a complete native search form before mobile enhancement hydrates', () => {
+describe('DirectoryFilters client URL state', () => {
+  it('submits the native search form into the URL query keys', async () => {
+    const onUrlUpdate = vi.fn();
     render(
-      <DirectoryFilters
-        query={{
-          cursor: null,
-          limit: 30,
-          query: '角色卡',
-          type: 'mod',
-        }}
-      />,
+      <NuqsTestingAdapter onUrlUpdate={onUrlUpdate}>
+        <DirectoryFilters />
+      </NuqsTestingAdapter>,
     );
 
     const form = screen.getByRole('search');
-    expect(form).toHaveAttribute('action', '/workshop');
     expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
-      .toHaveValue('角色卡');
-    expect(screen.getByRole('combobox', { name: '内容类型' }))
-      .toHaveValue('mod');
-    expect(screen.getByRole('button', { name: '搜索' })).toHaveAttribute(
-      'type',
-      'submit',
+      .toHaveValue('');
+    fireEvent.change(
+      screen.getByRole('searchbox', { name: '搜索公开内容' }),
+      { target: { value: '角色卡' } },
     );
-    expect(screen.getByRole('link', { name: '清除' })).toHaveAttribute(
-      'href',
-      '/workshop',
+    fireEvent.change(screen.getByRole('combobox', { name: '内容类型' }), {
+      target: { value: 'mod' },
+    });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      const lastUpdate = onUrlUpdate.mock.calls.at(-1)?.[0] as
+        | { searchParams: URLSearchParams }
+        | undefined;
+      expect(lastUpdate?.searchParams.get('query')).toBe('角色卡');
+      expect(lastUpdate?.searchParams.get('type')).toBe('mod');
+    });
+  });
+
+  it('clears both filter keys from the URL', async () => {
+    const onUrlUpdate = vi.fn();
+    render(
+      <NuqsTestingAdapter
+        searchParams="?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod"
+        onUrlUpdate={onUrlUpdate}
+      >
+        <DirectoryFilters />
+      </NuqsTestingAdapter>,
     );
-    expect(document.documentElement).not.toHaveAttribute(
-      'data-workshop-directory-enhanced',
-    );
+
+    fireEvent.click(screen.getByRole('button', { name: '清除' }));
+
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        queryString: '',
+      });
+    });
   });
 });

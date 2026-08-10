@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -16,34 +17,28 @@ import {
 
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 
-const replace = vi.hoisted(() => vi.fn());
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace }),
-}));
-
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
+function renderChrome(searchParams: string, onUrlUpdate = vi.fn()) {
+  return render(
+    <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate}>
+      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+        <DirectoryMobileChrome />
+      </MobileShell>
+    </NuqsTestingAdapter>,
+  );
+}
+
 describe('DirectoryMobileChrome', () => {
   beforeEach(() => {
-    replace.mockClear();
+    document.documentElement.removeAttribute('data-workshop-directory-enhanced');
   });
 
   it('resets search and type through the shared mobile menu action', async () => {
-    render(
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
-        <DirectoryMobileChrome
-          query={{
-            query: '角色卡',
-            type: 'mod',
-            cursor: null,
-            limit: 30,
-          }}
-        />
-      </MobileShell>,
-    );
+    const onUrlUpdate = vi.fn();
+    renderChrome('?query=%E8%A7%92%E8%89%B2%E5%8D%A1&type=mod', onUrlUpdate);
 
     fireEvent.pointerDown(
       screen.getByRole('button', { name: '打开筛选与设置菜单' }),
@@ -52,25 +47,19 @@ describe('DirectoryMobileChrome', () => {
     const filterActions = await screen.findByRole('group', { name: '公开目录筛选操作' });
     fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
 
-    expect(replace).toHaveBeenLastCalledWith('/workshop');
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams(),
+      });
+    });
 
     fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
     expect(screen.getByRole('searchbox', { name: '搜索公开内容' })).toHaveValue('');
   });
 
   it('opens the mobile type filter from the shared filter action', async () => {
-    render(
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
-        <DirectoryMobileChrome
-          query={{
-            query: null,
-            type: 'all',
-            cursor: null,
-            limit: 30,
-          }}
-        />
-      </MobileShell>,
-    );
+    const onUrlUpdate = vi.fn();
+    renderChrome('', onUrlUpdate);
 
     fireEvent.pointerDown(
       screen.getByRole('button', { name: '打开筛选与设置菜单' }),
@@ -90,33 +79,34 @@ describe('DirectoryMobileChrome', () => {
     fireEvent.keyDown(all, { key: 'End' });
     expect(mod).toHaveFocus();
     expect(mod).toHaveAttribute('aria-checked', 'true');
-    expect(replace).toHaveBeenLastCalledWith('/workshop?type=mod');
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams('type=mod'),
+      });
+    });
 
     fireEvent.keyDown(mod, { key: 'ArrowRight' });
     expect(all).toHaveFocus();
     expect(all).toHaveAttribute('aria-checked', 'true');
-    expect(replace).toHaveBeenLastCalledWith('/workshop');
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams(),
+      });
+    });
 
     fireEvent.click(dlc);
-    expect(replace).toHaveBeenLastCalledWith('/workshop?type=dlc');
+    await waitFor(() => {
+      expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
+        searchParams: new URLSearchParams('type=dlc'),
+      });
+    });
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toHaveFocus();
     });
   });
 
   it('restores focus to the persistent menu trigger after the drawer close button', async () => {
-    render(
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
-        <DirectoryMobileChrome
-          query={{
-            query: null,
-            type: 'all',
-            cursor: null,
-            limit: 30,
-          }}
-        />
-      </MobileShell>,
-    );
+    renderChrome('');
 
     const menuTrigger = screen.getByRole('button', { name: '打开筛选与设置菜单' });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
@@ -129,19 +119,8 @@ describe('DirectoryMobileChrome', () => {
     await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
 
-  it('marks the server-rendered form as enhanced only after hydration', () => {
-    const view = render(
-      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
-        <DirectoryMobileChrome
-          query={{
-            query: null,
-            type: 'all',
-            cursor: null,
-            limit: 30,
-          }}
-        />
-      </MobileShell>,
-    );
+  it('marks the enhanced chrome only after hydration', () => {
+    const view = renderChrome('');
 
     expect(document.documentElement).toHaveAttribute(
       'data-workshop-directory-enhanced',

@@ -2,10 +2,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import {
-  parseDirectorySearchParams,
-  type DirectorySearchParams,
-} from '@/modules/registry/domain/presentation';
-import {
   WorkshopPreviewConsumerDirectoryPage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
 import {
@@ -17,6 +13,8 @@ import {
   loadPublicPackageDirectory,
 } from '../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = createWorkshopPageMetadata(
   {
@@ -30,24 +28,15 @@ export const metadata: Metadata = createWorkshopPageMetadata(
   },
 );
 
-export default async function WorkshopDirectoryPage({
-  searchParams,
-}: {
-  searchParams: Promise<DirectorySearchParams>;
-}) {
-  let query;
-  try {
-    query = parseDirectorySearchParams(await searchParams);
-  } catch {
-    notFound();
-  }
+/**
+ * Renders only the default directory projection. Filters, search, and keyset
+ * pagination live in the client URL state (nuqs), so this page stays
+ * ISR-cacheable regardless of the query the browser carries.
+ */
+export default async function WorkshopDirectoryPage() {
   let result;
   try {
-    result = await loadPublicPackageDirectory(
-      query.query,
-      query.type,
-      query.cursor,
-    );
+    result = await loadPublicPackageDirectory(null, 'all', null);
   } catch (error) {
     if (isPublicRegistryNotFound(error)) notFound();
     throw error;
@@ -55,7 +44,6 @@ export default async function WorkshopDirectoryPage({
   return (
     <WorkshopPreviewConsumerDirectoryPage
       initialProjection={result}
-      query={query}
     />
   );
 }
