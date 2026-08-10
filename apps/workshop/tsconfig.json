@@ -11,7 +11,7 @@
     "next-env.d.ts",
     "vinext-worker-entry.d.ts",
     "worker-configuration.d.ts",
-    ".next/types/**/*.ts",
+    ".next/types/**/*.d.ts",
     ".next/dev/types/**/*.ts",
     "drizzle.config.ts",
     "drizzle.preview.config.ts",
