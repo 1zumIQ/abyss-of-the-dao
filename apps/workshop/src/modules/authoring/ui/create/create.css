@@ -24,10 +24,12 @@
   background: var(--panel-soft);
 }
 
-.c-package-create-form__identity > span {
+/* 类型徽章:独立元素持有完整几何,不再覆盖共享 Badge 的药丸尺寸
+   (Badge 自带 h-5/px-2 等工具类,外部只覆盖宽度时高度残留,圆变椭圆) */
+.c-package-create-form__identity-mark {
   display: grid;
-  width: 2.75rem;
-  aspect-ratio: 1;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
@@ -35,6 +37,7 @@
   background: var(--gold-soft);
   font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1;
 }
 
 .c-package-create-form__identity p,
