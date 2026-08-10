@@ -96,6 +96,26 @@ describe('WorkshopMobileShell', () => {
     expect(document.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
   });
 
+  it('exposes the shared light-mode toggle in the shell menu footer', () => {
+    render(<WorkshopMobileShell />);
+
+    const menuTrigger = screen.getByRole('button', {
+      name: '打开筛选与设置菜单',
+    });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    const menu = screen.getByRole('menu');
+    const themeItem = within(menu).getByRole('menuitemcheckbox', {
+      name: '亮色模式',
+    });
+    expect(themeItem).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: '账户设置' }))
+      .toBeInTheDocument();
+
+    fireEvent.click(themeItem);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(within(menu).queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
+  });
+
   it('prefetches the full tab target only while it has intent', () => {
     render(<WorkshopMobileShell />);
 
