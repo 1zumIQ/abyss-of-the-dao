@@ -1,14 +1,53 @@
 ---
 feature: modal-static-assets
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: dev-cf
-commits: pending
+commits: 4b0c58afb02e1268372e817c80bcb85c3d00a023..697979c6c0a0b1576e4184d493132667440f88cf
 ---
 
 # Modal Static Assets and Lazy Page Cache
 
 ## Report
+
+**What was built** — Gallery once again owns an explicit, statically
+analyzable `dynamic = 'force-static'` plus `revalidate = 604800` contract at
+its leaf page. The Upstash ranking read remains uncached and best-effort, but
+its `cache: "no-store"` fetch can no longer opt the completed document out of
+lazy ISR. Direct Gallery HTML and context-free Gallery RSC now emit the finite
+seven-day CDN policy, while mounted/intercepted Gallery RSC remains isolated as
+`no-store` without shared-cache headers or tags.
+
+A focused route-contract test prevents a future route move from silently
+dropping `dynamic`, `dynamicParams`, or the literal revalidation interval. No
+Redis data flow, modal slot topology, URL, weekly cron, fallback behavior,
+Vinext cache key, deployment setting, or remote environment changed.
+
+**Verification** — The regression test first failed only because `dynamic` was
+missing, then passed after the fix (1 file, 1 test). Fresh Wiki typecheck and
+lint passed. The implementation pre-commit gate passed all 41 affected tasks,
+including 225 Wiki test files with 1,525 passing tests (34 skipped) and module
+boundaries across 3,300 production sources. `pnpm build:cloudflare` completed
+5/5 tasks and classified `/:version` as static. A local Wrangler production
+artifact returned `CDN-Cache-Control: public, max-age=604800` plus `Cache-Tag`
+for direct `/v53` HTML and context-free RSC; mounted RSC returned only
+`Cache-Control: no-store` with neither CDN override nor tag. Local Wrangler
+cannot prove a real Cloudflare `CF-Cache-Status: HIT`, so that remains a
+post-deployment read-only check. A fresh independent reviewer found no critical
+issue in spec compliance, correctness, or codebase consistency.
+
+**Journey log**
+
+- The HTML regression was caused by Upstash's explicit `no-store` fetch being
+  observed by Vinext, not by the modal slot itself.
+- The local-modal route move had dropped Gallery's existing `force-static`
+  export while preserving its finite `revalidate` value.
+- Keeping the framework-facing literals at the leaf route is simpler and more
+  reliable than introducing a cache wrapper or shared route-config abstraction.
+- Production-artifact probes proved the canonical/mounted policy split; only a
+  deployed Cloudflare edge can prove the subsequent `CF-Cache-Status: HIT`.
+- Independent review confirmed Redis, modal, URL, cron, fallback, and cache-key
+  boundaries remain unchanged.
 
 ## [S1] Problem
 
@@ -155,7 +194,7 @@ override.
 - [x] T21: Remove rankings-page speculative fan-out — acceptance: every visible character, period, sibling, picker, and mobile-return Link is demand-driven, so idle RSC requests do not scale with rendered entries (covers: S7)
 - [x] T22: Link Gallery directly to the latest weekly board — acceptance: server rendering supplies the previous Beijing week URL to desktop and mobile Gallery navigation while `/applause/rankings` retains its redirect compatibility (covers: S7)
 - [x] T23: Verify and independently review the network budget — acceptance: focused tests, Wiki checks, both delivery builds, production-mode browser budgets, cache-isolation probes, and a fresh three-part review pass without unresolved critical findings (covers: S9; depends: T20, T21, T22)
-- [ ] T24: Lock the Gallery page cache contract with a regression test — acceptance: the test fails when the Gallery leaf loses explicit static classification or its 604800-second revalidation window (covers: S10)
-- [ ] T25: Restore Gallery document lazy ISR — acceptance: the Gallery leaf is explicitly force-static without changing its Redis data flow, modal slot topology, URLs, or weekly revalidation interval (covers: S10; depends: T24)
-- [ ] T26: Verify the three Gallery response variants — acceptance: focused tests and Wiki checks pass, a fresh Cloudflare build/local preview returns finite shared-cache policy for direct HTML and context-free RSC, and mounted RSC remains no-store without CDN cache headers (covers: S10; depends: T25)
-- [ ] T27: Complete independent Gallery ISR review — acceptance: a fresh reviewer reports no critical finding in spec compliance, correctness, or codebase consistency, and the amendment delivery record is finalized (covers: S10; depends: T26)
+- [x] T24: Lock the Gallery page cache contract with a regression test — acceptance: the test fails when the Gallery leaf loses explicit static classification or its 604800-second revalidation window (covers: S10)
+- [x] T25: Restore Gallery document lazy ISR — acceptance: the Gallery leaf is explicitly force-static without changing its Redis data flow, modal slot topology, URLs, or weekly revalidation interval (covers: S10; depends: T24)
+- [x] T26: Verify the three Gallery response variants — acceptance: focused tests and Wiki checks pass, a fresh Cloudflare build/local preview returns finite shared-cache policy for direct HTML and context-free RSC, and mounted RSC remains no-store without CDN cache headers (covers: S10; depends: T25)
+- [x] T27: Complete independent Gallery ISR review — acceptance: a fresh reviewer reports no critical finding in spec compliance, correctness, or codebase consistency, and the amendment delivery record is finalized (covers: S10; depends: T26)
