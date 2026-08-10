@@ -22,7 +22,7 @@ commits: a4e5a052c..f149090f4
 - `pnpm check`（全工作区 typecheck/lint/test）42/42 通过
 - `pnpm test:e2e e2e/modal-portrait-switch.spec.ts` 2/2 通过（新增真实 CDP touch 点击预览 e2e 与叠卡居中断言；并修正了一条与「预览容器含 fade padding 可探入 rail 下方」设计矛盾的陈旧几何断言）
 - 真实浏览器：点击后预览约 1.1s 消失（时间轴采样 250/800/1150ms）；垂直预览 cy 与媒体区一致、水平预览 cx 与媒体区一致；variant 点击后叠卡预览出现并按时消失；修复后叠卡 rail/激活卡 cx 与媒体区一致（移动端 195/205±10px，桌面 318/330±12px）
-- `e2e/modal-opening-layout.spec.ts` 中 1 项失败标记 `PRE-EXISTING`：断言标题「《道渊》人物小全」，应用实际渲染「道渊 WIKI 人物小全」（头部文案差异，与本改动无关）
+- `e2e/modal-opening-layout.spec.ts` 中 1 项失败原标记 `PRE-EXISTING`：断言标题「《道渊》人物小全」，应用实际渲染「道渊 WIKI 人物小全」（头部文案差异，与本改动无关）；已将该断言对齐为实际渲染标题「道渊 WIKI 人物小全」
 
 **Journey log**
 

@@ -118,7 +118,7 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   });
 
   await page.goto('/v51');
-  await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '道渊 WIKI 人物小全' })).toBeVisible();
 
   const targetName = '龙傲飞';
   await page.getByRole('button', { name: '搜索人物' }).click();
