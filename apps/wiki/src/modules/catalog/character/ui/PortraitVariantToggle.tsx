@@ -7,6 +7,8 @@ type PortraitVariantToggleProps = {
   activeVariant: PortraitVariant;
   onChange?: (variant: PortraitVariant) => void;
   onPreviewVariantChange?: (variant: PortraitVariant | null) => void;
+  /** Fired on a click/tap, alongside `onChange`; drag commits only call `onChange`. */
+  onTapVariantChange?: (variant: PortraitVariant) => void;
   className?: string;
   alternateVariant?: 'female' | 'special';
 };
@@ -32,6 +34,7 @@ export function PortraitVariantToggle({
   activeVariant,
   onChange,
   onPreviewVariantChange,
+  onTapVariantChange,
   className,
   alternateVariant = 'female',
 }: PortraitVariantToggleProps) {
@@ -82,6 +85,7 @@ export function PortraitVariantToggle({
       onClick={(event) => {
         event.stopPropagation();
         onChange?.(nextVariant);
+        onTapVariantChange?.(nextVariant);
       }}
     >
       <span

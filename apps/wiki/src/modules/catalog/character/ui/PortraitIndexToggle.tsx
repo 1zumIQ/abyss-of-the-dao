@@ -12,6 +12,8 @@ type PortraitIndexToggleProps = {
   activeIndex: number;
   onChange?: (index: number) => void;
   onPreviewIndexChange?: (index: number | null) => void;
+  /** Fired on a click/tap, alongside `onChange`; drag commits only call `onChange`. */
+  onTapIndexChange?: (index: number) => void;
   vertical?: boolean;
   className?: string;
 };
@@ -21,6 +23,7 @@ export function PortraitIndexToggle({
   activeIndex,
   onChange,
   onPreviewIndexChange,
+  onTapIndexChange,
   vertical = false,
   className,
 }: PortraitIndexToggleProps) {
@@ -77,6 +80,7 @@ export function PortraitIndexToggle({
           onClick={(event) => {
             event.stopPropagation();
             onChange?.(index);
+            onTapIndexChange?.(index);
           }}
         >
           {index + 1}
