@@ -2,11 +2,11 @@
 
 import { BookOpen, Library, PenSquare, Settings, ShieldCheck } from 'lucide-react';
 import type { Route } from 'next';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, type ReactNode } from 'react';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -18,7 +18,7 @@ import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
 
 function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
-  return <Link href={href as Route} {...props} />;
+  return <IntentPrefetchLink href={href as Route} prefetchMode="full" {...props} />;
 }
 
 function resolveWorkshopMobileTitle(pathname: string): string {
