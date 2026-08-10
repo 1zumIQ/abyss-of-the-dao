@@ -673,6 +673,11 @@ describe('CharacterModalShell', () => {
     expect(within(preview).getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
 
     await user.click(screen.getByRole('button', { name: '关闭预览' }));
+    // The overlay stays mounted for its exit animation before unmounting.
+    expect(screen.getByRole('dialog', { name: '韩立 图片预览' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '韩立 图片预览' })).not.toBeInTheDocument();
+    });
     await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
     await waitFor(() => {

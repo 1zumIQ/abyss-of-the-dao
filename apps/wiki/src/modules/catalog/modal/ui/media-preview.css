@@ -33,7 +33,11 @@
   backdrop-filter: blur(1rem);
   -webkit-backdrop-filter: blur(1rem);
   opacity: 0;
-  animation: image-preview-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: image-preview-fade-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.c-image-preview-overlay.is-closing {
+  animation: image-preview-fade-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .c-image-preview-overlay__close-btn {
@@ -41,6 +45,7 @@
   top: 1.25rem;
   right: 1.25rem;
   z-index: var(--z-preview-close);
+  animation: image-preview-fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.08s backwards;
 }
 
 .c-image-preview-overlay__image-container {
@@ -52,6 +57,11 @@
   justify-content: center;
   overflow: hidden;
   touch-action: none;
+  animation: image-preview-scale-in 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-image-preview-overlay.is-closing .c-image-preview-overlay__image-container {
+  animation: image-preview-scale-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .c-image-preview-overlay__img {
@@ -61,7 +71,7 @@
   cursor: zoom-in;
   user-select: none;
   -webkit-user-drag: none;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
   touch-action: none;
 }
@@ -99,6 +109,7 @@
   backdrop-filter: blur(0.25rem);
   -webkit-backdrop-filter: blur(0.25rem);
   box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 30%, transparent);
+  animation: image-preview-fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.12s backwards;
 }
 
 @keyframes image-preview-fade-in {
@@ -108,6 +119,40 @@
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes image-preview-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes image-preview-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes image-preview-scale-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 
@@ -260,10 +305,13 @@
   }
 }
 
-/* Card slide transition animations */
+/* Card slide transition animations.
+ * Single owner of the frame transition list: this file loads after modal/responsive
+ * stylesheets, so height (media-driven sizing) and slide/fade motions live together. */
 .c-character-modal {
   transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    height var(--modal-media-motion),
     transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
     opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
     border-color 0.16s ease;
@@ -277,4 +325,24 @@
 /* ---- 亮色主题(data-theme="light") ---- */
 [data-theme='light'] .c-modal-wrapper__desktop-nav-btn {
   box-shadow: 0 0.25rem 1.25rem color-mix(in srgb, var(--shadow-color) 24%, transparent);
+}
+
+/* Kept last: must win over the frame transition list above for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .c-character-modal {
+    transition: none;
+  }
+
+  .c-image-preview-overlay {
+    animation: none;
+    opacity: 1;
+  }
+
+  .c-image-preview-overlay__image-container,
+  .c-image-preview-overlay__close-btn,
+  .c-image-preview-overlay__tip,
+  .c-image-preview-overlay__img {
+    animation: none;
+    transition: none;
+  }
 }

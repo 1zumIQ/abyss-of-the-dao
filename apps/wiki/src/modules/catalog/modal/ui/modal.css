@@ -21,6 +21,13 @@
       calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
       var(--modal-media-max-width));
   /*
+   * Shared media motion: panel resize and portrait crossfade consume these
+   * tokens so every layer animates in sync. Mobile collapsed/expanding
+   * states override --modal-media-motion with their slower choreography.
+   */
+  --modal-media-motion: 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-media-fade-motion: 0.32s ease;
+  /*
    * Header track: one shared vertical rhythm for title, chips, and action buttons.
    * Track height matches control buttons so absolute controls center with the title row.
    */
@@ -151,6 +158,8 @@
   overflow: hidden;
   border-right: 0.0625rem solid var(--character-modal-line-soft);
   background: var(--panel-soft);
+  /* Aspect changes animate the media/content split instead of jumping. */
+  transition: flex-basis var(--modal-media-motion);
 }
 
 .c-character-modal__media img,
@@ -169,6 +178,21 @@
 
 .c-character-modal__media [data-image-layer='original'] {
   z-index: var(--z-local-fg);
+  /* Incoming portrait fades in over its thumbnail once decoded. */
+  transition: opacity var(--modal-media-fade-motion);
+}
+
+/* Outgoing portrait fades out above the incoming layers during a crossfade. */
+.c-character-modal__media-image--leaving {
+  z-index: calc(var(--z-local-fg) + 1);
+  pointer-events: none;
+  animation: modal-portrait-leave var(--modal-media-fade-motion) forwards;
+}
+
+@keyframes modal-portrait-leave {
+  to {
+    opacity: 0;
+  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
@@ -282,6 +306,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-character-modal__media {
+    transition: none;
+  }
+
+  .c-character-modal__media [data-image-layer='original'] {
+    transition: none;
+  }
+
+  .c-character-modal__media-image--leaving {
+    animation: none;
+    opacity: 0;
+  }
+
   .c-portrait-switch__thumb {
     transition: none;
   }
