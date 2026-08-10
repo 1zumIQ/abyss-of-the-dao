@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -75,9 +74,9 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   return (
     <form className="c-package-create-form" onSubmit={(event) => void submit(event)} noValidate>
       <div className="c-package-create-form__identity">
-        <Badge variant={type === 'dlc' ? 'default' : 'secondary'}>
-          {type === 'dlc' ? '官方 DLC' : 'MOD'}
-        </Badge>
+        <span className="c-package-create-form__identity-mark">
+          {type === 'dlc' ? 'DLC' : 'MOD'}
+        </span>
         <p>{type === 'dlc' ? '官方内容，由道渊团队发布。' : '社区作品，以你的发布者身份发布。'}</p>
       </div>
       <FieldGroup>
