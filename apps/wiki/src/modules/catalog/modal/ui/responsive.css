@@ -36,8 +36,8 @@
     max-height: 94dvh;
     min-height: 0;
     position: relative;
-    transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-      width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    /* Frame transition list is owned by media-preview.css (loaded last): height
+       follows --modal-media-motion so aspect changes animate frame and media in sync. */
   }
 
   .c-character-modal:has(.c-collapsible-text[data-overflowing="true"]) {
@@ -224,6 +224,7 @@
 
   /* Modal height remains capped by viewport min-height in collapsed state */
   .c-character-modal.is-collapsed {
+    --modal-media-motion: 0.78s cubic-bezier(0.16, 1, 0.3, 1);
     height: 94dvh;
     max-height: 94dvh;
   }
@@ -241,8 +242,8 @@
     border-right: 0;
     background: var(--panel-soft);
     overflow: hidden;
-    transition: height 0.78s cubic-bezier(0.16, 1, 0.3, 1),
-      max-height 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: height var(--modal-media-motion),
+      max-height var(--modal-media-motion);
     will-change: height;
     container-type: size;
   }
@@ -255,13 +256,9 @@
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
-  .c-character-modal.is-expanding .c-character-modal__media {
-    transition: height 0.84s cubic-bezier(0.22, 1, 0.36, 1),
-      max-height 0.84s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   /* Modal height remains capped by viewport min-height in expanding state */
   .c-character-modal.is-expanding {
+    --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
     height: var(--modal-mobile-expanded-frame-height);
   }
 
@@ -298,11 +295,7 @@
   .c-character-modal__content {
     padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
     gap: var(--modal-mobile-content-gap);
-    transition: padding-bottom 0.78s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .c-character-modal.is-expanding .c-character-modal__content {
-    transition: padding-bottom 0.84s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: padding-bottom var(--modal-media-motion);
   }
 
   .c-character-modal__summary {

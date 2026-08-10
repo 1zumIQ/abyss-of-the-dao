@@ -68,6 +68,8 @@ const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
+/* Mirrors the is-closing exit animation in media-preview.css; timer unmounts the overlay after it. */
+const IMAGE_PREVIEW_EXIT_MS = 220;
 
 type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
 
@@ -320,6 +322,7 @@ function CharacterModalShellContent({
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isPreviewClosing, setIsPreviewClosing] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -330,6 +333,7 @@ function CharacterModalShellContent({
   const touchStartY = useRef(0);
   const expandTransitionTimeout = useRef<number | null>(null);
   const collapseTransitionTimeout = useRef<number | null>(null);
+  const previewCloseTimeoutRef = useRef<number | null>(null);
   const anchorCache = useRef(0);
   const transitionGuard = useRef(false);
   const previewTriggerRef = useRef<HTMLButtonElement>(null);
@@ -378,6 +382,7 @@ function CharacterModalShellContent({
     setIsStatsOpen(false);
     setSharedMessageDismissSignal((signal) => signal + 1);
     setIsPreviewOpen(false);
+    setIsPreviewClosing(false);
     setIsZoomed(false);
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
@@ -415,6 +420,9 @@ function CharacterModalShellContent({
       clearRouteNavigationTimeout();
       clearExpandTransition();
       clearCollapseTransition();
+      if (previewCloseTimeoutRef.current != null) {
+        window.clearTimeout(previewCloseTimeoutRef.current);
+      }
     };
   }, [clearCollapseTransition, clearExpandTransition, clearRouteNavigationTimeout]);
 
@@ -909,11 +917,18 @@ function CharacterModalShellContent({
   }, [handleMobileTouchEnd, handleMobileTouchMove, handleMobileTouchStart, handleMobileWheel]);
 
   const closePreview = useCallback(() => {
-    setIsPreviewOpen(false);
-    setIsZoomed(false);
-    setPan({ x: 0, y: 0 });
-    setIsDragging(false);
-  }, [setIsDragging, setIsPreviewOpen, setIsZoomed, setPan]);
+    if (!isPreviewOpenRef.current || previewCloseTimeoutRef.current != null) return;
+    // Let the exit animation play before unmounting the overlay.
+    setIsPreviewClosing(true);
+    previewCloseTimeoutRef.current = window.setTimeout(() => {
+      previewCloseTimeoutRef.current = null;
+      setIsPreviewClosing(false);
+      setIsPreviewOpen(false);
+      setIsZoomed(false);
+      setPan({ x: 0, y: 0 });
+      setIsDragging(false);
+    }, IMAGE_PREVIEW_EXIT_MS);
+  }, [setIsDragging, setIsZoomed, setPan]);
 
   const closeIncompatibleOverlays = useCallback(() => {
     removeMountedTermPopovers(document);
@@ -940,6 +955,12 @@ function CharacterModalShellContent({
     setIsStatsOpen(false);
     setIsActionDrawerOpen(false);
     closeIncompatibleOverlays();
+    // Reopen straight out of a pending exit: cancel the unmount and stay open.
+    if (previewCloseTimeoutRef.current != null) {
+      window.clearTimeout(previewCloseTimeoutRef.current);
+      previewCloseTimeoutRef.current = null;
+    }
+    setIsPreviewClosing(false);
     setIsPreviewOpen(true);
   }, [closeIncompatibleOverlays, setIsActionDrawerOpen, setIsPreviewOpen, setIsStatsOpen]);
 
@@ -1332,7 +1353,7 @@ function CharacterModalShellContent({
       {isPreviewOpen && portrait ? (
         <div
           ref={previewRef}
-          className="c-image-preview-overlay"
+          className={isPreviewClosing ? 'c-image-preview-overlay is-closing' : 'c-image-preview-overlay'}
           role="dialog"
           aria-modal="true"
           aria-label={`${character.name} 图片预览`}

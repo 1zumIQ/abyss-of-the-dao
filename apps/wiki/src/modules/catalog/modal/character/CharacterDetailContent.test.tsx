@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { SearchHighlightProvider } from '@/shared/ui';
@@ -520,6 +520,45 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+  });
+
+  it('crossfades the outgoing portrait while switching portraits', () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(
+        <CharacterDetailContent
+          character={su}
+          version="v52"
+          navigationCharacters={[su]}
+          favorite={false}
+          activePortraitVariant="male"
+          activePortraitIndex={0}
+        />,
+      );
+
+      rerender(
+        <CharacterDetailContent
+          character={su}
+          version="v52"
+          navigationCharacters={[su]}
+          favorite={false}
+          activePortraitVariant="male"
+          activePortraitIndex={1}
+        />,
+      );
+
+      const leaving = document.querySelector('.c-character-modal__media-image--leaving');
+      expect(leaving).toHaveAttribute('src', suDefaultPortrait.url);
+      expect(leaving).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
+
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(document.querySelector('.c-character-modal__media-image--leaving')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hides the index group while a single-asset variant is active', () => {
