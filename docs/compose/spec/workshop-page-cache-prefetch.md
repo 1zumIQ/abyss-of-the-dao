@@ -1,6 +1,6 @@
 ---
 feature: workshop-page-cache-prefetch
-status: designed
+status: in-progress
 updated: 2026-08-10
 branch: compose/workshop-page-cache-prefetch
 commits: <base-sha>..<head-sha> # filled at delivery

@@ -12,7 +12,7 @@ import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
-import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 
 type WikiRouteHeaderProps = {

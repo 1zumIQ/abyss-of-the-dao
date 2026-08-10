@@ -1,13 +1,13 @@
 'use client';
 
 import { cn } from '@daoyuan/ui/cn';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { useLinkStatus } from 'next/link';
 import {
   useEffect,
   useState,
   type ComponentPropsWithoutRef,
 } from 'react';
-import { IntentPrefetchLink } from './IntentPrefetchLink';
 
 type WikiMainNavigationLinkProps = Omit<
   ComponentPropsWithoutRef<typeof IntentPrefetchLink>,

@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/catalog/terms/popover/markdown';
-import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { useSearchHighlightQuery } from '@/shared/ui/SearchHighlight';
 
 function WikiIntentPrefetchLink({ href, ...props }: MarkdownLinkComponentProps) {

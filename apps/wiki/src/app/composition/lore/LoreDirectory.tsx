@@ -20,7 +20,7 @@ import {
   SheetTitle,
 } from '@daoyuan/ui/sheet';
 import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
-import { IntentPrefetchLink } from '@/shared/ui/IntentPrefetchLink';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
 type LoreDirectoryProps = {
   version: VersionKey;

@@ -13,6 +13,7 @@
     "./field": "./src/components/field.tsx",
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
+    "./intent-prefetch-link": "./src/components/intent-prefetch-link.tsx",
     "./image": "./src/image/contracts.ts",
     "./image/client": "./src/image/client.tsx",
     "./image/components": "./src/image/components.tsx",
