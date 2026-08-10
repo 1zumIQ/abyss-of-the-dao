@@ -491,6 +491,37 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
   });
 
+  it('clears a hover preview when in-modal navigation switches the character', () => {
+    const { rerender } = render(
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant="male"
+        activePortraitIndex={0}
+      />,
+    );
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: '第 2 张立绘' }), {
+      pointerType: 'mouse',
+    });
+    expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+
+    rerender(
+      <CharacterDetailContent
+        character={han}
+        version="v52"
+        navigationCharacters={[han]}
+        favorite={false}
+        activePortraitVariant="male"
+        activePortraitIndex={0}
+      />,
+    );
+
+    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+  });
+
   it('hides the index group while a single-asset variant is active', () => {
     render(
       <CharacterDetailContent

@@ -210,6 +210,7 @@ export function CharacterDetailContent({
         )}
         {showPortraitControls ? (
           <ModalPortraitControls
+            key={`${version}:${character.id}`}
             portraitGroups={portraitGroups}
             activeIndex={effectivePortraitIndex}
             activeVariant={effectivePortraitVariant}

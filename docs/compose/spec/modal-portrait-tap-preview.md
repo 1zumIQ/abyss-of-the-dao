@@ -28,8 +28,8 @@ commits: # filled at delivery
 
 ### S2.2 状态归属与变体提交
 
-- 预览目标状态继续由 `ModalPortraitControls` 持有，但移除 `CharacterDetailContent` 中按 `effectivePortraitVariant` 重挂载 `ModalPortraitControls` 的 `key`，使点击 variant 提交后短暂预览仍可显示（提交本身通过 `onVariantChange` 完成，主图、分享、路由契约不变）。
-- 原 `key` 的清理职责由渲染期派生替代：index 目标只在设置它的 variant 下有意义，`activeVariant` 变化后（如路由导航）在渲染时被丢弃；variant 目标合法地描述「下一个」variant（悬停）或刚提交的 variant（点击确认），始终渲染。不在 effect 中同步状态。
+- 预览目标状态继续由 `ModalPortraitControls` 持有；`CharacterDetailContent` 上的重挂载 `key` 从「版本:角色:variant」收敛为「版本:角色」，使点击 variant 提交后短暂预览仍可显示（提交本身通过 `onVariantChange` 完成，主图、分享、路由契约不变），同时保留角色/版本切换时清空暂态预览的语义（modal 在角色内导航时保持挂载）。
+- variant 轴的清理由渲染期派生替代：index 目标只在设置它的 variant 下有意义，`activeVariant` 变化后（如路由导航）在渲染时被丢弃；variant 目标合法地描述「下一个」variant（悬停）或刚提交的 variant（点击确认），始终渲染。不在 effect 中同步状态。
 - 组件卸载时清理待定计时器。
 
 ### S2.3 组件契约
@@ -50,5 +50,5 @@ commits: # filled at delivery
 ## Tasks
 
 - [ ] T1: 在 `PortraitIndexToggle` / `PortraitVariantToggle` 增加点击回调并在 `click` 中触发 — acceptance: 点击序号/switch 同时触发 `onChange` 与新回调；拖动提交只触发 `onChange`；未传新回调时行为不变 (covers: S2.3)
-- [ ] T2: 在 `ModalPortraitControls` 实现点击短暂预览（计时器、悬停/拖动接管、卸载清理），并移除 `CharacterDetailContent` 的变体重挂载 key、以 `activeVariant` 不一致清理 effect 替代 — acceptance: 移动端点击序号/variant 显示目标预览约 1100ms 后自动消失；点击已激活序号不显示；桌面点击不显示；变体提交后预览保留至计时器到期；路由式 variant 变化立即清空预览；拖动/悬停行为不变 (covers: S2.1, S2.2; depends: T1)
+- [ ] T2: 在 `ModalPortraitControls` 实现点击短暂预览（计时器、悬停/拖动接管、卸载清理），并将重挂载 key 收敛为「版本:角色」、以渲染期派生过滤 variant 轴 — acceptance: 移动端点击序号/variant 显示目标预览约 1100ms 后自动消失；点击已激活序号不显示；桌面点击不显示；变体提交后预览保留至计时器到期；路由式 variant 变化立即丢弃失配的 index 预览；角色/版本切换清空预览；拖动/悬停行为不变 (covers: S2.1, S2.2; depends: T1)
 - [ ] T3: 组件测试 + 定向验证（浏览器移动端点击、真机几何复核）— acceptance: 新增测试覆盖 S2.4 列出的可观察行为并全部通过；Wiki typecheck/lint 通过；390×844 浏览器中点击序号/switch 出现预览、约 1.1s 后消失，水平/垂直预览保持主轴向居中 (covers: S2.4; depends: T2)
