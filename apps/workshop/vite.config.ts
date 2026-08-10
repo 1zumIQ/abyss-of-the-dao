@@ -54,6 +54,9 @@ export default defineConfig({
       },
     }),
     cloudflare({
+      // Fixed per-zone inspector port so simultaneous zone dev servers
+      // never race for the same free port fallback.
+      inspectorPort: 9232,
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],
