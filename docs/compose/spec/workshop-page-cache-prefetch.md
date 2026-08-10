@@ -1,14 +1,54 @@
 ---
 feature: workshop-page-cache-prefetch
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: compose/workshop-page-cache-prefetch
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: a4e5a052c..abebbb3a8
 ---
 
 # Workshop Page Cache and Intent Prefetch
 
 ## Report
+
+**What was built** — Workshop 公开页面从「几乎全量 no-store」转为显式缓存策略 + 意图预取。
+`/workshop/configurations` 与 `/workshop/access-gate/{denied,preparing}` 成为 SSG
+（`force-static` + `revalidate=false`，一年 CDN TTL）；`/workshop/packages/:packageId`、
+`/workshop/packages/:packageId/releases/:version`、`/workshop/publishers/:publisherId` 成为
+惰性 ISR（`revalidate=300`，MISS 时 Worker 渲染一次，CDN 缓存 + SWR）。公开目录页的
+query/type/cursor 全部移入客户端 nuqs URL 状态（筛选、分页不再触发页面导航，非法值回退默认），
+服务端只渲染默认投影；分页聚焦/播报改为内存 pending 状态。固定路由 `/workshop` 因
+Next 16 会在构建期预渲染声明 `revalidate` 的固定路由（构建期无法访问 Registry），保持
+`force-dynamic`，并已写入 D1 契约。
+
+`IntentLink`/`IntentPrefetchLink` 提取到 `@daoyuan/ui/intent-prefetch-link`，wiki 全部使用点
+切换为包导入（行为零变化，5 个测试保持）；`WorkshopHeader` 桌面导航、抽屉、创作 CTA 与
+`WorkshopMobileShell` 标签栏全部接入 `prefetchMode="full"` 意图预取——空闲页面零导航 RSC，
+hover/触摸只扇出目标路由，点击复用完整 RSC。移动端菜单新增共享的
+`useMobileShellThemeMenuItem`（`@daoyuan/ui/mobile-shell`），wiki 与 workshop 同步获得
+亮色模式切换。新增 production-only 网络预算 E2E 锁住空闲零请求、单目标意图与缓存策略分界。
+
+**Verification** — `pnpm check:affected` 41/41（wiki 1512 passed，workshop 3381 passed，
+module boundaries 3300 sources）；`pnpm build:cloudflare` 5/5、`pnpm build:vercel` 5/5；
+Cloudflare 生产产物（vinext build + wrangler dev）头探测：configurations/access-gate RSC
+`CDN-Cache-Control: public, max-age=31536000, stale-while-revalidate=31536000` + `Cache-Tag`，
+packages RSC `max-age=300`，dashboard RSC `no-store` 且无 CDN 头；`e2e/workshop-prefetch-budget.spec.ts`
+2/2（`PLAYWRIGHT_BASE_URL` 指向本地生产产物 + `DAOYUAN_PREFETCH_BUDGET_E2E=true`）。聚焦测试：
+wiki `IntentLink.test.tsx` 5/5，workshop shell 33/33，registry + local-preview 885/885，
+registry 客户端/筛选/分页/hook 45/45。
+
+**Journey log**
+
+- vinext 的 mounted-slot no-store 缺陷只影响拦截式路由；workshop 无命名 slot，全部 RSC 都是
+  canonical 变体，可直接缓存——根因是未声明策略（`?` 分类 ≠ static）。
+- Next 16 在构建期预渲染所有声明 `revalidate` 的固定路由（`build/index.js`），而构建期无法访问
+  Registry；动态区段路由（packages/publishers）无 `generateStaticParams` 则不预渲染，惰性 ISR
+  在两条交付线上成立。公开目录因此保持 `force-dynamic`。
+- 本地 `build:vercel` 门槛无 Registry 密钥，是固定路由不能 ISR 的直接证据；wiki 的 ISR 页面
+  全部有构建期 catalog 数据，repo 先例一致。
+- 无 prefetch inlining 的生产构建中，`full` 意图预取会先取 loading shell 再取完整 RSC（同一目标
+  两个请求）；预算 E2E 按「只扇出目标 + 完整 RSC 只取一次」断言，而非硬编码单请求。
+- 客户端 nuqs 状态下，筛选范围变更必须同时清除 keyset cursor，否则 Registry 拒绝
+  scope/cursor 不匹配（评审发现的关键回归，已在 hook 层修复并加回归测试）。
 
 ## [S1] Problem
 
@@ -69,7 +109,7 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
     URL 写入统一走 nuqs（shallow replace）；`setQuery`/`setType`（范围变更）同时清除
     `cursor` 键，避免分页游标越过其筛选范围（Registry 拒绝 scope/cursor 不匹配）；
     `useRegistryCursorState` 额外提供 `clearCursor` 供该清除复用。
-- 发布者页新增同构的 `cursor` 读取（`usePublisherCursor` 或复用同一 hook 的最小变体），
+- 发布者页新增同构的 `cursor` 读取（`useRegistryCursorState`），
   服务端页面与 `generateMetadata` 不再读取 `searchParams`。
 - `DirectoryFilters`（桌面 GET form）与 `DirectoryMobileChrome`（移动端顶栏搜索/类型菜单）
   改为同一 nuqs 状态源：提交/输入即更新 URL，不清除其余键；「清除」重置全部键。
@@ -102,7 +142,7 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 
 ### D4 移动端主题切换同步
 
-- `@daoyuan/ui/mobile-shell` 新增 `MobileShellThemeToggleItem`：内部使用
+- `@daoyuan/ui/mobile-shell` 新增 `useMobileShellThemeMenuItem`：内部使用
   `useThemeMode()`（`@daoyuan/ui/theme`），渲染 `kind: 'toggle'` 的亮色模式条目
   （label「亮色模式」、Sun 图标、checked = light）。
 - wiki 与 workshop 的 `menuFooterItems` 都改用它（消除分叉）；workshop 移动菜单因此获得
@@ -131,10 +171,10 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 
 ## Tasks
 
-- [ ] T1: 提取 `IntentLink`/`IntentPrefetchLink` 到 `@daoyuan/ui/intent-prefetch-link` 并切换 wiki 全部使用点 — acceptance: 包导出两组件与类型；wiki 8 个使用点与 `IntentLink.test.tsx` 改从包导入；`pnpm --filter @daoyuan/wiki exec vitest run src/shared/ui/IntentLink.test.tsx` 全部通过，wiki 行为无变化 (covers: D3)
-- [ ] T2: `WorkshopHeader` 与 `WorkshopMobileShell` 接入 full 意图预取 — acceptance: 桌面 4 导航链接、抽屉链接、创作中心按钮链接、移动标签栏默认 `prefetch=false`，hover/聚焦/touch 后转为 `prefetch=true`；`WorkshopHeader.test.tsx`/`WorkshopMobileShell.test.tsx` 断言 prefetch 切换与调用方事件保留 (covers: D3; depends: T1)
-- [ ] T3: `MobileShellThemeToggleItem` 共享组件并接入两站移动菜单 — acceptance: `@daoyuan/ui/mobile-shell` 导出该组件；wiki 与 workshop 的 `menuFooterItems` 均改用它；workshop 移动菜单出现亮色模式 toggle 且可切换主题，wiki 行为不变 (covers: D4)
-- [ ] T4: 公开页 SSG 策略（configurations、access-gate denied/preparing） — acceptance: 三个页面声明 `dynamic = 'force-static'` + `revalidate = false`；本地生产产物探测返回 `CDN-Cache-Control: public, max-age=31536000...` 与 `Cache-Tag`，HTML 与 RSC 均可缓存 (covers: D1)
-- [ ] T5: 目录/发布者 searchParams 客户端化（nuqs）并为 Registry 动态区段页 ISR — acceptance: `/workshop` 声明 `dynamic = 'force-dynamic'`（固定路由 ISR 在 Vercel 构建期需要 Registry，不可行）、`/workshop/packages/:packageId`、`/workshop/packages/:packageId/releases/:version`、`/workshop/publishers/:publisherId` 声明 `revalidate = 300`；服务端页面与 `generateMetadata` 不再读取 `searchParams`；`useDirectoryQueryState` 对非法 query/type/cursor 回退默认；筛选（桌面 form + 移动 chrome）与分页走客户端状态；分页聚焦/播报在无导航更新下保持；`public-page-routes.test.tsx` 与相关组件测试更新并通过 (covers: D1, D2)
-- [ ] T6: 网络预算 E2E（`e2e/workshop-prefetch-budget.spec.ts`） — acceptance: 本地生产产物 + `DAOYUAN_PREFETCH_BUDGET_E2E=true` 下 3 个场景通过：空闲零导航 RSC、hover 单目标完整 RSC 且点击复用、canonical 静态/ISR 可缓存 vs dashboard no-store (covers: D5; depends: T2, T4, T5)
-- [ ] T7: 交付验证与收尾 — acceptance: `pnpm check`（affected：workshop + wiki typecheck/lint/test、module boundaries）、`pnpm build:cloudflare`、`pnpm build:vercel` 通过；生产产物头探测记录各公开页/鉴权页缓存策略；spec 收尾 `status: delivered` 并记录提交区间 (covers: D1–D5; depends: T1–T6)
+- [x] T1: 提取 `IntentLink`/`IntentPrefetchLink` 到 `@daoyuan/ui/intent-prefetch-link` 并切换 wiki 全部使用点 — acceptance: 包导出两组件与类型；wiki 8 个使用点与 `IntentLink.test.tsx` 改从包导入；`pnpm --filter @daoyuan/wiki exec vitest run src/shared/ui/IntentLink.test.tsx` 全部通过，wiki 行为无变化 (covers: D3)
+- [x] T2: `WorkshopHeader` 与 `WorkshopMobileShell` 接入 full 意图预取 — acceptance: 桌面 4 导航链接、抽屉链接、创作中心按钮链接、移动标签栏默认 `prefetch=false`，hover/聚焦/touch 后转为 `prefetch=true`；`WorkshopHeader.test.tsx`/`WorkshopMobileShell.test.tsx` 断言 prefetch 切换与调用方事件保留 (covers: D3; depends: T1)
+- [x] T3: `MobileShellThemeToggleItem` 共享组件并接入两站移动菜单 — acceptance: `@daoyuan/ui/mobile-shell` 导出该组件；wiki 与 workshop 的 `menuFooterItems` 均改用它；workshop 移动菜单出现亮色模式 toggle 且可切换主题，wiki 行为不变 (covers: D4)
+- [x] T4: 公开页 SSG 策略（configurations、access-gate denied/preparing） — acceptance: 三个页面声明 `dynamic = 'force-static'` + `revalidate = false`；本地生产产物探测返回 `CDN-Cache-Control: public, max-age=31536000...` 与 `Cache-Tag`，HTML 与 RSC 均可缓存 (covers: D1)
+- [x] T5: 目录/发布者 searchParams 客户端化（nuqs）并为 Registry 动态区段页 ISR — acceptance: `/workshop` 声明 `dynamic = 'force-dynamic'`（固定路由 ISR 在 Vercel 构建期需要 Registry，不可行）、`/workshop/packages/:packageId`、`/workshop/packages/:packageId/releases/:version`、`/workshop/publishers/:publisherId` 声明 `revalidate = 300`；服务端页面与 `generateMetadata` 不再读取 `searchParams`；`useDirectoryQueryState` 对非法 query/type/cursor 回退默认；筛选（桌面 form + 移动 chrome）与分页走客户端状态；分页聚焦/播报在无导航更新下保持；`public-page-routes.test.tsx` 与相关组件测试更新并通过 (covers: D1, D2)
+- [x] T6: 网络预算 E2E（`e2e/workshop-prefetch-budget.spec.ts`） — acceptance: 本地生产产物 + `DAOYUAN_PREFETCH_BUDGET_E2E=true` 下 3 个场景通过：空闲零导航 RSC、hover 单目标完整 RSC 且点击复用、canonical 静态/ISR 可缓存 vs dashboard no-store (covers: D5; depends: T2, T4, T5)
+- [x] T7: 交付验证与收尾 — acceptance: `pnpm check`（affected：workshop + wiki typecheck/lint/test、module boundaries）、`pnpm build:cloudflare`、`pnpm build:vercel` 通过；生产产物头探测记录各公开页/鉴权页缓存策略；spec 收尾 `status: delivered` 并记录提交区间 (covers: D1–D5; depends: T1–T6)
