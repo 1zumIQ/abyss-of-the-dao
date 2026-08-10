@@ -1,14 +1,26 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 
 import type {
   ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
-import { ConsumerExactReleasePage } from './ConsumerExactReleasePage';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
-import { ConsumerPackagePage } from './ConsumerPackagePage';
-import { ConsumerPublisherPage } from './ConsumerPublisherPage';
+
+const ConsumerExactReleasePage = dynamic(() => (
+  import('./ConsumerExactReleasePage').then((module) => (
+    module.ConsumerExactReleasePage
+  ))
+));
+const ConsumerPackagePage = dynamic(() => (
+  import('./ConsumerPackagePage').then((module) => module.ConsumerPackagePage)
+));
+const ConsumerPublisherPage = dynamic(() => (
+  import('./ConsumerPublisherPage').then((module) => (
+    module.ConsumerPublisherPage
+  ))
+));
 
 function decodedSegment(value: string | undefined): string | null {
   if (!value) return null;
