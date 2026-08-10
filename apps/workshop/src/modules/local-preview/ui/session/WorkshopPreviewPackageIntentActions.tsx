@@ -22,7 +22,7 @@ import type {
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import {
   presentWorkshopRegistryFailureCategory,
-} from '@/modules/registry/ui/client';
+} from '@/modules/registry/ui/client/registry-failure-presentation';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];

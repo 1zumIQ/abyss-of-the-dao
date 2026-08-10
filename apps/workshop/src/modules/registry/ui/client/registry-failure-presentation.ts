@@ -1,3 +1,5 @@
+'use client';
+
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
