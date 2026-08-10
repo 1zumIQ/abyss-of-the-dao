@@ -24,6 +24,9 @@ export default defineConfig({
       },
     ],
   },
+  ssr: {
+    noExternal: ['nuqs'],
+  },
   test: {
     globals: false,
     clearMocks: true,

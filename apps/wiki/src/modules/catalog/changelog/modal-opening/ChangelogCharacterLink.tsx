@@ -3,7 +3,7 @@
 import type { ComponentProps, MouseEvent } from 'react';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
-import { IntentLink } from '@/shared/ui/IntentLink';
+import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { decodedImageHandoffFrom } from '@/modules/catalog/character/contracts';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 

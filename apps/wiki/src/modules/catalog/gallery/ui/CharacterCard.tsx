@@ -26,7 +26,7 @@ import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
 } from '@/modules/catalog/preferences/domain';
-import { IntentLink } from '@/shared/ui/IntentLink';
+import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 
 export type CharacterCardRouteTarget = {
   href: import('next').Route;

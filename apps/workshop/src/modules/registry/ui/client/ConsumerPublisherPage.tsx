@@ -3,7 +3,6 @@
 import { useMemo } from 'react';
 
 import {
-  opaqueRegistryCursorSchemaV1,
   publisherPackageListQueryCodec,
 } from '@/modules/registry/domain/contracts';
 import {
@@ -17,18 +16,17 @@ import type {
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
+import { useRegistryCursorState } from './use-directory-query-state';
 import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
 
 type ConsumerPublisherPageProps = Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
-  cursor: string | null;
   initialProjection: unknown | null;
   publisherId: string;
 }>;
 
 function ConsumerPublisherPageContent({
   actionSlots,
-  cursor,
   initialProjection,
   publisherId,
 }: ConsumerPublisherPageProps) {
@@ -36,6 +34,7 @@ function ConsumerPublisherPageContent({
     DirectoryPackageAction,
     RegistryStatus,
   } = actionSlots;
+  const { cursor, setCursor } = useRegistryCursorState();
   const registryQuery = useMemo(() => ({
     kind: 'publisher' as const,
     publisherId,
@@ -46,7 +45,7 @@ function ConsumerPublisherPageContent({
     }),
   }), [cursor, publisherId]);
   const pinned = usePinnedPublisherProjection({
-    initialProjection,
+    initialProjection: cursor === null ? initialProjection : null,
     query: registryQuery,
     routeKey: `publisher:${publisherId}?cursor=${cursor ?? ''}`,
   });
@@ -56,6 +55,7 @@ function ConsumerPublisherPageContent({
     currentPath: cursor
       ? publisherDirectoryPath(publisherId, cursor)
       : publisherPageRoute(publisherId),
+    onSelectPage: setCursor,
     ready: page !== null,
     targetId: 'publisher-packages-title',
   });
@@ -102,11 +102,5 @@ function ConsumerPublisherPageContent({
 }
 
 export function ConsumerPublisherPage(props: ConsumerPublisherPageProps) {
-  if (
-    props.cursor !== null
-    && !opaqueRegistryCursorSchemaV1.safeParse(props.cursor).success
-  ) {
-    return <ConsumerMissingContent />;
-  }
   return <ConsumerPublisherPageContent {...props} />;
 }

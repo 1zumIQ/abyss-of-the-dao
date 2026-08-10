@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sun,
 } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { createPortal } from 'react-dom';
@@ -28,6 +29,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { useThemeMode } from '@daoyuan/ui/theme';
 
 /* --------------------------------------------------------------------------
  * 公共契约
@@ -119,6 +121,23 @@ export type MobileShellMenuRegistration = {
   badgeCount?: number;
   items: readonly MobileShellMenuItem[];
 };
+
+/**
+ * The shared "亮色模式" menu row. Every shell registers the same toggle through
+ * this hook so the wiki and workshop mobile menus cannot drift apart.
+ */
+export function useMobileShellThemeMenuItem(): MobileShellMenuItem {
+  const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
+
+  return useMemo<MobileShellMenuItem>(() => ({
+    kind: 'toggle',
+    key: 'theme',
+    label: '亮色模式',
+    icon: Sun,
+    checked: themeMode === 'light',
+    onCheckedChange: (checked) => setThemeMode(checked ? 'light' : 'dark'),
+  }), [setThemeMode, themeMode]);
+}
 
 export type MobileShellChromeRegistration = {
   title?: ReactNode;

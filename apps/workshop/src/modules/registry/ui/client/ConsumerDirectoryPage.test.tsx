@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +10,6 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  packageListQueryCodec,
   type ConsumerDirectoryPageV2,
 } from '@/modules/registry/domain';
 import {
@@ -119,13 +119,6 @@ vi.mock('@daoyuan/ui/badge', () => ({
   Badge: ({ children }: Readonly<{ children: ReactNode }>) => <span>{children}</span>,
 }));
 
-const query = packageListQueryCodec.decode(packageListQueryCodec.encode({
-  query: null,
-  type: 'all',
-  cursor: null,
-  limit: 30,
-})).data;
-
 function directoryPage(
   packageId: string,
   displayName: string,
@@ -156,6 +149,10 @@ function previewState() {
     packageIntents: [],
     projection: { graph: { nodes: [] } },
   };
+}
+
+function renderPage(element: ReactNode) {
+  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>);
 }
 
 const detailPackageId = 'dlc:daoyuan.recovery';
@@ -235,7 +232,6 @@ const yankedExactProjection = consumerExactReleasePageCodec.encode({
 describe('consumer directory Registry takeover', () => {
   beforeEach(() => {
     mockedNavigation.pathname = '/workshop';
-    mockedNavigation.searchParams = new URLSearchParams();
     mockedRegistry.query.mockReset();
     mockedPreview.setPackageIntent.mockReset();
     mockedPreview.setPackageIntent.mockResolvedValue(true);
@@ -261,10 +257,9 @@ describe('consumer directory Registry takeover', () => {
     mockedRegistry.query.mockReturnValue(new Promise((resolve) => {
       resolveQuery = resolve;
     }));
-    const view = render(
+    const view = renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
-        query={query}
       />,
     );
 
@@ -295,18 +290,26 @@ describe('consumer directory Registry takeover', () => {
   });
 
   it('fails closed instead of exposing a new SSR generation after takeover', async () => {
-    mockedRegistry.query.mockResolvedValueOnce({
-      kind: 'directory',
-      projection: consumerDirectoryPageCodec.encode(
-        directoryPage('dlc:daoyuan.registry', 'Registry Pinned', '2.0.0'),
-      ),
-    });
-    const view = render(
+    let rejectNextRoute!: (reason: unknown) => void;
+    mockedRegistry.query.mockImplementation((
+      registryQuery: { query: { data?: { query?: string | null } } },
+    ) => (
+      registryQuery.query.data?.query === 'next'
+        ? new Promise<never>((_, reject) => {
+          rejectNextRoute = reject;
+        })
+        : Promise.resolve({
+          kind: 'directory',
+          projection: consumerDirectoryPageCodec.encode(
+            directoryPage('dlc:daoyuan.registry', 'Registry Pinned', '2.0.0'),
+          ),
+        })
+    ));
+    const view = renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(
           directoryPage('dlc:daoyuan.server', 'Server Initial', '1.0.0'),
         )}
-        query={query}
       />,
     );
     await waitFor(() => {
@@ -314,17 +317,14 @@ describe('consumer directory Registry takeover', () => {
         .toBeInTheDocument();
     });
 
-    let rejectNextRoute!: (reason: unknown) => void;
-    mockedRegistry.query.mockReturnValueOnce(new Promise((_, reject) => {
-      rejectNextRoute = reject;
-    }));
     view.rerender(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
-        )}
-        query={{ ...query, query: 'next' }}
-      />,
+      <NuqsTestingAdapter searchParams="query=next" hasMemory>
+        <ConsumerDirectoryPage
+          initialProjection={consumerDirectoryPageCodec.encode(
+            directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
+          )}
+        />
+      </NuqsTestingAdapter>,
     );
 
     expect(screen.getByText('正在查找这个内容。'))
@@ -334,6 +334,13 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.queryByRole('heading', { name: 'Server Next' }))
       .not.toBeInTheDocument();
 
+    await waitFor(() => {
+      expect(mockedRegistry.query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({ data: expect.objectContaining({ query: 'next' }) }),
+        }),
+      );
+    });
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
     expect(screen.getByText('公开目录暂时无法加载')).toBeInTheDocument();
     expect(screen.getByText(
@@ -368,10 +375,9 @@ describe('consumer directory Registry takeover', () => {
       nextCursor: null,
     };
     mockedRegistry.query.mockRejectedValue(new Error('registry unavailable'));
-    const view = render(
+    const view = renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
-        query={query}
       />,
     );
 
@@ -399,19 +405,22 @@ describe('consumer directory Registry takeover', () => {
     expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('submits filters through Next Form without a document reload contract', () => {
+  it('keeps the directory filters as a client-side search form', () => {
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
-    render(
+    renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(
           directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
         )}
-        query={query}
       />,
     );
 
-    expect(screen.getByRole('search')).toHaveAttribute('action', '/workshop');
-    expect(screen.getByRole('search')).not.toHaveAttribute('method', 'post');
+    const search = screen.getByRole('search');
+    expect(search).not.toHaveAttribute('action');
+    expect(screen.getByRole('searchbox', { name: '搜索公开内容' }))
+      .toHaveValue('');
+    expect(screen.getByRole('button', { name: '搜索' }))
+      .toHaveAttribute('type', 'submit');
   });
 
   it('recovers an RSC 404 from the older Registry-pinned publisher Index', async () => {
@@ -427,9 +436,8 @@ describe('consumer directory Registry takeover', () => {
         packages: { items: [], nextCursor: null },
       }),
     });
-    render(
+    renderPage(
       <ConsumerPublisherPage
-        cursor={null}
         initialProjection={null}
         publisherId={publisherId}
       />,
@@ -445,9 +453,8 @@ describe('consumer directory Registry takeover', () => {
   it('retains the real 404 fallback when pinned recovery fails', async () => {
     const publisherId = `pub_v1_${'b'.repeat(32)}`;
     mockedRegistry.query.mockRejectedValue(new Error('recovery unavailable'));
-    render(
+    renderPage(
       <ConsumerPublisherPage
-        cursor={null}
         initialProjection={null}
         publisherId={publisherId}
       />,
@@ -473,10 +480,9 @@ describe('consumer directory Registry takeover', () => {
       kind: 'directory',
       projection: consumerDirectoryPageCodec.encode(serverPage),
     });
-    render(
+    renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
-        query={query}
       />,
     );
 
@@ -511,7 +517,7 @@ describe('consumer directory Registry takeover', () => {
       kind: 'exact-release',
       projection: yankedExactProjection,
     });
-    render(
+    renderPage(
       <ConsumerExactReleasePage
         initialProjection={yankedExactProjection}
         packageId={detailPackageId}
@@ -542,7 +548,7 @@ describe('consumer directory Registry takeover', () => {
       kind: 'latest-package',
       projection: packageProjection,
     });
-    const packageView = render(
+    const packageView = renderPage(
       <ConsumerPackagePage
         initialProjection={null}
         packageId={detailPackageId}
@@ -558,7 +564,7 @@ describe('consumer directory Registry takeover', () => {
       kind: 'exact-release',
       projection: exactProjection,
     });
-    render(
+    renderPage(
       <ConsumerExactReleasePage
         initialProjection={null}
         packageId={detailPackageId}
@@ -576,7 +582,7 @@ describe('consumer directory Registry takeover', () => {
       kind: 'not-found',
       resource: 'package',
     });
-    render(
+    renderPage(
       <ConsumerPackagePage
         initialProjection={packageProjection}
         packageId={detailPackageId}
@@ -595,30 +601,40 @@ describe('consumer directory Registry takeover', () => {
   it('drops a late Registry result after the directory route query changes', async () => {
     let resolveFirst!: (value: unknown) => void;
     let resolveSecond!: (value: unknown) => void;
-    mockedRegistry.query
-      .mockReturnValueOnce(new Promise((resolve) => {
-        resolveFirst = resolve;
-      }))
-      .mockReturnValueOnce(new Promise((resolve) => {
-        resolveSecond = resolve;
-      }));
-    const view = render(
+    mockedRegistry.query.mockImplementation((
+      registryQuery: { query: { data?: { query?: string | null } } },
+    ) => (
+      registryQuery.query.data?.query === 'Beta'
+        ? new Promise((resolve) => {
+          resolveSecond = resolve;
+        })
+        : new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+    ));
+    const view = renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(
           directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0'),
         )}
-        query={query}
       />,
     );
-    const filteredQuery = { ...query, query: 'Beta' };
     view.rerender(
-      <ConsumerDirectoryPage
-        initialProjection={consumerDirectoryPageCodec.encode(
-          directoryPage('dlc:daoyuan.server_beta', 'Server Beta', '1.0.0'),
-        )}
-        query={filteredQuery}
-      />,
+      <NuqsTestingAdapter searchParams="query=Beta" hasMemory>
+        <ConsumerDirectoryPage
+          initialProjection={consumerDirectoryPageCodec.encode(
+            directoryPage('dlc:daoyuan.server_beta', 'Server Beta', '1.0.0'),
+          )}
+        />
+      </NuqsTestingAdapter>,
     );
+    await waitFor(() => {
+      expect(mockedRegistry.query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({ data: expect.objectContaining({ query: 'Beta' }) }),
+        }),
+      );
+    });
     await act(async () => {
       resolveSecond({
         kind: 'directory',
@@ -673,7 +689,7 @@ describe('consumer directory Registry takeover', () => {
   ])('routes pinned recovery for $pathname', async ({ pathname, result, heading }) => {
     mockedNavigation.pathname = pathname;
     mockedRegistry.query.mockResolvedValue(result);
-    render(<ConsumerNotFoundRecovery />);
+    renderPage(<ConsumerNotFoundRecovery />);
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();

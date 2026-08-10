@@ -2,7 +2,6 @@ import type { Route } from 'next';
 
 import {
   packageListQueryCodec,
-  packageListTypeFilterSchemaV1,
   type PublicReleaseEntryV1,
 } from './contracts';
 import {
@@ -10,12 +9,6 @@ import {
   workshopPackagePagePath,
   workshopPublisherPagePath,
 } from './routes';
-
-export type DirectorySearchParams = Readonly<{
-  query?: string | string[];
-  type?: string | string[];
-  cursor?: string | string[];
-}>;
 
 export type PublicDirectoryQuery = ReturnType<
   typeof packageListQueryCodec.decode
@@ -29,28 +22,6 @@ const publishedDateFormatter = new Intl.DateTimeFormat('zh-CN', {
 const compactNumberFormatter = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 1,
 });
-
-function singleSearchParam(value: string | string[] | undefined): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-export function parseDirectorySearchParams(
-  searchParams: DirectorySearchParams,
-): PublicDirectoryQuery {
-  const rawType = singleSearchParam(searchParams.type);
-  const type = packageListTypeFilterSchemaV1.safeParse(rawType).success
-    ? rawType
-    : 'all';
-
-  return packageListQueryCodec.decode({
-    schemaVersion: 1,
-    data: {
-      query: singleSearchParam(searchParams.query),
-      type,
-      cursor: singleSearchParam(searchParams.cursor),
-    },
-  }).data;
-}
 
 export function workshopDirectoryPath(
   query: Pick<PublicDirectoryQuery, 'query' | 'type'> & { cursor?: string | null },
