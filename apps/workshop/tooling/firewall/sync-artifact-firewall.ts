@@ -18,18 +18,13 @@ import {
   type FirewallConfiguration,
   type FirewallRule,
 } from './artifact-firewall-config';
+import { CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
 import {
-  createCloudflareWafClient,
-  type CloudflareWafClient,
-} from './cloudflare-waf-client';
+  createCloudflareWafSyncDependencies,
+  syncCloudflareWafPhases,
+} from '@daoyuan/cloudflare-waf/sync';
 import {
-  CLOUDFLARE_WAF_PHASES,
-  cloudflareWafPreservationFingerprint,
-  createCloudflareWafRules,
-  planCloudflareWafRules,
-  type CloudflareWafPhase,
-  type CloudflareWafRulePlan,
-  type CloudflareWafRuleset,
+  cloudflareWafToolkit,
 } from './cloudflare-waf-rules';
 
 export type FirewallOverview = Readonly<{
@@ -140,18 +135,7 @@ export function createVercelFirewallSyncDependencies(): FirewallSyncDependencies
 const defaultDependencies: FirewallSyncDependencies =
   createVercelFirewallSyncDependencies();
 
-export type CloudflareWafSyncDependencies = CloudflareWafClient & Readonly<{
-  log(message: string): void;
-}>;
-
-export function createCloudflareWafSyncDependencies(
-  zoneId: string,
-): CloudflareWafSyncDependencies {
-  return {
-    ...createCloudflareWafClient(zoneId),
-    log: (message) => console.log(message),
-  };
-}
+export const WORKSHOP_PACKAGE_FILTER = '@daoyuan/workshop';
 
 function isEmergencyName(name: string): boolean {
   return name === WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME.preview
@@ -303,93 +287,6 @@ export async function syncWorkshopArtifactFirewall(
 }
 
 // Cloudflare has no draft/publish lifecycle: changes converge in place, so
-// the safety net is the managed-ref identity, the unmanaged-rule preservation
-// fingerprint, and a full managed-set readback after applying.
-export async function syncWorkshopArtifactCloudflareWaf(
-  apply: boolean,
-  dependencies: CloudflareWafSyncDependencies,
-): Promise<void> {
-  const phases: readonly CloudflareWafPhase[] = [
-    CLOUDFLARE_WAF_PHASES.custom,
-    CLOUDFLARE_WAF_PHASES.ratelimit,
-  ];
-  const desired = createCloudflareWafRules();
-  const stages: Array<{
-    phase: CloudflareWafPhase;
-    ruleset: CloudflareWafRuleset | null;
-    plan: CloudflareWafRulePlan;
-  }> = [];
-  for (const phase of phases) {
-    const ruleset = await dependencies.readPhase(phase);
-    stages.push({
-      phase,
-      ruleset,
-      plan: planCloudflareWafRules(phase, ruleset?.rules ?? [], desired),
-    });
-  }
-  const reusable = stages.reduce((total, { plan }) => total + plan.reuse.length, 0);
-  const updates = stages.reduce((total, { plan }) => total + plan.update.length, 0);
-  const additions = stages.reduce((total, { plan }) => total + plan.add.length, 0);
-  dependencies.log(
-    `Workshop artifact Cloudflare WAF: ${reusable} reusable, `
-      + `${updates} to update, ${additions} to add`,
-  );
-  for (const { plan } of stages) {
-    for (const item of plan.update) {
-      dependencies.log(`  ~ ${item.desired.ref} (${item.id})`);
-    }
-    for (const rule of plan.add) dependencies.log(`  + ${rule.ref}`);
-  }
-  if (!apply) {
-    dependencies.log(
-      'Dry run only. --apply requires separate remote-write authorization.',
-    );
-    return;
-  }
-  if (updates === 0 && additions === 0) {
-    dependencies.log('Cloudflare WAF already matches the repository contract.');
-    return;
-  }
-
-  const changed = stages.filter(
-    ({ plan }) => plan.add.length > 0 || plan.update.length > 0,
-  );
-  for (const { phase, ruleset, plan } of changed) {
-    if (!ruleset) {
-      await dependencies.createPhase(phase, plan.add);
-      continue;
-    }
-    for (const item of plan.update) {
-      await dependencies.updateRule(ruleset.id, item.id, item.desired);
-    }
-    for (const rule of plan.add) {
-      await dependencies.addRule(ruleset.id, rule);
-    }
-  }
-
-  for (const { phase, ruleset } of changed) {
-    const readback = await dependencies.readPhase(phase);
-    if (!readback) {
-      throw new Error(
-        'Cloudflare WAF phase readback is missing after synchronization',
-      );
-    }
-    if (
-      cloudflareWafPreservationFingerprint(readback.rules)
-      !== cloudflareWafPreservationFingerprint(ruleset?.rules ?? [])
-    ) {
-      throw new Error('Cloudflare WAF synchronization changed an unmanaged rule');
-    }
-    const readbackPlan = planCloudflareWafRules(phase, readback.rules, desired);
-    if (readbackPlan.add.length > 0 || readbackPlan.update.length > 0) {
-      throw new Error(
-        'Cloudflare WAF readback does not match the repository contract',
-      );
-    }
-  }
-  dependencies.log('Applied and verified all four artifact Cloudflare WAF rules.');
-}
-
 type ArtifactFirewallProviderRequest = Readonly<{
   apply: boolean;
   zoneId: string | undefined;
@@ -410,9 +307,17 @@ const defaultArtifactFirewallProviderHandlers:
         'Cloudflare WAF sync requires --zone-id or CLOUDFLARE_ZONE_ID',
       );
     }
-    await syncWorkshopArtifactCloudflareWaf(
+    await syncCloudflareWafPhases(
       apply,
-      createCloudflareWafSyncDependencies(zoneId.trim()),
+      createCloudflareWafSyncDependencies(zoneId.trim(), WORKSHOP_PACKAGE_FILTER),
+      {
+        label: 'Workshop artifact Cloudflare WAF',
+        phases: [
+          CLOUDFLARE_WAF_PHASES.custom,
+          CLOUDFLARE_WAF_PHASES.ratelimit,
+        ],
+        toolkit: cloudflareWafToolkit,
+      },
     );
   },
   vercel: async ({ apply, zoneId }) => {
