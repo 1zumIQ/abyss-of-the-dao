@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   createCloudflareWafRuleToolkit,
   cloudflareWafRuleInput,
+  CLOUDFLARE_WAF_PHASES,
   type CloudflareWafManagedRule,
   type CloudflareWafRuleState,
 } from '@daoyuan/cloudflare-waf/rules';
 
 import {
-  CLOUDFLARE_WAF_PHASES,
   CLOUDFLARE_WAF_RULE_REFS,
   cloudflareWafPreservationFingerprint,
   createCloudflareWafRules,

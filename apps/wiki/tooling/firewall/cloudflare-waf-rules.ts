@@ -1,27 +1,14 @@
 import {
-  CLOUDFLARE_WAF_PHASES,
   createCloudflareWafRuleToolkit,
   type CloudflareWafDesiredRule,
-  type CloudflareWafManagedRule,
   type CloudflareWafPhase,
   type CloudflareWafRulePlan,
   type CloudflareWafRuleState,
-  type CloudflareWafRuleset,
 } from '@daoyuan/cloudflare-waf/rules';
 import {
   WIKI_SITE_FIREWALL_RULES,
   WIKI_SITE_GEO_REDIRECT_RULE_NAME,
 } from './site-firewall-config';
-
-export { CLOUDFLARE_WAF_PHASES };
-export type {
-  CloudflareWafDesiredRule,
-  CloudflareWafManagedRule,
-  CloudflareWafPhase,
-  CloudflareWafRulePlan,
-  CloudflareWafRuleState,
-  CloudflareWafRuleset,
-};
 
 export const CLOUDFLARE_WAF_RULE_REFS = Object.freeze({
   geoRedirect: 'daoyuan_wiki_site_geo_redirect',
@@ -42,7 +29,7 @@ export const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
 // structural sync never freezes enabled state.
 const CLOUDFLARE_WAF_EMERGENCY_REFS: ReadonlySet<string> = new Set();
 
-const toolkit = createCloudflareWafRuleToolkit({
+export const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
   ruleRefByName: RULE_REF_BY_NAME,
   managedRefs: CLOUDFLARE_WAF_MANAGED_REFS,
   emergencyRefs: CLOUDFLARE_WAF_EMERGENCY_REFS,
@@ -50,25 +37,26 @@ const toolkit = createCloudflareWafRuleToolkit({
   desiredRules: WIKI_SITE_FIREWALL_RULES,
 });
 
-export const cloudflareWafExpression = toolkit.cloudflareWafExpression;
+export const cloudflareWafExpression =
+  cloudflareWafToolkit.cloudflareWafExpression;
 
 export function createCloudflareWafRules(): readonly CloudflareWafDesiredRule[] {
-  return toolkit.createCloudflareWafRules(WIKI_SITE_FIREWALL_RULES);
+  return cloudflareWafToolkit.createCloudflareWafRules(WIKI_SITE_FIREWALL_RULES);
 }
 
 export const cloudflareWafRuleFingerprint =
-  toolkit.cloudflareWafRuleFingerprint;
+  cloudflareWafToolkit.cloudflareWafRuleFingerprint;
 export const cloudflareWafPreservationFingerprint =
-  toolkit.cloudflareWafPreservationFingerprint;
+  cloudflareWafToolkit.cloudflareWafPreservationFingerprint;
 export const decodeManagedCloudflareWafRule =
-  toolkit.decodeManagedCloudflareWafRule;
+  cloudflareWafToolkit.decodeManagedCloudflareWafRule;
 
 export function planCloudflareWafRules(
   phase: CloudflareWafPhase,
   currentRules: readonly CloudflareWafRuleState[],
   desiredRules?: readonly CloudflareWafDesiredRule[],
 ): CloudflareWafRulePlan {
-  return toolkit.planCloudflareWafRules(
+  return cloudflareWafToolkit.planCloudflareWafRules(
     phase,
     currentRules,
     desiredRules ?? createCloudflareWafRules(),

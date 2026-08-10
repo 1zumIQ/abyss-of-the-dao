@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CLOUDFLARE_WAF_PHASES,
+  type CloudflareWafRuleState,
+} from '@daoyuan/cloudflare-waf/rules';
+
+import {
   CLOUDFLARE_WAF_RULE_REFS,
   cloudflareWafPreservationFingerprint,
   createCloudflareWafRules,
   planCloudflareWafRules,
-  type CloudflareWafRuleState,
 } from './cloudflare-waf-rules';
 
 function desiredByRef(ref: string) {
