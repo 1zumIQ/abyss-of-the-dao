@@ -81,14 +81,6 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/shared/ui/CatalogSearchControls',
       },
       {
-        entryFile: 'apps/wiki/src/shared/ui/IntentLink.tsx',
-        importPath: '@/shared/ui/IntentLink',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/IntentPrefetchLink.tsx',
-        importPath: '@/shared/ui/IntentPrefetchLink',
-      },
-      {
         entryFile: 'apps/wiki/src/shared/ui/LoadingSkeleton.tsx',
         importPath: '@/shared/ui/LoadingSkeleton',
       },
@@ -2231,6 +2223,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/registry/ui/client/ConsumerPublisherPage',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/ui/client/use-directory-query-state.ts',
+        importPath:
+          '@/modules/registry/ui/client/use-directory-query-state',
+      },
     ],
     runtimeKind: 'client',
   },
@@ -3691,6 +3689,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.validation.domain' },
   { from: 'workshop.registry.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
+  { from: 'workshop.registry.ui', to: 'workshop.registry.ui.client' },
   { from: 'workshop.registry.ui', to: 'workshop.image.client' },
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
@@ -3758,6 +3757,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.button' },
   { from: 'workshop.shell.ui', to: 'ui.cn' },
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
+  { from: 'workshop.shell.ui', to: 'ui.intent-prefetch-link' },
   { from: 'workshop.shell.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
   { from: 'workshop.shell.ui', to: 'ui.theme' },

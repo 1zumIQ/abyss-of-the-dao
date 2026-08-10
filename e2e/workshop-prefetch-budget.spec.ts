@@ -86,13 +86,16 @@ test.describe('production Workshop prefetch budget', () => {
     expect(staticPage.headers()['cdn-cache-control']).toContain('max-age=31536000');
     expect(staticPage.headers()['cache-tag']).toBeTruthy();
 
-    const directory = await request.get('/workshop?_rsc', {
-      headers: { RSC: '1' },
-    });
-    expect(directory.status()).toBe(200);
-    expect(directory.headers()['cache-control']).toContain('max-age=0');
-    expect(directory.headers()['cdn-cache-control']).toContain('max-age=60');
-    expect(directory.headers()['cache-tag']).toBeTruthy();
+    // On-demand ISR for a Registry-backed dynamic segment (Vercel prerenders
+    // fixed-route ISR, so only dynamic segments carry a finite revalidate).
+    const packagePage = await request.get(
+      '/workshop/packages/dlc%3Adaoyuan.core?_rsc',
+      { headers: { RSC: '1' } },
+    );
+    expect(packagePage.status()).toBe(200);
+    expect(packagePage.headers()['cache-control']).toContain('max-age=0');
+    expect(packagePage.headers()['cdn-cache-control']).toContain('max-age=300');
+    expect(packagePage.headers()['cache-tag']).toBeTruthy();
 
     const authoring = await request.get('/workshop/dashboard?_rsc', {
       headers: { RSC: '1' },

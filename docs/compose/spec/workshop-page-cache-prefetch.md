@@ -37,7 +37,7 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 | --- | --- | --- |
 | `/workshop/configurations` | SSG | `dynamic = 'force-static'` + `revalidate = false` |
 | `/workshop/access-gate/{denied,preparing}` | SSG | `dynamic = 'force-static'` + `revalidate = false` |
-| `/workshop`（公开目录） | ISR | `revalidate = 60` |
+| `/workshop`（公开目录） | 动态 | `dynamic = 'force-dynamic'`（见下） |
 | `/workshop/packages/:packageId` | ISR | `revalidate = 300` |
 | `/workshop/packages/:packageId/releases/:version` | ISR | `revalidate = 300` |
 | `/workshop/publishers/:publisherId` | ISR | `revalidate = 300` |
@@ -45,6 +45,14 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 
 包/发布者/版本页数据来自运行时 R2 物化 Registry，构建期不可得，因此只用惰性 ISR
 （MISS 时 Worker 渲染一次，CDN 缓存 + SWR 后台再验证），不引入 `generateStaticParams`。
+
+**固定路由的 Vercel 限制**：Next 16 会在构建期预渲染所有声明 `revalidate` 的固定路由
+（`build/index.js`：`if (!isDynamic) { staticPaths.set(...) }`），而构建期无法访问 Registry
+（本地 `build:vercel` 与 CI 都不具备运行时密钥），因此 `/workshop` 不能声明 `revalidate`；
+同时该页已无任何动态 API 访问，Next 会把无 `revalidate` 的固定路由也判定为可静态生成，
+必须显式 `dynamic = 'force-dynamic'`。动态区段路由（packages/releases/publishers）没有
+`generateStaticParams`，不会被构建期预渲染，运行时惰性 ISR 在两条交付线上都成立。
+公开目录因此保持动态/no-store（与 wiki S4 中 `/` 等固定动态路由一致），其余收益不变。
 
 ### D2 目录与发布者页 searchParams 客户端化（nuqs）
 
@@ -105,8 +113,9 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 
 1. 空闲页面（如 `/workshop/`）零导航 RSC；hover 只触发目标完整 RSC（`next-router-prefetch` 为空、
    segment-prefetch 为空）；点击后该目标无第二次 RSC。
-2. 缓存策略分界：`/workshop/configurations` 与 `/workshop/` 的 canonical RSC 返回
+2. 缓存策略分界：`/workshop/configurations` 的 canonical RSC 返回
    `Cache-Control` 含 `max-age=0`、`CDN-Cache-Control` 含 `max-age`、带 `Cache-Tag`；
+   `/workshop/packages/:packageId`（如 `dlc:daoyuan.core`）为有限 ISR；
    `/workshop/dashboard` RSC 为 `no-store` 且无 `CDN-Cache-Control`/`Cache-Tag`。
 
 ## [S3] Out of Scope
@@ -124,6 +133,6 @@ vinext 的 CDN 策略契约（wiki 已交付并验证，见 `docs/compose/spec/m
 - [ ] T2: `WorkshopHeader` 与 `WorkshopMobileShell` 接入 full 意图预取 — acceptance: 桌面 4 导航链接、抽屉链接、创作中心按钮链接、移动标签栏默认 `prefetch=false`，hover/聚焦/touch 后转为 `prefetch=true`；`WorkshopHeader.test.tsx`/`WorkshopMobileShell.test.tsx` 断言 prefetch 切换与调用方事件保留 (covers: D3; depends: T1)
 - [ ] T3: `MobileShellThemeToggleItem` 共享组件并接入两站移动菜单 — acceptance: `@daoyuan/ui/mobile-shell` 导出该组件；wiki 与 workshop 的 `menuFooterItems` 均改用它；workshop 移动菜单出现亮色模式 toggle 且可切换主题，wiki 行为不变 (covers: D4)
 - [ ] T4: 公开页 SSG 策略（configurations、access-gate denied/preparing） — acceptance: 三个页面声明 `dynamic = 'force-static'` + `revalidate = false`；本地生产产物探测返回 `CDN-Cache-Control: public, max-age=31536000...` 与 `Cache-Tag`，HTML 与 RSC 均可缓存 (covers: D1)
-- [ ] T5: 目录/发布者 searchParams 客户端化（nuqs）并为公开目录页 ISR — acceptance: `/workshop` 声明 `revalidate = 60`、`/workshop/packages/:packageId`、`/workshop/packages/:packageId/releases/:version`、`/workshop/publishers/:publisherId` 声明 `revalidate = 300`；服务端页面与 `generateMetadata` 不再读取 `searchParams`；`useDirectoryQueryState` 对非法 query/type/cursor 回退默认；筛选（桌面 form + 移动 chrome）与分页走客户端状态；分页聚焦/播报在无导航更新下保持；`public-page-routes.test.tsx` 与相关组件测试更新并通过 (covers: D1, D2)
-- [ ] T6: 网络预算 E2E（`e2e/workshop-prefetch-budget.spec.ts`） — acceptance: 本地生产产物 + `DAOYUAN_PREFETCH_BUDGET_E2E=true` 下 3 个场景通过：空闲零导航 RSC、hover 单目标完整 RSC 且点击复用、canonical 可缓存 vs dashboard no-store (covers: D5; depends: T2, T4, T5)
+- [ ] T5: 目录/发布者 searchParams 客户端化（nuqs）并为 Registry 动态区段页 ISR — acceptance: `/workshop` 声明 `dynamic = 'force-dynamic'`（固定路由 ISR 在 Vercel 构建期需要 Registry，不可行）、`/workshop/packages/:packageId`、`/workshop/packages/:packageId/releases/:version`、`/workshop/publishers/:publisherId` 声明 `revalidate = 300`；服务端页面与 `generateMetadata` 不再读取 `searchParams`；`useDirectoryQueryState` 对非法 query/type/cursor 回退默认；筛选（桌面 form + 移动 chrome）与分页走客户端状态；分页聚焦/播报在无导航更新下保持；`public-page-routes.test.tsx` 与相关组件测试更新并通过 (covers: D1, D2)
+- [ ] T6: 网络预算 E2E（`e2e/workshop-prefetch-budget.spec.ts`） — acceptance: 本地生产产物 + `DAOYUAN_PREFETCH_BUDGET_E2E=true` 下 3 个场景通过：空闲零导航 RSC、hover 单目标完整 RSC 且点击复用、canonical 静态/ISR 可缓存 vs dashboard no-store (covers: D5; depends: T2, T4, T5)
 - [ ] T7: 交付验证与收尾 — acceptance: `pnpm check`（affected：workshop + wiki typecheck/lint/test、module boundaries）、`pnpm build:cloudflare`、`pnpm build:vercel` 通过；生产产物头探测记录各公开页/鉴权页缓存策略；spec 收尾 `status: delivered` 并记录提交区间 (covers: D1–D5; depends: T1–T6)

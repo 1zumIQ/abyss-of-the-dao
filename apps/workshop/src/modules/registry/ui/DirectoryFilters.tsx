@@ -2,7 +2,8 @@
 
 import type { FormEvent } from 'react';
 
-import { useDirectoryQueryState } from '@/modules/registry/ui/client/use-directory-query-state';
+import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
+import type { PackageListQueryScopeV1 } from '@/modules/registry/domain/contracts';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -10,24 +11,31 @@ const DIRECTORY_TYPE_OPTIONS = [
   { value: 'mod', label: '社区 MOD' },
 ] as const;
 
+function readFormValue(form: HTMLFormElement, name: string): string {
+  const value = new FormData(form).get(name);
+  return typeof value === 'string' ? value : '';
+}
+
 /**
  * Desktop directory filters. Submitting updates the URL query/type keys
- * shallowly and re-queries the client registry session; the same URL state
- * drives the mobile chrome and pagination.
+ * shallowly through the owning page and re-queries the client registry
+ * session; the same URL state drives the mobile chrome and pagination.
  */
-export function DirectoryFilters() {
-  const {
-    query,
-    setQuery,
-    setType,
-  } = useDirectoryQueryState();
+export function DirectoryFilters({
+  query,
+  setQuery,
+  setType,
+}: Readonly<{
+  query: PublicDirectoryQuery;
+  setQuery: (query: string | null) => void;
+  setType: (type: PackageListQueryScopeV1['type']) => void;
+}>) {
   const active = query.query !== null || query.type !== 'all';
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const rawQuery = String(data.get('query') ?? '').trim();
-    const typeValue = String(data.get('type') ?? 'all');
+    const rawQuery = readFormValue(event.currentTarget, 'query').trim();
+    const typeValue = readFormValue(event.currentTarget, 'type');
     setQuery(rawQuery === '' ? null : rawQuery);
     if (DIRECTORY_TYPE_OPTIONS.some((option) => option.value === typeValue)) {
       setType(typeValue as (typeof DIRECTORY_TYPE_OPTIONS)[number]['value']);
