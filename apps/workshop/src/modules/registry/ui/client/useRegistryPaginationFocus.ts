@@ -3,16 +3,18 @@
 import {
   type MouseEventHandler,
   useEffect,
+  useRef,
   useState,
 } from 'react';
-import { z } from 'zod';
-
-const PAGINATION_FOCUS_STORAGE_KEY = 'daoyuan.workshop.pagination-focus';
-const paginationFocusPathSchema = z.string().max(4_096).nullable();
 
 function routeIdentity(href: string): string {
   const url = new URL(href, window.location.href);
   return `${url.pathname}${url.search}`;
+}
+
+function readCursorFromPath(path: string): string | null {
+  const url = new URL(path, window.location.href);
+  return url.searchParams.get('cursor');
 }
 
 export interface RegistryPaginationFocusOptions {
@@ -20,15 +22,20 @@ export interface RegistryPaginationFocusOptions {
   currentPath: string;
   ready: boolean;
   targetId: string;
+  /** Advances keyset pagination through the client registry session. */
+  onSelectPage: (cursor: string) => void;
 }
 
 /**
  * Hands keyboard and assistive-technology users to replacement keyset results.
- * Storage is best-effort: the SSR link remains the complete navigation path.
+ * A plain left click intercepts the annotated pagination anchor and advances
+ * the page through the client registry session; the anchor itself stays a
+ * complete navigation path for middle-click or no-JavaScript use.
  */
 export function useRegistryPaginationFocus({
   announcement,
   currentPath,
+  onSelectPage,
   ready,
   targetId,
 }: RegistryPaginationFocusOptions): {
@@ -36,19 +43,12 @@ export function useRegistryPaginationFocus({
   onClickCapture: MouseEventHandler<HTMLElement>;
 } {
   const [liveMessage, setLiveMessage] = useState('');
+  const pendingPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!ready) return;
-    let expectedPath: string | null = null;
-    try {
-      expectedPath = paginationFocusPathSchema.parse(
-        window.sessionStorage.getItem(PAGINATION_FOCUS_STORAGE_KEY),
-      );
-    } catch {
-      return;
-    }
-    if (expectedPath !== currentPath) return;
-    window.sessionStorage.removeItem(PAGINATION_FOCUS_STORAGE_KEY);
+    if (pendingPathRef.current !== currentPath) return;
+    pendingPathRef.current = null;
     const frame = window.requestAnimationFrame(() => {
       const target = document.getElementById(targetId);
       if (target instanceof HTMLElement) {
@@ -65,14 +65,19 @@ export function useRegistryPaginationFocus({
     if (!(clicked instanceof Element)) return;
     const nextLink = clicked.closest('[data-registry-pagination-next]');
     if (!(nextLink instanceof HTMLAnchorElement)) return;
-    try {
-      window.sessionStorage.setItem(
-        PAGINATION_FOCUS_STORAGE_KEY,
-        routeIdentity(nextLink.href),
-      );
-    } catch {
-      // Navigation remains fully functional when storage is unavailable.
-    }
+    if (
+      event.defaultPrevented
+      || event.button !== 0
+      || event.metaKey
+      || event.ctrlKey
+      || event.shiftKey
+      || event.altKey
+    ) return;
+    const cursor = readCursorFromPath(nextLink.href);
+    if (cursor === null) return;
+    event.preventDefault();
+    pendingPathRef.current = routeIdentity(nextLink.href);
+    onSelectPage(cursor);
   };
 
   return { liveMessage, onClickCapture };

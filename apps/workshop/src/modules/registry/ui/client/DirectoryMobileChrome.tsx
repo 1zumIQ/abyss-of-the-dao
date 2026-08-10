@@ -1,7 +1,6 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
   useEffect,
@@ -23,11 +22,8 @@ import {
   WorkshopOverlayHeader,
 } from '@/modules/shell/ui/WorkshopOverlay';
 
-import {
-  workshopDirectoryPath,
-  type PublicDirectoryQuery,
-} from '@/modules/registry/domain/presentation';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+import { useDirectoryQueryState } from './use-directory-query-state';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -39,8 +35,12 @@ const DIRECTORY_TYPE_OPTIONS = [
  * 公开目录的移动端 chrome:搜索迁移到顶栏搜索按钮(防抖写回 URL),
  * 类型筛选迁移到折叠菜单;URL 仍是筛选状态的唯一数据源。
  */
-export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }) {
-  const router = useRouter();
+export function DirectoryMobileChrome() {
+  const {
+    query,
+    setQuery,
+    setType,
+  } = useDirectoryQueryState();
   const [searchDraft, setSearchDraft] = useState(query.query ?? '');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [filterTypeDraft, setFilterTypeDraft] = useState(query.type);
@@ -71,10 +71,10 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
     if (trimmed === lastPushedQueryRef.current) return;
     const timeout = window.setTimeout(() => {
       lastPushedQueryRef.current = trimmed;
-      router.replace(workshopDirectoryPath({ query: trimmed || null, type: query.type }));
+      setQuery(trimmed === '' ? null : trimmed);
     }, 300);
     return () => window.clearTimeout(timeout);
-  }, [searchDraft, query.type, router]);
+  }, [searchDraft, setQuery]);
 
   const activeFilterCount = (query.query ? 1 : 0) + (query.type !== 'all' ? 1 : 0);
 
@@ -83,14 +83,15 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
     close = true,
   ): void {
     setFilterTypeDraft(type);
-    router.replace(workshopDirectoryPath({ query: query.query, type }));
+    setType(type);
     if (close) setFilterSheetOpen(false);
   }
 
   function clearFilters(): void {
     lastPushedQueryRef.current = '';
     setSearchDraft('');
-    router.replace(workshopDirectoryPath({ query: null, type: 'all' }));
+    setQuery(null);
+    setType('all');
   }
 
   const menuItems: readonly MobileShellMenuItem[] = [{

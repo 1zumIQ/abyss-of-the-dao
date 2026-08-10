@@ -3,10 +3,7 @@
 import { useMemo } from 'react';
 
 import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
-import {
-  workshopDirectoryPath,
-  type PublicDirectoryQuery,
-} from '@/modules/registry/domain/presentation';
+import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
 import { DirectoryPagination } from '@/modules/registry/ui/DirectoryPagination';
 import { PackageDirectory } from '@/modules/registry/ui/PackageDirectory';
@@ -17,29 +14,33 @@ import { PageIntro } from '@/modules/shell/static-ui';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
+import { useDirectoryQueryState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
 import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
 
 export function ConsumerDirectoryPage({
   actionSlots,
   initialProjection,
-  query,
 }: Readonly<{
   actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown;
-  query: PublicDirectoryQuery;
 }>) {
   const {
     DirectoryPackageAction,
     RegistryStatus,
   } = actionSlots;
+  const {
+    query,
+    isDefault,
+    setCursor,
+  } = useDirectoryQueryState();
   const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
     query: packageListQueryCodec.encode({ ...query, limit: 30 }),
   }), [query]);
   const routeKey = workshopDirectoryPath(query);
   const pinned = usePinnedDirectoryProjection({
-    initialProjection,
+    initialProjection: isDefault ? initialProjection : null,
     query: registryQuery,
     routeKey,
   });
@@ -47,13 +48,14 @@ export function ConsumerDirectoryPage({
   const paginationFocus = useRegistryPaginationFocus({
     announcement: `下一页 ${result?.items.length ?? 0} 项目录结果已加载`,
     currentPath: routeKey,
+    onSelectPage: setCursor,
     ready: result !== null,
     targetId: 'workshop-directory-title',
   });
   if (result === null) {
     return (
       <>
-        <DirectoryMobileChrome query={query} />
+        <DirectoryMobileChrome />
         <ConsumerMissingContent
           checking={pinned.status === 'loading'}
           failureReason={pinned.failureReason}
@@ -71,7 +73,7 @@ export function ConsumerDirectoryPage({
       data-registry-source={pinned.source}
       onClickCapture={paginationFocus.onClickCapture}
     >
-      <DirectoryMobileChrome query={query} />
+      <DirectoryMobileChrome />
       <PageIntro
         landing
         title="公开目录"
@@ -83,7 +85,7 @@ export function ConsumerDirectoryPage({
         onRetry={pinned.retry}
         status={pinned.status}
       />
-      <DirectoryFilters key={routeKey} query={query} />
+      <DirectoryFilters key={routeKey} />
       <section className="l-stack" aria-labelledby="workshop-directory-title">
         <div className="c-pub-list-head">
           <h2 id="workshop-directory-title" tabIndex={-1}>
@@ -101,10 +103,7 @@ export function ConsumerDirectoryPage({
             />
           )}
         />
-        <DirectoryPagination
-          query={query}
-          nextCursor={result.nextCursor}
-        />
+        <DirectoryPagination nextCursor={result.nextCursor} />
         <span aria-atomic="true" aria-live="polite" className="sr-only">
           {paginationFocus.liveMessage}
         </span>
