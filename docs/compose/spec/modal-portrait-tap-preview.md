@@ -14,12 +14,14 @@ commits: 3eec46575..b23acd4c6
 
 实现上，`PortraitIndexToggle` / `PortraitVariantToggle` 新增仅由 click 触发的 `onTapIndexChange` / `onTapVariantChange`（与 `onChange` 并列），使点击预览与拖动提交可区分。`ModalPortraitControls` 持有计时器；`CharacterDetailContent` 上的重挂载 key 收敛为「版本:角色」，变体提交后点击确认预览可存活，角色/版本切换仍清空暂态预览，variant 轴的陈旧 index 预览由渲染期派生过滤丢弃（不引入 effect 同步）。
 
+**追加修正** — 用户报告 variant switch 弹出的叠卡预览未居中：根因是 strip 视口按 fade 宽度收窄自身（`calc(100% - fade×2)`），stack 规则未复位该宽度，导致叠卡 grid 在容器内偏左（390 视口偏移约 32px）。修复为 stack 视口 `width: 100%`，叠卡 grid 恢复以媒体区为轴居中（两卡叠牌按设计保留 ±0.625rem 的错位露出）。
+
 **Verification**
 
 - vitest 角色 modal/ui 套件 227/227 通过；Wiki 全量 1522 通过、34 环境跳过（`pnpm --filter @daoyuan/wiki test`）
 - `pnpm check`（全工作区 typecheck/lint/test）42/42 通过
-- `pnpm test:e2e e2e/modal-portrait-switch.spec.ts` 2/2 通过（新增真实 CDP touch 点击预览 e2e；并修正了一条与「预览容器含 fade padding 可探入 rail 下方」设计矛盾的陈旧几何断言）
-- 真实浏览器：点击后预览约 1.1s 消失（时间轴采样 250/800/1150ms）；垂直预览 cy 与媒体区一致、水平预览 cx 与媒体区一致；variant 点击后叠卡预览出现并按时消失
+- `pnpm test:e2e e2e/modal-portrait-switch.spec.ts` 2/2 通过（新增真实 CDP touch 点击预览 e2e 与叠卡居中断言；并修正了一条与「预览容器含 fade padding 可探入 rail 下方」设计矛盾的陈旧几何断言）
+- 真实浏览器：点击后预览约 1.1s 消失（时间轴采样 250/800/1150ms）；垂直预览 cy 与媒体区一致、水平预览 cx 与媒体区一致；variant 点击后叠卡预览出现并按时消失；修复后叠卡 rail/激活卡 cx 与媒体区一致（移动端 195/205±10px，桌面 318/330±12px）
 - `e2e/modal-opening-layout.spec.ts` 中 1 项失败标记 `PRE-EXISTING`：断言标题「《道渊》人物小全」，应用实际渲染「道渊 WIKI 人物小全」（头部文案差异，与本改动无关）
 
 **Journey log**
@@ -29,6 +31,7 @@ commits: 3eec46575..b23acd4c6
 - `react-hooks/set-state-in-effect` 规则否决了 effect 同步状态方案，改用渲染期派生（`effectivePreviewTarget`）——lint 驱动的小型重构。
 - 独立审查发现 key 移除丢失了角色/版本轴的预览重置（modal 在角色内导航时保持挂载）；以身份维度 key 恢复，并新增 rerender 回归测试（其通过依赖 key 变化，过滤器单独无法清掉该预览）。
 - 浏览器模拟的鼠标点击会因悬停事件污染点击预览的计时（真机触摸无此问题）；以 CDP touch e2e 证明真实移动端路径（含 active 序号无预览、variant 叠卡存活至计时器到期）。
+- 叠卡未居中根因不是容器定位（`left:50%` 一直成立），而是 strip 视口的 fade 宽度收窄泄漏进 stack 布局；以浏览器几何测量定位，修复一行 CSS 并加 e2e 居中断言（修复前偏移 22px 会失败）。
 
 ## [S1] Problem
 

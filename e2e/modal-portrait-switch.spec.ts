@@ -206,6 +206,19 @@ test('mobile taps briefly preview the tapped portrait and the variant stack', as
     await tap(variant);
     await expect(preview).toHaveAttribute('data-presentation', 'stack');
     await expect(preview.locator('[data-active="true"]')).toBeVisible();
+    // The stack grid must center on the media axis; the two-card fan keeps
+    // the active card within ~0.625rem of the center by design.
+    const mediaBox = await readBox(dialog.locator('.c-character-modal__media'), 'portrait media');
+    const activeCardBox = await readBox(
+      preview.locator('[data-active="true"]'),
+      'active stack card',
+    );
+    expect(
+      Math.abs(
+        (activeCardBox.x + activeCardBox.width / 2)
+        - (mediaBox.x + mediaBox.width / 2),
+      ),
+    ).toBeLessThanOrEqual(16);
     await expect(preview).toHaveCount(0, { timeout: 2_000 });
   } finally {
     await session.detach();
