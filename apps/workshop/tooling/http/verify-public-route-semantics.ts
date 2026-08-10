@@ -29,7 +29,9 @@ const CONFIGURATIONS_META = fileURLToPath(
 const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
-const INVALID_PUBLIC_FILTER_PATH = `/workshop?query=${'x'.repeat(257)}`;
+// 目录筛选/搜索在客户端 URL 状态(nuqs)中解析,路由不再读取 searchParams:
+// 超长 query 被页面忽略并渲染默认目录投影(200),不再按无效参数 404。
+const OVERSIZED_QUERY_PATH = `/workshop?query=${'x'.repeat(257)}`;
 const FIXTURE_RELEASE_HISTORY_PATH = registryReleaseHistoryApiPath(
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,
 );
@@ -61,9 +63,9 @@ type ProbeResult = Readonly<{
     fixturePublisher: number;
     fixtureRelease: number;
     fixtureReleaseHistory: number;
+    oversizedQuery: number;
   }>;
   notFoundStatuses: Readonly<{
-    invalidFilter: number;
     package: number;
     release: number;
     publisher: number;
@@ -195,10 +197,10 @@ export async function verifyWorkshopPublicRouteSemantics(
     FIXTURE_PACKAGE_PATH,
     'the signed Registry fixture package',
   );
-  const invalidFilterStatus = await probeNotFound(
+  const oversizedQueryStatus = await probeOk(
     origin,
-    INVALID_PUBLIC_FILTER_PATH,
-    'invalid public filters',
+    OVERSIZED_QUERY_PATH,
+    'an oversized directory query',
   );
   const missingPackageStatus = await probeNotFound(
     origin,
@@ -254,9 +256,9 @@ export async function verifyWorkshopPublicRouteSemantics(
       fixturePublisher: fixturePublisherStatus,
       fixtureRelease: fixtureReleaseStatus,
       fixtureReleaseHistory: fixtureReleaseHistoryStatus,
+      oversizedQuery: oversizedQueryStatus,
     }),
     notFoundStatuses: Object.freeze({
-      invalidFilter: invalidFilterStatus,
       package: missingPackageStatus,
       release: missingReleaseStatus,
       publisher: missingPublisherStatus,
@@ -367,7 +369,7 @@ async function main(): Promise<void> {
         + `fixture-publisher=${result.controlStatuses.fixturePublisher}, `
         + `fixture-release=${result.controlStatuses.fixtureRelease}, `
         + `fixture-package=${result.controlStatuses.fixturePackage}, `
-        + `invalid-filter=${result.notFoundStatuses.invalidFilter}, `
+        + `oversized-query=${result.controlStatuses.oversizedQuery}, `
         + `package=${result.notFoundStatuses.package}, `
         + `release=${result.notFoundStatuses.release}, `
         + `publisher=${result.notFoundStatuses.publisher}, `
