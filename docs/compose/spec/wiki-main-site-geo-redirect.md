@@ -1,14 +1,63 @@
 ---
 feature: wiki-main-site-geo-redirect
-status: in-progress
+status: delivered
 updated: 2026-08-10
 branch: compose/wiki-main-site-geo-redirect
-commits: 19a0232d6..<head-sha> # filled at delivery
+commits: 19a0232d6..74de63f77
 ---
 
 # Wiki 主域非 CN 地理重定向
 
 ## Report
+
+**What was built** — `mayuworld.com` zone 新增一条 Cloudflare WAF 托管规则
+（ref `daoyuan_wiki_site_geo_redirect`，`apps/wiki/tooling/firewall/` 新站点防火墙
+模块持有）：`daoyuan.mayuworld.com` 主域全部路径（含 `/workshop*` 与
+`/workshop-static*` 路由，用户已确认纳入范围）来源 IP 国家非 CN 时，302 重定向到
+`https://status.daoyuan.mayuworld.com`，丢弃 path 与 query。条件为精确 host
+`http.host eq "daoyuan.mayuworld.com"` 与 `ip.geoip.country ne "CN"`，精确 host
+匹配天然排除 `cdn.*`、`workshop-objects.*`、`preview.*`、`check-ip.mayuworld.com`
+等子域名；无法判定国家视为非 CN（fail-open）。仅同步 Cloudflare WAF，Vercel
+Project Firewall 与 applause 五条托管规则（`daoyuan_wiki_applause_*`）保持不变。
+
+共享核心 `packages/cloudflare-waf` 为此扩展两个能力并保持向后兼容：
+`redirect` 动作（`mitigate.redirect {location, permanent, preservePath}` →
+`action_parameters.from_value`：301/302、目标 URL、preserve 标志）与 `country`
+条件（→ `ip.geoip.country eq/ne/inc/ninc`）。新脚本 `sync:site:waf`（根与 wiki
+`package.json`）以 dry-run / `--apply` 双模式同步，apply 后回读校验零 drift 且
+unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，需单独授权
+后执行（本次未执行）。
+
+**Verification** — 全部在本地执行：
+
+- `pnpm --filter @daoyuan/wiki exec vitest run tooling/firewall` — PASS，10/10
+- `pnpm --filter @daoyuan/wiki test` — PASS，226 files / 1534 tests
+- `pnpm --filter @daoyuan/workshop test` — PASS，exit 0，439+8+4 files /
+  3382+8+9 tests（共享核心回归）
+- typecheck（wiki、workshop、packages/cloudflare-waf）— PASS
+- lint（wiki、workshop、packages/cloudflare-waf）— PASS
+- `pnpm validate:module-boundaries` — PASS，3300 sources
+- 两个提交的 pre-commit turbo gate — PASS，41 tasks（含完整 test/typecheck/lint）
+- review 子代理定向复跑 applause WAF 18/18、workshop firewall 60/60 — PASS
+- 未执行：远端 dry-run 与 `--apply`（需要凭据与显式授权）
+
+**Journey log**
+
+1. 现有 WAF 工具链只支持 `block`/`rate_limit`；`FirewallRule` 的 fingerprint
+   已预留 `mitigate.redirect`（Vercel shape），本次将其映射到 Cloudflare
+   `action_parameters.from_value`，Vercel 语义（permanent/preservePath）与
+   Cloudflare 语义（status_code/preserve 标志）一一对应。
+2. 精确 host `http.host eq` 使子域名豁免成为结构性保证（无需路径排除），
+   `daoyuan.mayuworld.com/**` 的全路径范围由用户确认。
+3. 残留风险（首次授权 `--apply` 时确认）：期望规则显式携带
+   `preserve_path_suffix: false`、`preserve_query_string: false`；若 Cloudflare
+   回读时省略显式 false 的可选字段，回读指纹将与期望不一致，sync 会在
+   readback 校验处 fail-closed 报错（不会静默写错）。届时按实际回显调整
+   `wafCustomRuleSchema` 归一化。
+4. vitest 不经类型检查（oxc 只做转译），重复导入等类型级问题要等 tsc 才暴露；
+   先跑 `pnpm typecheck` 再跑测试可减少往返。
+5. 与 applause sync 的共存通过双向 preservation fingerprint 验证：双方都把
+   对方 refs 视为 unmanaged 并保留，任一方向 apply 后 readback 均零 drift。
 
 ## [S1] Problem
 
@@ -96,18 +145,34 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
 
 ## Tasks
 
-- [ ] T1: 扩展 `packages/cloudflare-waf` 支持 `redirect` 动作与 `country` 条件 —
+- [x] T1: 扩展 `packages/cloudflare-waf` 支持 `redirect` 动作与 `country` 条件 —
   acceptance: 新规则翻译、`cloudflareWafRuleInput`、decode schema 与 fingerprint
   测试通过；applause/workshop 既有规则翻译与 fingerprint 测试保持绿
   （covers: S2.1）
-- [ ] T2: 新增 `apps/wiki/tooling/firewall/` 站点防火墙模块与 `sync:site:waf`
+- [x] T2: 新增 `apps/wiki/tooling/firewall/` 站点防火墙模块与 `sync:site:waf`
   脚本 — acceptance: dry-run 计划只读；apply 流程按 ref 添加并 readback 零
   drift；unmanaged（applause）规则 preservation 不变；根与 wiki package.json
   脚本可用（covers: S2.2; depends: T1）
-- [ ] T3: 行为契约测试（表达式、preservation、共存）— acceptance: 表达式含
+- [x] T3: 行为契约测试（表达式、preservation、共存）— acceptance: 表达式含
   `http.host eq "daoyuan.mayuworld.com"` 与 `ip.geoip.country ne "CN"`；
   重定向参数为 302 / 目标 URL / 不保留 path-query；子域名与未知国家语义按
   S2.3（covers: S2.2, S2.3; depends: T2）
-- [ ] T4: 文档交付 — acceptance: 本 spec 在交付时填写 Report 与 commits；
+- [x] T4: 文档交付 — acceptance: 本 spec 在交付时填写 Report 与 commits；
   运维命令（dry-run / apply）与共存规则记录在案（covers: S2.2, S2.3;
   depends: T2, T3）
+
+### 运维
+
+```bash
+# 只读计划（需本地 wrangler 登录态）
+DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm sync:site:waf
+# 写入远端（外部写入，须显式授权）
+DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
+  pnpm sync:site:waf --apply
+```
+
+`--zone-id <id>` 可替代 `CLOUDFLARE_ZONE_ID`。apply 后必须确认回读零 drift 且
+applause 规则与其它 unmanaged 规则未变化；首次 apply 需确认 Cloudflare 对
+`preserve_path_suffix` / `preserve_query_string` 显式 false 字段的回显行为
+（见 Journey log 3）。
