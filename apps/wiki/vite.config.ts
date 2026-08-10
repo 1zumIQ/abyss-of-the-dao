@@ -36,6 +36,9 @@ export default defineConfig({
       ...(localCloudflareVariables
         ? { config: { vars: localCloudflareVariables } }
         : {}),
+      // Fixed per-zone inspector port so simultaneous zone dev servers
+      // never race for the same free port fallback.
+      inspectorPort: 9231,
       viteEnvironment: {
         name: 'rsc',
         childEnvironments: ['ssr'],
