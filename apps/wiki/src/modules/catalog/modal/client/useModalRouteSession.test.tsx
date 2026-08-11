@@ -667,6 +667,41 @@ describe('useModalRouteSession', () => {
     }
   });
 
+  it('ignores a second close while the first close navigation is still in flight', () => {
+    const restoreHistoryLength = mockHistoryLength(3);
+
+    try {
+      renderSessionProbe();
+
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(backMock).toHaveBeenCalledTimes(1);
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
+  it('cancels a pending opening only once when close is triggered twice', () => {
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorProvider>
+          <OpeningHandoffProbe />
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+    expect(screen.getByRole('status', { name: 'opening handoff' })).toHaveTextContent('opening');
+
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith('/v51', MODAL_ROUTE_NAVIGATION_OPTIONS);
+  });
+
   it('closes history-first close targets with browser back when history exists', () => {
     const restoreHistoryLength = mockHistoryLength(3);
 

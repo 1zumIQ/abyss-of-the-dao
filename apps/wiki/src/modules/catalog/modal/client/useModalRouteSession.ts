@@ -111,6 +111,10 @@ export function useModalRouteSession({
   );
   const callBeforeClose = useLatestCallback(onBeforeClose);
   const callBeforeReplace = useLatestCallback(onBeforeReplace);
+  // One-shot per session: a close stays in progress until the modal unmounts,
+  // so a rapid second close (double click, click plus Escape) cannot navigate
+  // twice while the first close transition still keeps the modal mounted.
+  const closeRequestedRef = useRef(false);
   const resolveNavigationTarget = useCallback((path: string): ScopedModalRouteTarget => {
     if (routeAdapter) {
       const href = routeAdapter.resolveHref(path);
@@ -250,16 +254,19 @@ export function useModalRouteSession({
   }, [callBeforeReplace, interceptLinkedNavigation, replaceCurrentModalNavigationEntry, resolveNavigationTarget, updateModalNavigationState]);
 
   const closeModal = useCallback(() => {
+    if (closeRequestedRef.current) return;
     clearShareLanding();
     callBeforeClose();
 
     if (cancelRouteModalOpen()) {
+      closeRequestedRef.current = true;
       updateModalNavigationState(0);
       clearModalCloseToPath();
       return;
     }
 
     if (routeAdapter?.onClose) {
+      closeRequestedRef.current = true;
       updateModalNavigationState(0);
       clearModalCloseToPath();
       routeAdapter.onClose();
@@ -267,6 +274,8 @@ export function useModalRouteSession({
     }
 
     if (reconcilePendingNavigation()) return;
+
+    closeRequestedRef.current = true;
 
     const storedCloseToPath = closeToPath ?? readModalCloseToPath();
     if (storedCloseToPath && closeStrategy !== 'history-first') {
