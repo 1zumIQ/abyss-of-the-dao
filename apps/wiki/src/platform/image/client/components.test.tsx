@@ -138,6 +138,27 @@ describe('shared image components', () => {
     expect(original).not.toHaveStyle({ opacity: '0' });
   });
 
+  it('can keep a decoded thumbnail as a stable backing layer after the original loads', () => {
+    render(
+      <ProgressiveImage
+        source={portrait}
+        alt="林若悠"
+        preserveThumbnail
+      />,
+    );
+
+    const thumbnail = document.querySelector<HTMLImageElement>(
+      '[data-image-layer="thumbnail"]',
+    );
+    const original = screen.getByRole('img', { name: '林若悠' });
+
+    fireEvent.load(thumbnail!);
+    fireEvent.load(original);
+
+    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(thumbnail);
+    expect(original).not.toHaveStyle({ opacity: '0' });
+  });
+
   it('hands an already decoded thumbnail to the progressive image while the original loads', () => {
     const handoffPortrait = {
       ...portrait,

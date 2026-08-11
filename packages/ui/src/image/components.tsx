@@ -62,6 +62,8 @@ type ProgressiveControlledProp = ImageResourceProp
 export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> & {
   source?: ImageSource;
   handoff?: DecodedImageHandoff;
+  /** Keeps the decoded thumbnail mounted as a compositor-safe backing layer. */
+  preserveThumbnail?: boolean;
   fill?: boolean;
   fallback?: ReactNode;
   loadingFallback?: ReactNode;
@@ -226,6 +228,7 @@ export function createImageComponents(
     function ProgressiveImage({
       source,
       handoff,
+      preserveThumbnail = false,
       fill = false,
       fallback = null,
       loadingFallback = null,
@@ -262,17 +265,18 @@ export function createImageComponents(
       const thumbnailLoaded = loadedThumbnailSource === sourceUrl || Boolean(handoffResource);
       const thumbnailFailed = failedThumbnailSource === sourceUrl;
       // An explicit handoff comes from a view that may still be painting this
-      // decoded resource underneath the modal. Keep that layer alive until this
-      // component unmounts so mobile compositors do not recycle it during the
-      // original-image swap. Registry handoffs have no background view.
-      const preserveHandoffLayer = Boolean(matchingHandoffResource);
+      // decoded resource underneath the modal. Callers that animate image swaps
+      // can opt into the same stable backing layer so mobile compositors do not
+      // expose an empty frame when the outgoing layer is removed. Registry
+      // handoffs have no background view and keep the default lifecycle.
+      const preserveThumbnailLayer = preserveThumbnail || Boolean(matchingHandoffResource);
       const originalStyle: CSSProperties | undefined = originalLoaded
         ? style
         : { ...style, opacity: 0 };
 
       return (
         <>
-          {(!originalLoaded || preserveHandoffLayer) && !thumbnailFailed ? (
+          {(!originalLoaded || preserveThumbnailLayer) && !thumbnailFailed ? (
             <Image
               {...(thumbnailDimensions ?? { fill: true as const })}
               {...(handoffResource ? {} : placeholderFor(source))}

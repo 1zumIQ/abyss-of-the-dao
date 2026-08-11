@@ -724,7 +724,7 @@ describe('CharacterModalShell', () => {
     await waitForPreferenceHydration('v52');
   });
 
-  it('prefetches alternate thumbnails and keeps one visible until the switched original decodes', async () => {
+  it('prefetches alternate thumbnails and keeps one behind the decoded switched portrait', async () => {
     const user = userEvent.setup();
     const malePortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.image.0123456789.webp',
@@ -836,7 +836,7 @@ describe('CharacterModalShell', () => {
         finishOriginalDecode?.();
       });
       await waitFor(() => {
-        expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
+        expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(thumbnail);
       });
     } finally {
       for (const image of prefetchedImages) image.onerror?.();
