@@ -88,7 +88,9 @@ describe('Workshop access Proxy coverage', () => {
   it.each([
     ['/workshop', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
-    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'user'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'registry-public-read'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'HEAD', 'registry-public-read'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'POST', 'user'],
     [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
     [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
     [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
@@ -134,6 +136,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'GET'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
     [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
@@ -227,17 +230,6 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
     expect(response.headers.get('retry-after')).toBe(retryAfter);
-  });
-
-  it('gates Registry discovery as an API response', async () => {
-    const gate = accessProxy({ kind: 'denied' });
-
-    const response = await gate.proxy(workshopRequest(
-      WORKSHOP_REGISTRY_DISCOVERY_PATH,
-    ));
-
-    expect(response.status).toBe(403);
-    expect(await response.text()).toBe('');
   });
 
   it('lets a signed callback finish while subsequent user upload work stays gated', async () => {
