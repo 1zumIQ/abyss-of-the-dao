@@ -250,6 +250,14 @@ describe('Cloudflare Workshop deployment input', () => {
         'utf8',
       );
       await writeFile(
+        join(projectRoot, '.env.cloudflare.development'),
+        [
+          'DAOYUAN_AUTH_ORIGIN="http://127.0.0.1:3000"',
+          'PUBLIC_SITE_ORIGIN="http://127.0.0.1:3000"',
+        ].join('\n'),
+        'utf8',
+      );
+      await writeFile(
         join(projectRoot, '.env.local'),
         'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY="contaminated"\nCRON_SECRET="production-only"\n',
         'utf8',
@@ -267,6 +275,8 @@ describe('Cloudflare Workshop deployment input', () => {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
         DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY:
           preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
+        DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
+        PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
         CLOUDFLARE_ENV: '',
         CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
         CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
@@ -285,8 +295,24 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(devVars).not.toContain('CLOUDFLARE_API_TOKEN');
       expect(devVars).not.toContain(WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE);
       expect(devVars).not.toContain('CRON_SECRET');
+      expect(parseDotenv(devVars)).toMatchObject({
+        DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
+        PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+      });
       expect(parseDotenv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
         .toBe(preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY);
+
+      await writeFile(
+        join(projectRoot, '.env.cloudflare.development'),
+        [
+          'DAOYUAN_AUTH_ORIGIN="http://127.0.0.1:3000"',
+          'PUBLIC_SITE_ORIGIN="http://127.0.0.1:3000"',
+          'CRON_SECRET="must-not-override-preview"',
+        ].join('\n'),
+        'utf8',
+      );
+      await expect(cloudflareDevelopmentEnvironment(projectRoot, process.env))
+        .rejects.toThrow();
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
