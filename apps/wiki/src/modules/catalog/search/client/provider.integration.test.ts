@@ -67,17 +67,26 @@ describe('Wiki Catalog browser search provider', () => {
     ))).toBe(false);
   });
 
-  it('finds an exact compound-surname character title', async () => {
+  it('finds exact and substring compound-surname character titles', async () => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
     const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
 
-    const result = await provider.search('公孙清', new AbortController().signal);
+    const signal = new AbortController().signal;
+    const exact = await provider.search('公孙清', signal);
+    const substring = await provider.search('孙清', signal);
 
-    expect(result).toMatchObject({
+    expect(exact).toMatchObject({
       status: 'success',
       provider: 'orama',
       hits: expect.arrayContaining([
         expect.objectContaining({ key: 'character:237', matchTier: 0 }),
+      ]),
+    });
+    expect(substring).toMatchObject({
+      status: 'success',
+      provider: 'orama',
+      hits: expect.arrayContaining([
+        expect.objectContaining({ key: 'character:237', matchTier: 1 }),
       ]),
     });
   });

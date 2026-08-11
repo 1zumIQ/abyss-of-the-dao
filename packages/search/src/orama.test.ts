@@ -90,6 +90,11 @@ describe('Orama search adapter', () => {
     if (punctuatedTitle.status === 'success') {
       expect(punctuatedTitle.hits.find(({ key }) => key === 'character:3')?.matchTier).toBe(0);
     }
+    const titleSubstring = await provider.search('斯蒂利亚', signal);
+    expect(titleSubstring.status).toBe('success');
+    if (titleSubstring.status === 'success') {
+      expect(titleSubstring.hits.find(({ key }) => key === 'character:3')?.matchTier).toBe(1);
+    }
     const pinyin = await provider.search('lin ruo you', signal);
     expect(pinyin.status).toBe('success');
     if (pinyin.status === 'success') {
