@@ -3,7 +3,7 @@ feature: workshop-registry-cors-dev-origins
 status: delivered
 updated: 2026-08-11
 branch: compose/tavern-embed-image-switch
-commits: 89d9e5acd..85dcf1310
+commits: 89d9e5acd..6cdf34ce8
 ---
 
 # Workshop Registry CORS Dev Origins
