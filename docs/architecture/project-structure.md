@@ -27,7 +27,10 @@ ingress 已切换到 `daoyuan.mayuworld.com`，Workshop Registry 公开对象使
 部署或修改任何现有 Vercel deployment、domain、environment、canonical 或 redirect，
 也不迁移旧 Wiki 域名和浏览器本地数据。Cloudflare 线路分别部署独立 Wiki 与 Workshop
 Workers，由 Workshop 更具体的 paths 在 ingress 分流；两个 app 不互相 source import 或
-application proxy。Scripts 保持 Vercel-only：CF Wiki 在显式启用并配置
+application proxy，生产 Worker 保持 Workshop 失败关闭。仅本地 loopback dev 例外：
+CF Wiki 在显式启用且配置 loopback `WORKSHOP_ZONE_ORIGIN` 时注册 next.config rewrites
+组合 `/workshop/**`（vinext 原生外站代理），未配置时照常 404。Scripts 保持
+Vercel-only：CF Wiki 在显式启用并配置
 `SCRIPTS_ZONE_ORIGIN` 时仅把 `/scripts/**`、`/scripts-static/**` 的 `GET`/`HEAD`
 匿名只读 proxy 到该 origin，否则失败关闭 404；两个 zone 都不进入 CF Wiki
 readiness/runtime graph。

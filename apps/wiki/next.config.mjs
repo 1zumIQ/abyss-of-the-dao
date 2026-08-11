@@ -59,28 +59,36 @@ function readAssetRemotePatterns(value, variable, required) {
   }];
 }
 
+function parseBareZoneOrigin(value, allowHttps) {
+  let origin;
+  try {
+    origin = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const isLoopbackDevelopment = origin.protocol === 'http:'
+    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
+  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) return undefined;
+  if (!allowHttps && origin.protocol !== 'http:') return undefined;
+  if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
+    return undefined;
+  }
+  return origin.origin;
+}
+
 function readZoneOrigin({ enabledVariable, originVariable, zone }) {
   if (process.env[enabledVariable] !== 'true') return undefined;
   const rawOrigin = process.env[originVariable]?.trim();
   if (!rawOrigin) {
     throw new Error(`${zone} zone requires ${originVariable} when enabled.`);
   }
-
-  let origin;
-  try {
-    origin = new URL(rawOrigin);
-  } catch {
-    throw new Error(`${zone} zone has an invalid ${originVariable}.`);
+  const origin = parseBareZoneOrigin(rawOrigin, true);
+  if (!origin) {
+    throw new Error(
+      `${zone} zone origin must be a bare HTTPS origin or loopback HTTP origin.`,
+    );
   }
-  const isLoopbackDevelopment = origin.protocol === 'http:'
-    && (origin.hostname === '127.0.0.1' || origin.hostname === 'localhost');
-  if (origin.protocol !== 'https:' && !isLoopbackDevelopment) {
-    throw new Error(`${zone} zone origin must use HTTPS outside loopback development.`);
-  }
-  if (origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
-    throw new Error(`${zone} zone origin must be a bare origin.`);
-  }
-  return origin.origin;
+  return origin;
 }
 
 const assetOriginVariable = platformProvider === 'cloudflare'
@@ -91,13 +99,25 @@ const assetRemotePatterns = readAssetRemotePatterns(
   assetOriginVariable,
   platformProvider === 'vercel',
 );
+// Cloudflare composes the Workshop zone only in loopback development: the
+// production worker never sees /workshop (edge route patterns route it to
+// the Workshop worker), so a non-loopback origin is never registered. The
+// Scripts zone keeps its CF proxy.ts mechanism, not rewrites.
+function readCloudflareZoneOrigin({ enabledVariable, originVariable }) {
+  if (process.env[enabledVariable] !== 'true') return undefined;
+  return parseBareZoneOrigin(process.env[originVariable]?.trim(), false);
+}
+
 const workshopOrigin = platformProvider === 'vercel'
   ? readZoneOrigin({
     enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
     originVariable: 'WORKSHOP_ZONE_ORIGIN',
     zone: 'Workshop',
   })
-  : undefined;
+  : readCloudflareZoneOrigin({
+    enabledVariable: 'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+    originVariable: 'WORKSHOP_ZONE_ORIGIN',
+  });
 const scriptsOrigin = platformProvider === 'vercel'
   ? readZoneOrigin({
     enabledVariable: 'DAOYUAN_SCRIPTS_ZONE_ENABLED',
