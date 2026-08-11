@@ -40,7 +40,6 @@ vi.mock('./CharacterModalShell', async () => {
 
 const identity = {
   sourceVersion: 'v53' as const,
-  generatedAt: '2026-08-07T15:34:40.000Z',
   revision: `sha256:${'a'.repeat(64)}` as const,
 };
 const foundData = {
@@ -78,7 +77,6 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',
-          generatedAt: identity.generatedAt,
           character: { name: '林若悠' },
           versionsWithCharacter: ['v53'],
         },
@@ -88,7 +86,6 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',
-          generatedAt: identity.generatedAt,
           charactersForNavigation: [],
           loreEntriesForLinks: [],
         },
@@ -122,7 +119,6 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',
-          generatedAt: identity.generatedAt,
           character: { name: '林若悠' },
           versionsWithCharacter: ['v53'],
         },
@@ -132,7 +128,6 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',
-          generatedAt: identity.generatedAt,
           charactersForNavigation: [],
           loreEntriesForLinks: [],
         },

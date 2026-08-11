@@ -36,7 +36,7 @@ describe('createWikiCatalogProjectionResource', () => {
 
     expect(rebuilt.revision).toBe(base.revision);
     // The strict asset contract is content-addressed: generatedAt cannot even
-    // be encoded, so it can never churn a revision.
+    // be encoded into either asset codec, so it can never churn a revision.
     expect(() => createWikiCatalogProjectionResource(modalLinksAssetCodec, {
       ...baseData,
       generatedAt: '2026-08-11T03:40:52.000Z',

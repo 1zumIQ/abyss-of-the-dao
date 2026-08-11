@@ -97,7 +97,7 @@ export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
-const modalCharacterAssetDataSchema = z.object({
+const modalCharacterAssetDataSchema = z.strictObject({
   sourceVersion: publishedVersionSchema,
   character: characterRecordSchema,
   versionsWithCharacter: z.array(publishedVersionSchema).max(

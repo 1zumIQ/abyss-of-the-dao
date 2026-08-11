@@ -82,7 +82,6 @@ describe('modal Catalog static asset materialization', () => {
       pathname: `/_daoyuan/catalog-modal/v53/links.${'a'.repeat(64)}.json`,
       identity: {
         sourceVersion: 'v53' as const,
-        generatedAt: '2026-08-07T15:34:40.000Z',
         revision: `sha256:${'a'.repeat(64)}` as const,
       },
     };
