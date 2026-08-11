@@ -14,6 +14,9 @@ export const CLOUDFLARE_WAF_HOSTS = Object.freeze({
 export const CLOUDFLARE_WAF_PHASES = Object.freeze({
   custom: 'http_request_firewall_custom',
   ratelimit: 'http_ratelimit',
+  // Redirect rules (Single Redirects) live in their own phase; the redirect
+  // action is rejected by the API in http_request_firewall_custom (error 20016).
+  redirect: 'http_request_redirect',
 } as const);
 
 export type CloudflareWafPhase =
@@ -43,12 +46,21 @@ const cloudflareRateLimitSchema = z.object({
   mitigation_timeout: z.number().int().positive(),
 }).loose();
 
-const wafCustomRuleSchema = z.object({
+const wafBlockRuleSchema = z.object({
   id: z.string().min(1).optional(),
   ref: z.string().min(1),
   description: z.string(),
   expression: z.string().min(1),
-  action: z.enum(['block', 'redirect']),
+  action: z.literal('block'),
+  enabled: z.boolean(),
+}).loose();
+
+const wafRedirectRuleSchema = z.object({
+  id: z.string().min(1).optional(),
+  ref: z.string().min(1),
+  description: z.string(),
+  expression: z.string().min(1),
+  action: z.literal('redirect'),
   enabled: z.boolean(),
   action_parameters: z.object({
     from_value: z.object({
@@ -61,7 +73,7 @@ const wafCustomRuleSchema = z.object({
       }).loose(),
       preserve_query_string: z.boolean().optional(),
     }).loose(),
-  }).loose().optional(),
+  }).loose(),
 }).loose();
 
 const wafRateLimitRuleSchema = z.object({
@@ -310,7 +322,7 @@ export function createCloudflareWafRuleToolkit(
       }
       return {
         ...base,
-        phase: CLOUDFLARE_WAF_PHASES.custom,
+        phase: CLOUDFLARE_WAF_PHASES.redirect,
         action: 'redirect',
         action_parameters: {
           from_value: {
@@ -370,7 +382,9 @@ export function createCloudflareWafRuleToolkit(
   ): CloudflareWafManagedRule {
     const schema = phase === CLOUDFLARE_WAF_PHASES.ratelimit
       ? wafRateLimitRuleSchema
-      : wafCustomRuleSchema;
+      : phase === CLOUDFLARE_WAF_PHASES.redirect
+        ? wafRedirectRuleSchema
+        : wafBlockRuleSchema;
     const decoded = schema.safeParse(state);
     if (decoded.success) return decoded.data as CloudflareWafManagedRule;
     throw new Error(`Invalid managed Cloudflare WAF rule: ${ref}`, {

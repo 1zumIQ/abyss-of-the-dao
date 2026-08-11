@@ -30,7 +30,7 @@ export async function runSiteFirewallSync(
     dependencies ?? createCloudflareWafSyncDependencies(trimmed, WIKI_PACKAGE_FILTER),
     {
       label: 'Site Cloudflare WAF',
-      phases: [CLOUDFLARE_WAF_PHASES.custom],
+      phases: [CLOUDFLARE_WAF_PHASES.redirect],
       toolkit: cloudflareWafToolkit,
     },
   );
