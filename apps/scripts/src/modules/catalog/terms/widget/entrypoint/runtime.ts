@@ -149,7 +149,16 @@ const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
 const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
 const FRAME_REVEAL_DURATION_MS = 220;
 const RUNTIME_MODULE_ORIGIN = new URL(import.meta.url).origin;
-const EMBED_IFRAME_ALLOW = 'clipboard-write; fullscreen; storage-access; web-share';
+const EMBED_IFRAME_ALLOW = [
+  'clipboard-write',
+  'fullscreen',
+  'storage-access',
+  'web-share',
+  // Chrome 142 shipped the combined alias; newer implementations split it.
+  'local-network-access',
+  'local-network',
+  'loopback-network',
+].join('; ');
 
 let configuredDefaultVersion: string | undefined;
 
