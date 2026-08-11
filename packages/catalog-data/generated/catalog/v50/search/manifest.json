@@ -8,12 +8,12 @@
       "rankingFingerprint": "catalog-ranking:v2:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-08-07T12:00:32.000Z",
+    "generatedAt": "2026-08-11T12:00:07.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:f3b2cad06ab5a9ffbadddee8e1ca72dae5d3d5fd8deddf1e7e9d0ca1c8de1351"
+            "sha256": "sha256:13ed9b4394270db76012e5960495e5c73c1605a6b42750c8747601f4bed62a44"
           },
           "orama": {
             "sha256": "sha256:8d10a93b249060609db2a405d22e0729041d719d04cc35907cda5787273ddcff"
@@ -25,7 +25,7 @@
       "fortunes": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:0848cc190a564f87a4d5d0bad84a1f3eb7acc62484bb681cee57bf86569236ba"
+            "sha256": "sha256:ac8da7ed3f133d2386e431138ed53229d96468d1517388817f183994c2bca9e8"
           },
           "orama": {
             "sha256": "sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"
@@ -37,7 +37,7 @@
       "lore": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:fee104ba661c8d25b5901a76930078df3c001057680fcb284dc4e3cbe424a123"
+            "sha256": "sha256:09b0e25b08a4b37de75d13dd9deb3a34f7cb8be4b3ba31f641c8d4bf99843d73"
           },
           "orama": {
             "sha256": "sha256:470bf23b5f637d82a3a67b5da03b3b630e794d11b61890307fd9c5a34fe2d081"
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:7cfbab8a0fe5a17bb8d8fde6a4bf5e7389267a315d09f1ab4e054b5e815a99a9"
       }
     },
-    "searchRevision": "sha256:beeffff50e89ce13e8b3f41737de8b73c0dd1f62112a13a2bb461467d2d5016e",
+    "searchRevision": "sha256:157f1ea10e252b5bb8b21ffcbff5e2d5d24150b308d900e3e385f7841a108db6",
     "sourceVersion": "v50"
   },
   "schemaVersion": 1

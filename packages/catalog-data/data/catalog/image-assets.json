@@ -1,7 +1,7 @@
 {
   "schemaVersion": 5,
   "data": {
-    "generatedAt": "2026-08-11T03:18:26.251Z",
+    "generatedAt": "2026-08-11T03:39:53.686Z",
     "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
     "entries": {
       "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E7%92%87%E7%8E%91.image.6eb5a0adc2.webp": {
@@ -1261,7 +1261,7 @@
             "version": "v53",
             "name": "叶焚渊",
             "portraitType": "default",
-            "index": 3
+            "index": 4
           }
         ],
         "variants": {
@@ -2221,7 +2221,7 @@
             "version": "v53",
             "name": "幽悦",
             "portraitType": "default",
-            "index": 1
+            "index": 2
           }
         ],
         "variants": {
@@ -6093,7 +6093,7 @@
             "version": "v53",
             "name": "苏灿灿",
             "portraitType": "default",
-            "index": 1
+            "index": 4
           }
         ],
         "variants": {
@@ -8097,6 +8097,806 @@
             "width": 512,
             "height": 768,
             "bytes": 69033
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953546df71.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953546df71.png",
+        "sourceHash": "7ac50cae8a38631efee0b7caa944a98a44e884c5d2bcba45f95f3b55aa2073d1",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "长孙镜华",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/长孙镜华.image.5e72e15f98.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%95%BF%E5%AD%99%E9%95%9C%E5%8D%8E.image.5e72e15f98.webp",
+            "outputHash": "5e72e15f983c86977e5078afff01e2e2293f6b18dca97800139a33d21ad7f761",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 1837226,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYgCdAD0k3MVgAD+5dvCACvkaOWzTeR/er0hayEYCeX+HOF71+/AsKZFA31tjGvulT0Wok+UAAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/长孙镜华.og.eaba6fbe3c.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%95%BF%E5%AD%99%E9%95%9C%E5%8D%8E.og.eaba6fbe3c.jpg",
+            "outputHash": "eaba6fbe3cdd9bf4b688f7bdfa1a041212b3355eea1d651d967916f7372b4016",
+            "width": 512,
+            "height": 769,
+            "bytes": 94569
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953562a568.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953562a568.png",
+        "sourceHash": "f647fa92c0d38ea7a5d0272531ca501b7a2418917234c48e11ab15cfb8510738",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "百铃",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/百铃.image.36786100c7.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.36786100c7.webp",
+            "outputHash": "36786100c750b266f42322a3087d043773055e6e0acd3362b21cbd78bc9c080d",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2121174,
+            "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JZACdAD0mMcGRgAA/XjcO5b/dkYb1Vq9NivvvR5auKulAgMDpRyJUqgVbeAT8ow9uj87iLjF5Vd1+CV2+gt1igAAAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/百铃.og.70bd6d07ad.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.70bd6d07ad.jpg",
+            "outputHash": "70bd6d07adefc5d4cee5f21a4c2620a4aa76bae2cc3968f3180f7304671fd655",
+            "width": 512,
+            "height": 769,
+            "bytes": 120469
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953565eac0.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953565eac0.png",
+        "sourceHash": "beffcee992530da8ee6a448491359b9a35dc812ec4ae1371ea7de6f0923511e1",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "红莲",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/红莲.image.bc1aac5420.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.bc1aac5420.webp",
+            "outputHash": "bc1aac542016b29b53f7516a2399c96f455e64bb3110150484bdcbea801f7784",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2009432,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAABQAgCdASoHAAoAAkA4JZgCdLoAArrp0B3hwAAA/qnhugfFpjL8bRor3EU3c0MZ/LqEn9xCVsFIuUs/f7vzZQ2UTFP25XGogAA="
+          },
+          "og": {
+            "key": "characters/images/v1/红莲.og.16a104c900.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.16a104c900.jpg",
+            "outputHash": "16a104c900bc94d6e5a934755ed1a3c4bbfdeb40706395ffcc2d88465fc48c2f",
+            "width": 512,
+            "height": 768,
+            "bytes": 114975
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79535ee6c0b.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79535ee6c0b.png",
+        "sourceHash": "27a5e6c2f7e1f701871249f59779f317fa9618ed4791c3b010111cdda8399096",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "顾清清",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/顾清清.image.9589c11ff2.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.image.9589c11ff2.webp",
+            "outputHash": "9589c11ff2bcea6f4e0fc35771daf7c828985d8d07a61f3a32f614fff61c23e9",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2118536,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYgCdAD0hlGqEAD+hAAnOE8C4uUDbknLNc+5ivTXSPqaR4iBWiF8NUl4eydrZ4C6dqWrLUQ34AAA"
+          },
+          "og": {
+            "key": "characters/images/v1/顾清清.og.706e27bc13.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%A1%BE%E6%B8%85%E6%B8%85.og.706e27bc13.jpg",
+            "outputHash": "706e27bc13548f9573a19083e8fe3aa49bcb73ffb98cec948366f450899eac76",
+            "width": 512,
+            "height": 769,
+            "bytes": 123451
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953602ac86.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953602ac86.png",
+        "sourceHash": "1b04bfbf4d2312f3ee1ac635b941cf2a4e2a096dd76d16dd5652b4b5e78be70b",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "海伊",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/海伊.image.ab53cff12b.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.image.ab53cff12b.webp",
+            "outputHash": "ab53cff12b9ecaa567f3efcb81337e3d8987723d64a2b17613f0ce20cd2c0261",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2222042,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYgCdAD0Tu03aAD+q+VVvd/W+Ojz548tA6vFW8X8ewgnpMdKW9SNJCvvY0oMm+aei4xPr7SlDketsuhoAAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/海伊.og.90383fd02b.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B5%B7%E4%BC%8A.og.90383fd02b.jpg",
+            "outputHash": "90383fd02ba87a463d15aa778728bc16070c01d76dafcac5b9a95d23d2872a28",
+            "width": 512,
+            "height": 769,
+            "bytes": 113037
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795379b2672.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795379b2672.png",
+        "sourceHash": "9d2e698b5f5c02dfc4cdc6bbed99b3c52d6d7959ef711c142a5bdccc17067f3f",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "白疏影",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/白疏影.image.8f703f8c8f.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.image.8f703f8c8f.webp",
+            "outputHash": "8f703f8c8f96d7d7737571e1a1a551f8763e0c08e8981328e89b8480f1862450",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2309438,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZACdAD0oJA4loAA4nZPwCRefjxTJI1AazBTWhnNpF2LGz6LvpNiF2NLzcfmKX29Pb6OK2zVtnE5QAA="
+          },
+          "og": {
+            "key": "characters/images/v1/白疏影.og.6f93a381ba.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E7%96%8F%E5%BD%B1.og.6f93a381ba.jpg",
+            "outputHash": "6f93a381baf8e1fc0f209aa4f0c04b78ce779484f3b8f2f5066085fa0dad4356",
+            "width": 512,
+            "height": 768,
+            "bytes": 129146
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79537abe17c.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79537abe17c.png",
+        "sourceHash": "0b28fc7687b23e72bbff8721bc5473b677afbadab2735cce0be454f19d4e808a",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "玖柒",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/玖柒.image.0fd9fb93f4.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.image.0fd9fb93f4.webp",
+            "outputHash": "0fd9fb93f45edca746ec9b9c3d4a8b52166e7c3be8c368e0fbe7ba8cdf6fa120",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2452860,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBOgB6UmbdoAAD+8YNl9/d0TajPOdZoeCwXuHFJf6L6sbCfK/T3hWDJxjxMM3bgEwTqVemuYAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/玖柒.og.15218f5dee.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%96%E6%9F%92.og.15218f5dee.jpg",
+            "outputHash": "15218f5deee6a9af93b44c0be268de7ce34a1c469ab50f874fde4cef290cc657",
+            "width": 512,
+            "height": 769,
+            "bytes": 127447
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79537acb2db.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79537acb2db.png",
+        "sourceHash": "b874b93470949ab399d4a9ce303423185d680b65d79b25d9ec628e01a9d40d5e",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "姜梦",
+            "portraitType": "default",
+            "index": 3
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/姜梦.image.bb1e5865cb.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%9C%E6%A2%A6.image.bb1e5865cb.webp",
+            "outputHash": "bb1e5865cb5ab8c41b3bfa273ae4651f5b2fc2f9bcf951cc8697958bdfbdf6e4",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2206054,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoHAAoAAkA4JYgCdAEWUF7jMbgAAP7Kab/1SVw4f0fHMSYMc+YaXD48kjwT199E41qsu9QHT2+rDVtMHZQAAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/姜梦.og.9d9648081a.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%9C%E6%A2%A6.og.9d9648081a.jpg",
+            "outputHash": "9d9648081a4a0e24ac176c52433db3f43feb5de320313d6ade160456b7c34297",
+            "width": 512,
+            "height": 768,
+            "bytes": 119172
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79538666d7f.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79538666d7f.png",
+        "sourceHash": "47dc93b3088f237c317004b46e3dee365498d5427d266d38dbfac2b25e9776dc",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "苏千媚",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/苏千媚.image.a26405a41f.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.a26405a41f.webp",
+            "outputHash": "a26405a41f9f7f1f90bbcca923d3f2c88253dece0e201312b2fbf6d38a729a30",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2236826,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZACdADx1mw8AAD4xR6hx9cr4pPSFcGS9fgFyvA83JLA9ygtC5wUZ/vZQy9fKHYmQ3SfrS7QAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/苏千媚.og.9c8700b453.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.og.9c8700b453.jpg",
+            "outputHash": "9c8700b453896f0305211f0b4e6a80f0b86ad3f7b31a1b3e3fcd600d7b1f0de0",
+            "width": 512,
+            "height": 768,
+            "bytes": 120569
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795387d00e5.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795387d00e5.png",
+        "sourceHash": "d865143337d13a2e0acc3f789d47802beb4614b99dd8c57dba401d112c712a30",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "灵玥",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/灵玥.image.f83527a898.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.image.f83527a898.webp",
+            "outputHash": "f83527a898011e531e994932acdb76605c32856cce90f07f23672141750c24dc",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2242908,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JYgCdAD0i04XQgAA/ob5cOOUZAzz9/xASj4QeywtcI9I3s1/4fooJJmwfGTc791+CV2+grW6AAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/灵玥.og.052bed5799.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%81%B5%E7%8E%A5.og.052bed5799.jpg",
+            "outputHash": "052bed5799b8d29665ff4dcd883ab7fb371d8b79c9d70b7202d23a8fa70acacf",
+            "width": 512,
+            "height": 768,
+            "bytes": 121747
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795387e01ee.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795387e01ee.png",
+        "sourceHash": "c160f247b60e4b691920d9c6d70c3e2006e6699e6544894c22e4e6bc44d2d1f6",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "叶焚渊",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/叶焚渊.image.e9c82e1cf9.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.image.e9c82e1cf9.webp",
+            "outputHash": "e9c82e1cf905a7214b974340ae670811344e561732ae0b4401dd33689acd7fb6",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2219108,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAwAgCdASoHAAoAAkA4JYgCdAEfhc7YbPo4AAD+vJrmDQscnc76NmuxsdXBzgpnKKkKBUUXZFxhjIpD166e7/9udq2YMwAA"
+          },
+          "og": {
+            "key": "characters/images/v1/叶焚渊.og.64fb860fe7.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E7%84%9A%E6%B8%8A.og.64fb860fe7.jpg",
+            "outputHash": "64fb860fe7e17201e75bb0b4035cc8c27113b59463fb25f8541c1f5a30820ceb",
+            "width": 512,
+            "height": 769,
+            "bytes": 129381
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79538f9ec2d.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79538f9ec2d.png",
+        "sourceHash": "edc3cb8fabc8e28d25a37bc6c33f47d09dba03e4d9f88ee76994a65b623b7aa8",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "桃夭诺",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/桃夭诺.image.8cf4673bc2.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.image.8cf4673bc2.webp",
+            "outputHash": "8cf4673bc28f767e6e46cd4b75b8caa8aad286ad5bac90a4605a363d3b345a0f",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2217630,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JYgCdAD0YLAFniAA/PttJHQ+wLJG2CCyz1btCODjWsv2479QZ7LEalYefbbn3r1pbzrR/F1bN+AAAAA="
+          },
+          "og": {
+            "key": "characters/images/v1/桃夭诺.og.168e9c162b.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A1%83%E5%A4%AD%E8%AF%BA.og.168e9c162b.jpg",
+            "outputHash": "168e9c162b49513292c293405753635137dc69a5a004227374465c775bdfffa0",
+            "width": 512,
+            "height": 768,
+            "bytes": 122392
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795392d1d99.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795392d1d99.png",
+        "sourceHash": "8226d393a979c4a67422893f7f3d627e920fe9030bbaec67f627f84e50f8cb79",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "李铭",
+            "portraitType": "default",
+            "index": 7
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/李铭.image.b7153e2ce4.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E9%93%AD.image.b7153e2ce4.webp",
+            "outputHash": "b7153e2ce41040cfd0c01b315ad01d5ca42018021a556ade1c4fc361ac70e4a0",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2155142,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JYgCdAEfhvQCbMOAAP7N+yei1uE4f9bFkWp+N7TvRhHmXvBAnCX7bDAmNwvsX+PG4nERi0tm5dcMUwdlAAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/李铭.og.8e0f4bf378.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E9%93%AD.og.8e0f4bf378.jpg",
+            "outputHash": "8e0f4bf3782975af8225f8c39b69b0e55a817ab1d08383d349ff098b6ca378f1",
+            "width": 512,
+            "height": 768,
+            "bytes": 122906
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79539370914.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79539370914.png",
+        "sourceHash": "8a9c7e9a04c537407ffbbb20a1e737bbe68a488743890ec46db3aa8df7fa6f79",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "李溯",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/李溯.image.56dd1a3442.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.image.56dd1a3442.webp",
+            "outputHash": "56dd1a3442f381f6dff1ee1e0cae41143fe20f720759c07b7ff75b1fdf3fa26a",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2388186,
+            "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JYgCdAEXfJ7U+AAA+V+56ze83yRYUDHrF/GsLlWuDqFW0+QsEu9QdjxRpXh3Fa2cTlAA"
+          },
+          "og": {
+            "key": "characters/images/v1/李溯.og.e7c7d9c7d1.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E6%BA%AF.og.e7c7d9c7d1.jpg",
+            "outputHash": "e7c7d9c7d10416fe83870d2d75ae3c62059ac5228faa76d4481f4c25ec35d89b",
+            "width": 512,
+            "height": 768,
+            "bytes": 123716
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795398befc8.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795398befc8.png",
+        "sourceHash": "550150b4add302ecaccb5f40ec85ee5e469c4af95299a6ed4a41c765440d6c9d",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "朱离",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/朱离.image.0febe536bb.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%B1%E7%A6%BB.image.0febe536bb.webp",
+            "outputHash": "0febe536bbadf64ea8f481cdcd902f7f4dfbd1ded9ce9e994fb315d95538aae9",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2257310,
+            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JaACdLoAAmBiBwAA+Wxrsbm8m8E0GZfzf/LISA3S5EmOe+lUi262YFTEd/G4B+ka/HnfPcbtuIAA"
+          },
+          "og": {
+            "key": "characters/images/v1/朱离.og.9183f7c669.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%B1%E7%A6%BB.og.9183f7c669.jpg",
+            "outputHash": "9183f7c669e0427e25de7a56d6e2fa415e9113f65c61d011eb50830fadf50251",
+            "width": 512,
+            "height": 768,
+            "bytes": 119928
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79539cf3e6c.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79539cf3e6c.png",
+        "sourceHash": "34b2da3deba9b6c631d1c670504cbfa277614f0447dfea5fb59a12deaed2b2c8",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "玄曦",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/玄曦.image.9b132ea5f5.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.9b132ea5f5.webp",
+            "outputHash": "9b132ea5f5ca9c11888f8e6e8a5c5abf0c58af8593cf631fe293936b070c25bc",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2553188,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZgCdAEfbjLQFMgA/un8qBzNyrRSPtZQuKyx1WGcr9vY+VbYgrYmmyhIKvlPyq9faXyJzbNfYeAAAAA="
+          },
+          "og": {
+            "key": "characters/images/v1/玄曦.og.e9238f42a1.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.og.e9238f42a1.jpg",
+            "outputHash": "e9238f42a12828964304d41aede45525c808ba5bfc76ceea99da0dab6b1f006c",
+            "width": 512,
+            "height": 769,
+            "bytes": 149062
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79539d1f1da.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79539d1f1da.png",
+        "sourceHash": "6b8fcfe1d007238dd4822d86a8301f79aa16c9e07a3e234c984fe1e19ce0c3eb",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "公孙清",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/公孙清.image.72e59ebf3b.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.image.72e59ebf3b.webp",
+            "outputHash": "72e59ebf3b4e136410d5007727e44997ab39bbc8e8f8688c97776e81c86be612",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 2202142,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JaACdAD0hm8ebIAA/spOvb9al2Eo4FZC/oCCSjUqid7y4ahuU1MmQRb09oNCdesv0D331BRa8n+whaltAAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/公孙清.og.6b4efe944a.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%85%AC%E5%AD%99%E6%B8%85.og.6b4efe944a.jpg",
+            "outputHash": "6b4efe944ad032e52569fb5b35248b84880f27cfb5b1f26b63ed8390b86d8b26",
+            "width": 512,
+            "height": 769,
+            "bytes": 109403
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a79539fdc317.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a79539fdc317.png",
+        "sourceHash": "e79a97ba4bae78b6713940d0836e32ff38fe18a749b03a5c42e4ccbb5e3e9331",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "紫澪",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/紫澪.image.0ccdb252b6.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.0ccdb252b6.webp",
+            "outputHash": "0ccdb252b6f06f22e111a6c69a1963a6c80173951a65a7644b4183461e9585ba",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2300328,
+            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JZACdAD0jOoqkcQA/ieuf5CVy4TnLgfF/dV0zy80Wc3nHk+O9i73pbuHkce+Xa3Lj8wdr6B+AQyV2+grW6AA"
+          },
+          "og": {
+            "key": "characters/images/v1/紫澪.og.e5926df776.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.og.e5926df776.jpg",
+            "outputHash": "e5926df7765920214e673dd5aabcc3e81bdc8efad776371c14c1cb436e0e7db6",
+            "width": 512,
+            "height": 768,
+            "bytes": 132514
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953a518b36.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953a518b36.png",
+        "sourceHash": "990913423c90bba9c83c0732fc466d69a20e7416d4f4afd1563022ca15ecdc72",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "嫣雨烟",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/嫣雨烟.image.667dd0b0fe.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.image.667dd0b0fe.webp",
+            "outputHash": "667dd0b0fef12d1d218df7675970588114a9a03e7e3b5349a9601fbd7701ca48",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2369428,
+            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYgCdAD0XL3HzwAAzhibkI+AzGTZXj54DXsFft1pvXRf4jzqRnZGdYCOk5ubr1rLahWrMIAAAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/嫣雨烟.og.98fb7ff405.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AB%A3%E9%9B%A8%E7%83%9F.og.98fb7ff405.jpg",
+            "outputHash": "98fb7ff40572c60d5420d29257d240cdbf5ef940067de8532b41fb91310fb7c0",
+            "width": 512,
+            "height": 768,
+            "bytes": 126716
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a7953a5332a2.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a7953a5332a2.png",
+        "sourceHash": "a19b6debc95e6a41bc9880ea7f51e0e9b94ceb5d25024e18cf020cc7c336554f",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "樊月汐",
+            "portraitType": "default",
+            "index": 3
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/樊月汐.image.62e487f292.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.62e487f292.webp",
+            "outputHash": "62e487f292eb4318da94b23cec5c7fc437279108c89c098df14c5ac1faff207f",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 2265462,
+            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZACdAEXfMN3vAAA/mvO3Z7asSDS91pp9oZUAav3BDLLjEFm8XKCbF094BqUrt9BWwYAAAA="
+          },
+          "og": {
+            "key": "characters/images/v1/樊月汐.og.2798847a37.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.og.2798847a37.jpg",
+            "outputHash": "2798847a37a93cae4647915ee5075c87cfab80cb7672f282a7f76ed7a38189e8",
+            "width": 512,
+            "height": 768,
+            "bytes": 118261
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795aa2b69a7.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795aa2b69a7.png",
+        "sourceHash": "2b75c99302b8786f57ccef82e1873bc83a82b52957993dba292a0afeed164e79",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "绯月",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/绯月.image.3789dd807e.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.3789dd807e.webp",
+            "outputHash": "3789dd807e4ca8a70db8c5b5f1cf07350dbd5d08b7c3feaaa54a579e6ae00f95",
+            "width": 1086,
+            "height": 1448,
+            "bytes": 2069374,
+            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZgCdAEPA8uu4GAA/voOFWZFnH2iGCxy5Iprt8UK5vm7Rp9AfOoPRD9qpn8tXI6IxqAAAAA="
+          },
+          "og": {
+            "key": "characters/images/v1/绯月.og.366e489c81.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.og.366e489c81.jpg",
+            "outputHash": "366e489c81c7bd05fb559bbd13266d3953c377df904ab1acb22f99204648cc28",
+            "width": 512,
+            "height": 683,
+            "bytes": 97120
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a795aa2c2134.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a795aa2c2134.png",
+        "sourceHash": "6411caa3866dbc92590c18eb5f305eb835bdc39f447a4111bb017d60065d40a2",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "百铃",
+            "portraitType": "default",
+            "index": 3
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/百铃.image.79b80de504.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.image.79b80de504.webp",
+            "outputHash": "79b80de5040bdb02f6019e6fe3d357c70e8c791e90efa7d03557d8ca3016c131",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 1798718,
+            "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JaQAAp1aO01YAAD++WdB1Fd0Og8h96PZ2IhRPeNuBXTGAl8O5clCygnc83YeMAAAAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/百铃.og.364a45e8a0.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BE%E9%93%83.og.364a45e8a0.jpg",
+            "outputHash": "364a45e8a00530fb8e2d5bee9f0e90d1516873d6f949eab82f3e44a16ea2ce1e",
+            "width": 512,
+            "height": 769,
+            "bytes": 88258
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a797ddf7c83c.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a797ddf7c83c.png",
+        "sourceHash": "8e1f77d86ebf3166ce4b088915555c920e7274356afa7c35af45431d662ed372",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "幽悦",
+            "portraitType": "default",
+            "index": 1
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/幽悦.image.d923a3ef0d.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.d923a3ef0d.webp",
+            "outputHash": "d923a3ef0df49ff965eeb50efa6e263c8fa105b3650e67bfd827c219caae07fb",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 1641874,
+            "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAACwAQCdASoHAAoAAkA4JaQAAud9rn5gAP77GIebNCBXsoXXmZIMkDAs81xQoJJeuYlFAAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/幽悦.og.c05edd3b61.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.c05edd3b61.jpg",
+            "outputHash": "c05edd3b61a3969835a6681c8c1e431a680e145e43fd28fcf3d75f9c869511fc",
+            "width": 512,
+            "height": 768,
+            "bytes": 75587
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a797ddf81664.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a797ddf81664.png",
+        "sourceHash": "91e1014e70e44d049a0c80ed613337fa801288c40afbe0db41225c8691830c2f",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "幽悦",
+            "portraitType": "special",
+            "index": 0
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/幽悦.image.b293aba53e.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.b293aba53e.webp",
+            "outputHash": "b293aba53e8ff29480a8724340b1d8aa2a85b965b30a24bfd746b06b7b5ec71a",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 1874794,
+            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADQAQCdASoHAAoAAkA4JYwAApzBTnZnAAD++5OhdN7EydT8JmPKwXEEAIWh3Z9rlxpexo5132ygGBAA"
+          },
+          "og": {
+            "key": "characters/images/v1/幽悦.og.35dc336a03.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.35dc336a03.jpg",
+            "outputHash": "35dc336a0351744651820d59069166aa5da2ac4bfcf6619d48581dc9cb66f846",
+            "width": 512,
+            "height": 768,
+            "bytes": 91457
+          }
+        }
+      },
+      "https://cdn.myfollo.xyz/2026/08/10/6a797ddf836d7.png": {
+        "sourceUrl": "https://cdn.myfollo.xyz/2026/08/10/6a797ddf836d7.png",
+        "sourceHash": "b603b652dc30cb60ef1f8e1d0e6422b34a30fa8dfe631d3c1c2487f407fd79d4",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "幽悦",
+            "portraitType": "default",
+            "index": 0
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/幽悦.image.73dcf21012.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.73dcf21012.webp",
+            "outputHash": "73dcf2101209726a4cff335dadf8d4b6daad29c3d0416e3be197d659f4a35c3c",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 1667018,
+            "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AD0fniP3YQA/vx01V5FmH9QD2vfbJbOJ8QEOaHTDtds8dU7yVpaLAAA"
+          },
+          "og": {
+            "key": "characters/images/v1/幽悦.og.f1c615a4d7.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.f1c615a4d7.jpg",
+            "outputHash": "f1c615a4d77187af11a9de929ab7d6bb249ad74b3e41fa77a39d1003b8f1e92c",
+            "width": 512,
+            "height": 768,
+            "bytes": 75147
           }
         }
       },
@@ -15771,7 +16571,7 @@
             "version": "v53",
             "name": "叶焚渊",
             "portraitType": "default",
-            "index": 2
+            "index": 3
           }
         ],
         "variants": {
@@ -16321,7 +17121,7 @@
             "version": "v53",
             "name": "幽悦",
             "portraitType": "default",
-            "index": 0
+            "index": 3
           }
         ],
         "variants": {
@@ -16781,7 +17581,7 @@
             "version": "v53",
             "name": "玖柒",
             "portraitType": "default",
-            "index": 1
+            "index": 2
           }
         ],
         "variants": {
@@ -19545,7 +20345,7 @@
             "version": "v53",
             "name": "苏灿灿",
             "portraitType": "default",
-            "index": 2
+            "index": 1
           }
         ],
         "variants": {
@@ -19789,6 +20589,70 @@
             "width": 512,
             "height": 768,
             "bytes": 72125
+          }
+        }
+      },
+      "https://img.myfollo.xyz/i/2026/08/08/6a76c696116fa.png": {
+        "sourceUrl": "https://img.myfollo.xyz/i/2026/08/08/6a76c696116fa.png",
+        "sourceHash": "19d55ee72ff3c45d3021f73f02898699224efcf34c39d3248cdc135902320f3b",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "苏灿灿",
+            "portraitType": "default",
+            "index": 2
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/苏灿灿.image.b33f71e8d5.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.image.b33f71e8d5.webp",
+            "outputHash": "b33f71e8d5c3795e106866149171e319407d140423185a7900e5e28ee4f1cdf8",
+            "width": 1023,
+            "height": 1537,
+            "bytes": 1949166,
+            "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAQAgCdASoHAAoAAkA4JbACdAD0uo9cyuAAAP73ny+m02GK7BwRY4Zmj0x9+ttOEWm7cpzigk7QcAeT52cdsDeWc8EfRV/8SvVwJj3+/yU/3e/bwAA="
+          },
+          "og": {
+            "key": "characters/images/v1/苏灿灿.og.08e5b2cfa3.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.og.08e5b2cfa3.jpg",
+            "outputHash": "08e5b2cfa33478b81b8c62ac74c09bf3c6898e984c9fb4d69c18a850ba100961",
+            "width": 512,
+            "height": 769,
+            "bytes": 103499
+          }
+        }
+      },
+      "https://img.myfollo.xyz/i/2026/08/08/6a76c6961c5be.png": {
+        "sourceUrl": "https://img.myfollo.xyz/i/2026/08/08/6a76c6961c5be.png",
+        "sourceHash": "75335a7b72e02c2f5e53f5bb518cc0b95f8c9eb5d8c7f9dfb6bb7ab6f9a90926",
+        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
+        "usages": [
+          {
+            "version": "v53",
+            "name": "苏灿灿",
+            "portraitType": "default",
+            "index": 3
+          }
+        ],
+        "variants": {
+          "image": {
+            "key": "characters/images/v1/苏灿灿.image.3106712b56.webp",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.image.3106712b56.webp",
+            "outputHash": "3106712b56275d2fa1f33fe6294174aa2362012c4c68f5cb5c2a6b997b06140b",
+            "width": 1024,
+            "height": 1536,
+            "bytes": 1984290,
+            "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB6MyB3DsgD+RNpzkx1OLJ3PTz48h9rTbFSqlhRZEJoNO7ZNdHFmFmt4bpqL9tGcMe1XYFC5pAAAAA=="
+          },
+          "og": {
+            "key": "characters/images/v1/苏灿灿.og.ae854ad9ec.jpg",
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%81%BF%E7%81%BF.og.ae854ad9ec.jpg",
+            "outputHash": "ae854ad9ec53efccc2dc86d1be1fd590bc8316cba67e35beee61a4b0fa60f9ad",
+            "width": 512,
+            "height": 768,
+            "bytes": 109375
           }
         }
       }

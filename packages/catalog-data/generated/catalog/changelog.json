@@ -140,6 +140,35 @@
         "removed": [],
         "updated": [
           {
+            "name": "幽悦",
+            "settings": [],
+            "textUpdatedFields": [],
+            "gender": "女",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "尸魔宗",
+            "image": {
+              "oldPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.dd424b5b3b.webp",
+                "width": 1023,
+                "height": 1537,
+                "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JbACdAD0X3BhNzAA/ubgyCMdz3RCQ9qJNbkjanyN47bv1lXREz0JSaGPsv6GCpzvFRWBXK8taqxtMgAi404v1eDJCL87qz83dBHq6WmYAAAA"
+              },
+              "newPortrait": {
+                "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.73dcf21012.webp",
+                "width": 1024,
+                "height": 1536,
+                "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AD0fniP3YQA/vx01V5FmH9QD2vfbJbOJ8QEOaHTDtds8dU7yVpaLAAA"
+              }
+            },
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.73dcf21012.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AD0fniP3YQA/vx01V5FmH9QD2vfbJbOJ8QEOaHTDtds8dU7yVpaLAAA"
+            }
+          },
+          {
             "name": "白薇",
             "settings": [],
             "textUpdatedFields": [],
