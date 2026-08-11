@@ -411,7 +411,8 @@ export async function cloudflareDevelopmentEnvironment(
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
       // Remote R2 bindings authenticate through miniflare's process
-      // environment; the token stays out of .dev.vars.
+      // environment; account identity and token stay out of .dev.vars.
+      CLOUDFLARE_ACCOUNT_ID: input.accountId,
       CLOUDFLARE_API_TOKEN: apiToken.data,
       CLOUDFLARE_ENV: '',
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',

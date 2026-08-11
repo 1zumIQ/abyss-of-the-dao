@@ -181,6 +181,7 @@ describe('monorepo operational safety', () => {
       'dev:cloudflare',
       'dev:vercel',
       'preview:cloudflare',
+      'preview:vinext-auth',
       'preview:vercel',
     ]) {
       expect(workshopPackage.scripts?.[name] ?? '').not.toMatch(forbidden);
@@ -197,6 +198,20 @@ describe('monorepo operational safety', () => {
     expect(command).toContain('node --env-file=.env.local');
     expect(command).not.toContain('.env.cloudflare.preview');
     expect(rootPackage.scripts?.['dev:wiki']).toBe('pnpm --filter @daoyuan/wiki dev');
+  });
+
+  it('runs the Workshop auth flow through a built vinext artifact', () => {
+    expect(rootPackage.scripts?.['preview:workshop:vinext-auth']).toBe(
+      'tsx tooling/dev/run-workshop-vinext-auth-preview.ts',
+    );
+    expect(rootPackage.scripts).not.toHaveProperty('dev:workshop:vinext-auth');
+    expect(workshopPackage.scripts?.['preview:vinext-auth']).toContain(
+      'run-cloudflare-artifact-preview.ts',
+    );
+    expect(workshopPackage.scripts).not.toHaveProperty('dev:vinext-auth');
+
+    const wikiPackage = readJson<PackageJson>('apps/wiki/package.json');
+    expect(wikiPackage.scripts).not.toHaveProperty('dev:vinext-auth');
   });
 
   it('keeps database migration commands explicit and forward-only', () => {
