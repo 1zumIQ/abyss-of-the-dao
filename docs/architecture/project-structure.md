@@ -720,7 +720,7 @@ pnpm dev:vercel               # Wiki + Workshop + Scripts + Check IP（Vercel �
 pnpm dev:wiki                 # Wiki 3000（Cloudflare）
 pnpm dev:workshop:cloudflare  # Workshop Cloudflare runtime，3001
 pnpm dev:workshop:vercel      # Workshop Vercel runtime，3001
-pnpm dev:workshop:vinext-auth # Wiki 同源登录入口 3000 + Workshop vinext 3001
+pnpm preview:workshop:vinext-auth # Wiki vinext 3000 + Workshop vinext artifact 3001
 pnpm dev:scripts              # Scripts 3002（next dev）
 pnpm dev:check-ip             # Check IP 3003（Cloudflare）
 pnpm build           # 完整仓库

@@ -11,7 +11,7 @@
     "dev:wiki": "pnpm --filter @daoyuan/wiki dev",
     "dev:workshop:cloudflare": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:cloudflare",
     "dev:workshop:vercel": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true pnpm --filter @daoyuan/workshop dev:vercel",
-    "dev:workshop:vinext-auth": "pnpm --parallel --stream --filter @daoyuan/wiki --filter @daoyuan/workshop run dev:vinext-auth",
+    "preview:workshop:vinext-auth": "tsx tooling/dev/run-workshop-vinext-auth-preview.ts",
     "dev:scripts": "DAOYUAN_SCRIPTS_ZONE_ENABLED=true pnpm --filter @daoyuan/scripts dev",
     "dev:check-ip": "pnpm --filter @daoyuan/check-ip dev",
     "build:data": "pnpm --filter @daoyuan/catalog-data build:data && pnpm --filter @daoyuan/catalog-data sync:wiki-public",

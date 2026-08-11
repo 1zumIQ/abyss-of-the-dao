@@ -17,10 +17,13 @@ pnpm cloudflare-builds:upload
 `.env.cloudflare.development.example` 复制 `.env.cloudflare.development`，再在仓库根目录运行：
 
 ```sh
-pnpm dev:workshop:vinext-auth
+pnpm preview:workshop:vinext-auth
 ```
 
-浏览器只访问 `http://127.0.0.1:3000/workshop`。Wiki 的 Vercel development server
-拥有 OAuth 路由并把 Workshop 路径 rewrite 到 `127.0.0.1:3001` 的 vinext server。
+该命令先构建 Workshop vinext artifact，再由 Wrangler 在 3001 运行，并在 artifact
+就绪后启动 3000 的 Wiki vinext development server。浏览器只访问
+`http://127.0.0.1:3000/workshop`；Wiki 拥有 OAuth 路由并把 Workshop 路径 rewrite
+到 3001。该模式没有 HMR，源码变化后需重启命令；3000 或 3001 被占用时命令直接失败，
+不会漂移端口。
 `.env.cloudflare.development` 只允许覆盖两个本地 origin；数据库、R2、密钥与其余
 runtime 配置继续来自 `.env.cloudflare.preview`。

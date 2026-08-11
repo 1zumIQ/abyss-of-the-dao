@@ -22,6 +22,9 @@ if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== '
 }
 
 export default defineConfig({
+  server: {
+    strictPort: true,
+  },
   resolve: {
     alias: cloudflareProviderAliases,
     conditions: ['cloudflare', 'workerd', 'module', 'browser'],
