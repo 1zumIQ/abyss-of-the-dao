@@ -87,7 +87,10 @@ export function classifyWorkshopAccessRequest(
     return 'registry-cors-preflight';
   }
   if (
-    pathname === WORKSHOP_REGISTRY_PACKAGE_LIST_PATH
+    (
+      pathname === WORKSHOP_REGISTRY_PACKAGE_LIST_PATH
+      || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH
+    )
     && (method === 'GET' || method === 'HEAD')
   ) {
     return 'registry-public-read';
