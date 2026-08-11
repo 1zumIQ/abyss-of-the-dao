@@ -57,9 +57,9 @@ function failOnUnexpectedConsole(phase: string): void {
   ].join('\n'));
 }
 
-// Deferred React updates (next/link idle-callback visibility flips, Radix
-// presence commits) land between tests or during teardown, when per-test spies
-// would already be restored. Install the guards at setup load so warnings from
+// Deferred React updates (idle-callback visibility flips, portal/presence
+// commits) land between tests or during teardown, when per-test spies would
+// already be restored. Install the guards at setup load so warnings from
 // test-file imports, inter-test gaps, and teardown are captured too. The
 // per-test afterEach assertion fails the current test; the afterAll assertion
 // catches output recorded since the last test. Spies are restored only after
