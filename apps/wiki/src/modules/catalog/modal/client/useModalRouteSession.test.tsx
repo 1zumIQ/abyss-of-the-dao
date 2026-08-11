@@ -702,6 +702,42 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).toHaveBeenCalledWith('/v51', MODAL_ROUTE_NAVIGATION_OPTIONS);
   });
 
+  it('keeps a close deferred by an in-flight linked navigation retryable', async () => {
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    const restoreHistoryLength = mockHistoryLength(4);
+
+    try {
+      const firstRender = renderSessionProbe();
+
+      fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
+      expect(pushMock).toHaveBeenCalledTimes(1);
+
+      // A close during the in-flight linked push is dropped without navigating
+      // and without consuming the one-shot close guard.
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+      expect(goSpy).not.toHaveBeenCalled();
+      expect(backMock).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+
+      // The linked route commits; the pending navigation is accepted on remount.
+      firstRender.unmount();
+      window.history.replaceState({}, '', currentQiaoPath());
+      renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+      await waitFor(() => {
+        expect(screen.getByLabelText('depth')).toHaveTextContent('1');
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(goSpy).toHaveBeenCalledWith(-2);
+      expect(backMock).not.toHaveBeenCalled();
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      goSpy.mockRestore();
+      restoreHistoryLength();
+    }
+  });
+
   it('closes history-first close targets with browser back when history exists', () => {
     const restoreHistoryLength = mockHistoryLength(3);
 
