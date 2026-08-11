@@ -9,6 +9,7 @@
     "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
     "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
+    "dev:vinext-auth": "DAOYUAN_WORKSHOP_ZONE_ENABLED=true WORKSHOP_ZONE_ORIGIN=http://127.0.0.1:3001 pnpm dev:vercel",
     "predev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel:preview": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel env run --environment=preview -- pnpm exec next dev --hostname 127.0.0.1 --port 3000",
     "build": "tsx tooling/platform/run-build.ts",

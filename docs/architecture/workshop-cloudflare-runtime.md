@@ -471,6 +471,7 @@ availability；不能把其中一层当作其它层的长期 authority。
 ```text
 dev:workshop:cloudflare → local vinext/Workers runtime
 dev:workshop:vercel     → local Vercel runtime
+dev:workshop:vinext-auth → Wiki Vercel 同源入口 + Workshop vinext runtime
 build            → deterministic Cloudflare build（根命令显式选择 cloudflare）
 preview          → local production artifact
 verify:local     → existing Workshop gates + Workers/R2/Workflow verification
@@ -562,6 +563,12 @@ configuration 持有，不进入该 runtime variable projection。
 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE` process input，把未跟踪
 Preview pooled URL 作为 local direct connection。它不进入 `.dev.vars`、artifact 或
 部署变量；local mode 不经过 Hyperdrive，也不验证远端 pooling/query-cache 行为。
+本地运行时的数据库、R2、密钥和信任根继续来自 `.env.cloudflare.preview`；被 Git 忽略的
+`.env.cloudflare.development` 只允许声明相同的 `DAOYUAN_AUTH_ORIGIN` 与
+`PUBLIC_SITE_ORIGIN`，用于把浏览器可见边界切换到规范 loopback origin。登录组合命令
+以 Wiki Vercel development server 作为 `127.0.0.1:3000` OAuth authority 和 Multi-Zone
+入口，将 `/workshop/**` 与 `/workshop-static/**` rewrite 到 `127.0.0.1:3001` 的 vinext
+server；浏览器不得直接用 Workshop upstream origin 验证主会话。
 
 ## 12. Offline replacement
 

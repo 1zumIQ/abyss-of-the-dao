@@ -88,6 +88,7 @@
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",
     "dev:vercel": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3001",
+    "dev:vinext-auth": "pnpm dev:cloudflare",
     "build": "tsx tooling/deployment/run.ts build",
     "build:cloudflare": "tsx tooling/deployment/run.ts build cloudflare",
     "build:vercel": "tsx tooling/deployment/run.ts build vercel",

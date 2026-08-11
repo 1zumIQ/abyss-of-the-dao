@@ -71,6 +71,35 @@ const canonicalHttpsOriginSchema = z.url().max(2_048).superRefine(
     }
   },
 );
+const canonicalDevelopmentOriginSchema = z.url().max(2_048).superRefine(
+  (value, context) => {
+    const url = new URL(value);
+    const isLoopback = url.hostname === '127.0.0.1'
+      || url.hostname === 'localhost'
+      || url.hostname === '[::1]';
+    if (
+      url.origin !== value
+      || url.username !== ''
+      || url.password !== ''
+      || (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Expected one canonical development origin',
+      });
+    }
+  },
+);
+const cloudflareDevelopmentOriginSchema = z.strictObject({
+  DAOYUAN_AUTH_ORIGIN: canonicalDevelopmentOriginSchema,
+  PUBLIC_SITE_ORIGIN: canonicalDevelopmentOriginSchema,
+}).refine(
+  (value) => value.DAOYUAN_AUTH_ORIGIN === value.PUBLIC_SITE_ORIGIN,
+  {
+    path: ['DAOYUAN_AUTH_ORIGIN'],
+    message: 'Authentication and public site origins must match',
+  },
+);
 const localPostgresUrlSchema = z.string().superRefine((value, context) => {
   let url: URL;
   try {
@@ -358,6 +387,12 @@ export async function cloudflareDevelopmentEnvironment(
       source.DAOYUAN_WORKSHOP_DEPLOYMENT_ENV_FILE,
   });
   const input = parseCloudflareDeploymentInput('preview', rawInput);
+  const developmentOrigins = cloudflareDevelopmentOriginSchema.parse(
+    await readOptionalEnvironmentFile(
+      resolve(projectRoot, '.env.cloudflare.development'),
+      true,
+    ),
+  );
   const localConnectionString = localPostgresUrlSchema.safeParse(
     rawInput.STORAGE_PREVIEW_DATABASE_URL,
   );
@@ -370,6 +405,7 @@ export async function cloudflareDevelopmentEnvironment(
   }
   return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
     input.runtimeVariables,
+    developmentOrigins,
     {
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
