@@ -11,9 +11,9 @@ import {
 import { z } from 'zod';
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
-export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 1 as const;
-export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 1 as const;
-export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 1 as const;
+export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = 2 as const;
+export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
+export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
 export const WIKI_CATALOG_RESPONSE_MAX_BYTES = 2 * 1_024 * 1_024;
@@ -100,7 +100,6 @@ export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSche
 const modalCharacterAssetDataSchema = z.object({
   sourceVersion: publishedVersionSchema,
   character: characterRecordSchema,
-  generatedAt: canonicalIsoTimestampSchema,
   versionsWithCharacter: z.array(publishedVersionSchema).max(
     PUBLISHED_VERSION_KEYS.length,
   ),
@@ -120,16 +119,36 @@ const modalCharacterAssetDataSchema = z.object({
     });
   }
 });
+// v1 carried generatedAt; it churned every content-addressed revision on any
+// source commit, so the current contract is timestamp-free. Legacy envelopes
+// decode by dropping the field.
+function withoutGeneratedAt<Data extends Record<string, unknown>>(
+  data: Data,
+): Omit<Data, 'generatedAt'> {
+  const { generatedAt, ...rest } = data;
+  void generatedAt;
+  return rest;
+}
+const legacyModalCharacterAssetDataSchema = modalCharacterAssetDataSchema.extend({
+  generatedAt: canonicalIsoTimestampSchema,
+});
 const modalCharacterAssetEnvelopeSchema = createEnvelopeSchema(
   MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   modalCharacterAssetDataSchema,
+);
+const legacyModalCharacterAssetEnvelopeSchema = createEnvelopeSchema(
+  1 as const,
+  legacyModalCharacterAssetDataSchema,
 );
 
 export const modalCharacterAssetCodec = createVersionedEnvelopeCodec({
   schemaVersion: MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   dataSchema: modalCharacterAssetDataSchema,
-  persistedSchema: modalCharacterAssetEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
+  persistedSchema: z.union([
+    modalCharacterAssetEnvelopeSchema,
+    legacyModalCharacterAssetEnvelopeSchema,
+  ]),
+  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 const modalCharacterNavigationEntrySchema = z.strictObject({
@@ -145,7 +164,6 @@ const modalLoreLinkEntrySchema = z.strictObject({
 });
 const modalLinksAssetDataSchema = z.strictObject({
   sourceVersion: publishedVersionSchema,
-  generatedAt: canonicalIsoTimestampSchema,
   charactersForNavigation: z.array(modalCharacterNavigationEntrySchema).max(
     CATALOG_PROJECTION_MAX_RECORDS,
   ),
@@ -160,16 +178,27 @@ const modalLinksAssetDataSchema = z.strictObject({
     ...value.loreEntriesForLinks.flatMap((entry) => [entry.title, ...entry.keys]),
   ], 'links', context);
 });
+// v1 carried generatedAt; see modalCharacterAssetDataSchema for why it is gone.
+const legacyModalLinksAssetDataSchema = modalLinksAssetDataSchema.extend({
+  generatedAt: canonicalIsoTimestampSchema,
+});
 const modalLinksAssetEnvelopeSchema = createEnvelopeSchema(
   MODAL_LINKS_ASSET_SCHEMA_VERSION,
   modalLinksAssetDataSchema,
+);
+const legacyModalLinksAssetEnvelopeSchema = createEnvelopeSchema(
+  1 as const,
+  legacyModalLinksAssetDataSchema,
 );
 
 export const modalLinksAssetCodec = createVersionedEnvelopeCodec({
   schemaVersion: MODAL_LINKS_ASSET_SCHEMA_VERSION,
   dataSchema: modalLinksAssetDataSchema,
-  persistedSchema: modalLinksAssetEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
+  persistedSchema: z.union([
+    modalLinksAssetEnvelopeSchema,
+    legacyModalLinksAssetEnvelopeSchema,
+  ]),
+  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;
@@ -181,7 +210,6 @@ export const wikiCatalogAssetReferenceSchema = z.object({
   ),
   identity: z.object({
     sourceVersion: publishedVersionSchema,
-    generatedAt: canonicalIsoTimestampSchema,
     revision: z.custom<`sha256:${string}`>(
       (value) => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/u.test(value),
       { message: 'Expected a SHA-256 revision' },

@@ -15,7 +15,6 @@ import {
 
 type IdentifiedWikiCatalogData = Readonly<{
   sourceVersion: VersionKey;
-  generatedAt: string;
 }>;
 
 type WikiCatalogRequester = typeof requestWikiCatalogData;
@@ -29,16 +28,15 @@ function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
 ) {
   const {
     sourceVersion,
-    generatedAt,
     revision,
   } = expectedIdentity;
   const fetcher = useCallback(
     (resourcePath: string) => requestData(
       resourcePath,
       decoder,
-      { sourceVersion, generatedAt, revision },
+      { sourceVersion, revision },
     ),
-    [decoder, generatedAt, requestData, revision, sourceVersion],
+    [decoder, requestData, revision, sourceVersion],
   );
   const {
     data,

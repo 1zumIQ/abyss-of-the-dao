@@ -8,7 +8,7 @@ import type { SearchMatchTier } from '@daoyuan/search/ranking';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { z } from 'zod';
 
-export const CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION = 1 as const;
+export const CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION = 2 as const;
 export const CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const CATALOG_SEARCH_SCOPES = [
   'characters',
@@ -118,9 +118,18 @@ function addDocumentClosureIssues(
   });
 }
 
+// v1 carried generatedAt, which churned the payload hash (and therefore the
+// revision) on any source commit; the current contract is timestamp-free.
+function withoutGeneratedAt<Data extends Record<string, unknown>>(
+  data: Data,
+): Omit<Data, 'generatedAt'> {
+  const { generatedAt, ...rest } = data;
+  void generatedAt;
+  return rest;
+}
+
 const catalogSearchDocumentsDataSchema = z.object({
   sourceVersion: versionSchema,
-  generatedAt: canonicalIsoTimestampSchema,
   scope: scopeSchema,
   documentSetHash: sha256Schema,
   documents: z.array(catalogSearchDocumentSchema)
@@ -132,12 +141,21 @@ const catalogSearchDocumentsEnvelopeSchema = createEnvelopeSchema(
   CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   catalogSearchDocumentsDataSchema,
 );
+const legacyCatalogSearchDocumentsDataSchema = catalogSearchDocumentsDataSchema
+  .extend({ generatedAt: canonicalIsoTimestampSchema });
+const legacyCatalogSearchDocumentsEnvelopeSchema = createEnvelopeSchema(
+  1 as const,
+  legacyCatalogSearchDocumentsDataSchema,
+);
 
 export const catalogSearchDocumentsCodec = createVersionedEnvelopeCodec({
   schemaVersion: CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   dataSchema: catalogSearchDocumentsDataSchema,
-  persistedSchema: catalogSearchDocumentsEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
+  persistedSchema: z.union([
+    catalogSearchDocumentsEnvelopeSchema,
+    legacyCatalogSearchDocumentsEnvelopeSchema,
+  ]),
+  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 const catalogSearchArtifactIdentitySchema = z.object({
@@ -172,6 +190,18 @@ const catalogSearchManifestDataWithoutRevisionSchema = z.object({
 });
 const catalogSearchManifestDataSchema = catalogSearchManifestDataWithoutRevisionSchema
   .extend({ searchRevision: sha256Schema });
+// The revision must be content-addressed: `generatedAt` is git-derived
+// metadata that changes on every source commit, so the hashed descriptor
+// excludes it even though the served manifest keeps the field.
+const catalogSearchRevisionDescriptorDataSchema = z.object({
+  sourceVersion: versionSchema,
+  format: catalogSearchFormatSchema,
+  scopes: z.object({
+    characters: catalogSearchScopeDescriptorSchema,
+    lore: catalogSearchScopeDescriptorSchema,
+    fortunes: catalogSearchScopeDescriptorSchema,
+  }),
+});
 const catalogSearchManifestEnvelopeSchema = createEnvelopeSchema(
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
   catalogSearchManifestDataSchema,
@@ -186,7 +216,7 @@ export const catalogSearchManifestCodec = createVersionedEnvelopeCodec({
 
 export const catalogSearchRevisionDescriptorSchema = createEnvelopeSchema(
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-  catalogSearchManifestDataWithoutRevisionSchema,
+  catalogSearchRevisionDescriptorDataSchema,
 );
 
 export type CatalogSearchScope = z.infer<typeof scopeSchema>;
@@ -268,7 +298,6 @@ export function createCatalogSearchRevisionDescriptor(
     schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
     data: {
       sourceVersion: decoded.data.sourceVersion,
-      generatedAt: decoded.data.generatedAt,
       format: decoded.data.format,
       scopes: decoded.data.scopes,
     },

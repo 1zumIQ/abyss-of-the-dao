@@ -22,13 +22,11 @@ export type FortuneDescriptionsState =
 
 export function useFortuneDescriptions({
   version,
-  generatedAt,
   revision,
   expectedFortuneIds,
   enabled,
 }: {
   version: VersionKey;
-  generatedAt: string;
   revision: string;
   expectedFortuneIds: readonly number[];
   enabled: boolean;
@@ -46,7 +44,7 @@ export function useFortuneDescriptions({
   } = useWikiCatalogData(
     fortuneDescriptionsPath(version, revision),
     fortuneDescriptionsCodec,
-    { sourceVersion: version, generatedAt, revision },
+    { sourceVersion: version, revision },
     enabled,
   );
 

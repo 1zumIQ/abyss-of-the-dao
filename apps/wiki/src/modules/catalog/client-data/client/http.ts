@@ -37,13 +37,11 @@ export function isRetryableWikiCatalogDataError(
 
 export type WikiCatalogDataIdentity = Readonly<{
   sourceVersion: VersionKey;
-  generatedAt: string;
   revision: string;
 }>;
 
 type IdentifiedWikiCatalogData = Readonly<{
   sourceVersion: VersionKey;
-  generatedAt: string;
 }>;
 
 function responseExceedsDeclaredByteLimit(response: Response): boolean {
@@ -132,10 +130,7 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
     );
   }
 
-  if (
-    data.sourceVersion !== expectedIdentity.sourceVersion
-    || data.generatedAt !== expectedIdentity.generatedAt
-  ) {
+  if (data.sourceVersion !== expectedIdentity.sourceVersion) {
     throw new WikiCatalogDataError(
       'identity',
       'Wiki 目录数据身份不匹配',

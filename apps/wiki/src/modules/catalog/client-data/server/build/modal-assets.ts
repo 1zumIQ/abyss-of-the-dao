@@ -162,7 +162,6 @@ async function getCharacterAssetResource(
 
     return createWikiCatalogProjectionResource(modalCharacterAssetCodec, {
       sourceVersion: version,
-      generatedAt: requireVersionIndex(snapshot, version).generatedAt,
       character: projectCharacterAssetOrigin(file.character, resolveBuildAssetOrigin()),
       versionsWithCharacter: availability.versions,
     });
@@ -174,18 +173,11 @@ async function getLinksAssetResource(
   version: VersionKey,
 ): Promise<WikiCatalogProjectionResource<ModalLinksAssetData>> {
   return memoized(linksResourcePromises, version, async () => {
-    const [index, loreIndex] = await Promise.all([
-      Promise.resolve(requireVersionIndex(snapshot, version)),
-      loadLoreIndex(version),
-    ]);
-    const generatedAt = new Date(Math.max(
-      Date.parse(index.generatedAt),
-      Date.parse(loreIndex.generatedAt),
-    )).toISOString();
+    const index = await Promise.resolve(requireVersionIndex(snapshot, version));
+    const loreIndex = await loadLoreIndex(version);
 
     return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
       sourceVersion: version,
-      generatedAt,
       charactersForNavigation: index.characters.map<CharacterNavigationEntry>((entry) => ({
         id: entry.id,
         name: entry.name,
@@ -209,7 +201,6 @@ function toAssetReference(
     pathname,
     identity: {
       sourceVersion: resource.data.sourceVersion,
-      generatedAt: resource.data.generatedAt,
       revision: resource.revision,
     },
   };

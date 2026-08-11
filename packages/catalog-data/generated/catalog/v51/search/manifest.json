@@ -1,19 +1,19 @@
 {
   "data": {
     "format": {
-      "documentSchemaVersion": 1,
+      "documentSchemaVersion": 2,
       "engineVersion": "3.1.18",
       "oramaSchemaFingerprint": "orama-schema:v1:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials",
       "persistenceFormatVersion": 1,
       "rankingFingerprint": "catalog-ranking:v2:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:bm25",
       "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
     },
-    "generatedAt": "2026-08-11T03:19:18.000Z",
+    "generatedAt": "2026-08-11T03:40:52.000Z",
     "scopes": {
       "characters": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:3f26b38d566930fc5f57acb0e2d2f31837985c430fcc5babdbcd50b194081e47"
+            "sha256": "sha256:199b96eb315714e29c961e15746f167ca5617f996ab322317d591c8ed8a9ea6f"
           },
           "orama": {
             "sha256": "sha256:3794f0f138ca006cd095183a32c6d14f37ed76a9418e000cb9dda9754511cf40"
@@ -25,7 +25,7 @@
       "fortunes": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:7f7c44d5ab467623efd8d19513228624419776e8071a2862abe1fd8c44892e2e"
+            "sha256": "sha256:63873ddc84994065be5d0cd8d947c307ff3b6f73f8789871dcb91c46fa49717f"
           },
           "orama": {
             "sha256": "sha256:5f980d41e71c722a6ebc5b49395bcbe86c74c24f461416e403a230352109269a"
@@ -37,7 +37,7 @@
       "lore": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:76ad25d65bfa95cfe2295ae8aefbc3bd78d8cf65360dfdbc0492a9e08a18be1f"
+            "sha256": "sha256:f30f64bfff25fd58bffeae9c5f324fec973aae998f5fa6182866ea2ae86ca432"
           },
           "orama": {
             "sha256": "sha256:ccd48073aaca5c798135fdc70ec7911037f2a71dba9cde0e568c5fdf5c620a08"
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:755102750ba472135a108fb45f4a3f0f51d2dbc650d6b3333aadbb6d1ca93c7d"
       }
     },
-    "searchRevision": "sha256:1c9211c9ade879881bb7023f33b96bce87c71dc6b912ee8367880f38046b4404",
+    "searchRevision": "sha256:f09d8bb916186a62d574503f91ad69785687c31433a344e96517a07f4332afe2",
     "sourceVersion": "v51"
   },
   "schemaVersion": 1

@@ -77,7 +77,6 @@ describe('Wiki Catalog detail projection contracts', () => {
     };
     const encoded = modalCharacterAssetCodec.encode({
       sourceVersion: 'v52',
-      generatedAt: GENERATED_AT,
       character,
       versionsWithCharacter: ['v51', 'v52'],
     });
@@ -86,18 +85,26 @@ describe('Wiki Catalog detail projection contracts', () => {
     expect(modalCharacterAssetCodec.decode(encoded).data.character).toEqual(character);
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
-      schemaVersion: 2,
+      schemaVersion: 3,
     })).toThrow();
     expect(() => modalCharacterAssetCodec.decode({
       ...encoded,
       data: { ...encoded.data, versionsWithCharacter: ['v51'] },
     })).toThrow();
+
+    const legacy = {
+      schemaVersion: 1,
+      data: {
+        ...encoded.data,
+        generatedAt: GENERATED_AT,
+      },
+    };
+    expect(modalCharacterAssetCodec.decode(legacy)).toEqual(encoded);
   });
 
   it('validates compact modal links and pins both assets to content hashes', () => {
     const links = modalLinksAssetCodec.encode({
       sourceVersion: 'v52',
-      generatedAt: GENERATED_AT,
       charactersForNavigation: [{ id: 2, name: '林若悠', aliases: [] }],
       loreEntriesForLinks: [{
         id: 7,
@@ -122,7 +129,6 @@ describe('Wiki Catalog detail projection contracts', () => {
       pathname: `/_daoyuan/catalog-modal/v52/links.${'a'.repeat(64)}.json`,
       identity: {
         sourceVersion: 'v52' as const,
-        generatedAt: GENERATED_AT,
         revision: REVISION,
       },
     };
@@ -141,7 +147,6 @@ describe('Wiki Catalog detail projection contracts', () => {
           pathname: `/_daoyuan/catalog-modal/${version}/links.${digest}.json`,
           identity: {
             sourceVersion: version,
-            generatedAt: GENERATED_AT,
             revision: `sha256:${digest}`,
           },
         };
@@ -155,7 +160,7 @@ describe('Wiki Catalog detail projection contracts', () => {
       }),
     );
     const manifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       routes: {
         林若悠: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },
         玉灵宫圣女: { canonicalName: '林若悠', versionsWithCharacter: ['v53'] },

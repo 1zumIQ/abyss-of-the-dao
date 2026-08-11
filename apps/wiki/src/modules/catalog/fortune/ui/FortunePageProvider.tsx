@@ -70,7 +70,6 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
     retry: retryDescriptions,
   } = useFortuneDescriptions({
     version,
-    generatedAt: initialData.generatedAt,
     revision: initialData.descriptionsRevision,
     expectedFortuneIds: fortuneIds,
     enabled: descriptionsEnabled,

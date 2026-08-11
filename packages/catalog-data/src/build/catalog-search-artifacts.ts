@@ -295,7 +295,6 @@ async function buildScopeArtifacts(
   const orama = payload(rawSnapshot);
   const legacy = payload(catalogSearchDocumentsCodec.encode({
     sourceVersion,
-    generatedAt,
     scope,
     documentSetHash,
     documents: [...documents],
@@ -350,7 +349,6 @@ export async function buildCatalogSearchVersionArtifacts({
     schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
     data: {
       sourceVersion,
-      generatedAt,
       format: CATALOG_SEARCH_FORMAT,
       scopes: {
         characters: byScope.characters.descriptor,
@@ -360,8 +358,11 @@ export async function buildCatalogSearchVersionArtifacts({
     },
   });
   const searchRevision = sha256(canonicalizeJson(descriptor));
+  // The served manifest keeps generatedAt (consumers compare it against their
+  // identity), but the revision itself is content-addressed without it.
   const manifestData: CatalogSearchManifestData = {
     ...descriptor.data,
+    generatedAt,
     searchRevision,
   };
   const manifest = catalogSearchManifestCodec.encode(manifestData);

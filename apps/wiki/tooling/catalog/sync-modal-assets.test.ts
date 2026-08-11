@@ -95,7 +95,7 @@ describe('modal Catalog static asset materialization', () => {
       characters: {},
       aliases: {},
     }])) as never;
-    const manifest = { schemaVersion: 1, routes: {}, versions } as const;
+    const manifest = { schemaVersion: 2, routes: {}, versions } as const;
 
     materializeModalAssetsManifest(manifest, first);
     materializeModalAssetsManifest(manifest, second);

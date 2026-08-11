@@ -313,7 +313,6 @@ export function getWikiCatalogSearchProvider(
       if (
         !decoded.success
         || decoded.data.data.sourceVersion !== identity.sourceVersion
-        || decoded.data.data.generatedAt !== identity.generatedAt
         || decoded.data.data.scope !== identity.scope
         || decoded.data.data.documentSetHash !== descriptor.documentSetHash
       ) {
