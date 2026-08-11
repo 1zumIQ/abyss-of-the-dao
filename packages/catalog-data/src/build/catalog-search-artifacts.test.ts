@@ -95,7 +95,6 @@ describe('Catalog search artifact builder', () => {
       schemaVersion: first.manifest.schemaVersion,
       data: {
         sourceVersion: first.manifest.data.sourceVersion,
-        generatedAt: first.manifest.data.generatedAt,
         format: first.manifest.data.format,
         scopes: first.manifest.data.scopes,
       },
@@ -103,6 +102,22 @@ describe('Catalog search artifact builder', () => {
     expect(first.searchRevision).toBe(
       `sha256:${createHash('sha256').update(canonicalizeJson(descriptor)).digest('hex')}`,
     );
+  });
+
+  it('keeps the search revision stable across generatedAt-only differences', async () => {
+    const base = await buildCatalogSearchVersionArtifacts({
+      sourceVersion: 'v52',
+      generatedAt,
+      projection: projection(),
+    });
+    const later = await buildCatalogSearchVersionArtifacts({
+      sourceVersion: 'v52',
+      generatedAt: '2026-08-11T00:00:00.000Z',
+      projection: projection(),
+    });
+
+    expect(later.searchRevision).toBe(base.searchRevision);
+    expect(later.manifest.data.generatedAt).not.toBe(base.manifest.data.generatedAt);
   });
 
   it('writes manifest and legacy payloads pretty-printed and keeps Orama compact', async () => {

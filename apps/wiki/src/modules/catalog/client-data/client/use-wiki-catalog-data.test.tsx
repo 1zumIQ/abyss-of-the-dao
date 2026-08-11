@@ -43,7 +43,6 @@ describe('useWikiCatalogData', () => {
         fortuneDescriptionsCodec,
         {
           sourceVersion: 'v52',
-          generatedAt: GENERATED_AT,
           revision: REVISION,
         },
         enabled,
@@ -90,7 +89,6 @@ describe('useWikiCatalogData', () => {
         fortuneDescriptionsCodec,
         {
           sourceVersion: 'v52',
-          generatedAt: GENERATED_AT,
           revision: REVISION,
         },
         true,

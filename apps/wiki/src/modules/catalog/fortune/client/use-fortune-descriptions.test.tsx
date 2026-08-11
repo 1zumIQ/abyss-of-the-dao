@@ -19,7 +19,6 @@ const expectedFortuneIds = [1, 2, 3] as const;
 function renderDescriptions(enabled: boolean) {
   return renderHook(() => useFortuneDescriptions({
     version: 'v52',
-    generatedAt,
     revision,
     expectedFortuneIds,
     enabled,
@@ -45,7 +44,7 @@ describe('useFortuneDescriptions', () => {
     expect(useWikiCatalogDataMock).toHaveBeenCalledWith(
       fortuneDescriptionsPath('v52', revision),
       expect.any(Object),
-      { sourceVersion: 'v52', generatedAt, revision },
+      { sourceVersion: 'v52', revision },
       false,
     );
   });

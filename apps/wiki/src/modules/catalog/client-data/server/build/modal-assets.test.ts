@@ -53,9 +53,9 @@ describe('modal Catalog asset generation', () => {
     const character = modalCharacterAssetCodec.decodeJson(characterBody).data;
     const links = modalLinksAssetCodec.decodeJson(linksBody).data;
 
-    expect(character.generatedAt).toBe(characterReference.identity.generatedAt);
+    expect(character).not.toHaveProperty('generatedAt');
     expect(character.sourceVersion).toBe(characterReference.identity.sourceVersion);
-    expect(links.generatedAt).toBe(linksReference.identity.generatedAt);
+    expect(links).not.toHaveProperty('generatedAt');
     expect(links.sourceVersion).toBe(linksReference.identity.sourceVersion);
   });
 

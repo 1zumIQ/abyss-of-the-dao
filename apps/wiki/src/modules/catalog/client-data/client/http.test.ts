@@ -17,7 +17,7 @@ const DATA_IDENTITY = {
   sourceVersion: 'v52' as const,
   generatedAt: GENERATED_AT,
 };
-const IDENTITY = { ...DATA_IDENTITY, revision: REVISION };
+const IDENTITY = { sourceVersion: 'v52' as const, revision: REVISION };
 
 function withRevision(response: Response, revision = REVISION): Response {
   response.headers.set(WIKI_CATALOG_PROJECTION_REVISION_HEADER, revision);
@@ -178,7 +178,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
+    )).resolves.toMatchObject({ sourceVersion: 'v52' });
   });
 
   it('rejects declared and decoded responses over the browser budget', async () => {

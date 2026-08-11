@@ -114,7 +114,6 @@ export async function decodeCatalogSearchArtifactResource(
     if (
       !decoded.success
       || decoded.data.data.sourceVersion !== version
-      || decoded.data.data.generatedAt !== manifest.data.generatedAt
       || decoded.data.data.scope !== scope
       || decoded.data.data.documentSetHash
         !== manifest.data.scopes[scope].documentSetHash
