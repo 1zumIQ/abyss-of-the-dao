@@ -8,12 +8,12 @@ import {
   type PublicBucketCorsPolicy,
 } from './sync-public-bucket-cors';
 
-function policy(origin: string): PublicBucketCorsPolicy {
+function policy(origins: string | readonly string[]): PublicBucketCorsPolicy {
   return {
     rules: [{
       allowed: {
         methods: ['GET'],
-        origins: [origin],
+        origins: typeof origins === 'string' ? [origins] : [...origins],
       },
     }],
   };
@@ -54,15 +54,37 @@ max_age_seconds:  3600
     });
   });
 
-  it('maps every explicit target to its canonical bucket and Workshop origin', () => {
+  it('decodes a multi-origin Wrangler rule', () => {
+    expect(decodeWranglerCorsList(`
+Listing CORS rules for bucket 'example'...
+allowed_origins:  https://preview.example.com, http://127.0.0.1:3001
+allowed_methods:  GET
+`)).toEqual({
+      rules: [{
+        allowed: {
+          methods: ['GET'],
+          origins: [
+            'https://preview.example.com',
+            'http://127.0.0.1:3001',
+          ],
+        },
+      }],
+    });
+  });
+
+  it('maps every explicit target to its canonical bucket and Workshop origins', () => {
     expect(publicBucketCorsTarget('preview')).toEqual({
       bucketName: 'daoyuan-workshop-preview-public',
-      origin: 'https://preview.example.com',
+      origins: [
+        'https://preview.example.com',
+        'http://127.0.0.1:3001',
+        'http://localhost:3001',
+      ],
       target: 'preview',
     });
     expect(publicBucketCorsTarget('production')).toEqual({
       bucketName: 'daoyuan-workshop-public',
-      origin: 'https://daoyuan.mayuworld.com',
+      origins: ['https://daoyuan.mayuworld.com'],
       target: 'production',
     });
   });
@@ -79,7 +101,7 @@ max_age_seconds:  3600
   });
 
   it('applies drift and accepts only an exact readback', async () => {
-    const desired = policy('https://preview.example.com');
+    const desired = policy(publicBucketCorsTarget('preview').origins);
     const deps = dependencies([
       policy('https://legacy-preview.example.com'),
       desired,
@@ -102,7 +124,7 @@ max_age_seconds:  3600
 
   it('does not rewrite an already converged policy', async () => {
     const deps = dependencies([
-      policy('https://preview.example.com'),
+      policy(publicBucketCorsTarget('preview').origins),
     ]);
 
     await syncPublicBucketCors('preview', true, deps);

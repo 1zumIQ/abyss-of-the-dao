@@ -19,11 +19,18 @@ export type PublicBucketCorsTarget = z.infer<typeof targetSchema>;
 const targetConfiguration = Object.freeze({
   preview: Object.freeze({
     bucketName: 'daoyuan-workshop-preview-public',
-    origin: 'https://preview.example.com',
+    origins: Object.freeze([
+      // Canonical Preview Workshop origin first; local dev zones follow.
+      'https://preview.example.com',
+      'http://127.0.0.1:3001',
+      'http://localhost:3001',
+    ]),
   }),
   production: Object.freeze({
     bucketName: 'daoyuan-workshop-public',
-    origin: 'https://daoyuan.mayuworld.com',
+    origins: Object.freeze([
+      'https://daoyuan.mayuworld.com',
+    ]),
   }),
 } as const);
 
@@ -60,7 +67,7 @@ function desiredPolicy(target: PublicBucketCorsTarget): PublicBucketCorsPolicy {
     rules: [{
       allowed: {
         methods: ['GET'],
-        origins: [publicBucketCorsTarget(target).origin],
+        origins: [...publicBucketCorsTarget(target).origins],
       },
     }],
   });
@@ -201,16 +208,17 @@ export async function syncPublicBucketCors(
   const expected = desiredPolicy(target);
   const deps = dependencies ?? await createWranglerDependencies(target);
   const current = await deps.readPolicy();
+  const allowedOrigins = configuration.origins.join(', ');
 
   if (fingerprint(current) === fingerprint(expected)) {
     deps.log(
-      `CURRENT ${configuration.target}: ${configuration.bucketName} allows ${configuration.origin}`,
+      `CURRENT ${configuration.target}: ${configuration.bucketName} allows ${allowedOrigins}`,
     );
     return;
   }
 
   deps.log(
-    `DRIFT ${configuration.target}: ${configuration.bucketName} must allow ${configuration.origin}`,
+    `DRIFT ${configuration.target}: ${configuration.bucketName} must allow ${allowedOrigins}`,
   );
   if (!apply) {
     deps.log('Dry run only. Re-run with --apply after remote-write authorization.');
@@ -225,7 +233,7 @@ export async function syncPublicBucketCors(
     );
   }
   deps.log(
-    `VERIFIED ${configuration.target}: ${configuration.bucketName} allows ${configuration.origin}`,
+    `VERIFIED ${configuration.target}: ${configuration.bucketName} allows ${allowedOrigins}`,
   );
 }
 
