@@ -20,7 +20,7 @@ import {
 } from '@daoyuan/search/provider';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
-import type { SearchMatchTier } from '@daoyuan/search/ranking';
+import type { SearchHit, SearchMatchTier } from '@daoyuan/search/ranking';
 
 export const ORAMA_SEARCH_SCHEMA = Object.freeze({
   id: 'string',
@@ -177,6 +177,7 @@ export function createOramaSearchProvider<
     loadPromise ??= loadIndex();
     return loadPromise;
   };
+  type Candidate = SearchHit<TKey, TProvider>;
 
   return Object.freeze({
     preload(): void {
@@ -214,21 +215,29 @@ export function createOramaSearchProvider<
             matchTier: tiers.pinyinInitials,
           }] : []),
         ];
-        const bestByKey = new Map<TKey, {
-          key: TKey;
-          matchTier: SearchMatchTier;
-          score: number;
-          provider: TProvider;
-        }>();
+        const bestByKey = new Map<TKey, Candidate>();
+        const keepBestHit = (candidate: Candidate) => {
+          const existing = bestByKey.get(candidate.key);
+          if (
+            !existing
+            || candidate.matchTier < existing.matchTier
+            || (
+              candidate.matchTier === existing.matchTier
+              && candidate.score > existing.score
+            )
+          ) {
+            bestByKey.set(candidate.key, candidate);
+          }
+        };
 
-        // Exact titles are a catalog contract, not a tokenizer heuristic. Seed
-        // them directly because punctuation and uncommon proper names can be
-        // split into tokens that Orama cannot join back into a result.
+        // Title matches are a catalog contract, not a tokenizer heuristic.
+        // Resolve them directly so compound names and punctuation stay searchable.
         for (const document of index.documents) {
-          if (normalizeSearchQuery(document.title) !== raw) continue;
-          bestByKey.set(document.key, {
+          const title = normalizeSearchQuery(document.title);
+          if (!raw || !title.includes(raw)) continue;
+          keepBestHit({
             key: document.key,
-            matchTier: tiers.titleExact,
+            matchTier: title === raw ? tiers.titleExact : tiers.important,
             score: Number.MAX_SAFE_INTEGER,
             provider,
           });
@@ -250,24 +259,12 @@ export function createOramaSearchProvider<
           throwIfSearchAborted(signal);
           for (const hit of result.hits) {
             const key = hit.id as TKey;
-            const title = hit.document.title;
-            const matchTier = tierQuery.matchTier === tiers.important
-              && normalizeSearchQuery(title) === raw
-              ? tiers.titleExact
-              : tierQuery.matchTier;
-            const existing = bestByKey.get(key);
-            if (
-              !existing
-              || matchTier < existing.matchTier
-              || (matchTier === existing.matchTier && hit.score > existing.score)
-            ) {
-              bestByKey.set(key, {
-                key,
-                matchTier,
-                score: hit.score,
-                provider,
-              });
-            }
+            keepBestHit({
+              key,
+              matchTier: tierQuery.matchTier,
+              score: hit.score,
+              provider,
+            });
           }
         }
 
