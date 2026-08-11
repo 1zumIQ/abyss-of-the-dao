@@ -26,6 +26,15 @@ const documents = [
     pinyin: ['linruo', 'guiyuanzong'],
     pinyinInitials: 'lr',
   },
+  {
+    key: 'character:3',
+    title: '卡斯蒂利亚·哈布斯堡',
+    aliases: [],
+    keywords: ['散修'],
+    content: '卡斯蒂利亚·哈布斯堡是一名散修',
+    pinyin: ['kasidiliyahabusibao', 'sanxiu'],
+    pinyinInitials: 'ksdlyhbsb',
+  },
 ] as const satisfies readonly OramaSearchDocument<string>[];
 
 async function restored() {
@@ -63,6 +72,7 @@ describe('Orama search adapter', () => {
     expect(index.documents.map(({ key }) => key).sort()).toEqual([
       'character:1',
       'character:2',
+      'character:3',
     ]);
   });
 
@@ -74,6 +84,11 @@ describe('Orama search adapter', () => {
     expect(exact.status).toBe('success');
     if (exact.status === 'success') {
       expect(exact.hits.find(({ key }) => key === 'character:1')?.matchTier).toBe(0);
+    }
+    const punctuatedTitle = await provider.search('卡斯蒂利亚·哈布斯堡', signal);
+    expect(punctuatedTitle.status).toBe('success');
+    if (punctuatedTitle.status === 'success') {
+      expect(punctuatedTitle.hits.find(({ key }) => key === 'character:3')?.matchTier).toBe(0);
     }
     const pinyin = await provider.search('lin ruo you', signal);
     expect(pinyin.status).toBe('success');

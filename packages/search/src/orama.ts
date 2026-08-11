@@ -221,6 +221,19 @@ export function createOramaSearchProvider<
           provider: TProvider;
         }>();
 
+        // Exact titles are a catalog contract, not a tokenizer heuristic. Seed
+        // them directly because punctuation and uncommon proper names can be
+        // split into tokens that Orama cannot join back into a result.
+        for (const document of index.documents) {
+          if (normalizeSearchQuery(document.title) !== raw) continue;
+          bestByKey.set(document.key, {
+            key: document.key,
+            matchTier: tiers.titleExact,
+            score: Number.MAX_SAFE_INTEGER,
+            provider,
+          });
+        }
+
         for (const tierQuery of queries) {
           throwIfSearchAborted(signal);
           const result = await search<AnyOrama, NativeOramaSearchDocument>(

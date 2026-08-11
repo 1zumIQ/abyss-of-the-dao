@@ -67,6 +67,21 @@ describe('Wiki Catalog browser search provider', () => {
     ))).toBe(false);
   });
 
+  it('finds an exact compound-surname character title', async () => {
+    vi.stubGlobal('fetch', vi.fn(routeResponse));
+    const provider = getWikiCatalogSearchProvider(identity, expectedKeys);
+
+    const result = await provider.search('公孙清', new AbortController().signal);
+
+    expect(result).toMatchObject({
+      status: 'success',
+      provider: 'orama',
+      hits: expect.arrayContaining([
+        expect.objectContaining({ key: 'character:237', matchTier: 0 }),
+      ]),
+    });
+  });
+
   it('sticks to the current revision substring fallback after primary failure', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => (
       String(input).includes('characters.orama.')
