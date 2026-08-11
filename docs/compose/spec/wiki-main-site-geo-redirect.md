@@ -9,7 +9,8 @@ commits: 19a0232d6..74de63f77
 > 修订（2026-08-11，fix/cloudflare-waf-redirect-action-params）：首次 `--apply`
 > 被 Cloudflare API 拒绝（`invalid JSON: unknown field "url"`）。Rulesets API 的
 > redirect `from_value` 静态 URL 字段是 `target_url.value`（不是 `url`），且不
-> 接受 `preserve_path_suffix`（path 后缀由平台强制保留，无法关闭）。本修订按
+> 接受 `preserve_path_suffix`（静态 `target_url.value` 精确跳转，不拼接
+> 原 path）。本修订按
 > 真实 API 契约修正 S2.1/S2.2/S2.3：配置字段 `preservePath` 改为
 > `preserveQueryString`（只表达平台可控的 query 保留），翻译输出
 > `target_url.value` + `preserve_query_string`。
@@ -39,8 +40,8 @@ commits: 19a0232d6..74de63f77
 （ref `daoyuan_wiki_site_geo_redirect`，`apps/wiki/tooling/firewall/` 新站点防火墙
 模块持有）：`daoyuan.mayuworld.com` 主域全部路径（含 `/workshop*` 与
 `/workshop-static*` 路由，用户已确认纳入范围）来源 IP 国家非 CN 时，302 重定向到
-`https://status.daoyuan.mayuworld.com`，丢弃 query（path 后缀由 Rulesets API
-强制保留，落到状态页同名路径）。条件为精确 host
+`https://status.daoyuan.mayuworld.com`，丢弃 path 与 query（静态 value 精确
+跳转到状态页根路径，2026-08-11 实测确认）。条件为精确 host
 `http.host eq "daoyuan.mayuworld.com"` 与 `ip.geoip.country ne "CN"`，精确 host
 匹配天然排除 `cdn.*`、`workshop-objects.*`、`preview.*`、`check-ip.mayuworld.com`
 等子域名；无法判定国家视为非 CN（fail-open）。仅同步 Cloudflare WAF，Vercel
@@ -79,7 +80,8 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
    `preserve_path_suffix`，被 Rulesets API 以 `unknown field "url"` 拒绝。
    官方 schema 的静态 URL 字段是 `target_url.value`（动态用 `expression`），
    `from_value` 只接受 `target_url` / `status_code` / `preserve_query_string`；
-   path 后缀保留不可配置（恒保留）。因此配置字段改为 `preserveQueryString`
+   静态 `target_url.value` 精确跳转，不拼接原 path。因此配置字段改为
+   `preserveQueryString`
    （只表达可控语义），避免把不可控行为写进配置。API schema 是唯一权威，
    测试不应只复述实现。
 4. **第二次 `--apply` 失败教训**：修正字段后 API 报 error 20016——`redirect`
@@ -89,14 +91,18 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
    直接产出正确 phase，decode schema 也按 phase 精确化（block↔custom、
    redirect↔redirect、rate_limit↔ratelimit），`redirect` 动作错误地落入 custom
    phase 的情况由 API 拒绝兜底。
-5. 残留风险（下次 `--apply` 时确认）：期望规则显式携带
-   `preserve_query_string: false`；若 Cloudflare 回读省略显式 false 的可选
-   字段，回读指纹将与期望不一致，sync 会在 readback 校验处 fail-closed 报错
-   （不会静默写错）。届时按实际回显调整 `wafRedirectRuleSchema` 归一化。
+5. ~~残留风险~~（2026-08-11 首次成功 `--apply` 解除）：期望规则显式携带
+   `preserve_query_string: false`；apply 后回读指纹与期望一致（`Applied and
+   verified`），Cloudflare 对显式 false 字段的回显与发送内容匹配，无需
+   归一化。
 6. vitest 不经类型检查（oxc 只做转译），重复导入等类型级问题要等 tsc 才暴露；
    先跑 `pnpm typecheck` 再跑测试可减少往返。
 7. 与 applause sync 的共存通过双向 preservation fingerprint 验证：双方都把
    对方 refs 视为 unmanaged 并保留，任一方向 apply 后 readback 均零 drift。
+8. **静态 `target_url.value` 行为实测**（2026-08-11 黑盒验证）：精确跳转到
+   目标 URL，不拼接原 path、不保留 query——与初版设计"丢弃 path 与 query"
+   一致；此前"path 后缀恒保留"的推断（基于 API schema 无该字段）被实测
+   推翻，文档以实测为准。
 
 ## [S1] Problem
 
@@ -125,8 +131,8 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
   `redirect` 动作不能用于 `http_request_firewall_custom`，error 20016）与
   `action_parameters.from_value`：
   - `status_code`：`permanent ? 301 : 302`；
-  - `target_url.value`：`location`（Rulesets API 静态 URL 字段；path 后缀
-    由平台强制保留，API 不可配置）；
+  - `target_url.value`：`location`（静态 URL 精确跳转，不拼接原 path；
+    动态 URL 用 `expression`）；
   - `preserve_query_string`：`preserveQueryString === true`。
   - 类型 `CloudflareWafManagedRule.action` 扩展为 `'block' | 'redirect'`，新增
     可选 `action_parameters`；`wafBlockRuleSchema` 泛化为同时接受两种动作；
@@ -169,7 +175,7 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
 
 | 输入 | 结果 |
 | --- | --- |
-| `daoyuan.mayuworld.com/**` 非 CN 来源 | `302` → `https://status.daoyuan.mayuworld.com`，丢弃 query；path 后缀恒保留（落到状态页同名路径） |
+| `daoyuan.mayuworld.com/**` 非 CN 来源 | `302` → `https://status.daoyuan.mayuworld.com`（根路径，丢弃 path 与 query；2026-08-11 实测） |
 | `daoyuan.mayuworld.com/**` CN 来源 | 正常放行 |
 | `cdn.*` / `workshop-objects.*` / `preview.*` / `check-ip.mayuworld.com` | 不受影响（host 精确匹配） |
 | 无法判定国家 | 视为非 CN，重定向（fail-open） |
@@ -180,8 +186,8 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
 - Vercel 线（`DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel` 的 Project Firewall）不新增
   此规则；本规则仅同步 Cloudflare WAF。
 - 不修改 applause 五条托管规则及其 sync 行为；`sync:applause:waf` 保持原样。
-- 不启用 301 永久重定向；不保留 query（path 后缀由 Rulesets API 强制保留，
-  不在配置中表达）；不新增 emergency stop 规则。
+- 不启用 301 永久重定向；不保留 path/query（静态 `target_url.value` 精确
+  跳转）；不新增 emergency stop 规则。
 - 远端 `--apply` 属于外部写入，须单独授权后执行；本地交付只包含代码、测试与
   dry-run 能力。
 
@@ -215,5 +221,5 @@ DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
 ```
 
 `--zone-id <id>` 可替代 `CLOUDFLARE_ZONE_ID`。apply 后必须确认回读零 drift 且
-applause 规则与其它 unmanaged 规则未变化；首次 apply 需确认 Cloudflare 对
-`preserve_query_string` 显式 false 字段的回显行为（见 Journey log 5）。
+applause 规则与其它 unmanaged 规则未变化；回读回显行为已实测确认（见
+Journey log 5）。

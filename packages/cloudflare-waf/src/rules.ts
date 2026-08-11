@@ -68,8 +68,9 @@ const wafRedirectRuleSchema = z.object({
     from_value: z.object({
       status_code: z.number().int(),
       // Static redirect target; the Rulesets API accepts `value` (or
-      // `expression` for dynamic URLs), not `url`. Path suffix preservation
-      // is not configurable through the API and is always kept.
+      // `expression` for dynamic URLs), not `url`. A static value redirects
+      // to the exact URL — the original path suffix is not appended (verified
+      // against the live zone on 2026-08-11).
       target_url: z.object({
         value: z.string().min(1),
       }).loose(),
