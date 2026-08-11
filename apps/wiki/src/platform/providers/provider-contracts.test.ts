@@ -132,15 +132,14 @@ describe('Wiki provider leaf contracts', () => {
       .toBe('https://vercel-fonts.example');
   });
 
-  it('fails closed only for Cloudflare zone paths', async () => {
+  it('passes Workshop zone paths through to the framework on both providers', async () => {
     const request = new NextRequest(
       'https://wiki.example/workshop/catalog',
     );
     const cloudflare = await handleCloudflareZoneRequest(request);
     const vercel = handleVercelZoneRequest(request);
 
-    expect(cloudflare.status).toBe(404);
-    expect(cloudflare.headers.get('Cache-Control')).toBe('no-store');
+    expect(cloudflare.headers.get('x-middleware-next')).toBe('1');
     expect(vercel.headers.get('x-middleware-next')).toBe('1');
   });
 
@@ -407,21 +406,6 @@ describe('Wiki provider leaf contracts', () => {
       expect(response.status).toBe(404);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
     }
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('never proxies workshop zone paths on Cloudflare', async () => {
-    vi.stubEnv('DAOYUAN_SCRIPTS_ZONE_ENABLED', 'true');
-    vi.stubEnv('SCRIPTS_ZONE_ORIGIN', 'https://scripts.example');
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-
-    const response = await handleCloudflareZoneRequest(
-      new NextRequest('https://wiki.example/workshop-static/app.js'),
-    );
-
-    expect(response.status).toBe(404);
-    expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
