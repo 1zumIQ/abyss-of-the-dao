@@ -33,6 +33,17 @@
               "width": 512,
               "height": 512
             }
+          },
+          {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.image.bc1aac5420.webp",
+            "width": 1024,
+            "height": 1536,
+            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAABQAgCdASoHAAoAAkA4JZgCdLoAArrp0B3hwAAA/qnhugfFpjL8bRor3EU3c0MZ/LqEn9xCVsFIuUs/f7vzZQ2UTFP25XGogAA=",
+            "og": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E8%8E%B2.og.16a104c900.jpg",
+              "width": 512,
+              "height": 768
+            }
           }
         ],
         "female": [],
