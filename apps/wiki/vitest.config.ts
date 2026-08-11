@@ -79,6 +79,7 @@ export default defineConfig({
     setupFiles: [
       '@daoyuan/config/testing/vitest-setup',
       './tooling/testing/vitest-setup.ts',
+      '@daoyuan/config/testing/fail-on-unexpected-console',
     ],
   },
 });

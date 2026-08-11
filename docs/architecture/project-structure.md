@@ -443,6 +443,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts | check-ip
 ```text
 @daoyuan/config/eslint/next
 @daoyuan/config/postcss
+@daoyuan/config/testing/fail-on-unexpected-console
 @daoyuan/config/testing/flush-pending-updates
 @daoyuan/config/testing/install-synchronous-animation-frame
 @daoyuan/config/testing/intersection-observer
@@ -827,7 +828,7 @@ Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployme
 
 ## 12. Tests 与边界
 
-普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 提供共享 `vitest-setup` 与至少两个 delivery unit 复用的测试 fixture（act 沉降 flush、同步动画帧、never-firing IntersectionObserver）；app-specific 测试配置与 setup 不得下沉到共享 package，app 的 `vitest.config.ts` 显式 opt-in 需要的 fixture。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
+普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 提供共享 `vitest-setup` 与至少两个 delivery unit 复用的测试 fixture（act 沉降 flush、同步动画帧、never-firing IntersectionObserver、fail-on-unexpected-console 全文件 console 门禁）；app-specific 测试配置与 setup 不得下沉到共享 package，app 的 `vitest.config.ts` 显式 opt-in 需要的 fixture。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
