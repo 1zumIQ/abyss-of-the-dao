@@ -53,10 +53,12 @@ const wafCustomRuleSchema = z.object({
   action_parameters: z.object({
     from_value: z.object({
       status_code: z.number().int(),
+      // Static redirect target; the Rulesets API accepts `value` (or
+      // `expression` for dynamic URLs), not `url`. Path suffix preservation
+      // is not configurable through the API and is always kept.
       target_url: z.object({
-        url: z.string().min(1),
+        value: z.string().min(1),
       }).loose(),
-      preserve_path_suffix: z.boolean().optional(),
       preserve_query_string: z.boolean().optional(),
     }).loose(),
   }).loose().optional(),
@@ -103,9 +105,8 @@ export type CloudflareWafManagedRule = {
     from_value: {
       status_code: number;
       target_url: {
-        url: string;
+        value: string;
       };
-      preserve_path_suffix?: boolean;
       preserve_query_string?: boolean;
     };
   };
@@ -301,13 +302,12 @@ export function createCloudflareWafRuleToolkit(
     }
     if (mitigate.action === 'redirect') {
       const redirect = mitigate.redirect as
-        | { location?: unknown; permanent?: unknown; preservePath?: unknown }
+        | { location?: unknown; permanent?: unknown; preserveQueryString?: unknown }
         | null
         | undefined;
       if (typeof redirect?.location !== 'string' || redirect.location.length === 0) {
         throw new Error(`Unsupported Firewall action for Cloudflare: ${rule.name}`);
       }
-      const preservePath = redirect.preservePath === true;
       return {
         ...base,
         phase: CLOUDFLARE_WAF_PHASES.custom,
@@ -315,9 +315,8 @@ export function createCloudflareWafRuleToolkit(
         action_parameters: {
           from_value: {
             status_code: redirect.permanent === true ? 301 : 302,
-            target_url: { url: redirect.location },
-            preserve_path_suffix: preservePath,
-            preserve_query_string: preservePath,
+            target_url: { value: redirect.location },
+            preserve_query_string: redirect.preserveQueryString === true,
           },
         },
       };
