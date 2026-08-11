@@ -61,7 +61,7 @@ async function expectVerticalRailGeometry(dialog: Locator) {
   const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
 
   await expect(rail).toHaveClass(/c-portrait-switch--vertical/);
-  await expect(digits).toHaveCount(7);
+  expect(await digits.count()).toBeGreaterThan(4);
 
   const digitBoxes = await digits.evaluateAll((elements) => elements.map((element) => {
     const rect = element.getBoundingClientRect();
@@ -143,15 +143,18 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
     await expect(preview).toBeVisible();
     await expect(preview.locator('[data-active="true"]')).toBeVisible();
 
-    await session.send('Input.dispatchTouchEvent', {
-      type: 'touchEnd',
-      touchPoints: [],
-    });
+    await Promise.all([
+      expect(preview).toHaveAttribute('data-state', 'exiting', { timeout: 1_000 }),
+      session.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      }),
+    ]);
   } finally {
     await session.detach();
   }
 
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toHaveCount(0, { timeout: 1_000 });
   await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
 }
 

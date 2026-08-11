@@ -23,6 +23,10 @@
   animation: modal-portrait-preview-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.c-modal-portrait-preview[data-state='exiting'] {
+  animation: modal-portrait-preview-exit 260ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
 .c-modal-portrait-preview__track {
   position: relative;
   isolation: isolate;
@@ -304,6 +308,18 @@
   }
 }
 
+@keyframes modal-portrait-preview-exit {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-50%, 0.375rem) scale(0.98);
+  }
+}
+
 @keyframes modal-portrait-preview-vertical-enter {
   from {
     opacity: 0;
@@ -384,6 +400,10 @@
     transform: translateY(-50%);
     transform-origin: right center;
     animation-name: modal-portrait-preview-vertical-enter;
+  }
+
+  .c-modal-portrait-preview--vertical[data-state='exiting'] {
+    animation-name: modal-portrait-preview-vertical-exit;
   }
 
   .c-modal-portrait-preview--vertical
@@ -499,9 +519,23 @@
   }
 }
 
+@keyframes modal-portrait-preview-vertical-exit {
+  from {
+    opacity: 1;
+    transform: translate(0, -50%) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(0.25rem, -50%) scale(0.98);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .c-modal-portrait-preview {
-    animation: none;
+  .c-modal-portrait-preview,
+  .c-modal-portrait-preview[data-state='exiting'] {
+    /* Keep a real completion event so React can unmount the exiting preview. */
+    animation-duration: 1ms;
   }
 
   .c-modal-portrait-preview__item {

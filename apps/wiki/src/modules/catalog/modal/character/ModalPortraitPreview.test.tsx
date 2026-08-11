@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { decodedImageHandoffFor } from '@daoyuan/ui/image/handoff';
 
@@ -137,6 +137,28 @@ describe('ModalPortraitPreview', () => {
       .toContain('portrait-5.image');
     expect(items.find((item) => item.dataset.selected === 'true')?.querySelector('img')?.src)
       .toContain('portrait-4.image');
+  });
+
+  it('completes exit only when the root animation finishes', () => {
+    const onExitComplete = vi.fn();
+    const { container } = render(
+      <ModalPortraitPreview
+        portraits={portraits}
+        previewIndex={2}
+        selectedIndex={0}
+        state="exiting"
+        onExitComplete={onExitComplete}
+      />,
+    );
+    const preview = container.querySelector('.c-modal-portrait-preview')!;
+    const item = container.querySelector('.c-modal-portrait-preview__item')!;
+
+    // React selects the WebKit-prefixed animation event in jsdom's style environment.
+    fireEvent(item, new Event('webkitAnimationEnd', { bubbles: true }));
+    expect(onExitComplete).not.toHaveBeenCalled();
+
+    fireEvent(preview, new Event('webkitAnimationEnd', { bubbles: true }));
+    expect(onExitComplete).toHaveBeenCalledOnce();
   });
 
   it('renders deterministic blur thumbnails and records the decoded resource handoff', async () => {

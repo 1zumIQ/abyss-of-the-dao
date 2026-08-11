@@ -111,7 +111,26 @@ describe('ModalPortraitControls', () => {
 
     afterEach(() => {
       vi.useRealTimers();
+      vi.restoreAllMocks();
     });
+
+    const fireTouch = (
+      element: Element,
+      type: 'touchstart' | 'touchmove' | 'touchend',
+      clientX = 0,
+    ) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, {
+        touches: type === 'touchend' ? [] : [{ clientX, clientY: 0 }],
+      });
+      fireEvent(element, event);
+    };
+
+    const finishPreviewExit = () => {
+      const preview = document.querySelector('.c-modal-portrait-preview')!;
+      // React selects the WebKit-prefixed animation event in jsdom's style environment.
+      fireEvent(preview, new Event('webkitAnimationEnd', { bubbles: true }));
+    };
 
     it('shows the tapped portrait briefly and auto-dismisses', () => {
       renderControls();
@@ -127,6 +146,46 @@ describe('ModalPortraitControls', () => {
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'exiting');
+
+      finishPreviewExit();
+      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    });
+
+    it('keeps the last drag preview mounted while it exits after release', () => {
+      let now = 0;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 88,
+        height: 44,
+      } as DOMRect);
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const onVariantChange = vi.fn();
+      render(
+        <ModalPortraitControls
+          portraitGroups={portraitGroups(4)}
+          activeIndex={0}
+          activeVariant="male"
+          alternateVariant="special"
+          isMobileViewport
+          onIndexChange={vi.fn()}
+          onVariantChange={onVariantChange}
+        />,
+      );
+
+      const variantSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
+      fireTouch(variantSwitch, 'touchstart');
+      fireTouch(variantSwitch, 'touchmove', 30);
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'visible');
+
+      now = 200;
+      fireTouch(variantSwitch, 'touchend');
+      expect(onVariantChange).toHaveBeenCalledWith('special');
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'exiting');
+
+      finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
     });
 
@@ -164,6 +223,10 @@ describe('ModalPortraitControls', () => {
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'exiting');
+
+      finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
     });
 
@@ -183,7 +246,7 @@ describe('ModalPortraitControls', () => {
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
     });
 
-    it('lets a following hover take over and cancels the pending auto-dismiss', () => {
+    it('lets a new hover take over an exit before dismissing gracefully', () => {
       renderControls();
       fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
 
@@ -203,6 +266,24 @@ describe('ModalPortraitControls', () => {
       expect(activeThumbnail?.src).toContain('portrait-3.image');
 
       fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'exiting');
+
+      fireEvent.pointerEnter(screen.getByRole('button', { name: '第 2 张立绘' }), {
+        pointerType: 'mouse',
+      });
+      const resumedPreview = document.querySelector('.c-modal-portrait-preview');
+      expect(resumedPreview).toHaveAttribute('data-state', 'visible');
+      expect(resumedPreview?.querySelector<HTMLImageElement>('[data-active="true"] img')?.src)
+        .toContain('portrait-1.image');
+
+      // A late event from the canceled exit cannot unmount the new preview.
+      finishPreviewExit();
+      expect(document.querySelector('.c-modal-portrait-preview'))
+        .toHaveAttribute('data-state', 'visible');
+
+      fireEvent.pointerLeave(group, { pointerType: 'mouse' });
+      finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
     });
 

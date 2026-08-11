@@ -412,7 +412,8 @@ describe('CharacterDetailContent', () => {
     expect(onPortraitVariantChange).not.toHaveBeenCalled();
 
     fireEvent.pointerLeave(variantSwitch, { pointerType: 'mouse' });
-    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-modal-portrait-preview'))
+      .toHaveAttribute('data-state', 'exiting');
   });
 
   it('renders numbered illustration buttons for characters with multiple default portraits', async () => {
@@ -473,7 +474,8 @@ describe('CharacterDetailContent', () => {
     expect(onPortraitIndexChange).not.toHaveBeenCalled();
 
     fireEvent.pointerLeave(group, { pointerType: 'mouse' });
-    expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+    expect(document.querySelector('.c-modal-portrait-preview'))
+      .toHaveAttribute('data-state', 'exiting');
   });
 
   it('shows the indexed default portrait when an illustration is selected', () => {
