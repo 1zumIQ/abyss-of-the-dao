@@ -768,7 +768,15 @@ describe('DaoYuanTermWidget browser API', () => {
       expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
       expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts');
       expect(iframe?.getAttribute('sandbox')).toContain('allow-storage-access-by-user-activation');
-      expect(iframe?.getAttribute('allow')).toContain('storage-access');
+      expect(iframe?.getAttribute('allow')?.split('; ')).toEqual([
+        'clipboard-write',
+        'fullscreen',
+        'storage-access',
+        'web-share',
+        'local-network-access',
+        'local-network',
+        'loopback-network',
+      ]);
       expect(iframe?.getAttribute('sandbox')).not.toMatch(/allow-top-navigation/);
       expect(iframe?.getAttribute('tabindex')).toBe('-1');
     } finally {
