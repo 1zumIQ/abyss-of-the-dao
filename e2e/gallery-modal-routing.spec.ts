@@ -119,6 +119,25 @@ test('Gallery modal keeps background state across target routes and history', as
   expect(currentHiddenRoute.status()).toBe(404);
 });
 
+test('rapid double close returns to the Gallery background route once', async ({ page }) => {
+  await page.goto(BACKGROUND_PATH);
+  await page.getByRole('button', { name: '搜索人物' }).click();
+  const search = page.getByRole('searchbox', { name: '搜索人物' });
+  await search.fill(TARGET_NAME);
+
+  const card = page.getByTestId(`character-card-${TARGET_NAME}`);
+  await expect(card).toBeVisible();
+  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V51_CHARACTER_PATH);
+
+  // A second close while the first close transition still keeps the modal
+  // mounted must not navigate a second time past the Gallery background.
+  await characterDialog.getByRole('button', { name: '关闭详情' }).dblclick();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+});
+
 test('linked modal history returns to the previous modal layer', async ({ page }) => {
   await page.goto(BACKGROUND_PATH);
   await page.getByRole('button', { name: '搜索人物' }).click();
