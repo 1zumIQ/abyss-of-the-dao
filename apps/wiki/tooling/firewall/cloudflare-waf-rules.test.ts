@@ -42,8 +42,7 @@ describe('site Cloudflare WAF rules', () => {
       action_parameters: {
         from_value: {
           status_code: 302,
-          target_url: { url: 'https://status.daoyuan.mayuworld.com' },
-          preserve_path_suffix: false,
+          target_url: { value: 'https://status.daoyuan.mayuworld.com' },
           preserve_query_string: false,
         },
       },
@@ -65,7 +64,7 @@ describe('site Cloudflare WAF rules', () => {
     expect(plan.reuse).toHaveLength(1);
   });
 
-  it('maps permanent and preservePath to the Cloudflare redirect parameters', () => {
+  it('maps permanent and preserveQueryString to the Cloudflare redirect parameters', () => {
     const fixtureRule = {
       name: 'Redirect fixture',
       active: true,
@@ -78,7 +77,7 @@ describe('site Cloudflare WAF rules', () => {
           redirect: {
             location: 'https://example.com',
             permanent: true,
-            preservePath: true,
+            preserveQueryString: true,
           },
         },
       },
@@ -93,8 +92,7 @@ describe('site Cloudflare WAF rules', () => {
     const translated = toolkit.translateManagedRule(fixtureRule);
     expect(translated.action_parameters?.from_value).toEqual({
       status_code: 301,
-      target_url: { url: 'https://example.com' },
-      preserve_path_suffix: true,
+      target_url: { value: 'https://example.com' },
       preserve_query_string: true,
     });
   });

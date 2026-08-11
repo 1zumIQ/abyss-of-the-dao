@@ -27,7 +27,9 @@ export const WIKI_SITE_FIREWALL_RULES: FirewallRule[] = [
         redirect: {
           location: WIKI_SITE_GEO_REDIRECT_TARGET_URL,
           permanent: false,
-          preservePath: false,
+          // Cloudflare always preserves the path suffix; only the query
+          // string is controllable via the Rulesets API.
+          preserveQueryString: false,
         },
       },
     },
