@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { type AnimationEvent, useLayoutEffect, useRef } from 'react';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
@@ -23,6 +23,8 @@ export interface ModalPortraitPreviewProps {
   allowSingle?: boolean;
   presentation?: ModalPortraitPreviewPresentation;
   vertical?: boolean;
+  state?: 'visible' | 'exiting';
+  onExitComplete?: () => void;
 }
 
 function syncPreviewRail(
@@ -65,6 +67,8 @@ export function ModalPortraitPreview({
   allowSingle = false,
   presentation = 'strip',
   vertical = false,
+  state = 'visible',
+  onExitComplete,
 }: ModalPortraitPreviewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -114,6 +118,15 @@ export function ModalPortraitPreview({
       aria-hidden="true"
       data-presentation={presentation}
       data-count={visiblePortraits.length}
+      data-state={state}
+      onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
+        if (
+          state === 'exiting'
+          && event.target === event.currentTarget
+        ) {
+          onExitComplete?.();
+        }
+      }}
     >
       <div className="c-modal-portrait-preview__track">
         <div ref={viewportRef} className="c-modal-portrait-preview__viewport">
