@@ -181,6 +181,7 @@ export function CharacterDetailContent({
     <ProgressiveImage
       source={portrait}
       handoff={openingImage?.handoff}
+      preserveThumbnail
       alt={character.name}
       className="c-character-modal__media-image"
       fallback={(

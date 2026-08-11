@@ -550,12 +550,18 @@ describe('CharacterDetailContent', () => {
       const leaving = document.querySelector('.c-character-modal__media-image--leaving');
       expect(leaving).toHaveAttribute('src', suDefaultPortrait.url);
       expect(leaving).toHaveAttribute('aria-hidden', 'true');
-      expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
+      const incoming = screen.getByRole('img', { name: '苏千媚' });
+      const backingThumbnail = document.querySelector('[data-image-layer="thumbnail"]');
+      expect(incoming).toHaveAttribute('src', suSecondDefaultPortrait.url);
+
+      fireEvent.load(incoming);
+      expect(backingThumbnail).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(400);
       });
       expect(document.querySelector('.c-character-modal__media-image--leaving')).not.toBeInTheDocument();
+      expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(backingThumbnail);
     } finally {
       vi.useRealTimers();
     }
