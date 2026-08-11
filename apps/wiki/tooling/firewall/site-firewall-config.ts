@@ -2,7 +2,7 @@ import {
   type FirewallRule,
 } from '@daoyuan/cloudflare-waf/fingerprint';
 
-export const WIKI_SITE_GEO_REDIRECT_RULE_NAME = 'Main site non-CN geo redirect';
+export const WIKI_SITE_GEO_REDIRECT_RULE_NAME = 'Main site CN geo redirect';
 
 export const WIKI_SITE_GEO_REDIRECT_TARGET_URL =
   'https://status.daoyuan.mayuworld.com';
@@ -11,14 +11,16 @@ export const WIKI_SITE_FIREWALL_RULES: FirewallRule[] = [
   {
     name: WIKI_SITE_GEO_REDIRECT_RULE_NAME,
     description:
-      'Redirect non-CN visitors of the Production main domain to the status page',
+      'Redirect CN visitors of the Production main domain to the status page',
     active: true,
     conditionGroup: [{
       conditions: [
         // Exact production host match keeps cdn.*, workshop-objects.*,
         // preview.* and check-ip.mayuworld.com out of scope by construction.
         { type: 'environment', op: 'eq', value: 'production' },
-        { type: 'country', op: 'ne', value: 'CN' },
+        // CN sources are redirected; non-CN (and unidentifiable) sources
+        // pass through.
+        { type: 'country', op: 'eq', value: 'CN' },
       ],
     }],
     action: {
