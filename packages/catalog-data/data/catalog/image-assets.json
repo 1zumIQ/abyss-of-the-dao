@@ -1,7 +1,7 @@
 {
   "schemaVersion": 5,
   "data": {
-    "generatedAt": "2026-08-07T15:23:15.060Z",
+    "generatedAt": "2026-08-11T03:18:26.251Z",
     "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
     "entries": {
       "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B8%87%E7%92%87%E7%8E%91.image.6eb5a0adc2.webp": {
@@ -4013,7 +4013,7 @@
             "version": "v53",
             "name": "樊月汐",
             "portraitType": "special",
-            "index": 1
+            "index": 0
           }
         ],
         "variants": {
@@ -19149,38 +19149,6 @@
             "width": 512,
             "height": 768,
             "bytes": 88378
-          }
-        }
-      },
-      "https://img.myfollo.xyz/i/2026/08/02/6a6e2fd59514e.png": {
-        "sourceUrl": "https://img.myfollo.xyz/i/2026/08/02/6a6e2fd59514e.png",
-        "sourceHash": "f6f40a69bdfb6741d852228971ee69eaceb93160315423c75621b5d8fddb63af",
-        "profileFingerprint": "7a3c495c3b6be826ddfa700554cf68000ed97753a9e445b7da775c387475bc66",
-        "usages": [
-          {
-            "version": "v53",
-            "name": "樊月汐",
-            "portraitType": "special",
-            "index": 0
-          }
-        ],
-        "variants": {
-          "image": {
-            "key": "characters/images/v1/樊月汐.image.80c16bbb3c.webp",
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.image.80c16bbb3c.webp",
-            "outputHash": "80c16bbb3c542fabd719c651ca20be121e177840222095e3649f51d10cffa3f8",
-            "width": 1024,
-            "height": 1536,
-            "bytes": 1700656,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYwC7AD0tv/eIcAA/vfdNlcTvjYHrLQ++wKk3qN3QqWqDoTcGSAY0m9kL5Z0jF44U6CtQl1AAA=="
-          },
-          "og": {
-            "key": "characters/images/v1/樊月汐.og.525e7d6bde.jpg",
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%A8%8A%E6%9C%88%E6%B1%90.og.525e7d6bde.jpg",
-            "outputHash": "525e7d6bdec8ab83d33603c9233b10d7b5e133621c85c073d0497fc1594020a6",
-            "width": 512,
-            "height": 768,
-            "bytes": 80962
           }
         }
       },
