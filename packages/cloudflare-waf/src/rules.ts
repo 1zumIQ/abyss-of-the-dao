@@ -15,8 +15,10 @@ export const CLOUDFLARE_WAF_PHASES = Object.freeze({
   custom: 'http_request_firewall_custom',
   ratelimit: 'http_ratelimit',
   // Redirect rules (Single Redirects) live in their own phase; the redirect
-  // action is rejected by the API in http_request_firewall_custom (error 20016).
-  redirect: 'http_request_redirect',
+  // action is rejected by the API in http_request_firewall_custom (error
+  // 20016), and http_request_redirect does not exist at zone level. The
+  // documented zone-level redirect phase is http_request_dynamic_redirect.
+  redirect: 'http_request_dynamic_redirect',
 } as const);
 
 export type CloudflareWafPhase =

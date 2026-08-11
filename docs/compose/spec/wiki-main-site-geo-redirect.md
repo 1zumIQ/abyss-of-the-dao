@@ -16,9 +16,16 @@ commits: 8f3c48208..e71b32cd1
 >
 > 修订（2026-08-11，同分支）：第二次 `--apply` 被拒（error 20016）——`redirect`
 > 动作不能用于 `http_request_firewall_custom` phase（kind zone）。重定向规则
-> 属于专属 phase `http_request_redirect`（Single Redirects）。本修订将
-> `CLOUDFLARE_WAF_PHASES` 增加 `redirect`，翻译与站点 sync 指向该 phase，
-> decode schema 按 phase 精确化（block 只进 custom、redirect 只进 redirect）。
+> 属于专属 phase。本修订将 `CLOUDFLARE_WAF_PHASES` 增加 `redirect`，翻译与
+> 站点 sync 指向该 phase，decode schema 按 phase 精确化（block 只进 custom、
+> redirect 只进 redirect）。
+>
+> 修订（2026-08-11，main-cf 直接修复）：第三次 `--apply` 的 readPhase 被拒
+> （`phase "http_request_redirect" not allowed at zone level`）——phase 名不能
+> 凭直觉，zone 级重定向 phase 的文档名是 `http_request_dynamic_redirect`
+> （Single Redirects 官方 API 文档："entry point ruleset of the
+> `http_request_dynamic_redirect` phase at the zone level"）。常量改为该值；
+> 测试全部符号引用常量，无需改断言。
 >
 > 修订（2026-08-10）：`refactor/cloudflare-waf-sync-unification` 将 Cloudflare
 > phase 同步编排抽入 `packages/cloudflare-waf` 的 `./sync`；本 spec 的 S2.2
@@ -77,7 +84,7 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
    测试不应只复述实现。
 4. **第二次 `--apply` 失败教训**：修正字段后 API 报 error 20016——`redirect`
    动作不能用于 `http_request_firewall_custom` phase（kind zone）。重定向规则
-   属于专属 phase `http_request_redirect`（Single Redirects 产品）。每个动作
+   属于专属 phase（zone 级为 `http_request_dynamic_redirect`）。每个动作
    有且只有一个合法 phase；`CLOUDFLARE_WAF_PHASES` 增加 `redirect` 后，翻译
    直接产出正确 phase，decode schema 也按 phase 精确化（block↔custom、
    redirect↔redirect、rate_limit↔ratelimit），`redirect` 动作错误地落入 custom
@@ -114,7 +121,7 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
 
 - **`redirect` 动作**：`FirewallRule.action.mitigate` 取
   `{ action: 'redirect', redirect: { location, permanent?, preserveQueryString? } }`，
-  翻译为 Cloudflare `action: 'redirect'`（phase `http_request_redirect`——
+  翻译为 Cloudflare `action: 'redirect'`（phase `http_request_dynamic_redirect`——
   `redirect` 动作不能用于 `http_request_firewall_custom`，error 20016）与
   `action_parameters.from_value`：
   - `status_code`：`permanent ? 301 : 302`；
@@ -150,7 +157,7 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
   恒返回 `null`。
 - `sync-site-firewall.ts`：Cloudflare-only 的 CLI 与 `runSiteFirewallSync`
   （dry-run / `--apply`），调用共享编排 `syncCloudflareWafPhases`（`./sync`）
-  并传入 `http_request_redirect` 单 phase 与本站 toolkit；CLI 复用
+  并传入 `http_request_dynamic_redirect` 单 phase 与本站 toolkit；CLI 复用
   `--zone-id` / `CLOUDFLARE_ZONE_ID`。
 - 脚本：wiki `package.json` 增 `sync:site:waf`，根 `package.json` 增同名转发。
 - 与既有 sync 的共存：双方都以"非本 app managed refs 的规则"进入
