@@ -193,14 +193,18 @@ Wiki Worker 只交付 Wiki-owned routes。目标路由表：
 
 | 用户路径 | owner | Worker 行为 |
 | :--- | :--- | :--- |
-| `/workshop`, `/workshop/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
-| `/workshop-static/**` | Workshop（不集成） | `proxy.ts` 明确 404 |
+| `/workshop`, `/workshop/**` | Workshop（生产不集成） | 启用且配置 loopback origin 时 next.config rewrites 外站代理（vinext 原生），否则 `proxy.ts` 透传后 app router 404 |
+| `/workshop-static/**` | Workshop（生产不集成） | 同上 |
 | `/scripts/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时仅匿名 proxy `GET`/`HEAD`，否则 `proxy.ts` 明确 404 |
 | `/scripts-static/**` | Scripts（不集成，Vercel-only） | 启用且配置 origin 时仅匿名 proxy `GET`/`HEAD`，否则 `proxy.ts` 明确 404 |
 | 其它 Wiki/API 路径 | Wiki | vinext App Router 处理 |
 
 CF Wiki 的 bindings、vars、readiness 与 verification 不包含 `WORKSHOP_ZONE_ORIGIN`、
-对应 enable flag、service binding 或 health dependency。Scripts 保持 Vercel-only，不部署
+对应 enable flag、service binding 或 health dependency（loopback dev 的 rewrite 组合
+只读取进程 env，不进入部署配置）。Workshop 生产不集成：`/workshop*` 由 edge route
+patterns 直接分流到 Workshop Worker，Wiki Worker 生产构建不注册 workshop rewrites
+（仅 loopback http origin 会注册），`proxy.ts` 对 workshop path 透传后由 app router
+处理（未配置时 404）。Scripts 保持 Vercel-only，不部署
 CF Worker：只有当 `DAOYUAN_SCRIPTS_ZONE_ENABLED=true` 且 `SCRIPTS_ZONE_ORIGIN` 是合法
 bare origin（本地 loopback 可用 http，其余必须 https）时，Wiki Worker 才把 `/scripts/**`
 与 `/scripts-static/**` 的 `GET`/`HEAD` 匿名转发到该 origin，保留 query、安全匿名
