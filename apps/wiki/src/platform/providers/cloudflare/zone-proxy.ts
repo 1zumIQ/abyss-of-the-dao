@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 
 const HOP_BY_HOP_HEADERS = [
   'connection',
@@ -47,6 +48,13 @@ function badGateway(): Response {
       'X-Robots-Tag': 'noindex',
     },
   });
+}
+
+function isWorkshopZonePath(pathname: string): boolean {
+  return pathname === '/workshop'
+    || pathname.startsWith('/workshop/')
+    || pathname === '/workshop-static'
+    || pathname.startsWith('/workshop-static/');
 }
 
 function isScriptsZonePath(pathname: string): boolean {
@@ -116,6 +124,13 @@ async function proxyScriptsZoneRequest(
 export function handleWikiProviderZoneRequest(
   request: NextRequest,
 ): Response | Promise<Response> {
+  // The Workshop zone composes through next.config external rewrites on
+  // both providers (loopback-only on Cloudflare); pass it through to the
+  // framework so the rewrite, or the app router 404 when unconfigured,
+  // handles it.
+  if (isWorkshopZonePath(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
   if (!isScriptsZonePath(request.nextUrl.pathname)) return zoneNotFound();
   if (!isScriptsZoneMethod(request.method)) return zoneNotFound();
   const origin = readScriptsZoneOrigin();
