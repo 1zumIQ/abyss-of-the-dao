@@ -32,9 +32,9 @@ function serverRule(): CloudflareWafRuleState & Omit<CloudflareWafManagedRule, '
 }
 
 describe('site Cloudflare WAF rules', () => {
-  it('translates the geo redirect to an exact production host match', () => {
+  it('translates the geo redirect to the redirect phase and exact host match', () => {
     expect(desiredGeoRedirect()).toMatchObject({
-      phase: CLOUDFLARE_WAF_PHASES.custom,
+      phase: CLOUDFLARE_WAF_PHASES.redirect,
       action: 'redirect',
       expression: '(http.host eq "daoyuan.mayuworld.com" '
         + 'and ip.geoip.country ne "CN")',
@@ -56,7 +56,7 @@ describe('site Cloudflare WAF rules', () => {
     expect(payload.action_parameters).toEqual(desired.action_parameters);
     expect(payload).not.toHaveProperty('phase');
     // A readback in the same shape must plan as reusable, not as an update.
-    const plan = planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [
+    const plan = planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.redirect, [
       serverRule(),
     ]);
     expect(plan.add).toHaveLength(0);
@@ -90,6 +90,7 @@ describe('site Cloudflare WAF rules', () => {
       desiredRules: [fixtureRule],
     });
     const translated = toolkit.translateManagedRule(fixtureRule);
+    expect(translated.phase).toBe(CLOUDFLARE_WAF_PHASES.redirect);
     expect(translated.action_parameters?.from_value).toEqual({
       status_code: 301,
       target_url: { value: 'https://example.com' },
@@ -98,7 +99,7 @@ describe('site Cloudflare WAF rules', () => {
   });
 
   it('plans an update when a managed redirect rule drifts', () => {
-    const plan = planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.custom, [
+    const plan = planCloudflareWafRules(CLOUDFLARE_WAF_PHASES.redirect, [
       {
         ...serverRule(),
         action_parameters: {

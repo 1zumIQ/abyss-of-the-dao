@@ -38,7 +38,7 @@ describe('site firewall synchronization', () => {
 
     expect(mockedSync).toHaveBeenCalledWith(true, deps, {
       label: 'Site Cloudflare WAF',
-      phases: [CLOUDFLARE_WAF_PHASES.custom],
+      phases: [CLOUDFLARE_WAF_PHASES.redirect],
       toolkit: expect.anything(),
     });
     expect(mockedDeps).not.toHaveBeenCalled();

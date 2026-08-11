@@ -14,6 +14,12 @@ commits: 19a0232d6..74de63f77
 > `preserveQueryString`（只表达平台可控的 query 保留），翻译输出
 > `target_url.value` + `preserve_query_string`。
 >
+> 修订（2026-08-11，同分支）：第二次 `--apply` 被拒（error 20016）——`redirect`
+> 动作不能用于 `http_request_firewall_custom` phase（kind zone）。重定向规则
+> 属于专属 phase `http_request_redirect`（Single Redirects）。本修订将
+> `CLOUDFLARE_WAF_PHASES` 增加 `redirect`，翻译与站点 sync 指向该 phase，
+> decode schema 按 phase 精确化（block 只进 custom、redirect 只进 redirect）。
+>
 > 修订（2026-08-10）：`refactor/cloudflare-waf-sync-unification` 将 Cloudflare
 > phase 同步编排抽入 `packages/cloudflare-waf` 的 `./sync`；本 spec 的 S2.2
 > 相应更新为站点 sync 调用共享编排 `syncCloudflareWafPhases`，行为契约不变。
@@ -69,13 +75,20 @@ unmanaged 规则 preservation fingerprint 不变；`--apply` 属外部写入，�
    path 后缀保留不可配置（恒保留）。因此配置字段改为 `preserveQueryString`
    （只表达可控语义），避免把不可控行为写进配置。API schema 是唯一权威，
    测试不应只复述实现。
-4. 残留风险（下次 `--apply` 时确认）：期望规则显式携带
+4. **第二次 `--apply` 失败教训**：修正字段后 API 报 error 20016——`redirect`
+   动作不能用于 `http_request_firewall_custom` phase（kind zone）。重定向规则
+   属于专属 phase `http_request_redirect`（Single Redirects 产品）。每个动作
+   有且只有一个合法 phase；`CLOUDFLARE_WAF_PHASES` 增加 `redirect` 后，翻译
+   直接产出正确 phase，decode schema 也按 phase 精确化（block↔custom、
+   redirect↔redirect、rate_limit↔ratelimit），`redirect` 动作错误地落入 custom
+   phase 的情况由 API 拒绝兜底。
+5. 残留风险（下次 `--apply` 时确认）：期望规则显式携带
    `preserve_query_string: false`；若 Cloudflare 回读省略显式 false 的可选
    字段，回读指纹将与期望不一致，sync 会在 readback 校验处 fail-closed 报错
-   （不会静默写错）。届时按实际回显调整 `wafCustomRuleSchema` 归一化。
-5. vitest 不经类型检查（oxc 只做转译），重复导入等类型级问题要等 tsc 才暴露；
+   （不会静默写错）。届时按实际回显调整 `wafRedirectRuleSchema` 归一化。
+6. vitest 不经类型检查（oxc 只做转译），重复导入等类型级问题要等 tsc 才暴露；
    先跑 `pnpm typecheck` 再跑测试可减少往返。
-6. 与 applause sync 的共存通过双向 preservation fingerprint 验证：双方都把
+7. 与 applause sync 的共存通过双向 preservation fingerprint 验证：双方都把
    对方 refs 视为 unmanaged 并保留，任一方向 apply 后 readback 均零 drift。
 
 ## [S1] Problem
@@ -101,7 +114,8 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
 
 - **`redirect` 动作**：`FirewallRule.action.mitigate` 取
   `{ action: 'redirect', redirect: { location, permanent?, preserveQueryString? } }`，
-  翻译为 Cloudflare `action: 'redirect'` 与
+  翻译为 Cloudflare `action: 'redirect'`（phase `http_request_redirect`——
+  `redirect` 动作不能用于 `http_request_firewall_custom`，error 20016）与
   `action_parameters.from_value`：
   - `status_code`：`permanent ? 301 : 302`；
   - `target_url.value`：`location`（Rulesets API 静态 URL 字段；path 后缀
@@ -136,7 +150,7 @@ CN，一律 302 重定向到状态页 `https://status.daoyuan.mayuworld.com`；�
   恒返回 `null`。
 - `sync-site-firewall.ts`：Cloudflare-only 的 CLI 与 `runSiteFirewallSync`
   （dry-run / `--apply`），调用共享编排 `syncCloudflareWafPhases`（`./sync`）
-  并传入 `http_request_firewall_custom` 单 phase 与本站 toolkit；CLI 复用
+  并传入 `http_request_redirect` 单 phase 与本站 toolkit；CLI 复用
   `--zone-id` / `CLOUDFLARE_ZONE_ID`。
 - 脚本：wiki `package.json` 增 `sync:site:waf`，根 `package.json` 增同名转发。
 - 与既有 sync 的共存：双方都以"非本 app managed refs 的规则"进入
@@ -195,4 +209,4 @@ DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
 
 `--zone-id <id>` 可替代 `CLOUDFLARE_ZONE_ID`。apply 后必须确认回读零 drift 且
 applause 规则与其它 unmanaged 规则未变化；首次 apply 需确认 Cloudflare 对
-`preserve_query_string` 显式 false 字段的回显行为（见 Journey log 4）。
+`preserve_query_string` 显式 false 字段的回显行为（见 Journey log 5）。
