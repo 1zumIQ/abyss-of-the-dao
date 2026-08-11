@@ -1,14 +1,20 @@
 ---
 feature: wiki-zero-warning-test-gate
-status: in-progress
+status: delivered
 updated: 2026-08-11
 branch: dev-cf
-commits: # filled at delivery
+commits: a1f2fa282..a46456102
 ---
 
 # Wiki Zero-Warning Test Gate
 
 ## Report
+
+**What was built** — The wiki vitest suite now fails on any console warning/error anywhere in a test file's lifetime, matching the workshop gate. The whole-file console harness (`fail-on-unexpected-console.ts`) moved from `apps/workshop/tooling/testing/` into the shared `@daoyuan/config/testing` package (new export), and the three workshop vitest configs plus the wiki config all load it from the shared path; `docs/architecture/project-structure.md` §6.2/§12 updated. The wiki's last two React "not wrapped in act(...)" warnings are eliminated at the root: the portrait crossfade test now fires the image load inside an async `act` so the `Image` adapter's decode-then-commit microtask settle chain lands inside act, and the DPoP rate-limit test injects `logFailure` so the intentional `applause_api_failure` record is captured and asserted instead of leaking to stderr.
+
+**Verification** — Baseline before the fix: wiki `pnpm test` PASS but with 2 act warnings + 1 leaked applause log line. After the fix: wiki suite 233 files / 1537 passed / 34 skipped PASS with 0 stderr, run 3× including 2 rounds concurrent with the workshop unit suite; workshop chain (resolver-wasm, unit 433 files/3373 tests, workflow 8/8, workers 9/9) PASS, unit suite 2 more concurrent rounds PASS; `@daoyuan/config` lint + typecheck PASS; eslint on all changed files PASS; tsc on wiki/workshop test tsconfigs PASS; probe tests emitting `console.warn`/`console.error` FAIL with "Unexpected console warning or error output." (probe deleted); root `pnpm check` 43/43 tasks PASS.
+
+**Journey log** — (1) The two act warnings were deterministic, not load-dependent: `fireEvent.load` closes its sync `act` scope before the `Image` adapter's `decodeLoadedImage(...).then(...)` microtask runs `setLoadedSource` + the consumer `onLoad` (the `ProgressiveImage` setState), so the updates land outside act. Only this test warns because it keeps the tree mounted and asserts synchronously after the load — other tests either wait or unmount before the microtask lands. (2) The applause `SERVICE_UNAVAILABLE` record is deterministic: the 429 path in `requireAccount` returns without calling `report()`, `random()` only throttles `RATE_LIMITED`, and `allowServiceFailureLog` uses a per-handler fresh cache — so exactly one record, assertable with `toEqual([objectContaining(...)])` like the file's existing convention. (3) The gate is installed as the last setup file, mirroring the workshop ordering, so hook ordering (afterEach LIFO: harness assertion before shared cleanup) and the `beforeEach` heal for `vi.restoreAllMocks()` behave identically to the workshop deployment.
 
 ## [S1] Problem
 
@@ -48,7 +54,7 @@ The whole-file console harness currently lives at `apps/workshop/tooling/testing
 
 ## Tasks
 
-- [ ] T1: Move the console harness to `@daoyuan/config/testing/fail-on-unexpected-console`, export it, rewire wiki + three workshop vitest configs, delete the workshop-local copy, update `docs/architecture/project-structure.md` §6.2/§12 — acceptance: `pnpm --filter @daoyuan/config lint && typecheck` pass; no remaining imports of `apps/workshop/tooling/testing/fail-on-unexpected-console` (covers: S2.1)
-- [ ] T2: Settle the crossfade-test image load in async act — acceptance: the two "not wrapped in act" warnings disappear from `CharacterDetailContent.test.tsx` runs (covers: S2.2)
-- [ ] T3: Inject and assert `logFailure` in the DPoP rate-limit test — acceptance: no `applause_api_failure` record reaches stderr; the test still asserts 429/503 statuses and adds the log-record assertion (covers: S2.2)
-- [ ] T4: Gate verification — acceptance: fresh wiki `pnpm test` passes with 0 warnings (3 consecutive runs), workshop unit/workflow/workers suites pass with the relocated harness, a probe console.warn in any wiki test file fails that test (covers: S1, S2.1)
+- [x] T1: Move the console harness to `@daoyuan/config/testing/fail-on-unexpected-console`, export it, rewire wiki + three workshop vitest configs, delete the workshop-local copy, update `docs/architecture/project-structure.md` §6.2/§12 — acceptance: `pnpm --filter @daoyuan/config lint && typecheck` pass; no remaining imports of `apps/workshop/tooling/testing/fail-on-unexpected-console` (covers: S2.1)
+- [x] T2: Settle the crossfade-test image load in async act — acceptance: the two "not wrapped in act" warnings disappear from `CharacterDetailContent.test.tsx` runs (covers: S2.2)
+- [x] T3: Inject and assert `logFailure` in the DPoP rate-limit test — acceptance: no `applause_api_failure` record reaches stderr; the test still asserts 429/503 statuses and adds the log-record assertion (covers: S2.2)
+- [x] T4: Gate verification — acceptance: fresh wiki `pnpm test` passes with 0 warnings (3 consecutive runs), workshop unit/workflow/workers suites pass with the relocated harness, a probe console.warn in any wiki test file fails that test (covers: S1, S2.1)
