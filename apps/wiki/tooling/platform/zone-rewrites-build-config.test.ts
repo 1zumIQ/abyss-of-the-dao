@@ -20,8 +20,13 @@ function runWithProvider(
     ...process.env,
     DAOYUAN_WIKI_PLATFORM_PROVIDER: provider,
     // Keep the negotiation rewrites out of the inspected config (unset
-    // enables them by default).
+    // enables them by default), and drop zone env a developer may have
+    // exported so only the per-case overrides decide.
     DAOYUAN_ENABLE_AGENT_FRIENDLY: 'false',
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: undefined,
+    DAOYUAN_SCRIPTS_ZONE_ENABLED: undefined,
+    WORKSHOP_ZONE_ORIGIN: undefined,
+    SCRIPTS_ZONE_ORIGIN: undefined,
     ...overrides,
   };
 
