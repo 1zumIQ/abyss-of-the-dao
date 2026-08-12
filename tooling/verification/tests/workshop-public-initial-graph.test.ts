@@ -13,7 +13,6 @@ const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 const publicEntryFiles = [
   'apps/workshop/src/app/workshop/layout.tsx',
-  'apps/workshop/src/app/workshop/error.tsx',
   'apps/workshop/src/app/workshop/not-found.tsx',
   'apps/workshop/src/app/workshop/(consumer)/layout.tsx',
   'apps/workshop/src/app/workshop/(consumer)/page.tsx',
