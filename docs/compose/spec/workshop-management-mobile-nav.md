@@ -1,14 +1,27 @@
 ---
 feature: workshop-management-mobile-nav
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: compose/workshop-management-mobile-nav
-commits: <base-sha>..<head-sha> # filled at delivery
+commits: 17be69012..c6cb124c9
 ---
 
 # Workshop 管理导航移动化与创作入口合并
 
 ## Report
+
+**What was built** — 管理区与审核工作台共享一份导航契约(`administration-navigation.tsx`):四条目的地(审核工作台/内容管理/发布者管理/卡片清单)单一定义,桌面 `c-admin-tabs` 分段控件与移动端顶栏菜单均由它生成。管理页页头 actions 行变为「审核工作台 + 分段控件」,创作中心入口从管理页/审核页完全移除(桌面仅经主导航栏访问);审核页导航改为「审核队列 + 完整分段控件」。移动端(≤40rem)管理页页头与审核页页内导航隐藏,链接全部迁入顶栏菜单,当前区块带勾选标记,嵌入模式下管理目的地新窗口打开(与主导航规则一致)。
+
+创作中心的「创建 MOD / 创建官方 DLC」合并为单个入口:双权限时一个「新建作品」下拉按钮,单权限时直链,无权限隐藏;移动端注册为顶栏独立 Plus action,两处共享同一份选项与权限过滤。模块边界将 `workshop.review.ui` 从 browser-safe 提升为 client(接入移动端 chrome),并登记三条新依赖边。
+
+**Verification** — `pnpm --filter @daoyuan/workshop test:unit`:442 文件 / 3406 测试 PASS;`pnpm typecheck`(4 个 tsconfig)PASS;变更文件 eslint PASS;`pnpm validate:module-boundaries` PASS(3308 源文件);tooling/verification 测试 76/77(唯一失败 `workshop-public-initial-graph.test.ts` 为 PRE-EXISTING,在干净 main-cf 上同样失败,来自早前错误体验交付的 error.tsx→shell/ui 漂移,与本变更无关)。独立评审子代理确认全部验收标准达成,两条非关键发现(下拉面板定位类、嵌入模式测试缺口)已修复并复评通过。
+
+**Journey log** —
+- 工作区初始带有前一任务(wiki 嵌入弹窗 RSC)的未提交改动;进行中一个并发会话将其提交为 `17be69012` 落在本分支,工作树随之干净;用显式路径 `git add` 保持两次提交分离,无丢失。
+- `validate:module-boundaries` 是发现 review.ui 运行时分类问题的正确工具:接入 client chrome 需要把该入口提升为 client,并给全部公共入口补 `'use client'`。
+- jsdom 下打开 Radix 下拉会产生 "not wrapped in act" 噪音,仓库既有 `flushPendingUpdates` helper 是标准解法。
+- Radix Content 会自动附加指向触发器的 `aria-labelledby`,遮蔽 content 自身的 aria-label——按既有测试惯例按 role 不带 name 查询菜单。
+- `c-menu__panel` 是原生 `<details>` 菜单的面板类(含绝对定位);Radix popper 内容须用定位中立的 `c-dashboard-menu__panel`,否则 flip/shift 碰撞检测失效。
 
 ## [S1] Problem
 
@@ -68,8 +81,8 @@ Workshop 管理区(内容管理 / 发布者管理 / 卡片清单)与审核工作
 
 ## Tasks
 
-- [ ] T1: 新增 `administration-navigation.tsx`(目的地描述、`useManagementNavigationMenu`、`AdministrationTabs`) — acceptance: 四条目的地单一定义,管理页与审核页复用;当前区块带选中标记;embed 模式 admin 目的地新窗口打开 (covers: S2 统一导航契约)
-- [ ] T2: 管理页接入:actions 行 = 审核工作台 + `AdministrationTabs`,删除创作中心;`WorkshopLandingPageIntro` 支持 `mobileMenu`;`c-admin-page` 移动端隐藏页头 — acceptance: 管理页桌面 actions 行含分段控件且无创作中心;移动端顶栏菜单含统一 4 项且当前区块带标记;移动端页内不再渲染分段控件与页头 (covers: S2 管理页)
-- [ ] T3: 审核页接入:删除创作中心与单独内容管理链接,导航 = 审核队列 + `AdministrationTabs`,注册移动菜单;移动端隐藏 context nav — acceptance: 审核页桌面导航含 4 项来源一致;顶栏菜单与审核队列一致;创作中心不再出现在审核页 (covers: S2 审核工作台)
-- [ ] T4: 新建 `DashboardCreateAction.tsx`,合并创作按钮并注册移动顶栏 action — acceptance: 双权限时一个「新建作品」下拉按钮(移动端为独立 Plus action),单权限时直链,无权限隐藏;菜单仅列出有权限的创建项 (covers: S2 创作入口合并)
-- [ ] T5: 更新受影响测试(admin-page / review-page / AuthoringDashboard)+ 新增双权限下拉与移动 action 测试;清理失效 CSS — acceptance: 相关测试全绿,断言覆盖菜单内容、选中标记、创作中心移除、合并按钮各分支 (covers: S2; depends: T2, T3, T4)
+- [x] T1: 新增 `administration-navigation.tsx`(目的地描述、`useManagementNavigationMenu`、`AdministrationTabs`) — acceptance: 四条目的地单一定义,管理页与审核页复用;当前区块带选中标记;embed 模式 admin 目的地新窗口打开 (covers: S2 统一导航契约)
+- [x] T2: 管理页接入:actions 行 = 审核工作台 + `AdministrationTabs`,删除创作中心;`WorkshopLandingPageIntro` 支持 `mobileMenu`;`c-admin-page` 移动端隐藏页头 — acceptance: 管理页桌面 actions 行含分段控件且无创作中心;移动端顶栏菜单含统一 4 项且当前区块带标记;移动端页内不再渲染分段控件与页头 (covers: S2 管理页)
+- [x] T3: 审核页接入:删除创作中心与单独内容管理链接,导航 = 审核队列 + `AdministrationTabs`,注册移动菜单;移动端隐藏 context nav — acceptance: 审核页桌面导航含 4 项来源一致;顶栏菜单与审核队列一致;创作中心不再出现在审核页 (covers: S2 审核工作台)
+- [x] T4: 新建 `DashboardCreateAction.tsx`,合并创作按钮并注册移动顶栏 action — acceptance: 双权限时一个「新建作品」下拉按钮(移动端为独立 Plus action),单权限时直链,无权限隐藏;菜单仅列出有权限的创建项 (covers: S2 创作入口合并)
+- [x] T5: 更新受影响测试(admin-page / review-page / AuthoringDashboard)+ 新增双权限下拉与移动 action 测试;清理失效 CSS — acceptance: 相关测试全绿,断言覆盖菜单内容、选中标记、创作中心移除、合并按钮各分支 (covers: S2; depends: T2, T3, T4)
