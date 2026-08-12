@@ -11,6 +11,10 @@
   background: var(--modal-backdrop);
 }
 
+.l-modal-backdrop__surface {
+  display: none;
+}
+
 .c-character-modal {
   --modal-desktop-height: min(calc(100vh - 3rem), 47.5rem);
   --modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);
@@ -299,6 +303,20 @@
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
   will-change: transform;
   pointer-events: none;
+}
+
+/* Keep the vertical rail's backdrop, labels, and moving highlight in one paint
+ * surface. The highlight animates its inset instead of splitting into a child
+ * transform layer while the surrounding media height is being repainted. */
+.c-portrait-switch--vertical .c-portrait-switch__thumb {
+  top: calc(
+    0.1875rem
+    + var(--portrait-switch-active-index, 0)
+      * (var(--portrait-switch-button-size) + var(--portrait-switch-gap))
+    + var(--portrait-switch-drag-offset, 0px)
+  );
+  transition: top 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
+  will-change: auto;
 }
 
 .c-portrait-switch--dragging .c-portrait-switch__thumb {

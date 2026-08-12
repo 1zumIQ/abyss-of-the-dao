@@ -59,7 +59,12 @@ export function PortraitIndexToggle({
       <span
         className="c-portrait-switch__thumb"
         aria-hidden="true"
-        style={{ transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx, vertical) }}
+        style={vertical
+          ? {
+              '--portrait-switch-active-index': activeIndex,
+              '--portrait-switch-drag-offset': `${dragOffsetPx}px`,
+            } as CSSProperties
+          : { transform: portraitSwitchThumbTransform(activeIndex, dragOffsetPx) }}
       />
       {Array.from({ length: count }, (_, index) => (
         <button

@@ -1,3 +1,9 @@
+@property --modal-mobile-active-media-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @media (max-width: 45rem) {
   .c-character-modal {
     flex-direction: column;
@@ -28,11 +34,14 @@
     --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
     --modal-mobile-active-media-height: var(--modal-mobile-expanded-media-height);
-    --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
+    --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-active-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
+    /* One typed length drives the frame, media, and vertical controls. The
+       outer frame still changes naturally, but no descendant jumps ahead of
+       the shared aspect-ratio interpolation. */
     height: var(--modal-mobile-expanded-frame-height);
     max-height: 94dvh;
     min-height: 0;
@@ -235,28 +244,25 @@
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: var(--modal-media-aspect, 0.667);
-    height: var(--modal-mobile-expanded-media-height);
-    max-height: var(--modal-mobile-expanded-media-height);
+    height: var(--modal-mobile-active-media-height);
+    max-height: var(--modal-mobile-active-media-height);
     min-height: 0;
     min-width: 0;
     border-right: 0;
     background: var(--panel-soft);
     overflow: hidden;
-    transition: height var(--modal-media-motion),
-      max-height var(--modal-media-motion);
   }
 
   /* First screen: uncropped image inside a fixed-width mobile modal. */
   .c-character-modal:not(.is-collapsed) .c-character-modal__media {
     aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
-    height: var(--modal-mobile-expanded-media-height);
-    max-height: var(--modal-mobile-expanded-media-height);
+    height: var(--modal-mobile-active-media-height);
+    max-height: var(--modal-mobile-active-media-height);
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
   .c-character-modal.is-expanding {
     --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
-    height: var(--modal-mobile-expanded-frame-height);
   }
 
   .c-character-modal__media img {
@@ -272,8 +278,6 @@
   /* Collapsed state: smaller image, side gaps allowed */
   .c-character-modal.is-collapsed .c-character-modal__media {
     aspect-ratio: auto;
-    height: var(--modal-mobile-collapsed-media-height);
-    max-height: var(--modal-mobile-collapsed-media-height);
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 12%, transparent);
   }
 

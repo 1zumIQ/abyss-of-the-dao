@@ -241,15 +241,13 @@ describe('PortraitIndexToggle', () => {
       );
 
       const group = screen.getByRole('group', { name: '切换立绘' });
-      const thumb = group.querySelector<HTMLElement>('.c-portrait-switch__thumb');
       expect(group).toHaveClass('c-portrait-switch--vertical');
 
       fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 12 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 30 });
 
-      expect(thumb?.style.transform).toContain('translateY');
-      expect(thumb?.style.transform).toContain('+ 30px');
+      expect(group).toHaveClass('c-portrait-switch--dragging');
       expect(onChange).not.toHaveBeenCalled();
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);

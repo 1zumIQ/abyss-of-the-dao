@@ -247,8 +247,6 @@ export function usePortraitSwitchDrag({
 export function portraitSwitchThumbTransform(
   index: number,
   dragOffsetPx: number,
-  vertical = false,
 ): string {
-  const translate = vertical ? 'translateY' : 'translateX';
-  return `${translate}(calc(${index} * (var(--portrait-switch-button-size) + var(--portrait-switch-gap)) + ${dragOffsetPx}px))`;
+  return `translateX(calc(${index} * (var(--portrait-switch-button-size) + var(--portrait-switch-gap)) + ${dragOffsetPx}px))`;
 }
