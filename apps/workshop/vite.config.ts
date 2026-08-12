@@ -4,15 +4,47 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { cdnAdapter } from '@vinext/cloudflare/cache/cdn-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import vinext from 'vinext';
 
+import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
 
 resolvePlatformProvider(
   process.env,
   'DAOYUAN_WORKSHOP_PLATFORM_PROVIDER',
 );
+
+// Worker scripts do not receive the client `process.env` shim, so the
+// Registry trust material must be inlined by the transform pipeline instead
+// of resolved at runtime.
+const registryBuildTrustRoot = readRegistryBuildTrustRoot();
+
+function inlineRegistryBuildTrustRoot(): Plugin {
+  const replacements = new Map([
+    [
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY',
+      JSON.stringify(registryBuildTrustRoot.publicKeyRegistryJson),
+    ],
+    [
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL',
+      JSON.stringify(registryBuildTrustRoot.contentBaseUrl),
+    ],
+  ]);
+  return {
+    name: 'inline-registry-build-trust-root',
+    transform(code, id) {
+      if (!id.includes('/src/')) return;
+      let output = code;
+      for (const [expression, value] of replacements) {
+        if (output.includes(expression)) {
+          output = output.replaceAll(expression, value);
+        }
+      }
+      return output === code ? undefined : output;
+    },
+  };
+}
 
 const cloudflareProviderAliases = Object.fromEntries(
   Object.entries(workshopPackage.imports).flatMap(([specifier, target]) => {
@@ -45,6 +77,7 @@ export default defineConfig({
     conditions: ['cloudflare', 'workerd', 'module', 'browser'],
   },
   plugins: [
+    inlineRegistryBuildTrustRoot(),
     vinext({
       cache: {
         cdn: cdnAdapter(),
