@@ -216,8 +216,8 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: '暂无内容' }))
       .toBeInTheDocument();
-    // 调整内容收进底部抽屉,打开后展示空态。
-    fireEvent.click(screen.getByRole('button', { name: '调整内容' }));
+    // 诊断卡与调整内容收进底部抽屉,打开后展示空态。
+    fireEvent.click(screen.getByRole('button', { name: '打开检查与调整' }));
     expect(await screen.findByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
@@ -306,13 +306,13 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
     expect(screen.getByLabelText('本地预览统计'))
       .toHaveTextContent('角色卡已读取核心v5.2.0已安装1调整1锁定1移除0');
-    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
 
-    // diff 移入底部抽屉,打开后可见调整项。
-    fireEvent.click(screen.getByRole('button', { name: /调整内容/ }));
+    // 诊断卡与 diff 收进底部抽屉,打开后可见。
+    fireEvent.click(screen.getByRole('button', { name: /打开检查与调整/ }));
     expect(await screen.findByText('准备加入 v2.0.0')).toBeInTheDocument();
+    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
     expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
   });
 
