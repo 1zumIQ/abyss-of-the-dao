@@ -82,7 +82,11 @@ function resolveCommittedModalDisplayPath(
   const pendingPath = readModalNavigationPendingPath();
   if (!pendingPath || isModalNavigationPendingStale()) return fallbackPath;
 
+  const { session } = readModalNavigationState();
+  if (session?.currentPath !== pendingPath) return fallbackPath;
+
   const pendingTarget = resolveNavigationTarget(pendingPath);
+  if (pendingTarget.displayPath !== pendingPath) return fallbackPath;
   const activeRoutePaths = buildActiveModalRoutePathSet(
     modalRouteTarget.href,
     modalRouteTarget.displayPath,
