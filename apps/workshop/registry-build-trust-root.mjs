@@ -48,9 +48,10 @@ function readCanonicalHttpsOrigin(raw) {
 
 /**
  * Build-inlined Workshop Registry trust material shared by the Next and Vite
- * build pipelines. The Vite dev pipeline additionally inlines both values
- * through `define`, because Worker scripts do not receive Next's client
- * `process.env` shim.
+ * build pipelines. Next production builds inline both values through
+ * `compiler.define`; the Vite dev pipeline inlines them with a transform
+ * plugin, because Worker scripts do not receive Next's client `process.env`
+ * shim.
  */
 export function readRegistryBuildTrustRoot() {
   const workshopZoneEnabled =

@@ -23,7 +23,8 @@ const registryAssetRemotePatterns = registryBuildTrustRoot.contentBaseUrl === ''
         registryBuildTrustRoot.contentBaseUrl,
       ),
     ];
-const configuredPublicOrigin = process.env.PUBLIC_SITE_ORIGIN;const publicOrigin = (() => {
+const configuredPublicOrigin = process.env.PUBLIC_SITE_ORIGIN;
+const publicOrigin = (() => {
   if (
     !configuredPublicOrigin
     || configuredPublicOrigin !== configuredPublicOrigin.trim()
@@ -58,10 +59,10 @@ const nextConfig = {
     remotePatterns: registryAssetRemotePatterns,
   },
   compiler: {
-    // Inline the Registry trust material through `compiler.define` (the
-    // single entry point Next and vinext share): Worker scripts do not
-    // receive the client `process.env` shim, so `env` alone would leave
-    // them without trust material.
+    // Inline the Registry trust material through `compiler.define` so Next
+    // production builds define it for every module, including Worker chunks.
+    // The Vite dev pipeline inlines the same values via a transform plugin;
+    // both read from the shared `readRegistryBuildTrustRoot` module.
     define: {
       'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY':
         registryBuildTrustRoot.publicKeyRegistryJson,
@@ -114,6 +115,3 @@ const workshopConfig = platformProvider === 'vercel'
   : nextConfig;
 
 export default workshopConfig;
-
-console.log('[probe] next.config.mjs loaded, compiler.define keys:',
-  Object.keys(nextConfig.compiler?.define ?? {}));
