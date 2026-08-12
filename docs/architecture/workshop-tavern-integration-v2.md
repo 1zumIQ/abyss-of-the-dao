@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-07-24
+> 最近更新：2026-08-13
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
 >
@@ -116,6 +116,10 @@ V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
   失败关闭。
 - 消息必须有有界长度、数量、嵌套深度和 deadline。损坏、超限、来源不明、
   stale 或未来版本消息不得产生部分 Tavern 写入。
+- 连接由一次 attempt 独占 `actionId + channelId + sessionNonce + MessageChannel`。
+  host window `ready` offer、frame `handshake` 与 Controller port `ready` 必须原样
+  回显同一个 attempt；只有三者闭环后业务 action 才可用。未闭环重试必须创建
+  全新 attempt 和 port，不能复用已 transfer 的 `MessagePort`。
 - 协议不得携带 Cookie、session JWE、OAuth token、Discord ID、profile、
   `pollSecret`、DPoP key/token 或其它秘密。
 
@@ -1041,10 +1045,26 @@ V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所
   执行 capture/Tavern mutation，并提示完整重载 Tavern 取得 `latest`；
 - snapshot、preview、plan、request 和 response 是 session-scoped 临时消息，
   Controller reload 后按 D-009b 失效；历史 decoder 不复活旧 session。
-- failure response 只携带固定枚举的安全阶段/字段诊断；世界书名、角色 ID、
-  正文、关键词、宿主异常文本和 decoder 明细不得进入 iframe 消息、日志或
-  遥测。当前 v3 reader 显式迁移 v1 failure 及缺少 capability coverage、
-  外部 Regex 和环境状态的 v2 snapshot；当前 writer 只写 v3。
+- 当前跨 realm writer 只写 Envelope v4，reader 接受 v1-v4 并把 v1-v3 显式
+  迁移为当前模型。v4 复用既有 `ready.actionId` 作为连接 attempt identity：host
+  在 iframe window 上发送 `ready` offer，frame 以同一 actionId 在 transfer port
+  发送 `handshake`，Controller 再以同一 actionId 返回 `ready`；历史消息从其既有
+  actionId 归一化，不增加 `attemptId` wire 字段或独立 `protocolVersion`；
+- Scripts host 的单向连接状态是
+  `frame-loading → offer-sent → handshake-confirmed | failed`。首个 offer 未被
+  listener 接收时，host 在总 deadline 内以新的 actionId、channel/session、
+  MessageChannel 和 Controller 安全重试；只在匹配 handshake 经 Controller 回出
+  ready 后显示“已连接”。最终失败销毁 iframe、ports、Controller 与角色订阅，
+  并提供显式 reload；
+- Workshop embed document 尽早安装唯一 document lease，精确固定 parent 与
+  HTTP(S) origin，并同时校验 attempt/channel/session。业务 action 只在 ready
+  后发送；`pagehide`、document reload 与 lease 结束释放 port、pending action 和
+  listeners。非 embed document 不激活 bridge 或 header badge；
+- future Envelope、缺 ACK/ready、`messageerror`、解码失败、bootstrap/异步
+  Controller 异常都在有界 deadline 或立即确定为固定的
+  `controller-incompatible` / invalidated 状态。failure response 只携带固定枚举
+  的安全阶段/字段诊断；世界书名、角色 ID、正文、关键词、消息 payload、宿主
+  异常文本和 decoder 明细不得进入 iframe 消息、日志或遥测。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
 或旧状态机。`schemaVersion` 的单向 reader 兼容已满足当前演进需要。

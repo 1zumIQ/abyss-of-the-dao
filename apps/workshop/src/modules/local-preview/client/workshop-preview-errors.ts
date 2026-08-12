@@ -6,6 +6,49 @@ import type {
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
 
+export const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
+  'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
+  'session-create': 'SESSION_CREATE_FAILED',
+  'worker-construction': 'WORKER_CONSTRUCTION_FAILED',
+  'registry-load': 'REGISTRY_LOAD_FAILED',
+  'worker-bootstrap': 'WORKER_BOOTSTRAP_FAILED',
+} as const);
+
+export type WorkshopPreviewBootstrapStage =
+  keyof typeof WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES;
+
+export type WorkshopPreviewBootstrapFailureCode =
+  typeof WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[
+    WorkshopPreviewBootstrapStage
+  ];
+
+const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
+  'session-module-load': true,
+  'session-create': true,
+  'worker-construction': false,
+  'registry-load': true,
+  'worker-bootstrap': false,
+} satisfies Record<WorkshopPreviewBootstrapStage, boolean>);
+
+/**
+ * Privacy-safe client bootstrap diagnostic. It deliberately has no `cause`
+ * and never retains the caught exception, URL, Registry bytes, or message.
+ */
+export class WorkshopPreviewBootstrapError extends Error {
+  readonly code: WorkshopPreviewBootstrapFailureCode;
+  readonly retryable: boolean;
+
+  constructor(
+    readonly stage: WorkshopPreviewBootstrapStage,
+    readonly workerCode: WorkshopPreviewWorkerErrorCodeV2 | null = null,
+  ) {
+    super('Workshop preview bootstrap could not be completed');
+    this.name = 'WorkshopPreviewBootstrapError';
+    this.code = WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[stage];
+    this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
+  }
+}
+
 export class WorkshopPreviewActionSupersededError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_ACTION_SUPERSEDED' as const;
 

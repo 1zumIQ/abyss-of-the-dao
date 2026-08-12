@@ -46,13 +46,23 @@ const generatedWranglerConfigSchema = z.looseObject({
 const viteClientManifestSchema = z.record(
   z.string(),
   z.object({
+    assets: z.array(z.string().min(1)).optional(),
+    dynamicImports: z.array(z.string().min(1)).optional(),
     file: z.string().min(1),
+    imports: z.array(z.string().min(1)).optional(),
     name: z.string().optional(),
   }),
 );
 
 const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
   'WorkshopConsumerRegistryProvider';
+const WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME = 'WorkshopPreviewProvider';
+const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
+  /(?:^|\/)workshop-preview\.worker(?:-[A-Za-z0-9_-]+)?\.js$/u;
+const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
+  /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
+const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
+  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(["'`])([^"'`]+)\1\s*,\s*(["'`])([^"'`]+)\3\s*\)/gu;
 
 type CloudflareBrowserBuildConfiguration = Readonly<{
   buildConfigurationSha256: string;
@@ -185,6 +195,122 @@ function assertArtifactPath(
   return absolutePath;
 }
 
+type ViteClientManifest = z.infer<typeof viteClientManifestSchema>;
+
+function reachableManifestEntries(
+  manifest: ViteClientManifest,
+  entryKey: string,
+): readonly ViteClientManifest[string][] {
+  const entries: ViteClientManifest[string][] = [];
+  const pending = [entryKey];
+  const visited = new Set<string>();
+  while (pending.length > 0) {
+    const key = pending.pop();
+    if (key === undefined || visited.has(key)) continue;
+    visited.add(key);
+    const entry = manifest[key];
+    if (!entry) {
+      throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+    }
+    entries.push(entry);
+    pending.push(...(entry.imports ?? []), ...(entry.dynamicImports ?? []));
+  }
+  return entries;
+}
+
+async function assertCloudflarePreviewWorkerArtifact(
+  clientRoot: string,
+  manifest: ViteClientManifest,
+): Promise<void> {
+  const previewEntries = Object.entries(manifest).filter(
+    ([, entry]) => entry.name === WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME,
+  );
+  if (previewEntries.length !== 1) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
+  }
+  const reachable = reachableManifestEntries(manifest, previewEntries[0]![0]);
+  const chunks = await Promise.all(reachable.map(async (entry) => {
+    const chunkPath = assertArtifactPath(
+      clientRoot,
+      clientRoot,
+      entry.file,
+      'Preview Provider chunk',
+    );
+    try {
+      return await readFile(chunkPath, 'utf8');
+    } catch {
+      throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
+    }
+  }));
+  const workerUrls = chunks.flatMap((chunk) => [
+    ...[...chunk.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: null, url: match[2]! }),
+    ),
+    ...[...chunk.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
+      (match) => ({ base: match[4]!, url: match[2]! }),
+    ),
+  ]).filter(({ url }) => {
+    try {
+      return WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(new URL(
+        url,
+        'https://workshop-artifact.invalid/',
+      ).pathname);
+    } catch {
+      return false;
+    }
+  });
+  if (workerUrls.length !== 1 || workerUrls[0]!.base !== null) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+
+  const workerUrl = workerUrls[0]!.url;
+  if (!workerUrl.startsWith('/') || workerUrl.startsWith('//')) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  let resolvedWorkerUrl: URL;
+  try {
+    resolvedWorkerUrl = new URL(
+      workerUrl,
+      'https://workshop-artifact.invalid/workshop/configurations',
+    );
+  } catch {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  if (
+    !['http:', 'https:'].includes(resolvedWorkerUrl.protocol)
+    || resolvedWorkerUrl.origin !== 'https://workshop-artifact.invalid'
+    || resolvedWorkerUrl.search !== ''
+    || resolvedWorkerUrl.hash !== ''
+    || !WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolvedWorkerUrl.pathname)
+  ) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  const workerAsset = resolvedWorkerUrl.pathname.slice(1);
+  const declaredWorkerAssets = [...new Set(reachable.flatMap(
+    (entry) => (entry.assets ?? []).filter(
+      (asset) => WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(asset),
+    ),
+  ))];
+  if (
+    declaredWorkerAssets.length > 1
+    || (
+      declaredWorkerAssets.length === 1
+      && declaredWorkerAssets[0] !== workerAsset
+    )
+  ) {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  }
+  const workerAssetPath = assertArtifactPath(
+    clientRoot,
+    clientRoot,
+    workerAsset,
+    'Preview Worker asset',
+  );
+  await access(workerAssetPath, constants.R_OK).catch(() => {
+    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
+  });
+}
+
 export async function assertCloudflareBrowserBuildArtifact(
   projectRoot: string,
   environment: Readonly<Record<string, string | undefined>>,
@@ -200,11 +326,12 @@ export async function assertCloudflareBrowserBuildArtifact(
     throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
   }
   const manifest = viteClientManifestSchema.safeParse(manifestInput);
-  const registryChunks = manifest.success
-    ? Object.values(manifest.data).filter(
-      (entry) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
-    )
-    : [];
+  if (!manifest.success) {
+    throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
+  }
+  const registryChunks = Object.values(manifest.data).filter(
+    (entry) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
+  );
   if (registryChunks.length !== 1) {
     throw new Error('Cloudflare Workshop Registry client artifact is unavailable');
   }
@@ -229,6 +356,7 @@ export async function assertCloudflareBrowserBuildArtifact(
       'Cloudflare Workshop browser trust artifact does not match deployment input',
     );
   }
+  await assertCloudflarePreviewWorkerArtifact(clientRoot, manifest.data);
 }
 
 export async function assertCloudflareDeploymentArtifact(

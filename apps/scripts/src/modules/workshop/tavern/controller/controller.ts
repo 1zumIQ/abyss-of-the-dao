@@ -848,6 +848,8 @@ export class WorkshopTavernController {
 
     switch (message.type) {
       case 'handshake':
+        await this.pinCurrentCharacter(emit);
+        if (this.#closed) return;
         this.#emit(emit, {
           type: 'ready',
           actionId: message.actionId,
