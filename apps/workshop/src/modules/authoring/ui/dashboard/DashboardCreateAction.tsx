@@ -97,7 +97,7 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
     return (
       <WorkshopNavigationLink
         aria-label={options[0].label}
-        className="c-mobile-topbar__action"
+        className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
         href={options[0].href}
         title={options[0].label}
       >
@@ -111,7 +111,7 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
       <DropdownMenuPrimitive.Trigger asChild>
         <button
           type="button"
-          className="c-mobile-topbar__action"
+          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           aria-label="新建作品"
           title="新建作品"
         >
