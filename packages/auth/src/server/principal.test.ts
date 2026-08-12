@@ -22,7 +22,7 @@ describe('shared Auth principal verifier', () => {
       headers: { Cookie: `${config.primaryCookieName}=${created.token}` },
     });
 
-    await expect(readVerifiedAuthSession(request, ENV)).resolves.toEqual({
+    await expect(readVerifiedAuthSession(request, ENV, { now: NOW })).resolves.toEqual({
       principal: { provider: 'discord', subject: '123456789012345678' },
       identitySnapshot: {
         username: 'dao_user',
