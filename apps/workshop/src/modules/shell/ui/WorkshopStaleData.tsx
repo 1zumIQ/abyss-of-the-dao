@@ -19,30 +19,30 @@ export function WorkshopStaleData({
   onRetry: () => void | Promise<unknown>;
 }>) {
   const descriptionId = useId();
+  if (!active) return children;
+
   return (
     <>
-      {active ? (
-        <div id={descriptionId}>
-          <WorkshopNotice
-            action={(
-              <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
-                重新读取最新状态
-              </Button>
-            )}
-            role="alert"
-            title="当前显示的是上次成功读取的数据"
-            tone="warning"
-          >
-            {description}
-          </WorkshopNotice>
-        </div>
-      ) : null}
+      <div id={descriptionId}>
+        <WorkshopNotice
+          action={(
+            <Button onClick={() => { void onRetry(); }} type="button" variant="outline">
+              重新读取最新状态
+            </Button>
+          )}
+          role="alert"
+          title="当前显示的是上次成功读取的数据"
+          tone="warning"
+        >
+          {description}
+        </WorkshopNotice>
+      </div>
       <fieldset
-        aria-describedby={active ? descriptionId : undefined}
-        aria-disabled={active || undefined}
-        className={active ? 'c-workshop-stale-data' : undefined}
-        disabled={active}
-        inert={active || undefined}
+        aria-describedby={descriptionId}
+        aria-disabled="true"
+        className="c-workshop-stale-data"
+        disabled
+        inert
       >
         <legend className="sr-only">{legend}</legend>
         {children}

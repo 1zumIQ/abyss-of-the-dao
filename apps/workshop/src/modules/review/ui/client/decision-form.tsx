@@ -37,6 +37,7 @@ import { FeedbackLocatorEditor } from './feedback-locator-editor';
 import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
 
 type ReviewDecisionFormProps = Readonly<{
+  disabled?: boolean;
   submissionId: string;
   mutationToken: string;
   locatorOptions: ReviewLocatorOptions;
@@ -49,6 +50,7 @@ type PreparedReviewDecision = Readonly<{
 }>;
 
 export function ReviewDecisionForm({
+  disabled = false,
   submissionId,
   mutationToken,
   locatorOptions,
@@ -74,6 +76,12 @@ export function ReviewDecisionForm({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && prepared !== null) setPrepared(null);
+  }
 
   useEffect(() => {
     const pending = pendingFeedbackFocus.current;
@@ -110,7 +118,7 @@ export function ReviewDecisionForm({
     action: 'approve' | 'reject',
     command: unknown,
   ): Promise<void> {
-    if (submissionPending.current || committedAction !== null) return;
+    if (disabled || submissionPending.current || committedAction !== null) return;
     submissionPending.current = true;
     setPendingAction(action);
     setMessage(null);
@@ -169,6 +177,7 @@ export function ReviewDecisionForm({
 
   function prepareApprove(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (disabled) return;
     try {
       confirmationAction.current = 'approve';
       setMessage(null);
@@ -187,6 +196,7 @@ export function ReviewDecisionForm({
 
   function prepareReject(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    if (disabled) return;
     try {
       confirmationAction.current = 'reject';
       setMessage(null);
@@ -209,7 +219,7 @@ export function ReviewDecisionForm({
   }
 
   const pending = pendingAction !== null;
-  const commandDisabled = pending || committedAction !== null;
+  const commandDisabled = disabled || pending || committedAction !== null;
 
   return (
     <section
@@ -234,7 +244,7 @@ export function ReviewDecisionForm({
             <Field>
               <FieldLabel htmlFor="review-approval-note">审核备注(可选)</FieldLabel>
               <Textarea
-                disabled={committedAction !== null}
+                disabled={disabled || committedAction !== null}
                 id="review-approval-note"
                 maxLength={2_000}
                 onChange={(event) => setNote(event.currentTarget.value)}
@@ -267,7 +277,7 @@ export function ReviewDecisionForm({
             <Field>
               <FieldLabel htmlFor="review-rejection-reason">整版驳回原因</FieldLabel>
               <Textarea
-                disabled={committedAction !== null}
+                disabled={disabled || committedAction !== null}
                 id="review-rejection-reason"
                 maxLength={4_000}
                 onChange={(event) => setReason(event.currentTarget.value)}
@@ -366,15 +376,19 @@ export function ReviewDecisionForm({
           trigger?.focus();
         }}
         onConfirm={() => {
-          if (!prepared) return;
+          if (disabled || !prepared) return;
           const decision = prepared;
           setPrepared(null);
           void submitDecision(decision.action, decision.command);
         }}
         onOpenChange={(open) => {
+          if (disabled) {
+            setPrepared(null);
+            return;
+          }
           if (!open && !pending) setPrepared(null);
         }}
-        open={prepared !== null}
+        open={!disabled && prepared !== null}
         policy={reviewDecisionConfirmationPolicy(
           prepared?.action ?? 'approve',
           targetLabel,
