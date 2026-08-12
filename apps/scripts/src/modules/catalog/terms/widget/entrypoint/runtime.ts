@@ -585,7 +585,8 @@ class DaoModalFrameElement extends HTMLElement {
     const textBySelector = new Map<string, string>([
       ['[data-frame-loading-label]', copy.loadingLabel],
       ['[data-frame-fallback-title]', copy.fallbackTitle],
-      ['[data-frame-fallback-description]', copy.fallbackDescription],
+      ['[data-frame-wiki-status-label]', copy.wikiStatusLabel],
+      ['[data-frame-current-ip-label]', copy.currentIpLabel],
     ]);
 
     for (const [selector, text] of textBySelector) {
@@ -730,7 +731,6 @@ class DaoModalFrameElement extends HTMLElement {
     const fallbackMarkup = frameState.kind === 'fallback'
       ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
           <p class="c-dao-modal-frame__fallback-title" data-frame-fallback-title>${escapeHtml(copy.fallbackTitle)}</p>
-          <p class="c-dao-modal-frame__fallback-text" data-frame-fallback-description>${escapeHtml(copy.fallbackDescription)}</p>
           <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
         </div>`
       : '';
@@ -756,10 +756,6 @@ class DaoModalFrameElement extends HTMLElement {
             0 0.125rem 0.375rem rgba(0, 0, 0, 0.92),
             0 0 1rem rgba(0, 0, 0, 0.72),
             0 0 2rem rgba(0, 0, 0, 0.48);
-          --dao-frame-fallback-text-shadow:
-            0 0.125rem 0.375rem rgba(0, 0, 0, 0.9),
-            0 0 0.875rem rgba(0, 0, 0, 0.72),
-            0 0 1.5rem rgba(0, 0, 0, 0.48);
           --dao-frame-fallback-button-bg: #e4c878;
           --dao-frame-fallback-button-bg-hover: #f0db9b;
           --dao-frame-fallback-button-border: #f0db9b;
@@ -795,9 +791,6 @@ class DaoModalFrameElement extends HTMLElement {
           --dao-frame-action-border-hover: rgba(156, 123, 44, 0.62);
           --dao-frame-focus-ring: rgba(156, 123, 44, 0.6);
           --dao-frame-fallback-title-shadow:
-            0 0.0625rem 0.25rem rgba(255, 255, 255, 0.85),
-            0 0 0.75rem rgba(255, 255, 255, 0.55);
-          --dao-frame-fallback-text-shadow:
             0 0.0625rem 0.25rem rgba(255, 255, 255, 0.85),
             0 0 0.75rem rgba(255, 255, 255, 0.55);
           --dao-frame-fallback-button-shadow:
@@ -948,13 +941,6 @@ class DaoModalFrameElement extends HTMLElement {
           font-weight: 700;
           margin: 0;
           text-shadow: var(--dao-frame-fallback-title-shadow);
-        }
-
-        .c-dao-modal-frame__fallback-text {
-          font-size: 0.875rem;
-          line-height: 1.5;
-          margin: 0;
-          text-shadow: var(--dao-frame-fallback-text-shadow);
         }
 
         .c-dao-modal-frame__close-button {
