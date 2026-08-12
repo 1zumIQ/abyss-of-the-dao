@@ -218,6 +218,30 @@
   border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
 }
 
+/* 顶栏主行动(如创建入口、依赖预览触发器):金色实底高亮,与常规图标 action 区分 */
+.c-mobile-topbar__action--highlight {
+  color: var(--primary-foreground);
+  border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+.c-mobile-topbar__action--highlight:hover,
+.c-mobile-topbar__action--highlight:focus-visible {
+  color: var(--primary-foreground);
+  border-color: var(--gold-bright);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gold-bright) 90%, white),
+    var(--gold-bright)
+  );
+}
+
+.c-mobile-topbar__action--highlight[data-state="open"] {
+  color: var(--primary-foreground);
+  border-color: var(--gold-bright);
+}
+
 .c-mobile-topbar__action svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;

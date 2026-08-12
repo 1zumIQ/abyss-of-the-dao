@@ -27,6 +27,7 @@
     --modal-mobile-media-height-cap: calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));
     --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
+    --modal-mobile-active-media-height: var(--modal-mobile-expanded-media-height);
     --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-expanded-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
     width: var(--modal-mobile-width);
     min-width: var(--modal-mobile-width);
@@ -36,8 +37,6 @@
     max-height: 94dvh;
     min-height: 0;
     position: relative;
-    /* Frame transition list is owned by media-preview.css (loaded last): height
-       follows --modal-media-motion so aspect changes animate frame and media in sync. */
   }
 
   .c-character-modal:has(.c-collapsible-text[data-overflowing="true"]) {
@@ -219,12 +218,13 @@
     width: min(calc(100vw - 1.25rem), 23.75rem);
     min-width: min(calc(100vw - 1.25rem), 23.75rem);
     max-width: min(calc(100vw - 1.25rem), 23.75rem);
+    height: auto;
     min-height: min(60dvh, 28rem);
   }
 
-  /* Modal height remains capped by viewport min-height in collapsed state */
   .c-character-modal.is-collapsed {
     --modal-media-motion: 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    --modal-mobile-active-media-height: var(--modal-mobile-collapsed-media-height);
     height: 94dvh;
     max-height: 94dvh;
   }
@@ -244,8 +244,6 @@
     overflow: hidden;
     transition: height var(--modal-media-motion),
       max-height var(--modal-media-motion);
-    will-change: height;
-    container-type: size;
   }
 
   /* First screen: uncropped image inside a fixed-width mobile modal. */
@@ -256,7 +254,6 @@
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
-  /* Modal height remains capped by viewport min-height in expanding state */
   .c-character-modal.is-expanding {
     --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
     height: var(--modal-mobile-expanded-frame-height);

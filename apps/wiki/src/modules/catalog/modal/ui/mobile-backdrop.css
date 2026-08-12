@@ -1,5 +1,12 @@
 @media (max-width: 45rem) {
   .l-modal-backdrop {
+    /* Keep the transient overlay on one viewport-sized render surface. Modal
+       resize damage is then resolved inside this surface, never against page
+       tiles that remain underneath it. */
+    isolation: isolate;
+    contain: paint;
+    transform: translateZ(0);
+    will-change: transform;
     display: flex;
     flex-direction: column;
     align-items: center;

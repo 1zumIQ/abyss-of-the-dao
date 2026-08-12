@@ -7,7 +7,7 @@ export type LocalPreviewNoVerdictPresentationV1 = Readonly<{
   description: string;
 }>;
 
-function presentation(
+export function presentation(
   title: string,
   description: string,
 ): LocalPreviewNoVerdictPresentationV1 {

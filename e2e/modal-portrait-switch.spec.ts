@@ -2,6 +2,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
+type PortraitTransitionSample = {
+  modalHeight: number;
+  modalY: number;
+  mediaHeight: number;
+  mediaRight: number;
+  railHeight: number;
+  railRight: number;
+};
+
 const TARGET_NAME = '李铭';
 const GEOMETRY_TOLERANCE = 1;
 
@@ -157,6 +166,69 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
   await expect(preview).toHaveCount(0, { timeout: 1_000 });
   await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
 }
+
+test('mobile modal follows portrait media through stable normal flow', async ({ page }) => {
+  const dialog = await openTargetModal(page);
+  const media = dialog.locator('.c-character-modal__media');
+  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
+  const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
+  const initialModalBox = await readBox(dialog, 'initial modal frame');
+  const initialMediaBox = await readBox(media, 'initial portrait media');
+  const initialRailBox = await readBox(rail, 'initial portrait rail');
+  const initialContentHeight = initialModalBox.height - initialMediaBox.height;
+  const initialRailRightInset = right(initialMediaBox) - right(initialRailBox);
+
+  const samplesPromise = page.evaluate(() => new Promise<PortraitTransitionSample[]>((resolve) => {
+    const samples: PortraitTransitionSample[] = [];
+    const startedAt = performance.now();
+    const sample = (now: number) => {
+      const modal = document.querySelector<HTMLElement>('.c-character-modal');
+      const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
+      const portraitRail = document.querySelector<HTMLElement>('.c-character-modal__portrait-index-switch');
+      if (!modal || !mediaRegion || !portraitRail) throw new Error('Missing portrait transition geometry');
+
+      const modalBox = modal.getBoundingClientRect();
+      const mediaBox = mediaRegion.getBoundingClientRect();
+      const railBox = portraitRail.getBoundingClientRect();
+      samples.push({
+        modalHeight: modalBox.height,
+        modalY: modalBox.y,
+        mediaHeight: mediaBox.height,
+        mediaRight: mediaBox.right,
+        railHeight: railBox.height,
+        railRight: railBox.right,
+      });
+
+      if (now - startedAt < 600) {
+        requestAnimationFrame(sample);
+      } else {
+        resolve(samples);
+      }
+    };
+    requestAnimationFrame(sample);
+  }));
+  await thirdPortrait.click();
+  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  const samples = await samplesPromise;
+  const finalSample = samples.at(-1)!;
+  const heightDirection = Math.sign(finalSample.modalHeight - initialModalBox.height);
+
+  expect(Math.abs(finalSample.modalHeight - initialModalBox.height)).toBeGreaterThan(20);
+  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
+  for (const [index, sample] of samples.entries()) {
+    expect(Math.abs(sample.modalHeight - sample.mediaHeight - initialContentHeight)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+    expect(Math.abs(sample.mediaRight - sample.railRight - initialRailRightInset)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+    expect(sample.railHeight).toBeGreaterThan(0);
+    if (index > 0) {
+      const heightDelta = sample.modalHeight - samples[index - 1]!.modalHeight;
+      const positionDelta = sample.modalY - samples[index - 1]!.modalY;
+      expect(heightDelta * heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
+      expect(positionDelta * -heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
+    }
+  }
+
+  await expect(rail).toBeVisible();
+});
 
 test('mobile portrait rail stays vertical at the media edge in both modal states', async ({ page }) => {
   const dialog = await openTargetModal(page);

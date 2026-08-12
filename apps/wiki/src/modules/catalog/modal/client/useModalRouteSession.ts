@@ -73,6 +73,29 @@ function useLatestCallback(callback: (() => void) | undefined) {
   }, []);
 }
 
+function resolveCommittedModalDisplayPath(
+  modalRouteTarget: ScopedModalRouteTarget,
+  canonicalPath: import('next').Route,
+  resolveNavigationTarget: (path: string) => ScopedModalRouteTarget,
+): import('next').Route {
+  const fallbackPath = modalRouteTarget.displayPath ?? canonicalPath;
+  const pendingPath = readModalNavigationPendingPath();
+  if (!pendingPath || isModalNavigationPendingStale()) return fallbackPath;
+
+  const { session } = readModalNavigationState();
+  if (session?.currentPath !== pendingPath) return fallbackPath;
+
+  const pendingTarget = resolveNavigationTarget(pendingPath);
+  if (pendingTarget.displayPath !== pendingPath) return fallbackPath;
+  const activeRoutePaths = buildActiveModalRoutePathSet(
+    modalRouteTarget.href,
+    modalRouteTarget.displayPath,
+  );
+  if (!modalRoutePathSetHas(activeRoutePaths, pendingTarget.href)) return fallbackPath;
+
+  return pendingTarget.displayPath ?? fallbackPath;
+}
+
 export function useModalRouteSession({
   version,
   canonicalPath,
@@ -100,11 +123,9 @@ export function useModalRouteSession({
   const backgroundPath = versionPath(characterSequenceVersion);
   const backgroundPathRef = useRef(backgroundPath);
   const modalRouteTarget = useMemo(() => (
-    resolveSourceRoute(canonicalPath)
-  ), [canonicalPath, resolveSourceRoute]);
-  const modalRouterPath = useMemo(() => (
-    routeAdapter?.resolveHref(canonicalPath) ?? modalRouteTarget.href
-  ), [canonicalPath, modalRouteTarget.href, routeAdapter]);
+    routeAdapter?.resolveRoute(canonicalPath) ?? resolveSourceRoute(canonicalPath)
+  ), [canonicalPath, resolveSourceRoute, routeAdapter]);
+  const modalRouterPath = modalRouteTarget.href;
   const isOpeningCancelled = isRouteModalOpeningCancelled(
     modalRouteTarget.href,
     modalRouteTarget.displayPath,
@@ -116,10 +137,7 @@ export function useModalRouteSession({
   // twice while the first close transition still keeps the modal mounted.
   const closeRequestedRef = useRef(false);
   const resolveNavigationTarget = useCallback((path: string): ScopedModalRouteTarget => {
-    if (routeAdapter) {
-      const href = routeAdapter.resolveHref(path);
-      return { href, displayPath: href };
-    }
+    if (routeAdapter) return routeAdapter.resolveRoute(path);
     return resolveSourceRoute(path);
   }, [resolveSourceRoute, routeAdapter]);
 
@@ -156,9 +174,15 @@ export function useModalRouteSession({
   useEffect(() => {
     if (isOpeningCancelled) return;
     if (modalInteraction.suppressDisplayPathSync) return;
-    if (routeAdapter) return;
-    scheduleModalDisplayPath(canonicalPath);
-  }, [canonicalPath, isOpeningCancelled, modalInteraction.suppressDisplayPathSync, routeAdapter]);
+    scheduleModalDisplayPath(
+      resolveCommittedModalDisplayPath(
+        modalRouteTarget,
+        canonicalPath,
+        resolveNavigationTarget,
+      ),
+      modalRouteTarget.href,
+    );
+  }, [canonicalPath, isOpeningCancelled, modalInteraction.suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;

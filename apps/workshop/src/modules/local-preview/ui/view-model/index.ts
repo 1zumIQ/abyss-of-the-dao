@@ -1,3 +1,4 @@
+export * from './analysis-presentation';
 export * from './contracts';
 export * from './diagnostic-overlay';
 export * from './graph';
