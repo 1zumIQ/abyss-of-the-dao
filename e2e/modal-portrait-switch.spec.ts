@@ -158,6 +158,29 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
   await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
 }
 
+test('mobile modal frame stays stable while portrait aspect ratios change', async ({ page }) => {
+  const dialog = await openTargetModal(page);
+  const media = dialog.locator('.c-character-modal__media');
+  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
+  const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
+  const initialModalBox = await readBox(dialog, 'initial modal frame');
+  const initialMediaBox = await readBox(media, 'initial portrait media');
+
+  await thirdPortrait.click();
+  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  let switchedMediaBox = initialMediaBox;
+  for (const delay of [100, 150, 250]) {
+    await page.waitForTimeout(delay);
+    const animatedModalBox = await readBox(dialog, 'animated modal frame');
+    switchedMediaBox = await readBox(media, 'animated portrait media');
+    expect(Math.abs(animatedModalBox.y - initialModalBox.y)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+    expect(Math.abs(animatedModalBox.height - initialModalBox.height)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+  }
+
+  expect(Math.abs(switchedMediaBox.height - initialMediaBox.height)).toBeGreaterThan(20);
+  await expect(rail).toBeVisible();
+});
+
 test('mobile portrait rail stays vertical at the media edge in both modal states', async ({ page }) => {
   const dialog = await openTargetModal(page);
 
