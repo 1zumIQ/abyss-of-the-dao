@@ -1191,6 +1191,27 @@ export function WorkshopPreviewSessionBoundary({
   );
 }
 
+/**
+ * The Worker URL must not resolve against `import.meta.url` in the dev
+ * server: RSC client chunks are dynamically loaded and their
+ * `import.meta.url` becomes a `file://` path, which turns Worker construction
+ * cross-origin. Dev serves the Worker from the module root instead; the
+ * production bundler rewrites the `new URL(..., import.meta.url)` form into a
+ * packaged Worker.
+ */
+function createWorkshopPreviewWorker(): Worker {
+  if (process.env.NODE_ENV === 'development') {
+    return new Worker(
+      '/src/modules/local-preview/worker/workshop-preview.worker.ts',
+      { name: 'daoyuan-workshop-preview', type: 'module' },
+    );
+  }
+  return new Worker(
+    new URL('../../worker/workshop-preview.worker.ts', import.meta.url),
+    { name: 'daoyuan-workshop-preview', type: 'module' },
+  );
+}
+
 export function WorkshopPreviewProvider({ children }: Readonly<{
   children: ReactNode;
 }>) {
@@ -1207,9 +1228,12 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
       const { createBrowserWorkshopPreviewSession } = await import(
         './create-workshop-preview-session'
       );
-      return createBrowserWorkshopPreviewSession(Object.freeze({
-        loadForWorker: registry.copyPinnedBytesForPreview,
-      }));
+      return createBrowserWorkshopPreviewSession(
+        Object.freeze({
+          loadForWorker: registry.copyPinnedBytesForPreview,
+        }),
+        createWorkshopPreviewWorker,
+      );
     }
   ), [registry.copyPinnedBytesForPreview]);
 
