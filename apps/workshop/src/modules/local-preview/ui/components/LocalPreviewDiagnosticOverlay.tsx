@@ -23,8 +23,6 @@ export interface LocalPreviewDiagnosticOverlayProps {
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'title'>[];
   className?: string;
-  /** floating:头部钉在固定槽位内,展开明细以浮层覆盖下方内容(桌面右列)。 */
-  variant?: 'inline' | 'floating';
 }
 
 type DiagnosticState = LocalPreviewDiagnosticOverlayViewModelV1['state'];
@@ -101,7 +99,6 @@ export function LocalPreviewDiagnosticOverlay({
   overlay,
   nodes,
   className,
-  variant = 'inline',
 }: LocalPreviewDiagnosticOverlayProps) {
   const bodyId = `${useId()}--body`;
   const toggleTone = diagnosticToggleTone(overlay);
@@ -131,7 +128,6 @@ export function LocalPreviewDiagnosticOverlay({
       className={cn(styles.diagnosticOverlay, className)}
       data-state={overlay.state}
       data-expanded={expanded || undefined}
-      data-variant={variant}
       role="status"
     >
       <div className={styles.diagnosticOverlay__head}>

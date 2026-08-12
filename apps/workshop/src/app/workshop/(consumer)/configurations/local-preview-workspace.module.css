@@ -24,8 +24,6 @@
   min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
-  /* 底部为「调整内容」悬浮触发按钮预留空间。 */
-  padding-bottom: calc(var(--space-12) + var(--space-8));
 }
 
 .setupBar {
@@ -55,33 +53,55 @@
   min-width: 0;
 }
 
-.inspectorBody {
-  min-width: 0;
-}
-
-/* 「调整内容」底部抽屉的悬浮触发按钮:常态固定在屏幕底部居中。 */
-.diffTrigger {
+/* 「检查与调整」抽屉把手:小箭头贴浏览器下边缘,固定定位不占文档流;
+   抽屉打开时被抽屉面板与遮罩覆盖。 */
+.drawerHandle {
   position: fixed;
   z-index: 20;
-  inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  inset-block-end: 0;
   inset-inline-start: 50%;
+  display: inline-flex;
+  height: 1.5rem;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line-strong);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--text-muted);
+  background: var(--panel-raised);
+  box-shadow: none;
   transform: translateX(-50%);
-  box-shadow: var(--shadow-lg);
+}
+
+.drawerHandle__count {
+  display: inline-flex;
+  min-width: 0.9375rem;
+  height: 0.9375rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-full);
+  color: var(--primary-foreground);
+  background: var(--gold);
+  font-size: 0.625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 @media (max-width: 40rem) {
   /* 避让移动端底部标签栏(--mobile-shell-tabbar-size,见 shell.css)。 */
-  .diffTrigger {
+  .drawerHandle {
     inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1.25rem
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem)
     );
   }
 }
 
 /* 桌面(≥64rem):工作台面板占满视口余高,页面本身不滚动;
-   依赖图与节点检查器并排双列,诊断槽钉在右列顶部与左列「依赖关系」
-   头部同高(--workspace-section-head-block-size),两列各自内部滚动;
-   无 notice 时不产生空行。 */
+   依赖图与节点检查器并排双列且占满列高;检查器列内无滚动区域
+   (内容按列高适配,超出裁剪);无 notice 时不产生空行。 */
 @media (min-width: 64rem) {
   .viewport {
     display: flex;
@@ -92,14 +112,12 @@
 
   .workspace {
     flex: 1;
-    padding-bottom: var(--space-16);
   }
 
   .projections {
-    --workspace-section-head-block-size: 3.75rem;
-
     flex: 1;
     grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .mainColumn {
@@ -109,15 +127,10 @@
   }
 
   .inspectorColumn {
-    display: grid;
+    display: flex;
     min-height: 0;
-    grid-template-rows: var(--workspace-section-head-block-size) minmax(0, 1fr);
-  }
-
-  .inspectorBody {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    flex-direction: column;
+    overflow: hidden;
   }
 }
 
@@ -140,7 +153,5 @@
 
   .workspace {
     gap: var(--space-4);
-    /* 主区已避让底部标签栏,此处再为悬浮触发按钮预留空间。 */
-    padding-bottom: var(--space-12);
   }
 }

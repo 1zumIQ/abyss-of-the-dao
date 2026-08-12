@@ -558,36 +558,6 @@
   font-size: 0.6875rem;
 }
 
-/* floating 变体(桌面右列):头部钉在外部布局提供的固定槽位内,
-   展开明细脱离文档流,以浮层覆盖下方详情,不打破两列对称。 */
-@media (min-width: 64rem) {
-  .previewGraph > .c-section-head {
-    min-block-size: var(--workspace-section-head-block-size, auto);
-    align-content: center;
-  }
-
-  .diagnosticOverlay[data-variant="floating"] {
-    position: relative;
-    height: 100%;
-    align-content: center;
-  }
-
-  .diagnosticOverlay[data-variant="floating"] .diagnosticOverlay__items {
-    position: absolute;
-    z-index: 12;
-    inset-block-start: calc(100% + var(--space-1));
-    inset-inline: 0;
-    max-height: min(24rem, 50dvh);
-    padding: var(--space-3) var(--space-4);
-    overflow-y: auto;
-    border: 0.0625rem solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--panel-raised);
-    box-shadow: var(--shadow-lg);
-    overscroll-behavior: contain;
-  }
-}
-
 .unifiedDiff__groups {
   display: grid;
   gap: var(--space-5);

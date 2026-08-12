@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import {
-  LocalPreviewDiagnosticOverlay,
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
 import {
@@ -26,7 +25,7 @@ import {
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
-import { LocalPreviewDiffDrawer } from './LocalPreviewDiffDrawer';
+import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
 
 function LocalPreviewPageHeader({
@@ -102,30 +101,25 @@ function LocalPreviewWorkspaceLayout({
             <WorkshopPreviewActions busy={busy} preview={preview} />
           </div>
           <div className={styles.inspectorColumn}>
-            <div className={styles.inspectorOverlaySlot}>
-              <LocalPreviewDiagnosticOverlay
-                nodes={projection.graph.nodes}
-                overlay={projection.overlay}
-                variant="floating"
-              />
-            </div>
-            <div className={styles.inspectorBody}>
-              <LocalPreviewSelectedNodeInspector
-                applyPackageContentAction={preview.actions.applyPackageContent}
-                applySwitchAction={preview.actions.applyDirectSwitch}
-                checking={busy || preview.state.analysis.status === 'checking'}
-                graph={projection.graph}
-                loadEntryContentDetail={preview.localDetails.loadEntryContent}
-                loadNodeDetail={preview.localDetails.loadNode}
-                revision={preview.revision}
-                selectedNodeId={selectedNodeId}
-                setPackageIntent={preview.actions.setPackageIntent}
-              />
-            </div>
+            <LocalPreviewSelectedNodeInspector
+              applyPackageContentAction={preview.actions.applyPackageContent}
+              applySwitchAction={preview.actions.applyDirectSwitch}
+              checking={busy || preview.state.analysis.status === 'checking'}
+              graph={projection.graph}
+              loadEntryContentDetail={preview.localDetails.loadEntryContent}
+              loadNodeDetail={preview.localDetails.loadNode}
+              revision={preview.revision}
+              selectedNodeId={selectedNodeId}
+              setPackageIntent={preview.actions.setPackageIntent}
+            />
           </div>
         </div>
       </section>
-      <LocalPreviewDiffDrawer diff={projection.diff} />
+      <LocalPreviewInspectionDrawer
+        diff={projection.diff}
+        nodes={projection.graph.nodes}
+        overlay={projection.overlay}
+      />
     </div>
   );
 }
