@@ -1,14 +1,20 @@
 ---
 feature: modal-raf-test-lifecycle
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: dev-cf
-commits:
+commits: 0fa2a79cd4b9e64bc58138eab4a1885cfc21e516..3888c8912d63f5fe75cfa9fd442a46b4ae0e59ef
 ---
 
 # Modal RAF 测试生命周期
 
 ## Report
+
+**What was built** — 删除 `useModalRouteSession` 测试中会同步调用回调的全局 RAF mock。路径恢复用例现在等待异步可见结果，两个不应恢复路径的用例共用一个轻量的真实帧等待器，在浏览器一致的调度语义下完成断言。生产 scroll lock、modal 尺寸、动画与路由逻辑均未修改。
+
+**Verification** — 目标 Vitest 文件 1 file / 29 tests PASS；`pnpm check:affected` 42/42 tasks PASS，其中 Wiki 228 passed / 5 skipped files、1544 passed / 34 skipped tests，未再出现 RAF 递归或未处理错误；module boundaries 3308 production sources PASS。独立 reviewer 对 Spec compliance、Correctness、Codebase consistency 的审查均通过，无 critical 或 non-critical finding。
+
+**Journey log** — 1) 栈溢出来自测试时序失真：生产 scroll pin 会在每帧预约下一帧，而 immediate mock 把它转换成同步递归。2) 完整门禁基线并非每次失败，符合跨用例清理竞态特征；因此没有修改正确的生产帧循环。3) 三个依赖 RAF 的 route-adapter 用例改为等待真实调度，并用完整并行测试验证全局 mock 不再污染其他 modal 生命周期。
 
 ## [S1] Problem
 
@@ -28,5 +34,5 @@ commits:
 
 ## Tasks
 
-- [ ] T1: 移除同步 RAF mock 并改用真实调度的异步断言 — acceptance: 三个 route-adapter 测试保持原行为覆盖且不替换全局 RAF (covers: S2)
-- [ ] T2: 运行目标文件与 Wiki 全量测试验证生命周期清理 — acceptance: 目标文件通过，完整 Wiki suite 无 RAF 栈溢出未处理错误 (covers: S2; depends: T1)
+- [x] T1: 移除同步 RAF mock 并改用真实调度的异步断言 — acceptance: 三个 route-adapter 测试保持原行为覆盖且不替换全局 RAF (covers: S2)
+- [x] T2: 运行目标文件与 Wiki 全量测试验证生命周期清理 — acceptance: 目标文件通过，完整 Wiki suite 无 RAF 栈溢出未处理错误 (covers: S2; depends: T1)
