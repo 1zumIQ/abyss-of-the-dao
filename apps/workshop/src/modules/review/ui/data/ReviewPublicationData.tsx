@@ -45,23 +45,11 @@ export function ReviewPublicationData({
         : '发布记录'}
     >
       {data ? (
-        error ? (
-          <ReviewStaleData onRetry={mutate}>
-            <PublicationStatus publication={data}>
-              {data.canRetry ? (
-                <PublicationRetry
-                  releasePublicationId={data.releasePublicationId}
-                  targetLabel={`${data.packageId}@${
-                    data.version
-                  }（发布 ${data.releasePublicationId}）`}
-                />
-              ) : null}
-            </PublicationStatus>
-          </ReviewStaleData>
-        ) : (
+        <ReviewStaleData active={Boolean(error)} onRetry={mutate}>
           <PublicationStatus publication={data}>
             {data.canRetry ? (
               <PublicationRetry
+                disabled={Boolean(error)}
                 releasePublicationId={data.releasePublicationId}
                 targetLabel={`${data.packageId}@${
                   data.version
@@ -69,7 +57,7 @@ export function ReviewPublicationData({
               />
             ) : null}
           </PublicationStatus>
-        )
+        </ReviewStaleData>
       ) : (
         <StatePanel
           eyebrow="发布记录"

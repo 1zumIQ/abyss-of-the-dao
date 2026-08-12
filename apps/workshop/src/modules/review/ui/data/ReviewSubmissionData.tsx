@@ -101,6 +101,7 @@ export function ReviewSubmissionData({
   const staleError = detailState.error
     ?? (sectionState.data ? sectionState.error : undefined)
     ?? (publicationState.data ? publicationState.error : undefined);
+  const mutationsDisabled = Boolean(staleError);
   const { submission } = detail;
   if (
     publication
@@ -147,7 +148,7 @@ export function ReviewSubmissionData({
           ))}
         </nav>
         <ReviewStaleData
-          active={Boolean(staleError)}
+          active={mutationsDisabled}
           onRetry={() => {
             void detailState.mutate();
             if (sectionQuery) void sectionState.mutate();
@@ -156,6 +157,7 @@ export function ReviewSubmissionData({
         >
           <ReviewSubmissionSections
             detail={detail}
+            mutationsDisabled={mutationsDisabled}
             publication={publication}
             publicationError={publicationState.error}
             publicationId={publicationId}
@@ -173,6 +175,7 @@ export function ReviewSubmissionData({
 
 function ReviewSubmissionSections({
   detail,
+  mutationsDisabled,
   publication,
   publicationError,
   publicationId,
@@ -183,6 +186,7 @@ function ReviewSubmissionSections({
   sectionRetry,
 }: Readonly<{
   detail: NonNullable<ReturnType<typeof useReviewSubmission>['data']>;
+  mutationsDisabled: boolean;
   publication: ReturnType<typeof useReviewPublication>['data'] | null;
   publicationError: unknown;
   publicationId: string | null;
@@ -235,6 +239,7 @@ function ReviewSubmissionSections({
           ) : null}
           {decision === null ? (
             <ReviewDecisionForm
+              disabled={mutationsDisabled}
               key={`review-decision:${submission.submissionId}`}
               locatorOptions={detail.locatorOptions}
               mutationToken={detail.mutationToken}
@@ -256,6 +261,7 @@ function ReviewSubmissionSections({
               <PublicationStatus publication={publication}>
                 {publication.canRetry ? (
                   <PublicationRetry
+                    disabled={mutationsDisabled}
                     releasePublicationId={publication.releasePublicationId}
                     targetLabel={`${publication.packageId}@${
                       publication.version

@@ -32,11 +32,13 @@ const retryResponseSchema = z.object({
 });
 
 type PublicationRetryProps = Readonly<{
+  disabled?: boolean;
   releasePublicationId: string;
   targetLabel: string;
 }>;
 
 export function PublicationRetry({
+  disabled = false,
   releasePublicationId,
   targetLabel,
 }: PublicationRetryProps) {
@@ -50,9 +52,15 @@ export function PublicationRetry({
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && confirmationOpen) setConfirmationOpen(false);
+  }
 
   async function retry(): Promise<void> {
-    if (submissionPending.current || committed) return;
+    if (disabled || submissionPending.current || committed) return;
     submissionPending.current = true;
     setPending(true);
     setMessage(null);
@@ -129,7 +137,7 @@ export function PublicationRetry({
     <>
       <div className="c-review-actions">
         <Button
-          disabled={pending || committed}
+          disabled={disabled || pending || committed}
           onClick={() => setConfirmationOpen(true)}
           ref={confirmationTrigger}
           type="button"
@@ -156,13 +164,18 @@ export function PublicationRetry({
           confirmationTrigger.current?.focus();
         }}
         onConfirm={() => {
+          if (disabled) return;
           setConfirmationOpen(false);
           void retry();
         }}
         onOpenChange={(open) => {
+          if (disabled) {
+            setConfirmationOpen(false);
+            return;
+          }
           if (!pending) setConfirmationOpen(open);
         }}
-        open={confirmationOpen}
+        open={!disabled && confirmationOpen}
         policy={publicationRetryConfirmationPolicy(targetLabel)}
       />
     </>

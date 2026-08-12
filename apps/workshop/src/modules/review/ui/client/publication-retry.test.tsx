@@ -152,4 +152,34 @@ describe('PublicationRetry command outcome', () => {
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
+
+  it('closes a prepared retry when its projection becomes stale', async () => {
+    const view = renderRetry();
+    fireEvent.click(screen.getByRole('button', { name: '重试发布' }));
+    expect(screen.getByRole('dialog', { name: '登记新的发布重试？' }))
+      .toBeInTheDocument();
+
+    view.rerender(
+      <PublicationRetry
+        disabled
+        releasePublicationId={releasePublicationId}
+        targetLabel={targetLabel}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '登记新的发布重试？' }))
+        .not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: '重试发布' })).toBeDisabled();
+    view.rerender(
+      <PublicationRetry
+        releasePublicationId={releasePublicationId}
+        targetLabel={targetLabel}
+      />,
+    );
+    expect(screen.queryByRole('dialog', { name: '登记新的发布重试？' }))
+      .not.toBeInTheDocument();
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+  });
 });
