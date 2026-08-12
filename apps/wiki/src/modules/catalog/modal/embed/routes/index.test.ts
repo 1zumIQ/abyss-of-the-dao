@@ -5,6 +5,7 @@ import {
   embedCharacterPath,
   embedLoreEntryPath,
   resolveEmbedModalPath,
+  resolveEmbedModalRoute,
 } from './index';
 
 const loreEntry = {
@@ -29,6 +30,14 @@ describe('embed modal route helpers', () => {
   it('maps canonical character paths to embed paths and preserves search params', () => {
     expect(resolveEmbedModalPath(`${characterPath('v52', '林雪')}?portrait=female`))
       .toBe('/embed/v52/characters/%E6%9E%97%E9%9B%AA?portrait=female');
+  });
+
+  it('separates the Embed router identity from portrait display state', () => {
+    expect(resolveEmbedModalRoute(`${characterPath('v52', '林雪')}?portrait=female`))
+      .toEqual({
+        href: '/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        displayPath: '/embed/v52/characters/%E6%9E%97%E9%9B%AA?portrait=female',
+      });
   });
 
   it('maps canonical lore paths to embed paths', () => {

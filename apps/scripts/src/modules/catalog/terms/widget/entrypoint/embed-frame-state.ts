@@ -23,6 +23,12 @@ export type EmbedSourceResolution =
       reason: Extract<EmbedFrameFailureReason, 'missing-source' | 'untrusted-source'>;
     };
 
+export function shouldShowEmbedFailureDiagnostics(
+  reason: EmbedFrameFailureReason,
+): boolean {
+  return reason === 'load-error' || reason === 'load-timeout';
+}
+
 export function resolveEmbedSource(
   requestedSrc: string,
   trustedSrc: string | undefined,

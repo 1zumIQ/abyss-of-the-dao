@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { resolveEmbedFrameState, resolveEmbedSource } from './embed-frame-state';
+import {
+  resolveEmbedFrameState,
+  resolveEmbedSource,
+  shouldShowEmbedFailureDiagnostics,
+} from './embed-frame-state';
 
 describe('resolveEmbedSource', () => {
   it('classifies empty and whitespace-only values as missing', () => {
@@ -58,5 +62,14 @@ describe('resolveEmbedFrameState', () => {
       trustedSrc: src,
       ready: true,
     })).toEqual({ kind: 'ready', src });
+  });
+});
+
+describe('shouldShowEmbedFailureDiagnostics', () => {
+  it('limits remote diagnostics to protocol readiness failures', () => {
+    expect(shouldShowEmbedFailureDiagnostics('load-error')).toBe(true);
+    expect(shouldShowEmbedFailureDiagnostics('load-timeout')).toBe(true);
+    expect(shouldShowEmbedFailureDiagnostics('missing-source')).toBe(false);
+    expect(shouldShowEmbedFailureDiagnostics('untrusted-source')).toBe(false);
   });
 });

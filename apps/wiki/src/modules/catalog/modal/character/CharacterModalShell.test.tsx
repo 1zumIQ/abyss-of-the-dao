@@ -2343,6 +2343,40 @@ describe('CharacterModalShell', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
+  it('reuses one Embed RSC identity while preserving portrait display history', async () => {
+    const currentCharacter = {
+      ...han,
+      rawText: '相关人物：乔梦玉',
+    } satisfies CharacterRecord;
+    const targetRouterPath = '/embed/v52/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
+    const targetDisplayPath = `${targetRouterPath}?portrait=male`;
+    window.history.replaceState(
+      {},
+      '',
+      '/embed/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=male',
+    );
+    renderShell({
+      character: currentCharacter,
+      navigationCharacters: [currentCharacter, qiao],
+      version: 'v52',
+      initialVersion: 'v52',
+      surface: 'embed',
+    });
+    await waitForPreferenceHydration('v52');
+
+    const link = getCharacterMarkdownLink('乔梦玉');
+    fireEvent.touchStart(link);
+    fireEvent.click(link);
+
+    expect(prefetchMock).toHaveBeenCalledWith(
+      targetRouterPath,
+      { kind: 'full', onInvalidate: expect.any(Function) },
+    );
+    expect(pushMock).toHaveBeenCalledWith(targetRouterPath, MODAL_NAVIGATION_OPTIONS);
+    expect(readModalNavigationSessionPath()).toBe(targetDisplayPath);
+    expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(targetDisplayPath);
+  });
+
   it('prefetches lore markdown modal routes on intent and deduplicates repeated events', async () => {
     window.history.replaceState({}, '', currentLinPath());
     renderShell({

@@ -22,7 +22,9 @@
 }
 
 .c-character-modal.is-idle {
-  transform: translateX(0) rotate(0);
+  /* Do not retain an identity compositor layer while portrait height changes.
+     Entry, exit, and swipe states below still own real transforms. */
+  transform: none;
   opacity: 1;
 }
 

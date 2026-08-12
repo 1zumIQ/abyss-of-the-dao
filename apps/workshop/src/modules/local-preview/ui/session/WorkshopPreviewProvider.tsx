@@ -47,6 +47,9 @@ import {
   createEmptyLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model/empty-projection';
 import {
+  localPreviewAnalysisPresentationV1,
+} from '@/modules/local-preview/ui/view-model';
+import {
   useWorkshopConsumerRegistry,
 } from '@/modules/registry/ui/client/session';
 import {
@@ -278,6 +281,9 @@ const UNSUPPORTED_EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection =
     unsupportedCard: true,
   });
 
+const CHECK_INCOMPLETE_PRESENTATION =
+  localPreviewAnalysisPresentationV1['check-incomplete'];
+
 const UI_ERRORS = Object.freeze({
   cardInvalid: Object.freeze({
     code: 'card-invalid',
@@ -301,7 +307,7 @@ const UI_ERRORS = Object.freeze({
   }),
   checkIncomplete: Object.freeze({
     code: 'check-incomplete',
-    message: '检查没有完成，请重试。',
+    message: `${CHECK_INCOMPLETE_PRESENTATION.title}，${CHECK_INCOMPLETE_PRESENTATION.description}`,
   }),
 } satisfies Record<string, WorkshopPreviewUiError>);
 

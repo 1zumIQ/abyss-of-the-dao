@@ -1,0 +1,144 @@
+'use client';
+
+import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { ChevronDown } from 'lucide-react';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
+
+import { Button } from '@daoyuan/ui/button';
+
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
+
+import { createDlcPath, createModPath } from '../routes';
+import { PlusIcon } from './DashboardIcons';
+
+type CreatePermission = Readonly<{
+  canCreateMod: boolean;
+  canCreateDlc: boolean;
+}>;
+
+type CreateOption = Readonly<{
+  key: 'mod' | 'dlc';
+  label: string;
+  href: Route;
+}>;
+
+const CREATE_OPTIONS: readonly CreateOption[] = [
+  { key: 'mod', label: '创建 MOD', href: createModPath },
+  { key: 'dlc', label: '创建官方 DLC', href: createDlcPath },
+];
+
+function createOptions({
+  canCreateDlc,
+  canCreateMod,
+}: CreatePermission): readonly CreateOption[] {
+  return CREATE_OPTIONS.filter((option) => (
+    option.key === 'mod' ? canCreateMod : canCreateDlc
+  ));
+}
+
+/**
+ * 创作中心的新建入口:桌面页头按钮与移动端顶栏 action 共享同一份
+ * 「创建 MOD / 创建官方 DLC」选项与权限过滤。
+ */
+export function DashboardCreateAction(permissions: CreatePermission) {
+  const options = createOptions(permissions);
+  const router = useRouter();
+
+  if (options.length === 0) return null;
+  if (options.length === 1) {
+    return (
+      <Button asChild>
+        <WorkshopNavigationLink href={options[0].href}>
+          {options[0].label}
+          <PlusIcon data-icon="inline-end" />
+        </WorkshopNavigationLink>
+      </Button>
+    );
+  }
+
+  return (
+    <DropdownMenuPrimitive.Root>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <Button type="button">
+          新建作品
+          <ChevronDown data-icon="inline-end" aria-hidden="true" />
+        </Button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          align="end"
+          className="c-dashboard-menu__panel"
+          collisionPadding={12}
+          sideOffset={6}
+        >
+          {options.map((option) => (
+            <DropdownMenuPrimitive.Item
+              key={option.key}
+              className="c-menu__item"
+              onSelect={() => router.push(option.href)}
+            >
+              {option.label}
+            </DropdownMenuPrimitive.Item>
+          ))}
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
+  );
+}
+
+/** 移动端顶栏独立 action:与桌面按钮行为一致,注册为 `c-mobile-topbar__action`。 */
+export function DashboardCreateTopbarAction(permissions: CreatePermission) {
+  const options = createOptions(permissions);
+  const router = useRouter();
+
+  if (options.length === 0) return null;
+  if (options.length === 1) {
+    return (
+      <WorkshopNavigationLink
+        aria-label={options[0].label}
+        className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+        href={options[0].href}
+        title={options[0].label}
+      >
+        <PlusIcon aria-hidden="true" />
+      </WorkshopNavigationLink>
+    );
+  }
+
+  return (
+    <DropdownMenuPrimitive.Root>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <button
+          type="button"
+          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+          aria-label="新建作品"
+          title="新建作品"
+        >
+          <PlusIcon aria-hidden="true" />
+        </button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          loop
+          align="end"
+          side="bottom"
+          sideOffset={6}
+          collisionPadding={12}
+          className="c-mobile-menu"
+          aria-label="新建作品"
+        >
+          {options.map((option) => (
+            <DropdownMenuPrimitive.Item
+              key={option.key}
+              className="c-mobile-menu__item"
+              onSelect={() => router.push(option.href)}
+            >
+              <span className="c-mobile-menu__item-label">{option.label}</span>
+            </DropdownMenuPrimitive.Item>
+          ))}
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
+  );
+}

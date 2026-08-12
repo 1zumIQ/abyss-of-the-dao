@@ -48,6 +48,6 @@ export type ModalRoutePrefetchTarget = {
 };
 
 export type ModalSurfaceRouteAdapter = {
-  resolveHref: (canonicalPath: string) => import('next').Route;
+  resolveRoute: ModalRouteResolver;
   onClose?: () => void;
 };

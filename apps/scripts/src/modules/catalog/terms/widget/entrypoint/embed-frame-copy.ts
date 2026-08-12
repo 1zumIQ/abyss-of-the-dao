@@ -2,21 +2,30 @@ export type EmbedFrameCopy = {
   loadingLabel: string;
   closeLabel: string;
   fallbackTitle: string;
-  fallbackDescription: string;
+  diagnosticsLabel: string;
+  wikiStatusLabel: string;
+  currentIpLabel: string;
+  statusFrameTitle: string;
 };
 
 const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   loadingLabel: '正在窥探天道…',
   closeLabel: '关闭',
   fallbackTitle: '内容加载失败',
-  fallbackDescription: '请关闭面板，稍后再试。',
+  diagnosticsLabel: '服务与网络状态',
+  wikiStatusLabel: 'WIKI 运行状态：',
+  currentIpLabel: '当前出口 IP：',
+  statusFrameTitle: 'DaoYuan 服务状态',
 };
 
 const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
   loadingLabel: 'Loading DaoYuan…',
   closeLabel: 'Close',
   fallbackTitle: 'Content could not load',
-  fallbackDescription: 'Close this panel and try again later.',
+  diagnosticsLabel: 'Service and network status',
+  wikiStatusLabel: 'WIKI status:',
+  currentIpLabel: 'Current egress IP:',
+  statusFrameTitle: 'DaoYuan service status',
 };
 
 /**

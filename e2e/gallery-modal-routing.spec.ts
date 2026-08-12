@@ -11,6 +11,10 @@ const V49_CHARACTER_PATH = `/v49/characters/${TARGET_NAME_SEGMENT}`;
 const V51_LORE_PATH = '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V50_LORE_PATH = '/v50/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
 const V49_LORE_PATH = '/v49/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C';
+const EMBED_SOURCE_NAME = '白小纯';
+const EMBED_TARGET_NAME = '侯小妹';
+const EMBED_SOURCE_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_SOURCE_NAME)}`;
+const EMBED_TARGET_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_TARGET_NAME)}`;
 
 async function expectLocation(page: Page, pathname: string, search = '') {
   await expect.poll(() => {
@@ -41,6 +45,34 @@ function requestedModalRoute(
       && url.searchParams.get('q') === null;
   });
 }
+
+test('Embed touch navigation reuses one RSC identity and preserves portrait history', async ({ page }) => {
+  const targetRscRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (
+      decodeURIComponent(url.pathname) === `/embed/v53/characters/${EMBED_TARGET_NAME}`
+      && url.searchParams.has('_rsc')
+    ) {
+      targetRscRequests.push(request.url());
+    }
+  });
+
+  await page.goto(`${EMBED_SOURCE_PATH}?portrait=male`);
+  const sourceDialog = page.getByRole('dialog', { name: EMBED_SOURCE_NAME, exact: true });
+  await expect(sourceDialog).toBeVisible();
+
+  await sourceDialog.getByRole('link', { name: EMBED_TARGET_NAME, exact: true }).tap();
+
+  await expectLocation(page, EMBED_TARGET_PATH, '?portrait=male');
+  await expect(page.getByRole('dialog', { name: EMBED_TARGET_NAME, exact: true })).toBeVisible();
+  await expect.poll(() => targetRscRequests).toHaveLength(1);
+  expect(new URL(targetRscRequests[0]).searchParams.get('portrait')).toBeNull();
+
+  await page.goBack();
+  await expectLocation(page, EMBED_SOURCE_PATH, '?portrait=male');
+  await expect(page.getByRole('dialog', { name: EMBED_SOURCE_NAME, exact: true })).toBeVisible();
+});
 
 test('Gallery modal keeps background state across target routes and history', async ({ page, request }) => {
   const requestedUrls: string[] = [];

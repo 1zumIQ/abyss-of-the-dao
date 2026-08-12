@@ -164,8 +164,9 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 async function createSignedChain(
   descriptorOverrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
   indexBytesOverride?: Uint8Array,
+  signingKeyPair?: CryptoKeyPair,
 ) {
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = signingKeyPair ?? await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -225,6 +226,7 @@ async function createSignedChain(
     indexBytes: indexIdentity.bytes,
     indexUrl: `${contentBaseUrl}${descriptor.indexPath}`,
     rawPublicKey,
+    keyPair,
   });
 }
 
@@ -256,16 +258,9 @@ function bodyResponse(
 function chainFetch(
   chain: Awaited<ReturnType<typeof createSignedChain>>,
 ): ReturnType<typeof vi.fn<WorkshopRegistryFetch>> {
-  return vi.fn<WorkshopRegistryFetch>(async (input, init) => {
+  return vi.fn<WorkshopRegistryFetch>(async (input) => {
     const url = input.toString();
     if (url === currentUrl) {
-      const ifNoneMatch = new Headers(init?.headers).get('if-none-match');
-      if (ifNoneMatch === chain.currentEtag) {
-        return new Response(null, {
-          status: 304,
-          headers: { ETag: chain.currentEtag },
-        });
-      }
       return bodyResponse(chain.descriptorBytes, { etag: chain.currentEtag });
     }
     if (url === chain.indexUrl) return bodyResponse(chain.indexBytes);
@@ -480,7 +475,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     );
   });
 
-  it('fully verifies cached bytes, conditionally revalidates current, and accepts 304', async () => {
+  it('reuses the verified LKG when current is unchanged, without any conditional header', async () => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
@@ -490,9 +485,15 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const acceptance = await createClient(chain, { fetch: fetchRegistry, storage }).load();
 
     expect(acceptance.source).toBe('current');
+    // The unchanged descriptor is reused by content address, so only the
+    // current pointer is fetched and never the Index again.
     expect(fetchRegistry).toHaveBeenCalledTimes(1);
-    expect(new Headers(fetchRegistry.mock.calls[0]![1]?.headers).get('if-none-match'))
-      .toBe(chain.currentEtag);
+    expect(fetchRegistry.mock.calls[0]![0].toString()).toBe(currentUrl);
+    // The client never emits an external conditional header: a 304 would
+    // require the browser HTTP cache to materialize its body.
+    const headers = new Headers(fetchRegistry.mock.calls[0]![1]?.headers);
+    expect(headers.get('if-none-match')).toBeNull();
+    expect(headers.get('if-modified-since')).toBeNull();
   });
 
   it('uses a freshly reverified LKG only when checking current fails', async () => {
@@ -568,7 +569,6 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       workshopRegistryLkgPointerCodec.encodeJson({
         ...pointer,
         descriptorSha256: tamperedSha256,
-        currentEtag: `"${tamperedSha256}"`,
       }),
     ));
     const fetchRegistry = vi.fn<WorkshopRegistryFetch>(async () => {
@@ -577,8 +577,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
 
     await expect(createClient(chain, { fetch: fetchRegistry, storage }).load())
       .rejects.toBeInstanceOf(WorkshopRegistrySnapshotUnavailableError);
-    expect(new Headers(fetchRegistry.mock.calls[0]![1]?.headers).get('if-none-match'))
-      .toBeNull();
+    expect(fetchRegistry).toHaveBeenCalledTimes(1);
   });
 
   it('degrades to verified network reads when Cache Storage is unavailable', async () => {
@@ -615,11 +614,18 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     await storage.writeStarted;
   });
 
-  it('uses the verified LKG when current fetch, body, or Index stalls past one deadline', async () => {
+  it('uses the verified LKG when current fetch, body, or a changed Index stalls past one deadline', async () => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
     await awaitLkgPersisted(storage);
+    // A changed generation signed by the same trusted key forces an Index
+    // fetch, which stalls below.
+    const changedChain = await createSignedChain(
+      { generation: '43' },
+      undefined,
+      chain.keyPair,
+    );
     let currentBodyCanceled = false;
     const stalledCurrentBody = () => new Response(new ReadableStream<Uint8Array>({
       start(controller) {
@@ -645,9 +651,11 @@ describe('Workshop browser Registry snapshot acceptance', () => {
         fetch: async () => stalledCurrentBody(),
       },
       {
-        label: 'Index fetch',
+        label: 'changed current then Index fetch',
         fetch: async (input) => input.toString() === currentUrl
-          ? bodyResponse(chain.descriptorBytes, { etag: chain.currentEtag })
+          ? bodyResponse(changedChain.descriptorBytes, {
+            etag: changedChain.currentEtag,
+          })
           : await new Promise<Response>(() => undefined),
       },
     ];
@@ -700,10 +708,11 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     })));
     const fetchRegistry = chainFetch(chain);
 
-    await createClient(chain, { fetch: fetchRegistry, storage }).load();
-
-    expect(new Headers(fetchRegistry.mock.calls[0]![1]?.headers).get('if-none-match'))
-      .toBeNull();
+    await expect(createClient(chain, { fetch: fetchRegistry, storage }).load())
+      .resolves.toMatchObject({ source: 'current' });
+    // A rejected pointer must not be re-issued as a validator: the client
+    // falls back to an unconditional fetch of the current pointer.
+    expect(fetchRegistry.mock.calls[0]![0].toString()).toBe(currentUrl);
   });
 
   it('fails closed for unknown key, trust domain, schema, expiry, signature, or Index hash', async () => {
