@@ -2,6 +2,7 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { RotateCcw } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
 import type {
@@ -232,83 +233,72 @@ export function LocalPreviewNodeInspector({
   return (
     <section aria-labelledby={headingId} className={styles.nodeInspector}>
       <div className={styles.nodeInspector__head}>
-        <div className={styles.nodeInspector__identity}>
-          <Badge
-            className={styles.nodeInspector__kind}
-            variant={node.kind === 'component' ? 'secondary' : 'outline'}
-          >
-            {nodeKindLabel(node)}
+        <h3 id={headingId}>{node.title}</h3>
+        <Badge
+          className={styles.nodeInspector__kind}
+          variant={node.kind === 'component' ? 'secondary' : 'outline'}
+        >
+          {nodeKindLabel(node)}
+        </Badge>
+        {installedPackageVersion === null ? (
+          <p>尚未安装</p>
+        ) : (
+          <Badge className={styles.nodeInspector__versionBadge} variant="outline">
+            v{installedPackageVersion}
           </Badge>
-          <h3 id={headingId}>{node.title}</h3>
-          <p>
-            {node.versions.installed === null
-              ? '尚未安装'
-              : `已安装 v${node.versions.installed}`}
-            {node.versions.installed !== node.versions.next
-              ? `；调整后${node.versions.next === null ? '移除' : `为 v${node.versions.next}`}`
-              : ''}
-          </p>
-          {statusMessage ? (
-            <p
-              className={styles.nodeInspector__message}
-              role="status"
-              aria-live="polite"
-            >
-              {statusMessage}
-            </p>
-          ) : null}
-        </div>
+        )}
+        {nodeSwitchAvailable ? (
+          <Button
+            aria-checked={node.enabled.next === true}
+            aria-label={`${node.title}开关`}
+            disabled={mutationDisabled}
+            onClick={() => {
+              const checked = node.enabled.next !== true;
+              void runMutation(
+                `node-switch:${node.nodeId}`,
+                () => applySwitchAction({
+                  kind: 'set-node-enabled',
+                  target: { kind: node.kind, id: node.ownerId },
+                  enabled: checked,
+                }),
+                checked ? '已启用。' : '已停用。',
+              );
+            }}
+            role="switch"
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {enabledLabel(node.enabled.next)}
+          </Button>
+        ) : (
+          <Badge className={styles.nodeInspector__switchStatus} variant="outline">
+            {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
+          </Badge>
+        )}
+        {node.canResetSwitchDefaults ? (
+          <Button
+            aria-label={`恢复${node.title}默认开关`}
+            disabled={mutationDisabled}
+            onClick={() => {
+              void runMutation(
+                `reset-node:${node.nodeId}`,
+                () => applySwitchAction({
+                  kind: 'reset-node-switch-defaults',
+                  target: { kind: node.kind, id: node.ownerId },
+                }),
+                '已恢复默认开关。',
+              );
+            }}
+            size="icon-xs"
+            title="恢复默认开关"
+            type="button"
+            variant="ghost"
+          >
+            <RotateCcw />
+          </Button>
+        ) : null}
         <div className={styles.nodeInspector__nodeActions}>
-          {nodeSwitchAvailable ? (
-            <Button
-              aria-checked={node.enabled.next === true}
-              aria-label={`${node.title}开关`}
-              disabled={mutationDisabled}
-              onClick={() => {
-                const checked = node.enabled.next !== true;
-                void runMutation(
-                  `node-switch:${node.nodeId}`,
-                  () => applySwitchAction({
-                    kind: 'set-node-enabled',
-                    target: { kind: node.kind, id: node.ownerId },
-                    enabled: checked,
-                  }),
-                  checked ? '已启用。' : '已停用。',
-                );
-              }}
-              role="switch"
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {enabledLabel(node.enabled.next)}
-            </Button>
-          ) : (
-            <Badge className={styles.nodeInspector__switchStatus} variant="outline">
-              {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
-            </Badge>
-          )}
-          {node.canResetSwitchDefaults ? (
-            <Button
-              aria-label={`恢复${node.title}默认开关`}
-              disabled={mutationDisabled}
-              onClick={() => {
-                void runMutation(
-                  `reset-node:${node.nodeId}`,
-                  () => applySwitchAction({
-                    kind: 'reset-node-switch-defaults',
-                    target: { kind: node.kind, id: node.ownerId },
-                  }),
-                  '已恢复默认开关。',
-                );
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              恢复默认开关
-            </Button>
-          ) : null}
           {node.kind === 'package' ? (
             <>
               {node.membership.next
@@ -396,6 +386,14 @@ export function LocalPreviewNodeInspector({
             </>
           ) : null}
         </div>
+      </div>
+
+      <div className={styles.nodeInspector__messageSlot} aria-live="polite">
+        {statusMessage ? (
+          <p className={styles.nodeInspector__message} role="status">
+            {statusMessage}
+          </p>
+        ) : null}
       </div>
 
       <div className={styles.nodeInspector__entries}>

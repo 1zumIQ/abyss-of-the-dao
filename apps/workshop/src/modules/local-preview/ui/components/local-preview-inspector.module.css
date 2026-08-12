@@ -36,7 +36,6 @@
 }
 
 .nodeInspector__head,
-.nodeInspector__identity,
 .nodeInspector__nodeActions,
 .nodeInspectorEntry__head,
 .nodeInspectorEntry__identity,
@@ -51,20 +50,21 @@
 }
 
 .nodeInspectorEntry__head {
+  min-width: 0;
   align-items: center;
 }
 
 .nodeInspector__head {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-start;
+  gap: 0.4rem 0.5rem;
 }
 
-.nodeInspector__identity {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 0.2rem 0.75rem;
+.nodeInspector__versionBadge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .nodeInspectorEntry__identity {
@@ -107,7 +107,14 @@
   padding-inline: 0.35rem;
 }
 
-.nodeInspector__nodeActions,
+.nodeInspector__nodeActions {
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-inline-start: auto;
+}
+
 .nodeInspectorEntry__headActions,
 .nodeInspectorEntry__actions {
   flex: 0 0 auto;
@@ -128,6 +135,11 @@
   font-weight: 600;
 }
 
+/* 状态消息行:始终保留一行空间,消息出现不引起布局跳动。 */
+.nodeInspector__messageSlot {
+  min-height: 1.25rem;
+}
+
 .nodeInspector__entries {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -136,6 +148,7 @@
 
 .nodeInspectorEntry {
   display: grid;
+  min-width: 0;
   align-content: start;
   gap: 0.45rem;
   padding: 0.65rem 0.75rem;
@@ -375,13 +388,15 @@
 }
 
 @media (max-width: 48rem) {
-  .nodeInspector__head,
   .entryContentDiff__head {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .nodeInspector__nodeActions,
+  .nodeInspector__nodeActions {
+    margin-inline-start: 0;
+  }
+
   .nodeInspectorEntry__actions {
     justify-content: flex-start;
   }
