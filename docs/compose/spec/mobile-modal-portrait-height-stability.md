@@ -1,14 +1,26 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: dev-cf
-commits:
+commits: 871d8ebea96acf2699593aa56794c69dc0c125f8..f4f5d5b960a2f1570b1b2fb2ab5099ffcc9fc457
 ---
 
 # 移动端画像切换弹窗合成稳定性
 
 ## Report
+
+**What was built** — 移动端人物 modal 保留画像比例驱动的自然高度、居中文档流和全部原有动画。真机录屏中的单帧硬边矩形包含底层人物列表与固定底部导航，因而修复边界从 modal/preview 局部调整到整屏 backdrop：移动端 modal 会话现在由一个稳定的 viewport 合成/绘制表面承载，画像高度变化只在该表面内部产生损伤。
+
+静止态 modal 不再保留恒等 transform 合成层；只有路由进退场与触摸滑动继续使用实际 transform。上一版新增的 modal 伪底板、vertical switch 不透明化以及对 preview scale/mask/filter 的删除均已撤销，错误的 counter-motion 测试也随之移除，因此本次没有用改 UI/UX 来掩盖渲染问题。
+
+**Verification** — 用户真机录屏逐帧定位到约 `2.366s`、`4.355s`、`6.399s`、`9.064s` 的底层页面瓦片泄漏。目标 Chromium mobile E2E `e2e/modal-portrait-switch.spec.ts` 3/3 PASS；相关 4 个 Vitest 文件 126/126 PASS。Android Chrome `411×869` 全屏检查中，LayerTree 在动画中持续复用同一 `1080×2282` backdrop layer，modal 高度与 media 高度正在过渡时 modal 仍为 `transform: none` 且没有独立 layer；模拟器未稳定复现用户真机 GPU bug，因此该结果用于证明目标合成边界和 UI 回归，不冒充真机现场结论。pre-commit affected gate 42/42 tasks PASS，其中 Wiki 228 files / 1544 tests PASS，module boundaries 覆盖 3310 个 production sources。独立 reviewer 对 `871d8ebea..f4f5d5b96` 的规格符合性、正确性和代码库一致性均判定 PASS，无 critical。
+
+**Journey log** —
+- 固定 `94dvh` 外框与固定摘要轨道都改变了正确的自然高度，其中后者还制造首屏空白；两条路径均已彻底撤回。
+- 第三版把问题归因于 vertical preview 的局部 scale/mask/filter，修改了动效却未修复已部署真机；用户录屏中的整块底层页面与底部导航证明根因位于更高层的 Chromium tile/damage 合成边界。
+- 最终职责分离为：viewport backdrop 持有会话期稳定合成面，静止 modal 在其中正常重绘；modal 只有真正移动时才拥有 transform layer。
+- Android 模拟器可验证层树、自然高度和交互不回归，但不能替代发生问题的真机 GPU/驱动组合；部署后应使用同一 Android Chrome/Edge 全屏场景复测。
 
 ## [S1] Problem
 
@@ -34,6 +46,6 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 
 ## Tasks
 
-- [ ] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
-- [ ] T2: 将移动端 resize 合成职责收敛到 viewport backdrop — acceptance: modal 保持自然高度和原有 preview/switch 动效，静止态 resize 不再由独立 modal transform 图层承担 (covers: S2; depends: T1)
-- [ ] T3: 验证全屏比例切换与非目标交互 — acceptance: Android 全屏检查无 UI/UX 回归，目标 E2E、相关组件测试及仓库门禁通过 (covers: S2; depends: T2)
+- [x] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
+- [x] T2: 将移动端 resize 合成职责收敛到 viewport backdrop — acceptance: modal 保持自然高度和原有 preview/switch 动效，静止态 resize 不再由独立 modal transform 图层承担 (covers: S2; depends: T1)
+- [x] T3: 验证全屏比例切换与非目标交互 — acceptance: Android 全屏检查无 UI/UX 回归，目标 E2E、相关组件测试及仓库门禁通过 (covers: S2; depends: T2)
