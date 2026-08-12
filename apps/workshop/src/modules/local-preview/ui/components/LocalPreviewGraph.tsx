@@ -28,6 +28,7 @@ import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import { LocalPreviewGraphEdge } from './LocalPreviewGraphEdge';
@@ -301,28 +302,30 @@ export function LocalPreviewGraph({
       data-compact={compact || undefined}
       data-state={overlay.state}
     >
-      <div className={styles.previewGraph__head}>
-        <div className={styles.previewGraph__titleBlock}>
-          <h2 id={headingId}>依赖关系</h2>
-          {headerStats.length > 0 ? (
-            <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
-              {headerStats.map((stat) => (
-                <div key={stat.label}>
-                  <dt>{stat.label}</dt>
-                  <dd>{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-        </div>
-        <div className={styles.previewGraph__counts} aria-label="依赖图统计">
-          <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
-          <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
-          {graph.summary.blockedNodes > 0 ? (
-            <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
-          ) : null}
-        </div>
-      </div>
+      <WorkshopSectionHead
+        actions={
+          <>
+            <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
+            <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
+            {graph.summary.blockedNodes > 0 ? (
+              <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
+            ) : null}
+          </>
+        }
+        actionsLabel="依赖图统计"
+        headingId={headingId}
+        meta={headerStats.length > 0 ? (
+          <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
+            {headerStats.map((stat) => (
+              <div key={stat.label}>
+                <dt>{stat.label}</dt>
+                <dd>{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : undefined}
+        title="依赖关系"
+      />
 
       <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
 

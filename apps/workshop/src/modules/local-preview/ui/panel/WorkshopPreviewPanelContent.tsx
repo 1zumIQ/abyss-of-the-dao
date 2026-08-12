@@ -5,6 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { useId } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { workshopPreviewSessionStatus } from './presentation';
 import {
@@ -34,24 +35,27 @@ export function WorkshopPreviewPanelContent({
       data-expanded={expanded}
       role="region"
     >
-      <div className={styles.dockHead}>
-        <div className={styles.dockTitle}>
-          <div className={styles.dockTitleLine}>
-            <h2 id={headingId}>预览</h2>
-            <Badge variant="outline">{status.label}</Badge>
-          </div>
-          <p aria-live="polite">{status.detail}</p>
-        </div>
-        <Button
-          aria-controls={contentId}
-          aria-expanded={expanded}
-          onClick={() => onExpandedChange(!expanded)}
-          type="button"
-          variant="outline"
-        >
-          {expanded ? '收起预览' : '展开预览'}
-        </Button>
-      </div>
+      <WorkshopSectionHead
+        actions={
+          <Button
+            aria-controls={contentId}
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
+            type="button"
+            variant="outline"
+          >
+            {expanded ? '收起预览' : '展开预览'}
+          </Button>
+        }
+        className={styles.dockHead}
+        compact
+        description={status.detail}
+        descriptionAriaLive="polite"
+        descriptionClassName="c-truncate"
+        headingId={headingId}
+        title="预览"
+        titleExtras={<Badge variant="outline">{status.label}</Badge>}
+      />
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
