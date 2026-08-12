@@ -1721,9 +1721,21 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
     expect(frame.hasAttribute('fallback-href')).toBe(false);
     expect(fallback?.textContent).toContain('内容加载失败');
-    expect(fallback?.textContent).toContain('请关闭面板，稍后再试。');
+    expect(fallback?.textContent).not.toContain('请关闭面板，稍后再试。');
+    expect(fallback?.textContent).toContain('WIKI 运行状态：');
+    expect(fallback?.textContent).toContain('当前出口 IP：');
+    expect(fallback?.querySelector('[data-frame-fallback-description]')).toBeNull();
     expect(link).toBeNull();
     expect(diagnostics).not.toBeNull();
+    expect(
+      Array.from(diagnostics?.children ?? []).map((element) => (
+        element instanceof HTMLIFrameElement
+          ? 'status-badge'
+          : element instanceof HTMLImageElement
+            ? 'ip-check'
+            : element.textContent
+      )),
+    ).toEqual(['WIKI 运行状态：', 'status-badge', '当前出口 IP：', 'ip-check']);
     expect(statusFrame?.getAttribute('src')).toBe('https://status.daoyuan.mayuworld.com/badge?theme=light');
     expect(statusFrame?.getAttribute('width')).toBe('250');
     expect(statusFrame?.getAttribute('height')).toBe('30');
@@ -1736,12 +1748,13 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(closeButton).not.toBeNull();
     expect(closeButton?.textContent).toBe('关闭');
     expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-title-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
     expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*box-shadow:\s*var\(--dao-frame-fallback-button-shadow\);/s);
 
     frame.setAttribute('lang', 'en-US');
     expect(diagnostics?.getAttribute('aria-label')).toBe('Service and network status');
     expect(statusFrame?.title).toBe('DaoYuan service status');
+    expect(fallback?.textContent).toContain('WIKI status:');
+    expect(fallback?.textContent).toContain('Current egress IP:');
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {
@@ -1786,7 +1799,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(fallback).toBe(fallbackBeforeLanguageChange);
     expect(fallback?.textContent).toContain('Content could not load');
-    expect(fallback?.textContent).toContain('Close this panel and try again later.');
+    expect(fallback?.textContent).not.toContain('Close this panel and try again later.');
     expect(closeButton?.textContent).toBe('Close');
   });
 
