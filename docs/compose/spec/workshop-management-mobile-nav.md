@@ -12,9 +12,9 @@ commits: 17be69012..c6cb124c9
 
 **What was built** — 管理区与审核工作台共享一份导航契约(`administration-navigation.tsx`):四条目的地(审核工作台/内容管理/发布者管理/卡片清单)单一定义,桌面 `c-admin-tabs` 分段控件与移动端顶栏菜单均由它生成。管理页页头 actions 行变为「审核工作台 + 分段控件」,创作中心入口从管理页/审核页完全移除(桌面仅经主导航栏访问);审核页导航改为「审核队列 + 完整分段控件」。移动端(≤40rem)管理页页头与审核页页内导航隐藏,链接全部迁入顶栏菜单,当前区块带勾选标记,嵌入模式下管理目的地新窗口打开(与主导航规则一致)。
 
-创作中心的「创建 MOD / 创建官方 DLC」合并为单个入口:双权限时一个「新建作品」下拉按钮,单权限时直链,无权限隐藏;移动端注册为顶栏独立 Plus action,两处共享同一份选项与权限过滤。模块边界将 `workshop.review.ui` 从 browser-safe 提升为 client(接入移动端 chrome),并登记三条新依赖边。
+创作中心的「创建 MOD / 创建官方 DLC」合并为单个入口:双权限时一个「新建作品」下拉按钮,单权限时直链,无权限隐藏;移动端注册为顶栏独立 Plus action,两处共享同一份选项与权限过滤。移动端页头不再渲染创建按钮(≤40rem 隐藏 `.c-dashboard__page-head`),顶栏 Plus action 以金色高亮(`c-mobile-topbar__action--highlight`)突出为唯一创作入口。模块边界将 `workshop.review.ui` 从 browser-safe 提升为 client(接入移动端 chrome),并登记三条新依赖边。
 
-**Verification** — `pnpm --filter @daoyuan/workshop test:unit`:442 文件 / 3406 测试 PASS;`pnpm typecheck`(4 个 tsconfig)PASS;变更文件 eslint PASS;`pnpm validate:module-boundaries` PASS(3308 源文件);tooling/verification 测试 76/77(唯一失败 `workshop-public-initial-graph.test.ts` 为 PRE-EXISTING,在干净 main-cf 上同样失败,来自早前错误体验交付的 error.tsx→shell/ui 漂移,与本变更无关)。独立评审子代理确认全部验收标准达成,两条非关键发现(下拉面板定位类、嵌入模式测试缺口)已修复并复评通过。
+**Verification** — `pnpm --filter @daoyuan/workshop test:unit`:442 文件 / 3406 测试 PASS;`pnpm typecheck`(4 个 tsconfig)PASS;变更文件 eslint PASS;`pnpm validate:module-boundaries` PASS(3308 源文件);tooling/verification 测试 76/77(唯一失败 `workshop-public-initial-graph.test.ts` 为 PRE-EXISTING,在干净 main-cf 上同样失败,来自早前错误体验交付的 error.tsx→shell/ui 漂移,与本变更无关)。独立评审子代理确认全部验收标准达成,两条非关键发现(下拉面板定位类、嵌入模式测试缺口)已修复并复评通过;交付后修订(移动端页头隐藏 + 高亮)经单测与边界校验复验。
 
 **Journey log** —
 - 工作区初始带有前一任务(wiki 嵌入弹窗 RSC)的未提交改动;进行中一个并发会话将其提交为 `17be69012` 落在本分支,工作树随之干净;用显式路径 `git add` 保持两次提交分离,无丢失。
@@ -63,8 +63,9 @@ Workshop 管理区(内容管理 / 发布者管理 / 卡片清单)与审核工作
 新增 `apps/workshop/src/modules/authoring/ui/dashboard/DashboardCreateAction.tsx`(client),共享 `createOptions(canCreateMod, canCreateDlc)` 选项过滤与单一目的地解析:
 
 - `DashboardCreateAction`(桌面):两种权限都可用时渲染「新建作品」主按钮 + Radix DropdownMenu(创建 MOD / 创建官方 DLC);仅一种权限时直接渲染指向该创建页的主按钮;无权限时不渲染。
-- `DashboardCreateTopbarAction`(移动顶栏):通过 `MobileShellChrome leadingActions` 注册为独立 `c-mobile-topbar__action`(Plus 图标,aria-label「新建作品」),两种权限时展开同款下拉菜单,单权限时直接链接,无权限时不渲染。
+- `DashboardCreateTopbarAction`(移动顶栏):通过 `MobileShellChrome leadingActions` 注册为独立 `c-mobile-topbar__action`(Plus 图标,aria-label「新建作品」),两种权限时展开同款下拉菜单,单权限时直接链接,无权限时不渲染;使用 `c-mobile-topbar__action--highlight` 金色高亮,与常规图标 action 区分。
 - `AuthoringDashboard` 将 `MobileShellChrome` 提升到组件根部,title 与 leadingActions 恒注册,search/menu 仅在作品列表非空时注册;页头两个创建按钮替换为单个 `DashboardCreateAction`。
+- 移动端(≤40rem)隐藏整个 `.c-dashboard__page-head`:创作入口唯一保留在顶栏 Plus action,删除页头双按钮时代的 grid 重排规则。
 - 删除 dashboard.css 中仅服务于双按钮布局的 `:has(> :nth-child(2))` 规则。
 
 ### 数据与错误行为
@@ -86,3 +87,4 @@ Workshop 管理区(内容管理 / 发布者管理 / 卡片清单)与审核工作
 - [x] T3: 审核页接入:删除创作中心与单独内容管理链接,导航 = 审核队列 + `AdministrationTabs`,注册移动菜单;移动端隐藏 context nav — acceptance: 审核页桌面导航含 4 项来源一致;顶栏菜单与审核队列一致;创作中心不再出现在审核页 (covers: S2 审核工作台)
 - [x] T4: 新建 `DashboardCreateAction.tsx`,合并创作按钮并注册移动顶栏 action — acceptance: 双权限时一个「新建作品」下拉按钮(移动端为独立 Plus action),单权限时直链,无权限隐藏;菜单仅列出有权限的创建项 (covers: S2 创作入口合并)
 - [x] T5: 更新受影响测试(admin-page / review-page / AuthoringDashboard)+ 新增双权限下拉与移动 action 测试;清理失效 CSS — acceptance: 相关测试全绿,断言覆盖菜单内容、选中标记、创作中心移除、合并按钮各分支 (covers: S2; depends: T2, T3, T4)
+- [x] T6: 移动端页头不再渲染创建按钮(仅保留顶栏 Plus action),Plus action 以 `c-mobile-topbar__action--highlight` 金色高亮 — acceptance: ≤40rem 下 `.c-dashboard__page-head` 隐藏且无残留 grid 规则;顶栏 Plus 在单/双权限两种形态下均带高亮类 (covers: S2 创作入口合并; depends: T4)
