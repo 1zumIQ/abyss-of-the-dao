@@ -25,6 +25,7 @@ export {
   WorkshopPreviewPanelContent,
   type WorkshopPreviewPanelContentProps,
 } from './WorkshopPreviewPanelContent';
+export { workshopPreviewHeaderStats } from './presentation';
 export {
   useEphemeralWorkshopPreviewFile,
   type EphemeralWorkshopPreviewFileSelection,

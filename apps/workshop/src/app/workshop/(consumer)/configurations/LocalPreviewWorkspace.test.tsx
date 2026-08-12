@@ -216,7 +216,9 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: '暂无内容' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '还没有调整' }))
+    // 调整内容收进底部抽屉,打开后展示空态。
+    fireEvent.click(screen.getByRole('button', { name: '调整内容' }));
+    expect(await screen.findByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
   });
@@ -296,19 +298,22 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
   });
 
-  it('renders only the bounded Worker graph and diff without inventing a verdict', () => {
+  it('renders only the bounded Worker graph and diff without inventing a verdict', async () => {
     const preview = createPreview(cardState);
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
-    expect(screen.getByText('准备加入 v2.0.0')).toBeInTheDocument();
     expect(screen.getByLabelText('本地预览统计'))
       .toHaveTextContent('角色卡已读取核心v5.2.0已安装1调整1锁定1移除0');
     expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
-    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
+
+    // diff 移入底部抽屉,打开后可见调整项。
+    fireEvent.click(screen.getByRole('button', { name: /调整内容/ }));
+    expect(await screen.findByText('准备加入 v2.0.0')).toBeInTheDocument();
+    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
   });
 
   it('undoes through the shared session without duplicating Registry notices', () => {

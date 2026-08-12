@@ -843,18 +843,6 @@ button.c-stat:hover {
     min-inline-size: 2.75rem;
   }
 
-  .c-section-head {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "title"
-      "actions"
-      "meta";
-  }
-
-  .c-section-head__actions {
-    justify-content: flex-start;
-  }
-
   .c-page-head {
     align-items: stretch;
     flex-direction: column;

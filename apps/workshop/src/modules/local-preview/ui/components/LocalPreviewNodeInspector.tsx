@@ -557,44 +557,39 @@ export function LocalPreviewNodeInspector({
 
       {entryPageCount > 1 ? (
         <nav aria-label={`${node.title}条目分页`} className={styles.nodeInspector__pagination}>
-          <div className={styles.nodeInspector__paginationMeta} aria-live="polite">
-            <span>
-              <strong>{entryPage + 1}</strong> / {entryPageCount} 页
-            </span>
-            <span>{node.entries.length} 项</span>
-          </div>
-          <div className={styles.nodeInspector__paginationActions}>
-            <Button
-              disabled={entryPage === 0}
-              onClick={() => {
-                setEntryPageState({
-                  nodeId: node.nodeId,
-                  page: entryPage - 1,
-                });
-                setSelectedDetailEntryId(null);
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              上一页
-            </Button>
-            <Button
-              disabled={entryPage === entryPageCount - 1}
-              onClick={() => {
-                setEntryPageState({
-                  nodeId: node.nodeId,
-                  page: entryPage + 1,
-                });
-                setSelectedDetailEntryId(null);
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              下一页
-            </Button>
-          </div>
+          <Button
+            disabled={entryPage === 0}
+            onClick={() => {
+              setEntryPageState({
+                nodeId: node.nodeId,
+                page: entryPage - 1,
+              });
+              setSelectedDetailEntryId(null);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            上一页
+          </Button>
+          <span className={styles.nodeInspector__paginationMeta} aria-live="polite">
+            <strong>{entryPage + 1}</strong> / {entryPageCount} 页 · 共 {node.entries.length} 项
+          </span>
+          <Button
+            disabled={entryPage === entryPageCount - 1}
+            onClick={() => {
+              setEntryPageState({
+                nodeId: node.nodeId,
+                page: entryPage + 1,
+              });
+              setSelectedDetailEntryId(null);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            下一页
+          </Button>
         </nav>
       ) : null}
 
