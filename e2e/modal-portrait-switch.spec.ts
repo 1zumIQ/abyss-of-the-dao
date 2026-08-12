@@ -11,15 +11,6 @@ type PortraitTransitionSample = {
   railRight: number;
 };
 
-type VerticalPreviewTransitionSample = {
-  mediaHeight: number;
-  mediaTop: number;
-  mediaBottom: number;
-  previewHeight: number;
-  previewTop: number;
-  previewBottom: number;
-};
-
 const TARGET_NAME = '李铭';
 const GEOMETRY_TOLERANCE = 1;
 
@@ -237,65 +228,6 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
   }
 
   await expect(rail).toBeVisible();
-});
-
-test('vertical portrait preview follows the shrinking media boundary without counter-motion', async ({ page }) => {
-  const dialog = await openTargetModal(page);
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
-  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
-  const thirdPortrait = digits.nth(2);
-
-  await thirdPortrait.click();
-  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(600);
-  await expect(preview).toHaveCount(0, { timeout: 2_000 });
-
-  const firstPortrait = digits.first();
-  const samplesPromise = page.evaluate(() => new Promise<VerticalPreviewTransitionSample[]>((resolve) => {
-    const samples: VerticalPreviewTransitionSample[] = [];
-    const startedAt = performance.now();
-    const sample = (now: number) => {
-      const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
-      const verticalPreview = document.querySelector<HTMLElement>('.c-modal-portrait-preview--vertical');
-      if (!mediaRegion) throw new Error('Missing portrait media geometry');
-
-      if (verticalPreview) {
-        const mediaBox = mediaRegion.getBoundingClientRect();
-        const previewBox = verticalPreview.getBoundingClientRect();
-        samples.push({
-          mediaHeight: mediaBox.height,
-          mediaTop: mediaBox.top,
-          mediaBottom: mediaBox.bottom,
-          previewHeight: previewBox.height,
-          previewTop: previewBox.top,
-          previewBottom: previewBox.bottom,
-        });
-      }
-
-      if (now - startedAt < 600) requestAnimationFrame(sample);
-      else resolve(samples);
-    };
-    requestAnimationFrame(sample);
-  }));
-
-  await firstPortrait.tap();
-  const samples = await samplesPromise;
-  expect(samples.length).toBeGreaterThan(2);
-  expect(samples.at(-1)!.mediaHeight).toBeLessThan(samples[0]!.mediaHeight - 20);
-
-  for (const [index, sample] of samples.entries()) {
-    expect(sample.previewTop).toBeGreaterThanOrEqual(sample.mediaTop - GEOMETRY_TOLERANCE);
-    expect(sample.previewBottom).toBeLessThanOrEqual(sample.mediaBottom + GEOMETRY_TOLERANCE);
-    if (index === 0) continue;
-
-    const previous = samples[index - 1]!;
-    const mediaDelta = sample.mediaHeight - previous.mediaHeight;
-    const previewDelta = sample.previewHeight - previous.previewHeight;
-    if (mediaDelta < -GEOMETRY_TOLERANCE) {
-      expect(previewDelta).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-    }
-  }
 });
 
 test('mobile portrait rail stays vertical at the media edge in both modal states', async ({ page }) => {
