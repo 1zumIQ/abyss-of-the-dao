@@ -8,11 +8,13 @@
    命名:.c-admin-<块>__<元素>--<变体>;断点仅 40rem / 64rem。
    ========================================================================== */
 
-/* ---- 管理区分页签(链接式, aria-current 标记当前页) ---- */
+/* ---- 管理区分页签(链接式, aria-current 标记当前页;位于页头 actions 行) ---- */
+.c-admin-page .c-page-head {
+  flex-wrap: wrap;
+}
+
 .c-admin-tabs {
-  position: sticky;
-  z-index: 10;
-  top: var(--space-4);
+  flex: 0 0 auto;
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
@@ -535,20 +537,9 @@
 }
 
 @media (max-width: 40rem) {
-  .c-admin-tabs {
-    position: static;
-    width: 100%;
-  }
-
-  .c-admin-tabs .c-segmented {
-    display: flex;
-    width: 100%;
-  }
-
-  .c-admin-tabs .c-segmented__item {
-    flex: 1 0 auto;
-    min-height: 2.75rem;
-    justify-content: center;
+  /* 管理区导航与页头操作已迁入移动顶栏菜单,页头不再渲染 */
+  .c-admin-page .c-page-head {
+    display: none;
   }
 
   .c-admin-filters,

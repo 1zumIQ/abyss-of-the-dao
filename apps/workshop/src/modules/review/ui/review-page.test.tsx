@@ -6,6 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ReviewPage } from './review-page';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock('next/link', () => ({
   default: ({
     children,
@@ -17,7 +21,7 @@ vi.mock('next/link', () => ({
 }));
 
 describe('ReviewPage navigation', () => {
-  it('makes package governance discoverable from the reviewer workspace', () => {
+  it('makes the governance sections discoverable from the reviewer workspace', () => {
     render(<ReviewPage lead="审核内容" title="审核队列" />);
 
     const navigation = screen.getByRole('navigation', {
@@ -26,14 +30,27 @@ describe('ReviewPage navigation', () => {
     const reviewQueueLink = within(navigation).getByRole('link', {
       name: '审核队列',
     });
-    const administrationLink = within(navigation).getByRole('link', {
+    const contentLink = within(navigation).getByRole('link', {
       name: '内容管理',
+    });
+    const publisherLink = within(navigation).getByRole('link', {
+      name: '发布者管理',
+    });
+    const cardManifestLink = within(navigation).getByRole('link', {
+      name: '卡片清单',
     });
 
     expect(reviewQueueLink).toHaveAttribute('href', '/workshop/review');
     expect(reviewQueueLink).toHaveAttribute('data-prefetch', 'false');
-    expect(administrationLink).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(administrationLink).toHaveAttribute('target', '_blank');
-    expect(administrationLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(contentLink).toHaveAttribute('data-prefetch', 'false');
+    expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
+    expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
+    for (const link of [contentLink, publisherLink, cardManifestLink]) {
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    }
+    expect(within(navigation).queryByRole('link', { name: '创作中心' }))
+      .not.toBeInTheDocument();
   });
 });
