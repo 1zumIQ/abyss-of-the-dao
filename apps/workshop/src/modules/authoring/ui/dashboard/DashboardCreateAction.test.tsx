@@ -88,6 +88,7 @@ describe('DashboardCreateAction', () => {
     );
 
     const trigger = screen.getByRole('button', { name: '新建作品' });
+    expect(trigger).toHaveClass('c-mobile-topbar__action--highlight');
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     expect(screen.getByRole('menu').textContent).toContain('创建 MOD');
@@ -104,6 +105,7 @@ describe('DashboardCreateAction', () => {
     const link = screen.getByRole('link', { name: '创建 MOD' });
     expect(link).toHaveAttribute('href', '/workshop/create');
     expect(link).toHaveClass('c-mobile-topbar__action');
+    expect(link).toHaveClass('c-mobile-topbar__action--highlight');
   });
 
   it('renders no topbar action without any creation permission', () => {
