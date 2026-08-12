@@ -66,38 +66,19 @@
   margin: 0;
 }
 
-.filePicker {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  padding-inline: var(--space-4);
-  border: 0.0625rem solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--primary-foreground);
-  background: var(--gold);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  white-space: nowrap;
+/* 页头文件选择按钮:与 Tavern「读取当前角色」同组件同 variant(label
+   无原生 :disabled,禁用态与 pointer 光标在此补充)。 */
+.filePickerButton {
   cursor: pointer;
-  transition: background 140ms ease, transform 100ms ease;
 }
 
-.filePicker:hover {
-  background: var(--gold-bright);
-}
-
-.filePicker:active {
-  transform: translateY(0.0625rem);
-}
-
-.filePicker[data-disabled="true"] {
+.filePickerButton[data-disabled="true"] {
   opacity: 0.58;
   pointer-events: none;
 }
 
-.filePicker:has(+ .fileInput:focus-visible) {
+/* label 自身不可聚焦,键盘焦点落在隐藏 input 上时给 label 画焦点环。 */
+.filePickerButton:has(+ .fileInput:focus-visible) {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
 }
@@ -147,10 +128,46 @@
   background: var(--panel-soft);
 }
 
+/* 页头裸变体:与 picker 同排的内联按钮组,不保留条状 chrome;
+   `data-variant` 选择器优先级高于下方移动端 `.previewActions` 规则。 */
+.previewActions[data-variant="bare"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .previewActions__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* 撤销按钮:icon 按钮,可撤销次数为贴右上角的圆形计数徽标。 */
+.undoButton {
+  position: relative;
+}
+
+.undoButton__badge {
+  position: absolute;
+  inset-block-start: -0.3125rem;
+  inset-inline-end: -0.3125rem;
+  display: inline-flex;
+  min-width: 1rem;
+  height: 1rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-full);
+  color: var(--primary-foreground);
+  background: var(--gold);
+  font-size: 0.625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 0.125rem var(--panel-raised);
 }
 
 .previewActions > span {
@@ -210,12 +227,6 @@
 
   .dockActions [data-slot="button"] {
     width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .filePicker {
-    transition: none;
   }
 }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@daoyuan/ui/button';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
@@ -47,19 +48,20 @@ export function WorkshopPreviewFilePicker({
 
   const action = (
     <>
-      <label
-        className={styles.filePicker}
+      <Button
+        asChild
+        className={styles.filePickerButton}
         data-disabled={fileSelectionDisabled || undefined}
-        htmlFor={inputId}
+        variant={hasCard ? 'outline' : 'default'}
       >
-        <span>
+        <label htmlFor={inputId}>
           {importing
             ? '正在本地读取'
             : state.readOnly
               ? '刷新后重新选择'
               : hasCard ? '更换 JSON 文件' : '选择 JSON 文件'}
-        </span>
-      </label>
+        </label>
+      </Button>
       <input
         accept=".json,application/json"
         aria-describedby={statusId}

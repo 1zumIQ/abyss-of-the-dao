@@ -40,20 +40,26 @@
   white-space: nowrap;
 }
 
-.previewGraph__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.previewGraph__toolbar p {
-  margin: 0;
+/* 「选择一项查看详情。」提示:悬浮于画布顶部居中,不占文档流;
+   选中节点/边后由组件隐藏。 */
+.previewGraph__hint {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: var(--space-2);
+  inset-inline: 0;
+  width: fit-content;
+  padding: 0.2rem 0.75rem;
+  margin: 0 auto;
+  border-radius: 999rem;
   color: var(--text-faint);
+  background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
   font-size: var(--text-xs);
+  line-height: 1.4;
+  pointer-events: none;
 }
 
 .previewGraph__canvas {
+  position: relative;
   width: 100%;
   height: clamp(10rem, var(--preview-graph-canvas-block, 24rem), 24rem);
   overflow: hidden;

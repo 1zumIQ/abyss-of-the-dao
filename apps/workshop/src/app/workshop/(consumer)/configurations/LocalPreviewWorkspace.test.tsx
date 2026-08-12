@@ -321,7 +321,7 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '撤销调整' }));
+    fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
@@ -338,7 +338,7 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
-    expect(screen.getByRole('button', { name: '撤销调整' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
   });
 
   it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {

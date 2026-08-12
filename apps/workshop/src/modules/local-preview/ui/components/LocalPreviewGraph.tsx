@@ -228,10 +228,10 @@ function LocalPreviewGraphCanvas({
 
   return (
     <>
-      <div className={styles.previewGraph__toolbar}>
-        <p>选择一项查看详情。</p>
-      </div>
       <div className={styles.previewGraph__canvas} style={canvasStyle}>
+        {currentSelection ? null : (
+          <p className={styles.previewGraph__hint}>选择一项查看详情。</p>
+        )}
         <ReactFlow<LocalPreviewFlowNodeV1, LocalPreviewFlowEdgeV1>
           aria-label="本地配置依赖图"
           ariaLabelConfig={ariaLabelConfig}

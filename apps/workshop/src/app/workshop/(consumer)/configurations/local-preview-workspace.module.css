@@ -15,8 +15,14 @@
   gap: var(--space-4);
 }
 
+/* 页头动作组:文件选择/读取当前角色 + 裸预览操作,右对齐、可换行。 */
 .pageTitleAction {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .workspace {
