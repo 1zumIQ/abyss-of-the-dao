@@ -853,10 +853,11 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('restores a pending routeAdapter display path after its query-free route commits', () => {
+  it('restores a pending routeAdapter display path after its query-free route commits', async () => {
     const restoreAnimationFrame = mockImmediateAnimationFrame();
     const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
     window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
+    setModalNavigationSession(1, pendingDisplayPath);
     setModalNavigationPending(pendingDisplayPath);
 
     try {
@@ -868,6 +869,46 @@ describe('useModalRouteSession', () => {
       expect(window.location.pathname).toBe(`/embed${currentQiaoPath()}`);
       expect(window.location.search).toBe('?portrait=male');
       expect(screen.getByLabelText('href')).toHaveTextContent(`/embed${currentQiaoPath()}`);
+      await waitFor(() => {
+        expect(screen.getByLabelText('depth')).toHaveTextContent('1');
+      });
+    } finally {
+      restoreAnimationFrame();
+    }
+  });
+
+  it('does not restore an orphaned routeAdapter pending display path', () => {
+    const restoreAnimationFrame = mockImmediateAnimationFrame();
+    const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
+    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
+    setModalNavigationPending(pendingDisplayPath);
+
+    try {
+      renderSessionProbe({
+        canonicalPath: currentQiaoPath() as import('next').Route,
+        routeAdapter: createEmbedRouteAdapter(),
+      });
+
+      expect(window.location.search).toBe('');
+    } finally {
+      restoreAnimationFrame();
+    }
+  });
+
+  it('does not reinterpret another surface pending path through routeAdapter', () => {
+    const restoreAnimationFrame = mockImmediateAnimationFrame();
+    const pendingDisplayPath = `${currentQiaoPath()}?portrait=female`;
+    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
+    setModalNavigationSession(1, pendingDisplayPath);
+    setModalNavigationPending(pendingDisplayPath);
+
+    try {
+      renderSessionProbe({
+        canonicalPath: currentQiaoPath() as import('next').Route,
+        routeAdapter: createEmbedRouteAdapter(),
+      });
+
+      expect(window.location.search).toBe('');
     } finally {
       restoreAnimationFrame();
     }
