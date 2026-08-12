@@ -22,7 +22,8 @@
 .workspace {
   display: grid;
   gap: var(--space-4);
-  padding-bottom: var(--space-12);
+  /* 底部为「调整内容」悬浮触发按钮预留空间。 */
+  padding-bottom: calc(var(--space-12) + var(--space-8));
 }
 
 .setupBar {
@@ -32,6 +33,58 @@
 .projections {
   display: grid;
   gap: var(--space-4);
+}
+
+.noticeColumn,
+.mainColumn,
+.inspectorColumn {
+  min-width: 0;
+}
+
+.mainColumn {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+/* 「调整内容」底部抽屉的悬浮触发按钮:常态固定在屏幕底部居中。 */
+.diffTrigger {
+  position: fixed;
+  z-index: 20;
+  inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-lg);
+}
+
+@media (max-width: 40rem) {
+  /* 避让移动端底部标签栏(--mobile-shell-tabbar-size,见 shell.css)。 */
+  .diffTrigger {
+    inset-block-end: calc(
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1.25rem
+    );
+  }
+}
+
+/* 桌面(≥64rem):依赖图与节点检查器并排双列,操作条整宽置于图列之下,
+   检查器 sticky 置顶并内部滚动;无 notice 时不产生空行。 */
+@media (min-width: 64rem) {
+  .projections {
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    align-items: start;
+  }
+
+  .noticeColumn {
+    grid-column: 1 / -1;
+  }
+
+  .inspectorColumn {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--space-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -53,6 +106,7 @@
 
   .workspace {
     gap: var(--space-4);
-    padding-bottom: var(--space-8);
+    /* 主区已避让底部标签栏,此处再为悬浮触发按钮预留空间。 */
+    padding-bottom: var(--space-12);
   }
 }

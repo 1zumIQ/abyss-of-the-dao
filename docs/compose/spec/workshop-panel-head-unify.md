@@ -3,7 +3,7 @@ feature: workshop-panel-head-unify
 status: delivered
 updated: 2026-08-12
 branch: compose/workshop-management-mobile-nav
-commits: d8de9fb5d..working-tree # 交付时尚未提交;提交后回填
+commits: d8de9fb5d..46955a590
 ---
 
 # Workshop 面板头部统一
