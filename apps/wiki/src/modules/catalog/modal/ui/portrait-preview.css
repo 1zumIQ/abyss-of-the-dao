@@ -367,7 +367,7 @@
   .c-modal-portrait-preview--vertical {
     --modal-portrait-preview-item-width: min(
       clamp(5.25rem, 31vw, 6.5rem),
-      calc(24.5cqh + 1.125rem)
+      calc(var(--modal-mobile-active-media-height) * 0.245 + 1.125rem)
     );
     --modal-portrait-preview-fade-direction: to bottom;
     --modal-portrait-preview-fade-reverse-direction: to top;
@@ -390,7 +390,7 @@
     max-width: none;
     height: min(
       calc(
-        100cqh
+        var(--modal-mobile-active-media-height)
         - var(--portrait-control-block-clearance)
         - var(--portrait-control-block-clearance)
         - 0.75rem

@@ -19,23 +19,23 @@
     --modal-header-block-nudge: 0;
     --modal-header-controls-offset: 0.625rem;
     --modal-header-controls-inline-offset: var(--modal-mobile-content-padding-inline);
-    --modal-mobile-frame-height: 94dvh;
     --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
-    --modal-mobile-height-budget-width: calc((var(--modal-mobile-frame-height) - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
+    --modal-mobile-height-budget-width: calc((94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
     --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
     --modal-mobile-width: var(--modal-mobile-width-max);
     --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
-    --modal-mobile-media-height-cap: calc(var(--modal-mobile-frame-height) - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));
+    --modal-mobile-media-height-cap: calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width));
     --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
     --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
+    --modal-mobile-active-media-height: var(--modal-mobile-expanded-media-height);
     width: var(--modal-mobile-width);
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
-    /* Keep the centered frame stable while the media region animates between
-       portrait ratios; the scrollable content absorbs the remaining height. */
-    height: var(--modal-mobile-frame-height);
-    max-height: var(--modal-mobile-frame-height);
+    /* The media region is the single height-animation owner. The fixed summary
+       track below keeps the frame in normal flow without a second transition. */
+    height: auto;
+    max-height: 94dvh;
     min-height: 0;
     position: relative;
   }
@@ -224,6 +224,9 @@
 
   .c-character-modal.is-collapsed {
     --modal-media-motion: 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    --modal-mobile-active-media-height: var(--modal-mobile-collapsed-media-height);
+    height: 94dvh;
+    max-height: 94dvh;
   }
 
   .c-character-modal__media {
@@ -232,8 +235,8 @@
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: var(--modal-media-aspect, 0.667);
-    height: var(--modal-mobile-expanded-media-height);
-    max-height: var(--modal-mobile-expanded-media-height);
+    height: var(--modal-mobile-active-media-height);
+    max-height: var(--modal-mobile-active-media-height);
     min-height: 0;
     min-width: 0;
     border-right: 0;
@@ -241,8 +244,7 @@
     overflow: hidden;
     transition: height var(--modal-media-motion),
       max-height var(--modal-media-motion);
-    will-change: height;
-    container-type: size;
+    contain: layout paint;
   }
 
   /* First screen: uncropped image inside a fixed-width mobile modal. */
@@ -312,6 +314,12 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: auto;
+  }
+
+  .c-character-modal:not(.is-collapsed)
+    .c-character-detail-content > .c-character-modal__content {
+    flex: 0 0 var(--modal-mobile-summary-window-height);
+    height: var(--modal-mobile-summary-window-height);
   }
 
   .c-character-modal.is-collapsed .c-character-modal__content {
