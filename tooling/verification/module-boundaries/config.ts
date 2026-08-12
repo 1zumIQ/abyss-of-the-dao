@@ -2412,6 +2412,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopRouteError.tsx',
+        importPath: '@/modules/shell/ui/WorkshopRouteError',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/ConfirmDialog.tsx',
         importPath: '@/modules/shell/ui/ConfirmDialog',
       },
