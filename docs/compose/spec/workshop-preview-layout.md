@@ -3,7 +3,7 @@ feature: workshop-preview-layout
 status: delivered
 updated: 2026-08-13
 branch: compose/workshop-management-mobile-nav
-commits: 4176251ef..working-tree # 交付时尚未提交;提交后回填
+commits: 4176251ef..e2aa32067
 ---
 
 # Workshop 配置预览页布局重构
