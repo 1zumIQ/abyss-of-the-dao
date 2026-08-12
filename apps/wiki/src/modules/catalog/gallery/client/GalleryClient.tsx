@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Route } from 'next';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useQueryState } from 'nuqs';
+import { NuqsAdapter as BrowserQueryAdapter } from 'nuqs/adapters/react';
 import {
   BookOpen,
   History,
@@ -83,9 +85,11 @@ export interface GalleryClientProps {
 
 export function GalleryClient(props: GalleryClientProps) {
   return (
-    <ApplauseCoreBoundary>
-      <GalleryClientContent {...props} />
-    </ApplauseCoreBoundary>
+    <BrowserQueryAdapter>
+      <ApplauseCoreBoundary>
+        <GalleryClientContent {...props} />
+      </ApplauseCoreBoundary>
+    </BrowserQueryAdapter>
   );
 }
 
@@ -107,8 +111,7 @@ function GalleryClientContent({
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const fromHome = searchParams.get('fromHome');
+  const [fromHome, setFromHome] = useQueryState('fromHome');
   const { state: modalInteraction, patchModalInteractionState } = useModalInteraction();
   const { hasActiveRouteModal, isRouteModalOpening } = useRouteModalCoordinator();
   const {
@@ -211,11 +214,10 @@ function GalleryClientContent({
         const path = versionPath(defaultVersion);
         router.replace(search ? `${path}?${search}` : path);
       } else {
-        const cleanPath = `${window.location.pathname}${search ? `?${search}` : ''}`;
-        window.history.replaceState(null, '', cleanPath);
+        void setFromHome(null);
       }
     }
-  }, [fromHome, defaultVersion, version, router]);
+  }, [fromHome, defaultVersion, version, router, setFromHome]);
 
   useEffect(() => {
     if (!initialShareToastMessage || initialShareToastRef.current === initialShareToastMessage) return;

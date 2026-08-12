@@ -1,6 +1,6 @@
 ---
 feature: gallery-ranked-url-state
-status: designed
+status: in-progress
 updated: 2026-08-12
 branch: codex/gallery-ranked-url-state
 commits: pending
