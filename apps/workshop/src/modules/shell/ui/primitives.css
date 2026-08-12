@@ -757,17 +757,19 @@ button.c-stat:hover {
 
 /* ---- 响应式:移动端(<40rem) ---- */
 @media (max-width: 40rem) {
+  /* 触控最小尺寸只作用于常规/图标控件;xs、sm、icon-xs 紧凑按钮保留设计高度,
+     保证密集行内动作(开关、恢复、分页等)不被撑高。 */
   .c-button,
   .c-input,
   .c-select,
   .c-menu__item,
-  [data-slot="button"],
   [data-slot="input"],
-  [data-slot="native-select"] {
+  [data-slot="native-select"],
+  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
     min-block-size: 2.75rem;
   }
 
-  [data-slot="button"][data-size^="icon"] {
+  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
     min-inline-size: 2.75rem;
   }
 
