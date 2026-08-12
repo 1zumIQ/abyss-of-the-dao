@@ -1,9 +1,9 @@
 ---
 feature: local-preview-check-failure
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: compose/workshop-management-mobile-nav
-commits: 8788a5791..8788a5791 # filled at delivery
+commits: 8788a5791..2d349f958
 ---
 
 # 本地预览检查失败修复
