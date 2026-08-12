@@ -790,10 +790,15 @@
   }
 
   .unifiedDiff__head,
-  .previewGraph__toolbar,
   .unifiedDiffItem__head {
-    align-items: stretch;
-    flex-direction: column;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: var(--space-2);
+  }
+
+  .unifiedDiff__counts,
+  .unifiedDiffItem__status {
+    margin-inline-start: auto;
   }
 
   .previewGraph__canvas {
