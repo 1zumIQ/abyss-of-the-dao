@@ -22,6 +22,7 @@ import {
 } from '../../api/assets';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useDraftAssets } from '../use-draft-assets';
 
 interface PackageCoverControlProps {
@@ -92,7 +93,7 @@ export function PackageCoverControl({
       setRemoveOpen(false);
       setMessage('显式封面已移除，公开目录将使用回退规则。');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法移除封面');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法移除封面'));
     } finally {
       setRemoving(false);
     }

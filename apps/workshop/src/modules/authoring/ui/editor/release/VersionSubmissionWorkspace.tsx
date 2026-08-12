@@ -28,6 +28,7 @@ import {
   startValidation,
   submitDraft,
 } from '../../api/release';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -271,9 +272,10 @@ export function VersionSubmissionWorkspace({
   );
   const projectionSafe = projectionRevision !== null;
   const pollFailure = validationPoll.stopped
-    ? validationPoll.error instanceof Error
-      ? validationPoll.error.message
-      : '无法刷新校验状态'
+    ? presentWorkshopAuthoringFailure(
+        validationPoll.error,
+        '无法刷新校验状态',
+      )
     : null;
 
   function revalidateAuthoringDashboard() {
@@ -293,7 +295,7 @@ export function VersionSubmissionWorkspace({
       });
       revalidateAuthoringDashboard();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法启动完整校验');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法启动完整校验'));
     } finally {
       setPending(null);
     }
@@ -319,7 +321,7 @@ export function VersionSubmissionWorkspace({
       });
       revalidateAuthoringDashboard();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法提交审核');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法提交审核'));
     } finally {
       setPending(null);
     }
@@ -333,7 +335,7 @@ export function VersionSubmissionWorkspace({
       revalidateAuthoringDashboard();
       router.push(authoringDashboardPath);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法删除 package');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法删除 package'));
       setPending(null);
       setDeleteDialogOpen(false);
     }
@@ -347,7 +349,7 @@ export function VersionSubmissionWorkspace({
       revalidateAuthoringDashboard();
       router.push(draftEditorPath(created.draftId, 'basic'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法创建下一版本');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法创建下一版本'));
       setPending(null);
     }
   }
@@ -654,9 +656,10 @@ export function VersionSubmissionWorkspace({
                   {diffState.error instanceof WorkshopDataError
                     && (diffState.error.status === 404 || diffState.error.status === 422)
                     ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
-                    : diffState.error instanceof Error
-                      ? diffState.error.message
-                      : '暂时无法生成版本差异。'}
+                    : presentWorkshopAuthoringFailure(
+                        diffState.error,
+                        '暂时无法生成版本差异。',
+                      )}
                 </p>
               )}
             </div>

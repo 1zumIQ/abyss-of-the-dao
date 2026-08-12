@@ -16,8 +16,8 @@ import {
 } from '@/modules/identity/domain';
 import {
   HighRiskConfirmDialog,
+  presentWorkshopMutationFailure,
   sendWorkshopMutation,
-  WorkshopMutationError,
 } from '@/modules/shell/ui';
 
 import {
@@ -217,9 +217,10 @@ function PublisherSecurityActionsForm({
         kind: 'error',
         text: conflict !== null
           ? conflict.message
-          : error instanceof WorkshopMutationError
-            ? error.message
-            : '操作未完成，请检查原因后重试。',
+          : presentWorkshopMutationFailure(
+              error,
+              '操作未完成，请检查原因后重试。',
+            ),
       });
       if (conflict !== null) await onReadModelChanged?.();
     } finally {

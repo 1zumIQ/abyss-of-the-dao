@@ -1,16 +1,17 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
 import useSWR from 'swr';
 
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
-import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
+import {
+  StatePanel,
+  WorkshopDataFailure,
+  WorkshopStaleData,
+} from '@/modules/shell/ui';
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
@@ -66,23 +67,18 @@ export function AuthoringDashboardData({
       refreshInterval: authoringDashboardRefreshInterval,
     },
   );
-  const access = workshopDataAccessKind(error);
-
   if (
-    access === 'authentication'
-    || snapshot.status === 'unauthenticated'
+    snapshot.status === 'unauthenticated'
     || (initialActive && initial.kind === 'unauthenticated')
   ) {
     return (
-      <StatePanel
-        title="登录后管理你的作品"
-        description="Workshop 使用道渊 Discord 账号登录，登录后即可创建 MOD、编辑草稿并跟踪审核与发布进度。"
-        action={(
-          <WorkshopLoginAction
-            className="c-button c-button--lg"
-            returnTo="/workshop/dashboard"
-          />
-        )}
+      <WorkshopDataFailure
+        error={new WorkshopDataError('http', 'Authentication required', 401)}
+        forbiddenDescription="当前账号不能使用创作中心。"
+        forbiddenTitle="当前账号没有创作权限"
+        onRetry={mutate}
+        returnTo="/workshop/dashboard"
+        scopeLabel="创作中心"
       />
     );
   }
@@ -99,22 +95,24 @@ export function AuthoringDashboardData({
 
   if (!data || shouldWithdrawWorkshopData(error)) {
     return (
-      <StatePanel
-        eyebrow="创作中心"
-        title="暂时无法读取作品"
-        description={error instanceof Error ? error.message : '请稍后重试。'}
-        action={(
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => { void mutate(); }}
-          >
-            重新读取
-          </Button>
-        )}
+      <WorkshopDataFailure
+        error={error}
+        forbiddenDescription="当前账号不能使用创作中心。"
+        forbiddenTitle="当前账号没有创作权限"
+        onRetry={mutate}
+        returnTo="/workshop/dashboard"
+        scopeLabel="创作中心"
       />
     );
   }
 
-  return <AuthoringDashboard dashboard={data} />;
+  return error ? (
+    <WorkshopStaleData
+      description="本次刷新失败。作品仍可查看，但创建、编辑与删除操作已暂停。"
+      legend="过期创作数据；相关操作已暂停"
+      onRetry={mutate}
+    >
+      <AuthoringDashboard dashboard={data} />
+    </WorkshopStaleData>
+  ) : <AuthoringDashboard dashboard={data} />;
 }

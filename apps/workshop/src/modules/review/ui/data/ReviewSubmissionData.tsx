@@ -1,11 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import type {
   ReviewSubmissionSectionQueryV1,
@@ -24,7 +22,7 @@ import {
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
-  ReviewAccessNotice,
+  ReviewDataFailure,
   ReviewClaimControl,
   ReviewDecisionForm,
   ReviewErrorView,
@@ -61,24 +59,15 @@ export function ReviewSubmissionData({
     ?? (!detailState.data ? detailState.error : undefined);
 
   if (error) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-        />
-      );
-    }
     return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewSubmissionError'}
-        reset={() => {
+      <ReviewDataFailure
+        error={error}
+        onRetry={() => {
           void detailState.mutate();
           if (sectionQuery) void sectionState.mutate();
           if (publicationId) void publicationState.mutate();
         }}
+        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
       />
     );
   }

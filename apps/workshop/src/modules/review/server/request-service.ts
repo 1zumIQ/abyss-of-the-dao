@@ -4,8 +4,9 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
 } from '@/modules/identity/server/profile-persistence';
-import type {
-  WorkshopRequestIdentity,
+import {
+  hasWorkshopSession,
+  type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
   acquireReviewClaimCommandSchemaV1,
@@ -158,6 +159,13 @@ function authenticationRequired(): WorkshopIdentityError {
   );
 }
 
+function reviewPermissionRequired(): WorkshopIdentityError {
+  return new WorkshopIdentityError(
+    'FORBIDDEN',
+    'Workshop review permission is required',
+  );
+}
+
 export function createWorkshopReviewRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   review: WorkshopReviewService<Transaction>,
@@ -173,7 +181,12 @@ export function createWorkshopReviewRequestService<Transaction>(
       operation,
       environment,
     );
-    if (!outcome) throw authenticationRequired();
+    if (!outcome) {
+      if (await hasWorkshopSession(request, environment)) {
+        throw reviewPermissionRequired();
+      }
+      throw authenticationRequired();
+    }
     return outcome.result as Result;
   }
 

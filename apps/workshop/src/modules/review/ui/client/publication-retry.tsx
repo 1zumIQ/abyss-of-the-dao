@@ -16,6 +16,7 @@ import {
 } from './command-outcome';
 import {
   HighRiskConfirmDialog,
+  presentWorkshopMutationFailure,
   sendWorkshopMutation,
   WorkshopMutationError,
 } from '@/modules/shell/ui';
@@ -79,8 +80,13 @@ export function PublicationRetry({
       }
       setMessage(
         outcome.error instanceof WorkshopMutationError
-          ? outcome.error.message
-          : '发布重试未登记，请重新读取状态',
+          && outcome.error.status === 409
+          && outcome.error.code === 'PUBLICATION_STATE_CONFLICT'
+          ? '当前状态不允许重试'
+          : presentWorkshopMutationFailure(
+              outcome.error,
+              '发布重试未登记，请重新读取状态',
+            ),
       );
       return;
     }

@@ -30,7 +30,9 @@ export function AdministrationPage({
         actions={
           <>
             <Button asChild variant="ghost">
-              <Link href="/workshop/review">审核工作台</Link>
+              <Link href="/workshop/review" prefetch={false}>
+                审核工作台
+              </Link>
             </Button>
             <Button asChild variant="ghost">
               <Link href="/workshop/dashboard">创作中心</Link>
@@ -44,6 +46,7 @@ export function AdministrationPage({
             aria-current={section === 'packages' ? 'page' : undefined}
             className="c-segmented__item"
             href={packageGovernanceRoute()}
+            prefetch={false}
           >
             内容管理
           </Link>
@@ -51,6 +54,7 @@ export function AdministrationPage({
             aria-current={section === 'publishers' ? 'page' : undefined}
             className="c-segmented__item"
             href={publisherAdministrationListRoute()}
+            prefetch={false}
           >
             发布者管理
           </Link>
@@ -58,6 +62,7 @@ export function AdministrationPage({
             aria-current={section === 'card-manifests' ? 'page' : undefined}
             className="c-segmented__item"
             href={cardManifestAdministrationRoute()}
+            prefetch={false}
           >
             卡片清单
           </Link>

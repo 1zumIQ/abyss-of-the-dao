@@ -180,6 +180,7 @@ describe('WorkshopHeader', () => {
     expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
     expect(desktopPreviewLink).toHaveAttribute('data-prefetch', 'false');
     expect(desktopGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(desktopGovernanceLink).toHaveAttribute('data-prefetch', 'false');
     expect(desktopGovernanceLink).not.toHaveAttribute('target');
     expect(desktopGovernanceLink).not.toHaveAttribute('rel');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
@@ -216,6 +217,7 @@ describe('WorkshopHeader', () => {
     expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(mobileGovernanceLink).toHaveAttribute('data-prefetch', 'false');
     expect(mobileGovernanceLink).not.toHaveAttribute('target');
     expect(mobileGovernanceLink).not.toHaveAttribute('rel');
     expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
@@ -237,17 +239,27 @@ describe('WorkshopHeader', () => {
     const previewLink = within(desktopNavigation).getByRole('link', {
       name: '本地预览',
     });
+    const dashboardLink = within(desktopNavigation).getByRole('link', {
+      name: '创作中心',
+    });
     const governanceLink = within(desktopNavigation).getByRole('link', {
       name: '管理中心',
     });
 
     expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+    expect(dashboardLink).toHaveAttribute('data-prefetch', 'false');
+    expect(governanceLink).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.mouseEnter(previewLink);
     expect(previewLink).toHaveAttribute('data-prefetch', 'true');
     expect(governanceLink).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseLeave(previewLink);
     expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(dashboardLink);
+    fireEvent.focus(dashboardLink);
+    fireEvent.touchStart(dashboardLink);
+    expect(dashboardLink).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.focus(previewLink);
     expect(previewLink).toHaveAttribute('data-prefetch', 'true');
@@ -260,6 +272,11 @@ describe('WorkshopHeader', () => {
     expect(previewLink).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseEnter(previewLink);
     expect(previewLink).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(governanceLink);
+    fireEvent.focus(governanceLink);
+    fireEvent.touchStart(governanceLink);
+    expect(governanceLink).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('hides the Wiki exit from desktop and mobile navigation inside Tavern', async () => {
@@ -274,6 +291,7 @@ describe('WorkshopHeader', () => {
     });
     expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(desktopGovernanceLink).toHaveAttribute('data-prefetch', 'false');
     expect(within(desktopNavigation).queryByRole('link', { name: '返回 Wiki' }))
       .not.toBeInTheDocument();
     expect(within(desktopNavigation).getByRole('button', { name: '设置' }))
@@ -288,6 +306,7 @@ describe('WorkshopHeader', () => {
     });
     expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
     expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(mobileGovernanceLink).toHaveAttribute('data-prefetch', 'false');
     expect(within(mobileNavigation).queryByRole('link', { name: '返回 Wiki' }))
       .not.toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('button', { name: '设置' }))

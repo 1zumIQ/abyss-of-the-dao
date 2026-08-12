@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { workshopReviewHttpErrorSchemaV1 } from './http';
+import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopReviewError } from '@/modules/review/domain';
+
+import {
+  mapWorkshopReviewHttpError,
+  workshopReviewHttpErrorSchemaV1,
+} from './http';
 
 describe('Workshop review HTTP errors', () => {
   it('strips same-version additions and rejects future schemas', () => {
@@ -20,5 +26,37 @@ describe('Workshop review HTTP errors', () => {
       schemaVersion: 2,
       data: { code: 'INVALID_REQUEST', message: 'Invalid' },
     }).success).toBe(false);
+  });
+
+  it.each([
+    [
+      'missing verified session',
+      new WorkshopIdentityError('AUTHENTICATION_REQUIRED', 'private session detail'),
+      401,
+      'AUTHENTICATION_REQUIRED',
+    ],
+    [
+      'missing Workshop profile',
+      new WorkshopIdentityError('FORBIDDEN', 'private profile detail'),
+      403,
+      'FORBIDDEN',
+    ],
+    [
+      'missing review capability',
+      new WorkshopReviewError('REVIEW_FORBIDDEN', 'private capability detail'),
+      403,
+      'REVIEW_FORBIDDEN',
+    ],
+    [
+      'missing submission',
+      new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'private resource detail'),
+      404,
+      'SUBMISSION_NOT_FOUND',
+    ],
+  ] as const)('maps %s to the public HTTP status', async (_label, error, status, code) => {
+    const response = mapWorkshopReviewHttpError(error);
+
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toMatchObject({ data: { code } });
   });
 });
