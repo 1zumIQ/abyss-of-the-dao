@@ -1,6 +1,7 @@
 'use client';
 
-import { WorkshopRouteError } from '@/modules/shell/ui';
+// 公开入口只做细粒度引入,不触碰 shell/ui 聚合桶(见 workshop-public-initial-graph 测试)
+import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
 export default function WorkshopError({
   unstable_retry,
