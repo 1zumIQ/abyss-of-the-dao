@@ -1557,6 +1557,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/local-preview/worker/protocol',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
+        importPath:
+          '@/modules/local-preview/worker/workshop-preview.worker?worker',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2776,6 +2782,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/client/cloudflare/client-upload.ts',
         importPath: '#workshop/provider/client-upload',
       },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
+        importPath: '#workshop/provider/preview-worker',
+      },
     ],
     runtimeKind: 'client',
   },
@@ -3798,7 +3809,9 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.image.components', to: 'workshop.image.client' },
   { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
+  { from: 'workshop.local-preview.session', to: 'workshop.providers.client' },
   { from: 'workshop.providers.client', to: 'workshop.blob.client' },
+  { from: 'workshop.providers.client', to: 'workshop.local-preview.worker' },
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },

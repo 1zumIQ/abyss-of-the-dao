@@ -18,6 +18,7 @@ import {
 
 import {
   WorkshopPreviewActionSupersededError,
+  WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
@@ -462,7 +463,7 @@ describe('Workshop preview client session', () => {
     });
 
     await expect(session.start()).rejects.toBeInstanceOf(
-      WorkshopPreviewWorkerActionError,
+      WorkshopPreviewBootstrapError,
     );
     const retry = session.start();
     await nextMicrotask();
@@ -472,6 +473,29 @@ describe('Workshop preview client session', () => {
     expect(workerFactory).toHaveBeenCalledTimes(1);
     expect(registryLoad).toHaveBeenCalledTimes(2);
     expect(fake.requests).toHaveLength(1);
+  });
+
+  it('reports Worker construction with a fixed privacy-safe bootstrap stage', async () => {
+    const privateDetail = 'file:///private/build/root?token=must-not-leak';
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      workerFactory: () => {
+        throw new DOMException(privateDetail, 'SecurityError');
+      },
+    });
+
+    const error = await session.start().catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect(error).toMatchObject({
+      code: 'WORKER_CONSTRUCTION_FAILED',
+      stage: 'worker-construction',
+      retryable: false,
+    });
+    expect(String(error)).not.toContain(privateDetail);
   });
 
   it.each([
@@ -507,8 +531,13 @@ describe('Workshop preview client session', () => {
 
       const error = await session.start().catch((reason: unknown) => reason);
 
-      expect(error).toBeInstanceOf(WorkshopPreviewWorkerActionError);
-      expect(error).toMatchObject({ workerCode: expectedCode });
+      expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+      expect(error).toMatchObject({
+        code: 'REGISTRY_LOAD_FAILED',
+        stage: 'registry-load',
+        retryable: true,
+        workerCode: expectedCode,
+      });
       expect((error as Error).message).not.toContain(bootstrapError.message);
       expect(fake.requests).toHaveLength(0);
       session.dispose();
@@ -592,7 +621,7 @@ describe('Workshop preview client session', () => {
 
       if (outcome === 'error') {
         await expect(start).rejects.toBeInstanceOf(
-          WorkshopPreviewWorkerActionError,
+          WorkshopPreviewBootstrapError,
         );
       } else {
         await expect(start).rejects.toBeInstanceOf(
@@ -1286,7 +1315,10 @@ describe('Workshop preview client session', () => {
       else if (failure === 'messageerror') fake.emitMessageError();
       else fake.emitInvalidMessage();
 
-      await expect(start).rejects.toBeInstanceOf(WorkshopPreviewWorkerProtocolError);
+      await expect(start).rejects.toMatchObject({
+        code: 'WORKER_BOOTSTRAP_FAILED',
+        stage: 'worker-bootstrap',
+      });
       expect(fake.isTerminated()).toBe(true);
       expect(session.getSnapshot().analysis.reason).toBe('ended-reload-required');
     },

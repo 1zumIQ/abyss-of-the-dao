@@ -31,6 +31,15 @@ export const PUBLIC_ROUTE_MISSING_PUBLISHER_ID =
   `pub_v1_${'b'.repeat(32)}`;
 export const PUBLIC_ROUTE_MISSING_RELEASE_VERSION = '9.9.9';
 
+export type SignedPublicRouteRegistryFixture = Readonly<{
+  contentBaseUrl: string;
+  currentPathname: string;
+  descriptorBytes: Uint8Array;
+  indexBytes: Uint8Array;
+  indexPathname: string;
+  trustedPublicKeyRegistry: string;
+}>;
+
 type FixtureMetrics = Readonly<{
   currentReads: number;
   indexReads: number;
@@ -66,7 +75,8 @@ function respondJson(
   response.end(Buffer.from(bytes));
 }
 
-async function signedRegistryFixture() {
+export async function createSignedPublicRouteRegistryFixture():
+Promise<SignedPublicRouteRegistryFixture> {
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
@@ -167,6 +177,8 @@ async function signedRegistryFixture() {
   ).bytes;
 
   return Object.freeze({
+    contentBaseUrl: CONTENT_BASE_URL,
+    currentPathname: CURRENT_PATHNAME,
     descriptorBytes,
     indexBytes: indexIdentity.bytes,
     indexPathname: `/${unsignedDescriptor.indexPath}`,
@@ -189,7 +201,7 @@ async function signedRegistryFixture() {
 
 export async function startPublicRouteRegistryFixture():
 Promise<PublicRouteRegistryFixture> {
-  const fixture = await signedRegistryFixture();
+  const fixture = await createSignedPublicRouteRegistryFixture();
   let currentReads = 0;
   let indexReads = 0;
   let unexpectedRequests = 0;

@@ -20,7 +20,7 @@ import {
 } from '@/modules/registry/domain';
 
 import {
-  WorkshopPreviewWorkerActionError,
+  WorkshopPreviewBootstrapError,
 } from './workshop-preview-errors';
 import {
   WorkshopPreviewSession,
@@ -242,8 +242,11 @@ describe('Workshop preview Session Registry transfer integration', () => {
     });
     const error = await session.start().catch((reason: unknown) => reason);
 
-    expect(error).toBeInstanceOf(WorkshopPreviewWorkerActionError);
-    expect(error).toMatchObject({ workerCode: 'SNAPSHOT_EXPIRED' });
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect(error).toMatchObject({
+      stage: 'worker-bootstrap',
+      workerCode: 'SNAPSHOT_EXPIRED',
+    });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();
   });
@@ -274,8 +277,11 @@ describe('Workshop preview Session Registry transfer integration', () => {
     });
     const error = await session.start().catch((reason: unknown) => reason);
 
-    expect(error).toBeInstanceOf(WorkshopPreviewWorkerActionError);
-    expect(error).toMatchObject({ workerCode: 'REGISTRY_INVALID' });
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect(error).toMatchObject({
+      stage: 'worker-bootstrap',
+      workerCode: 'REGISTRY_INVALID',
+    });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();
   });

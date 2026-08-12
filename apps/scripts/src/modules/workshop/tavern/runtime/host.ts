@@ -18,15 +18,30 @@ import {
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
 const WORKSHOP_TAVERN_STYLE_ID = 'daoyuan-workshop-host-styles';
+const WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS = 5_000;
+const WORKSHOP_TAVERN_OFFER_RETRY_MS = 750;
 
-type ActiveSession = {
-  generation: number;
+type ConnectionAttempt = {
+  attemptId: string;
   channelId: string;
   sessionNonce: string;
   port: MessagePort;
   controller: WorkshopTavernController;
-  iframe: HTMLIFrameElement;
   stopCharacterChange: () => void;
+  handshakeReceived: boolean;
+};
+
+type ActiveSession = {
+  generation: number;
+  iframe: HTMLIFrameElement;
+  phase:
+    | 'frame-loading'
+    | 'offer-sent'
+    | 'handshake-confirmed'
+    | 'failed';
+  attempt: ConnectionAttempt | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
+  deadlineTimer: ReturnType<typeof setTimeout> | null;
 };
 
 type ModalElements = Readonly<{
@@ -284,13 +299,37 @@ function ensureButton(document: Document, state: HostState): HTMLButtonElement {
   return button;
 }
 
+function disposeAttempt(attempt: ConnectionAttempt | null): void {
+  if (!attempt) return;
+  try {
+    attempt.stopCharacterChange();
+  } catch {
+    // Lifecycle cleanup is best-effort per resource; never expose host errors.
+  }
+  try {
+    attempt.controller.invalidate();
+  } catch {
+    // Continue closing the transport even if a host adapter misbehaves.
+  }
+  try {
+    attempt.port.close();
+  } catch {
+    // The transferred peer may already have invalidated this channel.
+  }
+}
+
+function disposeSession(session: ActiveSession): void {
+  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+  if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+  disposeAttempt(session.attempt);
+  session.attempt = null;
+  session.iframe.remove();
+}
+
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
   const session = state.active;
   if (!session) return;
-  session.stopCharacterChange();
-  session.controller.invalidate();
-  session.port.close();
-  session.iframe.remove();
+  disposeSession(session);
   state.active = null;
   if (reason === 'reloaded' && state.modal) {
     state.modal.status.textContent = '控制器已重新加载，请显式重新加载会话';
@@ -348,6 +387,213 @@ function updateApplyState(
   }
 }
 
+function failConnection(state: HostState, session: ActiveSession): void {
+  if (state.active !== session) return;
+  session.phase = 'failed';
+  disposeSession(session);
+  state.active = null;
+  state.dismissible = true;
+  const modal = state.modal;
+  if (!modal) return;
+  modal.closeButton.disabled = false;
+  modal.status.textContent = '本地控制器连接失败，请重新加载';
+  modal.reloadButton.textContent = '重新加载';
+  modal.reloadButton.hidden = false;
+}
+
+function startConnectionAttempt(state: HostState, session: ActiveSession): void {
+  if (
+    state.active !== session
+    || session.generation !== state.generation
+    || session.phase === 'handshake-confirmed'
+    || session.phase === 'failed'
+    || session.iframe.contentWindow === null
+  ) {
+    return;
+  }
+
+  if (session.retryTimer !== null) {
+    clearTimeout(session.retryTimer);
+    session.retryTimer = null;
+  }
+  disposeAttempt(session.attempt);
+  session.attempt = null;
+
+  const attemptId = randomToken('connect');
+  const channelId = randomToken('channel');
+  const sessionNonce = randomToken('session');
+  const portChannel = new MessageChannel();
+  let controller: WorkshopTavernController;
+  try {
+    controller = new WorkshopTavernController({
+      adapter: createSillyTavernWorkshopAdapter(state.bridge),
+      artifactVerifier: createWorkshopTransportArtifactVerifier(
+        state.publicKeyRegistry,
+      ),
+      channelId,
+      sessionNonce,
+      releaseId: state.registration.releaseId,
+      generation: state.generation,
+    });
+  } catch {
+    portChannel.port1.close();
+    portChannel.port2.close();
+    failConnection(state, session);
+    return;
+  }
+
+  const attempt: ConnectionAttempt = {
+    attemptId,
+    channelId,
+    sessionNonce,
+    port: portChannel.port1,
+    controller,
+    stopCharacterChange: () => undefined,
+    handshakeReceived: false,
+  };
+  session.attempt = attempt;
+  session.phase = 'offer-sent';
+
+  const postControllerMessage = (message: WorkshopTavernHostMessage): void => {
+    if (
+      state.active !== session
+      || session.attempt !== attempt
+      || session.generation !== state.generation
+    ) {
+      return;
+    }
+    if (session.phase !== 'handshake-confirmed') {
+      if (
+        message.type !== 'ready'
+        || message.actionId !== attempt.attemptId
+        || message.channelId !== attempt.channelId
+        || message.sessionNonce !== attempt.sessionNonce
+      ) {
+        failConnection(state, session);
+        return;
+      }
+    }
+    try {
+      const encoded = workshopTavernHostMessageCodec.encode(message);
+      const transfer = message.type === 'snapshot'
+        && message.snapshotBytes.buffer instanceof ArrayBuffer
+        ? [message.snapshotBytes.buffer]
+        : [];
+      attempt.port.postMessage(encoded, transfer);
+    } catch {
+      failConnection(state, session);
+      return;
+    }
+    if (message.type === 'ready') {
+      session.phase = 'handshake-confirmed';
+      if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+      if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+      session.retryTimer = null;
+      session.deadlineTimer = null;
+      if (state.modal) state.modal.status.textContent = '本地控制器已连接';
+      return;
+    }
+    updateApplyState(state, message);
+  };
+
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    if (
+      state.active !== session
+      || session.attempt !== attempt
+      || session.generation !== state.generation
+    ) {
+      return;
+    }
+    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
+    if (!decoded.success) {
+      failConnection(state, session);
+      return;
+    }
+    const message = decoded.data.data;
+    if (
+      message.channelId !== attempt.channelId
+      || message.sessionNonce !== attempt.sessionNonce
+    ) {
+      failConnection(state, session);
+      return;
+    }
+    if (session.phase === 'offer-sent') {
+      if (
+        message.type !== 'handshake'
+        || message.actionId !== attempt.attemptId
+        || attempt.handshakeReceived
+      ) {
+        failConnection(state, session);
+        return;
+      }
+      attempt.handshakeReceived = true;
+      if (session.retryTimer !== null) {
+        clearTimeout(session.retryTimer);
+        session.retryTimer = null;
+      }
+      try {
+        const subscription = lifecycleBridge(state.bridge).onChatChanged(() => {
+          if (
+            state.active !== session
+            || session.attempt !== attempt
+            || session.phase !== 'handshake-confirmed'
+          ) {
+            return;
+          }
+          void controller.handleCharacterChange(postControllerMessage).catch(
+            () => failConnection(state, session),
+          );
+        });
+        attempt.stopCharacterChange = () => subscription.stop();
+      } catch {
+        failConnection(state, session);
+        return;
+      }
+    } else if (message.type === 'handshake') {
+      failConnection(state, session);
+      return;
+    }
+    void controller.handle(message, postControllerMessage).catch(
+      () => failConnection(state, session),
+    );
+  };
+  portChannel.port1.addEventListener('message', onMessage);
+  portChannel.port1.addEventListener('messageerror', () => {
+    if (session.attempt === attempt) failConnection(state, session);
+  });
+  portChannel.port1.start();
+
+  const offer = workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'ready',
+    actionId: attemptId,
+    releaseId: state.registration.releaseId,
+    generation: state.generation,
+    capabilities: {
+      captureSnapshot: true,
+      prepareApply: true,
+      applyPrepared: true,
+      transferableArtifacts: true,
+      transferableSnapshots: true,
+    },
+  });
+  try {
+    session.iframe.contentWindow.postMessage(
+      offer,
+      state.registration.workshopOrigin,
+      [portChannel.port2],
+    );
+  } catch {
+    failConnection(state, session);
+    return;
+  }
+  session.retryTimer = setTimeout(() => {
+    startConnectionAttempt(state, session);
+  }, WORKSHOP_TAVERN_OFFER_RETRY_MS);
+}
+
 function startSession(state: HostState): void {
   const modal = state.modal;
   if (!modal || modal.root.hidden) return;
@@ -363,84 +609,34 @@ function startSession(state: HostState): void {
   iframe.title = 'DaoYuan Workshop';
   iframe.referrerPolicy = 'no-referrer';
   iframe.allow = 'clipboard-write; storage-access';
-  iframe.src = `${state.registration.workshopOrigin}`
-    + '/workshop/configurations?tavernSurface=1';
-  modal.frameSlot.replaceChildren(iframe);
 
-  const channelId = randomToken('channel');
-  const sessionNonce = randomToken('session');
-  const portChannel = new MessageChannel();
-  const controller = new WorkshopTavernController({
-    adapter: createSillyTavernWorkshopAdapter(state.bridge),
-    artifactVerifier: createWorkshopTransportArtifactVerifier(
-      state.publicKeyRegistry,
-    ),
-    channelId,
-    sessionNonce,
-    releaseId: state.registration.releaseId,
-    generation: state.generation,
-  });
-  const postControllerMessage = (message: WorkshopTavernHostMessage): void => {
-    if (state.active !== session) return;
-    updateApplyState(state, message);
-    const encoded = workshopTavernHostMessageCodec.encode(message);
-    const transfer = message.type === 'snapshot'
-      && message.snapshotBytes.buffer instanceof ArrayBuffer
-      ? [message.snapshotBytes.buffer]
-      : [];
-    session.port.postMessage(encoded, transfer);
-  };
-  let stopCharacterChange = (): void => {};
   const session: ActiveSession = {
     generation: state.generation,
-    channelId,
-    sessionNonce,
-    port: portChannel.port1,
-    controller,
     iframe,
-    stopCharacterChange: () => stopCharacterChange(),
+    phase: 'frame-loading',
+    attempt: null,
+    retryTimer: null,
+    deadlineTimer: null,
   };
   state.active = session;
-  const subscription = lifecycleBridge(state.bridge).onChatChanged(() => {
-    if (state.active !== session || session.generation !== state.generation) return;
-    void controller.handleCharacterChange(postControllerMessage);
-  });
-  stopCharacterChange = () => subscription.stop();
-  void controller.pinCurrentCharacter(postControllerMessage);
-
-  portChannel.port1.addEventListener('message', (event: MessageEvent<unknown>) => {
-    if (state.active !== session || session.generation !== state.generation) return;
-    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
-    if (!decoded.success) return;
-    void controller.handle(decoded.data.data, postControllerMessage);
-  });
-  portChannel.port1.start();
+  session.deadlineTimer = setTimeout(() => {
+    failConnection(state, session);
+  }, WORKSHOP_TAVERN_CONNECTION_DEADLINE_MS);
 
   iframe.addEventListener('load', () => {
     if (state.active !== session || iframe.contentWindow === null) return;
-    const connection = workshopTavernHostMessageCodec.encode({
-      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-      channelId,
-      sessionNonce,
-      type: 'ready',
-      actionId: randomToken('connect'),
-      releaseId: state.registration.releaseId,
-      generation: state.generation,
-      capabilities: {
-        captureSnapshot: true,
-        prepareApply: true,
-        applyPrepared: true,
-        transferableArtifacts: true,
-        transferableSnapshots: true,
-      },
-    });
-    iframe.contentWindow.postMessage(
-      connection,
-      state.registration.workshopOrigin,
-      [portChannel.port2],
-    );
-    modal.status.textContent = '本地控制器已连接';
-  }, { once: true });
+    if (session.phase !== 'frame-loading') {
+      failConnection(state, session);
+      return;
+    }
+    startConnectionAttempt(state, session);
+  });
+  iframe.addEventListener('error', () => failConnection(state, session), {
+    once: true,
+  });
+  iframe.src = `${state.registration.workshopOrigin}`
+    + '/workshop/configurations?tavernSurface=1';
+  modal.frameSlot.replaceChildren(iframe);
 }
 
 function createApi(
@@ -475,6 +671,7 @@ function createApi(
           'Workshop bootstrap does not match the loaded controller',
         );
       }
+      state.registration = normalized;
       state.bridge = bridge;
       state.generation += 1;
       ensureStyles(document);

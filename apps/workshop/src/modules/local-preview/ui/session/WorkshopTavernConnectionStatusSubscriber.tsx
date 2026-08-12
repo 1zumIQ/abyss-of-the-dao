@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import {
   getBrowserWorkshopTavernBridgeClient,
@@ -10,13 +10,13 @@ import {
 } from '@/modules/shell/ui/WorkshopTavernConnectionBadge';
 
 /**
- * Observe an already activated Tavern bridge lifecycle.
- *
- * This leaf intentionally never calls `connect()`: mounting the status badge
- * cannot activate the bridge on public pages.
+ * The app shell renders this leaf only for an embed document, so it owns the
+ * earliest route-independent bridge lease. The client itself deduplicates its
+ * window listeners when Local Preview later takes another feature lease.
  */
 export function WorkshopTavernConnectionStatusSubscriber() {
   const bridge = getBrowserWorkshopTavernBridgeClient();
+  useEffect(() => bridge.connect(), [bridge]);
   const state = useSyncExternalStore(
     bridge.subscribe,
     bridge.getSnapshot,

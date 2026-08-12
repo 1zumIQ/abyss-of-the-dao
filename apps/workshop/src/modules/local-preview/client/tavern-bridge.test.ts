@@ -176,12 +176,9 @@ describe('Workshop Tavern iframe bridge', () => {
     );
   });
 
-  it('binds the exact parent source/origin and captures through the transferred port', async () => {
+  it('connects when the listener precedes the offer and captures through the port', async () => {
     const harness = createWindowHarness();
-    const actions = [
-      'handshake_0123456789',
-      'capture_0123456789',
-    ];
+    const actions = ['capture_0123456789'];
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
       createActionId: () => actions.shift()!,
@@ -218,16 +215,56 @@ describe('Workshop Tavern iframe bridge', () => {
       snapshotBytes: expect.any(Uint8Array),
     });
     expect(hostMessages).toHaveLength(2);
+    expect(workshopTavernFrameMessageCodec.decode(hostMessages[0]).data)
+      .toMatchObject({
+        type: 'handshake',
+        actionId: 'connect_0123456789',
+      });
     disconnect();
     channel.port2.close();
   });
 
+  it('connects when the first offer precedes the listener and the host retries', async () => {
+    const harness = createWindowHarness();
+    const lostChannel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [lostChannel.port1],
+      data: ready('lost_attempt_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const retryChannel = new MessageChannel();
+    retryChannel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        retryChannel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    retryChannel.port2.start();
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [retryChannel.port1],
+      data: ready('retry_attempt_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+
+    await waitForBridgeStatus(bridge, 'ready');
+    expect(bridge.getSnapshot()).toMatchObject({ status: 'ready' });
+    disconnect();
+    lostChannel.port1.close();
+    lostChannel.port2.close();
+    retryChannel.port2.close();
+  });
+
   it('preserves safe controller diagnostics on rejected actions', async () => {
     const harness = createWindowHarness();
-    const actions = [
-      'handshake_0123456789',
-      'capture_0123456789',
-    ];
+    const actions = ['capture_0123456789'];
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
       createActionId: () => actions.shift()!,
@@ -283,7 +320,7 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
-  it('ignores wrong sources, null origins, missing ports, and future envelopes', () => {
+  it('ignores unrelated offers but fails closed on a future parent envelope', () => {
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
@@ -294,29 +331,84 @@ describe('Workshop Tavern iframe bridge', () => {
       { source: {}, origin: 'https://tavern.example', ports: [new MessageChannel().port1], data: ready() },
       { source: harness.parent, origin: 'null', ports: [new MessageChannel().port1], data: ready() },
       { source: harness.parent, origin: 'https://tavern.example', ports: [], data: ready() },
-      {
-        source: harness.parent,
-        origin: 'https://tavern.example',
-        ports: [new MessageChannel().port1],
-        data: {
-          ...ready(),
-          schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
-        },
-      },
     ]) {
       harness.dispatch('message', event as unknown as MessageEvent<unknown>);
     }
 
     expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+
+    const futureChannel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [futureChannel.port1],
+      data: {
+        ...ready(),
+        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+      },
+    } as unknown as MessageEvent<unknown>);
+
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'failed',
+      reason: 'controller-incompatible',
+    });
     disconnect();
+    futureChannel.port2.close();
+  });
+
+  it('fails explicitly when a valid offer receives no controller ready', async () => {
+    vi.useFakeTimers();
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready('unconfirmed_attempt_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+
+    expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'failed',
+      reason: 'controller-incompatible',
+    });
+
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('fails the active attempt on a transferred-port messageerror', () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready('message_error_attempt_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+
+    channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'failed',
+      reason: 'controller-incompatible',
+    });
+    disconnect();
+    channel.port2.close();
   });
 
   it('transfers artifact buffers exactly once without cloning them into the iframe', async () => {
     const harness = createWindowHarness();
-    const actions = [
-      'handshake_0123456789',
-      'prepare_0123456789',
-    ];
+    const actions = ['prepare_0123456789'];
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
       createActionId: () => actions.shift()!,
@@ -373,6 +465,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
+    const closePort = vi.spyOn(channel.port1, 'close');
     channel.port2.addEventListener('message', (event) => {
       const decoded = workshopTavernFrameMessageCodec.decode(event.data);
       if (decoded.data.type === 'handshake') {
@@ -391,6 +484,7 @@ describe('Workshop Tavern iframe bridge', () => {
     harness.dispatch('pagehide', {} as PageTransitionEvent);
 
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+    expect(closePort).toHaveBeenCalledTimes(1);
     await expect(bridge.captureSnapshot()).rejects.toThrow(
       'Workshop Tavern controller is unavailable',
     );
@@ -401,10 +495,7 @@ describe('Workshop Tavern iframe bridge', () => {
   it('invalidates the whole session when an apply result is unknown at deadline', async () => {
     vi.useFakeTimers();
     const harness = createWindowHarness();
-    const actions = [
-      'handshake_0123456789',
-      'apply_0123456789',
-    ];
+    const actions = ['apply_0123456789'];
     const bridge = createWorkshopTavernBridgeClient({
       targetWindow: harness.target,
       createActionId: () => actions.shift()!,
