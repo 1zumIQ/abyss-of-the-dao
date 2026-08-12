@@ -366,22 +366,6 @@ function resolveAuthenticatedIndexUrl(
   return resolved;
 }
 
-function requireCurrentEtag(
-  response: Response,
-  descriptorSha256?: string,
-): string {
-  const etag = response.headers.get('etag');
-  const expected = descriptorSha256 === undefined
-    ? null
-    : `"${descriptorSha256}"`;
-  if (!/^"[0-9a-f]{64}"$/u.test(etag ?? '') || (expected && etag !== expected)) {
-    throw new WorkshopRegistrySnapshotUnavailableError(
-      'DESCRIPTOR_RESPONSE_INVALID',
-    );
-  }
-  return etag!;
-}
-
 async function tryReadVerifiedLkg(
   storage: WorkshopRegistryCacheStorage | null,
   observedAt: number,
@@ -434,8 +418,8 @@ async function fetchCurrentSnapshot(
   lifetimeSignal: AbortSignal,
 ): Promise<Readonly<{
   snapshot: VerifiedSnapshotBytes;
-  currentEtag: string;
-  notModified: boolean;
+  /** The current descriptor is byte-identical to the verified LKG pointer. */
+  reusedFromLkg: boolean;
 }>> {
   const abortController = new AbortController();
   const deadline = setTimeout(
@@ -449,14 +433,16 @@ async function fetchCurrentSnapshot(
   }
   const signal = abortController.signal;
   try {
-    const headers = new Headers({ Accept: 'application/json' });
-    if (cached) headers.set('If-None-Match', cached.pointer.currentEtag);
     let response: Response;
     try {
+      // Never send a caller conditional header: a 304 would need the browser
+      // HTTP cache to materialize its body, which engines handle differently.
+      // The signed bytes are content-addressed, so the LKG comparison below
+      // reuses the verified snapshot without any HTTP validator.
       response = await settleRegistryOperationBeforeAbort(
         fetchRegistry(currentUrl, {
           method: 'GET',
-          headers,
+          headers: { Accept: 'application/json' },
           cache: 'no-cache',
           credentials: 'same-origin',
           redirect: 'error',
@@ -471,19 +457,6 @@ async function fetchCurrentSnapshot(
           ? 'SNAPSHOT_ABORTED'
           : 'DESCRIPTOR_SOURCE_UNAVAILABLE',
       );
-    }
-
-    if (response.status === 304) {
-      if (!cached || requireCurrentEtag(response) !== cached.pointer.currentEtag) {
-        throw new WorkshopRegistrySnapshotUnavailableError(
-          'DESCRIPTOR_RESPONSE_INVALID',
-        );
-      }
-      return Object.freeze({
-        snapshot: cached.snapshot,
-        currentEtag: cached.pointer.currentEtag,
-        notModified: true,
-      });
     }
     if (response.status !== 200) {
       throw new WorkshopRegistrySnapshotUnavailableError(
@@ -511,10 +484,15 @@ async function fetchCurrentSnapshot(
       observedAt,
       trustRoot,
     );
-    const currentEtag = requireCurrentEtag(
-      response,
-      verifiedDescriptor.descriptorSha256,
-    );
+    // The current descriptor is byte-identical to the verified LKG pointer, so
+    // its paired Index is still the authentic current Index: reuse the already
+    // verified snapshot instead of fetching it again.
+    if (
+      cached
+      && cached.pointer.descriptorSha256 === verifiedDescriptor.descriptorSha256
+    ) {
+      return Object.freeze({ snapshot: cached.snapshot, reusedFromLkg: true });
+    }
     const indexUrl = resolveAuthenticatedIndexUrl(
       verifiedDescriptor.descriptor,
       trustRoot,
@@ -566,7 +544,7 @@ async function fetchCurrentSnapshot(
       observedAt,
       trustRoot,
     );
-    return Object.freeze({ snapshot, currentEtag, notModified: false });
+    return Object.freeze({ snapshot, reusedFromLkg: false });
   } finally {
     clearTimeout(deadline);
     lifetimeSignal.removeEventListener('abort', abortForLifetime);
@@ -575,24 +553,21 @@ async function fetchCurrentSnapshot(
 
 function pointerForAcceptedSnapshot(
   snapshot: VerifiedSnapshotBytes,
-  currentEtag: string,
 ): WorkshopRegistryLkgPointer {
   return Object.freeze({
     trustDomain: snapshot.handle.identity.trustDomain,
     descriptorSha256: snapshot.descriptorSha256,
     indexSha256: snapshot.handle.identity.indexSha256,
-    currentEtag,
   });
 }
 
 async function persistVerifiedSnapshotBestEffort(
   storage: WorkshopRegistryCacheStorage | null,
   snapshot: VerifiedSnapshotBytes,
-  currentEtag: string,
 ): Promise<void> {
   try {
     if (!storage) return;
-    const pointer = pointerForAcceptedSnapshot(snapshot, currentEtag);
+    const pointer = pointerForAcceptedSnapshot(snapshot);
     await writeWorkshopRegistryLkgBytes(
       storage,
       snapshot.handle.identity.trustDomain,
@@ -700,12 +675,8 @@ export function createWorkshopRegistrySnapshotClient(
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
       current.snapshot.handle.assertFreshAt(requireObservedAt(now));
-      if (!current.notModified) {
-        void persistVerifiedSnapshotBestEffort(
-          storage,
-          current.snapshot,
-          current.currentEtag,
-        );
+      if (!current.reusedFromLkg) {
+        void persistVerifiedSnapshotBestEffort(storage, current.snapshot);
       }
       return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
     } catch (error) {

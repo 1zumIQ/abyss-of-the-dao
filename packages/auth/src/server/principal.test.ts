@@ -7,7 +7,7 @@ const ENV = {
   VERCEL_ENV: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 3).toString('base64'),
 };
-const NOW = new Date('2026-07-13T08:00:00.000Z');
+const NOW = new Date();
 
 describe('shared Auth principal verifier', () => {
   it('returns the minimal verified principal and identity snapshot', async () => {

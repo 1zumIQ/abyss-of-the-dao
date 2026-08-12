@@ -16,24 +16,10 @@ import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 
 export const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
 
-const registryStrongEtagSchema = z.string().regex(
-  /^"[0-9a-f]{64}"$/u,
-  'Registry current ETag must be a strong SHA-256 entity tag',
-);
-
 const workshopRegistryLkgPointerDataSchemaV1 = z.object({
   trustDomain: registryTrustDomainSchema,
   descriptorSha256: registrySha256Schema,
   indexSha256: registrySha256Schema,
-  currentEtag: registryStrongEtagSchema,
-}).superRefine((pointer, context) => {
-  if (pointer.currentEtag !== `"${pointer.descriptorSha256}"`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['currentEtag'],
-      message: 'Registry current ETag must identify the cached descriptor bytes',
-    });
-  }
 });
 
 const workshopRegistryLkgPointerSchemaV1 = createEnvelopeSchema(
