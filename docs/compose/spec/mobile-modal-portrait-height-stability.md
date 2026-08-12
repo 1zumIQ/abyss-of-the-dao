@@ -3,45 +3,46 @@ feature: mobile-modal-portrait-height-stability
 status: delivered
 updated: 2026-08-12
 branch: dev-cf
-commits: be2fa3193d645b64416e98d23649b400a5c1b43e..2447685eae702101491c955dfa88d525be53eac6
+commits: 2447685eae702101491c955dfa88d525be53eac6; 015f8d986
 ---
 
 # 移动端画像切换弹窗高度稳定性
 
 ## Report
 
-**What was built** — 移动端人物 modal 外框现在固定使用统一的 `94dvh` 高度预算，不再跟随画像比例参与高度动画。画像切换仍由媒体区域按当前比例执行原有高度动画和图片交接，内部可滚动内容区吸收剩余空间；竖向 portrait switch 与 preview 因此外框和定位基准稳定，不再随整张 modal 上下闪烁跳动。桌面端比例驱动的横向宽度重排、路由滑动/淡入淡出、预览动画均保持原样。
+**What was built** — 移动端 expanded 人物 modal 恢复按当前画像比例自然改变高度，不固定外框。媒体区域成为唯一高度动画源，固定高度的摘要轨道通过正常文档流撑起 modal；收起态继续沿用既有 `94dvh` 交互。vertical portrait switch 与 preview 不再依赖正在动画的 container-query 高度，而是共用当前目标媒体高度；媒体边界用 layout/paint containment 隔离持续 resize 的重排和重绘，且移除了无法合成、长期生效的 `will-change: height`。画像交叉淡入、preview 动画、桌面端宽度重排和最终 UI 尺寸均保持不变。
 
-**Verification** — 修复前以 `PLAYWRIGHT_BASE_URL=https://daoyuan.mayuworld.com pnpm exec playwright test e2e/modal-portrait-switch.spec.ts --project=chromium-mobile --grep 'mobile modal frame stays stable'` 运行新增回归用例，按预期 FAIL 并测得 modal top 位移 `77.46875px`。修复后以本地 Cloudflare Wiki 运行完整 `e2e/modal-portrait-switch.spec.ts`，3/3 PASS（稳定外框、竖向 rail/触摸拖动、短暂 preview/variant stack）；相关组件测试 3 文件 / 103 测试 PASS；Wiki typecheck、Wiki lint、根 typecheck 与 E2E ESLint PASS；`390×844` 浏览器视觉检查 PASS。pre-commit 全量 affected gate 中 1544 条 Wiki 测试断言全部通过，但两次都由未改动的 `useModalRouteSession.test.tsx` RAF mock 在全量并行结束时触发 `Maximum call stack size exceeded` 未处理错误；该文件单独运行 29/29 PASS，记录为 `PRE-EXISTING/full-suite-only`。独立 reviewer 对 `be2fa3193..2447685ea` 的规格符合性、正确性与代码库一致性审查通过，无 critical。
+**Verification** — 本地 Cloudflare Wiki 下完整 `e2e/modal-portrait-switch.spec.ts` 3/3 PASS；新增逐帧回归证明 modal 与 media 在切换过程中单调同步变化、两者高度差固定、vertical rail 的尺寸与右侧锚点稳定。相关 modal 组件测试 3 文件 / 103 测试 PASS；Wiki typecheck、Wiki lint、根 typecheck 与 E2E ESLint PASS。`390×844` Chromium 和 WebKit 检查中，第 1/3/8 张画像的 modal 最终高度分别约为 `623/793/730px`，WebKit 全程测得 `modalHeight - mediaHeight = 210px`、rail 高度 `198px`、右侧 inset `10px`。提交前 affected gate 的 Wiki 228 个测试文件 / 1544 条断言全部通过，随后仍由未改动的 `useModalRouteSession.test.tsx` RAF mock 触发既有 `Maximum call stack size exceeded` 未处理错误。
 
 **Journey log** —
-- 线上 `390×844` 复现显示第 8 张与第 1 张画像会让 modal 高度在约 `793px` 与 `730px` 间变化，同时顶部从约 `20px` 移到 `44px`；较矮地址栏视口可能因双方同时命中媒体高度上限而掩盖问题。
-- 根因是画像比例变量同时驱动媒体区域和 backdrop 居中的外框高度；稳定外框、让可滚动内容吸收余量即可保留媒体动画而切断文档流跳动。
-- 新增 E2E 在修复前线上版本可靠失败，修复后对动画中约 `100/250/500ms` 三个采样点验证 modal top/height 稳定，同时确认媒体高度实际变化。
-- 完整 Wiki 并行测试的 RAF mock 栈溢出连续复现，但目标文件单跑稳定通过，且变更没有触及滚动锁或测试 mock；未把无关测试基础设施修复扩入本特性。
+- 第一版将 expanded 外框固定为 `94dvh`，改变了原有 UI/UX，而且 media 本身仍在做布局动画，无法消除同一绘制上下文里的闪烁；该方案已被本次实现完整取代。
+- 原布局让 frame 与 media 分别拥有同一比例变化的高度状态，同时 media 还是一个永久 `will-change: height` 的 size container；vertical rail、preview 的 `cqh` 几何与 ResizeObserver 因而持续参与 resize 帧。
+- 修复改为单一高度源：media 继续执行原动画，expanded frame 由 media 加固定摘要轨道自然撑开。控件几何直接读取目标媒体高度，不再跟随每个中间帧重新求 container-query 尺寸。
+- 回归测试不再断言外框不变，而是验证用户真正需要的行为：modal 高度确实随比例变化，同时 frame/media 文档流关系、动画方向和 rail 锚点在每一帧都连续稳定。
 
 ## [S1] Problem
 
-移动端竖向画像选择器切换不同比例的画像时，画像区域的比例动画同时驱动外层 modal 高度变化。modal 由 backdrop 居中，因此每一帧高度变化都会重算整张 modal 的纵向位置，并重绘其中的竖向画像选择器与预览。全屏竖屏视口给画像区域留下更大的高度区间，问题尤其明显；地址栏压缩视口后，不同比例可能同时命中同一个高度上限，因而偶然不出现。
+移动端竖向画像选择器切换不同比例画像时，media 高度动画会让同一容器内的图片、vertical rail、preview mask/阴影和 container-query 尺寸持续重排、重绘。全屏竖屏视口允许不同比例产生更大的高度差，因此更容易出现整块闪烁；地址栏压缩视口后，多个比例可能同时命中高度上限而掩盖问题。
 
-桌面端按画像比例调整媒体/内容横向分栏宽度属于既有设计，不在本问题范围内。
+固定 expanded modal 外框不属于可接受修复，因为原设计要求 modal 高度跟随画像比例自然变化。桌面端比例驱动的横向宽度重排也属于既有设计。
 
 ## [S2] Design
 
-- 在 `max-width: 45rem` 的移动端断点内，人物 modal 外框固定使用现有 `94dvh` 视口预算；画像切换不再改变外框高度或其在 backdrop 中的位置。
-- 画像媒体区域继续根据当前画像比例更新高度，并保留现有高度动画与图片交接动画。外框内剩余空间由既有可滚动内容区吸收，不新增 JavaScript 测量或重复状态。
-- 展开态、收起态与展开/收起过渡共用同一外框高度；收起态仍使用现有媒体高度和内容滚动锚点。
-- 外框 transition 不再包含 `height`，避免固定布局容器被提升为高度动画层；桌面端现有宽度过渡、路由滑动/淡入淡出以及画像媒体动画保持不变。
-- 用移动端浏览器布局测试切换李铭两张比例不同的画像：媒体区域高度必须发生变化，而 modal 的 top 与 height 在动画完成前后保持稳定。既有竖向选择器、触摸预览与收起态几何测试继续通过。
+- expanded modal 保持原有比例驱动高度：media 是唯一高度动画源，摘要内容使用固定 flex track，外框通过正常文档流自然跟随。
+- 收起态继续使用既有视口高度、媒体高度、滚动锚点和展开/收起 choreography，不改变交互语义。
+- vertical rail 与 preview 通过一个语义化的 active media height token 获得目标几何，不依赖正在动画的 size container；ResizeObserver 只处理实际目标几何或视口变化。
+- media 使用 layout/paint containment 隔离内部重排与绘制；不为不可合成的 `height` 设置长期 `will-change`。
+- 自动化逐帧验证 modal/media 的固定结构关系、单调高度变化以及 rail 的稳定尺寸和锚点，而非固定 modal 尺寸。
 
 ## [S3] Out of Scope
 
-- 不修改画像/预览动画的时长、缓动、视觉层级或自动消失行为。
+- 不修改画像、交叉淡入、preview、展开/收起动画的时长、缓动、视觉层级或自动消失行为。
 - 不改变桌面端 modal 的比例驱动宽度重排。
-- 不改变画像 URL、选择状态、手势、全屏大图预览、收起锚点或内容数据契约。
-- 不针对浏览器地址栏状态增加运行时探测或平台特判。
+- 不改变画像 URL、选择状态、手势、全屏大图预览、内容数据或路由契约。
+- 不针对地址栏状态或具体浏览器增加运行时平台特判。
 
 ## Tasks
 
-- [x] T1: 将移动端人物 modal 外框改为稳定视口高度，并从外框过渡中移除高度动画 — acceptance: 切换不同比例画像后 modal top/height 不变，媒体区域仍按比例过渡；展开/收起行为保持可用 (covers: S2)
-- [x] T2: 增加移动端画像切换布局回归测试并运行相关单元/E2E 验证 — acceptance: 自动化证明媒体高度变化而 modal 几何稳定，既有竖向画像选择器与预览测试通过 (covers: S2; depends: T1)
+- [x] T1: 撤回固定 expanded 外框并建立 media 单一高度动画源 — acceptance: 不同比例画像产生不同 modal 高度，frame 与 media 在每个动画帧保持固定结构关系 (covers: S2)
+- [x] T2: 稳定 vertical rail 与 preview 的动画期布局/绘制边界 — acceptance: 控件不依赖动画中的 container-query 高度，尺寸与锚点逐帧稳定 (covers: S2; depends: T1)
+- [x] T3: 更新回归测试并完成 Chromium/WebKit、单元、类型与 lint 验证 — acceptance: 可观察行为验证通过，原画像与展开/收起交互不回归 (covers: S2; depends: T1, T2)
