@@ -132,6 +132,12 @@
     flex-direction: column;
     overflow: hidden;
   }
+
+  /* 检查器随列高拉伸:空态占满列高,内容态顶部对齐。 */
+  .inspectorColumn > section {
+    min-height: 0;
+    flex: 1;
+  }
 }
 
 @media (max-width: 40rem) {
