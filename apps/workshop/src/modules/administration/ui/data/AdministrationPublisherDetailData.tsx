@@ -80,6 +80,7 @@ export function AdministrationPublisherDetailData({
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
           error={state.error}
+          notFoundWhenMissing
           reset={() => { void state.mutate(); }}
           returnTo={returnTo}
         />
@@ -116,6 +117,7 @@ export function AdministrationPublisherDetailData({
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}
+          notFoundWhenMissing
           reset={() => { void state.mutate(); }}
           returnTo={returnTo}
         />

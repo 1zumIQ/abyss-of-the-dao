@@ -2,7 +2,6 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -11,6 +10,9 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
@@ -28,6 +30,7 @@ import {
   startValidation,
   submitDraft,
 } from '../../api/release';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -271,9 +274,10 @@ export function VersionSubmissionWorkspace({
   );
   const projectionSafe = projectionRevision !== null;
   const pollFailure = validationPoll.stopped
-    ? validationPoll.error instanceof Error
-      ? validationPoll.error.message
-      : '无法刷新校验状态'
+    ? presentWorkshopAuthoringFailure(
+        validationPoll.error,
+        '无法刷新校验状态',
+      )
     : null;
 
   function revalidateAuthoringDashboard() {
@@ -293,7 +297,7 @@ export function VersionSubmissionWorkspace({
       });
       revalidateAuthoringDashboard();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法启动完整校验');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法启动完整校验'));
     } finally {
       setPending(null);
     }
@@ -319,7 +323,7 @@ export function VersionSubmissionWorkspace({
       });
       revalidateAuthoringDashboard();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法提交审核');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法提交审核'));
     } finally {
       setPending(null);
     }
@@ -333,7 +337,7 @@ export function VersionSubmissionWorkspace({
       revalidateAuthoringDashboard();
       router.push(authoringDashboardPath);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法删除 package');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法删除 package'));
       setPending(null);
       setDeleteDialogOpen(false);
     }
@@ -347,7 +351,7 @@ export function VersionSubmissionWorkspace({
       revalidateAuthoringDashboard();
       router.push(draftEditorPath(created.draftId, 'basic'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法创建下一版本');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法创建下一版本'));
       setPending(null);
     }
   }
@@ -472,9 +476,9 @@ export function VersionSubmissionWorkspace({
                     >
                       <p className="c-release-rejection__message">{feedback.message}</p>
                       <div className="c-release-rejection__meta">
-                        <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
+                        <WorkshopNavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
                           前往{locatorLinkLabel(feedback.locator)}
-                        </Link>
+                        </WorkshopNavigationLink>
                       </div>
                     </li>
                   ))}
@@ -556,12 +560,12 @@ export function VersionSubmissionWorkspace({
                         <p className="c-ed-issues__message">
                           {validationFindingMessage(finding)}
                         </p>
-                        <Link
+                        <WorkshopNavigationLink
                           className="c-ed-issues__link"
                           href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                         >
                           前往{locatorLinkLabel(finding.locator)}
-                        </Link>
+                        </WorkshopNavigationLink>
                       </li>
                     ))}
                   </ul>
@@ -654,9 +658,10 @@ export function VersionSubmissionWorkspace({
                   {diffState.error instanceof WorkshopDataError
                     && (diffState.error.status === 404 || diffState.error.status === 422)
                     ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
-                    : diffState.error instanceof Error
-                      ? diffState.error.message
-                      : '暂时无法生成版本差异。'}
+                    : presentWorkshopAuthoringFailure(
+                        diffState.error,
+                        '暂时无法生成版本差异。',
+                      )}
                 </p>
               )}
             </div>

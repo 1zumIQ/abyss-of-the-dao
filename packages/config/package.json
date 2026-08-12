@@ -6,6 +6,7 @@
   "exports": {
     "./eslint/next": "./eslint/next.mjs",
     "./postcss": "./postcss.mjs",
+    "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
     "./testing/flush-pending-updates": "./testing/flush-pending-updates.ts",
     "./testing/install-synchronous-animation-frame": "./testing/install-synchronous-animation-frame.ts",
     "./testing/intersection-observer": "./testing/intersection-observer.ts",

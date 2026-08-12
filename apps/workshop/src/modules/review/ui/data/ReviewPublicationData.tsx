@@ -1,10 +1,7 @@
 'use client';
 
-import { notFound } from 'next/navigation';
-
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import {
   PublicationStatus,
@@ -12,8 +9,8 @@ import {
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
-  ReviewAccessNotice,
-  ReviewErrorView,
+  ReviewDataFailure,
+  ReviewStaleData,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
@@ -31,22 +28,12 @@ export function ReviewPublicationData({
   } = useReviewPublication(releasePublicationId);
 
   if (error && (shouldWithdrawWorkshopData(error) || !data)) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewPublicationPagePath(releasePublicationId)}
-        />
-      );
-    }
-    return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewPublicationError'}
-        reset={() => { void mutate(); }}
-      />
-    );
+    return <ReviewDataFailure
+      error={error}
+      notFoundWhenMissing
+      onRetry={mutate}
+      returnTo={reviewPublicationPagePath(releasePublicationId)}
+    />;
   }
 
   return (
@@ -58,16 +45,19 @@ export function ReviewPublicationData({
         : '发布记录'}
     >
       {data ? (
-        <PublicationStatus publication={data}>
-          {data.canRetry ? (
-            <PublicationRetry
-              releasePublicationId={data.releasePublicationId}
-              targetLabel={`${data.packageId}@${
-                data.version
-              }（发布 ${data.releasePublicationId}）`}
-            />
-          ) : null}
-        </PublicationStatus>
+        <ReviewStaleData active={Boolean(error)} onRetry={mutate}>
+          <PublicationStatus publication={data}>
+            {data.canRetry ? (
+              <PublicationRetry
+                disabled={Boolean(error)}
+                releasePublicationId={data.releasePublicationId}
+                targetLabel={`${data.packageId}@${
+                  data.version
+                }（发布 ${data.releasePublicationId}）`}
+              />
+            ) : null}
+          </PublicationStatus>
+        </ReviewStaleData>
       ) : (
         <StatePanel
           eyebrow="发布记录"

@@ -41,6 +41,7 @@ import {
 } from '../../api/assets';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog, PromptDialog } from '../../components/confirm-dialog';
 import {
   CssCodeEditor,
@@ -372,7 +373,7 @@ export function AssetStylesWorkspace({
     } catch (error) {
       setUploadOutcome({
         kind: 'error',
-        text: error instanceof Error ? error.message : '图片处理失败',
+        text: presentWorkshopAuthoringFailure(error, '图片处理失败'),
       });
       setProgress(null);
     } finally {
@@ -398,7 +399,7 @@ export function AssetStylesWorkspace({
       );
       setRenameTarget(null);
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法重命名图片');
+      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法重命名图片'));
     } finally {
       setPendingAction(null);
     }
@@ -421,7 +422,7 @@ export function AssetStylesWorkspace({
       );
       setDeleteTarget(null);
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法删除图片');
+      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法删除图片'));
     } finally {
       setPendingAction(null);
     }
@@ -439,7 +440,7 @@ export function AssetStylesWorkspace({
       );
       await selectStyle(canonicalPath, false);
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法创建 CSS');
+      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法创建 CSS'));
     } finally {
       setPendingAction(null);
     }
@@ -463,7 +464,7 @@ export function AssetStylesWorkspace({
         setSelectedStylePath(stylePath);
       }
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法载入 CSS');
+      setWorkspaceMessage(presentWorkshopAuthoringFailure(error, '无法载入 CSS'));
     } finally {
       if (requestSequence === styleRequestSequence.current) setLoadingStyle(false);
     }
@@ -477,7 +478,10 @@ export function AssetStylesWorkspace({
       setLoadedStyle(null);
       setSelectedStylePath('');
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '保存完成前无法返回列表');
+      setWorkspaceMessage(presentWorkshopAuthoringFailure(
+        error,
+        '保存完成前无法返回列表',
+      ));
     }
   }
 

@@ -12,6 +12,16 @@ const errorEnvelopeSchema = z.object({
 
 export type WorkshopDataErrorKind = 'decode' | 'http' | 'network';
 
+export type WorkshopDataFailureKind =
+  | 'authentication'
+  | 'contract'
+  | 'forbidden'
+  | 'network'
+  | 'not_found'
+  | 'rate_limited'
+  | 'unavailable'
+  | 'unexpected';
+
 export class WorkshopDataError extends Error {
   constructor(
     readonly kind: WorkshopDataErrorKind,
@@ -101,14 +111,26 @@ export async function requestWorkshopData<Value>(
   return parsed.data;
 }
 
-export function workshopDataAccessKind(
+export function workshopDataFailureKind(
   error: unknown,
-): 'authentication' | 'forbidden' | 'not_found' | null {
-  if (!(error instanceof WorkshopDataError)) return null;
+): WorkshopDataFailureKind {
+  if (!(error instanceof WorkshopDataError)) return 'unexpected';
+  if (error.kind === 'network') return 'network';
+  if (error.kind === 'decode') return 'contract';
   if (error.status === 401) return 'authentication';
   if (error.status === 403) return 'forbidden';
   if (error.status === 404) return 'not_found';
-  return null;
+  if (error.status === 429) return 'rate_limited';
+  return 'unavailable';
+}
+
+export function workshopDataAccessKind(
+  error: unknown,
+): 'authentication' | 'forbidden' | 'not_found' | null {
+  const kind = workshopDataFailureKind(error);
+  return kind === 'authentication' || kind === 'forbidden' || kind === 'not_found'
+    ? kind
+    : null;
 }
 
 /**

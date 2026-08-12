@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   MobileShell,
@@ -9,6 +10,27 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { AdministrationPage } from './admin-page';
+
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href,
+      ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+      ...props,
+    }, children),
+  };
+});
 
 function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
@@ -39,9 +61,16 @@ describe('AdministrationPage', () => {
 
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(contentLink).toHaveAttribute('aria-current', 'page');
-    expect(within(navigation).getByRole('link', { name: '发布者管理' }))
-      .toHaveAttribute('href', '/workshop/admin/publishers');
-    expect(within(navigation).getByRole('link', { name: '卡片清单' }))
-      .toHaveAttribute('href', '/workshop/admin/card-manifests');
+    const publisherLink = within(navigation).getByRole('link', { name: '发布者管理' });
+    const cardManifestLink = within(navigation).getByRole('link', { name: '卡片清单' });
+    expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
+    expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
+
+    for (const link of [contentLink, publisherLink, cardManifestLink]) {
+      expect(link).toHaveAttribute('data-prefetch', 'false');
+    }
+
+    expect(screen.getByRole('link', { name: '审核工作台' }))
+      .toHaveAttribute('data-prefetch', 'false');
   });
 });

@@ -23,6 +23,7 @@ import {
 } from '@/modules/client-data';
 
 import { getValidationFindings } from '../api/validation-findings';
+import { presentWorkshopAuthoringFailure } from '../api/request';
 import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
@@ -177,9 +178,9 @@ export function AuthoringIssuesProvider({
   const totalFindings = lastFindingsPage?.total ?? 0;
   const loadingMore = findingsState.isLoading || findingsState.isValidating;
   const setFindingsPageCount = findingsState.setSize;
-  const loadError = findingsState.error instanceof Error
-    ? findingsState.error.message
-    : findingsState.error ? '无法载入校验问题' : null;
+  const loadError = findingsState.error
+    ? presentWorkshopAuthoringFailure(findingsState.error, '无法载入校验问题')
+    : null;
   const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
       (page) => page.validationRunId === validationRunId,

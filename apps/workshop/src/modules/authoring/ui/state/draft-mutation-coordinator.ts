@@ -83,8 +83,21 @@ function defaultEqual(left: unknown, right: unknown): boolean {
   }
 }
 
+export function presentDraftMutationFailure(
+  error: unknown,
+  fallback = '草稿操作未完成，请重新读取后再试。',
+): string {
+  if (error instanceof DraftRevisionConflictError) {
+    return '草稿已在其它页面更新，请重新读取最新版本。';
+  }
+  if (error instanceof DraftMutationRequestError && error.uncertain) {
+    return '操作结果尚未确认，请重新读取最新状态后再继续。';
+  }
+  return fallback;
+}
+
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : '草稿操作未完成';
+  return presentDraftMutationFailure(error);
 }
 
 /**
@@ -280,7 +293,7 @@ export class DraftMutationCoordinator {
         this.#publish();
       } catch (error) {
         if (error instanceof DraftRevisionConflictError) {
-          this.#conflict(sectionId, error.message);
+          this.#conflict(sectionId, presentDraftMutationFailure(error));
         }
         if (error instanceof DraftMutationRequestError && error.uncertain) {
           await this.#reconcileUncertainStructural(
@@ -327,7 +340,7 @@ export class DraftMutationCoordinator {
         section.savedGeneration = sentGeneration;
       } catch (error) {
         if (error instanceof DraftRevisionConflictError) {
-          return this.#conflict(sectionId, error.message);
+          return this.#conflict(sectionId, presentDraftMutationFailure(error));
         }
         if (error instanceof DraftMutationRequestError && error.uncertain) {
           const matched = await this.#reconcileUncertain(

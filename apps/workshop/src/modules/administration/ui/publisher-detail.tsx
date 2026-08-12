@@ -1,6 +1,5 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import type { Route } from 'next';
 
 import {
@@ -10,6 +9,7 @@ import {
   type WorkshopPublisherReleaseHistoryReadModelV1,
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@/modules/identity/domain';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { PublisherSecurityActions } from './actions/publisher-security-actions';
@@ -225,7 +225,9 @@ export function PublisherDetail({
           {nextHrefs.releases ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHrefs.releases}>更早的版本</Link>
+                <WorkshopNavigationLink href={nextHrefs.releases}>
+                  更早的版本
+                </WorkshopNavigationLink>
               </Button>
             </div>
           ) : null}
@@ -261,7 +263,9 @@ export function PublisherDetail({
           {nextHrefs.punishments ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHrefs.punishments}>更早的处罚记录</Link>
+                <WorkshopNavigationLink href={nextHrefs.punishments}>
+                  更早的处罚记录
+                </WorkshopNavigationLink>
               </Button>
             </div>
           ) : null}
@@ -307,7 +311,9 @@ export function PublisherDetail({
           {nextHrefs.roles ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHrefs.roles}>更早的角色记录</Link>
+                <WorkshopNavigationLink href={nextHrefs.roles}>
+                  更早的角色记录
+                </WorkshopNavigationLink>
               </Button>
             </div>
           ) : null}

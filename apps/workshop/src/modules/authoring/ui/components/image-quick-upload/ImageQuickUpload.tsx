@@ -13,6 +13,7 @@ import {
   WORKSHOP_IMAGE_ACCEPT,
   pickImageFile,
 } from '../../editor/assets/asset-files';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 
 import './image-quick-upload.css';
 
@@ -108,7 +109,7 @@ export function ImageQuickUpload({
       setFile(null);
       setProgress(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '图片上传失败');
+      setMessage(presentWorkshopAuthoringFailure(error, '图片上传失败'));
       setProgress(null);
     } finally {
       setPending(false);

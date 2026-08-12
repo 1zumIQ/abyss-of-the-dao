@@ -1,11 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { notFound } from 'next/navigation';
-
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import type {
   ReviewSubmissionSectionQueryV1,
@@ -24,13 +20,17 @@ import {
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
-  ReviewAccessNotice,
+  ReviewDataFailure,
   ReviewClaimControl,
   ReviewDecisionForm,
   ReviewErrorView,
   ReviewInlineDataState,
+  ReviewStaleData,
 } from '@/modules/review/ui/client';
-import { StatePanel } from '@/modules/shell/ui';
+import {
+  StatePanel,
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui';
 import {
   useReviewPublication,
   useReviewSubmission,
@@ -61,24 +61,16 @@ export function ReviewSubmissionData({
     ?? (!detailState.data ? detailState.error : undefined);
 
   if (error) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
-        />
-      );
-    }
     return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewSubmissionError'}
-        reset={() => {
+      <ReviewDataFailure
+        error={error}
+        notFoundWhenMissing={error === detailState.error && !detailState.data}
+        onRetry={() => {
           void detailState.mutate();
           if (sectionQuery) void sectionState.mutate();
           if (publicationId) void publicationState.mutate();
         }}
+        returnTo={reviewSubmissionPagePath(submissionId, sectionQuery)}
       />
     );
   }
@@ -106,7 +98,11 @@ export function ReviewSubmissionData({
 
   const section = sectionState.data ?? null;
   const publication = publicationState.data ?? null;
-  const { submission, decision } = detail;
+  const staleError = detailState.error
+    ?? (sectionState.data ? sectionState.error : undefined)
+    ?? (publicationState.data ? publicationState.error : undefined);
+  const mutationsDisabled = Boolean(staleError);
+  const { submission } = detail;
   if (
     publication
     && (
@@ -116,17 +112,11 @@ export function ReviewSubmissionData({
   ) {
     return (
       <ReviewErrorView
-        errorName="ReviewPublicationIdentityMismatch"
         reset={() => { void publicationState.mutate(); }}
       />
     );
   }
 
-  const advisoryClaim = submission.advisoryClaim;
-  const claimKey = !advisoryClaim.claimed
-    ? 'review-claim:none'
-    : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
-  const showClaimControl = isReviewClaimControlVisible(decision);
   const anchorSections = [
     { id: 'review-section-overview', label: '概览' },
     { id: 'review-section-validation', label: '校验报告' },
@@ -157,7 +147,63 @@ export function ReviewSubmissionData({
             </a>
           ))}
         </nav>
-        <div className="c-review-detail__sections">
+        <ReviewStaleData
+          active={mutationsDisabled}
+          onRetry={() => {
+            void detailState.mutate();
+            if (sectionQuery) void sectionState.mutate();
+            if (publicationId) void publicationState.mutate();
+          }}
+        >
+          <ReviewSubmissionSections
+            detail={detail}
+            mutationsDisabled={mutationsDisabled}
+            publication={publication}
+            publicationError={publicationState.error}
+            publicationId={publicationId}
+            publicationRetry={() => { void publicationState.mutate(); }}
+            section={section}
+            sectionError={sectionState.error}
+            sectionQuery={sectionQuery}
+            sectionRetry={() => { void sectionState.mutate(); }}
+          />
+        </ReviewStaleData>
+      </div>
+    </ReviewPage>
+  );
+}
+
+function ReviewSubmissionSections({
+  detail,
+  mutationsDisabled,
+  publication,
+  publicationError,
+  publicationId,
+  publicationRetry,
+  section,
+  sectionError,
+  sectionQuery,
+  sectionRetry,
+}: Readonly<{
+  detail: NonNullable<ReturnType<typeof useReviewSubmission>['data']>;
+  mutationsDisabled: boolean;
+  publication: ReturnType<typeof useReviewPublication>['data'] | null;
+  publicationError: unknown;
+  publicationId: string | null;
+  publicationRetry: () => void;
+  section: ReturnType<typeof useReviewSubmissionSection>['data'] | null;
+  sectionError: unknown;
+  sectionQuery: ReviewSubmissionSectionQueryV1 | null;
+  sectionRetry: () => void;
+}>) {
+  const { submission, decision } = detail;
+  const advisoryClaim = submission.advisoryClaim;
+  const claimKey = !advisoryClaim.claimed
+    ? 'review-claim:none'
+    : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
+  const showClaimControl = isReviewClaimControlVisible(decision);
+  return (
+    <div className="c-review-detail__sections">
           <SubmissionSummary submission={submission}>
             {showClaimControl ? (
               <ReviewClaimControl
@@ -185,14 +231,15 @@ export function ReviewSubmissionData({
           />
           {sectionQuery !== null && section === null ? (
             <ReviewInlineDataState
-              error={sectionState.error}
+              error={sectionError}
               key="review-section-state"
               kind="section"
-              onRetry={() => { void sectionState.mutate(); }}
+              onRetry={sectionRetry}
             />
           ) : null}
           {decision === null ? (
             <ReviewDecisionForm
+              disabled={mutationsDisabled}
               key={`review-decision:${submission.submissionId}`}
               locatorOptions={detail.locatorOptions}
               mutationToken={detail.mutationToken}
@@ -214,6 +261,7 @@ export function ReviewSubmissionData({
               <PublicationStatus publication={publication}>
                 {publication.canRetry ? (
                   <PublicationRetry
+                    disabled={mutationsDisabled}
                     releasePublicationId={publication.releasePublicationId}
                     targetLabel={`${publication.packageId}@${
                       publication.version
@@ -222,20 +270,18 @@ export function ReviewSubmissionData({
                 ) : null}
               </PublicationStatus>
               <ReviewNotice>
-                <Link href={reviewPublicationPagePath(publication.releasePublicationId)}>
+                <WorkshopNavigationLink href={reviewPublicationPagePath(publication.releasePublicationId)}>
                   打开独立发布记录
-                </Link>
+                </WorkshopNavigationLink>
               </ReviewNotice>
             </>
           ) : publicationId !== null ? (
             <ReviewInlineDataState
-              error={publicationState.error}
+              error={publicationError}
               kind="publication"
-              onRetry={() => { void publicationState.mutate(); }}
+              onRetry={publicationRetry}
             />
           ) : null}
-        </div>
-      </div>
-    </ReviewPage>
+    </div>
   );
 }

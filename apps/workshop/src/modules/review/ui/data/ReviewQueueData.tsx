@@ -1,22 +1,19 @@
 'use client';
 
-import { notFound } from 'next/navigation';
-
 import {
   listReviewQueueQuerySchemaV1,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import {
   ReviewPage,
   ReviewQueue,
 } from '@/modules/review/ui';
 import {
-  ReviewAccessNotice,
-  ReviewErrorView,
+  ReviewDataFailure,
+  ReviewStaleData,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
@@ -35,22 +32,11 @@ export function ReviewQueueData({
   } = useReviewQueue(query);
 
   if (error && (shouldWithdrawWorkshopData(error) || !data)) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewQueuePagePath(query)}
-        />
-      );
-    }
-    return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewQueueError'}
-        reset={() => { void mutate(); }}
-      />
-    );
+    return <ReviewDataFailure
+      error={error}
+      onRetry={mutate}
+      returnTo={reviewQueuePagePath(query)}
+    />;
   }
 
   const nextQuery = data?.nextCursor
@@ -70,11 +56,21 @@ export function ReviewQueueData({
       title="审核队列"
     >
       {data ? (
-        <ReviewQueue
-          nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
-          packageType={query.data.packageType}
-          queue={data}
-        />
+        error ? (
+          <ReviewStaleData onRetry={mutate}>
+            <ReviewQueue
+              nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
+              packageType={query.data.packageType}
+              queue={data}
+            />
+          </ReviewStaleData>
+        ) : (
+          <ReviewQueue
+            nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
+            packageType={query.data.packageType}
+            queue={data}
+          />
+        )
       ) : (
         <StatePanel
           eyebrow="审核队列"

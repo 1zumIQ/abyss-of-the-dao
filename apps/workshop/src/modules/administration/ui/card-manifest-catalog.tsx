@@ -2,11 +2,11 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@/modules/administration/domain';
 import { cardManifestAdministrationRoute } from '@/modules/administration/routes';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 function CopyableHash({
   label,
@@ -55,7 +55,7 @@ export function CardManifestCatalog({
           <ul aria-label="卡片清单 Core 版本" className="c-admin-versions">
             {view.items.map((item) => (
               <li key={item.coreVersion}>
-                <Link
+                <WorkshopNavigationLink
                   aria-current={item.coreVersion === selected.coreVersion ? 'page' : undefined}
                   className="c-admin-version-card"
                   href={cardManifestAdministrationRoute(item.coreVersion)}
@@ -64,7 +64,7 @@ export function CardManifestCatalog({
                   <span className="c-admin-version-card__meta">
                     {item.componentCount} 个组件 · {item.entryCount} 个条目
                   </span>
-                </Link>
+                </WorkshopNavigationLink>
               </li>
             ))}
           </ul>

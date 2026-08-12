@@ -39,7 +39,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
+  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {
+    prefetch?: boolean | null;
+  }) => (
     <a {...props}>{children}</a>
   ),
 }));

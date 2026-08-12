@@ -3,25 +3,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WorkshopMutationError } from '@/modules/shell/ui';
+
 import { workshopPackageModerationHttpResponseCodec } from '@/modules/moderation/domain';
 
 import { PackageModerationAction } from './package-moderation-action';
 
 const mocks = vi.hoisted(() => {
-  class MutationError extends Error {
-    constructor(
-      message: string,
-      readonly status: number | null = null,
-      readonly code: string | null = null,
-      readonly outcomeUnknown = false,
-    ) {
-      super(message);
-      this.name = 'WorkshopMutationError';
-    }
-  }
-
   return {
-    MutationError,
     readModelChanged: vi.fn(),
     sendMutation: vi.fn(),
     uuidV7: vi.fn(),
@@ -33,7 +22,6 @@ vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 vi.mock('@/modules/shell/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
   sendWorkshopMutation: mocks.sendMutation,
-  WorkshopMutationError: mocks.MutationError,
 }));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
@@ -129,13 +117,13 @@ describe('PackageModerationAction', () => {
 
   it('reuses the V2 mutation ID only while an exact retry outcome is unknown', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         '网络连接失败，操作结果尚未确认，请使用相同内容重试',
         null,
         null,
         true,
       ))
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         '服务器返回的状态不完整，请重新读取状态',
         200,
         null,
@@ -175,7 +163,7 @@ describe('PackageModerationAction', () => {
 
   it('closes after a 409 and requires explicit confirmation of refreshed state', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         'conflict',
         409,
         'PACKAGE_STATE_CONFLICT',
@@ -247,6 +235,22 @@ describe('PackageModerationAction', () => {
     }));
   });
 
+  it('keeps a committed result when the projection refresh fails', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
+    mocks.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(
+      '状态已登记，但最新管理数据读取失败。请重新读取后确认同步状态。',
+    )).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('内容状态修改失败，请检查原因后重试。'))
+      .not.toBeInTheDocument();
+  });
+
   it('associates its description and error with the textarea and suppresses duplicate submits', async () => {
     let settle!: (value: ReturnType<typeof packageOutcome>) => void;
     mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {
@@ -276,7 +280,7 @@ describe('PackageModerationAction', () => {
   });
 
   it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
-    mocks.sendMutation.mockRejectedValueOnce(new mocks.MutationError(
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
       'conflict',
       409,
       'MUTATION_ID_CONFLICT',

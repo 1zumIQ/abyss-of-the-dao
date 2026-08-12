@@ -4,12 +4,12 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
-import Link from 'next/link';
 import type { Route } from 'next';
 
 import type {
   WorkshopPublisherListReadModelV1,
 } from '@/modules/identity/domain';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import {
   formatAdministrationDateTime,
@@ -98,9 +98,9 @@ export function PublisherList({
               </div>
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
-                  <Link href={publisherAdministrationDetailRoute(publisher.publisherId)}>
+                  <WorkshopNavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
                     查看详情
-                  </Link>
+                  </WorkshopNavigationLink>
                 </Button>
               </div>
             </div>
@@ -111,7 +111,7 @@ export function PublisherList({
       {nextHref ? (
         <div className="c-admin-pagination">
           <Button asChild variant="outline">
-            <Link href={nextHref}>下一页</Link>
+            <WorkshopNavigationLink href={nextHref}>下一页</WorkshopNavigationLink>
           </Button>
         </div>
       ) : null}

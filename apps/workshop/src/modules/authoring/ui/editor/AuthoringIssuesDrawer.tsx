@@ -2,9 +2,11 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,
@@ -75,12 +77,12 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
       </div>
       <p className="c-ed-issues__message">{issue.message}</p>
       <WorkshopDrawerClose asChild>
-        <Link
+        <WorkshopNavigationLink
           className="c-ed-issues__link"
           href={validationLocatorPath(draftId, issue.locator)}
         >
           前往{locatorLinkLabel(issue.locator)}
-        </Link>
+        </WorkshopNavigationLink>
       </WorkshopDrawerClose>
     </li>
   );

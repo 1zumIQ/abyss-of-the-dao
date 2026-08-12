@@ -8,6 +8,8 @@ import {
   workshopPackageReleaseModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
 import {
+  presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   sendWorkshopMutation,
   WorkshopMutationError,
 } from '@/modules/shell/ui';
@@ -134,11 +136,16 @@ export function ReleaseModerationAction({
       });
       reusableIdentity.current = null;
       setOpen(false);
-      setNotice({
-        message: '版本状态已保存，公开目录稍后同步。',
-        tone: 'success',
-      });
-      await onReadModelChanged?.();
+      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
+      setNotice(refreshed
+        ? {
+            message: '版本状态已保存，公开目录稍后同步。',
+            tone: 'success',
+          }
+        : {
+            message: '版本状态已保存，但最新管理数据读取失败。请重新读取后确认同步状态。',
+            tone: 'error',
+          });
     } catch (mutationError) {
       const conflict = administrationConflictPresentation(mutationError);
       const outcomeMismatch = mutationError instanceof WorkshopMutationError
@@ -155,11 +162,12 @@ export function ReleaseModerationAction({
             : conflict!.message,
           tone: 'error',
         });
-        await onReadModelChanged?.();
+        await refreshWorkshopProjection(onReadModelChanged);
       } else {
-        setError(mutationError instanceof WorkshopMutationError
-          ? mutationError.message
-          : '版本状态修改失败，请检查原因后重试。');
+        setError(presentWorkshopMutationFailure(
+          mutationError,
+          '版本状态修改失败，请检查原因后重试。',
+        ));
       }
     } finally {
       pendingSubmission.current = false;

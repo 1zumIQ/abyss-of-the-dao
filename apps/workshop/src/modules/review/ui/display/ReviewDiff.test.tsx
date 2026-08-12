@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ReviewDiff, type ReviewDiffProps } from './ReviewDiff';
 
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
+  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {
+    prefetch?: boolean | null;
+  }) => (
     <a data-next-link="" {...props}>{children}</a>
   ),
 }));

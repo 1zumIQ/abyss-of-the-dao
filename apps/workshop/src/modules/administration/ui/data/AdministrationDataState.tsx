@@ -2,85 +2,72 @@
 
 import { Button } from '@daoyuan/ui/button';
 import { notFound } from 'next/navigation';
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
+import { workshopDataAccessKind } from '@/modules/client-data';
 import {
-  workshopDataAccessKind,
-} from '@/modules/client-data';
-import { StatePanel } from '@/modules/shell/ui';
-
-import {
-  AdministrationAccessNotice,
-  AdministrationForbiddenNotice,
-} from '../access-notice';
+  StatePanel,
+  WorkshopDataFailure,
+  WorkshopNavigationLink,
+  WorkshopStaleData,
+} from '@/modules/shell/ui';
 
 export function AdministrationStaleData({
   children,
-  error,
   reset,
 }: Readonly<{
   children: ReactNode;
   error: unknown;
   reset: () => void;
 }>) {
-  const descriptionId = useId();
   return (
-    <>
-      <section
-        aria-live="assertive"
-        className="c-admin-stale-notice"
-        id={descriptionId}
-        role="alert"
-      >
-        <div>
-          <strong>当前显示的是上次成功读取的数据</strong>
-          <p className="c-admin-stale-notice__description">
-            本次刷新失败。为避免基于过期状态操作，所有管理表单已暂停。
-            {error instanceof Error ? ` ${error.message}` : ''}
-          </p>
-        </div>
-        <Button onClick={reset} type="button" variant="outline">
-          重新读取最新状态
-        </Button>
-      </section>
-      <fieldset
-        aria-describedby={descriptionId}
-        aria-disabled="true"
-        className="c-admin-stale-data"
-        disabled
-      >
-        <legend className="sr-only">过期管理数据；操作已暂停</legend>
-        {children}
-      </fieldset>
-    </>
+    <WorkshopStaleData
+      description="本次刷新失败。为避免基于过期状态操作，所有管理表单已暂停。"
+      legend="过期管理数据；操作已暂停"
+      onRetry={reset}
+    >
+      {children}
+    </WorkshopStaleData>
   );
 }
 
 export function AdministrationDataFailure({
   error,
+  notFoundWhenMissing = false,
   reset,
   returnTo,
 }: Readonly<{
   error: unknown;
+  notFoundWhenMissing?: boolean;
   reset: () => void;
   returnTo: string;
 }>) {
-  const access = workshopDataAccessKind(error);
-  if (access === 'not_found') notFound();
-  if (access === 'forbidden') return <AdministrationForbiddenNotice />;
-  if (access === 'authentication') {
-    return <AdministrationAccessNotice returnTo={returnTo} />;
-  }
+  if (
+    notFoundWhenMissing
+    && workshopDataAccessKind(error) === 'not_found'
+  ) notFound();
   return (
-    <StatePanel
-      eyebrow="管理区"
-      title="管理数据暂时不可用"
-      description={error instanceof Error ? error.message : '请稍后重试。'}
-      action={(
-        <Button type="button" variant="outline" onClick={reset}>
-          重新读取
-        </Button>
+    <WorkshopDataFailure
+      error={error}
+      forbiddenActions={(
+        <>
+          <Button asChild>
+            <WorkshopNavigationLink href="/workshop/dashboard">
+              返回创作中心
+            </WorkshopNavigationLink>
+          </Button>
+          <Button asChild variant="outline">
+            <WorkshopNavigationLink href="/workshop">
+              返回公开目录
+            </WorkshopNavigationLink>
+          </Button>
+        </>
       )}
+      forbiddenDescription="管理中心仅对已授予管理员权限的账号开放。你仍可以继续创作，或浏览公开目录。"
+      forbiddenTitle="当前账号没有管理权限"
+      onRetry={reset}
+      returnTo={returnTo}
+      scopeLabel="管理中心"
     />
   );
 }

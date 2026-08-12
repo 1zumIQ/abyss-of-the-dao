@@ -201,7 +201,8 @@ public immutable objects 通过 environment-specific canonical HTTPS origin 对�
 public bucket 使用 R2 custom domain，不使用 `r2.dev`。private bucket 不配置任何
 public endpoint。public bucket CORS 仅允许同环境 canonical Workshop origin 的
 `GET`，用于浏览器直接读取 content-addressed Index 与公开对象。preview bucket 额外
-允许本地 workshop dev 的 `http://127.0.0.1:3001` 与 `http://localhost:3001`，
+允许本地同源组合预览的 `http://127.0.0.1:3000`，以及 workshop dev 的
+`http://127.0.0.1:3001` 与 `http://localhost:3001`，
 production bucket 保持仅 canonical origin。
 
 Registry `current.json` 的稳定公开 path 继续由 Workshop Route Handler 拥有；它读取
@@ -473,7 +474,7 @@ availability；不能把其中一层当作其它层的长期 authority。
 ```text
 dev:workshop:cloudflare → local vinext/Workers runtime
 dev:workshop:vercel     → local Vercel runtime
-dev:workshop:vinext-auth → Wiki Vercel 同源入口 + Workshop vinext runtime
+preview:workshop:vinext-auth → Wiki vinext 同源入口 + Workshop vinext artifact
 build            → deterministic Cloudflare build（根命令显式选择 cloudflare）
 preview          → local production artifact
 verify:local     → existing Workshop gates + Workers/R2/Workflow verification
@@ -568,9 +569,11 @@ Preview pooled URL 作为 local direct connection。它不进入 `.dev.vars`、a
 本地运行时的数据库、R2、密钥和信任根继续来自 `.env.cloudflare.preview`；被 Git 忽略的
 `.env.cloudflare.development` 只允许声明相同的 `DAOYUAN_AUTH_ORIGIN` 与
 `PUBLIC_SITE_ORIGIN`，用于把浏览器可见边界切换到规范 loopback origin。登录组合命令
-以 Wiki Vercel development server 作为 `127.0.0.1:3000` OAuth authority 和 Multi-Zone
-入口，将 `/workshop/**` 与 `/workshop-static/**` rewrite 到 `127.0.0.1:3001` 的 vinext
-server；浏览器不得直接用 Workshop upstream origin 验证主会话。
+先使用该隔离环境生成 Workshop vinext artifact，再由 Wrangler 在
+`127.0.0.1:3001` 运行；Wiki vinext development server 作为
+`127.0.0.1:3000` OAuth authority 和 Multi-Zone 入口，将 `/workshop/**` 与
+`/workshop-static/**` rewrite 到 artifact upstream。该模式一次构建且没有 HMR，端口
+占用时失败而不自动漂移；浏览器不得直接用 Workshop upstream origin 验证主会话。
 
 ## 12. Offline replacement
 

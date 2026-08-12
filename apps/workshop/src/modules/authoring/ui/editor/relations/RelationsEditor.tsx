@@ -30,6 +30,7 @@ import {
   getRelationsSection,
   saveRelationsSection,
 } from '../../api/relations';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import {
   useAutosave,
   useDraftCoordinatorSelector,
@@ -294,8 +295,11 @@ export function RelationsEditor({
     : previewState.error instanceof WorkshopDataError
       && previewState.error.status === 422
       ? '草稿仍有未完成字段；补全后会使用真实 Registry 重新解析。'
-      : previewState.error instanceof Error
-        ? previewState.error.message
+      : previewState.error
+        ? presentWorkshopAuthoringFailure(
+            previewState.error,
+            '暂时无法生成依赖解析预览。',
+          )
         : previewState.isLoading
           ? '正在使用真实 Registry 生成解析预览…'
           : null;
@@ -328,9 +332,9 @@ export function RelationsEditor({
   );
   const searching = normalizedQuery.length >= 2
     && (searchState.isLoading || searchState.isValidating);
-  const searchMessage = searchState.error instanceof Error
-    ? searchState.error.message
-    : searchState.error ? '无法搜索正式发布目标' : null;
+  const searchMessage = searchState.error
+    ? presentWorkshopAuthoringFailure(searchState.error, '无法搜索正式发布目标')
+    : null;
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {

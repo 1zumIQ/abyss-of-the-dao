@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { useMemo, useRef, type ReactNode } from 'react';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -15,11 +14,12 @@ import {
   useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
+import { WorkshopNavigationLink } from './WorkshopNavigationLink';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
 
 function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
-  return <IntentPrefetchLink href={href as Route} prefetchMode="full" {...props} />;
+  return <WorkshopNavigationLink href={href as Route} {...props} />;
 }
 
 function resolveWorkshopMobileTitle(pathname: string): string {

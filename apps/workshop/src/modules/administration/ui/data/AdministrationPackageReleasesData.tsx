@@ -49,6 +49,7 @@ export function AdministrationPackageReleasesData({
       {shouldWithdrawWorkshopData(state.error) ? (
         <AdministrationDataFailure
           error={state.error}
+          notFoundWhenMissing
           reset={() => { void state.mutate(); }}
           returnTo={returnTo}
         />
@@ -85,6 +86,7 @@ export function AdministrationPackageReleasesData({
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}
+          notFoundWhenMissing
           reset={() => { void state.mutate(); }}
           returnTo={returnTo}
         />

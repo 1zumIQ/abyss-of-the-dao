@@ -4,7 +4,6 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
-import Link from 'next/link';
 import type { Route } from 'next';
 
 import type {
@@ -12,6 +11,7 @@ import type {
   WorkshopPackageGovernanceReadModelV2,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
@@ -118,9 +118,9 @@ export function PackageGovernance({
               </div>
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
-                  <Link href={packageReleaseGovernanceRoute(item.packageRecordId)}>
+                  <WorkshopNavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
                     管理版本
-                  </Link>
+                  </WorkshopNavigationLink>
                 </Button>
                 <PackageModerationAction
                   disabled={actionsDisabled}
@@ -140,7 +140,7 @@ export function PackageGovernance({
       {nextHref ? (
         <div className="c-admin-pagination">
           <Button asChild variant="outline">
-            <Link href={nextHref}>下一页</Link>
+            <WorkshopNavigationLink href={nextHref}>下一页</WorkshopNavigationLink>
           </Button>
         </div>
       ) : null}

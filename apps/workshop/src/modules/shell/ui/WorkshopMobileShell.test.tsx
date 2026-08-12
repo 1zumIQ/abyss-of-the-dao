@@ -120,21 +120,45 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     const tabBar = getTabBar();
+    const catalogTab = within(tabBar).getByRole('link', {
+      name: '目录',
+    });
     const configurationsTab = within(tabBar).getByRole('link', {
       name: '本地配置',
     });
     const dashboardTab = within(tabBar).getByRole('link', {
       name: '创作',
     });
+    const administrationTab = within(tabBar).getByRole('link', {
+      name: '管理',
+    });
 
+    expect(catalogTab).toHaveAttribute('data-prefetch', 'false');
     expect(configurationsTab).toHaveAttribute('data-prefetch', 'false');
     expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
+    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(catalogTab);
+    expect(catalogTab).toHaveAttribute('data-prefetch', 'true');
+    fireEvent.mouseLeave(catalogTab);
+    expect(catalogTab).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.mouseEnter(configurationsTab);
     expect(configurationsTab).toHaveAttribute('data-prefetch', 'true');
     expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
+    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
     fireEvent.mouseLeave(configurationsTab);
     expect(configurationsTab).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(dashboardTab);
+    fireEvent.focus(dashboardTab);
+    fireEvent.touchStart(dashboardTab);
+    expect(dashboardTab).toHaveAttribute('data-prefetch', 'false');
+
+    fireEvent.mouseEnter(administrationTab);
+    fireEvent.focus(administrationTab);
+    fireEvent.touchStart(administrationTab);
+    expect(administrationTab).toHaveAttribute('data-prefetch', 'false');
   });
 
   it.each([
@@ -164,6 +188,7 @@ describe('WorkshopMobileShell', () => {
     });
     expect(administrationLink).toHaveAttribute('target', '_blank');
     expect(administrationLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(administrationLink).not.toHaveAttribute('data-next-link');
   });
 
   it('hides the mobile chrome on draft editor routes', () => {
