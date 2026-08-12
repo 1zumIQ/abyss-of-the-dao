@@ -253,7 +253,7 @@ describe('Workshop Tavern parent host', () => {
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
   });
 
-  it('keeps the modal blocked after controller hot reload', () => {
+  it('keeps the loaded controller identity across bootstrap hot reload', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
     try {
@@ -283,7 +283,7 @@ describe('Workshop Tavern parent host', () => {
       ).data;
       expect(offer).toMatchObject({
         type: 'ready',
-        releaseId: 'release-2',
+        releaseId: 'release-1',
       });
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });

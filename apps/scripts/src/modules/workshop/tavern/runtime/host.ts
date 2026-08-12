@@ -671,7 +671,6 @@ function createApi(
           'Workshop bootstrap does not match the loaded controller',
         );
       }
-      state.registration = normalized;
       state.bridge = bridge;
       state.generation += 1;
       ensureStyles(document);
