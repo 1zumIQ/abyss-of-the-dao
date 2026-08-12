@@ -558,6 +558,23 @@
   font-size: 0.6875rem;
 }
 
+/* 桌面(≥64rem)非 compact 图卡(配置预览页左列):卡片占满列高,
+   画布吸收剩余高度,fitView 居中内容;compact(dock)不受影响。 */
+@media (min-width: 64rem) {
+  .previewGraph:not([data-compact="true"]) {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .previewGraph:not([data-compact="true"]) .previewGraph__canvas {
+    min-height: 10rem;
+    height: auto;
+    flex: 1;
+  }
+}
+
 .unifiedDiff__groups {
   display: grid;
   gap: var(--space-5);
