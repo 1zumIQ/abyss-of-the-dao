@@ -218,6 +218,7 @@
     width: min(calc(100vw - 1.25rem), 23.75rem);
     min-width: min(calc(100vw - 1.25rem), 23.75rem);
     max-width: min(calc(100vw - 1.25rem), 23.75rem);
+    height: auto;
     min-height: min(60dvh, 28rem);
   }
 
