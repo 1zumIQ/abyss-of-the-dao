@@ -125,6 +125,7 @@
 
   .workspace {
     flex: 1;
+    padding-bottom: var(--space-4);
   }
 
   .projections {
@@ -134,7 +135,9 @@
   }
 
   .mainColumn {
+    display: flex;
     min-height: 0;
+    flex-direction: column;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -144,12 +147,6 @@
     min-height: 0;
     flex-direction: column;
     overflow: hidden;
-  }
-
-  /* 检查器随列高拉伸:空态占满列高,内容态顶部对齐。 */
-  .inspectorColumn > section {
-    min-height: 0;
-    flex: 1;
   }
 }
 

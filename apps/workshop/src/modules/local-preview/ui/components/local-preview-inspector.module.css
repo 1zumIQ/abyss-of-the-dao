@@ -1,10 +1,12 @@
 .nodeInspector {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
 }
 
 .nodeInspector__empty {
   min-height: clamp(10rem, 24dvh, 16rem);
+  flex: 1;
   place-content: center;
   border: 0.0625rem dashed var(--line-strong);
   border-radius: var(--radius-lg);
