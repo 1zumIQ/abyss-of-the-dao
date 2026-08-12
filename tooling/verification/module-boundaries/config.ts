@@ -2992,6 +2992,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.modal.loading', to: 'catalog.character.contracts' },
   { from: 'catalog.modal.loading', to: 'catalog.character.ui' },
   { from: 'catalog.modal.loading', to: 'shared.ui' },
+  { from: 'catalog.modal.embed.routes', to: 'catalog.modal.contracts' },
   { from: 'catalog.modal.embed.routes', to: 'catalog.versioning' },
   { from: 'catalog.modal.embed.routes', to: 'catalog.character.routes' },
   { from: 'catalog.modal.embed.routes', to: 'catalog.lore.domain' },

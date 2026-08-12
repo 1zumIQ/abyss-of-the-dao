@@ -11,6 +11,7 @@ import {
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
+import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
 import { useModalRouteSession } from './useModalRouteSession';
 import {
   RouteModalCoordinatorStateProvider,
@@ -68,6 +69,19 @@ function currentQiaoPath() {
 
 function currentQiaoModalPath() {
   return currentQiaoPath();
+}
+
+function createEmbedRouteAdapter(
+  onClose: () => void = vi.fn(),
+): ModalSurfaceRouteAdapter {
+  return {
+    resolveRoute: (path) => {
+      const displayPath = (path.startsWith('/embed/') ? path : `/embed${path}`) as import('next').Route;
+      const href = new URL(displayPath, 'https://daoyuan.local').pathname as import('next').Route;
+      return { href, displayPath };
+    },
+    onClose,
+  };
 }
 
 function readModalNavigationSessionPath() {
@@ -150,10 +164,7 @@ type SessionProbeProps = {
   closeStrategy?: 'history-first' | 'replace';
   characterSequenceVersion?: VersionKey;
   shareLanding?: ShareLandingPayload;
-  routeAdapter?: {
-    resolveHref: (path: string) => import('next').Route;
-    onClose: () => void;
-  };
+  routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
   onTransitionReplace?: () => void;
@@ -803,13 +814,10 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
   });
 
-  it('uses routeAdapter hrefs for linked modal pushes', () => {
+  it('uses routeAdapter targets for linked modal pushes', () => {
     const onClose = vi.fn();
     renderSessionProbe({
-      routeAdapter: {
-        resolveHref: (path) => `/embed${path}` as import('next').Route,
-        onClose,
-      },
+      routeAdapter: createEmbedRouteAdapter(onClose),
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
@@ -820,10 +828,7 @@ describe('useModalRouteSession', () => {
   it('delegates close to routeAdapter without navigating the iframe away', () => {
     const onClose = vi.fn();
     renderSessionProbe({
-      routeAdapter: {
-        resolveHref: (path) => `/embed${path}` as import('next').Route,
-        onClose,
-      },
+      routeAdapter: createEmbedRouteAdapter(onClose),
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
@@ -836,10 +841,7 @@ describe('useModalRouteSession', () => {
   it('delegates routeAdapter close even while internal modal navigation is pending', () => {
     const onClose = vi.fn();
     renderSessionProbe({
-      routeAdapter: {
-        resolveHref: (path) => `/embed${path}` as import('next').Route,
-        onClose,
-      },
+      routeAdapter: createEmbedRouteAdapter(onClose),
     });
     setModalNavigationPending(currentQiaoPath());
 
@@ -851,22 +853,22 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('does not rewrite iframe history to the canonical display path in routeAdapter mode', () => {
+  it('restores a pending routeAdapter display path after its query-free route commits', () => {
     const restoreAnimationFrame = mockImmediateAnimationFrame();
-    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
-    window.history.replaceState({}, '', `/embed${currentLinPath()}`);
+    const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
+    window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
+    setModalNavigationPending(pendingDisplayPath);
 
     try {
       renderSessionProbe({
-        routeAdapter: {
-          resolveHref: (path) => `/embed${path}` as import('next').Route,
-          onClose: vi.fn(),
-        },
+        canonicalPath: currentQiaoPath() as import('next').Route,
+        routeAdapter: createEmbedRouteAdapter(),
       });
 
-      expect(replaceStateSpy).not.toHaveBeenCalledWith(expect.anything(), '', currentLinPath());
+      expect(window.location.pathname).toBe(`/embed${currentQiaoPath()}`);
+      expect(window.location.search).toBe('?portrait=male');
+      expect(screen.getByLabelText('href')).toHaveTextContent(`/embed${currentQiaoPath()}`);
     } finally {
-      replaceStateSpy.mockRestore();
       restoreAnimationFrame();
     }
   });
