@@ -14,7 +14,10 @@ import {
 } from '@/modules/review/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
-import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
+import {
+  presentWorkshopMutationFailure,
+  sendWorkshopMutation,
+} from '@/modules/shell/ui';
 
 type ReviewClaimControlProps = Readonly<{
   submissionId: string;
@@ -58,11 +61,7 @@ export function ReviewClaimControl({
         void mutate(key);
       }
     } catch (error) {
-      setMessage(
-        error instanceof WorkshopMutationError
-          ? error.message
-          : '领取状态未更新，请重试',
-      );
+      setMessage(presentWorkshopMutationFailure(error, '领取状态未更新，请重试'));
     } finally {
       setPending(false);
     }
@@ -93,11 +92,7 @@ export function ReviewClaimControl({
         void mutate(key);
       }
     } catch (error) {
-      setMessage(
-        error instanceof WorkshopMutationError
-          ? error.message
-          : '领取状态未更新，请重试',
-      );
+      setMessage(presentWorkshopMutationFailure(error, '领取状态未更新，请重试'));
     } finally {
       setPending(false);
     }

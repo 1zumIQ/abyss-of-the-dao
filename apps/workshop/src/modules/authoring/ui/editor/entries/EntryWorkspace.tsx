@@ -43,6 +43,7 @@ import {
   updateEntry,
 } from '../../api/entries';
 import { uploadAndAttachImage } from '../../api/image-upload';
+import { presentWorkshopAuthoringFailure } from '../../api/request';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -826,7 +827,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       }
     } catch (error) {
       if (requestSequence === entryRequestSequence.current) {
-        setMessage(error instanceof Error ? error.message : '无法读取条目');
+        setMessage(presentWorkshopAuthoringFailure(error, '无法读取条目'));
       }
     } finally {
       if (requestSequence === entryRequestSequence.current) setLoading(false);
@@ -853,7 +854,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setNewLabel('');
       if (createdId) await selectEntry(createdId);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '无法创建条目');
+      setMessage(presentWorkshopAuthoringFailure(error, '无法创建条目'));
     } finally {
       setCreating(false);
     }
@@ -930,7 +931,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setSelected(null);
       replaceEntryUrlParam(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '保存完成前无法返回列表');
+      setMessage(presentWorkshopAuthoringFailure(
+        error,
+        '保存完成前无法返回列表',
+      ));
     }
   }
 

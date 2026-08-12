@@ -2,7 +2,6 @@
 
 import './administration.css';
 
-export * from './access-notice';
 export * from './admin-page';
 export * from './card-manifest-catalog';
 export * from './data';

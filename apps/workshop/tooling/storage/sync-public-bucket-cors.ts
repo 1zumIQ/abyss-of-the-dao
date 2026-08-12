@@ -22,6 +22,7 @@ const targetConfiguration = Object.freeze({
     origins: Object.freeze([
       // Canonical Preview Workshop origin first; local dev zones follow.
       'https://preview.example.com',
+      'http://127.0.0.1:3000',
       'http://127.0.0.1:3001',
       'http://localhost:3001',
     ]),

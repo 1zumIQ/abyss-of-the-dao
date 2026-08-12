@@ -1,5 +1,6 @@
 import type { Route } from 'next';
-import Link from 'next/link';
+
+import { ReviewNavigationLink } from './review-navigation-link';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
@@ -25,14 +26,14 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
       <div className="c-toolbar">
         <nav className="c-review-filters" aria-label="审核类型筛选">
           {availableFilters.map((type) => (
-            <Link
+            <ReviewNavigationLink
               aria-current={packageType === type ? 'page' : undefined}
               className="c-review-chip"
               href={reviewQueueFilterPath(type)}
               key={type}
             >
               {type === 'all' ? '全部' : typeLabels[type]}
-            </Link>
+            </ReviewNavigationLink>
           ))}
         </nav>
         <span className="c-toolbar__spacer" />
@@ -74,12 +75,12 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
                 </div>
               </div>
               <div className="c-review-row__actions">
-                <Link
+                <ReviewNavigationLink
                   className="c-button c-button--outline"
                   href={reviewSubmissionPagePath(item.submissionId, null)}
                 >
                   打开审核
-                </Link>
+                </ReviewNavigationLink>
               </div>
             </li>
           ))}
@@ -88,9 +89,9 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
 
       {nextHref ? (
         <div className="c-review-pagination">
-          <Link className="c-button c-button--outline c-button--lg" href={nextHref}>
+          <ReviewNavigationLink className="c-button c-button--outline c-button--lg" href={nextHref}>
             下一页
-          </Link>
+          </ReviewNavigationLink>
         </div>
       ) : null}
     </section>

@@ -277,6 +277,7 @@ describe('Cloudflare Workshop deployment input', () => {
           preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY,
         DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
         PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+        CLOUDFLARE_ACCOUNT_ID: preview.CLOUDFLARE_ACCOUNT_ID,
         CLOUDFLARE_ENV: '',
         CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
         CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
@@ -293,6 +294,7 @@ describe('Cloudflare Workshop deployment input', () => {
         }'`,
       );
       expect(devVars).not.toContain('CLOUDFLARE_API_TOKEN');
+      expect(devVars).not.toContain('CLOUDFLARE_ACCOUNT_ID');
       expect(devVars).not.toContain(WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE);
       expect(devVars).not.toContain('CRON_SECRET');
       expect(parseDotenv(devVars)).toMatchObject({

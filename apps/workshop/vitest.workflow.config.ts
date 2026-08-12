@@ -67,7 +67,7 @@ export default defineConfig({
     environment: 'node',
     pool: 'forks',
     include: ['src/**/*.workflow.integration.test.ts'],
-    setupFiles: ['./tooling/testing/fail-on-unexpected-console.ts'],
+    setupFiles: ['@daoyuan/config/testing/fail-on-unexpected-console'],
     globalSetup: ['./tooling/testing/cleanup-publication-workflow-runtime.ts'],
     provide: {
       [WORKFLOW_TEMP_ROOT_CONTEXT_KEY]: workflowTempRoot,

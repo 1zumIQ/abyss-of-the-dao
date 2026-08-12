@@ -1,21 +1,12 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useEffect } from 'react';
 
 export function ReviewErrorView({
-  digest,
-  errorName,
   reset,
 }: Readonly<{
-  digest?: string;
-  errorName: string;
   reset: () => void;
 }>) {
-  useEffect(() => {
-    console.error('Workshop review page failed', digest ?? errorName);
-  }, [digest, errorName]);
-
   return (
     <div className="l-container c-review-page">
       <div className="c-empty c-empty--full">

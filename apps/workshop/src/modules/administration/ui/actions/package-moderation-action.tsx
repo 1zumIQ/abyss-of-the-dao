@@ -8,6 +8,8 @@ import {
   workshopPackageModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
 import {
+  presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   sendWorkshopMutation,
   WorkshopMutationError,
 } from '@/modules/shell/ui';
@@ -126,8 +128,13 @@ export function PackageModerationAction({
       });
       reusableIdentity.current = null;
       setOpen(false);
-      setNotice({ message: '状态已登记，公开目录待同步。', tone: 'success' });
-      await onReadModelChanged?.();
+      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
+      setNotice(refreshed
+        ? { message: '状态已登记，公开目录待同步。', tone: 'success' }
+        : {
+            message: '状态已登记，但最新管理数据读取失败。请重新读取后确认同步状态。',
+            tone: 'error',
+          });
     } catch (mutationError) {
       const conflict = administrationConflictPresentation(mutationError);
       const outcomeMismatch = mutationError instanceof WorkshopMutationError
@@ -144,11 +151,12 @@ export function PackageModerationAction({
             : conflict!.message,
           tone: 'error',
         });
-        await onReadModelChanged?.();
+        await refreshWorkshopProjection(onReadModelChanged);
       } else {
-        setError(mutationError instanceof WorkshopMutationError
-          ? mutationError.message
-          : '内容状态修改失败，请检查原因后重试。');
+        setError(presentWorkshopMutationFailure(
+          mutationError,
+          '内容状态修改失败，请检查原因后重试。',
+        ));
       }
     } finally {
       pendingSubmission.current = false;

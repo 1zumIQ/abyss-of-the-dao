@@ -114,7 +114,7 @@ export default defineConfig({
     environment: 'node',
     pool: 'forks',
     include: ['src/**/*.workers.test.ts'],
-    setupFiles: ['./tooling/testing/fail-on-unexpected-console.ts'],
+    setupFiles: ['@daoyuan/config/testing/fail-on-unexpected-console'],
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

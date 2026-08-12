@@ -1,5 +1,3 @@
-import Link from 'next/link';
-
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
@@ -7,6 +5,7 @@ import type {
   ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+import { ReviewNavigationLink } from '../review-navigation-link';
 import { reviewSubmissionPagePath } from '../routes';
 
 export interface SubmissionContentProps {
@@ -33,7 +32,7 @@ function Pagination({
 }>) {
   return section.nextOffset === null ? null : (
     <div className="c-review-pagination">
-      <Link
+      <ReviewNavigationLink
         className="c-button c-button--outline"
         href={reviewSubmissionPagePath(submissionId, {
           kind: section.kind,
@@ -41,7 +40,7 @@ function Pagination({
         })}
       >
         下一页
-      </Link>
+      </ReviewNavigationLink>
     </div>
   );
 }
@@ -107,12 +106,12 @@ function SelectedSection({
                 key={entry.entryId}
               >
                 <Badge variant="outline">{entryLabels[entry.type]}</Badge>
-                <Link href={reviewSubmissionPagePath(submissionId, {
+                <ReviewNavigationLink href={reviewSubmissionPagePath(submissionId, {
                   kind: 'entry',
                   entryId: entry.entryId,
                 })}>
                   <code className="c-mono">{entry.entryId}</code>
-                </Link>
+                </ReviewNavigationLink>
               </li>
             ))}
           </ul>
@@ -178,9 +177,9 @@ function SelectedSection({
           <ul className="c-review-list">
             {section.items.map(({ path }) => (
               <li className="c-review-list__row" id={`review-file-${path}`} key={path}>
-                <Link href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
+                <ReviewNavigationLink href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
                   <code className="c-mono">{path}</code>
-                </Link>
+                </ReviewNavigationLink>
               </li>
             ))}
           </ul>
@@ -306,22 +305,22 @@ export function SubmissionContent({
 
         <nav className="c-review-filters" aria-label="提交内容区段">
           {chips.map((chip) => (
-            <Link
+            <ReviewNavigationLink
               aria-current={activeKind === chip.query.kind ? 'page' : undefined}
               className="c-review-chip"
               href={reviewSubmissionPagePath(submissionId, chip.query)}
               key={chip.query.kind}
             >
               {chip.label}
-            </Link>
+            </ReviewNavigationLink>
           ))}
           {section !== null ? (
-            <Link
+            <ReviewNavigationLink
               className="c-review-chip"
               href={reviewSubmissionPagePath(submissionId, null)}
             >
               收起区段
-            </Link>
+            </ReviewNavigationLink>
           ) : null}
         </nav>
 

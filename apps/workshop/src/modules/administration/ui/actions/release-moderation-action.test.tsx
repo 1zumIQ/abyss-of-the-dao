@@ -6,24 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   workshopPackageReleaseModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
+import { WorkshopMutationError } from '@/modules/shell/ui';
 
 import { ReleaseModerationAction } from './release-moderation-action';
 
 const mocks = vi.hoisted(() => {
-  class MutationError extends Error {
-    constructor(
-      message: string,
-      readonly status: number | null = null,
-      readonly code: string | null = null,
-      readonly outcomeUnknown = false,
-    ) {
-      super(message);
-      this.name = 'WorkshopMutationError';
-    }
-  }
-
   return {
-    MutationError,
     readModelChanged: vi.fn(),
     sendMutation: vi.fn(),
     uuidV7: vi.fn(),
@@ -34,7 +22,6 @@ vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 vi.mock('@/modules/shell/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
   sendWorkshopMutation: mocks.sendMutation,
-  WorkshopMutationError: mocks.MutationError,
 }));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
@@ -112,7 +99,7 @@ beforeEach(() => {
 describe('ReleaseModerationAction', () => {
   it('reuses its mutation ID only while the exact outcome is unknown', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError('结果未知', null, null, true))
+      .mockRejectedValueOnce(new WorkshopMutationError('结果未知', null, null, true))
       .mockResolvedValueOnce(releaseOutcome());
     renderAction();
     openAndFill();
@@ -142,7 +129,7 @@ describe('ReleaseModerationAction', () => {
 
   it('closes on conflict and requires an explicit confirmation of refreshed state', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         'conflict',
         409,
         'RELEASE_STATE_CONFLICT',
@@ -220,6 +207,20 @@ describe('ReleaseModerationAction', () => {
 
     settle(releaseOutcome());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps a committed result when the projection refresh fails', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(releaseOutcome());
+    mocks.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(
+      '版本状态已保存，但最新管理数据读取失败。请重新读取后确认同步状态。',
+    )).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('keeps its mutation ID when a valid success belongs to another target', async () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
+  workshopDataFailureKind,
   isRetryableWorkshopDataError,
   parseRetryAfterMilliseconds,
   requestWorkshopData,
@@ -14,6 +15,31 @@ afterEach(() => {
 });
 
 describe('Workshop client data HTTP policy', () => {
+  it('classifies expected failures without using server messages as presentation', () => {
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('http', 'private server detail', 401),
+    )).toBe('authentication');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('http', 'private server detail', 403),
+    )).toBe('forbidden');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('http', 'private server detail', 404),
+    )).toBe('not_found');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('http', 'private server detail', 429),
+    )).toBe('rate_limited');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('http', 'private server detail', 503),
+    )).toBe('unavailable');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('network', 'private server detail'),
+    )).toBe('network');
+    expect(workshopDataFailureKind(
+      new WorkshopDataError('decode', 'private server detail', 200),
+    )).toBe('contract');
+    expect(workshopDataFailureKind(new Error('private detail'))).toBe('unexpected');
+  });
+
   it('honors seconds and date Retry-After values', () => {
     expect(parseRetryAfterMilliseconds('3', 1_000)).toBe(3_000);
     expect(parseRetryAfterMilliseconds(

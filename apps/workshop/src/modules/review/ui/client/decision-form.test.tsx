@@ -125,6 +125,51 @@ describe('ReviewDecisionForm command outcome', () => {
     expect(mocks.sendMutation).not.toHaveBeenCalled();
   });
 
+  it('closes a prepared decision when its projection becomes stale', async () => {
+    const view = render(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', {
+      name: '继续确认批准并发布',
+    }));
+    expect(screen.getByRole('dialog', { name: '批准并启动发布？' }))
+      .toBeInTheDocument();
+
+    view.rerender(
+      <ReviewDecisionForm
+        disabled
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '批准并启动发布？' }))
+        .not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', {
+      name: '继续确认批准并发布',
+    })).toBeDisabled();
+    view.rerender(
+      <ReviewDecisionForm
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />,
+    );
+    expect(screen.queryByRole('dialog', { name: '批准并启动发布？' }))
+      .not.toBeInTheDocument();
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+  });
+
   it('requires a second targeted confirmation before rejecting', async () => {
     mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
     mocks.mutate.mockResolvedValue(undefined);

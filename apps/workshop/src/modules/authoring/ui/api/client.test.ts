@@ -13,6 +13,15 @@ import {
 } from './basic';
 import { uploadAndAttachImage } from './image-upload';
 import { submitDraft } from './release';
+import {
+  presentWorkshopAuthoringFailure,
+  WorkshopAuthoringValidationError,
+  WorkshopAuthoringApiError,
+} from './request';
+import {
+  DraftMutationRequestError,
+  DraftRevisionConflictError,
+} from '../state/draft-mutation-coordinator';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a02';
@@ -31,6 +40,38 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   blob.upload.mockReset();
+});
+
+describe('Workshop authoring failure presentation', () => {
+  it('uses safe shared copy for server and uncertain mutation failures', () => {
+    expect(presentWorkshopAuthoringFailure(
+      new WorkshopAuthoringApiError(403, 'PRIVATE', 'private server detail'),
+      '操作未完成',
+    )).toBe('当前账号没有执行这项操作的权限。');
+    expect(presentWorkshopAuthoringFailure(
+      new DraftMutationRequestError('private server detail', true),
+      '操作未完成',
+    )).toBe('操作结果尚未确认，请重新读取最新状态后再继续。');
+    expect(presentWorkshopAuthoringFailure(
+      new DraftRevisionConflictError('private server detail'),
+      '操作未完成',
+    )).toBe('草稿已在其它页面更新，请重新读取最新版本。');
+    expect(presentWorkshopAuthoringFailure(
+      new Error('private server detail'),
+      '操作未完成',
+    )).toBe('操作未完成');
+  });
+
+  it('preserves local validation guidance', () => {
+    expect(presentWorkshopAuthoringFailure(
+      new WorkshopAuthoringValidationError('图片文件不能为空。'),
+      '图片上传失败',
+    )).toBe('图片文件不能为空。');
+    expect(presentWorkshopAuthoringFailure(
+      new TypeError('Expected a canonical Workshop CSS path'),
+      '操作失败',
+    )).toBe('操作失败');
+  });
 });
 
 describe('Workshop authoring validation client', () => {

@@ -524,7 +524,7 @@ describe('CharacterDetailContent', () => {
     expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
   });
 
-  it('crossfades the outgoing portrait while switching portraits', () => {
+  it('crossfades the outgoing portrait while switching portraits', async () => {
     vi.useFakeTimers();
     try {
       const { rerender } = render(
@@ -556,7 +556,11 @@ describe('CharacterDetailContent', () => {
       const backingThumbnail = document.querySelector('[data-image-layer="thumbnail"]');
       expect(incoming).toHaveAttribute('src', suSecondDefaultPortrait.url);
 
-      fireEvent.load(incoming);
+      // The Image adapter settles loads through a promise microtask (decode
+      // then commit), so keep act open until the settle chain lands.
+      await act(async () => {
+        fireEvent.load(incoming);
+      });
       expect(backingThumbnail).toBeInTheDocument();
 
       act(() => {

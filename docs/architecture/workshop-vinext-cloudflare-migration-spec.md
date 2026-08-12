@@ -210,7 +210,8 @@ upload、publication、download 与 maintenance flow 必须在 local Workers run
   环境显式配置，不能从 binding、bucket 或 request hostname 猜测。
 - public bucket CORS 只允许对应环境的 canonical Workshop origin 和 `GET`；浏览器
   直接读取 content-addressed Index/公开对象不得依赖通配 origin。preview bucket 额外
-  允许本地 workshop dev 的 `http://127.0.0.1:3001` 与 `http://localhost:3001`，
+  允许本地同源组合预览的 `http://127.0.0.1:3000`，以及 workshop dev 的
+  `http://127.0.0.1:3001` 与 `http://localhost:3001`，
   production bucket 保持仅 canonical origin。
 - immutable release objects 与 mutable pointer/route 使用不同缓存策略；JSON、`.dymod`
   和其它非默认 cacheable 类型必须有显式 Cloudflare Cache Rule。

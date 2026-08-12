@@ -4,13 +4,13 @@ import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { Check, RotateCcw } from 'lucide-react';
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import {
   PlusIcon,
@@ -122,15 +122,17 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
         <div className="c-page-head__actions">
           {dashboard.permissions.canCreateMod ? (
             <Button asChild>
-              <Link href={createModPath}>
+              <WorkshopNavigationLink href={createModPath}>
                 创建 MOD
                 <PlusIcon data-icon="inline-end" />
-              </Link>
+              </WorkshopNavigationLink>
             </Button>
           ) : null}
           {dashboard.permissions.canCreateDlc ? (
             <Button asChild variant="outline">
-              <Link href={createDlcPath}>创建官方 DLC</Link>
+              <WorkshopNavigationLink href={createDlcPath}>
+                创建官方 DLC
+              </WorkshopNavigationLink>
             </Button>
           ) : null}
         </div>
@@ -152,14 +154,16 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
             <div className="c-empty__action">
               {dashboard.permissions.canCreateMod ? (
                 <Button asChild>
-                  <Link href={createModPath}>
+                  <WorkshopNavigationLink href={createModPath}>
                     创建第一个 MOD
                     <PlusIcon data-icon="inline-end" />
-                  </Link>
+                  </WorkshopNavigationLink>
                 </Button>
               ) : null}
               <Button asChild variant="outline">
-                <Link href="/workshop">浏览公开目录</Link>
+                <WorkshopNavigationLink href="/workshop">
+                  浏览公开目录
+                </WorkshopNavigationLink>
               </Button>
             </div>
           </div>

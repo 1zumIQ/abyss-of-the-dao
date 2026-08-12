@@ -1,19 +1,19 @@
 'use client';
 
-import { ReviewErrorView } from '@/modules/review/ui/client';
+import { WorkshopRouteError } from '@/modules/shell/ui';
 
 export default function WorkshopReviewError({
-  error,
   reset,
 }: Readonly<{
   error: Error & { digest?: string };
   reset: () => void;
 }>) {
   return (
-    <ReviewErrorView
-      digest={error.digest}
-      errorName={error.name}
-      reset={reset}
+    <WorkshopRouteError
+      title="审核数据暂时不可用"
+      description="未对提交或发布任务执行任何变更。请稍后重试；如果问题持续存在，请保留当前页面地址。"
+      actionLabel="重新读取"
+      retry={reset}
     />
   );
 }

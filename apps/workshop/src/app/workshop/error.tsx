@@ -1,8 +1,6 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
-
-import { StatePanel } from '@/modules/shell/static-ui';
+import { WorkshopRouteError } from '@/modules/shell/ui';
 
 export default function WorkshopError({
   unstable_retry,
@@ -11,14 +9,11 @@ export default function WorkshopError({
   unstable_retry: () => void;
 }) {
   return (
-    <StatePanel
+    <WorkshopRouteError
       title="创意工坊暂时无法打开"
       description="公开内容没有丢失。请稍后重试，或先返回《道渊》Wiki。"
-      action={(
-        <Button type="button" onClick={() => unstable_retry()}>
-          重新载入
-        </Button>
-      )}
+      actionLabel="重新载入"
+      retry={unstable_retry}
     />
   );
 }
