@@ -1,16 +1,22 @@
 'use client';
 
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  type MobileShellMenuRegistration,
+} from '@daoyuan/ui/mobile-shell';
 
 import {
   PageIntro,
   type PageIntroProps,
 } from '@/modules/shell/static-ui';
 
-export function WorkshopLandingPageIntro(props: Omit<PageIntroProps, 'landing'>) {
+export function WorkshopLandingPageIntro({
+  mobileMenu,
+  ...props
+}: Omit<PageIntroProps, 'landing'> & { mobileMenu?: MobileShellMenuRegistration }) {
   return (
     <>
-      <MobileShellChrome title={props.title} />
+      <MobileShellChrome title={props.title} menu={mobileMenu} />
       <PageIntro {...props} landing />
     </>
   );

@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 import {
   MobileShell,
@@ -10,6 +12,12 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { AdministrationPage } from './admin-page';
+
+const mockPush = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -36,23 +44,27 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
+function renderAdminPage(section: 'card-manifests' | 'packages' | 'publishers') {
+  return render(
+    <MobileShell
+      tabs={[]}
+      title="管理中心"
+      linkComponent={TestLink}
+    >
+      <AdministrationPage
+        lead="管理区说明"
+        section={section}
+        title="内容管理"
+      >
+        <p>管理区内容</p>
+      </AdministrationPage>
+    </MobileShell>,
+  );
+}
+
 describe('AdministrationPage', () => {
   it('keeps every governance destination visible on the content section', () => {
-    render(
-      <MobileShell
-        tabs={[]}
-        title="管理中心"
-        linkComponent={TestLink}
-      >
-        <AdministrationPage
-          lead="管理区说明"
-          section="packages"
-          title="内容管理"
-        >
-          <p>管理区内容</p>
-        </AdministrationPage>
-      </MobileShell>,
-    );
+    renderAdminPage('packages');
 
     expect(document.querySelector('.c-mobile-topbar__title')).toHaveTextContent('内容管理');
 
@@ -71,6 +83,34 @@ describe('AdministrationPage', () => {
     }
 
     expect(screen.getByRole('link', { name: '审核工作台' }))
+      .toHaveAttribute('href', '/workshop/review');
+    expect(screen.getByRole('link', { name: '审核工作台' }))
       .toHaveAttribute('data-prefetch', 'false');
+    expect(screen.queryByRole('link', { name: '创作中心' })).not.toBeInTheDocument();
+  });
+
+  it('moves the management navigation into the mobile menu with the current section marked', async () => {
+    renderAdminPage('packages');
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    await flushPendingUpdates();
+    const menu = screen.getByRole('menu');
+    const menuLabels = within(menu).queryAllByRole('menuitem').map(
+      (item) => item.textContent,
+    );
+    expect(menuLabels).toEqual(['审核工作台', '内容管理', '发布者管理', '卡片清单']);
+
+    expect(within(menu).getByRole('menuitem', { name: '内容管理' })
+      .querySelector('.c-mobile-menu__trailing')).not.toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: '审核工作台' })
+      .querySelector('.c-mobile-menu__trailing')).toBeNull();
+
+    mockPush.mockClear();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '发布者管理' }));
+    await flushPendingUpdates();
+    expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
   });
 });
