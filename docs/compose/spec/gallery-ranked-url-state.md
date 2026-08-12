@@ -1,14 +1,20 @@
 ---
 feature: gallery-ranked-url-state
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: codex/gallery-ranked-url-state
-commits: pending
+commits: 742e7e41c6b1b157e57a97955484a1dc85866ecd..8ef4b2db6
 ---
 
 # Gallery 周榜 URL 状态恢复
 
 ## Report
+
+**What was built** — Gallery 现在在自己的客户端边界内使用 nuqs 浏览器适配器，从真实 `window.location.search` 恢复和更新筛选、排序与 `fromHome` 状态，不再依赖 force-static 下必然为空的 Next `useSearchParams()`。直接打开 `?sort=ranked` 会立即选中周榜；切到随机会清除参数，随后可以直接切回周榜，无需先经过 legacy。现有 `dynamic = 'force-static'`、一周 revalidate、Redis 数据流和根布局 Next 适配器均保持不变。
+
+**Verification** — `pnpm --filter @daoyuan/wiki exec vitest run src/modules/catalog/gallery/client/GalleryClient.test.tsx 'src/app/(route-modal)/[version]/(gallery)/page.test.tsx'`：2 files / 27 tests PASS；`pnpm --filter @daoyuan/wiki test`：228 files passed / 5 skipped、1541 tests passed / 34 skipped；Wiki typecheck、零警告 lint、`pnpm validate:module-boundaries`（3306 production sources）及 `pnpm --filter @daoyuan/wiki build:cloudflare` PASS。本地 Wrangler 响应保留 `CDN-Cache-Control: public, max-age=604800`；浏览器实测 ranked 首开、随机、再切 ranked 的 URL 与控件状态一致且无控制台告警。提交前根 `check:affected` 的唯一失败为基线已有的 Workshop 依赖图违规 `apps/workshop/src/app/workshop/error.tsx:3 -> @/modules/shell/ui`，不在本功能 diff；独立审查三项结论均无 findings。
+
+**Journey log** — ① 之前的修复只覆盖“重置筛选时保留排序”，真正回归来自之后新增的 Gallery `force-static`：Next.js 会主动把 `useSearchParams()` 置空。② 地址栏与 React 状态使用不同来源时，`sort=ranked` 会让再次点击 ranked 被 URL 层判定为无变化；修复必须统一状态所有权，而不是在点击处理器里强制刷新。③ 保留 ISR 的最小边界是仅在 Gallery 内嵌套浏览器适配器；全站 Next 适配器无需替换。④ 回归测试必须把 Next 查询参数和真实浏览器 URL 故意分离，才能覆盖 force-static 的生产语义。
 
 ## [S1] Problem
 
@@ -32,6 +38,6 @@ Gallery 路由为保留一周 lazy ISR 使用 `dynamic = 'force-static'`。Next.
 
 ## Tasks
 
-- [ ] T1: 增加 force-static URL 回归场景 — acceptance: Next 查询参数为空且地址栏为 `?sort=ranked` 时，现有实现的测试先因界面错误选中随机而失败 (covers: S2)
-- [ ] T2: 引入 Gallery 专属浏览器 URL 状态边界，并让 `fromHome` 使用同一来源 — acceptance: T1 通过，直接打开 ranked、切换随机、再切回 ranked 时 URL、控件与排序结果一致；既有 Gallery 测试通过 (covers: S2; depends: T1)
-- [ ] T3: 验证缓存与工程契约 — acceptance: Gallery 路由缓存测试、Wiki typecheck/lint、模块边界及相关测试通过，force-static 与 604800 秒 revalidate 保持不变 (covers: S2; depends: T2)
+- [x] T1: 增加 force-static URL 回归场景 — acceptance: Next 查询参数为空且地址栏为 `?sort=ranked` 时，现有实现的测试先因界面错误选中随机而失败 (covers: S2)
+- [x] T2: 引入 Gallery 专属浏览器 URL 状态边界，并让 `fromHome` 使用同一来源 — acceptance: T1 通过，直接打开 ranked、切换随机、再切回 ranked 时 URL、控件与排序结果一致；既有 Gallery 测试通过 (covers: S2; depends: T1)
+- [x] T3: 验证缓存与工程契约 — acceptance: Gallery 路由缓存测试、Wiki typecheck/lint、模块边界及相关测试通过，force-static 与 604800 秒 revalidate 保持不变 (covers: S2; depends: T2)
