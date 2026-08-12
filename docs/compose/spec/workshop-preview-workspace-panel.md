@@ -3,7 +3,7 @@ feature: workshop-preview-workspace-panel
 status: delivered
 updated: 2026-08-13
 branch: compose/workshop-preview-workspace-panel
-commits: d31bf745d..fd4fccb9a
+commits: d31bf745d..a49fde83a
 ---
 
 # Workshop 配置预览页工作台化(设置页 UI 优化)
@@ -75,5 +75,5 @@ commits: d31bf745d..fd4fccb9a
 - [x] T1: 文件选择按钮页头化 + 状态条 — acceptance: 页头右上角金色「选择 JSON 文件」标签按钮(与 Tavern 按钮同位),页头下细状态条展示文件名状态与提示;embed 模式不渲染该 picker;既有测试按新契约更新并 PASS (covers: S2)
 - [x] T2: 「检查与调整」底部抽屉(诊断卡 + 调整内容)+ 贴底边把手 — acceptance: 全断点仅一个诊断卡实例且位于抽屉内;把手为贴浏览器下边缘的小箭头(移动端避让标签栏),不占文档流、无预留 padding;抽屉打开依次展示诊断卡与完整 diff (covers: S2)
 - [x] T3: 桌面两列占满列高、右列无滚动 — acceptance: ≥64rem 页面本身不滚动,两列占满视口余高;右列无滚动区域/滚动条、空态填充列高;<64rem 保持文档流 (covers: S2)
-- [x] T4: 画布内容自适应 — acceptance: 1–2 节点小图画布高度贴近内容(≈10rem 下限)无大片空白,大图封顶且 fitView 填满;dock 画布行为不变 (covers: S2)
+- [x] T4: 画布内容自适应 — acceptance: 移动端等文档流场景下 1–2 节点小图画布高度贴近内容(≈10rem 下限)无大片空白,大图封顶且 fitView 填满;桌面画布吸收左列剩余高度、列底仅留 16px 呼吸空间;dock 画布行为不变 (covers: S2)
 - [x] T5: 验证 — acceptance: `pnpm check` 相关子集(vitest、eslint、typecheck、module-boundaries)通过,桌面/移动几何目视(列高、把手位置、滚动条)无回归 (covers: S2; depends: T1, T2, T3, T4)
