@@ -89,6 +89,14 @@ function LocalPreviewWorkspaceLayout({
             </WorkshopNotice>
           </div>
         ) : null}
+        {/* 诊断卡收进抽屉后,主区以隐藏 live 区继续播报检查结论变化。 */}
+        <p
+          aria-live={projection.overlay.ariaLive}
+          className={styles.visuallyHidden}
+          role="status"
+        >
+          {projection.overlay.title}
+        </p>
         <div className={styles.projections}>
           <div className={styles.mainColumn}>
             <WorkshopPreviewGraphSurface

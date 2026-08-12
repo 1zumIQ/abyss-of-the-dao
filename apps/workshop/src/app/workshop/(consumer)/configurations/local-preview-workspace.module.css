@@ -53,6 +53,19 @@
   min-width: 0;
 }
 
+.visuallyHidden {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  margin: -0.0625rem;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* 「检查与调整」抽屉把手:小箭头贴浏览器下边缘,固定定位不占文档流;
    抽屉打开时被抽屉面板与遮罩覆盖。 */
 .drawerHandle {
