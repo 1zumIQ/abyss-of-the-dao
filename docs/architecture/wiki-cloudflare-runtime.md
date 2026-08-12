@@ -105,8 +105,9 @@ Changelog linked modal push 前必须同样绕过框架补丁，把当前 histor
 其真实 `/modal/**` router URL，再新增下一层 entry。否则 vinext 的 Back/popstate 会按前一项
 的 canonical URL 渲染独立详情页，而不是恢复 route-modal surface 的 parallel modal；新一层提交后仍投影自己的
 canonical URL，因此当前地址栏、分享与刷新语义不变。Gallery、Changelog 与 Embed 继续复用
-同一 modal route session；Gallery 与 Embed 的真实 router URL 已分别是 canonical 详情 URL 与
-`/embed/**`，恢复操作为 no-op。
+同一 modal route session；Gallery 使用 canonical 详情 URL 作为 router identity，Embed 使用不带客户端
+`portrait` 查询的 `/embed/**` pathname 作为 RSC identity，并通过同一 `displayPath` 机制把
+完整公开 URL 投影到地址栏。当 pathname 未变时，router history 恢复操作仍为 no-op。
 
 即使在 `dc054592` 上，隐藏 `/modal/**` transport 提交仍会瞬时拆换背景节点（文档塌缩约一帧，滚动被钳位）；
 且 popstate 的滚动恢复（`retryScrollTo`）在全局 `scroll-behavior: smooth` CSS 下会以平滑

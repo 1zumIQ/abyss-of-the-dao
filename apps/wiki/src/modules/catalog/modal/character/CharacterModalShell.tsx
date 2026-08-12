@@ -529,11 +529,9 @@ function CharacterModalShellContent({
     if (target.name === character.name && target.version === version) return;
 
     const targetPath = characterPathWithPortrait(target.version, target.name, sharePortraitVariant);
-    const targetHref = routeAdapter
-      ? routeAdapter.resolveHref(targetPath)
-      : resolveModalPath(targetPath).href;
+    const targetHref = resolveModalPath(targetPath).href;
     prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, character.name, resolveModalPath, routeAdapter, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
+  }, [canNavigateCharacters, character.name, resolveModalPath, sharePortraitVariant, surfacePolicy.prefetchAdjacentCharacterSequenceTargets, version]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);

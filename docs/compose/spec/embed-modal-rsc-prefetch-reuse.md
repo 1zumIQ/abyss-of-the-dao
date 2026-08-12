@@ -1,6 +1,6 @@
 ---
 feature: embed-modal-rsc-prefetch-reuse
-status: designed
+status: in-progress
 updated: 2026-08-12
 branch: codex/embed-modal-rsc-reuse
 commits:
@@ -29,7 +29,7 @@ policy.
   browser URL. A modal surface route adapter resolves the complete target instead of returning an
   unstructured href, so all surfaces use the existing target contract.
 - Embed character and lore RSC navigation uses the query-free `/embed/**` pathname. The display path
-  preserves the valid public query and hash supplied by the canonical modal path. Direct document
+  preserves the valid public query supplied by the canonical modal path. Direct document
   URLs remain unchanged.
 - Prefetch and push for one Embed target must receive the same query-free href. Existing intent
   prefetch remains enabled, allowing vinext to promote or consume an in-flight prefetch instead of
