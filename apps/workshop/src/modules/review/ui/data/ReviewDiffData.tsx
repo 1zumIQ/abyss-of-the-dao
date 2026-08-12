@@ -7,13 +7,17 @@ import type {
   ReviewDiffMetadataTransportV1,
 } from '@/modules/review/domain';
 import {
+  shouldWithdrawWorkshopData,
+} from '@/modules/client-data';
+import {
   ReviewDiff,
   ReviewDiffSummary,
-  ReviewNotice,
 } from '@/modules/review/ui';
 import {
   ReviewErrorView,
+  ReviewDataFailure,
 } from '@/modules/review/ui/client';
+import { WorkshopStaleData } from '@/modules/shell/ui';
 
 import { useReviewSubmissionDiff } from './hooks';
 
@@ -54,23 +58,27 @@ export function ReviewDiffData({
     );
   }
 
-  if (state.data && metadataMatches(metadata, state.data)) {
+  if (state.error && shouldWithdrawWorkshopData(state.error)) {
     return (
-      <>
-        {state.error ? (
-          <ReviewNotice>
-            完整差异刷新失败，当前显示上次成功读取的只读结果。
-            <Button
-              onClick={() => { void state.mutate(); }}
-              type="button"
-              variant="outline"
-            >
-              重新读取
-            </Button>
-          </ReviewNotice>
-        ) : null}
+      <ReviewDataFailure
+        error={state.error}
+        onRetry={state.mutate}
+        returnTo={`/workshop/review/submissions/${encodeURIComponent(submissionId)}`}
+      />
+    );
+  }
+
+  if (state.data && metadataMatches(metadata, state.data)) {
+    return state.error ? (
+      <WorkshopStaleData
+        description="完整差异刷新失败，当前显示上次成功读取的只读结果。"
+        legend="过期审核差异；交互已暂停"
+        onRetry={state.mutate}
+      >
         <ReviewDiff diff={state.data} submissionId={submissionId} />
-      </>
+      </WorkshopStaleData>
+    ) : (
+      <ReviewDiff diff={state.data} submissionId={submissionId} />
     );
   }
 
@@ -79,11 +87,6 @@ export function ReviewDiffData({
       <>
         <ReviewDiffSummary diff={metadata} />
         <ReviewErrorView
-          errorName={state.data
-            ? 'ReviewDiffIdentityMismatch'
-            : state.error instanceof Error
-              ? state.error.name
-              : 'ReviewDiffError'}
           reset={() => { void state.mutate(); }}
         />
       </>

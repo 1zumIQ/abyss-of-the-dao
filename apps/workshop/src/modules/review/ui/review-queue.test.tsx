@@ -9,8 +9,9 @@ import { ReviewQueue } from './review-queue';
 vi.mock('next/link', () => ({
   default: ({
     children,
+    prefetch: _prefetch,
     ...props
-  }: ComponentProps<'a'>) => (
+  }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
     <a data-next-link="" {...props}>{children}</a>
   ),
 }));

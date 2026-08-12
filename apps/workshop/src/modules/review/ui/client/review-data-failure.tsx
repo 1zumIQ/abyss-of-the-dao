@@ -5,18 +5,27 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { workshopDataAccessKind } from '@/modules/client-data';
-import { WorkshopDataFailure } from '@/modules/shell/ui';
+import {
+  WorkshopDataFailure,
+  WorkshopStaleData,
+} from '@/modules/shell/ui';
+import type { ReactNode } from 'react';
 
 export function ReviewDataFailure({
   error,
+  notFoundWhenMissing = false,
   onRetry,
   returnTo,
 }: Readonly<{
   error: unknown;
+  notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
   returnTo: string;
 }>) {
-  if (workshopDataAccessKind(error) === 'not_found') notFound();
+  if (
+    notFoundWhenMissing
+    && workshopDataAccessKind(error) === 'not_found'
+  ) notFound();
   return (
     <div className="l-container c-review-page">
       <WorkshopDataFailure
@@ -33,5 +42,26 @@ export function ReviewDataFailure({
         scopeLabel="审核工作台"
       />
     </div>
+  );
+}
+
+export function ReviewStaleData({
+  active = true,
+  children,
+  onRetry,
+}: Readonly<{
+  active?: boolean;
+  children: ReactNode;
+  onRetry: () => void | Promise<unknown>;
+}>) {
+  return (
+    <WorkshopStaleData
+      active={active}
+      description="本次刷新失败。为避免基于过期审核状态操作，领取、决定与发布重试已暂停。"
+      legend="过期审核数据；操作已暂停"
+      onRetry={onRetry}
+    >
+      {children}
+    </WorkshopStaleData>
   );
 }

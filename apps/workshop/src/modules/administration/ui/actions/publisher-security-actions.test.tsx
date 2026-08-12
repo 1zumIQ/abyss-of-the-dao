@@ -8,6 +8,7 @@ import type { WorkshopPublisherDetailReadModelV1 } from '@/modules/identity/doma
 import { PublisherSecurityActions } from './publisher-security-actions';
 
 const shell = vi.hoisted(() => ({
+  readModelChanged: vi.fn(),
   sendWorkshopMutation: vi.fn(),
 }));
 
@@ -39,6 +40,7 @@ const publisher: Pick<
 
 beforeEach(() => {
   shell.sendWorkshopMutation.mockReset();
+  shell.readModelChanged.mockReset();
   shell.sendWorkshopMutation.mockResolvedValue({
     schemaVersion: 1,
     data: {
@@ -117,6 +119,26 @@ describe('PublisherSecurityActions high-risk policy', () => {
         /自操作警告：这是你当前登录的账号；确认后当前账号可能立即失去管理区访问权/u,
       );
     expect(shell.sendWorkshopMutation).not.toHaveBeenCalled();
+  });
+
+  it('keeps a committed result when the projection refresh fails', async () => {
+    shell.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    render(
+      <PublisherSecurityActions
+        onReadModelChanged={shell.readModelChanged}
+        publisher={publisher}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '原因' }), {
+      target: { value: 'Security review requires this change' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '继续确认' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认封禁' }));
+
+    expect(await screen.findByText(
+      '操作已记录，但最新账号状态读取失败。请重新读取后确认。',
+    )).toBeInTheDocument();
+    expect(shell.sendWorkshopMutation).toHaveBeenCalledOnce();
   });
 
   it('discards a prepared action when the read model becomes stale', () => {

@@ -2,7 +2,6 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -11,6 +10,9 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
+import {
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
@@ -474,9 +476,9 @@ export function VersionSubmissionWorkspace({
                     >
                       <p className="c-release-rejection__message">{feedback.message}</p>
                       <div className="c-release-rejection__meta">
-                        <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
+                        <WorkshopNavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
                           前往{locatorLinkLabel(feedback.locator)}
-                        </Link>
+                        </WorkshopNavigationLink>
                       </div>
                     </li>
                   ))}
@@ -558,12 +560,12 @@ export function VersionSubmissionWorkspace({
                         <p className="c-ed-issues__message">
                           {validationFindingMessage(finding)}
                         </p>
-                        <Link
+                        <WorkshopNavigationLink
                           className="c-ed-issues__link"
                           href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                         >
                           前往{locatorLinkLabel(finding.locator)}
-                        </Link>
+                        </WorkshopNavigationLink>
                       </li>
                     ))}
                   </ul>

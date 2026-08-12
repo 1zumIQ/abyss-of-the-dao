@@ -36,6 +36,9 @@ vi.mock('@/modules/shell/ui', () => ({
       {forbiddenActions}
     </>
   ),
+  WorkshopNavigationLink: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 
 describe('AdministrationDataFailure', () => {
@@ -73,9 +76,24 @@ describe('AdministrationDataFailure', () => {
   it('uses the not-found route only for a genuinely missing resource', () => {
     expect(() => AdministrationDataFailure({
       error: new WorkshopDataError('http', '不存在', 404),
+      notFoundWhenMissing: true,
       reset: vi.fn(),
       returnTo: '/workshop/admin/packages',
     })).toThrow('not found');
     expect(mocks.notFound).toHaveBeenCalledOnce();
+  });
+
+  it('presents a missing collection endpoint as a service failure', () => {
+    render(
+      <AdministrationDataFailure
+        error={new WorkshopDataError('http', '不存在', 404)}
+        reset={vi.fn()}
+        returnTo="/workshop/admin/packages"
+      />,
+    );
+
+    expect(mocks.notFound).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: '当前账号没有管理权限' }))
+      .toBeInTheDocument();
   });
 });

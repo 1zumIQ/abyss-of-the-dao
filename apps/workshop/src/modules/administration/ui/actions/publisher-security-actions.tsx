@@ -17,6 +17,7 @@ import {
 import {
   HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   sendWorkshopMutation,
 } from '@/modules/shell/ui';
 
@@ -208,8 +209,13 @@ function PublisherSecurityActionsForm({
       reusableIdentity.current = null;
       setPrepared(null);
       formRef.current?.reset();
-      setMessage({ kind: 'success', text: '操作已记录，正在刷新当前状态。' });
-      await onReadModelChanged?.();
+      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
+      setMessage(refreshed
+        ? { kind: 'success', text: '操作已记录，当前状态已刷新。' }
+        : {
+            kind: 'error',
+            text: '操作已记录，但最新账号状态读取失败。请重新读取后确认。',
+          });
     } catch (error) {
       setPrepared(null);
       const conflict = administrationConflictPresentation(error);
@@ -222,7 +228,9 @@ function PublisherSecurityActionsForm({
               '操作未完成，请检查原因后重试。',
             ),
       });
-      if (conflict !== null) await onReadModelChanged?.();
+      if (conflict !== null) {
+        await refreshWorkshopProjection(onReadModelChanged);
+      }
     } finally {
       setPending(false);
     }

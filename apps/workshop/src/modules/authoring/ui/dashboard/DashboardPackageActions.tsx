@@ -2,7 +2,6 @@
 
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -13,6 +12,10 @@ import type {
 } from '@/modules/authoring/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 import { packagePageRoute } from '@/modules/registry/domain';
+import {
+  refreshWorkshopProjection,
+  WorkshopNavigationLink,
+} from '@/modules/shell/ui';
 import {
   WorkshopModal,
   WorkshopModalClose,
@@ -136,10 +139,13 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     try {
       await deleteUnpublishedPackage(item.packageRecordId);
       setDeleteOpen(false);
-      await Promise.all(
+      const refreshed = await refreshWorkshopProjection(() => Promise.all(
         workshopDataInvalidations.authoringPackageChanged()
           .map((key) => mutate(key)),
-      );
+      ));
+      if (!refreshed) {
+        setMessage('草稿已删除，但作品列表刷新失败。请重新读取页面确认最新状态。');
+      }
       setPending(null);
     } catch (error) {
       setDeleteError(presentWorkshopAuthoringFailure(error, '暂时无法删除草稿'));
@@ -181,7 +187,9 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     }
     return (
       <Button asChild size="sm">
-        <Link href={actionHref(action, item)}>{ACTION_LABELS[action.kind]}</Link>
+        <WorkshopNavigationLink href={actionHref(action, item)}>
+          {ACTION_LABELS[action.kind]}
+        </WorkshopNavigationLink>
       </Button>
     );
   }
@@ -193,7 +201,9 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
         <DashboardActionMenu label={`${item.displayName || item.slug} 的更多操作`}>
           {item.latestRelease ? (
             <DashboardActionMenuItem asChild>
-              <Link href={packagePageRoute(item.packageId)}>查看公开页</Link>
+              <WorkshopNavigationLink href={packagePageRoute(item.packageId)}>
+                查看公开页
+              </WorkshopNavigationLink>
             </DashboardActionMenuItem>
           ) : (
             <DashboardActionMenuItem disabled>

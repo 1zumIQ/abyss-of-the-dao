@@ -54,6 +54,19 @@ export function presentWorkshopMutationFailure(
   }
 }
 
+/** Keeps a committed command distinct from a later projection refresh. */
+export async function refreshWorkshopProjection(
+  refresh?: () => void | Promise<unknown>,
+): Promise<boolean> {
+  if (!refresh) return true;
+  try {
+    await refresh();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendWorkshopMutation<Result>(input: Readonly<{
   pathname: string;
   method?: 'DELETE' | 'POST' | 'PUT';

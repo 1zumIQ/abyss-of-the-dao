@@ -1,11 +1,10 @@
-import Link from 'next/link';
-
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
   ReviewSubmissionDetailTransportV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+import { ReviewNavigationLink } from '../review-navigation-link';
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
@@ -90,7 +89,7 @@ export function ValidationReport({
           <p className="c-review-empty">报告没有校验发现。</p>
         ) : findings === null ? (
           <div>
-            <Link
+            <ReviewNavigationLink
               className="c-button c-button--outline"
               href={reviewSubmissionPagePath(submissionId, {
                 kind: 'validation',
@@ -98,7 +97,7 @@ export function ValidationReport({
               })}
             >
               查看 {validation.findingCount} 项校验发现
-            </Link>
+            </ReviewNavigationLink>
           </div>
         ) : (
           <ol className="c-review-findings">
@@ -128,7 +127,7 @@ export function ValidationReport({
         )}
         {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
           <div className="c-review-pagination">
-            <Link
+            <ReviewNavigationLink
               className="c-button c-button--outline"
               href={reviewSubmissionPagePath(submissionId, {
                 kind: 'validation',
@@ -136,7 +135,7 @@ export function ValidationReport({
               })}
             >
               下一页校验发现
-            </Link>
+            </ReviewNavigationLink>
           </div>
         ) : null}
       </div>

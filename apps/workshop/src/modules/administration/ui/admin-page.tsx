@@ -1,6 +1,7 @@
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
+
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import {
   cardManifestAdministrationRoute,
@@ -30,42 +31,41 @@ export function AdministrationPage({
         actions={
           <>
             <Button asChild variant="ghost">
-              <Link href="/workshop/review" prefetch={false}>
+              <WorkshopNavigationLink href="/workshop/review">
                 审核工作台
-              </Link>
+              </WorkshopNavigationLink>
             </Button>
             <Button asChild variant="ghost">
-              <Link href="/workshop/dashboard">创作中心</Link>
+              <WorkshopNavigationLink href="/workshop/dashboard">
+                创作中心
+              </WorkshopNavigationLink>
             </Button>
           </>
         }
       />
       <nav aria-label="管理区导航" className="c-admin-tabs">
         <div className="c-segmented" role="group">
-          <Link
+          <WorkshopNavigationLink
             aria-current={section === 'packages' ? 'page' : undefined}
             className="c-segmented__item"
             href={packageGovernanceRoute()}
-            prefetch={false}
           >
             内容管理
-          </Link>
-          <Link
+          </WorkshopNavigationLink>
+          <WorkshopNavigationLink
             aria-current={section === 'publishers' ? 'page' : undefined}
             className="c-segmented__item"
             href={publisherAdministrationListRoute()}
-            prefetch={false}
           >
             发布者管理
-          </Link>
-          <Link
+          </WorkshopNavigationLink>
+          <WorkshopNavigationLink
             aria-current={section === 'card-manifests' ? 'page' : undefined}
             className="c-segmented__item"
             href={cardManifestAdministrationRoute()}
-            prefetch={false}
           >
             卡片清单
-          </Link>
+          </WorkshopNavigationLink>
         </div>
       </nav>
       {children}

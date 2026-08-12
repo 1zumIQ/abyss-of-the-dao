@@ -15,6 +15,7 @@ import { uploadAndAttachImage } from './image-upload';
 import { submitDraft } from './release';
 import {
   presentWorkshopAuthoringFailure,
+  WorkshopAuthoringValidationError,
   WorkshopAuthoringApiError,
 } from './request';
 import {
@@ -63,9 +64,13 @@ describe('Workshop authoring failure presentation', () => {
 
   it('preserves local validation guidance', () => {
     expect(presentWorkshopAuthoringFailure(
-      new TypeError('图片文件不能为空。'),
+      new WorkshopAuthoringValidationError('图片文件不能为空。'),
       '图片上传失败',
     )).toBe('图片文件不能为空。');
+    expect(presentWorkshopAuthoringFailure(
+      new TypeError('Expected a canonical Workshop CSS path'),
+      '操作失败',
+    )).toBe('操作失败');
   });
 });
 

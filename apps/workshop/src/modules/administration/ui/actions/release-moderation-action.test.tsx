@@ -209,6 +209,20 @@ describe('ReleaseModerationAction', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('keeps a committed result when the projection refresh fails', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(releaseOutcome());
+    mocks.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(
+      '版本状态已保存，但最新管理数据读取失败。请重新读取后确认同步状态。',
+    )).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('keeps its mutation ID when a valid success belongs to another target', async () => {
     mocks.sendMutation
       .mockResolvedValueOnce(releaseOutcome({ packageRecordId: mutationIds[1] }))
