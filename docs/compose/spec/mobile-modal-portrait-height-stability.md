@@ -1,14 +1,24 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: dev-cf
-commits:
+commits: 0ff2da10222a221f6938947ac137d5fdcd289fda..c9387f64774c4d94adae8b297f02dce7a77626e1
 ---
 
 # 移动端画像切换弹窗高度稳定性
 
 ## Report
+
+**What was built** — 移动端人物 modal 外框现在固定使用统一的 `94dvh` 高度预算，不再跟随画像比例参与高度动画。画像切换仍由媒体区域按当前比例执行原有高度动画和图片交接，内部可滚动内容区吸收剩余空间；竖向 portrait switch 与 preview 因此外框和定位基准稳定，不再随整张 modal 上下闪烁跳动。桌面端比例驱动的横向宽度重排、路由滑动/淡入淡出、预览动画均保持原样。
+
+**Verification** — 修复前以 `PLAYWRIGHT_BASE_URL=https://daoyuan.mayuworld.com pnpm exec playwright test e2e/modal-portrait-switch.spec.ts --project=chromium-mobile --grep 'mobile modal frame stays stable'` 运行新增回归用例，按预期 FAIL 并测得 modal top 位移 `77.46875px`。修复后以本地 Cloudflare Wiki 运行完整 `e2e/modal-portrait-switch.spec.ts`，3/3 PASS（稳定外框、竖向 rail/触摸拖动、短暂 preview/variant stack）；相关组件测试 3 文件 / 103 测试 PASS；Wiki typecheck、Wiki lint、根 typecheck 与 E2E ESLint PASS；`390×844` 浏览器视觉检查 PASS。pre-commit 全量 affected gate 中 1544 条 Wiki 测试断言全部通过，但两次都由未改动的 `useModalRouteSession.test.tsx` RAF mock 在全量并行结束时触发 `Maximum call stack size exceeded` 未处理错误；该文件单独运行 29/29 PASS，记录为 `PRE-EXISTING/full-suite-only`。独立 reviewer 对 `0ff2da102..c9387f647` 的规格符合性、正确性与代码库一致性审查通过，无 critical。
+
+**Journey log** —
+- 线上 `390×844` 复现显示第 8 张与第 1 张画像会让 modal 高度在约 `793px` 与 `730px` 间变化，同时顶部从约 `20px` 移到 `44px`；较矮地址栏视口可能因双方同时命中媒体高度上限而掩盖问题。
+- 根因是画像比例变量同时驱动媒体区域和 backdrop 居中的外框高度；稳定外框、让可滚动内容吸收余量即可保留媒体动画而切断文档流跳动。
+- 新增 E2E 在修复前线上版本可靠失败，修复后对动画中约 `100/250/500ms` 三个采样点验证 modal top/height 稳定，同时确认媒体高度实际变化。
+- 完整 Wiki 并行测试的 RAF mock 栈溢出连续复现，但目标文件单跑稳定通过，且变更没有触及滚动锁或测试 mock；未把无关测试基础设施修复扩入本特性。
 
 ## [S1] Problem
 
@@ -33,5 +43,5 @@ commits:
 
 ## Tasks
 
-- [ ] T1: 将移动端人物 modal 外框改为稳定视口高度，并从外框过渡中移除高度动画 — acceptance: 切换不同比例画像后 modal top/height 不变，媒体区域仍按比例过渡；展开/收起行为保持可用 (covers: S2)
-- [ ] T2: 增加移动端画像切换布局回归测试并运行相关单元/E2E 验证 — acceptance: 自动化证明媒体高度变化而 modal 几何稳定，既有竖向画像选择器与预览测试通过 (covers: S2; depends: T1)
+- [x] T1: 将移动端人物 modal 外框改为稳定视口高度，并从外框过渡中移除高度动画 — acceptance: 切换不同比例画像后 modal top/height 不变，媒体区域仍按比例过渡；展开/收起行为保持可用 (covers: S2)
+- [x] T2: 增加移动端画像切换布局回归测试并运行相关单元/E2E 验证 — acceptance: 自动化证明媒体高度变化而 modal 几何稳定，既有竖向画像选择器与预览测试通过 (covers: S2; depends: T1)
