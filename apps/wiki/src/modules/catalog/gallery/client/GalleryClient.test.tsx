@@ -39,6 +39,9 @@ const prefetchMock = vi.hoisted(() => vi.fn());
 const pendingMainNavigationHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
+const nextSearchParamsOverride = vi.hoisted(() => ({
+  current: undefined as string | undefined,
+}));
 const LATEST_RANKINGS_HREF = '/applause/rankings/weekly/2026-W31' as const;
 const gallerySearchStateOverride = vi.hoisted(() => ({
   current: null as null | {
@@ -57,7 +60,9 @@ const gallerySearchStateOverride = vi.hoisted(() => ({
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => new URLSearchParams(
+    nextSearchParamsOverride.current ?? window.location.search,
+  ),
 }); });
 
 vi.mock('next/link', async () => {
@@ -596,6 +601,7 @@ describe('GalleryClient', () => {
     pushMock.mockClear();
     prefetchMock.mockClear();
     pendingMainNavigationHref.current = undefined;
+    nextSearchParamsOverride.current = undefined;
     gallerySearchStateOverride.current = null;
     resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
@@ -680,9 +686,10 @@ describe('GalleryClient', () => {
     expect(screen.getByText('韩立')).toBeInTheDocument();
   });
 
-  it('restores ranked sorting from the URL and preserves it in modal route scope', async () => {
+  it('restores ranked sorting from the browser URL when force-static hides Next search params', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51?sort=ranked');
+    nextSearchParamsOverride.current = '';
     const store = createWeeklyRankingStore(new Map([
       [lin.id, 30],
       [han.id, 20],
@@ -699,11 +706,35 @@ describe('GalleryClient', () => {
     expect(names).toEqual(['林若悠', '韩立', '乔梦玉']);
     expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
 
+    await user.click(screen.getByRole('button', { name: '随机' }));
+    await waitFor(() => {
+      expect(window.location.search).toBe('');
+      expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
+    });
+    await user.click(screen.getByRole('button', { name: '周榜' }));
+    await waitFor(() => {
+      expect(window.location.search).toBe('?sort=ranked');
+      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
     await user.click(screen.getByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
+  });
+
+  it('cleans the home redirect marker from the browser URL under force-static', async () => {
+    window.history.replaceState({}, '', '/v51?sort=legacy&fromHome=true');
+    nextSearchParamsOverride.current = '';
+
+    renderGallery();
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('?sort=legacy');
+      expect(screen.getByRole('button', { name: '传统' })).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 
   it('restores legacy sorting, injects the SSR previous-week top row, and preserves modal scope', async () => {
