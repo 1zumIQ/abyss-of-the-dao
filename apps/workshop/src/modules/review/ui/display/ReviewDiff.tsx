@@ -1,3 +1,5 @@
+'use client';
+
 import type { Route } from 'next';
 
 import type { PackageIdentityV1 } from '@/modules/content/domain';
