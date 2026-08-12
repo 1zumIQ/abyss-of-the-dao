@@ -1,25 +1,36 @@
 'use client';
 
-import { useId, type ChangeEvent } from 'react';
+import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import type { EphemeralWorkshopPreviewFileSelection } from './useEphemeralWorkshopPreviewFile';
 import styles from './workshop-preview-panel.module.css';
 
-export interface WorkshopPreviewFilePickerProps {
-  preview: WorkshopPreviewContextValue;
-  selection: EphemeralWorkshopPreviewFileSelection;
-  compact?: boolean;
+export interface WorkshopPreviewFilePickerRenderProps {
+  /** 页头操作槽:文件选择触发按钮(含隐藏 file input)。 */
+  action: ReactNode;
+  /** setup 槽:文件状态行与提示。 */
+  details: ReactNode;
 }
 
+export interface WorkshopPreviewFilePickerProps {
+  children(props: WorkshopPreviewFilePickerRenderProps): ReactNode;
+  preview: WorkshopPreviewContextValue;
+  selection: EphemeralWorkshopPreviewFileSelection;
+}
+
+/**
+ * The independent Workshop deployment accepts a local JSON file, mirroring
+ * the Tavern embed's snapshot picker: both yield a header action and a
+ * setup-bar detail strip for the same shared Worker session, so the
+ * deployment surface only swaps the picker.
+ */
 export function WorkshopPreviewFilePicker({
+  children,
   preview,
   selection,
-  compact = false,
 }: WorkshopPreviewFilePickerProps) {
-  const headingId = useId();
   const inputId = useId();
   const descriptionId = useId();
   const { state } = preview;
@@ -34,61 +45,54 @@ export function WorkshopPreviewFilePicker({
     await selection.importFile(file);
   }
 
-  return (
-    <section
-      aria-labelledby={headingId}
-      className={styles.filePanel}
-      data-compact={compact || undefined}
-      data-has-card={hasCard || undefined}
-    >
-      <WorkshopSectionHead
-        className={styles.componentHead}
-        compact
-        description="SillyTavern 角色卡 JSON，最大 16 MiB"
-        descriptionId={descriptionId}
-        headingId={headingId}
-        title="选择角色卡"
+  const action = (
+    <>
+      <label
+        className={styles.filePicker}
+        data-disabled={fileSelectionDisabled || undefined}
+        htmlFor={inputId}
+      >
+        <span>
+          {importing
+            ? '正在本地读取'
+            : state.readOnly
+              ? '刷新后重新选择'
+              : hasCard ? '更换 JSON 文件' : '选择 JSON 文件'}
+        </span>
+      </label>
+      <input
+        accept=".json,application/json"
+        aria-describedby={descriptionId}
+        className={styles.fileInput}
+        disabled={fileSelectionDisabled}
+        id={inputId}
+        onChange={(event) => {
+          void handleFileChange(event);
+        }}
+        ref={inputRef}
+        type="file"
       />
+    </>
+  );
 
-      <p className={styles.fileName} aria-live="polite">
+  const details = (
+    <p className={styles.fileStrip}>
+      <span aria-live="polite" className={styles.fileName}>
         {selectedFileName
           ? `已读取：${selectedFileName}`
           : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
-      </p>
-
-      <div className={styles.fileBody}>
-        <label
-          className={styles.filePicker}
-          data-disabled={fileSelectionDisabled || undefined}
-          htmlFor={inputId}
-        >
-          <span>
-            {importing
-              ? '正在本地读取'
-              : state.readOnly
-                ? '刷新后重新选择'
-                : hasCard ? '更换 JSON 文件' : '选择 JSON 文件'}
-          </span>
-        </label>
-        <input
-          accept=".json,application/json"
-          aria-describedby={descriptionId}
-          className={styles.fileInput}
-          disabled={fileSelectionDisabled}
-          id={inputId}
-          onChange={(event) => {
-            void handleFileChange(event);
-          }}
-          ref={inputRef}
-          type="file"
-        />
-      </div>
-
-      {hasCard ? (
-        <p className={styles.replaceNote}>
-          更换文件后，当前调整会重置。
-        </p>
-      ) : null}
-    </section>
+      </span>
+      <span
+        className={styles.fileHint}
+        data-tone={hasCard ? 'warning' : undefined}
+        id={descriptionId}
+      >
+        {hasCard
+          ? '更换文件后，当前调整会重置。'
+          : 'SillyTavern 角色卡 JSON，最大 16 MiB'}
+      </span>
+    </p>
   );
+
+  return children({ action, details });
 }

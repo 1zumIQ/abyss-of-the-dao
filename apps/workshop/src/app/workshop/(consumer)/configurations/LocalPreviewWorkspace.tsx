@@ -3,19 +3,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import {
+  LocalPreviewDiagnosticOverlay,
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
 import {
   WorkshopPreviewActions,
+  WorkshopPreviewFilePicker,
   WorkshopPreviewGraphSurface,
+  WorkshopTavernSnapshotPicker,
   workshopPreviewHeaderStats,
 } from '@/modules/local-preview/ui/panel';
-import {
-  WorkshopPreviewFilePicker,
-} from '@/modules/local-preview/ui/panel/WorkshopPreviewFilePicker';
-import {
-  WorkshopTavernSnapshotPicker,
-} from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
 import {
   useEphemeralWorkshopPreviewFile,
   type EphemeralWorkshopPreviewFileSelection,
@@ -26,7 +23,6 @@ import {
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   useWorkshopEmbedMode,
-  type WorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
@@ -59,33 +55,11 @@ function LocalPreviewPageHeader({
 }
 
 /**
- * The Tavern iframe ("embed") flows snapshot capture through the bridge,
- * while the independent Workshop deployment must accept a local JSON file.
- *
- * Both pickers target the same shared Worker session, so showing both is
- * redundant — and inside a Tavern iframe the manual JSON file picker is a
- * dead path because the user already has the role loaded by Tavern. Render
- * the one path that actually works for the deployment surface.
+ * Both deployment surfaces yield the same two slots: the header action
+ * (Tavern bridge capture / local JSON file trigger) and a slim setup-bar
+ * strip (apply actions / file status). Rendering stays uniform regardless
+ * of which picker is driving the session.
  */
-export function LocalPreviewWorkspaceCardPicker({
-  mode,
-  preview,
-  selection,
-}: Readonly<{
-  mode: WorkshopEmbedMode;
-  preview: WorkshopPreviewContextValue;
-  selection: EphemeralWorkshopPreviewFileSelection;
-}>) {
-  if (mode === 'embed') return null;
-  return (
-    <WorkshopPreviewFilePicker
-      compact
-      preview={preview}
-      selection={selection}
-    />
-  );
-}
-
 function LocalPreviewWorkspaceLayout({
   headerAction,
   preview,
@@ -99,49 +73,60 @@ function LocalPreviewWorkspaceLayout({
 }>) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
+  const { projection } = preview.state;
 
   return (
-    <>
+    <div className={styles.viewport}>
       <LocalPreviewPageHeader action={headerAction} />
       <section
         aria-labelledby="local-preview-page-title"
         className={styles.workspace}
       >
         {setup ? <div className={styles.setupBar}>{setup}</div> : null}
+        {preview.error ? (
+          <div className={styles.noticeColumn}>
+            <WorkshopNotice role="alert" tone="warning">
+              {preview.error.message}
+            </WorkshopNotice>
+          </div>
+        ) : null}
         <div className={styles.projections}>
-          {preview.error ? (
-            <div className={styles.noticeColumn}>
-              <WorkshopNotice role="alert" tone="warning">
-                {preview.error.message}
-              </WorkshopNotice>
-            </div>
-          ) : null}
           <div className={styles.mainColumn}>
             <WorkshopPreviewGraphSurface
               active
               headerStats={workshopPreviewHeaderStats(preview.state)}
               onSelectedNodeIdChange={setSelectedNodeId}
-              projection={preview.state.projection}
+              projection={projection}
+              renderOverlay={false}
             />
             <WorkshopPreviewActions busy={busy} preview={preview} />
           </div>
           <div className={styles.inspectorColumn}>
-            <LocalPreviewSelectedNodeInspector
-              applyPackageContentAction={preview.actions.applyPackageContent}
-              applySwitchAction={preview.actions.applyDirectSwitch}
-              checking={busy || preview.state.analysis.status === 'checking'}
-              graph={preview.state.projection.graph}
-              loadEntryContentDetail={preview.localDetails.loadEntryContent}
-              loadNodeDetail={preview.localDetails.loadNode}
-              revision={preview.revision}
-              selectedNodeId={selectedNodeId}
-              setPackageIntent={preview.actions.setPackageIntent}
-            />
+            <div className={styles.inspectorOverlaySlot}>
+              <LocalPreviewDiagnosticOverlay
+                nodes={projection.graph.nodes}
+                overlay={projection.overlay}
+                variant="floating"
+              />
+            </div>
+            <div className={styles.inspectorBody}>
+              <LocalPreviewSelectedNodeInspector
+                applyPackageContentAction={preview.actions.applyPackageContent}
+                applySwitchAction={preview.actions.applyDirectSwitch}
+                checking={busy || preview.state.analysis.status === 'checking'}
+                graph={projection.graph}
+                loadEntryContentDetail={preview.localDetails.loadEntryContent}
+                loadNodeDetail={preview.localDetails.loadNode}
+                revision={preview.revision}
+                selectedNodeId={selectedNodeId}
+                setPackageIntent={preview.actions.setPackageIntent}
+              />
+            </div>
           </div>
         </div>
       </section>
-      <LocalPreviewDiffDrawer diff={preview.state.projection.diff} />
-    </>
+      <LocalPreviewDiffDrawer diff={projection.diff} />
+    </div>
   );
 }
 
@@ -157,33 +142,29 @@ export function LocalPreviewWorkspaceView({
     void preview.actions.start();
   }, [preview.actions]);
 
-  if (embedMode === 'embed') {
-    return (
-      <WorkshopTavernSnapshotPicker preview={preview}>
-        {({ action, details }) => (
-          <LocalPreviewWorkspaceLayout
-            headerAction={action}
-            preview={preview}
-            selection={selection}
-            setup={details}
-          />
-        )}
-      </WorkshopTavernSnapshotPicker>
-    );
-  }
-
-  return (
+  const renderLayout = ({
+    action,
+    details,
+  }: Readonly<{
+    action: ReactNode;
+    details: ReactNode;
+  }>) => (
     <LocalPreviewWorkspaceLayout
+      headerAction={action}
       preview={preview}
       selection={selection}
-      setup={(
-        <LocalPreviewWorkspaceCardPicker
-          mode={embedMode}
-          preview={preview}
-          selection={selection}
-        />
-      )}
+      setup={details}
     />
+  );
+
+  return embedMode === 'embed' ? (
+    <WorkshopTavernSnapshotPicker preview={preview}>
+      {renderLayout}
+    </WorkshopTavernSnapshotPicker>
+  ) : (
+    <WorkshopPreviewFilePicker preview={preview} selection={selection}>
+      {renderLayout}
+    </WorkshopPreviewFilePicker>
   );
 }
 
