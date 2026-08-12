@@ -1,14 +1,57 @@
 ---
 feature: workshop-error-experience
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: compose/workshop-error-experience
-commits: 9c695c91522908363494abb72b43d0457c986d9c..<delivery-head>
+commits: 9c695c91522908363494abb72b43d0457c986d9c..efc9b9f89
 ---
 
 # Workshop Error Experience
 
 ## Report
+
+### Delivery summary
+
+- Corrected review access semantics so only a missing verified session is `401`;
+  authenticated accounts without a Workshop profile or review capability receive
+  `403`, while genuine missing resources retain `404`.
+- Added a shared safe failure model for queries, mutations and route exceptions,
+  including bounded session reconciliation, stale-data preservation, access-driven
+  cache withdrawal and context-appropriate recovery actions.
+- Kept committed commands separate from projection refresh failures, disabled
+  correctness-sensitive operations while data is stale, and closed Portal-based
+  high-risk confirmations before stale state can submit an old token.
+- Consolidated seven route error boundaries and stopped Next.js prefetch for protected
+  Workshop destinations without hiding links or changing embed navigation behavior.
+
+### Verification
+
+- Focused failure, access, mutation, stale-state, navigation and route-boundary
+  regressions passed; the final Portal race regression passed in 3 files / 11 tests.
+- `pnpm check` passed all 43 tasks; commit gates passed all 42 affected tasks and module
+  boundaries for 3306 production sources. Workshop unit coverage passed 441 files / 3399
+  tests, plus workflow and Cloudflare Worker suites.
+- `pnpm build:cloudflare` and `pnpm build:vercel` both passed after the final fix.
+- Artifact-preview browser verification confirmed an authenticated non-reviewer gets
+  `403` with “当前账号没有审核权限”, not a login prompt; public `/workshop` generated no
+  protected admin, review, authoring or draft requests.
+- Independent review found four initial delivery blockers and one follow-up Portal
+  race. After fixes and re-verification, final review reported no critical or
+  noncritical findings and approved `efc9b9f89` for delivery.
+
+### Journey
+
+- Reproduced the mismatch against the real authenticated browser session and traced it
+  to the review service conflating absent sessions with absent Workshop actors.
+- Settled the failure taxonomy and recovery rules before implementation, including the
+  one-refresh/one-retry authentication reconciliation limit.
+- Replaced route-specific patches with shared Workshop primitives while preserving
+  route ownership, API contracts and private-cache authority.
+- Used independent review to expose stale mutation, collection `404`, refresh outcome,
+  protected prefetch and Portal confirmation edge cases, then closed each with focused
+  regressions.
+- Verified the complete journey across type/lint/test gates, both deployment runtimes
+  and a real browser session before marking the feature delivered.
 
 ## [S1] Problem
 
@@ -135,11 +178,11 @@ the actual recovery.
 
 ## Tasks
 
-- [ ] T1: Correct review access semantics and add request/HTTP regressions — acceptance: a missing verified session returns `401`, an authenticated session without a Workshop profile or review capability returns `403`, and genuine missing resources retain `404` (covers: S2)
-- [ ] T2: Build the shared Workshop failure classifier and accessible presentation primitives — acceptance: expected query and transport failures resolve to safe copy and explicit actions without rendering raw server detail (covers: S3, S4)
-- [ ] T3: Add bounded authentication reconciliation to the private data scope — acceptance: an authenticated `401` forces one fresh session read and at most one query retry, then resolves to login, recovered data, or a session-synchronization state without looping (covers: S2, S3, S4; depends: T2)
-- [ ] T4: Migrate review, administration and other private query states to the shared model — acceptance: initial failures use the shared full state, stale projections remain visible with unsafe controls disabled, and access failures withdraw private data (covers: S3, S4; depends: T2, T3)
-- [ ] T5: Normalize mutation transport feedback while preserving domain and command-outcome semantics — acceptance: common transport failures use consistent safe guidance, conflicts remain route-specific, and committed/unknown outcomes are not misreported or resubmitted (covers: S3, S4; depends: T2)
-- [ ] T6: Consolidate Workshop route error boundaries — acceptance: root, configurations, dashboard, create, drafts, review and administration render route-specific copy through one accessible retry component without exposing exception details or duplicate logging (covers: S5; depends: T2)
-- [ ] T7: Stop speculative private navigation work — acceptance: public destinations keep intent prefetching while administration/review destinations perform no full route prefetch before explicit navigation and retain current embedding security behavior (covers: S6)
-- [ ] T8: Verify the complete failure journey locally — acceptance: focused regressions, Workshop typecheck/lint, repository checks and both target builds pass or have explicit pre-existing blockers, and browser verification shows authenticated non-reviewers receive permission guidance with no speculative protected-data requests (covers: S7; depends: T1, T3, T4, T5, T6, T7)
+- [x] T1: Correct review access semantics and add request/HTTP regressions — acceptance: a missing verified session returns `401`, an authenticated session without a Workshop profile or review capability returns `403`, and genuine missing resources retain `404` (covers: S2)
+- [x] T2: Build the shared Workshop failure classifier and accessible presentation primitives — acceptance: expected query and transport failures resolve to safe copy and explicit actions without rendering raw server detail (covers: S3, S4)
+- [x] T3: Add bounded authentication reconciliation to the private data scope — acceptance: an authenticated `401` forces one fresh session read and at most one query retry, then resolves to login, recovered data, or a session-synchronization state without looping (covers: S2, S3, S4; depends: T2)
+- [x] T4: Migrate review, administration and other private query states to the shared model — acceptance: initial failures use the shared full state, stale projections remain visible with unsafe controls disabled, and access failures withdraw private data (covers: S3, S4; depends: T2, T3)
+- [x] T5: Normalize mutation transport feedback while preserving domain and command-outcome semantics — acceptance: common transport failures use consistent safe guidance, conflicts remain route-specific, and committed/unknown outcomes are not misreported or resubmitted (covers: S3, S4; depends: T2)
+- [x] T6: Consolidate Workshop route error boundaries — acceptance: root, configurations, dashboard, create, drafts, review and administration render route-specific copy through one accessible retry component without exposing exception details or duplicate logging (covers: S5; depends: T2)
+- [x] T7: Stop speculative private navigation work — acceptance: public destinations keep intent prefetching while administration/review destinations perform no full route prefetch before explicit navigation and retain current embedding security behavior (covers: S6)
+- [x] T8: Verify the complete failure journey locally — acceptance: focused regressions, Workshop typecheck/lint, repository checks and both target builds pass or have explicit pre-existing blockers, and browser verification shows authenticated non-reviewers receive permission guidance with no speculative protected-data requests (covers: S7; depends: T1, T3, T4, T5, T6, T7)
