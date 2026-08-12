@@ -10,12 +10,15 @@ import type {
   LocalPreviewUnifiedEntryDiffItemV1,
   LocalPreviewUnifiedNodeDiffItemV1,
 } from '@/modules/local-preview/ui/view-model';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import styles from './local-preview-visuals.module.css';
 
 export interface LocalPreviewUnifiedDiffProps {
   diff: LocalPreviewUnifiedDiffViewModelV1;
   className?: string;
+  /** 抽屉等自带标题的容器内渲染时隐藏自身头部,避免双标题。 */
+  hideHead?: boolean;
 }
 
 function enabledLabel(value: boolean | null): string {
@@ -59,24 +62,27 @@ function groupBadgeVariant(
 export function LocalPreviewUnifiedDiff({
   diff,
   className,
+  hideHead = false,
 }: LocalPreviewUnifiedDiffProps) {
   const headingId = useId();
   return (
     <section
-      aria-labelledby={headingId}
+      aria-labelledby={hideHead ? undefined : headingId}
       className={cn(styles.unifiedDiff, className)}
     >
-      <div className={styles.unifiedDiff__head}>
-        <div>
-          <h2 id={headingId}>调整内容</h2>
-        </div>
-        {diff.summary.hasChanges ? (
-          <div className={styles.unifiedDiff__counts} aria-label="差异统计">
-            <Badge variant="outline">{diff.summary.changedNodes} 项调整</Badge>
-            <Badge variant="outline">{diff.summary.changedEntries} 个条目</Badge>
-          </div>
-        ) : null}
-      </div>
+      {hideHead ? null : (
+        <WorkshopSectionHead
+          actions={diff.summary.hasChanges ? (
+            <>
+              <Badge variant="outline">{diff.summary.changedNodes} 项调整</Badge>
+              <Badge variant="outline">{diff.summary.changedEntries} 个条目</Badge>
+            </>
+          ) : undefined}
+          actionsLabel="差异统计"
+          headingId={headingId}
+          title="调整内容"
+        />
+      )}
 
       {!diff.summary.hasChanges ? (
         <div className={styles.unifiedDiff__empty}>

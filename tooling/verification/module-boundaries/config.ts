@@ -2442,6 +2442,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopSectionHead.tsx',
+        importPath: '@/modules/shell/ui/WorkshopSectionHead',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
       },
@@ -3577,6 +3582,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.session', to: 'workshop.registry.ui' },
   { from: 'workshop.local-preview.session', to: 'workshop.shell.ui' },
   { from: 'workshop.local-preview.components', to: 'workshop.local-preview.view-model' },
+  { from: 'workshop.local-preview.components', to: 'workshop.shell.ui' },
   { from: 'workshop.local-preview.components', to: 'ui.badge' },
   { from: 'workshop.local-preview.components', to: 'ui.button' },
   { from: 'workshop.local-preview.components', to: 'ui.cn' },

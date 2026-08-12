@@ -2,6 +2,7 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { RotateCcw } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
 import type {
@@ -11,6 +12,7 @@ import type {
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/ui/view-model';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import {
   LocalPreviewEntryContentDiff,
@@ -231,171 +233,174 @@ export function LocalPreviewNodeInspector({
 
   return (
     <section aria-labelledby={headingId} className={styles.nodeInspector}>
-      <div className={styles.nodeInspector__head}>
-        <div className={styles.nodeInspector__identity}>
-          <div className={styles.nodeInspector__meta}>
-            <Badge
-              className={styles.nodeInspector__kind}
-              variant={node.kind === 'component' ? 'secondary' : 'outline'}
-            >
+      <WorkshopSectionHead
+        actions={
+          <>
+            {nodeSwitchAvailable ? (
+              <Button
+                aria-checked={node.enabled.next === true}
+                aria-label={`${node.title}开关`}
+                disabled={mutationDisabled}
+                onClick={() => {
+                  const checked = node.enabled.next !== true;
+                  void runMutation(
+                    `node-switch:${node.nodeId}`,
+                    () => applySwitchAction({
+                      kind: 'set-node-enabled',
+                      target: { kind: node.kind, id: node.ownerId },
+                      enabled: checked,
+                    }),
+                    checked ? '已启用。' : '已停用。',
+                  );
+                }}
+                role="switch"
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {enabledLabel(node.enabled.next)}
+              </Button>
+            ) : (
+              <Badge variant="outline">
+                {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
+              </Badge>
+            )}
+            {node.canResetSwitchDefaults ? (
+              <Button
+                aria-label={`恢复${node.title}默认开关`}
+                disabled={mutationDisabled}
+                onClick={() => {
+                  void runMutation(
+                    `reset-node:${node.nodeId}`,
+                    () => applySwitchAction({
+                      kind: 'reset-node-switch-defaults',
+                      target: { kind: node.kind, id: node.ownerId },
+                    }),
+                    '已恢复默认开关。',
+                  );
+                }}
+                size="icon-xs"
+                title="恢复默认开关"
+                type="button"
+                variant="ghost"
+              >
+                <RotateCcw />
+              </Button>
+            ) : null}
+            {node.kind === 'package' ? (
+              <>
+                {node.membership.next
+                  && nextPackageVersion !== null
+                  && (node.hardPinned || node.canPinVersion) ? (
+                  <Button
+                    disabled={mutationDisabled}
+                    onClick={() => {
+                      void runMutation(
+                        `pin-node:${node.nodeId}`,
+                        () => setPackageIntent(
+                          node.ownerId,
+                          node.hardPinned
+                            ? { operation: 'add-unlocked' }
+                            : { operation: 'pin', version: nextPackageVersion },
+                        ),
+                        node.hardPinned
+                          ? '已改为自动选择版本。'
+                          : `已锁定 v${nextPackageVersion}。`,
+                      );
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {node.hardPinned
+                      ? '取消版本锁定'
+                      : `锁定 v${nextPackageVersion}`}
+                  </Button>
+                ) : null}
+                {node.canChangeMembership ? (
+                  <Button
+                    disabled={mutationDisabled}
+                    onClick={() => {
+                      const restoring = node.hardExcluded;
+                      const cancellingAddition = !node.membership.installed;
+                      void runMutation(
+                        `membership-node:${node.nodeId}`,
+                        () => setPackageIntent(node.ownerId, {
+                          operation: restoring || cancellingAddition
+                            ? 'clear'
+                            : 'remove',
+                        }),
+                        restoring
+                          ? '已保留当前安装。'
+                          : cancellingAddition
+                            ? '已取消加入。'
+                            : '已准备移除该扩展。',
+                      );
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {node.hardExcluded
+                      ? '保留已安装版本'
+                      : node.membership.installed
+                        ? '准备移除'
+                        : '取消准备安装'}
+                  </Button>
+                ) : null}
+                {node.canRestoreAllOriginal ? (
+                  <Button
+                    disabled={mutationDisabled}
+                    onClick={() => {
+                      void runMutation(
+                        `restore-node:${node.nodeId}`,
+                        () => installedPackageVersion === null
+                          ? Promise.resolve(false)
+                          : applyPackageContentAction(
+                              node.ownerId,
+                              installedPackageVersion,
+                              { kind: 'restore-package-original' },
+                            ),
+                        '已还原全部内容。',
+                      );
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    全部还原
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+          </>
+        }
+        headingId={headingId}
+        meta={
+          <div className={styles.nodeInspector__messageSlot} aria-live="polite">
+            {statusMessage ? (
+              <p className={styles.nodeInspector__message} role="status">
+                {statusMessage}
+              </p>
+            ) : null}
+          </div>
+        }
+        title={node.title}
+        titleExtras={
+          <>
+            <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
               {nodeKindLabel(node)}
             </Badge>
-            <p>
-              {node.versions.installed === null
-                ? '尚未安装'
-                : `已安装 v${node.versions.installed}`}
-              {node.versions.installed !== node.versions.next
-                ? `；调整后${node.versions.next === null ? '移除' : `为 v${node.versions.next}`}`
-                : ''}
-            </p>
-          </div>
-          <h3 id={headingId}>{node.title}</h3>
-        </div>
-        <div className={styles.nodeInspector__nodeActions}>
-          {nodeSwitchAvailable ? (
-            <Button
-              aria-checked={node.enabled.next === true}
-              aria-label={`${node.title}开关`}
-              disabled={mutationDisabled}
-              onClick={() => {
-                const checked = node.enabled.next !== true;
-                void runMutation(
-                  `node-switch:${node.nodeId}`,
-                  () => applySwitchAction({
-                    kind: 'set-node-enabled',
-                    target: { kind: node.kind, id: node.ownerId },
-                    enabled: checked,
-                  }),
-                  checked ? '已启用。' : '已停用。',
-                );
-              }}
-              role="switch"
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {enabledLabel(node.enabled.next)}
-            </Button>
-          ) : (
-            <Badge className={styles.nodeInspector__switchStatus} variant="outline">
-              {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
-            </Badge>
-          )}
-          {node.canResetSwitchDefaults ? (
-            <Button
-              aria-label={`恢复${node.title}默认开关`}
-              disabled={mutationDisabled}
-              onClick={() => {
-                void runMutation(
-                  `reset-node:${node.nodeId}`,
-                  () => applySwitchAction({
-                    kind: 'reset-node-switch-defaults',
-                    target: { kind: node.kind, id: node.ownerId },
-                  }),
-                  '已恢复默认开关。',
-                );
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              恢复默认开关
-            </Button>
-          ) : null}
-          {node.kind === 'package' ? (
-            <>
-              {node.membership.next
-                && nextPackageVersion !== null
-                && (node.hardPinned || node.canPinVersion) ? (
-                <Button
-                  disabled={mutationDisabled}
-                  onClick={() => {
-                    void runMutation(
-                      `pin-node:${node.nodeId}`,
-                      () => setPackageIntent(
-                        node.ownerId,
-                        node.hardPinned
-                          ? { operation: 'add-unlocked' }
-                          : { operation: 'pin', version: nextPackageVersion },
-                      ),
-                      node.hardPinned
-                        ? '已改为自动选择版本。'
-                        : `已锁定 v${nextPackageVersion}。`,
-                    );
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {node.hardPinned
-                    ? '取消版本锁定'
-                    : `锁定 v${nextPackageVersion}`}
-                </Button>
-              ) : null}
-              {node.canChangeMembership ? (
-                <Button
-                  disabled={mutationDisabled}
-                  onClick={() => {
-                    const restoring = node.hardExcluded;
-                    const cancellingAddition = !node.membership.installed;
-                    void runMutation(
-                      `membership-node:${node.nodeId}`,
-                      () => setPackageIntent(node.ownerId, {
-                        operation: restoring || cancellingAddition
-                          ? 'clear'
-                          : 'remove',
-                      }),
-                      restoring
-                        ? '已保留当前安装。'
-                        : cancellingAddition
-                          ? '已取消加入。'
-                          : '已准备移除该扩展。',
-                    );
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {node.hardExcluded
-                    ? '保留已安装版本'
-                    : node.membership.installed
-                      ? '准备移除'
-                      : '取消准备安装'}
-                </Button>
-              ) : null}
-              {node.canRestoreAllOriginal ? (
-                <Button
-                  disabled={mutationDisabled}
-                  onClick={() => {
-                    void runMutation(
-                      `restore-node:${node.nodeId}`,
-                      () => installedPackageVersion === null
-                        ? Promise.resolve(false)
-                        : applyPackageContentAction(
-                            node.ownerId,
-                            installedPackageVersion,
-                            { kind: 'restore-package-original' },
-                          ),
-                      '已还原全部内容。',
-                    );
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  全部还原
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      {statusMessage ? (
-        <p className={styles.nodeInspector__message} role="status" aria-live="polite">
-          {statusMessage}
-        </p>
-      ) : null}
+            {installedPackageVersion === null ? (
+              <span className={styles.nodeInspector__uninstalled}>尚未安装</span>
+            ) : (
+              <Badge className="c-mono" variant="outline">
+                v{installedPackageVersion}
+              </Badge>
+            )}
+          </>
+        }
+      />
 
       <div className={styles.nodeInspector__entries}>
         {visibleEntries.map((entry) => {
@@ -552,44 +557,39 @@ export function LocalPreviewNodeInspector({
 
       {entryPageCount > 1 ? (
         <nav aria-label={`${node.title}条目分页`} className={styles.nodeInspector__pagination}>
-          <div className={styles.nodeInspector__paginationMeta} aria-live="polite">
-            <span>
-              <strong>{entryPage + 1}</strong> / {entryPageCount} 页
-            </span>
-            <span>{node.entries.length} 项</span>
-          </div>
-          <div className={styles.nodeInspector__paginationActions}>
-            <Button
-              disabled={entryPage === 0}
-              onClick={() => {
-                setEntryPageState({
-                  nodeId: node.nodeId,
-                  page: entryPage - 1,
-                });
-                setSelectedDetailEntryId(null);
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              上一页
-            </Button>
-            <Button
-              disabled={entryPage === entryPageCount - 1}
-              onClick={() => {
-                setEntryPageState({
-                  nodeId: node.nodeId,
-                  page: entryPage + 1,
-                });
-                setSelectedDetailEntryId(null);
-              }}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              下一页
-            </Button>
-          </div>
+          <Button
+            disabled={entryPage === 0}
+            onClick={() => {
+              setEntryPageState({
+                nodeId: node.nodeId,
+                page: entryPage - 1,
+              });
+              setSelectedDetailEntryId(null);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            上一页
+          </Button>
+          <span className={styles.nodeInspector__paginationMeta} aria-live="polite">
+            <strong>{entryPage + 1}</strong> / {entryPageCount} 页 · 共 {node.entries.length} 项
+          </span>
+          <Button
+            disabled={entryPage === entryPageCount - 1}
+            onClick={() => {
+              setEntryPageState({
+                nodeId: node.nodeId,
+                page: entryPage + 1,
+              });
+              setSelectedDetailEntryId(null);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            下一页
+          </Button>
         </nav>
       ) : null}
 

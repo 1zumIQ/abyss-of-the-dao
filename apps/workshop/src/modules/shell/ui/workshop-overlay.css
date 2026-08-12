@@ -1,4 +1,5 @@
-/* Workshop overlay family: shared chrome, distinct centered-modal and right-drawer geometry. */
+/* Workshop overlay family: shared chrome, distinct centered-modal, right-drawer and
+   bottom-drawer geometry. */
 .c-dialog__overlay.c-workshop-overlay__backdrop,
 [data-slot="sheet-overlay"].c-workshop-overlay__backdrop {
   background: color-mix(in srgb, var(--bg) 78%, transparent);
@@ -51,6 +52,21 @@
   --workshop-drawer-width: 21rem;
 }
 
+/* Bottom drawer: anchored flush to the bottom edge, centered with a wide max width,
+   top corners rounded and bottom edge flat/borderless so it reads as sliding up
+   from the bottom of the viewport. */
+.c-workshop-overlay__surface--drawer[data-side="bottom"] {
+  inset-inline: max(var(--workshop-gutter), calc((100% - 88rem) / 2));
+  width: auto;
+  max-width: none;
+  max-height: min(76dvh, 60rem);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  border-bottom-width: 0;
+  box-shadow:
+    0 -0.75rem 2.25rem color-mix(in srgb, var(--shadow-color) 42%, transparent),
+    0 0 0 0.0625rem var(--line-strong);
+}
+
 /* Travel the full panel width offscreen so the enter/exit motion clearly reads as a slide
    from/to the right edge, instead of shadcn's default ~0.625rem tilt that fades like a
    modal. */
@@ -78,12 +94,44 @@
   }
 }
 
+@keyframes c-workshop-overlay-drawer-up-in {
+  from {
+    transform: translate3d(0, 104%, 0);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes c-workshop-overlay-drawer-up-out {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate3d(0, 104%, 0);
+    opacity: 0;
+  }
+}
+
 [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"] {
   animation: c-workshop-overlay-drawer-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
   animation: c-workshop-overlay-drawer-out 180ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="bottom"][data-state="open"] {
+  animation: c-workshop-overlay-drawer-up-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="bottom"][data-state="closed"] {
+  animation: c-workshop-overlay-drawer-up-out 180ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
 }
 
 .c-workshop-overlay__header {
@@ -216,7 +264,9 @@
   }
 
   [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"],
-  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"],
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="bottom"][data-state="open"],
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="bottom"][data-state="closed"] {
     animation-duration: 0.01ms;
   }
 }
