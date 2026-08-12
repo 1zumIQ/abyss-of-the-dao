@@ -1,13 +1,22 @@
 ---
 feature: tavern-embed-failure-isolation
-status: in-progress
+status: delivered
 updated: 2026-08-12
 branch: dev-cf
+commits: 5c85d502c614af031792df7ae6316f86e581c19d..f396d91bb4448de96cc83515cc01d5e960096aa1
 ---
 
 # Tavern Embed Failure Isolation
 
 ## Report
+
+**What was built** — `dao-modal-frame` 现在以协议状态控制业务 iframe：loading 与预热阶段使用 `hidden`、`inert`、`aria-hidden` 和负 tabindex 完整隔离，只有来自预期 origin、当前 `contentWindow` 且通过 decoder 的 `ready` 才揭示。load error 或 ready timeout 会重建为宿主自有的不透明 fallback，原业务 iframe 同步从 DOM 移除，因此 WAF 状态页、404 或其它无协议页面不会再透到 loading/error chrome 后方。
+
+远程协议失败的 fallback 通过独立组件展示固定的 DaoYuan status badge 与 `check-ip` SVG，并以专属选择器同业务 iframe 的消息、focus 与 auth bridge 生命周期隔离；本地 missing/untrusted source 不请求外部诊断。Applause 保留既有共享 runtime 架构，并新增回归证明 ready 前的用户手势不会打开 top-layer，超时会销毁 iframe/host 并报告可重试错误。
+
+**Verification** — focused Vitest 3 files / 87 tests PASS；pre-commit `check:root + turbo typecheck/lint/test --affected + validate:module-boundaries` 42/42 tasks PASS，其中 Scripts 44 files / 387 tests PASS、Wiki 228 files / 1544 tests PASS（34 provider tests configured skip）、3310 production sources boundary validation PASS；`pnpm build:script --channel preview` PASS；独立 review 对 Spec compliance、Correctness、Codebase consistency 均判定通过，无 critical 或 non-critical finding。
+
+**Journey log** — 1) 跨域宿主无法读取 iframe 最终 URL，redirect 与无协议错误页必须统一以可信 ready handshake 作为边界。2) status badge 本身也是 iframe，必须用 `[data-frame-embed]` 把业务 frame 的 message/auth/focus 生命周期与诊断资源隔离。3) Applause 已经在 ready 前保持 manual popover 关闭，正确改动是锁定回归而非再造一个错误 modal。4) 默认 prod script build 在本地 preview trust registry 下按设计 fail closed；无外部写入的本地验证应显式运行 `pnpm build:script --channel preview`。5) root pnpm 脚本直接接受 `--channel preview`，额外的参数分隔符 `--` 会作为未知参数被拒绝。
 
 ## [S1] Problem
 
@@ -40,7 +49,7 @@ Applause 的共享 iframe 也以可信 `ready` 为公开表面的门槛，但其
 
 ## Tasks
 
-- [ ] T1: 为 term embed 三态补充失败隔离回归 — acceptance: loading iframe 在可信 `ready` 前不可见/不可交互；ready 后才揭示；load error 与 ready timeout 都移除失败 iframe且不泄露其页面；本地 source 错误不加载外部诊断 (covers: S1, S2)
-- [ ] T2: 重构 `dao-modal-frame` 的状态呈现与诊断组件 — acceptance: 三态由单一状态解析结果驱动；协议未就绪 fallback 显示固定 status badge、IP SVG 和可用关闭动作；成功路径的安全属性与消息校验保持不变 (covers: S2; depends: T1)
-- [ ] T3: 锁定 applause 未就绪隔离行为 — acceptance: applause iframe 未发送 ready 时，即使已有用户手势也不打开 top-layer；超时后 iframe/host 被销毁并报告既有可重试 runtime error (covers: S2; depends: T1)
-- [ ] T4: 运行 Scripts workspace 与边界验证 — acceptance: 相关 Vitest、Scripts typecheck、Scripts lint、module boundary check 与 script asset build 均通过 (covers: S2; depends: T2, T3)
+- [x] T1: 为 term embed 三态补充失败隔离回归 — acceptance: loading iframe 在可信 `ready` 前不可见/不可交互；ready 后才揭示；load error 与 ready timeout 都移除失败 iframe且不泄露其页面；本地 source 错误不加载外部诊断 (covers: S1, S2)
+- [x] T2: 重构 `dao-modal-frame` 的状态呈现与诊断组件 — acceptance: 三态由单一状态解析结果驱动；协议未就绪 fallback 显示固定 status badge、IP SVG 和可用关闭动作；成功路径的安全属性与消息校验保持不变 (covers: S2; depends: T1)
+- [x] T3: 锁定 applause 未就绪隔离行为 — acceptance: applause iframe 未发送 ready 时，即使已有用户手势也不打开 top-layer；超时后 iframe/host 被销毁并报告既有可重试 runtime error (covers: S2; depends: T1)
+- [x] T4: 运行 Scripts workspace 与边界验证 — acceptance: 相关 Vitest、Scripts typecheck、Scripts lint、module boundary check 与 script asset build 均通过 (covers: S2; depends: T2, T3)
