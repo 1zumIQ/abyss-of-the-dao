@@ -16,7 +16,9 @@ import {
 } from '@/modules/administration/ui';
 
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
+  default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {
+    prefetch?: boolean | null;
+  }) => (
     <a {...props}>{children}</a>
   ),
 }));
@@ -36,6 +38,9 @@ vi.mock('@/modules/shell/ui', () => ({
       <h2>当前账号没有管理权限</h2>
       {forbiddenActions}
     </>
+  ),
+  WorkshopNavigationLink: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a {...props}>{children}</a>
   ),
 }));
 

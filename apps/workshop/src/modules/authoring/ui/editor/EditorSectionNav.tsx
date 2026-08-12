@@ -1,8 +1,10 @@
 'use client';
 
-import Link, { useLinkStatus } from 'next/link';
+import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { EDITOR_SECTION_GROUPS, draftEditorPath, type DraftEditorSection } from '../routes';
 import {
@@ -51,22 +53,15 @@ function EditorSectionLink({
   current: boolean;
   href: ReturnType<typeof draftEditorPath>;
 }) {
-  const [prefetch, setPrefetch] = useState(false);
-  const signalIntent = () => setPrefetch(true);
-
   return (
-    <Link
+    <WorkshopNavigationLink
       className="c-ed-nav__link"
       href={href}
-      prefetch={prefetch}
       aria-current={current ? 'page' : undefined}
-      onFocus={signalIntent}
-      onPointerEnter={signalIntent}
-      onTouchStart={signalIntent}
     >
       {children}
       <EditorSectionNavigationHint />
-    </Link>
+    </WorkshopNavigationLink>
   );
 }
 

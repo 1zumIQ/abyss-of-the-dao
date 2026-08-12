@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   WorkshopMutationError,
   workshopMutationErrorSchema,
 } from './client-http';
@@ -45,5 +46,14 @@ describe('Workshop shell mutation HTTP errors', () => {
       schemaVersion: 2,
       data: { code: 'INVALID_REQUEST', message: 'Invalid' },
     }).success).toBe(false);
+  });
+
+  it('reports refresh failure without reclassifying a committed command', async () => {
+    expect(await refreshWorkshopProjection()).toBe(true);
+    expect(await refreshWorkshopProjection(vi.fn().mockResolvedValue(undefined)))
+      .toBe(true);
+    expect(await refreshWorkshopProjection(vi.fn().mockRejectedValue(
+      new Error('private refresh detail'),
+    ))).toBe(false);
   });
 });

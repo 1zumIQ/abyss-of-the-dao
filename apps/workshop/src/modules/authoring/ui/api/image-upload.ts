@@ -23,6 +23,7 @@ import {
   encoded,
   jsonRequest,
   requestEnvelope,
+  WorkshopAuthoringValidationError,
 } from './request';
 
 async function validateSourceImageBeforeUpload(file: File): Promise<void> {
@@ -31,18 +32,22 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
     mimeType: file.type,
   });
   if (!declaration.success) {
-    if (file.size <= 0) throw new TypeError('图片文件不能为空。');
-    if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-      throw new TypeError('图片文件不能超过 10 MiB。');
+    if (file.size <= 0) {
+      throw new WorkshopAuthoringValidationError('图片文件不能为空。');
     }
-    throw new TypeError('仅支持 JPEG、PNG 或 WebP 图片。');
+    if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+      throw new WorkshopAuthoringValidationError('图片文件不能超过 10 MiB。');
+    }
+    throw new WorkshopAuthoringValidationError('仅支持 JPEG、PNG 或 WebP 图片。');
   }
 
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new TypeError('无法读取图片尺寸，请选择有效的 JPEG、PNG 或 WebP 图片。');
+    throw new WorkshopAuthoringValidationError(
+      '无法读取图片尺寸，请选择有效的 JPEG、PNG 或 WebP 图片。',
+    );
   }
   try {
     const metadata = workshopSourceImageMetadataSchema.safeParse({
@@ -55,16 +60,16 @@ async function validateSourceImageBeforeUpload(file: File): Promise<void> {
       bitmap.width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
       || bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE
     ) {
-      throw new TypeError(
+      throw new WorkshopAuthoringValidationError(
         `图片宽高不能超过 ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} 像素。`,
       );
     }
     if (bitmap.width * bitmap.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-      throw new TypeError(
+      throw new WorkshopAuthoringValidationError(
         `图片总像素不能超过 ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS}。`,
       );
     }
-    throw new TypeError('图片尺寸元数据不符合上传要求。');
+    throw new WorkshopAuthoringValidationError('图片尺寸元数据不符合上传要求。');
   } finally {
     bitmap.close();
   }

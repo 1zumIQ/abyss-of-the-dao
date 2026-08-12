@@ -1,7 +1,7 @@
 import type { Route } from 'next';
-import Link from 'next/link';
 
 import type { PackageIdentityV1 } from '@/modules/content/domain';
+import { ReviewNavigationLink } from '../review-navigation-link';
 
 import { StructuredData } from './StructuredData';
 import { ReviewBadge as Badge } from './ReviewBadge';
@@ -514,7 +514,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                   {change.kind === 'removed' ? null : (
                     <>
                       {' · '}
-                      <Link
+                      <ReviewNavigationLink
                         href={contentHref(
                           submissionId,
                           { kind: 'entry', entryId: change.entryId },
@@ -522,7 +522,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                         )}
                       >
                         打开提交后正文
-                      </Link>
+                      </ReviewNavigationLink>
                     </>
                   )}
                 </div>
@@ -657,7 +657,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                   {change.kind === 'removed' ? null : (
                     <>
                       {' · '}
-                      <Link
+                      <ReviewNavigationLink
                         href={contentHref(
                           submissionId,
                           change.path === 'README.md'
@@ -667,7 +667,7 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
                         )}
                       >
                         打开提交后正文
-                      </Link>
+                      </ReviewNavigationLink>
                     </>
                   )}
                 </div>

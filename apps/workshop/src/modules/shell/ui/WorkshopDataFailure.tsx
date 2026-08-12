@@ -68,6 +68,8 @@ function WorkshopAuthenticationFailure({
         // The visible state below owns recovery; response detail stays private.
       }
       if (active) setReconciliation('mismatch');
+    }).catch(() => {
+      if (active) setReconciliation('session-unavailable');
     });
     return () => {
       active = false;

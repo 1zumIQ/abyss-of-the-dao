@@ -1,11 +1,11 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import type { Route } from 'next';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
+import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import { packageGovernanceRoute } from '@/modules/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
@@ -70,7 +70,9 @@ export function ReleaseGovernance({
           ) : null}
           <div>
             <Button asChild variant="ghost">
-              <Link href={packageGovernanceRoute()}>返回内容管理</Link>
+              <WorkshopNavigationLink href={packageGovernanceRoute()}>
+                返回内容管理
+              </WorkshopNavigationLink>
             </Button>
           </div>
         </div>
@@ -145,7 +147,9 @@ export function ReleaseGovernance({
           {nextHref ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHref}>更早的版本</Link>
+                <WorkshopNavigationLink href={nextHref}>
+                  更早的版本
+                </WorkshopNavigationLink>
               </Button>
             </div>
           ) : null}

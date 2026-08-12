@@ -235,6 +235,22 @@ describe('PackageModerationAction', () => {
     }));
   });
 
+  it('keeps a committed result when the projection refresh fails', async () => {
+    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
+    mocks.readModelChanged.mockRejectedValueOnce(new Error('refresh unavailable'));
+    renderAction();
+    openAndFill();
+
+    submit();
+
+    expect(await screen.findByText(
+      '状态已登记，但最新管理数据读取失败。请重新读取后确认同步状态。',
+    )).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('内容状态修改失败，请检查原因后重试。'))
+      .not.toBeInTheDocument();
+  });
+
   it('associates its description and error with the textarea and suppresses duplicate submits', async () => {
     let settle!: (value: ReturnType<typeof packageOutcome>) => void;
     mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {

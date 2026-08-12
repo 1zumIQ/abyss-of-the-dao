@@ -13,6 +13,7 @@ import {
 } from '@/modules/review/ui';
 import {
   ReviewDataFailure,
+  ReviewStaleData,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
@@ -55,11 +56,21 @@ export function ReviewQueueData({
       title="审核队列"
     >
       {data ? (
-        <ReviewQueue
-          nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
-          packageType={query.data.packageType}
-          queue={data}
-        />
+        error ? (
+          <ReviewStaleData onRetry={mutate}>
+            <ReviewQueue
+              nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
+              packageType={query.data.packageType}
+              queue={data}
+            />
+          </ReviewStaleData>
+        ) : (
+          <ReviewQueue
+            nextHref={nextQuery ? reviewQueuePagePath(nextQuery) : null}
+            packageType={query.data.packageType}
+            queue={data}
+          />
+        )
       ) : (
         <StatePanel
           eyebrow="审核队列"

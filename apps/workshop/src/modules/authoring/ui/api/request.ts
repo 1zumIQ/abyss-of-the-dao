@@ -37,6 +37,13 @@ export class WorkshopAuthoringApiError extends Error {
   }
 }
 
+export class WorkshopAuthoringValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkshopAuthoringValidationError';
+  }
+}
+
 /** Converts authoring transport failures into safe, actionable UI copy. */
 export function presentWorkshopAuthoringFailure(
   error: unknown,
@@ -48,7 +55,7 @@ export function presentWorkshopAuthoringFailure(
   ) {
     return presentDraftMutationFailure(error, fallback);
   }
-  if (error instanceof TypeError) return error.message;
+  if (error instanceof WorkshopAuthoringValidationError) return error.message;
   if (!(error instanceof WorkshopAuthoringApiError)) return fallback;
   switch (error.status) {
     case 401:

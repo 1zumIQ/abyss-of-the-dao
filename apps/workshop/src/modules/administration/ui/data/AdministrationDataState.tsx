@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -9,6 +8,7 @@ import { workshopDataAccessKind } from '@/modules/client-data';
 import {
   StatePanel,
   WorkshopDataFailure,
+  WorkshopNavigationLink,
   WorkshopStaleData,
 } from '@/modules/shell/ui';
 
@@ -33,24 +33,33 @@ export function AdministrationStaleData({
 
 export function AdministrationDataFailure({
   error,
+  notFoundWhenMissing = false,
   reset,
   returnTo,
 }: Readonly<{
   error: unknown;
+  notFoundWhenMissing?: boolean;
   reset: () => void;
   returnTo: string;
 }>) {
-  if (workshopDataAccessKind(error) === 'not_found') notFound();
+  if (
+    notFoundWhenMissing
+    && workshopDataAccessKind(error) === 'not_found'
+  ) notFound();
   return (
     <WorkshopDataFailure
       error={error}
       forbiddenActions={(
         <>
           <Button asChild>
-            <Link href="/workshop/dashboard">返回创作中心</Link>
+            <WorkshopNavigationLink href="/workshop/dashboard">
+              返回创作中心
+            </WorkshopNavigationLink>
           </Button>
           <Button asChild variant="outline">
-            <Link href="/workshop">返回公开目录</Link>
+            <WorkshopNavigationLink href="/workshop">
+              返回公开目录
+            </WorkshopNavigationLink>
           </Button>
         </>
       )}
