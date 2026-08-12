@@ -356,8 +356,7 @@ describe('LocalPreviewWorkspace', () => {
       render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
       expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: '选择角色卡' }))
-        .not.toBeInTheDocument();
+      expect(screen.queryByText('尚未选择文件')).not.toBeInTheDocument();
       expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
         .not.toBeInTheDocument();
     } finally {

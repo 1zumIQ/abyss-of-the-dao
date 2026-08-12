@@ -1,6 +1,6 @@
 ---
 feature: workshop-preview-workspace-panel
-status: designed
+status: in-progress
 updated: 2026-08-13
 branch: compose/workshop-preview-workspace-panel
 commits: # filled at delivery

@@ -20,31 +20,43 @@
 }
 
 .workspace {
-  display: grid;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   gap: var(--space-4);
   /* 底部为「调整内容」悬浮触发按钮预留空间。 */
   padding-bottom: calc(var(--space-12) + var(--space-8));
 }
 
 .setupBar {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.noticeColumn {
+  flex: 0 0 auto;
   min-width: 0;
 }
 
 .projections {
   display: grid;
+  min-height: 0;
   gap: var(--space-4);
-}
-
-.noticeColumn,
-.mainColumn,
-.inspectorColumn {
-  min-width: 0;
 }
 
 .mainColumn {
   display: grid;
+  min-width: 0;
   align-content: start;
   gap: var(--space-4);
+}
+
+.inspectorColumn {
+  min-width: 0;
+}
+
+.inspectorBody {
+  min-width: 0;
 }
 
 /* 「调整内容」底部抽屉的悬浮触发按钮:常态固定在屏幕底部居中。 */
@@ -66,22 +78,44 @@
   }
 }
 
-/* 桌面(≥64rem):依赖图与节点检查器并排双列,操作条整宽置于图列之下,
-   检查器 sticky 置顶并内部滚动;无 notice 时不产生空行。 */
+/* 桌面(≥64rem):工作台面板占满视口余高,页面本身不滚动;
+   依赖图与节点检查器并排双列,诊断槽钉在右列顶部与左列「依赖关系」
+   头部同高(--workspace-section-head-block-size),两列各自内部滚动;
+   无 notice 时不产生空行。 */
 @media (min-width: 64rem) {
-  .projections {
-    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
-    align-items: start;
+  .viewport {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    block-size: calc(100dvh - var(--workshop-header-block-size));
   }
 
-  .noticeColumn {
-    grid-column: 1 / -1;
+  .workspace {
+    flex: 1;
+    padding-bottom: var(--space-16);
+  }
+
+  .projections {
+    --workspace-section-head-block-size: 3.75rem;
+
+    flex: 1;
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+  }
+
+  .mainColumn {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .inspectorColumn {
-    position: sticky;
-    top: var(--space-4);
-    max-height: calc(100dvh - var(--space-8));
+    display: grid;
+    min-height: 0;
+    grid-template-rows: var(--workspace-section-head-block-size) minmax(0, 1fr);
+  }
+
+  .inspectorBody {
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }

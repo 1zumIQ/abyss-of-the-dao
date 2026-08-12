@@ -55,77 +55,14 @@
   font-size: var(--text-xs);
 }
 
-.filePanel {
+/* 页头下的文件状态条:文件名状态 + 右侧提示,随 setup 槽渲染。 */
+.fileStrip {
+  display: flex;
   min-width: 0;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.filePanel {
-  display: grid;
-  align-content: start;
-}
-
-.filePanel {
-  background:
-    linear-gradient(145deg, var(--gold-softer), transparent 58%),
-    var(--panel);
-}
-
-.componentHead {
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 0.0625rem solid var(--line);
-}
-
-.fileBody {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-5) var(--space-4);
-}
-
-.filePanel[data-compact="true"] .fileBody {
-  padding-block-start: var(--space-4);
-}
-
-.filePanel[data-compact="true"] {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(10rem, auto) max-content;
-  grid-template-areas:
-    "heading filename action"
-    "heading note action";
-  min-height: 4rem;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) var(--space-4);
-}
-
-.filePanel[data-compact="true"] .componentHead {
-  grid-area: heading;
-  padding: 0;
-  border: 0;
-}
-
-.filePanel[data-compact="true"] .fileBody {
-  display: block;
-  grid-area: action;
-  align-items: center;
-  padding: 0;
-}
-
-.filePanel[data-compact="true"] .fileName {
-  grid-area: filename;
-  align-self: end;
-}
-
-.filePanel[data-compact="true"]:not([data-has-card]) .fileName {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: center;
-}
-
-.filePanel[data-compact="true"] .replaceNote {
-  grid-area: note;
-  align-self: start;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
@@ -188,11 +125,15 @@
   white-space: nowrap;
 }
 
-.replaceNote {
-  margin: var(--space-4) var(--space-5) var(--space-5);
-  color: var(--warning);
+.fileHint {
+  flex: 0 0 auto;
+  color: var(--text-faint);
   font-size: var(--text-xs);
-  line-height: 1.6;
+  line-height: 1.55;
+}
+
+.fileHint[data-tone="warning"] {
+  color: var(--warning);
 }
 
 .previewActions {
@@ -269,36 +210,6 @@
 
   .dockActions [data-slot="button"] {
     width: 100%;
-  }
-
-  .filePicker {
-    width: 100%;
-  }
-
-  .filePanel[data-compact="true"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-    grid-template-areas:
-      "heading filename"
-      "action action"
-      "note note";
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
-  }
-
-  .filePanel[data-compact="true"] .componentHead p {
-    line-height: 1.45;
-  }
-
-  .filePanel[data-compact="true"] .fileName {
-    max-width: min(42vw, 11rem);
-    align-self: start;
-    padding-block-start: 0.1rem;
-    text-align: end;
-  }
-
-  .filePanel[data-compact="true"]:not([data-has-card]) .fileName {
-    grid-area: filename;
-    align-self: start;
   }
 }
 
