@@ -136,23 +136,10 @@ function mockHistoryLength(length: number) {
   };
 }
 
-function mockImmediateAnimationFrame() {
-  const ownDescriptor = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
-  Object.defineProperty(window, 'requestAnimationFrame', {
-    configurable: true,
-    value: (callback: FrameRequestCallback) => {
-      callback(0);
-      return 0;
-    },
+function waitForAnimationFrame() {
+  return new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => resolve());
   });
-
-  return () => {
-    if (ownDescriptor) {
-      Object.defineProperty(window, 'requestAnimationFrame', ownDescriptor);
-      return;
-    }
-    Reflect.deleteProperty(window, 'requestAnimationFrame');
-  };
 }
 
 type SessionProbeProps = {
@@ -854,63 +841,52 @@ describe('useModalRouteSession', () => {
   });
 
   it('restores a pending routeAdapter display path after its query-free route commits', async () => {
-    const restoreAnimationFrame = mockImmediateAnimationFrame();
     const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
     window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
     setModalNavigationSession(1, pendingDisplayPath);
     setModalNavigationPending(pendingDisplayPath);
 
-    try {
-      renderSessionProbe({
-        canonicalPath: currentQiaoPath() as import('next').Route,
-        routeAdapter: createEmbedRouteAdapter(),
-      });
+    renderSessionProbe({
+      canonicalPath: currentQiaoPath() as import('next').Route,
+      routeAdapter: createEmbedRouteAdapter(),
+    });
 
-      expect(window.location.pathname).toBe(`/embed${currentQiaoPath()}`);
+    expect(window.location.pathname).toBe(`/embed${currentQiaoPath()}`);
+    expect(screen.getByLabelText('href')).toHaveTextContent(`/embed${currentQiaoPath()}`);
+    await waitFor(() => {
       expect(window.location.search).toBe('?portrait=male');
-      expect(screen.getByLabelText('href')).toHaveTextContent(`/embed${currentQiaoPath()}`);
-      await waitFor(() => {
-        expect(screen.getByLabelText('depth')).toHaveTextContent('1');
-      });
-    } finally {
-      restoreAnimationFrame();
-    }
+      expect(screen.getByLabelText('depth')).toHaveTextContent('1');
+    });
   });
 
-  it('does not restore an orphaned routeAdapter pending display path', () => {
-    const restoreAnimationFrame = mockImmediateAnimationFrame();
+  it('does not restore an orphaned routeAdapter pending display path', async () => {
     const pendingDisplayPath = `/embed${currentQiaoPath()}?portrait=male`;
     window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
     setModalNavigationPending(pendingDisplayPath);
 
-    try {
-      renderSessionProbe({
-        canonicalPath: currentQiaoPath() as import('next').Route,
-        routeAdapter: createEmbedRouteAdapter(),
-      });
+    renderSessionProbe({
+      canonicalPath: currentQiaoPath() as import('next').Route,
+      routeAdapter: createEmbedRouteAdapter(),
+    });
 
-      expect(window.location.search).toBe('');
-    } finally {
-      restoreAnimationFrame();
-    }
+    await waitForAnimationFrame();
+
+    expect(window.location.search).toBe('');
   });
 
-  it('does not reinterpret another surface pending path through routeAdapter', () => {
-    const restoreAnimationFrame = mockImmediateAnimationFrame();
+  it('does not reinterpret another surface pending path through routeAdapter', async () => {
     const pendingDisplayPath = `${currentQiaoPath()}?portrait=female`;
     window.history.replaceState({}, '', `/embed${currentQiaoPath()}`);
     setModalNavigationSession(1, pendingDisplayPath);
     setModalNavigationPending(pendingDisplayPath);
 
-    try {
-      renderSessionProbe({
-        canonicalPath: currentQiaoPath() as import('next').Route,
-        routeAdapter: createEmbedRouteAdapter(),
-      });
+    renderSessionProbe({
+      canonicalPath: currentQiaoPath() as import('next').Route,
+      routeAdapter: createEmbedRouteAdapter(),
+    });
 
-      expect(window.location.search).toBe('');
-    } finally {
-      restoreAnimationFrame();
-    }
+    await waitForAnimationFrame();
+
+    expect(window.location.search).toBe('');
   });
 });
