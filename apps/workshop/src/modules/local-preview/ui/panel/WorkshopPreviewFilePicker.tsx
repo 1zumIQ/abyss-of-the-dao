@@ -32,7 +32,7 @@ export function WorkshopPreviewFilePicker({
   selection,
 }: WorkshopPreviewFilePickerProps) {
   const inputId = useId();
-  const descriptionId = useId();
+  const statusId = useId();
   const { state } = preview;
   const { importing, inputRef, selectedFileName } = selection;
   const hasCard = state.card !== null;
@@ -62,7 +62,7 @@ export function WorkshopPreviewFilePicker({
       </label>
       <input
         accept=".json,application/json"
-        aria-describedby={descriptionId}
+        aria-describedby={statusId}
         className={styles.fileInput}
         disabled={fileSelectionDisabled}
         id={inputId}
@@ -77,7 +77,7 @@ export function WorkshopPreviewFilePicker({
 
   const details = (
     <p className={styles.fileStrip}>
-      <span aria-live="polite" className={styles.fileName}>
+      <span aria-live="polite" className={styles.fileName} id={statusId}>
         {selectedFileName
           ? `已读取：${selectedFileName}`
           : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
@@ -85,7 +85,6 @@ export function WorkshopPreviewFilePicker({
       <span
         className={styles.fileHint}
         data-tone={hasCard ? 'warning' : undefined}
-        id={descriptionId}
       >
         {hasCard
           ? '更换文件后，当前调整会重置。'

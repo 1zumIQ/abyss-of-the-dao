@@ -207,8 +207,9 @@ function LocalPreviewGraphCanvas({
     });
   }, [currentSelection, layout.edges]);
 
-  // 画布高度随布局内容收缩:包围盒 × 1.36(≈ 1 / (1 − 2 × fitView padding))
-  // 在 zoom = 1 时恰好填满,消除加载后的大片空白;上限与下限由 CSS clamp 控制。
+  // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标(低于 fitView
+  // padding 0.18 下的精确填满系数 1.5625,留出对称留白且避免过高的画布),
+  // 上限与下限由 CSS clamp 控制。
   const canvasBlockSize = useMemo(() => {
     if (layout.nodes.length === 0) return null;
     let top = Infinity;

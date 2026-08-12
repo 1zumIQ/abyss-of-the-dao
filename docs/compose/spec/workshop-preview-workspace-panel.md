@@ -33,7 +33,8 @@ commits: # filled at delivery
 
 - 诊断卡(`LocalPreviewDiagnosticOverlay`)与调整内容(`LocalPreviewUnifiedDiff`)整合进同一个 `WorkshopDrawer`(`side="bottom"`),`LocalPreviewDiffDrawer` 重构为 `LocalPreviewInspectionDrawer`:抽屉标题「检查与调整」,正文依次为诊断卡(检查面板,inline 变体、自带头部)与 diff(恢复自带「调整内容」头部,`LocalPreviewUnifiedDiff` 删除已无用的 `hideHead` prop)。
 - 诊断卡全断点仅此一个实例(渲染于抽屉内);`LocalPreviewGraph` 新增 `renderOverlay?: boolean`(默认 `true`),workspace 传 `false` 关闭图卡内渲染,节点/边高亮仍消费 overlay 视图模型;dock 与 compact 路径沿用默认 `true`,行为不变。
-- 触发把手:小箭头 tab 固定定位——桌面 `inset-block-end: 0` 贴浏览器下边缘居中(移动端避让 `--mobile-shell-tabbar-size` 与 safe-area),内容为 ChevronUp 图标 + 有调整时的金色计数徽标(`N`),`aria-label` 为「打开检查与调整(，N 项调整)」;抽屉打开时被抽屉面板与遮罩覆盖。把手不占文档流:删除 workspace 为触发按钮预留的 `padding-bottom`(桌面 `--space-16` 与移动端 `--space-12` 均移除)。
+- 触发把手:小箭头 tab 固定定位——桌面 `inset-block-end: 0` 贴浏览器下边缘居中(移动端避让 `--mobile-shell-tabbar-size` 与 safe-area),内容为 ChevronUp 图标 + 有调整时的金色计数徽标(`N`),`aria-label` 为「打开检查与调整(，N 项调整)」;抽屉打开时被抽屉面板与遮罩覆盖。把手不占文档流:删除 workspace 为触发按钮预留的 `padding-bottom`(桌面 `--space-16` 与移动端 `--space-12` 均移除);接受因此产生的权衡——页面滚动到底时末行内容可能与把手轻微重叠。
+- 诊断卡移入抽屉后,主区以视觉隐藏的 `role="status"` live 区(内容为 overlay 标题,`aria-live` 沿用 overlay VM 的 `polite`)持续播报检查结论变化,恢复抽屉关闭时的 AT 通告。
 
 ### 桌面视口高度面板 + 双列占满列高
 
