@@ -1,0 +1,73 @@
+import type { EmbedFrameCopy } from './embed-frame-copy';
+
+export const EMBED_STATUS_BADGE_URL = 'https://status.daoyuan.mayuworld.com/badge?theme=light';
+export const EMBED_IP_CHECK_URL = 'https://check-ip.mayuworld.com';
+
+export const EMBED_FRAME_DIAGNOSTICS_STYLES = `
+  .c-dao-modal-frame__diagnostics {
+    align-items: center;
+    background: #fff;
+    border: 0.0625rem solid rgba(23, 17, 10, 0.1);
+    border-radius: 0.5rem;
+    box-sizing: border-box;
+    display: grid;
+    gap: 0.5rem;
+    inline-size: min(100%, 18rem);
+    justify-items: center;
+    padding: 0.625rem;
+  }
+
+  .c-dao-modal-frame__status-badge {
+    block-size: 1.875rem;
+    border: 0;
+    color-scheme: normal;
+    display: block;
+    inline-size: min(100%, 15.625rem);
+  }
+
+  .c-dao-modal-frame__ip-check {
+    block-size: auto;
+    display: block;
+    inline-size: min(100%, 16.1875rem);
+  }
+`;
+
+/**
+ * Fixed, least-privilege diagnostics for a remote embed that never completed
+ * the trusted ready handshake. This is deliberately separate from the product
+ * iframe so lifecycle and auth wiring can never bind to the status badge.
+ */
+export function createEmbedFrameDiagnostics(
+  document: Document,
+  copy: EmbedFrameCopy,
+): HTMLElement {
+  const diagnostics = document.createElement('aside');
+  diagnostics.className = 'c-dao-modal-frame__diagnostics';
+  diagnostics.dataset.frameDiagnostics = '';
+  diagnostics.setAttribute('aria-label', copy.diagnosticsLabel);
+
+  const statusFrame = document.createElement('iframe');
+  statusFrame.className = 'c-dao-modal-frame__status-badge';
+  statusFrame.dataset.frameStatusBadge = '';
+  statusFrame.title = copy.statusFrameTitle;
+  statusFrame.src = EMBED_STATUS_BADGE_URL;
+  statusFrame.setAttribute('width', '250');
+  statusFrame.setAttribute('height', '30');
+  statusFrame.setAttribute('frameborder', '0');
+  statusFrame.setAttribute('scrolling', 'no');
+  statusFrame.setAttribute('style', 'color-scheme: normal');
+  statusFrame.setAttribute('loading', 'eager');
+  statusFrame.setAttribute('referrerpolicy', 'no-referrer');
+  statusFrame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+
+  const ipCheck = document.createElement('img');
+  ipCheck.className = 'c-dao-modal-frame__ip-check';
+  ipCheck.src = EMBED_IP_CHECK_URL;
+  ipCheck.alt = 'ip-check';
+  ipCheck.width = 259;
+  ipCheck.height = 20;
+  ipCheck.referrerPolicy = 'no-referrer';
+
+  diagnostics.append(statusFrame, ipCheck);
+  return diagnostics;
+}

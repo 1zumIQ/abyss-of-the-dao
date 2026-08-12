@@ -8,10 +8,15 @@ import { termIndexUrlFor } from './runtime-url';
 import {
   resolveEmbedSource,
   resolveEmbedFrameState,
+  shouldShowEmbedFailureDiagnostics,
   type EmbedFrameFailureReason,
   type EmbedFrameState,
 } from './embed-frame-state';
 import { resolveEmbedFrameCopy } from './embed-frame-copy';
+import {
+  createEmbedFrameDiagnostics,
+  EMBED_FRAME_DIAGNOSTICS_STYLES,
+} from './embed-frame-diagnostics';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
@@ -403,6 +408,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.setAttribute('data-frame-warming', 'true');
     this.setAttribute('inert', '');
     this.syncPresentationState();
+    this.syncFrameState();
   }
 
   activate(returnFocusElement?: HTMLElement): void {
@@ -413,6 +419,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.removeAttribute('data-frame-warming');
     this.removeAttribute('inert');
     this.syncPresentationState();
+    this.syncFrameState();
     if (this.iframeReady && !this.failure) {
       this.postEmbedMessage('focus-request');
     }
@@ -429,7 +436,7 @@ class DaoModalFrameElement extends HTMLElement {
 
   private handleMessage = (event: MessageEvent): void => {
     const sourceOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
-    const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
+    const frameWindow = this.getEmbedIframe()?.contentWindow;
     if (!sourceOrigin || event.origin !== sourceOrigin || event.source !== frameWindow) {
       return;
     }
@@ -468,6 +475,10 @@ class DaoModalFrameElement extends HTMLElement {
     return this.getAttribute('src') ?? '';
   }
 
+  private getEmbedIframe(): HTMLIFrameElement | null {
+    return this.shadowRoot?.querySelector<HTMLIFrameElement>('[data-frame-embed]') ?? null;
+  }
+
   private requestClose(): void {
     this.postEmbedMessage('close-request');
     this.closeModal();
@@ -483,7 +494,7 @@ class DaoModalFrameElement extends HTMLElement {
 
   private postEmbedMessage(type: 'close-request' | 'focus-request'): void {
     const targetOrigin = originForUrl(trustedEmbedSrc(this.src) ?? '');
-    const frameWindow = this.shadowRoot?.querySelector('iframe')?.contentWindow;
+    const frameWindow = this.getEmbedIframe()?.contentWindow;
     if (!targetOrigin || !frameWindow) {
       return;
     }
@@ -587,6 +598,14 @@ class DaoModalFrameElement extends HTMLElement {
       .forEach((element) => {
         element.textContent = copy.closeLabel;
       });
+    this.shadowRoot
+      ?.querySelector<HTMLElement>('[data-frame-diagnostics]')
+      ?.setAttribute('aria-label', copy.diagnosticsLabel);
+    const statusBadge = this.shadowRoot
+      ?.querySelector<HTMLIFrameElement>('[data-frame-status-badge]');
+    if (statusBadge) {
+      statusBadge.title = copy.statusFrameTitle;
+    }
   }
 
   private resetForSourceChange(): void {
@@ -618,6 +637,8 @@ class DaoModalFrameElement extends HTMLElement {
     const isLoading = frameState.kind === 'loading';
     const dialog = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]');
     const loading = this.shadowRoot?.querySelector<HTMLElement>('[data-frame-loading]');
+    const iframe = this.getEmbedIframe();
+    const revealIframe = isReady && !this.isWarming();
 
     if (isReady) {
       this.setAttribute('data-frame-ready', 'true');
@@ -627,6 +648,18 @@ class DaoModalFrameElement extends HTMLElement {
 
     if (dialog) {
       dialog.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+    }
+
+    if (iframe) {
+      iframe.toggleAttribute('inert', !revealIframe);
+      iframe.hidden = !revealIframe;
+      if (revealIframe) {
+        iframe.removeAttribute('aria-hidden');
+        iframe.removeAttribute('tabindex');
+      } else {
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.tabIndex = -1;
+      }
     }
 
     if (!loading) {
@@ -676,6 +709,7 @@ class DaoModalFrameElement extends HTMLElement {
     const frameState = this.resolveFrameState();
     const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
     const warming = this.isWarming();
+    const revealIframe = frameState.kind === 'ready' && !warming;
     if (warming) {
       this.setAttribute('inert', '');
     } else {
@@ -684,7 +718,7 @@ class DaoModalFrameElement extends HTMLElement {
     // Sandbox omits allow-top-navigation by default (blocks top-level nav).
     const sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-storage-access-by-user-activation';
     const iframeMarkup = frameState.kind !== 'fallback'
-      ? `<iframe class="c-dao-modal-frame__iframe" title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${warming ? ' tabindex="-1"' : ''}></iframe>`
+      ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="DaoYuan embed" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${sandbox}"${revealIframe ? '' : ' aria-hidden="true" hidden inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
       ? `<div class="c-dao-modal-frame__loading" data-frame-loading role="status" aria-live="polite">
@@ -891,12 +925,19 @@ class DaoModalFrameElement extends HTMLElement {
 
         .c-dao-modal-frame__fallback {
           align-self: center;
+          background: var(--dao-frame-bg);
+          border: 0.0625rem solid var(--dao-frame-border);
+          border-radius: 0.75rem;
+          box-shadow: var(--dao-frame-card-shadow);
           box-sizing: border-box;
           color: var(--dao-frame-muted);
+          display: grid;
+          gap: 0.75rem;
           grid-area: 1 / 1;
+          justify-items: center;
           justify-self: center;
           max-inline-size: 28rem;
-          padding: 1.25rem;
+          padding: clamp(1rem, 4vw, 1.5rem);
           text-align: center;
           z-index: 2;
         }
@@ -912,7 +953,7 @@ class DaoModalFrameElement extends HTMLElement {
         .c-dao-modal-frame__fallback-text {
           font-size: 0.875rem;
           line-height: 1.5;
-          margin-block: 0.5rem 1rem;
+          margin: 0;
           text-shadow: var(--dao-frame-fallback-text-shadow);
         }
 
@@ -964,6 +1005,8 @@ class DaoModalFrameElement extends HTMLElement {
           color: var(--dao-frame-fallback-button-text);
           text-shadow: var(--dao-frame-fallback-button-text-shadow);
         }
+
+        ${EMBED_FRAME_DIAGNOSTICS_STYLES}
 
         .c-dao-modal-frame__close-button--fallback:hover {
           background: var(--dao-frame-fallback-button-bg-hover);
@@ -1021,7 +1064,19 @@ class DaoModalFrameElement extends HTMLElement {
       </div>
     `;
 
-    const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
+    if (
+      frameState.kind === 'fallback'
+      && shouldShowEmbedFailureDiagnostics(frameState.reason)
+    ) {
+      const fallback = this.shadowRoot.querySelector<HTMLElement>('[data-frame-fallback]');
+      const closeButton = fallback?.querySelector('[data-frame-fallback-close]');
+      fallback?.insertBefore(
+        createEmbedFrameDiagnostics(this.ownerDocument, copy),
+        closeButton ?? null,
+      );
+    }
+
+    const iframe = this.getEmbedIframe();
     if (iframe) {
       iframe.addEventListener('error', this.handleFrameError);
       const frameWindow = iframe.contentWindow;

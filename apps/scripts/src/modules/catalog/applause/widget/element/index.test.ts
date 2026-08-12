@@ -383,12 +383,20 @@ describe('daoyuan applause V2 web component', () => {
     const element = getElement();
     const firstFrame = getRuntimeFrame();
 
+    element.shadowRoot?.querySelector<HTMLButtonElement>('button')
+      ?.dispatchEvent(pointerEvent('pointerdown'));
+
+    expect(HTMLElement.prototype.showPopover).not.toHaveBeenCalled();
+
     vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
 
     expect(element.dataset.state).toBe('error');
     expect(element.dataset.errorScope).toBe('runtime');
     expect(element.dataset.errorCode).toBe('ready-timeout');
     expect(element.hasAttribute('data-retryable')).toBe(true);
+    expect(document.querySelector('[data-daoyuan-applause-runtime]')).toBeNull();
+    expect(firstFrame.isConnected).toBe(false);
+    expect(HTMLElement.prototype.showPopover).not.toHaveBeenCalled();
 
     (element as HTMLElement & { retry(): void }).retry();
     const nextFrame = getRuntimeFrame();
