@@ -76,7 +76,14 @@ function LocalPreviewWorkspaceLayout({
 
   return (
     <div className={styles.viewport}>
-      <LocalPreviewPageHeader action={headerAction} />
+      <LocalPreviewPageHeader
+        action={(
+          <>
+            {headerAction}
+            <WorkshopPreviewActions bare busy={busy} preview={preview} />
+          </>
+        )}
+      />
       <section
         aria-labelledby="local-preview-page-title"
         className={styles.workspace}
@@ -106,7 +113,6 @@ function LocalPreviewWorkspaceLayout({
               projection={projection}
               renderOverlay={false}
             />
-            <WorkshopPreviewActions busy={busy} preview={preview} />
           </div>
           <div className={styles.inspectorColumn}>
             <LocalPreviewSelectedNodeInspector
