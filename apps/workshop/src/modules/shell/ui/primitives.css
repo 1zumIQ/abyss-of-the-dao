@@ -165,6 +165,75 @@
   letter-spacing: 0.02em;
 }
 
+/* ---- 区块头(统一卡片/面板标题行:title / actions / meta 三槽) ---- */
+.c-section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "title actions"
+    "meta meta";
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.c-section-head__title {
+  display: grid;
+  grid-area: title;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.c-section-head__heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-section-head__heading :is(h1, h2, h3, h4) {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.c-section-head[data-compact="true"] .c-section-head__heading :is(h1, h2, h3, h4) {
+  font-size: var(--text-md);
+  letter-spacing: -0.01em;
+}
+
+.c-section-head__description {
+  max-width: 46rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-section-head[data-compact="true"] .c-section-head__description {
+  font-size: var(--text-xs);
+}
+
+.c-section-head__actions {
+  display: flex;
+  grid-area: actions;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.c-section-head__meta {
+  grid-area: meta;
+  min-width: 0;
+}
+
 /* ---- 面板 ---- */
 .c-panel {
   border: 0.0625rem solid var(--line);
@@ -595,6 +664,7 @@ button.c-stat:hover {
 .c-mono {
   font-family: var(--font-mono);
   font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
@@ -771,6 +841,18 @@ button.c-stat:hover {
 
   [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
     min-inline-size: 2.75rem;
+  }
+
+  .c-section-head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "actions"
+      "meta";
+  }
+
+  .c-section-head__actions {
+    justify-content: flex-start;
   }
 
   .c-page-head {

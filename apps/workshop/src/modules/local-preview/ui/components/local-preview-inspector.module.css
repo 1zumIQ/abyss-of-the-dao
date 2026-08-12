@@ -1,22 +1,18 @@
 .nodeInspector {
   display: grid;
-  gap: var(--space-3);
-  padding: clamp(var(--space-3), 2vw, var(--space-5));
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--panel-soft);
+  gap: var(--space-4);
 }
 
 .nodeInspector__empty {
   min-height: clamp(10rem, 24dvh, 16rem);
   place-content: center;
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-lg);
   text-align: center;
 }
 
 .nodeInspector__empty h3,
 .nodeInspector__empty p,
-.nodeInspector__head h3,
-.nodeInspector__head p,
 .nodeInspector__message,
 .entryContentDiff__head h4,
 .entryContentDiff__notice,
@@ -26,8 +22,8 @@
 }
 
 .nodeInspector__empty p,
-.nodeInspector__head p,
 .nodeInspector__message,
+.nodeInspector__uninstalled,
 .entryContentDiff__notice,
 .entryContentField__truncated {
   color: var(--text-muted);
@@ -35,8 +31,6 @@
   line-height: 1.55;
 }
 
-.nodeInspector__head,
-.nodeInspector__nodeActions,
 .nodeInspectorEntry__head,
 .nodeInspectorEntry__identity,
 .nodeInspectorEntry__headActions,
@@ -54,19 +48,6 @@
   align-items: center;
 }
 
-.nodeInspector__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.4rem 0.5rem;
-}
-
-.nodeInspector__versionBadge {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .nodeInspectorEntry__identity {
   min-width: 0;
   justify-content: flex-start;
@@ -79,15 +60,6 @@
   overflow: hidden;
 }
 
-.nodeInspector__head h3 {
-  overflow-wrap: anywhere;
-  font-size: var(--text-lg);
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-}
-
-.nodeInspector__kind,
 .nodeInspectorEntry__kind {
   border-radius: var(--radius-sm);
   color: var(--text-muted);
@@ -97,22 +69,9 @@
   line-height: 1;
 }
 
-.nodeInspector__kind {
-  height: 1.125rem;
-  padding-inline: 0.4rem;
-}
-
 .nodeInspectorEntry__kind {
   height: 1rem;
   padding-inline: 0.35rem;
-}
-
-.nodeInspector__nodeActions {
-  flex: 0 1 auto;
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  margin-inline-start: auto;
 }
 
 .nodeInspectorEntry__headActions,
@@ -393,10 +352,6 @@
     flex-direction: column;
   }
 
-  .nodeInspector__nodeActions {
-    margin-inline-start: 0;
-  }
-
   .nodeInspectorEntry__actions {
     justify-content: flex-start;
   }
@@ -406,8 +361,7 @@
   }
 
   .nodeInspector {
-    gap: var(--space-2);
-    padding: var(--space-2);
+    gap: var(--space-3);
   }
 
   .nodeInspector__entries {
