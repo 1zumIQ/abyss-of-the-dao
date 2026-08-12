@@ -60,7 +60,7 @@ export function WorkshopPreviewPanel() {
       <MobileShellTopBarActions>
         <button
           type="button"
-          className={`c-mobile-topbar__action ${styles.mobileTrigger}`}
+          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
           aria-label="打开依赖预览"
           title="打开依赖预览"
           onClick={() => {
