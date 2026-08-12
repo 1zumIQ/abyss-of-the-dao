@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
@@ -14,6 +14,7 @@ import {
 import { AdministrationPage } from './admin-page';
 
 const mockPush = vi.hoisted(() => vi.fn());
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -62,7 +63,21 @@ function renderAdminPage(section: 'card-manifests' | 'packages' | 'publishers') 
   );
 }
 
+function embedWindow(): void {
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value: { postMessage: vi.fn() },
+  });
+}
+
 describe('AdministrationPage', () => {
+  afterEach(() => {
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
+    vi.unstubAllGlobals();
+  });
+
   it('keeps every governance destination visible on the content section', () => {
     renderAdminPage('packages');
 
@@ -112,5 +127,27 @@ describe('AdministrationPage', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '发布者管理' }));
     await flushPendingUpdates();
     expect(mockPush).toHaveBeenCalledWith('/workshop/admin/publishers');
+  });
+
+  it('opens administration destinations in a new window from the menu in embed mode', async () => {
+    embedWindow();
+    const openMock = vi.fn();
+    vi.stubGlobal('open', openMock);
+    renderAdminPage('packages');
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    await flushPendingUpdates();
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '内容管理' }));
+    await flushPendingUpdates();
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(openMock).toHaveBeenCalledWith(
+      '/workshop/admin/packages',
+      '_blank',
+      'noopener,noreferrer',
+    );
   });
 });
