@@ -1,9 +1,10 @@
 'use client';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { LocateFixed } from 'lucide-react';
 import {
+  ControlButton,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -205,16 +206,6 @@ function LocalPreviewGraphCanvas({
     <>
       <div className={styles.previewGraph__toolbar}>
         <p>选择一项查看详情。</p>
-        {currentSelection ? (
-          <Button
-            onClick={focusSelection}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            定位选中项
-          </Button>
-        ) : null}
       </div>
       <div className={styles.previewGraph__canvas}>
         <ReactFlow<LocalPreviewFlowNodeV1, LocalPreviewFlowEdgeV1>
@@ -255,7 +246,17 @@ function LocalPreviewGraphCanvas({
             orientation="horizontal"
             position="bottom-right"
             showInteractive={false}
-          />
+          >
+            <ControlButton
+              aria-label="定位选中项"
+              className={styles.previewGraph__locate}
+              disabled={!currentSelection}
+              onClick={focusSelection}
+              title="定位选中项"
+            >
+              <LocateFixed className={styles.previewGraph__locateIcon} size={16} />
+            </ControlButton>
+          </Controls>
         </ReactFlow>
       </div>
     </>

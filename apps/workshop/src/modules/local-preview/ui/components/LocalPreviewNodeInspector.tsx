@@ -233,23 +233,30 @@ export function LocalPreviewNodeInspector({
     <section aria-labelledby={headingId} className={styles.nodeInspector}>
       <div className={styles.nodeInspector__head}>
         <div className={styles.nodeInspector__identity}>
-          <div className={styles.nodeInspector__meta}>
-            <Badge
-              className={styles.nodeInspector__kind}
-              variant={node.kind === 'component' ? 'secondary' : 'outline'}
-            >
-              {nodeKindLabel(node)}
-            </Badge>
-            <p>
-              {node.versions.installed === null
-                ? '尚未安装'
-                : `已安装 v${node.versions.installed}`}
-              {node.versions.installed !== node.versions.next
-                ? `；调整后${node.versions.next === null ? '移除' : `为 v${node.versions.next}`}`
-                : ''}
-            </p>
-          </div>
+          <Badge
+            className={styles.nodeInspector__kind}
+            variant={node.kind === 'component' ? 'secondary' : 'outline'}
+          >
+            {nodeKindLabel(node)}
+          </Badge>
           <h3 id={headingId}>{node.title}</h3>
+          <p>
+            {node.versions.installed === null
+              ? '尚未安装'
+              : `已安装 v${node.versions.installed}`}
+            {node.versions.installed !== node.versions.next
+              ? `；调整后${node.versions.next === null ? '移除' : `为 v${node.versions.next}`}`
+              : ''}
+          </p>
+          {statusMessage ? (
+            <p
+              className={styles.nodeInspector__message}
+              role="status"
+              aria-live="polite"
+            >
+              {statusMessage}
+            </p>
+          ) : null}
         </div>
         <div className={styles.nodeInspector__nodeActions}>
           {nodeSwitchAvailable ? (
@@ -390,12 +397,6 @@ export function LocalPreviewNodeInspector({
           ) : null}
         </div>
       </div>
-
-      {statusMessage ? (
-        <p className={styles.nodeInspector__message} role="status" aria-live="polite">
-          {statusMessage}
-        </p>
-      ) : null}
 
       <div className={styles.nodeInspector__entries}>
         {visibleEntries.map((entry) => {
