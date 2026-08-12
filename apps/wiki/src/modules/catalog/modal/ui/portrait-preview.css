@@ -323,12 +323,12 @@
 @keyframes modal-portrait-preview-vertical-enter {
   from {
     opacity: 0;
-    transform: translate(0.375rem, -50%) scale(0.96);
+    transform: translate(0.375rem, -50%);
   }
 
   to {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translate(0, -50%);
   }
 }
 
@@ -390,7 +390,7 @@
     max-width: none;
     height: min(
       calc(
-        var(--modal-mobile-active-media-height)
+        100%
         - var(--portrait-control-block-clearance)
         - var(--portrait-control-block-clearance)
         - 0.75rem
@@ -420,6 +420,10 @@
     padding-block: var(--modal-portrait-preview-fade-size);
     padding-inline: 3rem;
     margin-block: calc(0rem - var(--modal-portrait-preview-fade-size));
+    /* A resizable WebKit mask can expose the backdrop while the media block is
+       animating. The existing edge veils retain the depth cue on a stable clip. */
+    mask-image: none;
+    -webkit-mask-image: none;
   }
 
   .c-modal-portrait-preview--vertical
@@ -460,14 +464,14 @@
   .c-modal-portrait-preview--vertical
     .c-modal-portrait-preview__item {
     transform-origin: center;
+    filter: none;
     /* box-shadow and the rail offset stay instant so the active card's large
        shadow never sweeps the clipped fade edge while re-centering; scale,
-       opacity, border, and filter animate for a smooth activation instead. */
+       opacity, and border animate for a smooth activation instead. */
     transition:
       opacity 180ms ease,
       transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 220ms ease,
-      filter 220ms ease;
+      border-color 220ms ease;
   }
 
   .c-modal-portrait-preview--vertical
@@ -522,12 +526,12 @@
 @keyframes modal-portrait-preview-vertical-exit {
   from {
     opacity: 1;
-    transform: translate(0, -50%) scale(1);
+    transform: translate(0, -50%);
   }
 
   to {
     opacity: 0;
-    transform: translate(0.25rem, -50%) scale(0.98);
+    transform: translate(0.25rem, -50%);
   }
 }
 
