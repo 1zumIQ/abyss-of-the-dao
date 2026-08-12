@@ -218,6 +218,13 @@
   border-color: color-mix(in oklab, var(--gold, #c8a45a) 45%, transparent);
 }
 
+/* 主行动(如创作中心的新建入口):金色高亮,与常规图标 action 区分 */
+.c-mobile-topbar__action--highlight {
+  color: var(--gold-bright, #e4c878);
+  border-color: color-mix(in oklab, var(--gold, #c8a45a) 55%, transparent);
+  background: color-mix(in srgb, var(--gold, #c8a45a) 14%, transparent);
+}
+
 .c-mobile-topbar__action svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;

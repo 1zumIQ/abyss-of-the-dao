@@ -954,52 +954,15 @@
   }
 }
 
-/* ---- 移动端(<40rem):页面动作与摘要重排,保持紧凑且不牺牲可读性。 ---- */
+/* ---- 移动端(<40rem):摘要区重排,保持紧凑且不牺牲可读性。 ---- */
 @media (max-width: 40rem) {
   .c-dashboard {
     gap: var(--space-4);
   }
 
+  /* 创作入口已迁入顶栏 Plus action,页头整体由顶栏替代 */
   .c-dashboard__page-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space-3);
-    row-gap: var(--space-2);
-    padding-block: var(--space-5) var(--space-1);
-  }
-
-  .c-dashboard__page-head .c-page-head__copy {
-    display: contents;
-  }
-
-  .c-dashboard__page-head .c-page-head__title {
-    grid-column: 1;
-    grid-row: 1;
-    font-size: clamp(var(--text-xl), 7vw, var(--text-2xl));
-  }
-
-  .c-dashboard__page-head .c-page-head__description {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    max-width: 36rem;
-    font-size: var(--text-sm);
-    line-height: 1.6;
-  }
-
-  .c-dashboard__page-head .c-page-head__actions {
-    grid-column: 2;
-    grid-row: 1;
-    width: auto;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-
-  .c-dashboard__page-head .c-page-head__actions [data-slot="button"] {
-    min-height: 2.75rem;
-    flex: 0 0 auto;
-    padding-inline: var(--space-3);
-    font-size: var(--text-sm);
+    display: none;
   }
 
   .c-dashboard-overview__stats,
