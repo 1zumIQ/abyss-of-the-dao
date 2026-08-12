@@ -3,6 +3,8 @@ export type EmbedFrameCopy = {
   closeLabel: string;
   fallbackTitle: string;
   fallbackDescription: string;
+  diagnosticsLabel: string;
+  statusFrameTitle: string;
 };
 
 const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
@@ -10,6 +12,8 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
   closeLabel: '关闭',
   fallbackTitle: '内容加载失败',
   fallbackDescription: '请关闭面板，稍后再试。',
+  diagnosticsLabel: '服务与网络状态',
+  statusFrameTitle: 'DaoYuan 服务状态',
 };
 
 const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
@@ -17,6 +21,8 @@ const ENGLISH_EMBED_FRAME_COPY: EmbedFrameCopy = {
   closeLabel: 'Close',
   fallbackTitle: 'Content could not load',
   fallbackDescription: 'Close this panel and try again later.',
+  diagnosticsLabel: 'Service and network status',
+  statusFrameTitle: 'DaoYuan service status',
 };
 
 /**

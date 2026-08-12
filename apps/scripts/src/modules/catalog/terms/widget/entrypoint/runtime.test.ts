@@ -1651,6 +1651,10 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(frame.getAttribute('data-frame-ready')).toBeNull();
     expect(dialog?.getAttribute('aria-busy')).toBe('true');
+    expect(iframe.getAttribute('aria-hidden')).toBe('true');
+    expect(iframe.getAttribute('tabindex')).toBe('-1');
+    expect(iframe.hasAttribute('inert')).toBe(true);
+    expect(iframe.hidden).toBe(true);
     expect(loading).not.toBeNull();
     expect(loading?.getAttribute('aria-hidden')).toBeNull();
     expect(loading?.hidden).toBe(false);
@@ -1689,6 +1693,10 @@ describe('DaoYuanTermWidget browser API', () => {
 
     expect(frame.getAttribute('data-frame-ready')).toBe('true');
     expect(dialog?.getAttribute('aria-busy')).toBe('false');
+    expect(iframe.getAttribute('aria-hidden')).toBeNull();
+    expect(iframe.getAttribute('tabindex')).toBeNull();
+    expect(iframe.hasAttribute('inert')).toBe(false);
+    expect(iframe.hidden).toBe(false);
     expect(loading?.getAttribute('aria-hidden')).toBe('true');
     expect(loading?.hidden).toBe(true);
     expect(closeSurface?.hidden).toBe(true);
@@ -1700,6 +1708,9 @@ describe('DaoYuanTermWidget browser API', () => {
     iframe.dispatchEvent(new Event('error'));
 
     const fallback = frame.shadowRoot!.querySelector<HTMLElement>('[data-frame-fallback]');
+    const diagnostics = fallback?.querySelector<HTMLElement>('[data-frame-diagnostics]');
+    const statusFrame = diagnostics?.querySelector<HTMLIFrameElement>('iframe');
+    const ipCheck = diagnostics?.querySelector<HTMLImageElement>('img');
     const link = fallback?.querySelector<HTMLAnchorElement>('a');
     const closeButton = fallback?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
     const styles = Array.from(frame.shadowRoot!.querySelectorAll('style'))
@@ -1707,15 +1718,30 @@ describe('DaoYuanTermWidget browser API', () => {
       .join('\n');
 
     expect(fallback).not.toBeNull();
+    expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
     expect(frame.hasAttribute('fallback-href')).toBe(false);
     expect(fallback?.textContent).toContain('内容加载失败');
     expect(fallback?.textContent).toContain('请关闭面板，稍后再试。');
     expect(link).toBeNull();
+    expect(diagnostics).not.toBeNull();
+    expect(statusFrame?.getAttribute('src')).toBe('https://status.daoyuan.mayuworld.com/badge?theme=light');
+    expect(statusFrame?.getAttribute('width')).toBe('250');
+    expect(statusFrame?.getAttribute('height')).toBe('30');
+    expect(statusFrame?.getAttribute('frameborder')).toBe('0');
+    expect(statusFrame?.getAttribute('scrolling')).toBe('no');
+    expect(statusFrame?.getAttribute('style')).toContain('color-scheme: normal');
+    expect(statusFrame?.getAttribute('sandbox')).not.toContain('allow-scripts');
+    expect(ipCheck?.getAttribute('src')).toBe('https://check-ip.mayuworld.com');
+    expect(ipCheck?.getAttribute('alt')).toBe('ip-check');
     expect(closeButton).not.toBeNull();
     expect(closeButton?.textContent).toBe('关闭');
     expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-title-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
     expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-text-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.9\),\s*0 0 0\.875rem rgba\(0, 0, 0, 0\.72\),\s*0 0 1\.5rem rgba\(0, 0, 0, 0\.48\);/s);
     expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*box-shadow:\s*var\(--dao-frame-fallback-button-shadow\);/s);
+
+    frame.setAttribute('lang', 'en-US');
+    expect(diagnostics?.getAttribute('aria-label')).toBe('Service and network status');
+    expect(statusFrame?.title).toBe('DaoYuan service status');
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {
@@ -1725,6 +1751,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.getAttribute('data-frame-state')).toBe('fallback');
     expect(frame.getAttribute('data-frame-failure')).toBe('missing-source');
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
+    expect(frame.shadowRoot?.querySelector('[data-frame-diagnostics]')).toBeNull();
 
     const closeButton = frame.shadowRoot
       ?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
@@ -1778,6 +1805,7 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame.getAttribute('data-frame-state')).toBe('fallback');
     expect(frame.getAttribute('data-frame-failure')).toBe('untrusted-source');
     expect(frame.shadowRoot?.querySelector('iframe')).toBeNull();
+    expect(frame.shadowRoot?.querySelector('[data-frame-diagnostics]')).toBeNull();
     expect(frame.shadowRoot?.querySelector('[data-frame-fallback-close]')).not.toBeNull();
 
     frame.shadowRoot?.querySelector<HTMLElement>('[data-frame-dialog]')?.click();
@@ -1817,6 +1845,8 @@ describe('DaoYuanTermWidget browser API', () => {
 
       expect(frame.getAttribute('data-frame-state')).toBe('fallback');
       expect(frame.getAttribute('data-frame-failure')).toBe('load-timeout');
+      expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
+      expect(frame.shadowRoot?.querySelector('[data-frame-diagnostics]')).not.toBeNull();
       frame.shadowRoot
         ?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]')
         ?.click();
@@ -1963,6 +1993,41 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(frame).not.toBeNull();
     expect(frame?.getAttribute('src')).toBe('https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA?theme=dark');
     expect(document.querySelector('dao-term-popover')).not.toBeNull();
+  });
+
+  it('keeps a ready prewarmed iframe hidden until the user opens its modal', async () => {
+    await window.DaoYuanTermWidget.install({
+      root: document.body,
+      version: 'v52',
+      scanRules: messageBodyScanRules(),
+      origin: 'https://daoyuan.mayuworld.com',
+    });
+
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const frame = warmedEmbedFrame();
+    const iframe = frame?.shadowRoot?.querySelector<HTMLIFrameElement>('[data-frame-embed]');
+    if (!frame || !iframe) throw new Error('Expected a warmed embed frame.');
+    const iframeWindow = stubIframeWindow(iframe);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+      origin: 'https://daoyuan.mayuworld.com',
+      source: iframeWindow,
+    }));
+
+    expect(frame.getAttribute('data-frame-ready')).toBe('true');
+    expect(iframe.getAttribute('aria-hidden')).toBe('true');
+    expect(iframe.hasAttribute('inert')).toBe(true);
+    expect(iframe.hidden).toBe(true);
+
+    document.querySelector<HTMLElement>('dao-term-popover')!
+      .shadowRoot!
+      .querySelector<HTMLButtonElement>('[data-open-embed]')!
+      .click();
+
+    expect(iframe.getAttribute('aria-hidden')).toBeNull();
+    expect(iframe.hasAttribute('inert')).toBe(false);
+    expect(iframe.hidden).toBe(false);
   });
 
   it('promotes the warmed embed frame instead of creating a second frame on first open', async () => {
