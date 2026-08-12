@@ -420,7 +420,7 @@
         calc(var(--portrait-control-size) - 0.5rem),
         calc(
           (
-            100cqh
+            var(--modal-mobile-active-media-height)
             - var(--portrait-control-block-clearance)
             - var(--portrait-control-block-clearance)
             - 0.5rem
@@ -435,7 +435,7 @@
     right: var(--portrait-control-edge-inset);
     left: auto;
     bottom: auto;
-    max-height: calc(100cqh - 0.25rem);
+    max-height: calc(var(--modal-mobile-active-media-height) - 0.25rem);
     overflow: hidden;
     transform: translateY(-50%);
   }

@@ -305,8 +305,8 @@
   }
 }
 
-/* Card slide transition animations. Portrait-driven sizing belongs to the media
- * region; the outer frame stays stable so its centered document flow never animates. */
+/* Card slide transition animations. On mobile the media region owns height
+ * motion and the auto-sized frame follows it through normal flow. */
 .c-character-modal {
   transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
     width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
