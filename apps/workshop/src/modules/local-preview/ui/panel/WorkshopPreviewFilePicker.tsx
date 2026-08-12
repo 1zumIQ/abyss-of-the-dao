@@ -3,6 +3,7 @@
 import { useId, type ChangeEvent } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import type { EphemeralWorkshopPreviewFileSelection } from './useEphemeralWorkshopPreviewFile';
 import styles from './workshop-preview-panel.module.css';
@@ -40,12 +41,14 @@ export function WorkshopPreviewFilePicker({
       data-compact={compact || undefined}
       data-has-card={hasCard || undefined}
     >
-      <div className={styles.componentHead}>
-        <div>
-          <h2 id={headingId}>选择角色卡</h2>
-          <p id={descriptionId}>SillyTavern 角色卡 JSON，最大 16 MiB</p>
-        </div>
-      </div>
+      <WorkshopSectionHead
+        className={styles.componentHead}
+        compact
+        description="SillyTavern 角色卡 JSON，最大 16 MiB"
+        descriptionId={descriptionId}
+        headingId={headingId}
+        title="选择角色卡"
+      />
 
       <p className={styles.fileName} aria-live="polite">
         {selectedFileName

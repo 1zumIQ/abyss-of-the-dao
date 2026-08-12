@@ -84,16 +84,29 @@ vi.mock('@xyflow/react', async () => {
 
   return {
     BaseEdge: () => null,
+    ControlButton: ({
+      children,
+      ...rest
+    }: Readonly<{ children?: ReactNode } & Record<string, unknown>>) => (
+      <button type="button" {...rest}>{children}</button>
+    ),
     Controls: ({
       'aria-label': ariaLabel,
+      children,
       showInteractive,
-    }: Readonly<{ 'aria-label'?: string; showInteractive?: boolean }>) => (
+    }: Readonly<{
+      'aria-label'?: string;
+      children?: ReactNode;
+      showInteractive?: boolean;
+    }>) => (
       <div
         aria-label={ariaLabel}
         data-show-interactive={String(showInteractive)}
         data-testid="flow-controls"
         role="group"
-      />
+      >
+        {children}
+      </div>
     ),
     EdgeLabelRenderer: ({ children }: Readonly<{ children?: ReactNode }>) => children,
     Handle: () => null,
@@ -230,8 +243,8 @@ describe('LocalPreviewGraph', () => {
     });
     expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel']).toBe('放大依赖图');
     expect(screen.getByTestId('flow-controls')).toHaveAttribute('data-show-interactive', 'false');
-    expect(screen.queryByRole('button', { name: '定位选中项' }))
-      .not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '定位选中项' }))
+      .toBeDisabled();
 
     const graphNode = screen.getByRole('button', { name: '道源核心，已启用' });
     graphNode.focus();

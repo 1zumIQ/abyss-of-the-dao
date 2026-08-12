@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import {
-  LocalPreviewUnifiedDiff,
-} from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
+  LocalPreviewSelectedNodeInspector,
+} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
+import {
+  WorkshopPreviewActions,
+  WorkshopPreviewGraphSurface,
+  workshopPreviewHeaderStats,
+} from '@/modules/local-preview/ui/panel';
 import {
   WorkshopPreviewFilePicker,
 } from '@/modules/local-preview/ui/panel/WorkshopPreviewFilePicker';
-import {
-  WorkshopPreviewGraphExplorer,
-} from '@/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer';
 import {
   WorkshopTavernSnapshotPicker,
 } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
@@ -28,6 +30,7 @@ import {
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
+import { LocalPreviewDiffDrawer } from './LocalPreviewDiffDrawer';
 import styles from './local-preview-workspace.module.css';
 
 function LocalPreviewPageHeader({
@@ -94,6 +97,9 @@ function LocalPreviewWorkspaceLayout({
   selection: EphemeralWorkshopPreviewFileSelection;
   setup?: ReactNode;
 }>) {
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const busy = selection.importing;
+
   return (
     <>
       <LocalPreviewPageHeader action={headerAction} />
@@ -104,14 +110,37 @@ function LocalPreviewWorkspaceLayout({
         {setup ? <div className={styles.setupBar}>{setup}</div> : null}
         <div className={styles.projections}>
           {preview.error ? (
-            <WorkshopNotice role="alert" tone="warning">
-              {preview.error.message}
-            </WorkshopNotice>
+            <div className={styles.noticeColumn}>
+              <WorkshopNotice role="alert" tone="warning">
+                {preview.error.message}
+              </WorkshopNotice>
+            </div>
           ) : null}
-          <WorkshopPreviewGraphExplorer busy={selection.importing} preview={preview} />
-          <LocalPreviewUnifiedDiff diff={preview.state.projection.diff} />
+          <div className={styles.mainColumn}>
+            <WorkshopPreviewGraphSurface
+              active
+              headerStats={workshopPreviewHeaderStats(preview.state)}
+              onSelectedNodeIdChange={setSelectedNodeId}
+              projection={preview.state.projection}
+            />
+            <WorkshopPreviewActions busy={busy} preview={preview} />
+          </div>
+          <div className={styles.inspectorColumn}>
+            <LocalPreviewSelectedNodeInspector
+              applyPackageContentAction={preview.actions.applyPackageContent}
+              applySwitchAction={preview.actions.applyDirectSwitch}
+              checking={busy || preview.state.analysis.status === 'checking'}
+              graph={preview.state.projection.graph}
+              loadEntryContentDetail={preview.localDetails.loadEntryContent}
+              loadNodeDetail={preview.localDetails.loadNode}
+              revision={preview.revision}
+              selectedNodeId={selectedNodeId}
+              setPackageIntent={preview.actions.setPackageIntent}
+            />
+          </div>
         </div>
       </section>
+      <LocalPreviewDiffDrawer diff={preview.state.projection.diff} />
     </>
   );
 }
