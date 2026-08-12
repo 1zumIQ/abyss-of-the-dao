@@ -126,6 +126,8 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
   const startBox = await readBox(digits.first(), 'first portrait index');
   const targetBox = await readBox(digits.nth(3), 'fourth portrait index');
   const preview = dialog.locator('.c-modal-portrait-preview--vertical');
+  const thumb = rail.locator('.c-portrait-switch__thumb');
+  const initialThumbBox = await readBox(thumb, 'portrait index thumb');
   const session = await page.context().newCDPSession(page);
 
   try {
@@ -145,10 +147,8 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
     });
 
     await expect(rail).toHaveClass(/c-portrait-switch--dragging/);
-    await expect(rail.locator('.c-portrait-switch__thumb')).toHaveAttribute(
-      'style',
-      /translateY/,
-    );
+    const draggedThumbBox = await readBox(thumb, 'dragged portrait index thumb');
+    expect(draggedThumbBox.y).toBeGreaterThan(initialThumbBox.y);
     await expect(preview).toBeVisible();
     await expect(preview.locator('[data-active="true"]')).toBeVisible();
 
