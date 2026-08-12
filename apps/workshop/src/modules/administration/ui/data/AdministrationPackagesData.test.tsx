@@ -57,7 +57,7 @@ describe('AdministrationPackagesData stale revalidation state', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '当前显示的是上次成功读取的数据',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('refresh unavailable');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('refresh unavailable');
     expect(screen.getByRole('button', { name: '下架内容包' })).toBeDisabled();
     expect(mocks.governance).toHaveBeenCalledWith(expect.objectContaining({
       actionsDisabled: true,

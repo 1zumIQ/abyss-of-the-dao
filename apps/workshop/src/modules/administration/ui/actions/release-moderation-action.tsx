@@ -8,6 +8,7 @@ import {
   workshopPackageReleaseModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
 import {
+  presentWorkshopMutationFailure,
   sendWorkshopMutation,
   WorkshopMutationError,
 } from '@/modules/shell/ui';
@@ -157,9 +158,10 @@ export function ReleaseModerationAction({
         });
         await onReadModelChanged?.();
       } else {
-        setError(mutationError instanceof WorkshopMutationError
-          ? mutationError.message
-          : '版本状态修改失败，请检查原因后重试。');
+        setError(presentWorkshopMutationFailure(
+          mutationError,
+          '版本状态修改失败，请检查原因后重试。',
+        ));
       }
     } finally {
       pendingSubmission.current = false;

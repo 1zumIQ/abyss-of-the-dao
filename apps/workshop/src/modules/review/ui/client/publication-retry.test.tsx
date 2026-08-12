@@ -3,6 +3,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WorkshopMutationError } from '@/modules/shell/ui';
+
 import { PublicationRetry } from './publication-retry';
 
 const ids = [
@@ -11,20 +13,7 @@ const ids = [
 ] as const;
 
 const mocks = vi.hoisted(() => {
-  class MutationError extends Error {
-    constructor(
-      message: string,
-      readonly status: number | null = null,
-      readonly code: string | null = null,
-      readonly outcomeUnknown = false,
-    ) {
-      super(message);
-      this.name = 'WorkshopMutationError';
-    }
-  }
-
   return {
-    MutationError,
     mutate: vi.fn(),
     sendMutation: vi.fn(),
     uuidV7: vi.fn(),
@@ -38,7 +27,6 @@ vi.mock('swr', () => ({
 vi.mock('@/modules/shell/ui', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/shell/ui')>(),
   sendWorkshopMutation: mocks.sendMutation,
-  WorkshopMutationError: mocks.MutationError,
 }));
 
 const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789a03';
@@ -101,7 +89,7 @@ describe('PublicationRetry command outcome', () => {
 
   it('reuses the request ID only while the command outcome is unknown', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         '结果尚未确认',
         null,
         null,
@@ -124,7 +112,7 @@ describe('PublicationRetry command outcome', () => {
 
   it('rotates the request ID after a definitive failed command', async () => {
     mocks.sendMutation
-      .mockRejectedValueOnce(new mocks.MutationError(
+      .mockRejectedValueOnce(new WorkshopMutationError(
         '当前状态不允许重试',
         409,
         'PUBLICATION_STATE_CONFLICT',

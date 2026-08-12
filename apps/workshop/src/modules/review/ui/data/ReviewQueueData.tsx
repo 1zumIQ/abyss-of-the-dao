@@ -1,22 +1,18 @@
 'use client';
 
-import { notFound } from 'next/navigation';
-
 import {
   listReviewQueueQuerySchemaV1,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import {
   ReviewPage,
   ReviewQueue,
 } from '@/modules/review/ui';
 import {
-  ReviewAccessNotice,
-  ReviewErrorView,
+  ReviewDataFailure,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
@@ -35,22 +31,11 @@ export function ReviewQueueData({
   } = useReviewQueue(query);
 
   if (error && (shouldWithdrawWorkshopData(error) || !data)) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewQueuePagePath(query)}
-        />
-      );
-    }
-    return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewQueueError'}
-        reset={() => { void mutate(); }}
-      />
-    );
+    return <ReviewDataFailure
+      error={error}
+      onRetry={mutate}
+      returnTo={reviewQueuePagePath(query)}
+    />;
   }
 
   const nextQuery = data?.nextCursor

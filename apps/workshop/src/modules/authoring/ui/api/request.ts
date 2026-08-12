@@ -8,6 +8,7 @@ import {
 } from '@/modules/client-data';
 
 import {
+  presentDraftMutationFailure,
   DraftMutationRequestError,
   DraftRevisionConflictError,
 } from '../state/draft-mutation-coordinator';
@@ -33,6 +34,40 @@ export class WorkshopAuthoringApiError extends Error {
   ) {
     super(message);
     this.name = 'WorkshopAuthoringApiError';
+  }
+}
+
+/** Converts authoring transport failures into safe, actionable UI copy. */
+export function presentWorkshopAuthoringFailure(
+  error: unknown,
+  fallback: string,
+): string {
+  if (
+    error instanceof DraftMutationRequestError
+    || error instanceof DraftRevisionConflictError
+  ) {
+    return presentDraftMutationFailure(error, fallback);
+  }
+  if (error instanceof TypeError) return error.message;
+  if (!(error instanceof WorkshopAuthoringApiError)) return fallback;
+  switch (error.status) {
+    case 401:
+      return '登录状态已失效，请重新登录后再试。';
+    case 403:
+      return '当前账号没有执行这项操作的权限。';
+    case 409:
+      return '服务器状态已经变化，请重新读取后再试。';
+    case 413:
+      return '提交的内容过大，请调整后再试。';
+    case 415:
+    case 422:
+      return '提交的内容不符合当前要求，请检查后再试。';
+    case 429:
+      return '请求过于频繁，请稍后再试。';
+    case 503:
+      return '服务暂时不可用，请稍后再试。';
+    default:
+      return fallback;
   }
 }
 

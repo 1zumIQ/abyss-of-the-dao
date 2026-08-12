@@ -27,7 +27,16 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/modules/shell/ui', () => ({
   StatePanel: () => <div>管理数据暂时不可用</div>,
-  WorkshopLoginAction: () => <button type="button">登录</button>,
+  WorkshopDataFailure: ({
+    forbiddenActions,
+  }: {
+    forbiddenActions?: ComponentProps<'div'>['children'];
+  }) => (
+    <>
+      <h2>当前账号没有管理权限</h2>
+      {forbiddenActions}
+    </>
+  ),
 }));
 
 afterEach(() => {

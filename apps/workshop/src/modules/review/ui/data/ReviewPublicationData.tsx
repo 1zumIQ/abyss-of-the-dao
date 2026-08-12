@@ -1,10 +1,7 @@
 'use client';
 
-import { notFound } from 'next/navigation';
-
 import {
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
 } from '@/modules/client-data';
 import {
   PublicationStatus,
@@ -12,8 +9,7 @@ import {
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
-  ReviewAccessNotice,
-  ReviewErrorView,
+  ReviewDataFailure,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 
@@ -31,22 +27,11 @@ export function ReviewPublicationData({
   } = useReviewPublication(releasePublicationId);
 
   if (error && (shouldWithdrawWorkshopData(error) || !data)) {
-    const access = workshopDataAccessKind(error);
-    if (access === 'not_found') notFound();
-    if (access === 'authentication' || access === 'forbidden') {
-      return (
-        <ReviewAccessNotice
-          kind={access}
-          returnTo={reviewPublicationPagePath(releasePublicationId)}
-        />
-      );
-    }
-    return (
-      <ReviewErrorView
-        errorName={error instanceof Error ? error.name : 'ReviewPublicationError'}
-        reset={() => { void mutate(); }}
-      />
-    );
+    return <ReviewDataFailure
+      error={error}
+      onRetry={mutate}
+      returnTo={reviewPublicationPagePath(releasePublicationId)}
+    />;
   }
 
   return (

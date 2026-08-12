@@ -30,6 +30,7 @@ import {
   deleteUnpublishedPackage,
   getSubmissionRejection,
 } from '../api/packages';
+import { presentWorkshopAuthoringFailure } from '../api/request';
 import { draftEditorPath } from '../routes';
 import {
   DashboardActionMenu,
@@ -105,7 +106,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       }
       router.push(draftEditorPath(draft.draftId, 'basic'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '暂时无法创建下一版本');
+      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建下一版本'));
       setPending(null);
     }
   }
@@ -124,7 +125,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       }
       router.push(draftEditorPath(draft.draftId, 'basic'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '暂时无法创建修订草稿');
+      setMessage(presentWorkshopAuthoringFailure(error, '暂时无法创建修订草稿'));
       setPending(null);
     }
   }
@@ -141,7 +142,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       );
       setPending(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : '暂时无法删除草稿');
+      setDeleteError(presentWorkshopAuthoringFailure(error, '暂时无法删除草稿'));
       setPending(null);
     }
   }

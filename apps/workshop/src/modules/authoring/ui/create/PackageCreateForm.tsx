@@ -24,6 +24,7 @@ import {
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { createWorkshopPackage } from '../api/packages';
+import { presentWorkshopAuthoringFailure } from '../api/request';
 import { draftEditorPath } from '../routes';
 
 export interface PackageCreateFormProps {
@@ -66,7 +67,10 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       }
       router.push(draftEditorPath(created.draftId, 'basic'));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '暂时无法创建，请稍后重试。');
+      setMessage(presentWorkshopAuthoringFailure(
+        error,
+        '暂时无法创建，请稍后重试。',
+      ));
       setPending(false);
     }
   }

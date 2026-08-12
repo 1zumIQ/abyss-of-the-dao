@@ -2,7 +2,6 @@
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { ThemeToggle, useThemeMode } from '@daoyuan/ui/theme';
 import { Moon, Sun } from 'lucide-react';
 import type { Route } from 'next';
@@ -11,6 +10,7 @@ import { usePathname } from 'next/navigation';
 import { useRef, type ReactNode } from 'react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+import { WorkshopNavigationLink } from './WorkshopNavigationLink';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
 import {
   WorkshopDrawer,
@@ -107,11 +107,10 @@ export function WorkshopHeader({
 
         <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
           {NAV_ITEMS.map((item) => (
-            <IntentPrefetchLink
+            <WorkshopNavigationLink
               key={item.href}
               className="c-workshop-nav-link"
               href={item.href}
-              prefetchMode="full"
               aria-current={item.isActive(pathname) ? 'page' : undefined}
               {...(
                 item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
@@ -124,7 +123,7 @@ export function WorkshopHeader({
               openAdministrationInNewWindow ? (
                 <span className="sr-only">（在新窗口打开）</span>
               ) : null}
-            </IntentPrefetchLink>
+            </WorkshopNavigationLink>
           ))}
           <button
             type="button"
@@ -148,12 +147,11 @@ export function WorkshopHeader({
         <div className="c-workshop-header__mobile">
           {!creatorActive ? (
             <Button asChild size="sm">
-              <IntentPrefetchLink
+              <WorkshopNavigationLink
                 href={{ pathname: '/workshop/dashboard' }}
-                prefetchMode="full"
               >
                 创作中心
-              </IntentPrefetchLink>
+              </WorkshopNavigationLink>
             </Button>
           ) : null}
           <WorkshopDrawer>
@@ -190,10 +188,9 @@ export function WorkshopHeader({
                 <div className="c-workshop-sheet__primary">
                   {NAV_ITEMS.map((item) => (
                     <WorkshopDrawerClose asChild key={item.href}>
-                      <IntentPrefetchLink
+                      <WorkshopNavigationLink
                         className="c-workshop-sheet__link"
                         href={item.href}
-                        prefetchMode="full"
                         aria-current={item.isActive(pathname) ? 'page' : undefined}
                         {...(
                           item.href.startsWith('/workshop/admin') &&
@@ -217,7 +214,7 @@ export function WorkshopHeader({
                           name="chevron"
                           aria-hidden="true"
                         />
-                      </IntentPrefetchLink>
+                      </WorkshopNavigationLink>
                     </WorkshopDrawerClose>
                   ))}
                 </div>

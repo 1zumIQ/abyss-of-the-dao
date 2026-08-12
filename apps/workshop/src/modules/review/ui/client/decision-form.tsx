@@ -26,8 +26,8 @@ import {
 } from './commands';
 import {
   HighRiskConfirmDialog,
+  presentWorkshopMutationFailure,
   sendWorkshopMutation,
-  WorkshopMutationError,
 } from '@/modules/shell/ui';
 import {
   executeReviewCommand,
@@ -124,11 +124,10 @@ export function ReviewDecisionForm({
 
     if (outcome.status === 'failed') {
       submissionPending.current = false;
-      setMessage(
-        outcome.error instanceof WorkshopMutationError
-          ? outcome.error.message
-          : '审核决定未完成，请重新读取后重试',
-      );
+      setMessage(presentWorkshopMutationFailure(
+        outcome.error,
+        '审核决定未完成，请重新读取后重试',
+      ));
       return;
     }
 

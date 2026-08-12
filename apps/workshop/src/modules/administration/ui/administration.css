@@ -527,29 +527,6 @@
   height: 4.75rem;
 }
 
-.c-admin-stale-notice {
-  align-items: center;
-  background: var(--warning-soft);
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-lg);
-  display: flex;
-  gap: var(--space-4);
-  justify-content: space-between;
-  padding: var(--space-4);
-}
-
-.c-admin-stale-notice__description {
-  color: var(--text-muted);
-  margin-block: var(--space-1) 0;
-}
-
-.c-admin-stale-data {
-  border: 0;
-  margin: 0;
-  min-inline-size: 0;
-  padding: 0;
-}
-
 /* ---- 响应式 ---- */
 @media (min-width: 40rem) {
   .c-admin-relations {
@@ -558,11 +535,6 @@
 }
 
 @media (max-width: 40rem) {
-  .c-admin-stale-notice {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .c-admin-tabs {
     position: static;
     width: 100%;

@@ -22,7 +22,20 @@ vi.mock('next/link', () => ({
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/shell/ui', () => ({
   StatePanel: () => <div>管理数据暂时不可用</div>,
-  WorkshopLoginAction: () => <button type="button">登录</button>,
+  WorkshopDataFailure: ({
+    error,
+    forbiddenActions,
+  }: {
+    error: { status?: number };
+    forbiddenActions?: ComponentProps<'div'>['children'];
+  }) => (
+    <>
+      <h2>{error.status === 401
+        ? '登录后继续访问管理中心'
+        : '当前账号没有管理权限'}</h2>
+      {forbiddenActions}
+    </>
+  ),
 }));
 
 describe('AdministrationDataFailure', () => {
@@ -53,7 +66,7 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(screen.getByRole('heading', { name: '登录后继续管理' }))
+    expect(screen.getByRole('heading', { name: '登录后继续访问管理中心' }))
       .toBeInTheDocument();
   });
 

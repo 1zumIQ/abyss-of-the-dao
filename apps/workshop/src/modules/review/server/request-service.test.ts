@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import {
   createRejectedRevisionCommandSchemaV1,
   WorkshopReviewError,
@@ -31,6 +33,10 @@ const request = new Request('https://example.test/workshop/api/review');
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
 const noOpDispatcher: WorkshopApprovalPublicationDispatcher = Object.freeze({
   dispatchRegisteredAttempt: async () => undefined,
+});
+const sessionEnvironment = Object.freeze({
+  VERCEL_ENV: 'development',
+  DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 8).toString('base64'),
 });
 
 const approvedDecision = {
@@ -98,6 +104,41 @@ function reviewServiceMock(
 }
 
 describe('Workshop review request transaction boundaries', () => {
+  it('distinguishes a missing verified session from a verified account without a profile', async () => {
+    const identity = {
+      readActor: async () => null,
+      withExistingActor: async () => null,
+      withMutationActor: async () => {
+        throw new Error('Unexpected mutation');
+      },
+    } satisfies WorkshopRequestIdentity<object>;
+    const service = createWorkshopReviewRequestService(
+      identity,
+      reviewServiceMock({}),
+      noOpDispatcher,
+    );
+    const query = {
+      schemaVersion: 1 as const,
+      data: { packageType: 'all' as const, cursor: null, limit: 30 },
+    };
+
+    await expect(service.listQueue(request, query, sessionEnvironment))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+
+    const { token } = await createDiscordSessionToken({
+      id: '123456789012345678',
+      username: 'reader',
+      displayName: 'Reader',
+      avatarHash: null,
+    }, readAuthSessionRuntimeConfig(sessionEnvironment), new Date('2026-08-12T00:00:00Z'));
+    const authenticatedRequest = new Request(request.url, {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+
+    await expect(service.listQueue(authenticatedRequest, query, sessionEnvironment))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
   it('projects the full browser-safe diff only through the explicit read service', async () => {
     const transaction = { active: false };
     const identity = {
