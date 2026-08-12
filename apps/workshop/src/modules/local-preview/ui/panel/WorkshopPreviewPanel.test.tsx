@@ -172,7 +172,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(screen.queryByRole('heading', { name: '选择角色卡' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '选择图中的内容查看详情' }))
       .not.toBeInTheDocument();
-    expect(screen.getAllByText('等待角色卡').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('请选择角色卡').length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
   });
 
