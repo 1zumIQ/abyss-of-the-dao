@@ -1,25 +1,26 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-13
 branch: dev-cf
-commits: e0c4907a46e9d4dc68dcfcaa0bf5a12e835cec25..fb398a6b9a9b0662a459ab400978367c35cad031
+commits: b563942d96b7bb16597364042deb35ac13705a63..e4ef06540b1801e178db5142758514ce2930ed44
 ---
 
 # 移动端画像切换弹窗合成稳定性
 
 ## Report
 
-**What was built** — 移动端人物 modal 保留画像比例驱动的自然高度、居中文档流和全部原有动画。真机录屏中的单帧硬边矩形包含底层人物列表与固定底部导航，因而修复边界从 modal/preview 局部调整到整屏 backdrop：移动端 modal 会话现在由一个稳定的 viewport 合成/绘制表面承载，画像高度变化只在该表面内部产生损伤。
+**What was built** — 移动端 backdrop 现在把纯色 dimmer 拆成无动态子节点的静态 viewport sibling surface；透明的 backdrop 容器继续承载自然文档流，但不再把动态 modal 一起强制进整屏 GPU bitmap。即使 modal 的动态瓦片在真机重栅格时迟到，静态遮罩也不会被 resize damage 失效并直接露出底层页面。
 
-静止态 modal 不再保留恒等 transform 合成层；只有路由进退场与触摸滑动继续使用实际 transform。上一版新增的 modal 伪底板、vertical switch 不透明化以及对 preview scale/mask/filter 的删除均已撤销，错误的 counter-motion 测试也随之移除，因此本次没有用改 UI/UX 来掩盖渲染问题。
+画像比例变化改由类型化的 `--modal-mobile-active-media-height` 单点插值，frame、media、vertical preview 和 rail 共同消费该中间值；modal 外框仍按画像比例自然改变，没有固定高度。vertical thumb 保留原 `260ms` 时长和缓动，但改为 rail 内的 block inset 动画，使底板、数字与 thumb 留在同一个小型 blur surface；横向 switch、preview 视觉、滤镜、交叉淡入及交互均保持不变。
 
-**Verification** — 用户真机录屏逐帧定位到约 `2.366s`、`4.355s`、`6.399s`、`9.064s` 的底层页面瓦片泄漏。目标 Chromium mobile E2E `e2e/modal-portrait-switch.spec.ts` 3/3 PASS；相关 4 个 Vitest 文件 126/126 PASS。Android Chrome `411×869` 全屏检查中，LayerTree 在动画中持续复用同一 `1080×2282` backdrop layer，modal 高度与 media 高度正在过渡时 modal 仍为 `transform: none` 且没有独立 layer；模拟器未稳定复现用户真机 GPU bug，因此该结果用于证明目标合成边界和 UI 回归，不冒充真机现场结论。pre-commit affected gate 42/42 tasks PASS，其中 Wiki 228 files / 1544 tests PASS，module boundaries 覆盖 3310 个 production sources。独立 reviewer 对 `e0c4907a4..fb398a6b9` 的规格符合性、正确性和代码库一致性均判定 PASS，无 critical。
+**Verification** — 两段新增录屏逐帧确认第二段约 `4.633s` 出现 rail 底板/数字与 modal 普通瓦片消失、thumb 独存，约 `4.667s` 恢复。目标 Chromium mobile E2E `e2e/modal-portrait-switch.spec.ts` 3/3 PASS；相关 7 个 Vitest 文件 155/155 PASS；Wiki typecheck 与 lint PASS；pre-commit affected gate（各 workspace typecheck/lint/test 与 module boundaries）PASS。Android Chrome `411×789` 检查中，静态 dimmer 在切换前/中/后持续复用同一 `1080×2072` layer 且 `paintCount` 保持 `0`，vertical rail 保持小型 blur layer，thumb 不再拥有独立 layer，modal 仍呈现比例驱动的自然高度且首屏无固定外框空白。独立 reviewer 对 `b563942d9..e4ef06540` 的规格符合性、正确性和代码库一致性均判定 PASS，无 finding。模拟器层树用于证明合成结构和 UI 回归；发生问题的 Android Chrome/Edge 真机仍需在部署后复测。
 
 **Journey log** —
 - 固定 `94dvh` 外框与固定摘要轨道都改变了正确的自然高度，其中后者还制造首屏空白；两条路径均已彻底撤回。
 - 第三版把问题归因于 vertical preview 的局部 scale/mask/filter，修改了动效却未修复已部署真机；用户录屏中的整块底层页面与底部导航证明根因位于更高层的 Chromium tile/damage 合成边界。
-- 最终职责分离为：viewport backdrop 持有会话期稳定合成面，静止 modal 在其中正常重绘；modal 只有真正移动时才拥有 transform layer。
+- 第一次合成修复把静态遮罩与动态 modal 一起提升成整屏 surface，只部分缓解问题；新增录屏中独存的 transform thumb 进一步证明 residual flicker 来自绘制/合成表面分裂。
+- 最终职责分离为：纯色 dimmer 独立持有静态 viewport layer，比例变化只插值一个共享高度，vertical thumb 回到 rail 内绘制；静止 modal 保持无 transform layer。
 - Android 模拟器可验证层树、自然高度和交互不回归，但不能替代发生问题的真机 GPU/驱动组合；部署后应使用同一 Android Chrome/Edge 全屏场景复测。
 
 ## [S1] Problem
@@ -54,5 +55,5 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 - [x] T2: 将移动端 resize 合成职责收敛到 viewport backdrop — acceptance: modal 保持自然高度和原有 preview/switch 动效，静止态 resize 不再由独立 modal transform 图层承担 (covers: S2; depends: T1)
 - [x] T3: 验证全屏比例切换与非目标交互 — acceptance: Android 全屏检查无 UI/UX 回归，目标 E2E、相关组件测试及仓库门禁通过 (covers: S2; depends: T2)
 - [x] T4: 以两段新增真机录屏定位残余图层分裂 — acceptance: 规格记录 modal 普通瓦片与 switch 底板/数字消失而 thumb 保留的同帧证据 (covers: S2)
-- [ ] T5: 分离静态遮罩、统一高度插值并稳定 vertical rail — acceptance: modal 保持自然高度与原有动效，动态 backdrop 容器不再被强制成整屏 bitmap，静态 dimmer 不参与 resize damage，vertical rail 的底板、数字和 thumb 共享局部表面 (covers: S2; depends: T4)
-- [ ] T6: 验证画像切换与既有 modal 交互 — acceptance: 目标移动端 E2E、相关组件测试、浏览器层/视觉检查及仓库门禁通过，无桌面、横向、收起态、触摸与 preview 回归 (covers: S2; depends: T5)
+- [x] T5: 分离静态遮罩、统一高度插值并稳定 vertical rail — acceptance: modal 保持自然高度与原有动效，动态 backdrop 容器不再被强制成整屏 bitmap，静态 dimmer 不参与 resize damage，vertical rail 的底板、数字和 thumb 共享局部表面 (covers: S2; depends: T4)
+- [x] T6: 验证画像切换与既有 modal 交互 — acceptance: 目标移动端 E2E、相关组件测试、浏览器层/视觉检查及仓库门禁通过，无桌面、横向、收起态、触摸与 preview 回归 (covers: S2; depends: T5)
