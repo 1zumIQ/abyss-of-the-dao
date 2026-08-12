@@ -68,7 +68,7 @@ export function DashboardCreateAction(permissions: CreatePermission) {
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           align="end"
-          className="c-menu__panel"
+          className="c-dashboard-menu__panel"
           collisionPadding={12}
           sideOffset={6}
         >
@@ -120,6 +120,7 @@ export function DashboardCreateTopbarAction(permissions: CreatePermission) {
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
+          loop
           align="end"
           side="bottom"
           sideOffset={6}
