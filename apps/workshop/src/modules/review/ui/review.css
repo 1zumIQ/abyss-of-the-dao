@@ -12,6 +12,10 @@
   padding-block-end: var(--space-12);
 }
 
+.c-review-page .c-page-head {
+  flex-wrap: wrap;
+}
+
 .c-review-context-nav {
   display: flex;
   flex-wrap: wrap;
@@ -748,6 +752,11 @@
 
 /* ---- 移动端触控目标 ---- */
 @media (max-width: 40rem) {
+  /* 审核工作台导航已迁入移动顶栏菜单 */
+  .c-review-context-nav {
+    display: none;
+  }
+
   .c-review-chip,
   .c-review-detail__nav-link {
     min-height: 2.75rem;

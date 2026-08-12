@@ -13,8 +13,10 @@ import type {
 import { WorkshopNavigationLink } from '@/modules/shell/ui';
 
 import {
-  PlusIcon,
-} from './DashboardIcons';
+  DashboardCreateAction,
+  DashboardCreateTopbarAction,
+} from './DashboardCreateAction';
+import { PlusIcon } from './DashboardIcons';
 import {
   DashboardOverview,
   DASHBOARD_STAT_ITEMS,
@@ -33,7 +35,7 @@ import {
   DASHBOARD_STAGE_OPTIONS,
 } from './DashboardStatusProgress';
 import { DashboardPackageRow } from './DashboardPackageRow';
-import { createDlcPath, createModPath } from '../routes';
+import { createModPath } from '../routes';
 
 // 与数据面契约一致，只轮询校验、提交落库、批准交接与发布中的瞬态阶段。
 const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set([
@@ -110,8 +112,38 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
     setTypeFilter('all');
   }
 
+  const hasPackages = dashboard.packages.length > 0;
+
   return (
     <div className="c-dashboard l-container l-stack" data-workshop-surface="workspace">
+      <MobileShellChrome
+        title="创作中心"
+        leadingActions={(
+          <DashboardCreateTopbarAction {...dashboard.permissions} />
+        )}
+        search={hasPackages ? {
+          label: '搜索作品',
+          value: search,
+          onValueChange: setSearch,
+          placeholder: '搜索名称或 ID',
+        } : undefined}
+        menu={hasPackages ? {
+          label: '作品筛选、排序与设置',
+          badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
+          items: buildDashboardMenuItems({
+            onClearFilters: () => {
+              setStageFilter('all');
+              setTypeFilter('all');
+            },
+            onSortChange: setSort,
+            onStageChange: setStageFilter,
+            onTypeChange: setTypeFilter,
+            sort,
+            stage: stageFilter,
+            type: typeFilter,
+          }),
+        } : undefined}
+      />
       <header className="c-page-head c-page-head--landing c-dashboard__page-head">
         <div className="c-page-head__copy">
           <h1 className="c-page-head__title">创作中心</h1>
@@ -120,21 +152,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
           </p>
         </div>
         <div className="c-page-head__actions">
-          {dashboard.permissions.canCreateMod ? (
-            <Button asChild>
-              <WorkshopNavigationLink href={createModPath}>
-                创建 MOD
-                <PlusIcon data-icon="inline-end" />
-              </WorkshopNavigationLink>
-            </Button>
-          ) : null}
-          {dashboard.permissions.canCreateDlc ? (
-            <Button asChild variant="outline">
-              <WorkshopNavigationLink href={createDlcPath}>
-                创建官方 DLC
-              </WorkshopNavigationLink>
-            </Button>
-          ) : null}
+          <DashboardCreateAction {...dashboard.permissions} />
         </div>
       </header>
 
@@ -144,7 +162,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
         onToggleStat={(stat) => setActiveStat((current) => (current === stat ? null : stat))}
       />
 
-      {dashboard.packages.length === 0 ? (
+      {!hasPackages ? (
         <section className="c-dashboard-workspace" aria-label="作品列表">
           <div className="c-empty">
             <p className="c-empty__title">还没有作品</p>
@@ -170,31 +188,6 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
         </section>
       ) : (
         <section className="c-dashboard-workspace" aria-label="作品列表">
-          <MobileShellChrome
-            title="创作中心"
-            search={{
-              label: '搜索作品',
-              value: search,
-              onValueChange: setSearch,
-              placeholder: '搜索名称或 ID',
-            }}
-            menu={{
-              label: '作品筛选、排序与设置',
-              badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
-              items: buildDashboardMenuItems({
-                onClearFilters: () => {
-                  setStageFilter('all');
-                  setTypeFilter('all');
-                },
-                onSortChange: setSort,
-                onStageChange: setStageFilter,
-                onTypeChange: setTypeFilter,
-                sort,
-                stage: stageFilter,
-                type: typeFilter,
-              }),
-            }}
-          />
           <div className="c-toolbar c-dashboard-toolbar">
             <Input
               className="c-dashboard-search"

@@ -3,6 +3,7 @@
 import './administration.css';
 
 export * from './admin-page';
+export * from './administration-navigation';
 export * from './card-manifest-catalog';
 export * from './data';
 export * from './package-governance';
