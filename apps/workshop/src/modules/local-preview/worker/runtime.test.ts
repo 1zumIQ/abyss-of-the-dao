@@ -674,11 +674,12 @@ describe('Workshop preview Worker runtime', () => {
     if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
       throw new TypeError('Expected actual hydration plan');
     }
-    await harness.send({
+    const actualCompletion = await harness.send({
       kind: 'complete-actual-release-documents',
       requestId: actualPlan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
+    const prePinState = finalState(actualCompletion);
 
     const resolving = await harness.send({
       kind: 'set-package-intent',
@@ -715,6 +716,13 @@ describe('Workshop preview Worker runtime', () => {
     expect(repaired.undoDepth).toBe(1);
     expect(repaired.projection).toEqual(committed.projection);
     expect(repaired.analysis).toEqual(committed.analysis);
+
+    // 空转提交不得错位撤销栈:撤销必须完整恢复到 pin 之前,而不是
+    // 「恢复协调器意图但保留提案锁定」的混合状态。
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.undoDepth).toBe(0);
+    expect(undone.packageIntents).toEqual([]);
+    expect(undone.projection).toEqual(prePinState.projection);
   });
 
   it('does not record an undo frame for a repair that re-fails identically', async () => {

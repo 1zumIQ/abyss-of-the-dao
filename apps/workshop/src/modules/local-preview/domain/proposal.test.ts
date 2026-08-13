@@ -9,6 +9,7 @@ import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
+  discardLastLocalPreviewProposalUndoFrameV1,
   executeLocalPreviewProposalActionV1,
   localPreviewProposalVisibleStateEqualV1,
   migrateLocalPreviewExactReleaseV1,
@@ -613,6 +614,25 @@ describe('local preview proposal state', () => {
     expect(serialized).not.toContain('comment');
     expect(serialized).not.toContain('content');
     expect(serialized).not.toContain('sourceIndex');
+  });
+});
+
+describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
+  it('drops only the newest frame so undo no longer restores a no-op commit', async () => {
+    const before = createLocalPreviewProposalStateV1(actual());
+    const committed = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'repair-1',
+      action: { kind: 'repair' },
+      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
+    });
+    expect(committed.undoStack).toHaveLength(1);
+
+    const withoutNoopFrame = discardLastLocalPreviewProposalUndoFrameV1(committed);
+    expect(withoutNoopFrame.undoStack).toHaveLength(0);
+    expect(withoutNoopFrame.packages).toEqual(committed.packages);
+    // 帧已丢弃后再次撤销保持状态原样(栈空),而不是恢复混合状态。
+    expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
+      .toEqual(committed.packages);
   });
 });
 
