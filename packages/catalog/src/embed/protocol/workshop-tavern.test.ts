@@ -109,6 +109,49 @@ describe('Workshop Tavern protocol codecs', () => {
     });
   });
 
+  it('preserves one attempt identity across historical offer handshakes', () => {
+    const attemptId = 'connect_0123456789';
+    for (const schemaVersion of [1, 2, 3] as const) {
+      const handshake = workshopTavernFrameMessageCodec.decode({
+        schemaVersion,
+        data: {
+          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'handshake',
+          actionId: attemptId,
+        },
+      });
+      const ready = workshopTavernHostMessageCodec.decode({
+        schemaVersion,
+        data: {
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'ready',
+          actionId: attemptId,
+          releaseId: 'release-1',
+          generation: 1,
+          capabilities: {
+            captureSnapshot: true,
+            prepareApply: true,
+            applyPrepared: true,
+            transferableArtifacts: true,
+          },
+        },
+      });
+
+      expect(handshake).toMatchObject({
+        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+        data: { type: 'handshake', actionId: attemptId },
+      });
+      expect(ready).toMatchObject({
+        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+        data: { type: 'ready', actionId: attemptId },
+      });
+    }
+  });
+
   it('carries only bounded stage and field diagnostics', () => {
     const encoded = workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

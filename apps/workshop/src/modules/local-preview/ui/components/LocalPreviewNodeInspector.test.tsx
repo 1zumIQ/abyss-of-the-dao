@@ -264,14 +264,57 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('1 / 2 页7 项上一页下一页');
+      .toHaveTextContent('上一页1 / 2 页 · 共 7 项下一页');
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('2 / 2 页7 项上一页下一页');
+      .toHaveTextContent('上一页2 / 2 页 · 共 7 项下一页');
+  });
+
+  it('shows the installed version as a badge and 尚未安装 without one', () => {
+    const props = {
+      applyPackageContentAction: vi.fn(async () => true),
+      applySwitchAction: vi.fn(async () => true),
+      loadEntryContentDetail: vi.fn(async () => detail()),
+      setPackageIntent: vi.fn(async () => true),
+    };
+    const { rerender } = render(
+      <LocalPreviewNodeInspector
+        {...props}
+        node={{ ...node(), versions: { installed: VERSION, next: '1.4.0' } }}
+      />,
+    );
+
+    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+
+    // 组件节点同样展示已安装版本 badge(而非「尚未安装」)。
+    rerender(
+      <LocalPreviewNodeInspector
+        {...props}
+        node={{
+          ...node(),
+          kind: 'component',
+          nodeId: `component:${PACKAGE_ID}`,
+          packageType: null,
+          versions: { installed: VERSION, next: VERSION },
+        }}
+      />,
+    );
+    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+    expect(screen.queryByText('尚未安装')).not.toBeInTheDocument();
+
+    rerender(
+      <LocalPreviewNodeInspector
+        {...props}
+        node={{ ...node(), versions: { installed: null, next: null } }}
+      />,
+    );
+
+    expect(screen.getByText('尚未安装')).toBeInTheDocument();
+    expect(screen.queryByText('v1.2.3')).not.toBeInTheDocument();
   });
 
   it('shows readable entry titles and collapses unchanged facts into one summary', () => {

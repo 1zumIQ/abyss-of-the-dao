@@ -70,6 +70,60 @@ function deploymentEnvironment(
   };
 }
 
+async function writeBrowserBuildFixture(
+  projectRoot: string,
+  environment: Readonly<Record<string, string>>,
+  workerUrl: string,
+  options: Readonly<{
+    workerBaseUrl?: string;
+    writeWorkerAsset?: boolean;
+  }> = {},
+): Promise<void> {
+  const staticRoot = join(
+    projectRoot,
+    'dist/client/workshop-static/_next/static',
+  );
+  const registryPath = join(staticRoot, 'chunks/registry.js');
+  const previewPath = join(staticRoot, 'chunks/preview.js');
+  const workerPath = join(staticRoot, 'workshop-preview.worker-fixture.js');
+  await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
+  await mkdir(join(staticRoot, 'chunks'), { recursive: true });
+  await writeFile(
+    join(projectRoot, 'dist/client/.vite/manifest.json'),
+    JSON.stringify({
+      registry: {
+        file: 'workshop-static/_next/static/chunks/registry.js',
+        name: 'WorkshopConsumerRegistryProvider',
+      },
+      preview: {
+        assets: [
+          'workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        ],
+        file: 'workshop-static/_next/static/chunks/preview.js',
+        name: 'WorkshopPreviewProvider',
+      },
+    }),
+  );
+  await writeFile(
+    registryPath,
+    `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
+    + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`,
+  );
+  await writeFile(
+    previewPath,
+    `const create=()=>new Worker(${
+      options.workerBaseUrl === undefined
+        ? JSON.stringify(workerUrl)
+        : `new URL(${JSON.stringify(workerUrl)},${JSON.stringify(
+            options.workerBaseUrl,
+          )})`
+    },{type:"module"});`,
+  );
+  if (options.writeWorkerAsset !== false) {
+    await writeFile(workerPath, 'self.addEventListener("message",()=>{});');
+  }
+}
+
 describe('Cloudflare Workshop deployment input', () => {
   it('attests the exact browser trust values in the generated client chunk', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-client-artifact-'));
@@ -79,21 +133,10 @@ describe('Cloudflare Workshop deployment input', () => {
       'dist/client/workshop-static/_next/static/chunks/registry.js',
     );
     try {
-      await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
-      await mkdir(join(chunkPath, '..'), { recursive: true });
-      await writeFile(
-        join(projectRoot, 'dist/client/.vite/manifest.json'),
-        JSON.stringify({
-          registry: {
-            file: 'workshop-static/_next/static/chunks/registry.js',
-            name: 'WorkshopConsumerRegistryProvider',
-          },
-        }),
-      );
-      await writeFile(
-        chunkPath,
-        `${environment.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY}\n`
-        + `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/\n`,
+      await writeBrowserBuildFixture(
+        projectRoot,
+        environment,
+        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
       );
 
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -108,6 +151,62 @@ describe('Cloudflare Workshop deployment input', () => {
         projectRoot,
         environment,
       )).rejects.toThrow('does not match deployment input');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an import-meta URL rewritten against a file build root', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-worker-file-root-'));
+    const environment = browserBuildEnvironment();
+    try {
+      await writeBrowserBuildFixture(
+        projectRoot,
+        environment,
+        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        { workerBaseUrl: 'file:///ROOT/preview-worker-provider.ts' },
+      );
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).rejects.toThrow(/Preview Worker artifact/u);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['file URL', 'file:///private/workshop-preview.worker-fixture.js', true],
+    [
+      'blob URL',
+      'blob:https://preview.example/workshop-preview.worker-fixture.js',
+      true,
+    ],
+    [
+      'cross-origin URL',
+      'https://assets.example/workshop-preview.worker-fixture.js',
+      true,
+    ],
+    [
+      'missing Worker asset',
+      '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+      false,
+    ],
+  ] as const)('rejects a %s in the Preview Worker artifact', async (
+    _label,
+    workerUrl,
+    writeWorkerAsset,
+  ) => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-worker-artifact-'));
+    const environment = browserBuildEnvironment();
+    try {
+      await writeBrowserBuildFixture(projectRoot, environment, workerUrl, {
+        writeWorkerAsset,
+      });
+      await expect(assertCloudflareBrowserBuildArtifact(
+        projectRoot,
+        environment,
+      )).rejects.toThrow(/Preview Worker artifact/u);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }

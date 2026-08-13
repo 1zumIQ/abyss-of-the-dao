@@ -18,6 +18,7 @@ import {
 } from '@/platform/browser/timers';
 
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
+const TAVERN_CONNECTION_TIMEOUT_MS = 5_000;
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -25,6 +26,10 @@ export type WorkshopTavernBridgeState =
     status: 'ready';
     releaseId: string;
     generation: number;
+  }>
+  | Readonly<{
+    status: 'failed';
+    reason: 'controller-incompatible';
   }>
   | Readonly<{
     status: 'invalidated';
@@ -97,11 +102,13 @@ type WorkshopTavernWindowPort = Pick<
   'addEventListener' | 'removeEventListener' | 'location' | 'parent'
 >;
 
-type Connection = Readonly<{
+type Connection = {
+  attemptId: string;
   channelId: string;
   sessionNonce: string;
   port: MessagePort;
-}>;
+  ready: boolean;
+};
 
 type PendingActionBase = Readonly<{
   timer: ReturnType<typeof setTimeout>;
@@ -166,6 +173,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let leases = 0;
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
+  let connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
 
   function publish(next: WorkshopTavernBridgeState): void {
@@ -184,6 +193,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         || next.status !== 'invalidated'
         || state.reason === next.reason
       )
+      && (
+        state.status !== 'failed'
+        || next.status !== 'failed'
+        || state.reason === next.reason
+      )
     ) {
       return;
     }
@@ -199,13 +213,40 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     pendingActions.clear();
   }
 
+  function cancelConnectionDeadline(): void {
+    if (connectionTimer === null) return;
+    clearTimer(connectionTimer);
+    connectionTimer = null;
+  }
+
+  function discardAttempt(): void {
+    connection?.port.close();
+    connection = null;
+  }
+
   function closeConnection(
     next: WorkshopTavernBridgeState = UNAVAILABLE_STATE,
   ): void {
+    cancelConnectionDeadline();
     rejectPending('Workshop Tavern session ended');
-    connection?.port.close();
-    connection = null;
+    discardAttempt();
     publish(next);
+  }
+
+  function failConnection(): void {
+    closeConnection(
+      state.status === 'ready'
+        ? { status: 'invalidated', reason: 'protocol' }
+        : { status: 'failed', reason: 'controller-incompatible' },
+    );
+  }
+
+  function startConnectionDeadline(): void {
+    cancelConnectionDeadline();
+    connectionTimer = setTimer(() => {
+      connectionTimer = null;
+      if (state.status === 'connecting') failConnection();
+    }, TAVERN_CONNECTION_TIMEOUT_MS);
   }
 
   function invalidateUnknownApply(actionId: string): void {
@@ -224,12 +265,15 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     });
   }
 
-  function receivePortMessage(event: MessageEvent<unknown>): void {
+  function receivePortMessage(
+    expected: Connection,
+    event: MessageEvent<unknown>,
+  ): void {
     const active = connection;
-    if (!active) return;
+    if (active !== expected) return;
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
     if (!decoded.success) {
-      closeConnection({ status: 'invalidated', reason: 'protocol' });
+      failConnection();
       return;
     }
     const message = decoded.data.data;
@@ -237,14 +281,25 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       message.channelId !== active.channelId
       || message.sessionNonce !== active.sessionNonce
     ) {
+      failConnection();
       return;
     }
     if (message.type === 'ready') {
+      if (active.ready || message.actionId !== active.attemptId) {
+        failConnection();
+        return;
+      }
+      active.ready = true;
+      cancelConnectionDeadline();
       publish({
         status: 'ready',
         releaseId: message.releaseId,
         generation: message.generation,
       });
+      return;
+    }
+    if (!active.ready || state.status !== 'ready') {
+      failConnection();
       return;
     }
     if (message.type === 'session-invalidated') {
@@ -258,7 +313,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (!pending) return;
     if (message.type === 'apply-state') {
       if (pending.kind !== 'apply') {
-        closeConnection({ status: 'invalidated', reason: 'protocol' });
+        failConnection();
         return;
       }
       pending.onState?.({
@@ -309,41 +364,81 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       return;
     }
-    closeConnection({ status: 'invalidated', reason: 'protocol' });
+    failConnection();
   }
 
   function receiveWindowMessage(event: MessageEvent<unknown>): void {
     if (
       applyOutcomeUnknown
-      ||
-      event.source !== options.targetWindow.parent
+      || leases === 0
+      || event.source !== options.targetWindow.parent
       || !isExactHttpOrigin(event.origin)
       || event.ports.length !== 1
     ) {
       return;
     }
+    if (parentOrigin !== null && event.origin !== parentOrigin) {
+      event.ports[0]?.close();
+      failConnection();
+      return;
+    }
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
-    if (!decoded.success || decoded.data.data.type !== 'ready') return;
+    if (!decoded.success || decoded.data.data.type !== 'ready') {
+      event.ports[0]?.close();
+      failConnection();
+      return;
+    }
+    if (state.status !== 'connecting') {
+      event.ports[0]?.close();
+      failConnection();
+      return;
+    }
     const ready = decoded.data.data;
-    closeConnection(CONNECTING_STATE);
+    parentOrigin ??= event.origin;
+    discardAttempt();
     const port = event.ports[0];
-    connection = Object.freeze({
+    const attempt: Connection = {
+      attemptId: ready.actionId,
       channelId: ready.channelId,
       sessionNonce: ready.sessionNonce,
       port,
+      ready: false,
+    };
+    connection = attempt;
+    port.addEventListener('message', (portEvent) => {
+      receivePortMessage(attempt, portEvent);
     });
-    port.addEventListener('message', receivePortMessage);
+    port.addEventListener('messageerror', () => {
+      if (connection === attempt) failConnection();
+    });
     port.start();
-    port.postMessage(workshopTavernFrameMessageCodec.encode({
-      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-      channelId: ready.channelId,
-      sessionNonce: ready.sessionNonce,
-      type: 'handshake',
-      actionId: createActionId(),
-    }));
+    try {
+      port.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: ready.channelId,
+        sessionNonce: ready.sessionNonce,
+        type: 'handshake',
+        actionId: ready.actionId,
+      }));
+    } catch {
+      failConnection();
+    }
+  }
+
+  function receiveWindowMessageError(event: MessageEvent<unknown>): void {
+    if (
+      leases === 0
+      || event.source !== options.targetWindow.parent
+      || !isExactHttpOrigin(event.origin)
+      || (parentOrigin !== null && event.origin !== parentOrigin)
+    ) {
+      return;
+    }
+    failConnection();
   }
 
   function onPageHide(): void {
+    parentOrigin = null;
     closeConnection(UNAVAILABLE_STATE);
   }
 
@@ -353,12 +448,17 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       if (leases === 1) {
         applyOutcomeUnknown = false;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
-        options.targetWindow.addEventListener('pagehide', onPageHide);
-        publish(
-          options.targetWindow.parent === options.targetWindow
-            ? UNAVAILABLE_STATE
-            : CONNECTING_STATE,
+        options.targetWindow.addEventListener(
+          'messageerror',
+          receiveWindowMessageError,
         );
+        options.targetWindow.addEventListener('pagehide', onPageHide);
+        if (options.targetWindow.parent === options.targetWindow) {
+          publish(UNAVAILABLE_STATE);
+        } else {
+          publish(CONNECTING_STATE);
+          startConnectionDeadline();
+        }
       }
       let connected = true;
       return () => {
@@ -367,8 +467,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         leases -= 1;
         if (leases === 0) {
           options.targetWindow.removeEventListener('message', receiveWindowMessage);
+          options.targetWindow.removeEventListener(
+            'messageerror',
+            receiveWindowMessageError,
+          );
           options.targetWindow.removeEventListener('pagehide', onPageHide);
           closeConnection(UNAVAILABLE_STATE);
+          parentOrigin = null;
           applyOutcomeUnknown = false;
         }
       };

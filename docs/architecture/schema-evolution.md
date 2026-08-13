@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-29
+> 最近更新：2026-08-13
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -66,6 +66,16 @@ Catalog Character artifact writer 只输出 Envelope v4。v4 人物记录只保�
 均失败关闭。源数据抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，
 不会进入 artifact 或应用领域模型。
 
+Workshop Tavern 跨 window / MessagePort 协议的 writer 只输出 Envelope v4，
+reader 接受 v1-v4 并把 v1-v3 显式迁移为当前模型。v4 不新增第二套协议版本：host
+在 window 上发送的 `ready` 是连接 offer，其 `actionId` 就是 attempt identity；frame
+`handshake` 与 Controller 在 port 上返回的 `ready` 必须原样回显同一个
+`actionId + channelId + sessionNonce`。历史消息从既有 `actionId` 归一化 attempt，
+不猜测缺失身份。每次安全重试都创建新的 attempt、channel/session 与
+`MessageChannel`；未知未来 Envelope、解码失败、`messageerror` 或 deadline 未闭环
+均失败关闭，只暴露固定的 `controller-incompatible` 连接结果，不携带消息 payload
+或 decoder/宿主异常文本。
+
 Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
 
 服务端先由各自 encoder 产生当前 Envelope，再对其 RFC 8785 canonical JSON 计算 SHA-256，形成 `sha256:<hex>` revision；轻量 RSC 壳把该 revision 交给浏览器并纳入请求 URL 与 SWR key，`generatedAt` 只保留为源数据身份，不充当内容 revision。API 必须在 `X-Daoyuan-Catalog-Revision` 响应头返回同一 revision；browser reader 在解析正文前复核响应头，并在解码后继续核对 `sourceVersion` 与 `generatedAt`，任一缺失或不匹配都拒绝该响应。
@@ -122,7 +132,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller `postMessage` | Envelope v4 | Envelope v1-v4（v1-v3 显式迁移；当前 writer 只写 v4） | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |
@@ -217,6 +227,9 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 - Redis 计数与限流状态：损坏或未来版本 fail closed，并保留可诊断错误。
 - 浏览器存储：无效记录删除或忽略，然后从服务端重建。
 - Widget/公开 artifact：拒绝安装或加载，并抛出包含资源与 schema 版本的明确错误。
+- Workshop Tavern `postMessage`：连接期协议不兼容、解码失败、`messageerror` 或
+  deadline 未确认统一进入固定的本地失败状态，释放 iframe、ports、Controller 与
+  宿主订阅；不得记录或回显原始 payload、decoder 明细或宿主异常文本。
 - 第三方 API：拒绝不符合 schema 的响应，不把未验证字段传入认证或业务逻辑。
 
 需要无损保留第三方配置未知字段的同步工具，可以在验证已知不变量后使用 Zod loose object；该例外只允许转发第三方拥有的扩展字段，不得用于本项目拥有的 Envelope。

@@ -437,6 +437,7 @@ describe('monorepo operational safety', () => {
       'verify:resolver-wasm',
       'test:e2e:navigation',
       'pnpm build',
+      'test:e2e:workshop-cloudflare-preview',
       'verify:http-semantics',
     ]) {
       expect(verify).toContain(required);

@@ -10,6 +10,7 @@ import type {
   LocalPreviewUnifiedEntryDiffItemV1,
   LocalPreviewUnifiedNodeDiffItemV1,
 } from '@/modules/local-preview/ui/view-model';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import styles from './local-preview-visuals.module.css';
 
@@ -66,17 +67,17 @@ export function LocalPreviewUnifiedDiff({
       aria-labelledby={headingId}
       className={cn(styles.unifiedDiff, className)}
     >
-      <div className={styles.unifiedDiff__head}>
-        <div>
-          <h2 id={headingId}>调整内容</h2>
-        </div>
-        {diff.summary.hasChanges ? (
-          <div className={styles.unifiedDiff__counts} aria-label="差异统计">
+      <WorkshopSectionHead
+        actions={diff.summary.hasChanges ? (
+          <>
             <Badge variant="outline">{diff.summary.changedNodes} 项调整</Badge>
             <Badge variant="outline">{diff.summary.changedEntries} 个条目</Badge>
-          </div>
-        ) : null}
-      </div>
+          </>
+        ) : undefined}
+        actionsLabel="差异统计"
+        headingId={headingId}
+        title="调整内容"
+      />
 
       {!diff.summary.hasChanges ? (
         <div className={styles.unifiedDiff__empty}>

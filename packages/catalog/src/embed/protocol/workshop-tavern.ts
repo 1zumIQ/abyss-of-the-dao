@@ -29,6 +29,13 @@ const safeTokenSchema = z.string()
   .regex(/^[a-zA-Z0-9_-]+$/u);
 const opaqueIdSchema = safeTokenSchema;
 const actionIdSchema = safeTokenSchema;
+/**
+ * The connection attempt identity is carried in the existing `actionId` wire
+ * slot. A host window `ready` offer, the frame `handshake`, and the controller
+ * port `ready` acknowledgement must echo this value unchanged. Business
+ * actions allocate their own action IDs only after that three-message closure.
+ */
+const connectionAttemptIdSchema = actionIdSchema;
 const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
   'Expected a lowercase UUIDv4',
@@ -566,7 +573,7 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
     z.strictObject({
       ...frameMessageBase,
       type: z.literal('handshake'),
-      actionId: actionIdSchema,
+      actionId: connectionAttemptIdSchema,
     }),
     z.strictObject({
       ...frameMessageBase,
@@ -641,7 +648,7 @@ export const workshopTavernFailureDiagnosticSchemaV2 = z.strictObject({
 const workshopTavernHostReadyMessageSchema = z.strictObject({
   ...hostMessageBase,
   type: z.literal('ready'),
-  actionId: actionIdSchema,
+  actionId: connectionAttemptIdSchema,
   releaseId: boundedIdentifierSchema,
   generation: positiveSafeIntegerSchema,
   capabilities: z.strictObject({

@@ -158,7 +158,7 @@ function createPreview(
     importCardFile: vi.fn(async () => true),
     importTavernSnapshot: vi.fn(async () => true),
     setPackageIntent: vi.fn(async () => true),
-    repair: vi.fn(async () => true),
+    repair: vi.fn(async () => 'applied' as const),
     undo: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),
@@ -216,7 +216,9 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: '暂无内容' }))
       .toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '还没有调整' }))
+    // 诊断卡与调整内容收进底部抽屉,打开后展示空态。
+    fireEvent.click(screen.getByRole('button', { name: '打开检查与调整' }));
+    expect(await screen.findByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
   });
@@ -296,19 +298,22 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
   });
 
-  it('renders only the bounded Worker graph and diff without inventing a verdict', () => {
+  it('renders only the bounded Worker graph and diff without inventing a verdict', async () => {
     const preview = createPreview(cardState);
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
-    expect(screen.getByText('准备加入 v2.0.0')).toBeInTheDocument();
     expect(screen.getByLabelText('本地预览统计'))
       .toHaveTextContent('角色卡已读取核心v5.2.0已安装1调整1锁定1移除0');
-    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
-    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
+
+    // 诊断卡与 diff 收进底部抽屉,打开后可见。
+    fireEvent.click(screen.getByRole('button', { name: /打开检查与调整/ }));
+    expect(await screen.findByText('准备加入 v2.0.0')).toBeInTheDocument();
+    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
+    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
   });
 
   it('undoes through the shared session without duplicating Registry notices', () => {
@@ -316,7 +321,7 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '撤销调整' }));
+    fireEvent.click(screen.getByRole('button', { name: /撤销调整/ }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
@@ -333,7 +338,7 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
-    expect(screen.getByRole('button', { name: '撤销调整' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /撤销调整/ })).toBeDisabled();
   });
 
   it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
@@ -351,8 +356,7 @@ describe('LocalPreviewWorkspace', () => {
       render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
       expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: '选择角色卡' }))
-        .not.toBeInTheDocument();
+      expect(screen.queryByText('尚未选择文件')).not.toBeInTheDocument();
       expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
         .not.toBeInTheDocument();
     } finally {
@@ -362,5 +366,36 @@ describe('LocalPreviewWorkspace', () => {
         Reflect.deleteProperty(window, 'parent');
       }
     }
+  });
+
+  it('time-shares the setup bar with the auto-resolve feedback', async () => {
+    const preview = createPreview({
+      ...cardState,
+      projection: {
+        ...cardState.projection,
+        graph: {
+          ...cardState.projection.graph,
+          verdict: {
+            status: 'no-verdict' as const,
+            verdict: null,
+            reason: 'resolution-incomplete' as const,
+            diagnosticCodes: [],
+          },
+        },
+      },
+    });
+    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    // 平时 setupBar 显示 picker 的 detail 行。
+    expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: '尝试自动处理',
+    }));
+
+    // 反馈短暂替换 detail 行而不是叠加,布局高度不受影响。
+    expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
+    expect(screen.queryByText('更换文件后，当前调整会重置。'))
+      .not.toBeInTheDocument();
   });
 });

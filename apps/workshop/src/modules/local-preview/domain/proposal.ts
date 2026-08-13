@@ -1296,3 +1296,117 @@ export function undoLocalPreviewProposalActionV1(
     undoStack: state.undoStack.slice(0, -1),
   });
 }
+
+/**
+ * Drops the newest undo frame while keeping the committed state. The Worker
+ * commits a no-op repair with the same domain function and then discards its
+ * frame here so the domain stack stays in lockstep with the Worker's own undo
+ * stack, which skips recording the same commit.
+ */
+export function discardLastLocalPreviewProposalUndoFrameV1(
+  state: LocalPreviewProposalStateV1,
+): LocalPreviewProposalStateV1 {
+  if (state.undoStack.length === 0) return state;
+  return createState({
+    ...state,
+    undoStack: state.undoStack.slice(0, -1),
+  });
+}
+
+function proposedEntryEqual(
+  left: LocalPreviewProposedEntryV1,
+  right: LocalPreviewProposedEntryV1,
+): boolean {
+  return left.entryId === right.entryId
+    && left.kind === right.kind
+    && left.enabled === right.enabled
+    && left.defaultEnabled === right.defaultEnabled
+    && left.editable === right.editable
+    && left.source === right.source;
+}
+
+function proposedEntriesEqual(
+  left: readonly LocalPreviewProposedEntryV1[],
+  right: readonly LocalPreviewProposedEntryV1[],
+): boolean {
+  return left.length === right.length && left.every((entry, index) => (
+    proposedEntryEqual(entry, right[index]!)
+  ));
+}
+
+function proposedComponentEqual(
+  left: LocalPreviewProposedComponentV1,
+  right: LocalPreviewProposedComponentV1,
+): boolean {
+  return left.kind === right.kind
+    && left.id === right.id
+    && left.version === right.version
+    && left.required === right.required
+    && left.enabled === right.enabled
+    && proposedEntriesEqual(left.entries, right.entries);
+}
+
+function proposedPackageEqual(
+  left: LocalPreviewProposedPackageV1,
+  right: LocalPreviewProposedPackageV1,
+): boolean {
+  return left.kind === right.kind
+    && left.id === right.id
+    && left.packageType === right.packageType
+    && left.version === right.version
+    && left.artifactSha256 === right.artifactSha256
+    && left.availability === right.availability
+    && left.enabled === right.enabled
+    && left.provenance === right.provenance
+    && proposedEntriesEqual(left.entries, right.entries);
+}
+
+function resolutionStateEqual(
+  left: LocalPreviewProposalResolutionStateV1,
+  right: LocalPreviewProposalResolutionStateV1,
+): boolean {
+  if (left.status !== right.status) return false;
+  if (left.incompleteReason !== right.incompleteReason) return false;
+  if (left.diagnosticCodes.length !== right.diagnosticCodes.length) return false;
+  if (left.diagnosticCodes.some((code, index) => code !== right.diagnosticCodes[index])) {
+    return false;
+  }
+  if (left.status === 'unsatisfiable' && right.status === 'unsatisfiable') {
+    // Solver reasons are frozen deterministic structures; serialized
+    // comparison is equivalent to field-wise equality here.
+    return JSON.stringify(left.reasons ?? []) === JSON.stringify(right.reasons ?? []);
+  }
+  return true;
+}
+
+/**
+ * Compares the proposal-derived parts of the projection-visible state. The
+ * actual baseline is intentionally excluded: proposal actions never mutate it,
+ * so `before` and a committed state always share the same actual. Undo frames
+ * are only meaningful when a commit changed at least one compared part, so the
+ * Worker skips recording no-op commits (e.g. a deterministic re-solve) against
+ * this predicate together with its closure-equivalence check.
+ */
+export function localPreviewProposalVisibleStateEqualV1(
+  left: LocalPreviewProposalSnapshotV1,
+  right: LocalPreviewProposalSnapshotV1,
+): boolean {
+  return left.components.length === right.components.length
+    && left.components.every((component, index) => (
+      proposedComponentEqual(component, right.components[index]!)
+    ))
+    && left.packages.length === right.packages.length
+    && left.packages.every((pkg, index) => (
+      proposedPackageEqual(pkg, right.packages[index]!)
+    ))
+    && left.hardPins.length === right.hardPins.length
+    && left.hardPins.every((pin, index) => {
+      const other = right.hardPins[index]!;
+      return pin.packageId === other.packageId && pin.version === other.version;
+    })
+    && left.hardExclusions.length === right.hardExclusions.length
+    && left.hardExclusions.every((packageId, index) => (
+      packageId === right.hardExclusions[index]
+    ))
+    && resolutionStateEqual(left.resolution, right.resolution);
+}

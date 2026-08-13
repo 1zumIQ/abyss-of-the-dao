@@ -1557,6 +1557,12 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath:
           '@/modules/local-preview/worker/protocol',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
+        importPath:
+          '@/modules/local-preview/worker/workshop-preview.worker?worker',
+      },
     ],
     runtimeKind: 'browser-safe',
   },
@@ -2442,6 +2448,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopSectionHead.tsx',
+        importPath: '@/modules/shell/ui/WorkshopSectionHead',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
       },
@@ -2770,6 +2781,11 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/client/cloudflare/client-upload.ts',
         importPath: '#workshop/provider/client-upload',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
+        importPath: '#workshop/provider/preview-worker',
       },
     ],
     runtimeKind: 'client',
@@ -3577,6 +3593,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.session', to: 'workshop.registry.ui' },
   { from: 'workshop.local-preview.session', to: 'workshop.shell.ui' },
   { from: 'workshop.local-preview.components', to: 'workshop.local-preview.view-model' },
+  { from: 'workshop.local-preview.components', to: 'workshop.shell.ui' },
   { from: 'workshop.local-preview.components', to: 'ui.badge' },
   { from: 'workshop.local-preview.components', to: 'ui.button' },
   { from: 'workshop.local-preview.components', to: 'ui.cn' },
@@ -3792,7 +3809,9 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.image.components', to: 'workshop.image.client' },
   { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
+  { from: 'workshop.local-preview.session', to: 'workshop.providers.client' },
   { from: 'workshop.providers.client', to: 'workshop.blob.client' },
+  { from: 'workshop.providers.client', to: 'workshop.local-preview.worker' },
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },

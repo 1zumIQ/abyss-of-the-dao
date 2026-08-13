@@ -1,9 +1,10 @@
 'use client';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { LocateFixed } from 'lucide-react';
 import {
+  ControlButton,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -21,18 +22,21 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
+import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import { LocalPreviewGraphEdge } from './LocalPreviewGraphEdge';
 import { LocalPreviewGraphNode } from './LocalPreviewGraphNode';
 import {
   layoutLocalPreviewGraphV1,
+  localPreviewGraphNodeSizeV1,
   type LocalPreviewFlowEdgeV1,
   type LocalPreviewFlowNodeV1,
 } from './local-preview-graph-layout';
@@ -44,6 +48,8 @@ export interface LocalPreviewGraphProps {
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
+  /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
+  renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
 }
 
@@ -201,22 +207,31 @@ function LocalPreviewGraphCanvas({
     });
   }, [currentSelection, layout.edges]);
 
+  // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标(低于 fitView
+  // padding 0.18 下的精确填满系数 1.5625,留出对称留白且避免过高的画布),
+  // 上限与下限由 CSS clamp 控制。
+  const canvasBlockSize = useMemo(() => {
+    if (layout.nodes.length === 0) return null;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const node of layout.nodes) {
+      const height = node.height ?? localPreviewGraphNodeSizeV1.height;
+      top = Math.min(top, node.position.y);
+      bottom = Math.max(bottom, node.position.y + height);
+    }
+    return Math.ceil((bottom - top) * 1.36);
+  }, [layout.nodes]);
+
+  const canvasStyle = canvasBlockSize === null
+    ? undefined
+    : ({ '--preview-graph-canvas-block': `${canvasBlockSize}px` } as CSSProperties);
+
   return (
     <>
-      <div className={styles.previewGraph__toolbar}>
-        <p>选择一项查看详情。</p>
-        {currentSelection ? (
-          <Button
-            onClick={focusSelection}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            定位选中项
-          </Button>
-        ) : null}
-      </div>
-      <div className={styles.previewGraph__canvas}>
+      <div className={styles.previewGraph__canvas} style={canvasStyle}>
+        {currentSelection ? null : (
+          <p className={styles.previewGraph__hint}>选择一项查看详情。</p>
+        )}
         <ReactFlow<LocalPreviewFlowNodeV1, LocalPreviewFlowEdgeV1>
           aria-label="本地配置依赖图"
           ariaLabelConfig={ariaLabelConfig}
@@ -255,7 +270,17 @@ function LocalPreviewGraphCanvas({
             orientation="horizontal"
             position="bottom-right"
             showInteractive={false}
-          />
+          >
+            <ControlButton
+              aria-label="定位选中项"
+              className={styles.previewGraph__locate}
+              disabled={!currentSelection}
+              onClick={focusSelection}
+              title="定位选中项"
+            >
+              <LocateFixed className={styles.previewGraph__locateIcon} size={16} />
+            </ControlButton>
+          </Controls>
         </ReactFlow>
       </div>
     </>
@@ -291,6 +316,7 @@ export function LocalPreviewGraph({
   compact = false,
   headerStats = [],
   onSelectedNodeIdChange,
+  renderOverlay = true,
 }: LocalPreviewGraphProps) {
   const headingId = useId();
   return (
@@ -300,30 +326,34 @@ export function LocalPreviewGraph({
       data-compact={compact || undefined}
       data-state={overlay.state}
     >
-      <div className={styles.previewGraph__head}>
-        <div className={styles.previewGraph__titleBlock}>
-          <h2 id={headingId}>依赖关系</h2>
-          {headerStats.length > 0 ? (
-            <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
-              {headerStats.map((stat) => (
-                <div key={stat.label}>
-                  <dt>{stat.label}</dt>
-                  <dd>{stat.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-        </div>
-        <div className={styles.previewGraph__counts} aria-label="依赖图统计">
-          <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
-          <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
-          {graph.summary.blockedNodes > 0 ? (
-            <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
-          ) : null}
-        </div>
-      </div>
+      <WorkshopSectionHead
+        actions={
+          <>
+            <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
+            <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
+            {graph.summary.blockedNodes > 0 ? (
+              <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
+            ) : null}
+          </>
+        }
+        actionsLabel="依赖图统计"
+        headingId={headingId}
+        meta={headerStats.length > 0 ? (
+          <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
+            {headerStats.map((stat) => (
+              <div key={stat.label}>
+                <dt>{stat.label}</dt>
+                <dd>{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : undefined}
+        title="依赖关系"
+      />
 
-      <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+      {renderOverlay ? (
+        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+      ) : null}
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>

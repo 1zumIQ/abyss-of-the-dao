@@ -35,10 +35,12 @@ import type {
   WorkshopPreviewSession,
 } from '@/modules/local-preview/client/workshop-preview-session';
 import {
+  WorkshopPreviewBootstrapError,
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
+  type WorkshopPreviewBootstrapStage,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
   WorkshopPreviewWorkerViewStateV4,
@@ -55,6 +57,9 @@ import {
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import {
+  loadBrowserWorkshopPreviewSession,
+} from './load-workshop-preview-session';
 
 export type WorkshopPreviewUiErrorCode =
   | 'card-invalid'
@@ -67,7 +72,12 @@ export type WorkshopPreviewUiErrorCode =
 export type WorkshopPreviewUiError = Readonly<{
   code: WorkshopPreviewUiErrorCode;
   message: string;
+  retryable: boolean;
+  stage: WorkshopPreviewBootstrapStage | null;
 }>;
+
+/** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
+export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
 
 export type WorkshopPreviewPackageIntent = Parameters<
   WorkshopPreviewSession['setPackageIntent']
@@ -94,7 +104,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
-  repair(): Promise<boolean>;
+  repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
@@ -288,26 +298,38 @@ const UI_ERRORS = Object.freeze({
   cardInvalid: Object.freeze({
     code: 'card-invalid',
     message: '无法读取该角色卡，请检查文件后重试。',
+    retryable: true,
+    stage: null,
   }),
   registryUnavailable: Object.freeze({
     code: 'registry-unavailable',
     message: '暂时无法加载公开目录，仍可查看角色卡中的已安装内容。',
+    retryable: true,
+    stage: null,
   }),
   snapshotExpired: Object.freeze({
     code: 'snapshot-expired',
     message: '内容已更新，请刷新页面后重试。',
+    retryable: false,
+    stage: null,
   }),
   sessionEnded: Object.freeze({
     code: 'session-ended',
     message: '预览已结束，请刷新页面后重试。',
+    retryable: false,
+    stage: null,
   }),
   applyOutcomeUnknown: Object.freeze({
     code: 'apply-outcome-unknown',
     message: '应用结果未知，可能已部分写入；本次会话已失效，请重新加载 Tavern 后核对。',
+    retryable: false,
+    stage: null,
   }),
   checkIncomplete: Object.freeze({
     code: 'check-incomplete',
     message: `${CHECK_INCOMPLETE_PRESENTATION.title}，${CHECK_INCOMPLETE_PRESENTATION.description}`,
+    retryable: true,
+    stage: null,
   }),
 } satisfies Record<string, WorkshopPreviewUiError>);
 
@@ -327,22 +349,35 @@ function toPrivacySafeError(error: unknown): WorkshopPreviewUiError | null {
   ) {
     return UI_ERRORS.sessionEnded;
   }
-  if (error instanceof WorkshopPreviewWorkerActionError) {
-    if (error.workerCode === 'CARD_INVALID') return UI_ERRORS.cardInvalid;
+  const workerCode = error instanceof WorkshopPreviewWorkerActionError
+    ? error.workerCode
+    : error instanceof WorkshopPreviewBootstrapError
+      ? error.workerCode
+      : null;
+  let presentation: WorkshopPreviewUiError | null = null;
+  if (workerCode !== null) {
+    if (workerCode === 'CARD_INVALID') presentation = UI_ERRORS.cardInvalid;
     if (
-      error.workerCode === 'REGISTRY_INVALID'
-      || error.workerCode === 'REGISTRY_NOT_READY'
+      workerCode === 'REGISTRY_INVALID'
+      || workerCode === 'REGISTRY_NOT_READY'
     ) {
-      return UI_ERRORS.registryUnavailable;
+      presentation = UI_ERRORS.registryUnavailable;
     }
     if (
-      error.workerCode === 'SNAPSHOT_EXPIRED'
-      || error.workerCode === 'READ_ONLY'
+      workerCode === 'SNAPSHOT_EXPIRED'
+      || workerCode === 'READ_ONLY'
     ) {
-      return UI_ERRORS.snapshotExpired;
+      presentation = UI_ERRORS.snapshotExpired;
     }
   }
-  return UI_ERRORS.checkIncomplete;
+  presentation ??= UI_ERRORS.checkIncomplete;
+  return error instanceof WorkshopPreviewBootstrapError
+    ? Object.freeze({
+        ...presentation,
+        retryable: error.retryable,
+        stage: error.stage,
+      })
+    : presentation;
 }
 
 class WorkshopPreviewReactStore {
@@ -395,7 +430,7 @@ class WorkshopPreviewReactStore {
       setPackageIntent: (packageId, intent) => this.#runAction(
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      repair: () => this.#runAction((session) => session.repair()),
+      repair: () => this.#runRepairAction(),
       undo: () => this.#runAction((session) => session.undo()),
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
@@ -546,7 +581,14 @@ class WorkshopPreviewReactStore {
     if (this.#sessionPromise) return this.#sessionPromise;
 
     const sessionPromise = Promise.resolve()
-      .then(() => this.#createSession())
+      .then(async () => {
+        try {
+          return await this.#createSession();
+        } catch (error) {
+          if (error instanceof WorkshopPreviewBootstrapError) throw error;
+          throw new WorkshopPreviewBootstrapError('session-create');
+        }
+      })
       .then((session) => {
         if (
           !this.#mounted
@@ -757,6 +799,41 @@ class WorkshopPreviewReactStore {
         this.#setError(safeError);
       }
       return false;
+    }
+  }
+
+  /**
+   * The undo-depth delta between before and after an auto-resolve is the
+   * visible-change signal: the Worker skips the undo frame for no-op commits
+   * (visible state unchanged), so an unchanged depth means nothing was
+   * adjustable this run.
+   */
+  async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
+    const generation = ++this.#actionGeneration;
+    if (this.#mounted && this.#pageActive) this.#setError(null);
+    try {
+      const session = await this.#getSession();
+      this.#assertActionCurrent(generation, session);
+      const before = session.getSnapshot();
+      await session.repair();
+      this.#assertActionCurrent(generation, session);
+      const after = session.getSnapshot();
+      return after.undoDepth === before.undoDepth ? 'unchanged' : 'applied';
+    } catch (actionError) {
+      const safeError = toPrivacySafeError(actionError);
+      if (
+        safeError
+        && this.#mounted
+        && this.#pageActive
+        && this.#actionGeneration === generation
+      ) {
+        this.#setError(safeError);
+      }
+      return 'failed';
     }
   }
 
@@ -1203,14 +1280,15 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
     requestConsumerAuthorization: auth.requestConsumerAuthorization,
   }), [auth.facade, auth.requestConsumerAuthorization]);
   const createSession = useMemo<WorkshopPreviewSessionFactory>(() => (
-    async () => {
-      const { createBrowserWorkshopPreviewSession } = await import(
-        './create-workshop-preview-session'
-      );
-      return createBrowserWorkshopPreviewSession(Object.freeze({
+    () => loadBrowserWorkshopPreviewSession({
+      loadModule: () => import('./create-workshop-preview-session'),
+      loadWorkerFactory: () => import(
+        '#workshop/provider/preview-worker'
+      ).then((provider) => provider.createWorkshopPreviewWorker),
+      registryBytes: Object.freeze({
         loadForWorker: registry.copyPinnedBytesForPreview,
-      }));
-    }
+      }),
+    })
   ), [registry.copyPinnedBytesForPreview]);
 
   return (

@@ -3,7 +3,10 @@
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type {
+  WorkshopPreviewContextValue,
+  WorkshopPreviewRepairOutcome,
+} from '@/modules/local-preview/ui/session';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
@@ -11,11 +14,13 @@ import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelDetailsProps {
   graphClassName: string;
+  onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
   preview: WorkshopPreviewContextValue;
 }
 
 export function WorkshopPreviewPanelDetails({
   graphClassName,
+  onRepairFeedback,
   preview,
 }: WorkshopPreviewPanelDetailsProps) {
   return (
@@ -28,6 +33,7 @@ export function WorkshopPreviewPanelDetails({
       <WorkshopPreviewGraphExplorer
         compact
         graphClassName={graphClassName}
+        onRepairFeedback={onRepairFeedback}
         preview={preview}
       />
       <div className={styles.dockActions}>

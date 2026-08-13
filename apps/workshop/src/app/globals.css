@@ -264,12 +264,8 @@ a {
   text-decoration: none;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
+/* 表单控件字体由 Tailwind preflight(@layer base 内的 `font: inherit`)接管;
+   无层规则会压过 utilities 层的 text-* 字号工具类,使按钮退化为继承 body 字号。 */
 
 code,
 pre {
