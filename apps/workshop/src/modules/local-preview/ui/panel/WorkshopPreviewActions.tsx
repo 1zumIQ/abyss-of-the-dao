@@ -1,7 +1,5 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-
 import { Button } from '@daoyuan/ui/button';
 import { RotateCcw } from 'lucide-react';
 
@@ -12,27 +10,23 @@ import type {
 
 import styles from './workshop-preview-panel.module.css';
 
-const REPAIR_FEEDBACK_MILLISECONDS = 5_000;
-
-const repairFeedbackCopy: Readonly<Record<
-  Exclude<WorkshopPreviewRepairOutcome, 'failed'>,
-  string
->> = {
-  applied: '已自动调整。',
-  unchanged: '已尝试自动处理，未发现可调整的内容。',
-};
-
 export interface WorkshopPreviewActionsProps {
   preview: WorkshopPreviewContextValue;
   /** 裸变体:去掉边框/背景/内边距,内联进页头等动作行;dock 内保持条状 chrome。 */
   bare?: boolean;
   busy?: boolean;
+  /**
+   * 「尝试自动处理」结果的反馈通道:容器把它渲染进现有状态行(与常规内容
+   * 时分复用同一行),按钮行自身不展示消息,布局高度不受反馈影响。
+   */
+  onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
 }
 
 export function WorkshopPreviewActions({
   preview,
   bare = false,
   busy = false,
+  onRepairFeedback,
 }: WorkshopPreviewActionsProps) {
   const { actions, state } = preview;
   const stableVerdict = state.projection.graph.verdict;
@@ -44,15 +38,6 @@ export function WorkshopPreviewActions({
       stableVerdict.reason === 'resolution-incomplete'
       || stableVerdict.reason === 'closure-incomplete'
     );
-  const [repairFeedback, setRepairFeedback] = useState<
-    Exclude<WorkshopPreviewRepairOutcome, 'failed'> | null
-  >(null);
-  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (feedbackTimerRef.current !== null) {
-      clearTimeout(feedbackTimerRef.current);
-    }
-  }, []);
 
   if (!canRepair && state.undoDepth === 0) return null;
 
@@ -71,16 +56,7 @@ export function WorkshopPreviewActions({
           <Button
             disabled={mutationDisabled}
             onClick={() => {
-              void actions.repair().then((outcome) => {
-                if (outcome === 'failed') return;
-                if (feedbackTimerRef.current !== null) {
-                  clearTimeout(feedbackTimerRef.current);
-                }
-                setRepairFeedback(outcome);
-                feedbackTimerRef.current = setTimeout(() => {
-                  setRepairFeedback(null);
-                }, REPAIR_FEEDBACK_MILLISECONDS);
-              });
+              void actions.repair().then(onRepairFeedback);
             }}
             type="button"
             variant="outline"
@@ -106,11 +82,6 @@ export function WorkshopPreviewActions({
           </Button>
         ) : null}
       </div>
-      {repairFeedback ? (
-        <p className={styles.previewActions__feedback} role="status">
-          {repairFeedbackCopy[repairFeedback]}
-        </p>
-      ) : null}
     </section>
   );
 }

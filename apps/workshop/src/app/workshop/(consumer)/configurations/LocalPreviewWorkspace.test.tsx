@@ -367,4 +367,35 @@ describe('LocalPreviewWorkspace', () => {
       }
     }
   });
+
+  it('time-shares the setup bar with the auto-resolve feedback', async () => {
+    const preview = createPreview({
+      ...cardState,
+      projection: {
+        ...cardState.projection,
+        graph: {
+          ...cardState.projection.graph,
+          verdict: {
+            status: 'no-verdict' as const,
+            verdict: null,
+            reason: 'resolution-incomplete' as const,
+            diagnosticCodes: [],
+          },
+        },
+      },
+    });
+    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+    // 平时 setupBar 显示 picker 的 detail 行。
+    expect(screen.getByText('更换文件后，当前调整会重置。')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: '尝试自动处理',
+    }));
+
+    // 反馈短暂替换 detail 行而不是叠加,布局高度不受影响。
+    expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
+    expect(screen.queryByText('更换文件后，当前调整会重置。'))
+      .not.toBeInTheDocument();
+  });
 });

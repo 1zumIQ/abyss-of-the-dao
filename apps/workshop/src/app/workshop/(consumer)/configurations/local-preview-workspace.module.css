@@ -37,6 +37,14 @@
   min-width: 0;
 }
 
+/* setupBar 内的自动处理反馈:与 fileStrip 同款式,时分复用同一行。 */
+.setupBarMessage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
 .noticeColumn {
   flex: 0 0 auto;
   min-width: 0;
