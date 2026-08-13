@@ -11,9 +11,10 @@ describe('Workshop maintenance failure reporting', () => {
       throw new Error('reporter unavailable');
     });
     const reporter = createWorkshopMaintenanceFailureReporter('registry', report);
+    const request = new Request('https://workshop.example/private?token=secret');
 
     expect(() => reporter(
-      new Request('https://workshop.example/private?token=secret'),
+      request,
       failure,
     )).not.toThrow();
     expect(report).toHaveBeenCalledWith(failure, {
@@ -22,6 +23,6 @@ describe('Workshop maintenance failure reporting', () => {
       operation: 'run_registry_maintenance',
       httpStatus: 503,
       httpCode: 'SERVICE_UNAVAILABLE',
-    });
+    }, request);
   });
 });

@@ -13,6 +13,14 @@ export const workshopFailureRuntimeSchema = z.enum([
   'cloudflare-worker',
 ]);
 
+export const workshopFailureEnvironmentSchema = z.enum([
+  'development',
+  'preview',
+  'production',
+  'test',
+  'unknown',
+]);
+
 export const workshopFailureBoundarySchema = z.enum([
   'http',
   'next-request',
@@ -73,6 +81,7 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   failureId: z.uuid(),
   level: z.enum(['warning', 'error', 'fatal']),
   runtime: workshopFailureRuntimeSchema,
+  environment: workshopFailureEnvironmentSchema,
   boundary: workshopFailureBoundarySchema,
   subsystem: workshopFailureSubsystemSchema,
   operation: operationalLabelSchema,
@@ -92,6 +101,9 @@ export type SanitizedWorkshopFailure = z.infer<
 export type WorkshopFailureRuntime = z.infer<
   typeof workshopFailureRuntimeSchema
 >;
+export type WorkshopFailureEnvironment = z.infer<
+  typeof workshopFailureEnvironmentSchema
+>;
 export type WorkshopFailureBoundary = z.infer<
   typeof workshopFailureBoundarySchema
 >;
@@ -110,5 +122,6 @@ export type WorkshopFailureContext = Readonly<{
   method?: string;
   requestId?: string;
   retryable?: boolean;
+  /** Already-sanitized output from an owner-specific projector. */
+  errorProjection?: SanitizedWorkshopError;
 }>;
-

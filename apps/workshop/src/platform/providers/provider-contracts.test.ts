@@ -70,6 +70,13 @@ describe('Workshop provider leaf contracts', () => {
     });
     expect(readCloudflareRequestIdentity(request)).toBe('cloudflare-request');
     expect(readVercelRequestIdentity(request)).toBe('vercel-request');
+
+    expect(readCloudflareRequestIdentity({
+      headers: { 'cf-ray': 'cloudflare-dictionary-request' },
+    })).toBe('cloudflare-dictionary-request');
+    expect(readVercelRequestIdentity({
+      headers: { 'x-vercel-id': 'private value with spaces' },
+    })).toBeNull();
   });
 
   it('exposes Workflow machine routes only in the Vercel provider', () => {

@@ -119,6 +119,7 @@ export function createWorkshopDraftAssetHttpHandlers(
         'authoring',
         'rename_draft_asset',
         projectWorkshopDraftAssetError,
+        request,
       );
     }
   }
@@ -162,6 +163,7 @@ export function createWorkshopDraftAssetHttpHandlers(
         'authoring',
         'delete_draft_asset',
         projectWorkshopDraftAssetError,
+        request,
       );
     }
   }
@@ -202,6 +204,7 @@ export function createWorkshopDraftAssetHttpHandlers(
         'authoring',
         'delete_draft_cover',
         projectWorkshopDraftAssetError,
+        request,
       );
     }
   }

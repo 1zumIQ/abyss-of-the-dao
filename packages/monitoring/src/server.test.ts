@@ -138,7 +138,8 @@ describe('Production readiness handler', () => {
       probe,
     });
 
-    const response = await handler(readinessRequest());
+    const request = readinessRequest();
+    const response = await handler(request);
     expect(response.status).toBe(404);
     expect(probe).not.toHaveBeenCalled();
 
@@ -172,10 +173,11 @@ describe('Production readiness handler', () => {
       onProbeFailure,
     });
 
-    const response = await handler(readinessRequest());
+    const request = readinessRequest();
+    const response = await handler(request);
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('5');
     await expect(response.text()).resolves.toBe('');
-    expect(onProbeFailure).toHaveBeenCalledWith(failure);
+    expect(onProbeFailure).toHaveBeenCalledWith(failure, request);
   });
 });

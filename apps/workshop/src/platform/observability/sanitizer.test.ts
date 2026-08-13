@@ -1,80 +1,51 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  sanitizedWorkshopFailureSchema,
-} from './contract';
+import { sanitizedWorkshopFailureSchema } from './contract';
 import {
   createSanitizedWorkshopFailure,
+  normalizeSanitizedWorkshopError,
   projectWorkshopError,
 } from './sanitizer';
 
 describe('Workshop failure sanitizer', () => {
-  it('projects only audited operational fields', () => {
+  it('treats raw errors as unknown without reading diagnostic fields or causes', () => {
     const cause = Object.assign(new Error('credential=secret'), {
       name: 'WorkshopDatabaseConfigurationError',
       code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
-      environment: 'preview',
-      variableName: 'WORKSHOP_DATABASE',
-      url: 'https://secret.example/path?token=secret',
+      variableName: 'SECRET_TOKEN',
+    });
+    const error = Object.assign(new Error('private provider detail', { cause }), {
+      name: 'WorkshopR2ConfigurationError',
+      code: 'ATTACKER_CONTROLLED',
       headers: { authorization: 'Bearer secret' },
     });
-    const error = Object.assign(new Error('do not serialize this message'), {
-      name: 'WorkshopR2ConfigurationError',
-      code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
-      variableName: 'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-      cause,
-      metadata: { pathname: 'private/path' },
-    });
 
-    expect(projectWorkshopError(error)).toEqual({
-      kind: 'WorkshopR2ConfigurationError',
-      code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
-      variableName: 'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-      cause: {
-        kind: 'WorkshopDatabaseConfigurationError',
-        code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
-        environment: 'preview',
-        variableName: 'WORKSHOP_DATABASE',
-      },
-    });
-    expect(JSON.stringify(projectWorkshopError(error))).not.toMatch(
-      /secret\.example|Bearer|private\/path|do not serialize/u,
+    const projected = projectWorkshopError(error);
+    expect(projected).toEqual({ kind: 'UnknownFailure' });
+    expect(JSON.stringify(projected)).not.toMatch(
+      /credential|secret|ATTACKER|authorization/u,
     );
   });
 
-  it('fails closed for unknown, cyclic, proxy, and throwing getter inputs', () => {
-    const cyclic = Object.assign(new Error('private'), {
-      name: 'WorkshopImageError',
-    }) as Error & { cause?: unknown };
-    cyclic.cause = cyclic;
-    const hostile = new Proxy(cyclic, {
-      get(_target, property) {
-        if (property === 'name') return 'WorkshopImageError';
-        if (property === 'cause') return cyclic;
-        throw new Error('getter secret');
-      },
+  it('fails closed for cyclic, forged, and prototype-spoofing inputs', () => {
+    const forged = {
+      name: 'WorkshopR2ConfigurationError',
+      code: 'ATTACKER_CONTROLLED',
+      variableName: 'SECRET_TOKEN',
+    };
+    const hostile = new Proxy(forged, {
+      getPrototypeOf: () => Error.prototype,
+      get: (_target, property) => property === 'cause' ? undefined : 'secret',
     });
 
-    expect(projectWorkshopError(new Error('private'))).toEqual({
-      kind: 'UnknownFailure',
-    });
     expect(() => projectWorkshopError(hostile)).not.toThrow();
-    expect(projectWorkshopError(hostile)).toEqual({
-      kind: 'WorkshopImageError',
-      cause: {
-        kind: 'WorkshopImageError',
-        cause: { kind: 'CircularErrorCause' },
-      },
-    });
+    expect(projectWorkshopError(hostile)).toEqual({ kind: 'UnknownFailure' });
+    expect(projectWorkshopError(forged)).toEqual({ kind: 'UnknownFailure' });
   });
 
-  it('writes only the strict current schema', () => {
+  it('writes only an explicitly sanitized owner projection', () => {
     const failure = createSanitizedWorkshopFailure(
-      Object.assign(new Error('private'), {
-        name: 'WorkshopImageAssetRuntimeConfigurationError',
-        code: 'WORKSHOP_IMAGE_ASSET_RUNTIME_CONFIGURATION_INVALID',
-        variableName: 'PUBLIC_SITE_ORIGIN',
-      }),
+      new Error('private'),
       'cloudflare-worker',
       {
         boundary: 'http',
@@ -82,6 +53,11 @@ describe('Workshop failure sanitizer', () => {
         operation: 'generate_upload_token',
         httpStatus: 503,
         httpCode: 'SERVICE_UNAVAILABLE',
+        errorProjection: {
+          kind: 'WorkshopBlobProtocolError',
+          code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+          classification: 'policy',
+        },
       },
     );
 
@@ -92,8 +68,9 @@ describe('Workshop failure sanitizer', () => {
       runtime: 'cloudflare-worker',
       operation: 'generate_upload_token',
       error: {
-        kind: 'WorkshopImageAssetRuntimeConfigurationError',
-        variableName: 'PUBLIC_SITE_ORIGIN',
+        kind: 'WorkshopBlobProtocolError',
+        code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+        classification: 'policy',
       },
     });
     expect(sanitizedWorkshopFailureSchema.safeParse({
@@ -102,17 +79,40 @@ describe('Workshop failure sanitizer', () => {
     }).success).toBe(false);
   });
 
-  it('maps audited protocol boundaries to a safe classification', () => {
-    const error = Object.assign(new Error('private policy detail'), {
-      name: 'WorkshopBlobProtocolError',
-      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-      boundary: 'policy',
-    });
+  it('drops an invalid owner projection instead of falling back to raw fields', () => {
+    expect(createSanitizedWorkshopFailure(
+      Object.assign(new Error('private'), { code: 'SAFE_LOOKING' }),
+      'next-node',
+      {
+        boundary: 'http',
+        subsystem: 'assets',
+        operation: 'generate_upload_token',
+        errorProjection: {
+          kind: 'WorkshopBlobProtocolError',
+          variableName: 'not a safe label',
+        },
+      },
+    )).toBeNull();
+  });
 
-    expect(projectWorkshopError(error)).toEqual({
-      kind: 'WorkshopBlobProtocolError',
-      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
-      classification: 'policy',
-    });
+  it('enforces the cause depth before recursive schema parsing', () => {
+    const accepted = { kind: 'Layer0' } as Record<string, unknown>;
+    let cursor = accepted;
+    for (let index = 1; index <= 4; index += 1) {
+      const cause = { kind: `Layer${index}` };
+      cursor.cause = cause;
+      cursor = cause;
+    }
+    expect(normalizeSanitizedWorkshopError(accepted)).not.toBeNull();
+
+    cursor.cause = { kind: 'Layer5' };
+    expect(normalizeSanitizedWorkshopError(accepted)).toBeNull();
+
+    let excessivelyDeep: Record<string, unknown> = { kind: 'Leaf' };
+    for (let index = 0; index < 10_000; index += 1) {
+      excessivelyDeep = { kind: 'Layer', cause: excessivelyDeep };
+    }
+    expect(() => normalizeSanitizedWorkshopError(excessivelyDeep)).not.toThrow();
+    expect(normalizeSanitizedWorkshopError(excessivelyDeep)).toBeNull();
   });
 });

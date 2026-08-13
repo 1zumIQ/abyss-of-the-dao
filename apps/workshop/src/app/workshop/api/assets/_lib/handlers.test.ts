@@ -274,14 +274,15 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
 
-    const response = await handlers.generateUploadToken(requestWith({
+    const request = requestWith({
       type: 'blob.generate-client-token',
       payload: {
         pathname: `quarantine/${uploadIntentId}/source`,
         clientPayload: uploadIntentId,
         multipart: false,
       },
-    }, '/workshop/api/assets/uploads'));
+    }, '/workshop/api/assets/uploads');
+    const response = await handlers.generateUploadToken(request);
 
     expect(response.status).toBe(503);
     await expectExactJsonResponse(response, {
@@ -297,7 +298,12 @@ describe('Workshop asset HTTP handlers', () => {
       operation: 'generate_upload_token',
       httpStatus: 503,
       httpCode: 'SERVICE_UNAVAILABLE',
-    });
+      errorProjection: {
+        kind: 'WorkshopBlobProtocolError',
+        code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+        classification: 'policy',
+      },
+    }, request);
   });
 
   it('forwards the original callback object without rebuilding signed property order', async () => {

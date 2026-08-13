@@ -1,165 +1,18 @@
 import {
+  sanitizedWorkshopErrorSchema,
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopError,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
+  type WorkshopFailureEnvironment,
   type WorkshopFailureRuntime,
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
 
 const MAX_ERROR_CAUSE_DEPTH = 4;
-const MAX_ERROR_LABELS = 16;
-const operationalLabelPattern = /^[A-Za-z0-9_.:-]{1,128}$/u;
-const registeredErrorKinds: ReadonlySet<string> = new Set([
-  'ArtifactDownloadServiceError',
-  'AuthoringDraftIntegrityError',
-  'AuthoringDraftSliceIntegrityError',
-  'CardAnalysisError',
-  'DraftMutationRequestError',
-  'DraftRevisionConflictError',
-  'DymodArchiveError',
-  'DymodContentCompilerError',
-  'DymodPublicKeyRegistryPreflightError',
-  'DymodSignatureVerificationError',
-  'DymodSigningKeyIndependenceError',
-  'DymodSigningKeyUnavailableError',
-  'DymodUnknownSigningKeyError',
-  'LegacyPublicationPlanNotConfiguredError',
-  'LocalPreviewPackageContentInvariantError',
-  'LocalPreviewProposalInvariantError',
-  'LocalPreviewViewModelProfileError',
-  'LocalSnapshotDecodeError',
-  'MaterializedRegistryReadError',
-  'MaterializedReleaseDocumentReadError',
-  'PackageDraftCreationRollback',
-  'PackageSelectionError',
-  'PublicationArtifactInputError',
-  'PublicationAuthoringSnapshotError',
-  'PublicationCanonicalError',
-  'PublicationImageVerificationError',
-  'PublicationObjectStorageError',
-  'PublicationPlanningError',
-  'PublicationCleanupDeadlineError',
-  'PublicationCleanupFenceLostError',
-  'PublicationReleaseProjectionError',
-  'PublicationWorkflowBoundaryError',
-  'PublicationWorkflowRetryError',
-  'RegistryAvailabilityGovernanceError',
-  'RegistryAcceptanceError',
-  'RegistryCanonicalWireBytesVerificationError',
-  'RegistryCardManifestDriftError',
-  'RegistryClientProfileLimitExceededError',
-  'RegistryImmutableObjectPublicationError',
-  'RegistryIndexCompositionError',
-  'RegistryProtocolBudgetExceededError',
-  'RegistryPublicationPersistenceError',
-  'RegistryPublicationServiceError',
-  'RegistryReleaseDocumentProjectionError',
-  'RegistrySnapshotFreshnessError',
-  'RegistrySnapshotLinkageVerificationError',
-  'RegistrySnapshotSignatureVerificationError',
-  'RegistryNotReadyError',
-  'ReleaseDocumentClosureHydrationError',
-  'ReleaseDocumentPresentationError',
-  'ResolverAdapterInputError',
-  'ResourcePathError',
-  'ResourceReferenceRewriteError',
-  'SnapshotReadOnlyError',
-  'StaleActionCommitError',
-  'UnsupportedRegistryWireSchemaVersionError',
-  'ValidationCanonicalError',
-  'ValidationRuleTimeoutError',
-  'ValidationRulesetIntegrityError',
-  'ValidationWorkflowBoundaryError',
-  'ValidationWorkflowRetryError',
-  'VerifiedPinnedRegistryIndexRequiredError',
-  'VerifiedRegistryIndexRequiredError',
-  'WorkshopAuthoringCurrentDraftSourceIntegrityError',
-  'WorkshopAuthenticatedResourceReadError',
-  'WorkshopAuthoringApiError',
-  'WorkshopAuthoringDraftDiffError',
-  'WorkshopAuthoringError',
-  'WorkshopAuthoringReadModelError',
-  'WorkshopAuthoringValidationError',
-  'WorkshopBlobBodyTimeoutError',
-  'WorkshopBlobConfigurationError',
-  'WorkshopBlobOperationTimeoutError',
-  'WorkshopBlobPreconditionFailedError',
-  'WorkshopBlobProtocolError',
-  'WorkshopBlobProviderConfigurationError',
-  'WorkshopBlobRateLimitedError',
-  'WorkshopBlobReadIntegrityError',
-  'WorkshopBlobReadLimitError',
-  'WorkshopBrowserJsonResponseTooLargeError',
-  'WorkshopDatabaseConfigurationError',
-  'WorkshopDataError',
-  'WorkshopDraftResolutionPreviewError',
-  'WorkshopDymodKeyConfigurationError',
-  'WorkshopIdentityError',
-  'WorkshopIdentityKeyConfigurationError',
-  'WorkshopIdentityKeyIndependenceError',
-  'WorkshopImageAssetRuntimeConfigurationError',
-  'WorkshopImageError',
-  'WorkshopImageRequestProtocolError',
-  'WorkshopLegacyPublicationConfigurationError',
-  'WorkshopMaterializedRegistryRuntimeConfigurationError',
-  'WorkshopModerationError',
-  'WorkshopMutationError',
-  'WorkshopOperatorRoleGrantError',
-  'WorkshopPublicationError',
-  'WorkshopPublicationCleanupPreviewRelayError',
-  'WorkshopPublicationRuntimeConfigurationError',
-  'WorkshopPublicationWorkflowDispatchError',
-  'WorkshopPublisherAdministrationError',
-  'WorkshopR2ConfigurationError',
-  'WorkshopRegistryError',
-  'WorkshopRegistryHistoryAdoptionError',
-  'WorkshopRegistryMaintenanceError',
-  'WorkshopReleaseModerationError',
-  'WorkshopReviewError',
-  'WorkshopPrivateArtifactReadError',
-  'WorkshopProfileMutationContractError',
-  'WorkshopProfileMutationRollback',
-  'WorkshopPreviewActionSupersededError',
-  'WorkshopPreviewBootstrapError',
-  'WorkshopPreviewMaintenanceRelayError',
-  'WorkshopPreviewRegistryMaintenanceRelayError',
-  'WorkshopPreviewReleaseDocumentDeadlineError',
-  'WorkshopPreviewReleaseDocumentReadError',
-  'WorkshopPreviewSessionTerminatedError',
-  'WorkshopPreviewWorkerActionError',
-  'WorkshopPreviewWorkerProtocolError',
-  'WorkshopRuntimeEnvironmentError',
-  'WorkshopRegistrySnapshotUnavailableError',
-  'WorkshopResolverSolveCancelledError',
-  'WorkshopResolverWorkerError',
-  'WorkshopTavernApplyPlanError',
-  'WorkshopTavernBridgeActionError',
-  'WorkshopTrustedPackageCatalogIntegrityError',
-  'WorkshopValidationAdmissionError',
-  'WorkshopValidationError',
-  'WorkshopConsumerRegistryQueryError',
-  'WorkshopConsumerReleaseContentCancelledError',
-  'WorkshopConsumerReleaseContentError',
-  'WorkshopConsumerReleaseDocumentDeadlineError',
-  'WorkshopConsumerReleaseDocumentReadError',
-  'WorkshopConsumerReleaseDocumentSnapshotExpiryError',
-  'WorkshopLocalPreviewDetailCancelledError',
-  'WorkshopLocalPreviewDetailError',
-  'UndoUnavailableError',
-] as const);
-const reportedErrorLevelsSymbol = Symbol.for(
-  'daoyuan.workshop.observability.reported-error-levels',
-);
-type ReportedErrorGlobal = typeof globalThis & {
-  [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
-};
-const boundaryClassificationKinds: ReadonlySet<string> = new Set([
-  'WorkshopBlobProtocolError',
-  'WorkshopImageRequestProtocolError',
-]);
-
-const SAFE_STRING_FIELDS = Object.freeze([
+const MAX_FAILURE_SERIALIZED_LENGTH = 16_384;
+const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
+  'kind',
   'code',
   'reason',
   'classification',
@@ -167,85 +20,68 @@ const SAFE_STRING_FIELDS = Object.freeze([
   'variableName',
   'environment',
   'trustDomain',
-] as const);
+  'retryable',
+  'invalidVariables',
+  'cause',
+]);
+const reportedErrorLevelsSymbol = Symbol.for(
+  'daoyuan.workshop.observability.reported-error-levels',
+);
+type ReportedErrorGlobal = typeof globalThis & {
+  [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
+};
 
-function readProperty(value: object, key: PropertyKey): unknown {
-  try {
-    return Reflect.get(value, key);
-  } catch {
-    return undefined;
-  }
+export function projectWorkshopError(
+  _error: unknown,
+): SanitizedWorkshopError {
+  return Object.freeze({ kind: 'UnknownFailure' });
 }
 
-function operationalLabel(value: unknown): string | undefined {
-  return typeof value === 'string' && operationalLabelPattern.test(value)
-    ? value
-    : undefined;
-}
-
-function projectError(
-  error: unknown,
+function normalizeErrorProjection(
+  value: unknown,
   depth: number,
   ancestors: ReadonlySet<object>,
-): SanitizedWorkshopError {
-  if (typeof error !== 'object' || error === null) {
-    return Object.freeze({ kind: 'UnknownFailure' });
+): SanitizedWorkshopError | null {
+  if (typeof value !== 'object' || value === null || ancestors.has(value)) {
+    return null;
   }
-  if (ancestors.has(error)) {
-    return Object.freeze({ kind: 'CircularErrorCause' });
-  }
-
-  const candidate = error;
-  const name = operationalLabel(readProperty(candidate, 'name'));
-  const kind = name !== undefined && registeredErrorKinds.has(name)
-    ? name
-    : 'UnknownFailure';
-  if (kind === 'UnknownFailure') {
-    return Object.freeze({ kind });
-  }
-
-  const projection: Record<string, unknown> = { kind };
-  for (const field of SAFE_STRING_FIELDS) {
-    const value = operationalLabel(readProperty(candidate, field));
-    if (value !== undefined) projection[field] = value;
-  }
-  if (
-    projection.classification === undefined
-    && boundaryClassificationKinds.has(kind)
-  ) {
-    const classification = operationalLabel(readProperty(candidate, 'boundary'));
-    if (classification !== undefined) projection.classification = classification;
-  }
-  const retryable = readProperty(candidate, 'retryable');
-  if (typeof retryable === 'boolean') projection.retryable = retryable;
-
-  const invalidVariables = readProperty(candidate, 'invalidVariables');
-  if (Array.isArray(invalidVariables)) {
-    const safeVariables = invalidVariables
-      .slice(0, MAX_ERROR_LABELS)
-      .map(operationalLabel)
-      .filter((value): value is string => value !== undefined);
-    if (safeVariables.length > 0) projection.invalidVariables = safeVariables;
-  }
-
-  const cause = readProperty(candidate, 'cause');
-  if (depth < MAX_ERROR_CAUSE_DEPTH && cause !== undefined) {
-    projection.cause = projectError(
+  try {
+    const keys = Reflect.ownKeys(value);
+    if (keys.some(key => !ERROR_PROJECTION_KEYS.has(key))) return null;
+    const candidate: Record<string, unknown> = {};
+    let cause: unknown;
+    let hasCause = false;
+    for (const key of keys) {
+      if (typeof key !== 'string') return null;
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !('value' in descriptor)) return null;
+      if (key === 'cause') {
+        cause = descriptor.value;
+        hasCause = true;
+      } else {
+        candidate[key] = descriptor.value;
+      }
+    }
+    const parsed = sanitizedWorkshopErrorSchema.safeParse(candidate);
+    if (!parsed.success) return null;
+    if (!hasCause) return Object.freeze(parsed.data);
+    if (depth >= MAX_ERROR_CAUSE_DEPTH) return null;
+    const normalizedCause = normalizeErrorProjection(
       cause,
       depth + 1,
-      new Set([...ancestors, error]),
+      new Set([...ancestors, value]),
     );
+    if (normalizedCause === null) return null;
+    return Object.freeze({ ...parsed.data, cause: normalizedCause });
+  } catch {
+    return null;
   }
-
-  return Object.freeze(projection) as SanitizedWorkshopError;
 }
 
-export function projectWorkshopError(error: unknown): SanitizedWorkshopError {
-  try {
-    return projectError(error, 0, new Set());
-  } catch {
-    return Object.freeze({ kind: 'UnknownFailure' });
-  }
+export function normalizeSanitizedWorkshopError(
+  value: unknown,
+): SanitizedWorkshopError | null {
+  return normalizeErrorProjection(value, 0, new Set());
 }
 
 function createFailureId(): string {
@@ -260,6 +96,7 @@ export function createSanitizedWorkshopFailure(
   error: unknown,
   runtime: WorkshopFailureRuntime,
   context: WorkshopFailureContext,
+  environment: WorkshopFailureEnvironment = 'unknown',
 ): SanitizedWorkshopFailure | null {
   try {
     const candidate = {
@@ -272,6 +109,7 @@ export function createSanitizedWorkshopFailure(
           : 'error'
       ),
       runtime,
+      environment,
       boundary: context.boundary,
       subsystem: context.subsystem,
       operation: context.operation,
@@ -281,10 +119,17 @@ export function createSanitizedWorkshopFailure(
       ...(context.method === undefined ? {} : { method: context.method }),
       ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
-      error: projectWorkshopError(error),
+      error: context.errorProjection === undefined
+        ? projectWorkshopError(error)
+        : normalizeSanitizedWorkshopError(context.errorProjection),
     };
+    if (candidate.error === null) return null;
     const parsed = sanitizedWorkshopFailureSchema.safeParse(candidate);
-    return parsed.success ? Object.freeze(parsed.data) : null;
+    if (!parsed.success) return null;
+    const serialized = JSON.stringify(parsed.data);
+    return serialized.length <= MAX_FAILURE_SERIALIZED_LENGTH
+      ? Object.freeze(parsed.data)
+      : null;
   } catch {
     return null;
   }

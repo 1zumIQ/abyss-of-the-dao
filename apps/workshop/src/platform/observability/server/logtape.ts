@@ -15,12 +15,11 @@ import {
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
+  type WorkshopFailureEnvironment,
   type WorkshopFailureRuntime,
 } from '@/platform/observability';
 
 const FAILURE_CATEGORY = ['daoyuan', 'workshop', 'failure'];
-const HANDLED_CATEGORY = [...FAILURE_CATEGORY, 'handled'];
-const FRAMEWORK_CATEGORY = [...FAILURE_CATEGORY, 'framework'];
 
 const configurationSymbol = Symbol.for('daoyuan.workshop.logtape.configured');
 
@@ -90,17 +89,17 @@ function createMetaSink(output: SafeConsole = console): Sink {
 function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
   try {
     if (
-      record.category.length < HANDLED_CATEGORY.length
-      || !HANDLED_CATEGORY.every((part, index) => record.category[index] === part)
+      record.category.length < FAILURE_CATEGORY.length + 1
+      || !FAILURE_CATEGORY.every((part, index) => record.category[index] === part)
       || (record.level !== 'error' && record.level !== 'fatal')
     ) return null;
     const parsed = sanitizedWorkshopFailureSchema.safeParse(
       record.properties.failure,
     );
-    if (!parsed.success) return null;
+    if (!parsed.success || parsed.data.boundary === 'next-request') return null;
     const exception = record.properties.exception;
     return Object.freeze({
-      category: HANDLED_CATEGORY,
+      category: [...FAILURE_CATEGORY, parsed.data.subsystem],
       level: record.level,
       message: ['Workshop server failure'],
       rawMessage: 'Workshop server failure',
@@ -139,18 +138,10 @@ export function configureWorkshopServerObservability(options: Readonly<{
       loggers: [
         {
           category: FAILURE_CATEGORY,
-          sinks: ['local'],
+          sinks: options.sentry === undefined ? ['local'] : ['local', 'sentry'],
           lowestLevel: 'warning',
           parentSinks: 'override',
         },
-        ...(options.sentry === undefined
-          ? []
-          : [{
-              category: HANDLED_CATEGORY,
-              sinks: ['sentry'],
-              lowestLevel: 'error' as const,
-              parentSinks: 'inherit' as const,
-            }]),
         {
           category: ['logtape', 'meta'],
           sinks: ['meta'],
@@ -172,14 +163,18 @@ export function reportWorkshopServerFailure(
   error: unknown,
   runtime: WorkshopFailureRuntime,
   context: WorkshopFailureContext,
+  environment: WorkshopFailureEnvironment = 'unknown',
 ): SanitizedWorkshopFailure | null {
   try {
-    const failure = createSanitizedWorkshopFailure(error, runtime, context);
+    const failure = createSanitizedWorkshopFailure(
+      error,
+      runtime,
+      context,
+      environment,
+    );
     if (failure === null) return null;
     if (markWorkshopErrorReported(error, failure.level)) return null;
-    const logger = getLogger(context.boundary === 'next-request'
-      ? FRAMEWORK_CATEGORY
-      : HANDLED_CATEGORY);
+    const logger = getLogger([...FAILURE_CATEGORY, failure.subsystem]);
     const properties = {
       failure,
       ...(failure.level === 'warning' || !isErrorObject(error)

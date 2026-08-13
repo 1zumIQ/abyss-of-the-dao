@@ -68,7 +68,7 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
         subsystem: 'registry',
         operation: 'initialize_download_rankings',
         httpStatus: response.status,
-      });
+      }, request);
       return Promise.resolve(response);
     }
   },
@@ -95,7 +95,7 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
         subsystem: 'registry',
         operation: 'initialize_package_download_count',
         httpStatus: response.status,
-      });
+      }, request);
       return Promise.resolve(response);
     }
   },

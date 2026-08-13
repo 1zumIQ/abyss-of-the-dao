@@ -53,6 +53,7 @@ export function createWorkshopAuthoringDiffHttpHandlers(
         'authoring',
         'read_draft_diff_parameters',
         () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+        request,
       );
     }
     const parsed = parametersSchema.safeParse(rawParameters);
@@ -83,6 +84,7 @@ export function createWorkshopAuthoringDiffHttpHandlers(
           }
           return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
         },
+        request,
       );
     }
   }

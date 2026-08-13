@@ -99,6 +99,7 @@ export function createWorkshopModerationHttpHandlers(
         'moderation',
         operation,
         projectWorkshopModerationHttpError,
+        request,
       );
     }
   }
@@ -143,7 +144,7 @@ export function createWorkshopModerationHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'soft_delete_package', projectWorkshopModerationHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'soft_delete_package', projectWorkshopModerationHttpError, request);
     }
   }
 
@@ -187,7 +188,7 @@ export function createWorkshopModerationHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_package', projectWorkshopModerationHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_package', projectWorkshopModerationHttpError, request);
     }
   }
 

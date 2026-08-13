@@ -3,7 +3,10 @@ import 'server-only';
 import * as Sentry from '@sentry/nextjs';
 import type { Instrumentation } from 'next';
 
-import { readWorkshopSentryDsn } from '@/platform/observability';
+import {
+  readWorkshopFailureEnvironment,
+  readWorkshopSentryDsn,
+} from '@/platform/observability';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
@@ -11,27 +14,51 @@ import {
 import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
 import type { WorkshopFailureContext } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server';
+import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
 
+function withProviderRequestId(
+  context: WorkshopFailureContext,
+  request?: Request,
+): WorkshopFailureContext {
+  if (context.requestId !== undefined || request === undefined) return context;
+  const requestId = readWorkshopProviderRequestId(request);
+  return requestId === null ? context : { ...context, requestId };
+}
+
 export function registerWorkshopObservability(): void {
-  installWorkshopFailureReporter((error, context) => (
-    reportWorkshopServerFailure(error, 'next-node', context)
+  installWorkshopFailureReporter((error, context, request) => (
+    reportWorkshopServerFailure(
+      error,
+      'next-node',
+      withProviderRequestId(context, request),
+      readWorkshopFailureEnvironment(process.env),
+    )
   ));
   const dsn = readWorkshopSentryDsn(process.env);
-  sentryEnabled = dsn !== null;
+  sentryEnabled = false;
   if (dsn !== null) {
-    Sentry.init({
-      dsn,
-      sendDefaultPii: false,
-      tracesSampleRate: 0,
-      enableLogs: false,
-      beforeSend: sanitizeWorkshopSentryEvent,
-      beforeBreadcrumb: () => null,
-    });
+    try {
+      Sentry.init({
+        dsn,
+        sendDefaultPii: false,
+        sendClientReports: false,
+        enableLogs: false,
+        defaultIntegrations: false,
+        skipOpenTelemetrySetup: true,
+        tracePropagationTargets: [],
+        beforeSend: sanitizeWorkshopSentryEvent,
+        beforeSendTransaction: () => null,
+        beforeBreadcrumb: () => null,
+      });
+      sentryEnabled = true;
+    } catch {
+      // Observability initialization must not prevent Next.js startup.
+    }
   }
   configureWorkshopServerObservability(
-    dsn === null ? {} : { sentry: Sentry },
+    sentryEnabled ? { sentry: Sentry } : {},
   );
 }
 
@@ -40,6 +67,7 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
   request,
   context,
 ) => {
+  const requestId = readWorkshopProviderRequestId(request);
   const failure = reportWorkshopServerFailure(error, 'next-node', {
     level: 'error',
     boundary: 'next-request',
@@ -47,7 +75,8 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     operation: 'handle_next_request',
     method: request.method,
     routeType: context.routeType,
-  });
+    ...(requestId === null ? {} : { requestId }),
+  }, readWorkshopFailureEnvironment(process.env));
   if (!sentryEnabled || failure === null) return;
   try {
     Sentry.withScope((scope) => {
@@ -63,6 +92,12 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
 export function reportWorkshopFailure(
   error: unknown,
   context: WorkshopFailureContext,
+  request?: Request,
 ) {
-  return reportWorkshopServerFailure(error, 'next-node', context);
+  return reportWorkshopServerFailure(
+    error,
+    'next-node',
+    withProviderRequestId(context, request),
+    readWorkshopFailureEnvironment(process.env),
+  );
 }

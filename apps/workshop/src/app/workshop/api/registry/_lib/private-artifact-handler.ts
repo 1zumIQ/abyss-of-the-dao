@@ -133,6 +133,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
         }),
+        request,
       );
     }
     if (!admission.allowed) {
@@ -189,6 +190,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
             code: 'SERVICE_UNAVAILABLE',
           };
         },
+        request,
       );
     }
   }

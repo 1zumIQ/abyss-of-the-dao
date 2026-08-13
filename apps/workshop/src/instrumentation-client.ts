@@ -11,12 +11,25 @@ const dsn = readWorkshopBrowserSentryDsn(
 );
 
 if (dsn !== null) {
-  Sentry.init({
-    dsn,
-    sendDefaultPii: false,
-    tracesSampleRate: 0,
-    enableLogs: false,
-    beforeSend: sanitizeWorkshopSentryEvent,
-    beforeBreadcrumb: () => null,
-  });
+  try {
+    Sentry.init({
+      dsn,
+      sendDefaultPii: false,
+      sendClientReports: false,
+      enableLogs: false,
+      defaultIntegrations: false,
+      tracePropagationTargets: [],
+      integrations: [
+        Sentry.inboundFiltersIntegration(),
+        Sentry.functionToStringIntegration(),
+        Sentry.globalHandlersIntegration(),
+        Sentry.dedupeIntegration(),
+      ],
+      beforeSend: sanitizeWorkshopSentryEvent,
+      beforeSendTransaction: () => null,
+      beforeBreadcrumb: () => null,
+    });
+  } catch {
+    // Browser observability must never prevent application hydration.
+  }
 }

@@ -192,6 +192,7 @@ export function createWorkshopAssetMaintenanceHttpHandlers(
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
         }),
+        request,
       );
     }
   }

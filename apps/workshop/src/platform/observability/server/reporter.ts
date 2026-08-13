@@ -1,8 +1,7 @@
 import 'server-only';
 
 import {
-  sanitizedWorkshopErrorSchema,
-  type SanitizedWorkshopError,
+  normalizeSanitizedWorkshopError,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
@@ -11,6 +10,7 @@ import {
 export type WorkshopFailureReporter = (
   error: unknown,
   context: WorkshopFailureContext,
+  request?: Request,
 ) => unknown;
 
 const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
@@ -28,42 +28,17 @@ export function installWorkshopFailureReporter(
 export function reportWorkshopFailure(
   error: unknown,
   context: WorkshopFailureContext,
+  request?: Request,
 ): unknown {
   try {
-    return (globalThis as ReporterGlobal)[reporterSymbol]?.(error, context);
+    return (globalThis as ReporterGlobal)[reporterSymbol]?.(error, context, request);
   } catch {
     return undefined;
   }
 }
 
-function materializeProjectedError(
-  projected: SanitizedWorkshopError,
-): Error {
-  const error = new Error('Workshop terminal failure');
-  error.name = projected.kind;
-  const properties: Record<string, unknown> = {};
-  for (const field of [
-    'code',
-    'reason',
-    'classification',
-    'phase',
-    'variableName',
-    'environment',
-    'trustDomain',
-    'retryable',
-    'invalidVariables',
-  ] as const) {
-    const value = projected[field];
-    if (value !== undefined) properties[field] = value;
-  }
-  if (projected.cause !== undefined) {
-    properties.cause = materializeProjectedError(projected.cause);
-  }
-  return Object.assign(error, properties);
-}
-
 /**
- * Rehydrates only an already-sanitized projection at a runtime-capable step.
+ * Reports only an already-sanitized projection at a runtime-capable step.
  * Workflow event logs therefore never persist the original Error or message.
  */
 export function reportProjectedWorkshopFailure(
@@ -71,11 +46,11 @@ export function reportProjectedWorkshopFailure(
   context: WorkshopFailureContext,
 ): boolean {
   try {
-    const parsed = sanitizedWorkshopErrorSchema.safeParse(projected);
-    if (!parsed.success) return false;
+    const projection = normalizeSanitizedWorkshopError(projected);
+    if (projection === null) return false;
     const result = reportWorkshopFailure(
-      materializeProjectedError(parsed.data),
-      context,
+      new Error('Workshop terminal failure'),
+      { ...context, errorProjection: projection },
     );
     return result !== null && result !== undefined;
   } catch {
@@ -88,6 +63,7 @@ export function mapAndReportWorkshopHttpFailure(
   subsystem: WorkshopFailureSubsystem,
   operation: string,
   mapError: (error: unknown) => Response | WorkshopHttpFailureOutcome,
+  request: Request,
 ): Response {
   const mapped = mapError(error);
   const outcome = mapped instanceof Response
@@ -99,6 +75,9 @@ export function mapAndReportWorkshopHttpFailure(
     operation,
     httpStatus: outcome.status,
     ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
-  });
+    ...(outcome.errorProjection === undefined
+      ? {}
+      : { errorProjection: outcome.errorProjection }),
+  }, request);
   return outcome.response;
 }

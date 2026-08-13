@@ -135,6 +135,7 @@ export type WorkshopAssetHandlerDependencies = Readonly<{
 
 function reportAssetFailure(
   dependencies: WorkshopAssetHandlerDependencies,
+  request: Request,
   error: unknown,
   operation: string,
 ): Response {
@@ -144,6 +145,7 @@ function reportAssetFailure(
     'assets',
     operation,
     projectWorkshopAssetError(error),
+    request,
   );
 }
 
@@ -213,7 +215,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'begin_upload');
+      return reportAssetFailure(dependencies, request, error, 'begin_upload');
     }
   }
 
@@ -238,7 +240,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'generate_upload_token');
+      return reportAssetFailure(dependencies, request, error, 'generate_upload_token');
     }
   }
 
@@ -259,7 +261,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'complete_upload');
+      return reportAssetFailure(dependencies, request, error, 'complete_upload');
     }
   }
 
@@ -295,7 +297,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'normalize_upload');
+      return reportAssetFailure(dependencies, request, error, 'normalize_upload');
     }
   }
 
@@ -331,7 +333,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'attach_image');
+      return reportAssetFailure(dependencies, request, error, 'attach_image');
     }
   }
 
@@ -378,7 +380,7 @@ export function createWorkshopAssetHttpHandlers(
         },
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'get_private_preview');
+      return reportAssetFailure(dependencies, request, error, 'get_private_preview');
     }
   }
 
@@ -425,7 +427,7 @@ export function createWorkshopAssetHttpHandlers(
         },
       });
     } catch (error) {
-      return reportAssetFailure(dependencies, error, 'get_draft_asset_preview');
+      return reportAssetFailure(dependencies, request, error, 'get_draft_asset_preview');
     }
   }
 

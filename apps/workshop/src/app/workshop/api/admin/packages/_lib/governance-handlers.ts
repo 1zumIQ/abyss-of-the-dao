@@ -105,6 +105,7 @@ export function createWorkshopPackageGovernanceHttpHandlers(
           'moderation',
           'list_published_packages',
           projectWorkshopModerationHttpError,
+          request,
         );
       }
       const query = parseWorkshopPackageGovernanceQuery(request);
@@ -126,6 +127,7 @@ export function createWorkshopPackageGovernanceHttpHandlers(
           'moderation',
           'list_published_packages',
           projectWorkshopModerationHttpError,
+          request,
         );
       }
     },

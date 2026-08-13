@@ -488,6 +488,8 @@ export type NormalizedPrivateImageMetadataV2 = z.infer<
 export type NormalizedPrivateImageMetadata = NormalizedPrivateImageMetadataV2;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
 
+const workshopImageErrorIdentities = new WeakSet<object>();
+
 export class WorkshopImageError extends Error {
   constructor(
     readonly code: WorkshopImageErrorCode,
@@ -496,5 +498,14 @@ export class WorkshopImageError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopImageError';
+    workshopImageErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopImageError(
+  error: unknown,
+): error is WorkshopImageError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopImageErrorIdentities.has(error);
 }

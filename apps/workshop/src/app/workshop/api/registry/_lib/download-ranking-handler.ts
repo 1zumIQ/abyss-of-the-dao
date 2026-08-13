@@ -121,6 +121,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         'registry',
         'get_download_rankings',
         projectWorkshopRegistryHttpError,
+        request,
       );
     }
   }
@@ -165,6 +166,7 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         'registry',
         'get_package_count',
         projectWorkshopRegistryHttpError,
+        request,
       );
     }
   }

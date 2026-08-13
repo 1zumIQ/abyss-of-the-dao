@@ -40,13 +40,24 @@ export type WorkshopIdentityKeyConfigSchemaResult = Readonly<{
   invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[];
 }>;
 
+const workshopIdentityKeyConfigurationErrorIdentities = new WeakSet<object>();
+
 export class WorkshopIdentityKeyConfigurationError extends Error {
   readonly code = 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID';
 
   constructor(readonly invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[]) {
     super('Workshop identity key configuration is unavailable');
     this.name = 'WorkshopIdentityKeyConfigurationError';
+    workshopIdentityKeyConfigurationErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopIdentityKeyConfigurationError(
+  error: unknown,
+): error is WorkshopIdentityKeyConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopIdentityKeyConfigurationErrorIdentities.has(error);
 }
 
 const keyVersionSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);

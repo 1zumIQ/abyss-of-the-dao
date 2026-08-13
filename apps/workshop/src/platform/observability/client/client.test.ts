@@ -47,8 +47,7 @@ describe('Workshop client failure capture', () => {
         subsystem: 'assets',
         operation: 'render_asset_editor',
         error: {
-          kind: 'WorkshopImageError',
-          code: 'SOURCE_DECODE_FAILED',
+          kind: 'UnknownFailure',
         },
       }),
     );

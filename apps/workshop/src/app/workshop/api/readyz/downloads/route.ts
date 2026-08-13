@@ -20,10 +20,10 @@ export const GET = createProductionReadinessHandler({
   cdn: WORKSHOP_CDN_PROVIDER,
   isEnabled: isWorkshopMonitoringEnabled,
   probe: probeWorkshopDownloadsReadiness,
-  onProbeFailure: error => reportWorkshopFailure(error, {
+  onProbeFailure: (error, request) => reportWorkshopFailure(error, {
     boundary: 'readiness',
     subsystem: 'monitoring',
     operation: 'probe_downloads',
     httpStatus: 503,
-  }),
+  }, request),
 });

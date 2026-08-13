@@ -338,6 +338,7 @@ describe('Cloudflare Workshop deployment input', () => {
         keep_vars: true,
         main: 'index.js',
         assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
         vars: {},
       },
       input,

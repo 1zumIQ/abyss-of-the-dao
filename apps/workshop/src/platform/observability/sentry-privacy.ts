@@ -18,6 +18,20 @@ const functionNamePattern = /^[A-Za-z0-9_$.[\]<>:+~ -]{1,160}$/u;
 const operationalLabelPattern = /^[A-Za-z0-9_.:+-]{1,128}$/u;
 const eventIdPattern = /^[a-f0-9]{32}$/iu;
 const debugIdPattern = /^[a-f0-9-]{16,64}$/iu;
+const windowsAbsolutePathPattern = /^[A-Za-z]:[\\/]/u;
+const artifactRoots = new Set([
+  '.next',
+  '_next',
+  'app',
+  'assets',
+  'chunks',
+  'client',
+  'dist',
+  'node_modules',
+  'server',
+  'src',
+  'static',
+]);
 
 function operationalLabel(value: unknown): string | undefined {
   return typeof value === 'string' && operationalLabelPattern.test(value)
@@ -33,19 +47,42 @@ function safeInteger(value: unknown): number | undefined {
 
 function safeFrameFilename(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 1_024) return undefined;
-  let pathname = value.split(/[?#]/u, 1)[0] ?? '';
+  const candidate = value.split(/[?#]/u, 1)[0] ?? '';
+  if (
+    candidate.startsWith('/')
+    || candidate.startsWith('\\')
+    || windowsAbsolutePathPattern.test(candidate)
+  ) return undefined;
+
+  let pathname = candidate;
   try {
-    pathname = new URL(pathname).pathname;
+    const url = new URL(candidate);
+    if (
+      !['http:', 'https:', 'webpack:', 'webpack-internal:'].includes(url.protocol)
+      || url.username !== ''
+      || url.password !== ''
+    ) return undefined;
+    pathname = url.pathname;
   } catch {
-    // Non-URL stack filenames are normalized below.
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(candidate)) return undefined;
   }
-  const parts = pathname.replaceAll('\\', '/').split('/')
-    .filter(part => part !== '' && part !== '.' && part !== '..')
-    .slice(-4);
-  if (parts.length === 0 || parts.some(part => !framePartPattern.test(part))) {
+
+  const rawParts = pathname.replaceAll('\\', '/').split('/');
+  if (rawParts.includes('..')) return undefined;
+  const parts = rawParts.filter(part => part !== '' && part !== '.');
+  const rootIndex = parts.findIndex(part => artifactRoots.has(part));
+  const artifactParts = rootIndex >= 0
+    ? parts.slice(rootIndex, rootIndex + 8)
+    : parts.length === 1
+      ? parts
+      : [];
+  if (
+    artifactParts.length === 0
+    || artifactParts.some(part => !framePartPattern.test(part))
+  ) {
     return undefined;
   }
-  return parts.join('/');
+  return artifactParts.join('/');
 }
 
 function sanitizeFrame(frame: StackFrame): StackFrame | null {

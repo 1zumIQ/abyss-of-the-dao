@@ -8,10 +8,16 @@ import {
   createWorkshopR2RegistryReadinessBlobPort,
 } from '@/platform/blob/server/r2-blob-adapter';
 import {
+  isAuthenticWorkshopR2ConfigurationError,
   resolveWorkshopR2RuntimeConfig,
+  WorkshopR2ConfigurationError,
 } from '@/platform/blob/server/r2-runtime-config';
 
 export const resolveWorkshopBlobProviderConfig = resolveWorkshopR2RuntimeConfig;
+export const WorkshopBlobProviderRuntimeConfigurationError =
+  WorkshopR2ConfigurationError;
+export const isAuthenticWorkshopBlobProviderRuntimeConfigurationError =
+  isAuthenticWorkshopR2ConfigurationError;
 
 function buckets() {
   return Object.freeze({

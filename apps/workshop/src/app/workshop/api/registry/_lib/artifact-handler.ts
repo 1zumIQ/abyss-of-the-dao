@@ -136,6 +136,7 @@ export function createWorkshopRegistryArtifactHttpHandler(
         'registry',
         'get_artifact',
         projectWorkshopRegistryHttpError,
+        request,
       );
     }
   };

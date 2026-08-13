@@ -249,7 +249,7 @@ export function createWorkshopRegistryHttpHandlers(
         data,
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_packages', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_packages', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -284,7 +284,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_latest_package', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_latest_package', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -319,7 +319,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_history', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_history', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -354,7 +354,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_exact_release', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_exact_release', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -392,7 +392,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -421,7 +421,7 @@ export function createWorkshopRegistryHttpHandlers(
       const byteLength = Buffer.byteLength(source.readme, 'utf8');
       return new Response(source.readme, { headers: rawReadmeHeaders(byteLength) });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme_raw', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme_raw', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -453,7 +453,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_entries', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_entries', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -485,7 +485,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_assets', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_assets', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -530,7 +530,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_relations', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_relations', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -562,7 +562,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_publisher', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_publisher', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -598,7 +598,7 @@ export function createWorkshopRegistryHttpHandlers(
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_publisher_packages', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_publisher_packages', projectWorkshopRegistryHttpError, request);
     }
   }
 
@@ -619,7 +619,7 @@ export function createWorkshopRegistryHttpHandlers(
         ),
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_targets', projectWorkshopRegistryHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_targets', projectWorkshopRegistryHttpError, request);
     }
   }
 

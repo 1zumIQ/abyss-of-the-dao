@@ -11,6 +11,7 @@ import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
+import { projectPublicationWorkflowTerminalError } from '@/modules/publication/workflow';
 import {
   buildPublicationArtifactOperation,
   listUnverifiedPublicationAssetsOperation,
@@ -144,6 +145,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         boundary: 'workflow',
         subsystem: 'publication',
         operation: 'run_publication_workflow',
+        errorProjection: projectPublicationWorkflowTerminalError(error),
       });
       throw error;
     }
