@@ -69,20 +69,8 @@ test('the client preview surface is responsive and keyboard operable', async ({
     .toHaveAttribute('type', 'file');
   await expectHealthyViewport(page);
 
-  const expand = page.getByRole('button', { name: '展开', exact: true });
-  await expect(expand).toHaveCount(1);
-  await expand.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(expand).toBeFocused();
-  await expect.poll(async () => expand.evaluate((element) => (
-    element.matches(':focus-visible')
-  ))).toBe(true);
-  await expand.click();
-  await expect(
-    page.getByRole('button', { name: '收起', exact: true }),
-  ).toHaveAttribute('aria-expanded', 'true');
-
+  // 抽屉打开后页面其余部分对无障碍树 inert(模态语义),移动端初始表面
+  // 的触控目标需在开抽屉前检查。
   if (testInfo.project.name.startsWith('mobile-')) {
     await expectMinimumTouchTarget(
       page.getByRole('button', {
@@ -93,9 +81,29 @@ test('the client preview surface is responsive and keyboard operable', async ({
     await expectMinimumTouchTarget(
       page.locator('label').filter({ hasText: '选择 JSON 文件' }),
     );
-    await expectMinimumTouchTarget(
-      page.getByRole('button', { name: '收起', exact: true }),
-    );
+  }
+
+  // 「检查与调整」已收拢为底部抽屉:诊断卡与其展开/收起切换位于抽屉内。
+  await page.getByRole('button', { name: '打开检查与调整', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '检查与调整' }),
+  ).toBeVisible();
+
+  const expand = page.getByRole('button', { name: '展开', exact: true });
+  await expect(expand).toHaveCount(1);
+  await expand.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(expand).toBeFocused();
+  await expect.poll(async () => expand.evaluate((element) => (
+    element.matches(':focus-visible')
+  ))).toBe(true);
+  await expand.click();
+  const collapse = page.getByRole('button', { name: '收起', exact: true });
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+
+  if (testInfo.project.name.startsWith('mobile-')) {
+    await expectMinimumTouchTarget(collapse);
   }
 
   if (testInfo.project.name.includes('-a11y-')) {
