@@ -13,7 +13,10 @@
     "binding": "ASSETS"
   },
   "images": {
-    "binding": "IMAGES"
+    "binding": "IMAGES",
+    // Development writes normalized objects to remote Preview R2, so it must
+    // use the high-fidelity remote Images service for the same output profile.
+    "remote": true
   },
   "cache": {
     "enabled": true

@@ -173,8 +173,9 @@ upload、publication、download 与 maintenance flow 必须在 local Workers run
   现有 `sharp-*` values 作为冻结的 purpose-specific 兼容标识继续由 writer/reader
   使用，但不能据此推断 Provider engine；不同 Provider 的实际 bytes 由 SHA-256
   identity 区分，未知未来版本失败关闭。
-- 低保真本地 Images 实现只用于快速单元反馈；输出 profile 与异常输入必须在
-  high-fidelity remote Preview contract test 验证。
+- 低保真本地 Images 实现只用于不持久化输出的快速单元反馈；会写远程 Preview R2 的
+  artifact preview 使用 remote binding，输出 profile 与异常输入继续由 high-fidelity
+  remote Preview contract test 验证。
 
 ## 6. R2 迁移验收
 
