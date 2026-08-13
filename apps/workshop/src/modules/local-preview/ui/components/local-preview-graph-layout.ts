@@ -17,9 +17,9 @@ export const localPreviewGraphLayoutSettingsV1 = Object.freeze({
   rankdir: 'LR',
   ranker: 'network-simplex',
   acyclicer: 'greedy',
-  nodesep: 40,
+  nodesep: 36,
   edgesep: 24,
-  ranksep: 80,
+  ranksep: 64,
   marginx: 24,
   marginy: 24,
 } as const);

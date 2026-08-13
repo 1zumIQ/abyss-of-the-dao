@@ -30,3 +30,4 @@ export {
   useEphemeralWorkshopPreviewFile,
   type EphemeralWorkshopPreviewFileSelection,
 } from './useEphemeralWorkshopPreviewFile';
+export { useRepairFeedback } from './useRepairFeedback';

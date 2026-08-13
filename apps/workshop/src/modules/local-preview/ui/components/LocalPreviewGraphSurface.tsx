@@ -1,6 +1,10 @@
 'use client';
 
 export {
+  LocalPreviewDiagnosticOverlay,
+  type LocalPreviewDiagnosticOverlayProps,
+} from './LocalPreviewDiagnosticOverlay';
+export {
   LocalPreviewGraph,
   type LocalPreviewGraphHeaderStat,
   type LocalPreviewGraphProps,

@@ -3,7 +3,15 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { RotateCcw } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
@@ -143,6 +151,101 @@ function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
   return node.packageType === 'dlc' ? 'DLC' : 'MOD';
 }
 
+/** SSR 下退化为 useEffect(服务端不执行),客户端保持绘制前测量。 */
+const useIsomorphicLayoutEffect =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** 列底保底留白:填充后至少保留的呼吸空间。 */
+const NODE_INSPECTOR_RESERVE_PX = 16;
+
+/**
+ * 右列分页自适应:按可用列高上调每页词条卡数(空白过大就增加卡数,
+ * 卡片与行距保持自然高度),词条总数已尽时余量留作列底 padding;
+ * 视口变矮导致内容超高时收回页大小(带迟滞,避免与上调分支振荡)。
+ * 仅当父列是固定高度容器(slack > 0)时上调;文档流/滚动容器
+ * (slack ≤ 0)保持基准页大小与自然高度。条目总数变化时回到基准页
+ * 大小再重新上调;无 ResizeObserver 环境(jsdom)时静默跳过。
+ */
+function useEntryPageSize(totalEntries: number): Readonly<{
+  sectionRef: RefObject<HTMLElement | null>;
+  entriesRef: RefObject<HTMLDivElement | null>;
+  pageSize: number;
+}> {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const entriesRef = useRef<HTMLDivElement | null>(null);
+  const pageSizeRef = useRef(ENTRY_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(ENTRY_PAGE_SIZE);
+  const appliedPadRef = useRef(0);
+
+  useIsomorphicLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const section = sectionRef.current;
+    const column = section?.parentElement;
+    if (!section || !column) return undefined;
+
+    // 条目总数变化(切节点):回到基准页大小,再由测量上调。
+    pageSizeRef.current = ENTRY_PAGE_SIZE;
+    setPageSize(ENTRY_PAGE_SIZE);
+    section.style.removeProperty('--node-inspector-pad-bottom');
+    appliedPadRef.current = 0;
+
+    const apply = () => {
+      const columnHeight = column.clientHeight;
+      if (columnHeight <= 0) return;
+      // 仅固定高度、无滚动列(桌面右列 overflow:hidden)做分页自适应;
+      // 文档流/滚动容器(移动端、dock)回到基准页大小与自然高度。
+      if (getComputedStyle(column).overflowY !== 'hidden') {
+        section.style.removeProperty('--node-inspector-pad-bottom');
+        appliedPadRef.current = 0;
+        if (pageSizeRef.current !== ENTRY_PAGE_SIZE) {
+          pageSizeRef.current = ENTRY_PAGE_SIZE;
+          setPageSize(ENTRY_PAGE_SIZE);
+        }
+        return;
+      }
+      const natural = section.scrollHeight - appliedPadRef.current;
+      const slack = columnHeight - natural - NODE_INSPECTOR_RESERVE_PX;
+      const entries = entriesRef.current;
+      const visible = entries?.children.length ?? 0;
+      const avgSlot = visible > 0 ? entries!.scrollHeight / visible : 0;
+      if (slack > 0 && avgSlot > 0) {
+        const next = Math.min(
+          pageSizeRef.current + Math.floor(slack / avgSlot),
+          Math.max(totalEntries, 1),
+        );
+        if (next > pageSizeRef.current) {
+          pageSizeRef.current = next;
+          setPageSize(next);
+          return;
+        }
+      } else if (slack < -NODE_INSPECTOR_RESERVE_PX && avgSlot > 0) {
+        // 视口变矮后内容超高会被列裁剪且无恢复途径,收回页大小。
+        const next = Math.max(
+          1,
+          pageSizeRef.current - Math.ceil(-slack / avgSlot),
+        );
+        if (next < pageSizeRef.current) {
+          pageSizeRef.current = next;
+          setPageSize(next);
+          return;
+        }
+      }
+      const pad = Math.max(0, slack);
+      if (Math.abs(pad - appliedPadRef.current) < 1) return;
+      appliedPadRef.current = pad;
+      section.style.setProperty('--node-inspector-pad-bottom', `${pad}px`);
+    };
+
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(section);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [totalEntries]);
+
+  return { sectionRef, entriesRef, pageSize };
+}
+
 export function LocalPreviewNodeInspector({
   node,
   checking = false,
@@ -177,6 +280,24 @@ export function LocalPreviewNodeInspector({
     };
   }, [node, selectedDetailEntry]);
 
+  const { sectionRef, entriesRef, pageSize } = useEntryPageSize(
+    node?.entries.length ?? 0,
+  );
+  const entryPageCount = Math.max(
+    1,
+    Math.ceil((node?.entries.length ?? 0) / pageSize),
+  );
+  const requestedEntryPage = node !== null && entryPageState.nodeId === node.nodeId
+    ? entryPageState.page
+    : 0;
+  const entryPage = Math.min(requestedEntryPage, entryPageCount - 1);
+  const visibleEntries = node === null
+    ? []
+    : node.entries.slice(
+        entryPage * pageSize,
+        (entryPage + 1) * pageSize,
+      );
+
   async function runMutation(
     operationId: string,
     operation: () => Promise<boolean>,
@@ -207,6 +328,7 @@ export function LocalPreviewNodeInspector({
   }
 
   const mutationDisabled = checking || pendingOperation !== null;
+  const installedVersion = node.versions.installed;
   const installedPackageVersion = node.kind === 'package'
     ? node.versions.installed
     : null;
@@ -221,18 +343,13 @@ export function LocalPreviewNodeInspector({
     : checking
       ? '正在更新预览…'
       : message;
-  const entryPageCount = Math.max(1, Math.ceil(node.entries.length / ENTRY_PAGE_SIZE));
-  const requestedEntryPage = entryPageState.nodeId === node.nodeId
-    ? entryPageState.page
-    : 0;
-  const entryPage = Math.min(requestedEntryPage, entryPageCount - 1);
-  const visibleEntries = node.entries.slice(
-    entryPage * ENTRY_PAGE_SIZE,
-    (entryPage + 1) * ENTRY_PAGE_SIZE,
-  );
 
   return (
-    <section aria-labelledby={headingId} className={styles.nodeInspector}>
+    <section
+      aria-labelledby={headingId}
+      className={styles.nodeInspector}
+      ref={sectionRef}
+    >
       <WorkshopSectionHead
         actions={
           <>
@@ -391,18 +508,18 @@ export function LocalPreviewNodeInspector({
             <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
               {nodeKindLabel(node)}
             </Badge>
-            {installedPackageVersion === null ? (
+            {installedVersion === null ? (
               <span className={styles.nodeInspector__uninstalled}>尚未安装</span>
             ) : (
               <Badge className="c-mono" variant="outline">
-                v{installedPackageVersion}
+                v{installedVersion}
               </Badge>
             )}
           </>
         }
       />
 
-      <div className={styles.nodeInspector__entries}>
+      <div className={styles.nodeInspector__entries} ref={entriesRef}>
         {visibleEntries.map((entry) => {
           const entryMutationDisabled = mutationDisabled
             || !entry.editable

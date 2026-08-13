@@ -22,6 +22,7 @@ import {
 import {
   ReleaseDocumentClosureHydrationError,
   hydrateExactReleaseDocumentClosureV1,
+  hydratedReleaseDocumentClosuresEquivalentV1,
   type ExactPackageReleaseSelectionV1,
   type ExactReleaseDocumentBytesV1,
   type VerifiedPinnedRegistryIndexV1,
@@ -638,4 +639,53 @@ describe('exact ReleaseDocument closure hydration', () => {
       limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
     });
   }, 60_000);
+});
+
+describe('hydratedReleaseDocumentClosuresEquivalentV1', () => {
+  it('treats repeated hydration of the same selections as equivalent', async () => {
+    const fixture = await createDeterministicFixture();
+    const selections = [selectionOf(fixture.alpha), selectionOf(fixture.beta)];
+    const documents = [documentOf(fixture.alpha), documentOf(fixture.beta)];
+    const first = await hydrateExactReleaseDocumentClosureV1({
+      index: fixture.index,
+      selections,
+      documents,
+    });
+    const second = await hydrateExactReleaseDocumentClosureV1({
+      index: fixture.index,
+      selections,
+      documents,
+    });
+    expect(first).not.toBe(second);
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(first, second)).toBe(true);
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(null, null)).toBe(true);
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(first, null)).toBe(false);
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(null, second)).toBe(false);
+  });
+
+  it('detects canonical byte and selection differences', async () => {
+    const fixture = await createDeterministicFixture();
+    const base = await hydrateExactReleaseDocumentClosureV1({
+      index: fixture.index,
+      selections: [selectionOf(fixture.alpha)],
+      documents: [documentOf(fixture.alpha)],
+    });
+    const differentBytes = Object.freeze({
+      ...base,
+      releases: Object.freeze(base.releases.map((release) => Object.freeze({
+        ...release,
+        canonicalBytes: Uint8Array.from([0]),
+      }))),
+    });
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(base, differentBytes))
+      .toBe(false);
+
+    const otherSelection = await hydrateExactReleaseDocumentClosureV1({
+      index: fixture.index,
+      selections: [selectionOf(fixture.beta)],
+      documents: [documentOf(fixture.beta)],
+    });
+    expect(hydratedReleaseDocumentClosuresEquivalentV1(base, otherSelection))
+      .toBe(false);
+  });
 });

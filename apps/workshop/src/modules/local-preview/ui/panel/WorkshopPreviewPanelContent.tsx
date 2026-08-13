@@ -11,6 +11,7 @@ import { workshopPreviewSessionStatus } from './presentation';
 import {
   WorkshopPreviewPanelDetailsLazy,
 } from './WorkshopPreviewPanelDetailsLazy';
+import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelContentProps {
@@ -27,6 +28,7 @@ export function WorkshopPreviewPanelContent({
   const headingId = useId();
   const contentId = useId();
   const status = workshopPreviewSessionStatus(preview.state);
+  const repairFeedback = useRepairFeedback();
 
   return (
     <section
@@ -49,7 +51,8 @@ export function WorkshopPreviewPanelContent({
         }
         className={styles.dockHead}
         compact
-        description={status.detail}
+        // 描述行时分复用:自动处理反馈短暂替换检查结论,不叠加也不增高。
+        description={repairFeedback.message ?? status.detail}
         descriptionAriaLive="polite"
         descriptionClassName="c-truncate"
         headingId={headingId}
@@ -61,6 +64,7 @@ export function WorkshopPreviewPanelContent({
         {expanded ? (
           <WorkshopPreviewPanelDetailsLazy
             graphClassName={styles.dockGraph}
+            onRepairFeedback={repairFeedback.report}
             preview={preview}
           />
         ) : null}

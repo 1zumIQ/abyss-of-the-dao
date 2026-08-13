@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react';
 
 import type {
@@ -35,6 +36,7 @@ import { LocalPreviewGraphEdge } from './LocalPreviewGraphEdge';
 import { LocalPreviewGraphNode } from './LocalPreviewGraphNode';
 import {
   layoutLocalPreviewGraphV1,
+  localPreviewGraphNodeSizeV1,
   type LocalPreviewFlowEdgeV1,
   type LocalPreviewFlowNodeV1,
 } from './local-preview-graph-layout';
@@ -46,6 +48,8 @@ export interface LocalPreviewGraphProps {
   className?: string;
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
+  /** 诊断卡改由外部布局渲染(如配置预览页右列)时关闭图卡内渲染。 */
+  renderOverlay?: boolean;
   onSelectedNodeIdChange?(nodeId: string | null): void;
 }
 
@@ -203,12 +207,31 @@ function LocalPreviewGraphCanvas({
     });
   }, [currentSelection, layout.edges]);
 
+  // 画布高度随布局内容收缩:包围盒 × 1.36 作为紧凑目标(低于 fitView
+  // padding 0.18 下的精确填满系数 1.5625,留出对称留白且避免过高的画布),
+  // 上限与下限由 CSS clamp 控制。
+  const canvasBlockSize = useMemo(() => {
+    if (layout.nodes.length === 0) return null;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const node of layout.nodes) {
+      const height = node.height ?? localPreviewGraphNodeSizeV1.height;
+      top = Math.min(top, node.position.y);
+      bottom = Math.max(bottom, node.position.y + height);
+    }
+    return Math.ceil((bottom - top) * 1.36);
+  }, [layout.nodes]);
+
+  const canvasStyle = canvasBlockSize === null
+    ? undefined
+    : ({ '--preview-graph-canvas-block': `${canvasBlockSize}px` } as CSSProperties);
+
   return (
     <>
-      <div className={styles.previewGraph__toolbar}>
-        <p>选择一项查看详情。</p>
-      </div>
-      <div className={styles.previewGraph__canvas}>
+      <div className={styles.previewGraph__canvas} style={canvasStyle}>
+        {currentSelection ? null : (
+          <p className={styles.previewGraph__hint}>选择一项查看详情。</p>
+        )}
         <ReactFlow<LocalPreviewFlowNodeV1, LocalPreviewFlowEdgeV1>
           aria-label="本地配置依赖图"
           ariaLabelConfig={ariaLabelConfig}
@@ -293,6 +316,7 @@ export function LocalPreviewGraph({
   compact = false,
   headerStats = [],
   onSelectedNodeIdChange,
+  renderOverlay = true,
 }: LocalPreviewGraphProps) {
   const headingId = useId();
   return (
@@ -327,7 +351,9 @@ export function LocalPreviewGraph({
         title="依赖关系"
       />
 
-      <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+      {renderOverlay ? (
+        <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
+      ) : null}
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>

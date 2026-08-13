@@ -30,6 +30,7 @@ export interface WorkshopPreviewGraphSurfaceProps {
   compact?: boolean;
   headerStats?: readonly LocalPreviewGraphHeaderStat[];
   onSelectedNodeIdChange?(nodeId: string | null): void;
+  renderOverlay?: boolean;
 }
 
 export function WorkshopPreviewGraphSurface({
@@ -39,6 +40,7 @@ export function WorkshopPreviewGraphSurface({
   compact = false,
   headerStats = [],
   onSelectedNodeIdChange,
+  renderOverlay = true,
 }: WorkshopPreviewGraphSurfaceProps) {
   if (!active) return null;
   return (
@@ -49,6 +51,7 @@ export function WorkshopPreviewGraphSurface({
       headerStats={headerStats}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
       overlay={projection.overlay}
+      renderOverlay={renderOverlay}
     />
   );
 }

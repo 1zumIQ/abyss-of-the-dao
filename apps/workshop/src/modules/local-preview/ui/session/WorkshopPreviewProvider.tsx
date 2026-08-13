@@ -76,6 +76,9 @@ export type WorkshopPreviewUiError = Readonly<{
   stage: WorkshopPreviewBootstrapStage | null;
 }>;
 
+/** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
+export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
+
 export type WorkshopPreviewPackageIntent = Parameters<
   WorkshopPreviewSession['setPackageIntent']
 >[1];
@@ -101,7 +104,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
-  repair(): Promise<boolean>;
+  repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
@@ -427,7 +430,7 @@ class WorkshopPreviewReactStore {
       setPackageIntent: (packageId, intent) => this.#runAction(
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      repair: () => this.#runAction((session) => session.repair()),
+      repair: () => this.#runRepairAction(),
       undo: () => this.#runAction((session) => session.undo()),
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
@@ -796,6 +799,41 @@ class WorkshopPreviewReactStore {
         this.#setError(safeError);
       }
       return false;
+    }
+  }
+
+  /**
+   * The undo-depth delta between before and after an auto-resolve is the
+   * visible-change signal: the Worker skips the undo frame for no-op commits
+   * (visible state unchanged), so an unchanged depth means nothing was
+   * adjustable this run.
+   */
+  async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
+    const generation = ++this.#actionGeneration;
+    if (this.#mounted && this.#pageActive) this.#setError(null);
+    try {
+      const session = await this.#getSession();
+      this.#assertActionCurrent(generation, session);
+      const before = session.getSnapshot();
+      await session.repair();
+      this.#assertActionCurrent(generation, session);
+      const after = session.getSnapshot();
+      return after.undoDepth === before.undoDepth ? 'unchanged' : 'applied';
+    } catch (actionError) {
+      const safeError = toPrivacySafeError(actionError);
+      if (
+        safeError
+        && this.#mounted
+        && this.#pageActive
+        && this.#actionGeneration === generation
+      ) {
+        this.#setError(safeError);
+      }
+      return 'failed';
     }
   }
 

@@ -290,6 +290,22 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText('v1.2.3')).toBeInTheDocument();
 
+    // 组件节点同样展示已安装版本 badge(而非「尚未安装」)。
+    rerender(
+      <LocalPreviewNodeInspector
+        {...props}
+        node={{
+          ...node(),
+          kind: 'component',
+          nodeId: `component:${PACKAGE_ID}`,
+          packageType: null,
+          versions: { installed: VERSION, next: VERSION },
+        }}
+      />,
+    );
+    expect(screen.getByText('v1.2.3')).toBeInTheDocument();
+    expect(screen.queryByText('尚未安装')).not.toBeInTheDocument();
+
     rerender(
       <LocalPreviewNodeInspector
         {...props}

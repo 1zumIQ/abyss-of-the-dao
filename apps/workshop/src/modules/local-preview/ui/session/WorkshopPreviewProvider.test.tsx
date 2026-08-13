@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -26,6 +26,7 @@ import {
   useWorkshopPreview,
   useWorkshopPreviewClient,
   useWorkshopPreviewPackageSelection,
+  type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewProvider';
 
@@ -158,6 +159,25 @@ function PreviewIntentProbe() {
       >
         add package
       </button>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
+function RepairOutcomeProbe() {
+  const preview = useWorkshopPreview();
+  const [outcome, setOutcome] = useState<WorkshopPreviewRepairOutcome | null>(null);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          void preview.actions.repair().then(setOutcome);
+        }}
+      >
+        repair preview
+      </button>
+      <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
       {preview.error ? <p role="alert">{preview.error.message}</p> : null}
     </div>
   );
@@ -612,5 +632,63 @@ describe('Workshop preview React session boundary', () => {
       await Promise.resolve();
     });
     expect(listeners.size).toBe(0);
+  });
+
+  it('reports repair outcome from the session undo depth change', async () => {
+    let currentState = READY_STATE;
+    let pendingChange = true;
+    const listeners = new Set<() => void>();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        getSnapshot: () => currentState,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        repair: async () => {
+          if (pendingChange) {
+            pendingChange = false;
+            currentState = { ...READY_STATE, undoDepth: 1 };
+          }
+          for (const listener of listeners) listener();
+          return currentState;
+        },
+      })
+    ));
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <RepairOutcomeProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('applied');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('unchanged');
+    });
+  });
+
+  it('reports repair as failed when the session rejects', async () => {
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        repair: async () => {
+          throw new Error('repair rejected');
+        },
+      })
+    ));
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <RepairOutcomeProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
+    });
   });
 });
