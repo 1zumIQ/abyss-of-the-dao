@@ -1,6 +1,6 @@
 # ADR：Workshop 数据库去重、血缘归一化与可恢复 rebaseline
 
-> 状态：Accepted（2026-08-13 完成设计审查；尚未实施）
+> 状态：Accepted（2026-08-13 完成设计审查；同日按审查意见补强七处，尚未实施）
 >
 > 日期：2026-08-13
 >
@@ -206,11 +206,12 @@ primitive 完成，不通过破坏数据语义的多态表完成。
 | `workshop_submissions` | `validationRunId`、`packageRecordId/workItemId`、`packageId/version`、绑定 candidate 的 `contentHash` 和有界 queue summary projection | `contentEnvelope/payloadBytes` 以及 `draftId/revision/snapshotId/snapshotHash/rulesetVersion/rulesetManifestHash/reportHash`；用窄 `(validationRunId, contentHash)` FK 绑定 run candidate |
 | `workshop_review_decisions` | `submissionId`、为 package audit/index 保留的 `packageRecordId`、outcome/reviewer/details/audit/time | `workItemId/snapshotId/snapshotHash/validationRunId/rulesetVersion/rulesetManifestHash/reportHash/contentHash/packageId/version` |
 | `workshop_submission_review_claims` | `submissionId` 和 claim/lease 自有字段 | 其余 package/work-item/snapshot/package-version 投影全部删除 |
-| `workshop_release_publications` | `approvalDecisionId`、作为批准来源和窄 FK 投影的 `submissionId`、`packageRecordId/version`、`plannedReleaseId`、input/state/lease | `workItemId/snapshotId/snapshotHash/validationRunId/rulesetVersion/rulesetManifestHash/reportHash/contentHash/packageId` |
+| `workshop_release_publications` | `approvalDecisionId`、作为批准来源和窄 FK 投影的 `submissionId`、`packageRecordId/version`、`plannedReleaseId`、object plan seal 三列（`objectPlanCount/objectPlanHash/objectPlanSealedAt`，plan 在 publication 侧的封存记录）、input/state/lease | `workItemId/snapshotId/snapshotHash/validationRunId/rulesetVersion/rulesetManifestHash/reportHash/contentHash/packageId` |
 | `workshop_package_releases` | `releasePublicationId/buildId`、`packageRecordId/version`、作为公共 release 内容身份的 `contentHash`、summary/manifest、`artifactObjectId`、availability | approval/submission/work-item/validation-snapshot/validation/ruleset/report/packageId 全部传递字段、`authoringSnapshotHash`、五个 plan/build 副本，以及可由 artifact object JOIN 的 store/path/URL/ETag/hash/bytes/content-type |
 | `workshop_package_release_authoring_snapshots` | `releaseId`、`sourceSubmissionId/sourceContentHash`、snapshot envelope/hash；用 `(sourceSubmissionId, sourceContentHash)` 绑定 immutable submission candidate | `packageRecordId`；release 与 package identity 通过 `releaseId` JOIN |
-| `workshop_release_publication_objects` | `releasePublicationId`、pathname/unique 需要的 `packageRecordId/version`、对象与 attempt fence | `packageId` |
+| `workshop_release_publication_objects` | `releasePublicationId`、pathname/unique 需要的 `packageRecordId/version`（经 `(releasePublicationId, packageRecordId, version)` 3 列 FK 绑定到 publications 收窄后的同名 unique，替代现 4 列 FK）、对象与 attempt fence | `packageId` |
 | `workshop_package_release_assets` | `releaseId/packageRecordId/assetId/objectId` 与 release manifest 自有的 `label/virtualPath` | blob/hash/normalizer/mime/dimensions/bytes/blur/store/path/URL/ETag physical descriptor |
+| 三张私有图片引用表 | draft refs 现状已是窄 FK，原样保留；snapshot sources 保留 typed identity FK 与 `(packageRecordId, privateObjectId, blobId)` 对象内容绑定（列入 allowlist）；submission refs 保留 `submissionId` 直接父级与对象绑定 | submission refs 的 `packageRecordId/snapshotId` 传递列及指向 snapshot sources 的 5 列 FK；submission 与 snapshot 的图片集合相等改由 promotion 提交时的 deferred constraint trigger 证明（两表插入后均不可变） |
 
 约束规则：
 
@@ -226,7 +227,10 @@ primitive 完成，不通过破坏数据语义的多态表完成。
 - `ON DELETE CASCADE` 只用于共享 aggregate lifecycle 的 root-owned child；promotion、
   provenance、audit 和 published object 边界默认 `NO ACTION/RESTRICT`，不得因缩窄 FK
   意外允许独立删除 canonical parent；
-- 删除只为支撑下游巨型血缘 FK 而存在的巨型 unique；
+- 删除只为支撑下游巨型血缘 FK 而存在的巨型 unique；窄化后的每个 FK 被引用侧必须有
+  精确匹配的 unique 约束，允许并需要新增少量 2 列窄 unique（如
+  `validation_runs(validationRunId, submissionContentHash)`、
+  `submissions(submissionId, contentHash)`），不视为违反本条；
 - 重复 JOIN 出现在三个以上消费者时，提供一个非物化只读 projection 或一个集中、
   带明确返回类型的 Drizzle query builder；不得重新落地一份 lineage 表。
 
@@ -379,7 +383,8 @@ Validation 的 queued shape 必须允许“provider 已确认 `workflowRunId`、
 `dispatchAcknowledgedAt` 记录第一次成功交付时间，并在后续 reconciliation 中保持不变，
 不能只复用会不断变化的 `updatedAt` 计算 acknowledged-unclaimed age。
 
-两张 work table 都保留 `workflowRunId IS NOT NULL` 的 partial unique，并各增加两类
+两张 work table 都具备 `workflowRunId IS NOT NULL` 的 partial unique
+（attempts 保留现有，runs 新增），并各增加两类
 partial index：一类按 `nextDispatchAt/createdAt/businessId` 支撑未确认 work 的 bounded
 claim（同时覆盖 lease expiry 判断），另一类按
 `dispatchAcknowledgedAt/businessId` 支撑已确认但未认领的 reconciliation。不得让分钟级
@@ -539,7 +544,8 @@ pnpm build:vercel
 - PGlite/PG17 target parity 0 diff；
 - source→target 只有 reviewed manifest 中的预期差异；
 - 没有 disabled trigger、unvalidated constraint、invalid index、
-  `SECURITY DEFINER` 或未固定 search_path 的函数；
+  `SECURITY DEFINER` 或未固定 search_path 的函数；对象 owner、ACL 与 default
+  privileges 按现状盘点核验，不得因 integrity 重导出静默改变函数 EXECUTE 授权面；
 - narrowed lineage 的所有公开 read model 与 HTTP contract 不变；
 - dispatch schedule/lease/backoff/provider timeout 的最坏情况预算满足 3 分钟 Validation
   deadline，并至少保留两次独立 recovery wakeup；
@@ -555,6 +561,9 @@ pnpm build:vercel
   session search path、旧 journal identity 和逐表行数；
 - 所有可能写库的 deployment、Cron、maintenance、validation/publication/image/
   registry Workflow 均已冻结，且不存在仍可写旧数据库的 active instance；
+- 目标平台的分钟级 dispatch 调度能力已验证（Cloudflare cron 支持每分钟；Vercel
+  须确认 plan 支持分钟级 cron，否则不得作为可写运行环境），且新 artifact 的
+  dispatch schedule 配置已包含在 cutover artifact 中；
 - 当前 Registry pointer、descriptor、Index 和被引用 object 的 ETag/hash/length
   已从公开存储重新验签、验 hash，并可被 history adoption 重建到新数据库；
 - private/quarantine/publication-in-flight object 的数据库引用清单及处置结果；
