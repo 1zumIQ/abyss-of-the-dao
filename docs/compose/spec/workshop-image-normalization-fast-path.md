@@ -1,14 +1,45 @@
 ---
 feature: workshop-image-normalization-fast-path
-status: in-progress
+status: delivered
 updated: 2026-08-13
 branch: dev-cf
-commits:
+commits: ece81caaa5e4b0a597f8e4e3e788e32e289bb6bb..5aad311c2dfb26670c7e840c72e2a2366c2ebd4e
 ---
 
 # Workshop Image Normalization Fast Path
 
 ## Report
+
+**What was built** — Cloudflare normalization now performs one source inspection
+and the main/LQIP transforms, validates generated WebP locally, and computes the
+content digest concurrently with the final provider operation. Canonical R2 writes
+carry the expected SHA-256 and attested first writes finalize without a preflight
+`HEAD` or readback; conflict, ambiguous and unattested paths retain full read/hash
+verification. Raw quarantine cleanup is deferred with Cloudflare `waitUntil()` or
+Next.js `after()` and remains best-effort.
+
+**Verification** — Focused provider, service and R2 suites passed (34 tests), as did
+Workshop typecheck/lint, module-boundary validation (3,339 production sources), and
+both Cloudflare and Vercel builds. The full pre-commit affected suite passed 42/42
+tasks, including 3,505 Workshop unit, 8 workflow and 12 Workers tests. An
+authenticated Preview upload of the supplied 1.78 MiB PNG completed upload intent
+(`201`, 2.712 s), callback (`200`, 4.522 s), normalize (`200`, 21.555 s), attach
+(`200`, 3.321 s), asset refresh (`200`, 1.973 s) and preview (`200`, 3.318 s), so
+normalize returned before the Wiki rewrite's 30-second timeout. Fresh independent
+review after the compatibility correction found no Critical, High or Medium issue.
+
+**Journey log**
+
+1. The 29.592-second baseline localized the timeout to redundant serial provider,
+   canonical-readback and cleanup work rather than an Images activation failure or
+   an in-Worker image codec.
+2. R2 checksum attestation provided a correctness-preserving common-path shortcut;
+   Vercel Blob and any unattested result deliberately retain readback verification.
+3. Review caught strict RIFF length checking leaking into source/publication WebP
+   compatibility; strict container validation is now scoped to normalized output.
+4. Repeated root `GET /` 404s were isolated to a lingering HeadlessChrome
+   `workshop-auth-e2e` browser session probing port 3001, not Vite, vinext or the
+   Workshop application.
 
 ## [S1] Problem
 
@@ -97,7 +128,7 @@ provider-selected.
 
 ## Tasks
 
-- [ ] T1: Collapse Cloudflare output inspection to one source info call and two output calls — acceptance: representative normalization produces the same bounded WebP metadata/LQIP while invalid or animated provider WebP fails closed, and the provider-boundary regression observes exactly one `info` plus two `output` operations (covers: S2)
-- [ ] T2: Add provider-attested SHA-256 writes and an optimistic canonical create fast path — acceptance: R2 passes and verifies the expected checksum; a newly written attested object finalizes without canonical `HEAD`/GET, while conflicts and unattested providers still complete only after full readback/hash verification (covers: S2)
-- [ ] T3: Move opportunistic raw cleanup behind the runtime lifecycle boundary — acceptance: a ready response no longer waits for raw delete/HEAD, both Cloudflare and Vercel select supported lifecycle primitives, and cleanup/scheduling failure leaves durable ready and reconciliation behavior unchanged (covers: S2)
-- [ ] T4: Verify the complete path — acceptance: focused tests, Workshop typecheck/lint, Cloudflare and Vercel builds pass; when local Preview dependencies are available, one representative authenticated upload reaches normalize and attach without the Wiki 30-second `504`, otherwise the external blocker is recorded precisely (covers: S1, S2; depends: T1, T2, T3)
+- [x] T1: Collapse Cloudflare output inspection to one source info call and two output calls — acceptance: representative normalization produces the same bounded WebP metadata/LQIP while invalid or animated provider WebP fails closed, and the provider-boundary regression observes exactly one `info` plus two `output` operations (covers: S2)
+- [x] T2: Add provider-attested SHA-256 writes and an optimistic canonical create fast path — acceptance: R2 passes and verifies the expected checksum; a newly written attested object finalizes without canonical `HEAD`/GET, while conflicts and unattested providers still complete only after full readback/hash verification (covers: S2)
+- [x] T3: Move opportunistic raw cleanup behind the runtime lifecycle boundary — acceptance: a ready response no longer waits for raw delete/HEAD, both Cloudflare and Vercel select supported lifecycle primitives, and cleanup/scheduling failure leaves durable ready and reconciliation behavior unchanged (covers: S2)
+- [x] T4: Verify the complete path — acceptance: focused tests, Workshop typecheck/lint, Cloudflare and Vercel builds pass; when local Preview dependencies are available, one representative authenticated upload reaches normalize and attach without the Wiki 30-second `504`, otherwise the external blocker is recorded precisely (covers: S1, S2; depends: T1, T2, T3)
