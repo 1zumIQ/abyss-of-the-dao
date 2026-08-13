@@ -1,6 +1,9 @@
 import { resolve } from 'node:path';
 
 import { runWorkshopCommand } from '../deployment/contracts';
+import {
+  assertCloudflareDevelopmentArtifact,
+} from '../deployment/providers/cloudflare';
 import { cloudflareDevelopmentEnvironment } from './cloudflare-environment';
 import { withCloudflareDevelopmentVariablesFile } from './cloudflare-development-runtime';
 
@@ -22,6 +25,7 @@ async function main(): Promise<void> {
     ['build'],
     { cwd: projectRoot, environment },
   );
+  await assertCloudflareDevelopmentArtifact(projectRoot);
   await withCloudflareDevelopmentVariablesFile(
     resolve(projectRoot, 'dist/server/.dev.vars'),
     environment,
