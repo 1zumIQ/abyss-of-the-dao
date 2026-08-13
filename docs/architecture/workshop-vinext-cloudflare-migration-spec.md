@@ -231,7 +231,8 @@ presigned `PUT`。Provider capability 必须固定：
 
 application upload intent 继续绑定 authenticated Workshop principal、draft/revision、
 purpose、declared type 与 maximum bytes。Presigned URL 是 bearer capability，bucket
-CORS 只允许 canonical Workshop origins、`PUT` 和所需 headers；同一 URL 可在过期前
+CORS 只允许 canonical Workshop origins、private download 的 `GET`、upload 的 `PUT` 与所需
+headers，并只暴露客户端完成协议读取的 `ETag`；同一 URL 可在过期前
 重放，因此 completion 必须通过 private binding `HEAD` 校验 exact pathname、ETag、
 实际 bytes/type、ledger 与 intent，再执行 idempotent normalized-image state transition。
 失败或超限 object 只按 write-once key 清理。

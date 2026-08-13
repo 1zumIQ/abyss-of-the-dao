@@ -68,13 +68,24 @@ const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
 
 export default defineConfig({
   resolve: {
-    // Vite environments may refine their own condition lists. Exact aliases
-    // make the build-time Provider choice invariant across every environment.
+    // Exact aliases make the build-time Provider choice invariant across every
+    // environment without leaking Worker package conditions into the browser.
     alias: {
       ...cloudflareProviderAliases,
       '@daoyuan/schema/runtime-environment': cloudflareSharedRuntimeEnvironment,
     },
-    conditions: ['cloudflare', 'workerd', 'module', 'browser'],
+  },
+  environments: {
+    rsc: {
+      resolve: {
+        conditions: ['cloudflare', 'workerd', 'module'],
+      },
+    },
+    ssr: {
+      resolve: {
+        conditions: ['cloudflare', 'workerd', 'module'],
+      },
+    },
   },
   plugins: [
     inlineRegistryBuildTrustRoot(),
