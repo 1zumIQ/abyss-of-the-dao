@@ -10,6 +10,7 @@ import {
   WorkshopPreviewFilePicker,
   WorkshopPreviewGraphSurface,
   WorkshopTavernSnapshotPicker,
+  useRepairFeedback,
   workshopPreviewHeaderStats,
 } from '@/modules/local-preview/ui/panel';
 import {
@@ -72,6 +73,7 @@ function LocalPreviewWorkspaceLayout({
 }>) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
+  const repairFeedback = useRepairFeedback();
   const { projection } = preview.state;
 
   return (
@@ -80,7 +82,12 @@ function LocalPreviewWorkspaceLayout({
         action={(
           <>
             {headerAction}
-            <WorkshopPreviewActions bare busy={busy} preview={preview} />
+            <WorkshopPreviewActions
+              bare
+              busy={busy}
+              onRepairFeedback={repairFeedback.report}
+              preview={preview}
+            />
           </>
         )}
       />
@@ -88,7 +95,17 @@ function LocalPreviewWorkspaceLayout({
         aria-labelledby="local-preview-page-title"
         className={styles.workspace}
       >
-        {setup ? <div className={styles.setupBar}>{setup}</div> : null}
+        {setup ? (
+          <div className={styles.setupBar}>
+            {/* 状态行时分复用:自动处理反馈短暂替换 picker 的 detail/filestrip,
+                反馈消失后原内容恢复,不叠加也不延伸文档流。 */}
+            {repairFeedback.message === null ? setup : (
+              <p className={styles.setupBarMessage} role="status">
+                {repairFeedback.message}
+              </p>
+            )}
+          </div>
+        ) : null}
         {preview.error ? (
           <div className={styles.noticeColumn}>
             <WorkshopNotice role="alert" tone="warning">

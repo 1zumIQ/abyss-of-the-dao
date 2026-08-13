@@ -26,6 +26,7 @@ import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
 import {
   WorkshopPreviewPanelDetailsLazy,
 } from './WorkshopPreviewPanelDetailsLazy';
+import { useRepairFeedback } from './useRepairFeedback';
 import styles from './workshop-preview-panel.module.css';
 
 type WorkshopPreviewPanelState = Readonly<{
@@ -41,6 +42,7 @@ export function WorkshopPreviewPanel() {
     expanded: preview.state.transition === 'intent-updated',
     observedPreviewState: preview.state,
   }));
+  const repairFeedback = useRepairFeedback();
 
   if (panelState.observedPreviewState !== preview.state) {
     setPanelState({
@@ -80,12 +82,13 @@ export function WorkshopPreviewPanel() {
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>依赖预览</WorkshopModalTitle>
             <WorkshopModalDescription>
-              {status.label} · {status.detail}
+              {repairFeedback.message ?? `${status.label} · ${status.detail}`}
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody className={styles.mobileModalBody}>
             <WorkshopPreviewPanelDetailsLazy
               graphClassName={styles.mobileModalGraph}
+              onRepairFeedback={repairFeedback.report}
               preview={preview}
             />
           </WorkshopOverlayBody>
