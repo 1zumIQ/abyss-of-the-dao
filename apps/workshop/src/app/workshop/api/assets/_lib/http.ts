@@ -170,6 +170,26 @@ export function mapWorkshopAssetError(error: unknown): Response {
   return workshopAssetError('SERVICE_UNAVAILABLE', 503);
 }
 
+export function reportUnexpectedWorkshopAssetFailure(
+  operation: 'begin_upload',
+  error: unknown,
+): void {
+  const isExpectedFailure = error instanceof WorkshopImageError
+    || error instanceof WorkshopIdentityError
+    || (error instanceof WorkshopImageRequestProtocolError
+      && error.boundary === 'request')
+    || (error instanceof WorkshopBlobProtocolError
+      && error.boundary === 'request');
+  if (isExpectedFailure) return;
+
+  console.error(JSON.stringify({
+    level: 'error',
+    event: 'workshop.asset.failed',
+    operation,
+    category: 'unexpected_service_failure',
+  }));
+}
+
 export type ParsedWorkshopAssetJson<Value> = ParsedWorkshopJson<Value>;
 
 export const parseWorkshopAssetJson = parseWorkshopJson;

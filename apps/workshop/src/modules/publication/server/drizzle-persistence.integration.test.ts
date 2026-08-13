@@ -553,6 +553,7 @@ function createBlobPlatform(): WorkshopBlobPlatformPort {
     publicStore,
     privateStore: Object.freeze({
       ...privateStore,
+      async issueUploadGrant() { throw new Error('Private publication test uploads are disabled'); },
       async handleUpload() { throw new Error('Private publication test uploads are disabled'); },
     }),
   });

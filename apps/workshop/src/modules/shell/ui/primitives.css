@@ -458,6 +458,27 @@ button.c-stat:hover {
   line-height: 1.6;
 }
 
+.c-meter__breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.c-meter__breakdown-item {
+  display: inline-flex;
+  gap: 0.35em;
+}
+
+.c-meter__breakdown-item dd {
+  margin: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- 工具条 ---- */
 .c-toolbar {
   display: flex;

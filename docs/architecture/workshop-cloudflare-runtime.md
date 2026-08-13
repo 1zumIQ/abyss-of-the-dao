@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-10
+> 最近更新：2026-08-13
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -214,20 +214,27 @@ pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical 
 
 ```text
 Browser
-  │ 1. authenticated begin/grant
+  │ 1. authenticated begin request (clientRequestId + source metadata)
   ▼
-Workshop API ── validates principal, draft, revision, purpose, path, type, size
+Workshop API ── prepares and validates the exact provider grant in memory
   │
-  │ 2. short-lived exact upload capability
+  │ 2. one DB transaction validates principal/draft/quota and reserves bytes
+  │ 3. committed response carries the short-lived exact upload capability
   ▼
 exact-key R2 S3 presigned PUT
   │
-  │ 3. bytes stored
+  │ 4. bytes stored
   ▼
 Workshop completion API / event
   │
   └── verifies exact object metadata and performs idempotent DB transition
 ```
+
+当前客户端只调用 begin endpoint 取得 opaque grant；grant 的 HMAC、presign 和响应
+Schema 校验全部发生在 reservation transaction 之前，因此这些本地失败不会留下上传预留。
+相同 `clientRequestId` 的重试复用既有 intent，并在事务提交后为既有 exact policy 重新签发
+grant，不重复扣减配额。旧客户端或旧 begin response 缺少 grant 时，仍可使用兼容
+`/workshop/api/assets/uploads` token route；两条路径复用同一个 provider issuer。
 
 上传 capability 不等于业务完成。重放、lost response 与 callback duplicate 继续由
 server-chosen write-once pathname、database revision 与 idempotent completion 防护。
@@ -235,6 +242,14 @@ Provider capability 由 `aws4fetch` 签发，固定 method、pathname、signed
 `Content-Type`、signed `If-None-Match: *` 与短 TTL；实际 bytes/type/ETag 由
 authenticated completion path 通过 private binding `HEAD` 校验。CORS 只允许
 canonical Workshop origins、`PUT` 与所需 headers。
+
+浏览器在取得 grant 后、normalize 成功前失败时，会以短 deadline best-effort 请求 owner-only
+cancel。取消把 `reserved`/`uploaded` intent 关闭为 `expired` 并立即释放 8 MiB
+normalization peak headroom；已经签发的 bearer capability 无法撤销，因此 declared raw bytes
+继续占用 reservation。maintenance 在 token TTL 加三分钟静默期后开始 delete/reconcile，并在
+数据库不可变的原始 reconcile horizon 到达且 authoritative reconciliation 完成后释放剩余配额。
+响应丢失、页面关闭和取消请求丢失仍由有界 expiry maintenance 兜底；PostgreSQL、HTTP、浏览器
+和 Blob provider 不被描述为一个原子事务。
 
 ### 5.4 Private download
 

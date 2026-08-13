@@ -62,6 +62,9 @@ function privateStoreWith(
     | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
     | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>
   >,
+  issueUploadGrant: WorkshopPrivateBlobStorePort['issueUploadGrant'] = async () => {
+    throw new Error('Unexpected upload grant');
+  },
 ): WorkshopPrivateBlobStorePort {
   const unused = async (): Promise<never> => {
     throw new Error('Unexpected private Blob operation');
@@ -73,6 +76,7 @@ function privateStoreWith(
     put: unused,
     delete: unused,
     handleUpload,
+    issueUploadGrant,
   };
 }
 
@@ -92,7 +96,14 @@ describe('Workshop image asset request service', () => {
       }),
       { uploadCallbackUrl },
     );
-    const beginCommand = { schemaVersion: 1, data: { declaredByteLength: 10 } };
+    const beginCommand = {
+      schemaVersion: 1,
+      data: {
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
+        declaredByteLength: 10,
+      },
+    };
     const attachCommand = { schemaVersion: 1, data: { expectedRevision: 2 } };
 
     await service.beginUpload(request, beginCommand, environment);
@@ -100,6 +111,184 @@ describe('Workshop image asset request service', () => {
 
     expect(beginUpload).toHaveBeenCalledWith(actor, transaction, beginCommand);
     expect(attachImage).toHaveBeenCalledWith(actor, transaction, attachCommand);
+  });
+
+  it('constructs and validates a new upload grant before reserving quota', async () => {
+    const response = {
+      schemaVersion: 2 as const,
+      data: {
+        uploadIntentId,
+        serverChosenUploadPathname: pathname,
+        status: 'reserved' as const,
+        expiresAt: '2026-08-13T12:00:00.000Z',
+        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
+      },
+    };
+    const policy = {
+      pathname,
+      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maximumSizeInBytes: declaredByteLength,
+      validUntil: 601_000,
+      tokenPayload: uploadIntentId,
+      callbackUrl: uploadCallbackUrl,
+    } as const;
+    const prepared = { sourceMediaType: 'image/jpeg', reservation: { response, uploadPolicy: policy } };
+    const prepareUpload = vi.fn(() => prepared as never);
+    const reserveUpload = vi.fn(async () => prepared.reservation as never);
+    const issueUploadGrant = vi.fn<WorkshopPrivateBlobStorePort['issueUploadGrant']>(
+      async ({ uploadPolicy, contentType }) => {
+        expect(uploadPolicy).toBe(policy);
+        expect(contentType).toBe('image/jpeg');
+        return { type: 'blob.generate-client-token', clientToken: 'opaque-client-token' };
+      },
+    );
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { prepareUpload, reserveUpload } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected compatibility upload protocol');
+      }, issueUploadGrant),
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(service.beginUpload(request, {
+      schemaVersion: 2,
+      data: {
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
+        declaredByteLength,
+        declaredMediaType: 'image/jpeg',
+        purpose: 'asset',
+      },
+    }, environment)).resolves.toEqual({
+      ...response,
+      data: { ...response.data, uploadGrant: 'opaque-client-token' },
+    });
+    expect(issueUploadGrant.mock.invocationCallOrder[0]).toBeLessThan(
+      reserveUpload.mock.invocationCallOrder[0]!,
+    );
+    expect(reserveUpload).toHaveBeenCalledWith(actor, transaction, prepared);
+  });
+
+  it('does not open a reservation transaction when upload grant construction fails', async () => {
+    const prepareUpload = vi.fn(() => ({
+      sourceMediaType: 'image/png',
+      reservation: {
+        response: {
+          schemaVersion: 2,
+          data: {
+            uploadIntentId,
+            serverChosenUploadPathname: pathname,
+            status: 'reserved',
+            expiresAt: '2026-08-13T12:00:00.000Z',
+            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
+          },
+        },
+        uploadPolicy: {
+          pathname,
+          allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+          maximumSizeInBytes: declaredByteLength,
+          validUntil: Date.now() + 60_000,
+          tokenPayload: uploadIntentId,
+          callbackUrl: uploadCallbackUrl,
+        },
+      },
+    }) as never);
+    const reserveUpload = vi.fn();
+    const identity = requestIdentity();
+    const withMutationActor = vi.spyOn(identity, 'withMutationActor');
+    const service = createWorkshopImageAssetRequestService(
+      identity,
+      { prepareUpload, reserveUpload } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected compatibility upload protocol');
+      }, async () => {
+        throw new Error('presign failed');
+      }),
+      { uploadCallbackUrl },
+    );
+
+    await expect(service.beginUpload(request, {
+      schemaVersion: 2,
+      data: {
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
+        declaredByteLength,
+        declaredMediaType: 'image/png',
+        purpose: 'asset',
+      },
+    }, environment)).rejects.toThrow('presign failed');
+    expect(withMutationActor).not.toHaveBeenCalled();
+    expect(reserveUpload).not.toHaveBeenCalled();
+  });
+
+  it('reissues a grant for the persisted intent when an idempotent replay wins', async () => {
+    const replayIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f06';
+    const replayPathname = `quarantine/${replayIntentId}/source` as ServerOwnedBlobPathname;
+    const reservation = (
+      intentId: string,
+      uploadPathname: ServerOwnedBlobPathname,
+      validUntil: number,
+    ) => ({
+      response: {
+        schemaVersion: 2 as const,
+        data: {
+          uploadIntentId: intentId,
+          serverChosenUploadPathname: uploadPathname,
+          status: 'reserved' as const,
+          expiresAt: '2026-08-13T12:00:00.000Z',
+          maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
+        },
+      },
+      uploadPolicy: {
+        pathname: uploadPathname,
+        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maximumSizeInBytes: declaredByteLength,
+        validUntil,
+        tokenPayload: intentId,
+        callbackUrl: uploadCallbackUrl,
+      },
+    });
+    const candidate = reservation(uploadIntentId, pathname, 601_000);
+    const replay = reservation(replayIntentId, replayPathname, 600_000);
+    const prepared = { sourceMediaType: 'image/webp', reservation: candidate };
+    const reserveUpload = vi.fn(async () => replay as never);
+    const issueUploadGrant = vi.fn<WorkshopPrivateBlobStorePort['issueUploadGrant']>(
+      async ({ uploadPolicy }) => ({
+        type: 'blob.generate-client-token',
+        clientToken: `grant:${uploadPolicy.tokenPayload}`,
+      }),
+    );
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { prepareUpload: () => prepared as never, reserveUpload } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected compatibility upload protocol');
+      }, issueUploadGrant),
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(service.beginUpload(request, {
+      schemaVersion: 2,
+      data: {
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
+        declaredByteLength,
+        declaredMediaType: 'image/webp',
+        purpose: 'asset',
+      },
+    }, environment)).resolves.toMatchObject({
+      data: {
+        uploadIntentId: replayIntentId,
+        serverChosenUploadPathname: replayPathname,
+        uploadGrant: `grant:${replayIntentId}`,
+      },
+    });
+    expect(issueUploadGrant).toHaveBeenCalledTimes(2);
+    expect(reserveUpload).toHaveBeenCalledOnce();
   });
 
   it('binds a short-lived single-part token to the actor, exact path and intent', async () => {

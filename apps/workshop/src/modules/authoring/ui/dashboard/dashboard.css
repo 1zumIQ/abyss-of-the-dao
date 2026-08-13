@@ -211,6 +211,11 @@
   height: 0.25rem;
 }
 
+.c-dashboard-overview__usage .c-meter__breakdown {
+  gap: 0.125rem var(--space-2);
+  font-size: 0.625rem;
+}
+
 /* ---- 单一作品工作区 ---- */
 .c-dashboard-workspace {
   overflow: hidden;
