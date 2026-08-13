@@ -3,7 +3,7 @@ feature: workshop-preview-workspace-panel
 status: delivered
 updated: 2026-08-13
 branch: compose/workshop-preview-workspace-panel
-commits: d31bf745d..753d006d4
+commits: d31bf745d..1653afd68
 ---
 
 # Workshop 配置预览页工作台化(设置页 UI 优化)
@@ -21,6 +21,10 @@ commits: d31bf745d..753d006d4
 迭代四(2026-08-13):右列检查器改 `useEntryPageSize` 按列高自适应每页词条卡数——空白过大按卡位均高估算上调页大小(基础正则 15 条 6→8 卡),卡片 73px、行距 12px 保持自然,词条总数已尽(桃花灼灼 4 卡)时余量仅作列底 padding(418px,内容仍顶部对齐、标题与左列同顶 229==229);视口变矮内容超高时带迟滞收回页大小(700 高视口 8→3 卡无裁剪,恢复 1080 回 8),移动端文档流保持基准 6 卡、padding 0。图卡工具栏「选择一项查看详情。」移入画布顶部居中半透明 pill(`pointer-events: none`,不占文档流、未选中时可见选中后隐藏);「预览操作」移入页头与 picker 同排(bare 变体,左列不再渲染,画布多吸收 46px),文件选择 label 改 `Button asChild` 与 Tavern「读取当前角色」同组件同 variant(有卡 outline/无卡 default)同高(h-8),撤销改 icon 按钮 + 右上角圆形计数 badge(16×16 `--gold`),删除「可撤销 N 次」文字,Tavern 应用操作按钮统一 default(h-8)使两处 `.previewActions` 条高一致。
 
 迭代四验证:全量 `pnpm --filter @daoyuan/workshop test:unit` 442 文件/3409 测试 PASS;typecheck 4 tsconfig PASS;改动文件 eslint 0 警告 PASS;`pnpm validate:module-boundaries` PASS(3312 源文件);husky pre-commit 全量套件(42 tasks)PASS。浏览器几何复测(Playwright setInputFiles 载入 source.json,只读 DOM 测量)见上。独立评审:BLOCKER/MAJOR 0,MINOR 3(页大小只增不减致矮视口裁剪、文件选择按钮键盘焦点环丢失、Tavern sm vs 原生 h-8 条高不一致)+ NIT 1(查询器耦合 CSS 类名)已全部修复并复测。
+
+- 交付后缺陷修复:节点检查器头部版本 badge 原仅对 package 节点取值(`installedPackageVersion` 带 kind 门控),
+  组件节点恒为 null → 一直渲染「尚未安装」;改为 `installedVersion`(全 kind)供 badge 使用,
+  package 专属还原逻辑仍用门控值,并补组件用例(1653afd68)。
 
 **Journey log** —
 - 迭代一曾实现「诊断卡钉右列顶部 + 展开浮层」方案;迭代二用户决策改为诊断卡进抽屉、右列纯检查器,floating variant、槽位高度 token 与旧 diffTrigger 样式全部删除,不留死代码。
