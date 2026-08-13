@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
+
 export const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 
 export type WorkshopBrowserMutationGuardResult =
@@ -11,6 +13,31 @@ export type WorkshopBrowserMutationGuardResult =
 
 function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+const WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS = new Set([
+  'http://127.0.0.1:3001',
+  'http://localhost:3001',
+]);
+
+function isAllowedWorkshopDirectOrigin(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+  requestOrigin: string,
+): boolean {
+  const runtime = resolveRuntimeEnvironment(environment);
+  if (runtime.invalidVariables.length > 0 || runtime.environment === null) return false;
+  if (request.headers.get('origin') !== requestOrigin) return false;
+
+  if (runtime.environment === 'development') {
+    return WORKSHOP_DEVELOPMENT_DIRECT_ORIGINS.has(requestOrigin);
+  }
+  if (runtime.environment !== 'preview') return false;
+
+  const url = new URL(request.url);
+  return url.protocol === 'https:'
+    && url.username === ''
+    && url.password === '';
 }
 
 export function resolveWorkshopPublicSiteOrigin(
@@ -53,7 +80,11 @@ export function evaluateWorkshopBrowserMutation(
     return { ok: false, reason: 'CONFIGURATION_INVALID' };
   }
 
-  if (request.headers.get('origin') !== expectedOrigin) {
+  const requestOrigin = new URL(request.url).origin;
+  if (
+    request.headers.get('origin') !== expectedOrigin
+    && !isAllowedWorkshopDirectOrigin(request, environment, requestOrigin)
+  ) {
     return { ok: false, reason: 'ORIGIN_FORBIDDEN' };
   }
 

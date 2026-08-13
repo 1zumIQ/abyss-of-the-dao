@@ -27,3 +27,14 @@ pnpm preview:workshop:vinext-auth
 不会漂移端口。
 `.env.cloudflare.development` 只允许覆盖两个本地 origin；数据库、R2、密钥与其余
 runtime 配置继续来自 `.env.cloudflare.preview`。
+
+只测试 Workshop 本身的编辑、提交、审核或管理 API 时，也可以直接访问
+`http://127.0.0.1:3001/workshop`。Development 与 Preview 的 Workshop direct origin
+接受同源 mutation，并通过 `/workshop/api/auth/session` 识别手工注入的、由对应环境
+`DAOYUAN_AUTH_SESSION_SECRET` 签发的合法 Cookie；Development Cookie 名为
+`daoyuan-session-development`，Preview Cookie 名为 `__Host-daoyuan-session`。该入口
+不会签发或刷新 Cookie，也没有 Discord OAuth、logout 或 avatar proxy；需要真实登录流程
+时仍使用 3000 的 Wiki 同源入口。session introspection 是唯一不经过 Preview access flag 的
+只读端点，不授予页面、数据或 mutation 访问能力；Preview access flag、Workshop profile
+与 RBAC 仍照常执行，审核账号仍需 moderator/admin。Production 不暴露该 session endpoint，
+direct-origin mutation 继续失败关闭。

@@ -169,21 +169,63 @@ async function requestEmpty(
     : { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
 }
 
-function createHttpPort(): AuthHttpPort {
+export type DefaultBrowserAuthPortsOptions = Readonly<{
+  sessionFallbackPath?: string;
+}>;
+
+function requireSameOriginSessionPath(value: string): string {
+  const base = new URL('https://auth.daoyuan.invalid');
+  const resolved = new URL(value, base);
+  if (
+    !value.startsWith('/')
+    || value.startsWith('//')
+    || resolved.origin !== base.origin
+    || `${resolved.pathname}${resolved.search}${resolved.hash}` !== value
+  ) {
+    throw new TypeError('sessionFallbackPath must be a same-origin absolute path');
+  }
+  return value;
+}
+
+function isMissingSessionEndpoint(
+  result: AuthHttpResult<AuthSessionResponse>,
+): boolean {
+  return result.kind === 'failure'
+    && result.failure.kind === 'terminal'
+    && result.failure.reason === 'unexpected-http-status'
+    && result.failure.status === 404;
+}
+
+function createHttpPort(
+  options: DefaultBrowserAuthPortsOptions = {},
+): AuthHttpPort {
+  const sessionFallbackPath = options.sessionFallbackPath === undefined
+    ? undefined
+    : requireSameOriginSessionPath(options.sessionFallbackPath);
   return Object.freeze({
-    readSession(signal) {
-      return requestJson<AuthSessionResponse>(
+    async readSession(signal) {
+      const requestOptions: RequestInit = {
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        ...(signal ? { signal } : {}),
+      };
+      const primary = await requestJson<AuthSessionResponse>(
         '/api/auth/session',
-        {
-          credentials: 'include',
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-          ...(signal ? { signal } : {}),
-        },
+        requestOptions,
         'session-confirmation',
         AUTH_BROWSER_SCHEMA_VERSION,
         decodeAuthSessionResponse,
       );
+      return sessionFallbackPath && isMissingSessionEndpoint(primary)
+        ? requestJson<AuthSessionResponse>(
+            sessionFallbackPath,
+            requestOptions,
+            'session-confirmation',
+            AUTH_BROWSER_SCHEMA_VERSION,
+            decodeAuthSessionResponse,
+          )
+        : primary;
     },
     async probeEmbedCookie(signal) {
       const issued = await requestJson<EmbedCookieProbeResponse>(
@@ -812,11 +854,13 @@ function createClockPort(): AuthClockPort {
   });
 }
 
-export function createDefaultBrowserAuthPorts(): BrowserAuthPorts {
+export function createDefaultBrowserAuthPorts(
+  options: DefaultBrowserAuthPortsOptions = {},
+): BrowserAuthPorts {
   return Object.freeze({
     dpop: createDefaultDpopConsumerPort(),
     dpopStorage: createDefaultDpopStoragePort(),
-    http: createHttpPort(),
+    http: createHttpPort(options),
     navigation: createNavigationPort(),
     storageAccess: createStorageAccessPort(),
     externalBrowser: createExternalBrowserPort(),
