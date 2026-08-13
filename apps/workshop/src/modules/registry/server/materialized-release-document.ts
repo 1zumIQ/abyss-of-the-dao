@@ -5,6 +5,11 @@ import {
   WorkshopRegistryError,
   registryContentBaseUrlSchema,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type RegistryAvailablePackageReleaseV3,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocument,
+} from '@/modules/registry/domain';
+import {
   MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS,
   MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS,
   materializedReleaseAssetsSchemaV1,
@@ -16,10 +21,7 @@ import {
   type MaterializedReleaseDocumentProjectionV1,
   type MaterializedReleaseEntriesV1,
   type MaterializedReleaseRelationsV1,
-  type RegistryAvailablePackageReleaseV3,
-  type RegistryAvailablePackageV3,
-  type ReleaseDocument,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/release-document-presentation';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 
 import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';

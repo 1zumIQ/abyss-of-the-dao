@@ -7,8 +7,6 @@ export * from './errors';
 export * from './maintenance-transport';
 export * from './presentation';
 export * from './public-index-query';
-export * from './readme-preview';
-export * from './release-document-presentation';
 export * from './routes';
 export * from './release-document';
 export * from './snapshot-budgets';
