@@ -225,7 +225,15 @@ Workshop 的 Turbo workspace build 使用
 
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
-直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+直接 Workshop origin 不继承 Wiki 域名的 `__Host-` Cookie，且不得为调试降低该属性。
+真实 OAuth 与主域名 Cookie 流程必须通过 Wiki 用户入口 `/workshop/**`。作为明确的非生产
+开发例外，Development 的 `127.0.0.1:3001` / `localhost:3001` 与任意 HTTPS Preview
+direct origin 可以接受自身同源的 browser mutation，并通过只读
+`/workshop/api/auth/session` 识别开发者手工注入的对应环境合法 Cookie。该例外不签发、
+刷新或清除 Cookie，不提供 OAuth/avatar proxy；session introspection 是唯一不经过 Preview
+access flag 的只读端点，它不授予页面、数据或 mutation 访问能力，zone flag、profile、处罚、
+RBAC 与 capability 仍照常执行。Production 不暴露该 session endpoint，direct-origin
+mutation 继续失败关闭。
 
 Workshop 拥有 `/workshop/admin` 与 `/workshop/admin/**` document 的顶层页面边界。Workshop 响应统一发送含 `frame-ancestors 'none'` 的单一 `Content-Security-Policy` 和 `X-Frame-Options: DENY`；Wiki Multi-Zone 用户入口不得剥离、覆盖或放宽 upstream 头。允许嵌入的 Workshop 页面把管理入口渲染为受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在不替换 Tavern 宿主页面的情况下创建隔离 opener 的新顶层页面。这只是 document 反嵌入：Cookie principal、Workshop profile/RBAC、同源 mutation guard 与 `/workshop/api/admin/**` 的精确来源检查继续由原边界执行。
 
@@ -633,7 +641,7 @@ Flags 应由带测试账号的合成检查覆盖。当前监控矩阵与 Better 
 
 `contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。`browser` 子路径由 Wiki 与 Workshop 共同消费，内部高内聚地分为 pure policy、唯一 coordinator、穷尽 failure presenter、窄 ports/adapters 与 public facade；只公开 facade、不可变状态/结果和最小 port types，禁止从内部文件 deep import。presenter 只把类型化 failure 与必要 surface/transport 映射为稳定 severity、精确文案和语义恢复动作，不渲染 UI、不执行导航。`browser` 不依赖 React、Next、provider secret、Redis、Workshop identity/RBAC、`@daoyuan/ui` 或 server-only 模块，也不提供插件注册表、service locator 或任意状态机拼装入口。架构测试必须从 `./browser` 入口检查完整 import graph，拒绝到达 `server-only`、Cookie/JWE writer、任一 app source 或上述 UI/runtime 依赖。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。目标 `server/dpop-consumer` 同样是 server-only，只拥有跨 Wiki/Workshop 的 policy schema、共享 policy 规范定义、token/proof verifier primitive、key derivation 和窄 replay/clock ports；不读取环境变量、Redis、Workshop Registry/Blob、Wiki provider 或任一 app source。未知未来 session、grant、token 或 policy schema 必须失败，不能静默按当前版本解释。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cookie lifecycle、embed grant、external/DPoP attempt、same-origin Auth HTTP routes 和 consumer token routes；`@daoyuan/auth/browser` 只是这些协议的共享客户端，不成为认证 authority。当前唯一 DPoP consumer policy 是 Wiki applause quota/write；其 attempt、token mint、proof verifier 和 Redis replay/rate-limit repository 位于 Wiki `modules/auth/dpop-consumer/server`，资源 service 仍复用既有 applause 配额与写入边界。Scripts 只实现受约束的宿主导航，除了精确 Cookie external URL 外只允许 `mode=dpop&attemptId=...`，不接收 token、proof、poll secret 或策略字段。通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。完成后 Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；reader 接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与此共享登录契约，也不共享主域名 `__Host-` Cookie。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cookie lifecycle、embed grant、external/DPoP attempt、same-origin Auth HTTP routes 和 consumer token routes；`@daoyuan/auth/browser` 只是这些协议的共享客户端，不成为认证 authority。当前唯一 DPoP consumer policy 是 Wiki applause quota/write；其 attempt、token mint、proof verifier 和 Redis replay/rate-limit repository 位于 Wiki `modules/auth/dpop-consumer/server`，资源 service 仍复用既有 applause 配额与写入边界。Scripts 只实现受约束的宿主导航，除了精确 Cookie external URL 外只允许 `mode=dpop&attemptId=...`，不接收 token、proof、poll secret 或策略字段。通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。完成后 Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；reader 接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与共享 OAuth、Cookie 签发或 DPoP 登录契约，也不共享主域名 `__Host-` Cookie；它只在 Development/Preview 提供上述手工 Cookie introspection 与同源 mutation 开发例外。
 
 DPoP v2 + Workshop Patch 1 的目标不改变上述签发 authority：Wiki 继续独占
 OAuth、grant、token exchange 和 access-token mint，并在全局 registry
@@ -870,7 +878,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；本地预览 suite 覆盖 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式启用停用依赖、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界。Rust/WASM 另有 false UNSAT、差分/property、确定性、取消/watchdog、真实 Worker runtime 与可复现 artifact tests。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；本地预览 suite 覆盖 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式启用停用依赖、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界。Rust/WASM 另有 false UNSAT、差分/property、确定性、取消/watchdog、真实 Worker runtime 与可复现 artifact tests。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie/OAuth 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin；Development/Preview direct-origin 测试只用于手工 Cookie 下的 Workshop session、mutation 与 RBAC 行为。
 
 边界验证分两层：
 

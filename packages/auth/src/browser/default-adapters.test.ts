@@ -1,5 +1,7 @@
 import {
+  AUTH_BROWSER_SCHEMA_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+  encodeAuthSessionResponse,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -142,5 +144,89 @@ describe('default embed Cookie probe HTTP adapter', () => {
     const result = await probeWithResponses(response);
 
     expect(result).toEqual({ kind: 'failure', failure });
+  });
+});
+
+describe('default session HTTP adapter', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const authenticatedSession = encodeAuthSessionResponse({
+    authenticated: true,
+    profile: {
+      username: 'developer',
+      displayName: 'Developer',
+      avatarUrl: null,
+    },
+    sessionKey: 'abcdefghijklmnop',
+    expiresAt: '2026-09-01T00:00:00.000Z',
+  });
+
+  it('uses the opt-in fallback only when the default session endpoint is missing', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(jsonResponse(authenticatedSession));
+
+    const result = await createDefaultBrowserAuthPorts({
+      sessionFallbackPath: '/workshop/api/auth/session',
+    }).http.readSession();
+
+    expect(result).toEqual({ kind: 'success', value: authenticatedSession.data });
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/session', expect.any(Object));
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/workshop/api/auth/session',
+      expect.any(Object),
+    );
+  });
+
+  it('keeps the default endpoint when it succeeds', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(authenticatedSession));
+
+    const result = await createDefaultBrowserAuthPorts({
+      sessionFallbackPath: '/workshop/api/auth/session',
+    }).http.readSession();
+
+    expect(result).toEqual({ kind: 'success', value: authenticatedSession.data });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403, 503])(
+    'does not hide a %s response behind the fallback',
+    async (status) => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response(null, { status }));
+
+      await createDefaultBrowserAuthPorts({
+        sessionFallbackPath: '/workshop/api/auth/session',
+      }).http.readSession();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not hide an invalid successful response behind the fallback', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(jsonResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { authenticated: 'invalid' },
+    }));
+
+    await createDefaultBrowserAuthPorts({
+      sessionFallbackPath: '/workshop/api/auth/session',
+    }).http.readSession();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'https://workshop.example.com/workshop/api/auth/session',
+    '//workshop.example.com/workshop/api/auth/session',
+    'workshop/api/auth/session',
+  ])('rejects a non-same-origin fallback path: %s', (sessionFallbackPath) => {
+    expect(() => createDefaultBrowserAuthPorts({ sessionFallbackPath })).toThrow(
+      'sessionFallbackPath must be a same-origin absolute path',
+    );
   });
 });

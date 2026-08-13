@@ -8,8 +8,11 @@ import {
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({ PUBLIC_SITE_ORIGIN: origin });
 
-function requestWith(headers: HeadersInit = {}): Request {
-  return new Request(`${origin}/workshop/api/example`, {
+function requestWith(
+  headers: HeadersInit = {},
+  requestOrigin: string = origin,
+): Request {
+  return new Request(`${requestOrigin}/workshop/api/example`, {
     method: 'POST',
     headers,
   });
@@ -47,6 +50,66 @@ describe('Workshop browser mutation guard', () => {
       }), environment)).toEqual({ ok: false, reason: 'FETCH_SITE_FORBIDDEN' });
     },
   );
+
+  it('accepts exact Workshop direct origins in development', () => {
+    const developmentEnvironment = {
+      PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+      VERCEL_ENV: 'development',
+    };
+
+    for (const directOrigin of [
+      'http://127.0.0.1:3001',
+      'http://localhost:3001',
+    ]) {
+      expect(evaluateWorkshopBrowserMutation(
+        requestWith({
+          Origin: directOrigin,
+          'Sec-Fetch-Site': 'same-origin',
+        }, directOrigin),
+        developmentEnvironment,
+      )).toEqual({ ok: true });
+    }
+  });
+
+  it('accepts an HTTPS self-origin in Preview', () => {
+    const directOrigin = 'https://workshop-feature.example';
+    expect(evaluateWorkshopBrowserMutation(
+      requestWith({
+        Origin: directOrigin,
+        'Sec-Fetch-Site': 'same-origin',
+      }, directOrigin),
+      {
+        PUBLIC_SITE_ORIGIN: 'https://preview.example',
+        VERCEL_ENV: 'preview',
+      },
+    )).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['production self-origin', 'https://workshop.example', 'production'],
+    ['Preview HTTP self-origin', 'http://127.0.0.1:3001', 'preview'],
+    ['another development port', 'http://127.0.0.1:3999', 'development'],
+  ] as const)('rejects %s', (_label, directOrigin, runtimeEnvironment) => {
+    expect(evaluateWorkshopBrowserMutation(
+      requestWith({ Origin: directOrigin }, directOrigin),
+      {
+        PUBLIC_SITE_ORIGIN: 'https://preview.example',
+        VERCEL_ENV: runtimeEnvironment,
+      },
+    )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
+  });
+
+  it('rejects direct origins when runtime environment variables conflict', () => {
+    const directOrigin = 'https://workshop-feature.example';
+    expect(evaluateWorkshopBrowserMutation(
+      requestWith({ Origin: directOrigin }, directOrigin),
+      {
+        DAOYUAN_ENVIRONMENT: 'preview',
+        PUBLIC_SITE_ORIGIN: 'https://preview.example',
+        VERCEL_ENV: 'production',
+      },
+    )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
+  });
 
   it('accepts canonical HTTPS origins and loopback HTTP origins only', () => {
     expect(resolveWorkshopPublicSiteOrigin({ PUBLIC_SITE_ORIGIN: origin })).toBe(origin);

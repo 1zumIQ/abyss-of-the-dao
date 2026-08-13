@@ -1,6 +1,6 @@
 ---
 feature: workshop-direct-origin-auth-testing
-status: designed
+status: in-progress
 updated: 2026-08-13
 branch: preview-cf
 commits: pending
@@ -46,15 +46,17 @@ direct-origin 分支同时要求请求 `Origin` 精确等于获准的 direct ori
 该变化只扩展 CSRF 来源策略，不改变 Workshop zone enable flag、Preview access flag、
 Cookie 解密、session source 优先级、profile provisioning、publisher identity、处罚状态、
 角色或 capability 检查。编辑仍要求合法 session 和作者权限，审核仍要求 moderator/admin
-权限。
+权限。唯一的 access-gate 例外是下述只读 session introspection 本身；它只能回显请求 Cookie
+的认证状态，不能访问 Workshop 页面、数据或 mutation。
 
 ### Workshop session introspection
 
 Workshop 新增只读 `GET /workshop/api/auth/session`，复用共享 Auth session codec 和
 verifier，从 primary/embed 固定优先级读取当前请求 Cookie，并返回当前版本的
 `AuthSessionResponse` envelope。响应始终 `private, no-store`、`nosniff`；缺失或非法
-Cookie 返回已编码的 unauthenticated response，运行时配置非法返回 `503`。该端点不签发、
-刷新、清除或迁移 Cookie，也不提供 OAuth、avatar proxy 或 DPoP 授权。
+Cookie 返回已编码的 unauthenticated response，运行时配置非法返回 `503`，Production 返回
+`404`。该端点不签发、刷新、清除或迁移 Cookie，也不提供 OAuth、avatar proxy 或 DPoP
+授权。
 
 共享 browser Auth 默认 adapter 增加可选的 session fallback endpoint。默认配置仍只读取
 `/api/auth/session`，Wiki 行为不变；Workshop 配置
@@ -74,7 +76,8 @@ Workshop README 与稳定架构文档明确：development/Preview direct origin 
 
 - 不在 Workshop direct origin 实现 Discord OAuth、登录弹窗成功链路、logout、avatar
   proxy、Cookie 签发或 Cookie 安全属性降级。
-- 不绕过 Preview access flag、Workshop profile、处罚、RBAC、审核角色或任何业务 capability。
+- 除只读 session introspection 自身外，不绕过 Preview access flag、Workshop profile、处罚、
+  RBAC、审核角色或任何业务 capability。
 - 不放开 Production direct-origin mutation，也不改变 Production/Preview 域名、路由、部署
   或远端配置。
 - 不改变 Blob/R2、数据库、Registry、Workflow、持久化 schema 或跨进程 JSON contract。
@@ -89,7 +92,8 @@ Workshop README 与稳定架构文档明确：development/Preview direct origin 
   规范 `PUBLIC_SITE_ORIGIN` 继续通过 (covers: S2)
 - [ ] T2: 增加 Workshop session introspection endpoint 和 codec/verifier 测试 — acceptance:
   合法手工 Cookie 返回 authenticated current-version envelope；缺失/非法 Cookie 返回明确的
-  unauthenticated envelope；配置错误返回 `503`；响应禁止缓存 (covers: S2)
+  unauthenticated envelope；配置错误返回 `503`；Production 返回 `404`；响应禁止缓存
+  (covers: S2)
 - [ ] T3: 为共享 browser Auth adapter 增加 opt-in session fallback，并由 Workshop 启用 —
   acceptance: 默认 session endpoint 成功时不请求 fallback；仅默认 endpoint `404` 时请求
   `/workshop/api/auth/session`；401/403/5xx/无效响应不 fallback；Wiki 默认行为不变

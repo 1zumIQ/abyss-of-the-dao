@@ -64,6 +64,7 @@ function createWorkshopBrowserAuthFacade(): BrowserAuthFacade {
     surface: 'workshop-top-level',
     adoptGrantedStorageAccessOnStart: false,
     embedCookieStrategy: 'probe-on-login',
+    sessionFallbackPath: '/workshop/api/auth/session',
   });
 }
 

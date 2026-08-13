@@ -133,6 +133,8 @@ export type BrowserAuthFacadeOptions = Readonly<{
   adoptGrantedStorageAccessOnStart?: boolean;
   /** Workshop enables the per-attempt Cookie round-trip only on explicit login. */
   embedCookieStrategy?: 'assume-available' | 'probe-on-login';
+  /** Optional same-origin fallback used only when the default session endpoint is absent. */
+  sessionFallbackPath?: string;
   ports?: BrowserAuthPorts;
 }>;
 
@@ -317,7 +319,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #logoutController: AbortController | undefined;
 
   constructor(options: BrowserAuthFacadeOptions) {
-    this.#ports = options.ports ?? createDefaultBrowserAuthPorts();
+    this.#ports = options.ports ?? createDefaultBrowserAuthPorts({
+      sessionFallbackPath: options.sessionFallbackPath,
+    });
     this.#adoptGrantedStorageAccessOnStart =
       options.adoptGrantedStorageAccessOnStart ?? true;
     this.#embedCookieStrategy = options.embedCookieStrategy ?? 'assume-available';
