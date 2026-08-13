@@ -10,11 +10,14 @@ import {
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   executeLocalPreviewProposalActionV1,
+  localPreviewProposalVisibleStateEqualV1,
   migrateLocalPreviewExactReleaseV1,
   selectLocalPreviewActualStateV1,
   undoLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalActionV1,
+  type LocalPreviewProposalResolutionStateV1,
+  type LocalPreviewProposalSnapshotV1,
   type LocalPreviewResolverPortV1,
 } from './proposal';
 
@@ -610,5 +613,111 @@ describe('local preview proposal state', () => {
     expect(serialized).not.toContain('comment');
     expect(serialized).not.toContain('content');
     expect(serialized).not.toContain('sourceIndex');
+  });
+});
+
+describe('localPreviewProposalVisibleStateEqualV1', () => {
+  function snapshot(options: Readonly<{
+    entryEnabled?: boolean;
+    pinned?: boolean;
+    excluded?: boolean;
+    resolution?: LocalPreviewProposalResolutionStateV1;
+  }> = {}): LocalPreviewProposalSnapshotV1 {
+    return deepFreezeLocalPreviewValue({
+      actual: null,
+      components: [{
+        kind: 'component',
+        id: 'daoyuan.core',
+        version: '5.2.0',
+        required: true,
+        enabled: true,
+        entries: [{
+          entryId: ENTRY_A,
+          kind: 'regex',
+          enabled: true,
+          defaultEnabled: true,
+          editable: true,
+          source: 'release-default',
+        }],
+      }],
+      packages: [{
+        kind: 'package',
+        id: PACKAGE_ID,
+        packageType: 'dlc',
+        version: '1.0.0',
+        artifactSha256: HASH_A,
+        availability: 'available',
+        enabled: true,
+        entries: [{
+          entryId: ENTRY_A,
+          kind: 'regex',
+          enabled: options.entryEnabled ?? true,
+          defaultEnabled: true,
+          editable: true,
+          source: 'release-default',
+        }],
+        provenance: 'solver',
+      }],
+      hardPins: options.pinned === true
+        ? [{ packageId: PACKAGE_ID, version: '1.0.0' }]
+        : [],
+      hardExclusions: options.excluded === true ? [PACKAGE_ID] : [],
+      resolution: options.resolution ?? Object.freeze({
+        status: 'resolved',
+        diagnosticCodes: [],
+        incompleteReason: null,
+      }),
+    }) as LocalPreviewProposalSnapshotV1;
+  }
+
+  function unsatisfiableResult(
+    allowedVersions: readonly string[],
+  ): LocalPreviewProposalResolutionStateV1 {
+    return deepFreezeLocalPreviewValue({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
+      incompleteReason: null,
+      reasons: [{
+        schemaVersion: 1 as const,
+        kind: 'no-versions' as const,
+        nodeId: PACKAGE_ID,
+        allowedVersions: [...allowedVersions],
+      }],
+    });
+  }
+
+  it('treats identical visible state as equal', () => {
+    expect(localPreviewProposalVisibleStateEqualV1(snapshot(), snapshot())).toBe(true);
+  });
+
+  it('detects entry switch, pin, exclusion, and package changes', () => {
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot(),
+      snapshot({ entryEnabled: false }),
+    )).toBe(false);
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot(),
+      snapshot({ pinned: true }),
+    )).toBe(false);
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot(),
+      snapshot({ excluded: true }),
+    )).toBe(false);
+  });
+
+  it('detects resolution changes including unsatisfiable reasons', () => {
+    const unsatisfiable = unsatisfiableResult(['1.0.0']);
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot(),
+      snapshot({ resolution: unsatisfiable }),
+    )).toBe(false);
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot({ resolution: unsatisfiable }),
+      snapshot({ resolution: unsatisfiable }),
+    )).toBe(true);
+    expect(localPreviewProposalVisibleStateEqualV1(
+      snapshot({ resolution: unsatisfiable }),
+      snapshot({ resolution: unsatisfiableResult(['2.0.0']) }),
+    )).toBe(false);
   });
 });

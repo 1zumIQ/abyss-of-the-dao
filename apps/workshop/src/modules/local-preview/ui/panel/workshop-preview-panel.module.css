@@ -145,6 +145,13 @@
   gap: var(--space-2);
 }
 
+/* 「尝试自动处理」的结果提示:短暂驻留,与条状 chrome 同列。 */
+.previewActions__feedback {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
 /* 撤销按钮:icon 按钮,可撤销次数为贴右上角的圆形计数徽标。 */
 .undoButton {
   position: relative;
@@ -168,11 +175,6 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   box-shadow: 0 0 0 0.125rem var(--panel-raised);
-}
-
-.previewActions > span {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
 }
 
 .graphLoading {

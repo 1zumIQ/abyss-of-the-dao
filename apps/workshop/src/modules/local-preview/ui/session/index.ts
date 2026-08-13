@@ -18,6 +18,7 @@ export {
   type WorkshopPreviewPackageIntent,
   type WorkshopPreviewPackageSelection,
   type WorkshopPreviewReleaseSelections,
+  type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewUiError,
   type WorkshopPreviewUiErrorCode,
 } from './WorkshopPreviewProvider';
