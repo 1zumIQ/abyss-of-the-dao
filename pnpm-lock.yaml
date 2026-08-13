@@ -228,6 +228,9 @@ catalogs:
     husky:
       specifier: ^9.1.7
       version: 9.1.7
+    image-size:
+      specifier: ^2.0.2
+      version: 2.0.2
     ipaddr.js:
       specifier: ^2.4.0
       version: 2.4.0
@@ -967,6 +970,9 @@ importers:
       flags:
         specifier: 'catalog:'
         version: 4.2.3(@opentelemetry/api@1.9.1)(next@16.2.12(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      image-size:
+        specifier: 'catalog:'
+        version: 2.0.2
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1

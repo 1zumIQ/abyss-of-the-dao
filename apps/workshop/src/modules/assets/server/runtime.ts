@@ -7,6 +7,7 @@ import {
   createWorkshopBlobPlatform,
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
+import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -104,6 +105,7 @@ export function createWorkshopImageAssetRuntime(
     persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
     blobPlatform,
     uploadCallbackUrl,
+    deferTask: deferWorkshopTask,
     ...(normalizeImage === undefined ? {} : { normalizeImage }),
     runTransaction: (operation) => withWorkshopDb(
       (database) => database.transaction(operation),

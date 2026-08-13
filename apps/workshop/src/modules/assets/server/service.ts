@@ -151,6 +151,9 @@ export type WorkshopImageNormalizer = (
   input: NormalizeWorkshopImageInput,
   options?: NormalizeWorkshopImageOptions,
 ) => Promise<NormalizedWorkshopImage>;
+export type WorkshopDeferredTaskScheduler = (
+  task: () => Promise<void>,
+) => void;
 
 const unavailableImageNormalizer: WorkshopImageNormalizer = async () => {
   throw new WorkshopImageError(
@@ -336,6 +339,8 @@ export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
   runTransaction: WorkshopImageTransactionRunner<Transaction>;
   uploadCallbackUrl: string;
   normalizeImage?: WorkshopImageNormalizer;
+  /** Runtime lifecycle seam for opportunistic work that must not delay the response. */
+  deferTask?: WorkshopDeferredTaskScheduler;
   generateId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
   /** Test seam; production uses the fixed 45-second provider deadline. */
@@ -490,6 +495,7 @@ export function createWorkshopImageAssetService<Transaction>(
     runTransaction,
     uploadCallbackUrl: rawUploadCallbackUrl,
     normalizeImage = unavailableImageNormalizer,
+    deferTask,
     generateId = uuidV7,
     now = () => new Date(),
     maintenanceItemTimeoutMs: rawMaintenanceItemTimeoutMs = MAINTENANCE_ITEM_TIMEOUT_MS,
@@ -562,6 +568,27 @@ export function createWorkshopImageAssetService<Transaction>(
     }
   }
 
+  async function cleanupRawAfterNormalization(
+    pathname: Parameters<WorkshopBlobPlatformPort['privateStore']['delete']>[0],
+  ): Promise<void> {
+    const cleanup = async () => {
+      try {
+        await deleteBlobAndConfirm(pathname);
+      } catch {
+        // The durable leased reconciliation schedule remains authoritative.
+      }
+    };
+    if (deferTask === undefined) {
+      await cleanup();
+      return;
+    }
+    try {
+      deferTask(cleanup);
+    } catch {
+      // A lifecycle adapter failure must not replace a committed ready response.
+    }
+  }
+
   async function inspectUploadedQuarantine(
     descriptor: Pick<UploadCallbackDescriptor, 'quarantinePathname' | 'declaredByteLength'>,
     operationOptions?: WorkshopBlobOperationOptions,
@@ -629,24 +656,55 @@ export function createWorkshopImageAssetService<Transaction>(
     }
 
     operationOptions?.signal?.throwIfAborted();
-    const existing = await blobPlatform.privateStore.head(pathname, operationOptions);
-    if (!existing) {
-      // No canonical write may start unless this worker still owns an unexpired lease.
-      // Blob operations are bounded below the renewed lease duration by the adapter.
-      await renewNormalizationLease(claim);
+    // No canonical write may start unless this worker still owns an unexpired lease.
+    // Blob operations are bounded below the renewed lease duration by the adapter.
+    await renewNormalizationLease(claim);
+    let written: Awaited<ReturnType<WorkshopBlobPlatformPort['privateStore']['put']>>;
+    try {
+      written = await blobPlatform.privateStore.put({
+        pathname,
+        body: normalized.bytes,
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+        cacheControlMaxAge: 0,
+        maximumSizeInBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+        expectedSha256: normalized.metadata.sha256,
+        signal: operationOptions?.signal,
+      });
+    } catch (writeError) {
       try {
-        await blobPlatform.privateStore.put({
-          pathname,
-          body: normalized.bytes,
-          contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-          cacheControlMaxAge: 0,
-          maximumSizeInBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-          signal: operationOptions?.signal,
+        const verified = await verifyCanonicalObject(planned, readOptions);
+        return Object.freeze({
+          object: planned,
+          blobUrl: verified.url,
+          etag: verified.etag,
         });
-      } catch (error) {
-        // A prior lease can win the immutable put race. Only exact bytes are reusable.
-        if (!await blobPlatform.privateStore.head(pathname, operationOptions)) throw error;
+      } catch (verificationError) {
+        if (
+          verificationError instanceof WorkshopImageError
+          && verificationError.code === 'PRIVATE_IMAGE_NOT_AVAILABLE'
+        ) {
+          throw writeError;
+        }
+        throw verificationError;
       }
+    }
+    if (written.verifiedSha256 === normalized.metadata.sha256) {
+      if (
+        written.pathname !== pathname
+        || written.contentType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+        || written.url.length === 0
+        || written.etag.length === 0
+      ) {
+        throw new WorkshopImageError(
+          'NORMALIZATION_FAILED',
+          'The canonical private image write metadata is invalid',
+        );
+      }
+      return Object.freeze({
+        object: planned,
+        blobUrl: written.url,
+        etag: written.etag,
+      });
     }
     const verified = await verifyCanonicalObject(planned, readOptions);
     return Object.freeze({
@@ -988,12 +1046,7 @@ export function createWorkshopImageAssetService<Transaction>(
           })
         )));
         permitClosed = true;
-        try {
-          await deleteBlobAndConfirm(claim.quarantinePathname, operationOptions?.signal);
-        } catch {
-          // This is an opportunistic early delete only. The raw reservation and
-          // durable reconciliation schedule remain authoritative until the horizon.
-        }
+        await cleanupRawAfterNormalization(claim.quarantinePathname);
         return normalizedResponse(claim.uploadIntentId, metadata);
       } finally {
         if (!permitClosed) {

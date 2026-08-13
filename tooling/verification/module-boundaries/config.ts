@@ -2746,6 +2746,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/request-lifecycle.ts',
+        importPath: '#workshop/provider/request-lifecycle',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/publication-workflow.ts',
         importPath: '#workshop/provider/publication-workflow',
       },
