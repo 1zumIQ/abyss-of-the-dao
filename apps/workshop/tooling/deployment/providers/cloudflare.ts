@@ -39,6 +39,10 @@ const generatedWranglerConfigSchema = z.looseObject({
   assets: z.looseObject({
     directory: z.string(),
   }),
+  images: z.looseObject({
+    binding: z.literal('IMAGES'),
+    remote: z.boolean().optional(),
+  }),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
 });
@@ -363,6 +367,39 @@ export async function assertCloudflareDeploymentArtifact(
   projectRoot: string,
   target: WorkshopDeploymentTarget,
 ): Promise<GeneratedWranglerConfig> {
+  const config = await readCloudflareArtifactConfig(projectRoot);
+  if (
+    config.name !== expectedWorkerName(target)
+    || config.vars.DAOYUAN_ENVIRONMENT !== target
+    || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+  ) {
+    throw new Error('Generated Cloudflare Workshop configuration targets another selection');
+  }
+  await assertCloudflareArtifactFiles(projectRoot, config);
+  return config;
+}
+
+export async function assertCloudflareDevelopmentArtifact(
+  projectRoot: string,
+): Promise<GeneratedWranglerConfig> {
+  const config = await readCloudflareArtifactConfig(projectRoot);
+  if (
+    config.name !== 'daoyuan-workshop-local'
+    || config.vars.DAOYUAN_ENVIRONMENT !== 'development'
+    || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    || config.images.remote !== true
+  ) {
+    throw new Error(
+      'Generated Cloudflare Workshop development configuration must use remote Images',
+    );
+  }
+  await assertCloudflareArtifactFiles(projectRoot, config);
+  return config;
+}
+
+async function readCloudflareArtifactConfig(
+  projectRoot: string,
+): Promise<GeneratedWranglerConfig> {
   let decoded: unknown;
   try {
     decoded = JSON.parse(
@@ -375,15 +412,13 @@ export async function assertCloudflareDeploymentArtifact(
   if (!parsed.success) {
     throw new Error('Generated Cloudflare Workshop configuration is invalid');
   }
-  const config = parsed.data;
-  if (
-    config.name !== expectedWorkerName(target)
-    || config.vars.DAOYUAN_ENVIRONMENT !== target
-    || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-  ) {
-    throw new Error('Generated Cloudflare Workshop configuration targets another selection');
-  }
+  return parsed.data;
+}
 
+async function assertCloudflareArtifactFiles(
+  projectRoot: string,
+  config: GeneratedWranglerConfig,
+): Promise<void> {
   const distRoot = resolve(projectRoot, 'dist');
   const serverRoot = resolve(distRoot, 'server');
   const mainPath = assertArtifactPath(
@@ -404,7 +439,6 @@ export async function assertCloudflareDeploymentArtifact(
   ]).catch(() => {
     throw new Error('Cloudflare Workshop artifact files are unavailable');
   });
-  return config;
 }
 
 function wranglerEnvironment(

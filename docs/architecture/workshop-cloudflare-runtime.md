@@ -574,6 +574,9 @@ Preview pooled URL 作为 local direct connection。它不进入 `.dev.vars`、a
 `127.0.0.1:3000` OAuth authority 和 Multi-Zone 入口，将 `/workshop/**` 与
 `/workshop-static/**` rewrite 到 artifact upstream。该模式一次构建且没有 HMR，端口
 占用时失败而不自动漂移；浏览器不得直接用 Workshop upstream origin 验证主会话。
+由于该模式会把 normalized bytes 写入远程 Preview R2，根开发配置同时把 `IMAGES`
+声明为 remote binding，确保 `/normalize` 使用与线上相同的 high-fidelity Images
+实现；低保真本地 Images 只允许用于不持久化输出的隔离测试。
 
 ## 12. Offline replacement
 
