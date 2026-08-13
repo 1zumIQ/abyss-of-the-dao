@@ -62,6 +62,7 @@ import type {
   DraftAssetPreviewDescriptor,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
+  PersistedUploadIntent,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
   ReservedImageClaim,
@@ -246,11 +247,14 @@ async function openVerifiedImagePreview(
 
 export type WorkshopImageAssetService<Transaction> = Readonly<{
   prepareUpload: (command: unknown) => PreparedWorkshopImageUpload;
+  projectUploadReservation: (
+    intent: PersistedUploadIntent,
+  ) => WorkshopImageUploadReservation;
   reserveUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
     prepared: PreparedWorkshopImageUpload,
-  ) => Promise<WorkshopImageUploadReservation>;
+  ) => Promise<PersistedUploadIntent>;
   beginUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -774,20 +778,24 @@ export function createWorkshopImageAssetService<Transaction>(
     actor: WorkshopActor,
     transaction: Transaction,
     prepared: PreparedWorkshopImageUpload,
-  ): Promise<WorkshopImageUploadReservation> {
+  ): Promise<PersistedUploadIntent> {
     requireWorkshopCapability(actor, 'edit_owned_mod');
-    const intent = unwrap(await persistence.beginUpload(transaction, {
+    return unwrap(await persistence.beginUpload(transaction, {
       ...prepared.record,
       actor,
     }));
-    return imageUploadReservation(intent);
   }
 
   return Object.freeze({
     prepareUpload,
+    projectUploadReservation: imageUploadReservation,
     reserveUpload,
     async beginUpload(actor, transaction, rawCommand) {
-      return (await reserveUpload(actor, transaction, prepareUpload(rawCommand))).response;
+      const prepared = prepareUpload(rawCommand);
+      const intent = await reserveUpload(actor, transaction, prepared);
+      return (intent.uploadIntentId === prepared.record.uploadIntentId
+        ? prepared.reservation
+        : imageUploadReservation(intent)).response;
     },
 
     async authorizeUpload(actor, transaction, input) {
