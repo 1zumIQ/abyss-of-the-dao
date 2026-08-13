@@ -116,6 +116,7 @@ function blobPlatform(overrides: Readonly<Record<string, unknown>> = {}) {
     head: vi.fn(async () => null),
     put: vi.fn(async () => { throw new Error('unexpected put'); }),
     delete: vi.fn(async () => undefined),
+    async issueUploadGrant() { throw new Error('unexpected upload grant'); },
     async handleUpload() { throw new Error('unexpected upload handler'); },
     ...overrides,
   };

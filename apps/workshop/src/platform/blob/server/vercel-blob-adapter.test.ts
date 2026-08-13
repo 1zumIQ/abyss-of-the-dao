@@ -923,6 +923,53 @@ describe('Vercel Blob adapter', () => {
     );
   });
 
+  it('reuses the provider token path for a preauthorized precommit grant', async () => {
+    const mocks = operationMocks();
+    const validUntil = Date.now() + 5 * 60 * 1_000;
+    mocks.handleUpload.mockImplementationOnce(async (options) => {
+      expect(options.body).toEqual({
+        type: 'blob.generate-client-token',
+        payload: {
+          pathname,
+          clientPayload: 'upload-intent',
+          multipart: false,
+        },
+      });
+      await expect(options.onBeforeGenerateToken(
+        pathname,
+        'upload-intent',
+        false,
+      )).resolves.toMatchObject({
+        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maximumSizeInBytes: 1_024,
+        validUntil,
+        tokenPayload: 'upload-intent',
+        addRandomSuffix: false,
+        allowOverwrite: false,
+      });
+      return { type: 'blob.generate-client-token', clientToken: 'precommit-token' };
+    });
+    const platform = createVercelBlobPlatform(config, mocks.operations);
+
+    await expect(platform.privateStore.issueUploadGrant({
+      request: new Request('https://example.test/workshop/api/assets/upload-intents', {
+        method: 'POST',
+      }),
+      uploadPolicy: {
+        pathname,
+        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maximumSizeInBytes: 1_024,
+        validUntil,
+        tokenPayload: 'upload-intent',
+        callbackUrl: 'https://example.test/workshop/api/internal/blob/upload-completed',
+      },
+      contentType: 'image/webp',
+    })).resolves.toEqual({
+      type: 'blob.generate-client-token',
+      clientToken: 'precommit-token',
+    });
+  });
+
   it('maps upload completion without exposing provider-specific result types', async () => {
     const mocks = operationMocks();
     mocks.handleUpload.mockImplementationOnce(async (options) => {

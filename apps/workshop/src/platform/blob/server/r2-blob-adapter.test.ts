@@ -4,6 +4,7 @@ import {
   buildRegistryCurrentBlobPathname,
   type ServerOwnedBlobPathname,
 } from '@/platform/blob';
+import { workshopR2ClientUploadGrantSchemaV1 } from '@/platform/blob/client';
 
 import {
   createWorkshopR2BlobPlatform,
@@ -62,6 +63,40 @@ function bucket(
 }
 
 describe('Workshop R2 Blob adapter', () => {
+  it('issues a precommit grant from an already-authorized policy', async () => {
+    const platform = createWorkshopR2BlobPlatform(config, {
+      public: bucket(),
+      private: bucket(),
+    });
+    const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f04';
+    const pathname = `quarantine/${uploadIntentId}/source` as ServerOwnedBlobPathname;
+    const validUntil = Date.now() + 5 * 60 * 1_000;
+
+    const issued = await platform.privateStore.issueUploadGrant({
+      request: new Request('https://example.test/workshop/api/assets/upload-intents', {
+        method: 'POST',
+      }),
+      uploadPolicy: {
+        pathname,
+        allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maximumSizeInBytes: 1_024,
+        validUntil,
+        tokenPayload: uploadIntentId,
+        callbackUrl: 'https://example.test/workshop/api/internal/blob/upload-completed',
+      },
+      contentType: 'image/png',
+    });
+
+    const grant = workshopR2ClientUploadGrantSchemaV1.parse(JSON.parse(issued.clientToken));
+    expect(grant).toMatchObject({
+      pathname,
+      contentType: 'image/png',
+      tokenPayload: uploadIntentId,
+      validUntil,
+      headers: { 'If-None-Match': '*' },
+    });
+  });
+
   it('creates immutable public objects with provider-neutral metadata', async () => {
     const put = vi.fn(async (key: string) => object(key));
     const publicBucket = bucket({ put });

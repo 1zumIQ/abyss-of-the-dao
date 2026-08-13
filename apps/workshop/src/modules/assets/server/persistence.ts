@@ -62,6 +62,18 @@ export type AuthorizeImageUploadRecord = Readonly<{
   now: Date;
 }>;
 
+export type CancelImageUploadRecord = Readonly<{
+  actor: WorkshopActor;
+  environment: 'preview' | 'production';
+  uploadIntentId: string;
+  cancelledAt: Date;
+}>;
+
+export type CancelledImageUpload = Readonly<{
+  uploadIntentId: string;
+  reservationReleaseAfter: Date;
+}>;
+
 export type UploadCallbackDescriptor = PersistedUploadIntent & Readonly<{
   state: 'reserved' | 'uploaded' | 'processing' | 'ready' | 'attached' | 'failed' | 'expired';
   uploadedByteLength: number | null;
@@ -310,6 +322,10 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: AuthorizeImageUploadRecord,
   ): Promise<WorkshopImagePersistenceResult<PersistedUploadIntent>>;
+  cancelUpload(
+    transaction: Transaction,
+    record: CancelImageUploadRecord,
+  ): Promise<WorkshopImagePersistenceResult<CancelledImageUpload>>;
   getUploadCallbackDescriptor(
     transaction: Transaction,
     environment: 'preview' | 'production',

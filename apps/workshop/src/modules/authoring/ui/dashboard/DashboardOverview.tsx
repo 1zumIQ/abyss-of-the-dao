@@ -112,7 +112,11 @@ export function DashboardOverview({
           label="图片空间"
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
-          detail={`草稿引用的图片总大小，含正在上传的 ${formatBytes(dashboard.usage.privateBlobReservedBytes)}。`}
+          breakdown={[
+            { label: '实际存储', bytes: dashboard.usage.privateBlobBytes },
+            { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
+          ]}
+          detail={`实际存储 ${formatBytes(dashboard.usage.privateBlobBytes)}，上传预留 ${formatBytes(dashboard.usage.privateBlobReservedBytes)}。`}
         />
       </div>
     </section>

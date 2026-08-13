@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const blob = vi.hoisted(() => ({
+  put: vi.fn(),
   upload: vi.fn(),
 }));
 
 vi.mock('@vercel/blob/client', () => ({
+  put: blob.put,
   upload: blob.upload,
 }));
 
@@ -39,6 +41,7 @@ const validationIdentity = Object.freeze({
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  blob.put.mockReset();
   blob.upload.mockReset();
 });
 
@@ -161,6 +164,111 @@ describe('Workshop authoring browser transport compatibility', () => {
 });
 
 describe('Workshop authoring image upload preflight', () => {
+  const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789a03';
+  const begunEnvelope = (uploadGrant?: string) => ({
+    schemaVersion: 2,
+    data: {
+      uploadIntentId,
+      serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
+      status: 'reserved',
+      expiresAt: '2030-01-01T00:00:00.000Z',
+      maximumSizeInBytes: 10 * 1024 * 1024,
+      allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      ...(uploadGrant === undefined ? {} : { uploadGrant }),
+    },
+  });
+
+  function validFile(): File {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({
+      close: vi.fn(),
+      height: 1,
+      width: 1,
+    }));
+    return new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      'source.png',
+      { type: 'image/png' },
+    );
+  }
+
+  it('uses a precommit grant and preserves the upload error when cancellation fails', async () => {
+    const originalError = new Error('provider upload failed');
+    blob.put.mockRejectedValue(originalError);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        const command = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        expect(command.data.declaredMediaType).toBe('image/png');
+        return new Response(JSON.stringify(begunEnvelope('opaque-precommit-grant')), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/cancel')) throw new TypeError('cancellation network failed');
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      purpose: 'asset',
+    })).rejects.toBe(originalError);
+
+    expect(blob.put).toHaveBeenCalledWith(
+      `quarantine/${uploadIntentId}/source`,
+      expect.any(File),
+      expect.objectContaining({ token: 'opaque-precommit-grant', multipart: false }),
+    );
+    expect(blob.upload).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/uploads'))).toBe(false);
+  });
+
+  it('keeps the legacy token-route upload fallback when a begin response has no grant', async () => {
+    const originalError = new Error('legacy upload failed');
+    blob.upload.mockRejectedValue(originalError);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope()), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/cancel')) {
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            uploadIntentId,
+            status: 'cancellation_requested',
+            reservationReleaseAfter: '2030-01-01T00:00:00.000Z',
+          },
+        }), { headers: { 'Content-Type': 'application/json' } });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      purpose: 'asset',
+    })).rejects.toBe(originalError);
+
+    expect(blob.upload).toHaveBeenCalledWith(
+      `quarantine/${uploadIntentId}/source`,
+      expect.any(File),
+      expect.objectContaining({
+        handleUploadUrl: '/workshop/api/assets/uploads',
+        clientPayload: uploadIntentId,
+      }),
+    );
+    expect(blob.put).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid source dimensions before creating an intent or uploading bytes', async () => {
     const close = vi.fn();
     const decode = vi.fn().mockResolvedValue({

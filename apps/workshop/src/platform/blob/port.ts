@@ -187,8 +187,23 @@ export type WorkshopClientUploadResult =
   | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
   | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>;
 
+export type WorkshopClientUploadGrantRequest = Readonly<{
+  request: Request;
+  uploadPolicy: WorkshopClientUploadPolicy;
+  contentType: string;
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopClientUploadGrant = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.generate-client-token' }>
+>;
+
 export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'> & Readonly<{
   access: 'private';
+  issueUploadGrant: (
+    input: WorkshopClientUploadGrantRequest,
+  ) => Promise<WorkshopClientUploadGrant>;
   handleUpload: (input: WorkshopClientUploadRequest) => Promise<WorkshopClientUploadResult>;
 }>;
 

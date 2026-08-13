@@ -8,6 +8,7 @@ import {
 import {
   attachedNormalizedImageSchemaV2,
   begunImageUploadSchemaV2,
+  cancelledImageUploadSchemaV1,
   normalizedImageUploadSchemaV2,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
@@ -25,6 +26,23 @@ import {
   requestEnvelope,
   WorkshopAuthoringValidationError,
 } from './request';
+
+const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
+
+async function cancelImageUploadBestEffort(uploadIntentId: string): Promise<void> {
+  await requestEnvelope(
+    `/workshop/api/assets/upload-intents/${encoded(uploadIntentId)}/cancel`,
+    cancelledImageUploadSchemaV1,
+    {
+      ...jsonRequest('POST', {
+        schemaVersion: 1,
+        data: { uploadIntentId },
+      }),
+      keepalive: true,
+      signal: AbortSignal.timeout(UPLOAD_CANCELLATION_DEADLINE_MS),
+    },
+  );
+}
 
 async function validateSourceImageBeforeUpload(file: File): Promise<void> {
   const declaration = workshopSourceImageDeclarationSchema.safeParse({
@@ -99,23 +117,33 @@ export async function uploadAndAttachImage(input: Readonly<{
         draftId: input.draftId,
         clientRequestId,
         declaredByteLength: input.file.size,
+        declaredMediaType: input.file.type,
         purpose: input.purpose,
       },
     }),
   );
-  await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
-    handleUploadUrl: '/workshop/api/assets/uploads',
-    clientPayload: begun.data.uploadIntentId,
-    onProgress: input.onProgress,
-  });
-  const normalized = await requestEnvelope(
-    `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-    normalizedImageUploadSchemaV2,
-    jsonRequest('POST', {
-      schemaVersion: 2,
-      data: { uploadIntentId: begun.data.uploadIntentId },
-    }),
-  );
+  let normalized: NormalizedImageUploadV2;
+  try {
+    await uploadWorkshopImage(begun.data.serverChosenUploadPathname, input.file, {
+      handleUploadUrl: '/workshop/api/assets/uploads',
+      clientPayload: begun.data.uploadIntentId,
+      ...(begun.data.uploadGrant === undefined
+        ? {}
+        : { uploadGrant: begun.data.uploadGrant }),
+      onProgress: input.onProgress,
+    });
+    normalized = await requestEnvelope(
+      `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
+      normalizedImageUploadSchemaV2,
+      jsonRequest('POST', {
+        schemaVersion: 2,
+        data: { uploadIntentId: begun.data.uploadIntentId },
+      }),
+    );
+  } catch (error) {
+    await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
+    throw error;
+  }
   const attached = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
     attachedNormalizedImageSchemaV2,
