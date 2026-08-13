@@ -233,8 +233,9 @@ Workshop completion API / event
 server-chosen write-once pathname、database revision 与 idempotent completion 防护。
 Provider capability 由 `aws4fetch` 签发，固定 method、pathname、signed
 `Content-Type`、signed `If-None-Match: *` 与短 TTL；实际 bytes/type/ETag 由
-authenticated completion path 通过 private binding `HEAD` 校验。CORS 只允许
-canonical Workshop origins、`PUT` 与所需 headers。
+authenticated completion path 通过 private binding `HEAD` 校验。private bucket CORS
+只允许 canonical Workshop origins、private download 所需的 `GET`、upload 所需的 `PUT` 与
+signed headers，并只暴露 completion protocol 读取的 `ETag`。
 
 ### 5.4 Private download
 
@@ -530,6 +531,11 @@ deployment；`workshop:deploy:publish:*` 与 `workshop:deploy:<provider>:<target
 应用部署外部写入口。任何阶段都不运行 Neon
 migration、不改 schema/table、不写 R2 业务对象，也不隐式执行停机切流、WAF 或 DNS
 变更。
+
+R2 CORS 是独立于应用 deployment 的资源策略。仓库为 public/private bucket 提供 target-explicit
+的 `workshop:sync:{public,private}-cors:{preview,production}` 命令，共用 Wrangler 调用、严格输出
+解码、凭据隔离和 exact readback core；命令默认只读报告 `CURRENT|DRIFT`，只有调用方另行追加
+`--apply` 且已取得对应环境远程写入授权时才更新 policy。普通 build/dev/check/deploy 不隐式调用。
 
 Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 

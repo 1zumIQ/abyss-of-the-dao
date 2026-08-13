@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 
+import { decodeMissingWranglerCorsPolicy } from './bucket-cors';
 import {
   decodeWranglerCorsList,
   publicBucketCorsTarget,
@@ -34,6 +35,15 @@ function dependencies(
 }
 
 describe('Workshop public bucket CORS synchronization', () => {
+  it('normalizes only Wrangler\'s exact missing-policy response', () => {
+    expect(decodeMissingWranglerCorsPolicy(
+      '\u001B[31mThe CORS configuration does not exist. [code: 10059]\u001B[0m',
+    )).toEqual({ rules: [] });
+    expect(decodeMissingWranglerCorsPolicy(
+      'The bucket does not exist. [code: 10006]',
+    )).toBeUndefined();
+  });
+
   it('decodes Wrangler list output into the provider contract', () => {
     expect(decodeWranglerCorsList(`
 Listing CORS rules for bucket 'example'...

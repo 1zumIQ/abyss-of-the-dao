@@ -165,6 +165,8 @@
     "registry:publish:cloudflare:production": "tsx tooling/registry/publish-registry.ts cloudflare production",
     "registry:publish:vercel:production": "tsx tooling/registry/publish-registry.ts vercel production",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
+    "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
+    "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",
     "sync:public-cors:preview": "tsx tooling/storage/sync-public-bucket-cors.ts preview",
     "sync:public-cors:production": "tsx tooling/storage/sync-public-bucket-cors.ts production",
     "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"

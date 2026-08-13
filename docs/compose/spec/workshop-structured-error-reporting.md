@@ -1,6 +1,6 @@
 ---
 feature: workshop-structured-error-reporting
-status: delivered
+status: in-progress
 updated: 2026-08-13
 branch: dev-cf
 commits: 8959f9364..50ee57240
@@ -16,6 +16,10 @@ commits: 8959f9364..50ee57240
   允许 HTTPS，本地仅允许 `localhost`、`127.0.0.1`、`[::1]` 上固定
   `/workshop/api/internal/blob/upload-completed` path，且拒绝 auth、query、fragment 与非 canonical
   URL；upload/stable URL 继续保持 HTTPS-only。
+- 端口释放后的认证浏览器 E2E 已证明上述修复生效：upload intent 返回 `201`，grant endpoint
+  返回 `200`。链路随后在 R2 S3 presigned `PUT` 前停止；浏览器捕获到 private Preview bucket
+  的 `OPTIONS` 为 `403` / `PreflightMissingAllowOriginHeader`，真正的 PUT 与 completion 尚未发生。
+  这暴露出 private bucket 缺少仓库拥有、可精确 readback 的 CORS 配置，而不是应用回调再次失败。
 - Workshop 已建立 runtime-neutral 的严格失败 contract、共享 sanitizer、owner-owned 错误 projector、
   全局同对象去重和 fail-closed Sentry privacy gate。Next Node 与 Cloudflare 通过同一 LogTape
   server pipeline 写安全单行 JSON；`warning` 只落本地，actionable `error` 才进入注入当前
@@ -226,6 +230,23 @@ flush；初始 console/Sentry sink 保持无额外缓冲，避免请求结束时
   报告；可重试 attempt 只写 `warning` 本地事件，不发 Sentry；持久化输入和业务实体内容不进入
   observability context。
 
+### Private R2 browser-transfer CORS
+
+浏览器 upload 与 private artifact download 共用 private R2 bucket 的短期 exact-object capability。
+仓库必须像 public bucket 一样拥有显式 `preview|production` CORS desired policy、默认只读 plan、
+显式 `--apply` 和写后精确 readback；Wrangler 调用、输出解码、临时 policy 文件与凭据隔离复用同一
+storage tooling core，不复制两套命令实现。
+
+- Preview 只允许 canonical Preview origin 与既有 loopback Workshop/Wiki 开发 origins；Production
+  只允许 canonical Production origin，不使用 wildcard。
+- private policy 只允许 `GET` 与 `PUT`；PUT 只允许 signed `Content-Type`、`If-None-Match` 请求头，
+  并只暴露客户端完成协议所需的 `ETag` response header。
+- 普通 build/dev/check 不修改远程 bucket。Preview apply 属于独立、显式授权的外部写入；Production
+  policy 不在本轮 E2E 中修改。
+
+该配置补齐浏览器到 provider 的 delivery contract，不改变 upload grant、callback、数据库、Blob
+pathname、认证或公开 HTTP response。
+
 ### Compatibility and verification boundaries
 
 所有既有 browser/API error envelope、status、headers、`Retry-After`、HEAD 语义、认证、
@@ -248,9 +269,9 @@ Cloudflare/vinext builds，以及可行的 `preview:workshop:vinext-auth` upload
   报告。
 - 不把预期 browser 网络/表单校验失败、普通 4xx/404、成功 fallback 或 cleanup failure 发送到
   Sentry；“覆盖所有异常”不等于把所有业务结果远程告警。
-- 除已定位的 upload-completed callback V1 信任契约不一致外，不修改 Blob/R2 provider、数据库、
-  Registry、auth/session、Workflow 或其它持久化 JSON schema 来顺便修复日志揭示的独立配置/
-  基础设施问题；生产 callback 仍只允许 HTTPS，本地仅放行固定 path 的 loopback HTTP。
+- 除已定位的 upload-completed callback V1 信任契约与 E2E 证明缺失的 private bucket CORS desired
+  policy 外，不修改 Blob/R2 provider、数据库、Registry、auth/session、Workflow 或其它持久化
+  JSON schema；生产 callback 仍只允许 HTTPS，本地仅放行固定 path 的 loopback HTTP。
 - 不新增 `/` route 来掩盖本地宿主工具产生的轮询 404，也不承诺改写 Next、vinext、Wrangler、
   Cloudflare 或 Vercel 平台自身日志；只保证 Workshop 主动产生的事件默认脱敏。
 - 本次不接入或执行 source-map publishing pipeline，不部署，也不创建远程项目或告警。
@@ -289,3 +310,8 @@ Cloudflare/vinext builds，以及可行的 `preview:workshop:vinext-auth` upload
   (covers: S1, S2, S3; depends: T3, T4, T5)
 - [x] T7: 独立 review — acceptance: reviewer 分别确认 spec compliance、correctness 与 codebase
   consistency，且无 critical finding (covers: S1, S2, S3; depends: T6)
+- [ ] T8: 补齐 private R2 browser-transfer CORS 与运行态上传验证 — acceptance: public/private bucket
+  命令复用同一 dry-run/apply/readback core；Preview private policy 精确允许 canonical/loopback origins、
+  `GET|PUT`、`Content-Type|If-None-Match` 并暴露 `ETag`，Production 只生成只读计划；经单独远程写入
+  授权后 Preview readback 为精确匹配，真实浏览器 upload 依次完成 intent、grant、R2 PUT、completion
+  且 UI 显示新封面 (covers: S1, S2; depends: T6)

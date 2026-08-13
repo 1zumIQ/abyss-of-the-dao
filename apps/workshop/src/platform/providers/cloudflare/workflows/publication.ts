@@ -11,7 +11,9 @@ import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
-import { projectPublicationWorkflowTerminalError } from '@/modules/publication/workflow';
+import {
+  projectPublicationWorkflowTerminalError,
+} from '@/modules/publication/workflow/terminal-error';
 import {
   buildPublicationArtifactOperation,
   listUnverifiedPublicationAssetsOperation,

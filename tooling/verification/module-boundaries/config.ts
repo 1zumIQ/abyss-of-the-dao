@@ -1960,6 +1960,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/publication/workflow/orchestration.ts',
         importPath: '@/modules/publication/workflow/orchestration',
       },
+      {
+        entryFile:
+          'apps/workshop/src/modules/publication/workflow/terminal-error.ts',
+        importPath: '@/modules/publication/workflow/terminal-error',
+      },
     ],
     runtimeKind: 'server',
   },
