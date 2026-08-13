@@ -1,14 +1,43 @@
 ---
 feature: workshop-precommit-upload-grant
-status: designed
+status: delivered
 updated: 2026-08-13
 branch: preview-cf
-commits:
+commits: 93d4df3f66bfb5bc64348ebee2dc30821a969be1..658f519118eb4c861dea587db488ebb535182656
 ---
 
 # Workshop Precommit Upload Grant
 
 ## Report
+
+**What was built** — Workshop 当前客户端把 source MIME 随 begin command 发送；服务端在纯内存中
+生成并完整校验 provider upload grant 与 begin response，成功后才开启数据库事务检查权限、草稿、
+幂等键和配额并创建 reservation。R2、Vercel 与兼容 `/assets/uploads` route 复用同一窄 issuer；
+新客户端直接消费 begin grant，正常路径不再产生第二次签发请求。幂等 replay 不增加 reservation，
+且只在事务返回既有 intent 时于提交后为该持久化 policy 重新签发 grant。
+
+上传或 normalize 失败后，浏览器会 best-effort 调用 owner-scoped 取消接口。取消立即释放 8 MiB
+normalization headroom，并在 bearer capability 失效后提前尝试删除对象；declared raw reservation
+仍保留到不可变 reconcile horizon，由定时清理完成最终释放。Dashboard 的总进度继续使用实际存储
+加上传预留，同时在桌面、移动和可访问文本中分别显示两项数值。
+
+**Verification** — 最终相关回归为 10 files / 140 tests PASS；Workshop 四套 TypeScript 配置、零警告
+lint、`pnpm validate:module-boundaries`（3,319 production sources）和 `pnpm build:cloudflare`（5/5
+tasks）均 PASS。两个实现提交的 pre-commit affected gate 均完成 42/42 tasks。附加
+`verify:http-semantics` 未计入验收：该工具只接受 Vercel `.next` 生产产物，当前验证产物为
+Cloudflare/vinext。未访问远端数据库或 R2，未部署、迁移或推送。独立 reviewer 复核完整提交范围后，
+S2–S5、spec compliance、correctness/security 与 codebase consistency 全部 PASS，无任何 finding。
+
+**Journey log**
+
+- 9.7 MiB 来自旧流程先提交的 `declared bytes + 8 MiB` normalization reservation；随后
+  `/assets/uploads` 的 503 不会自动回滚已提交的数据库事务。
+- reviewer 首轮发现新 intent 持久化后仍会再次解析 response；实现随后改为事务直接返回已预验证的
+  candidate，并增加 schema 失败时 mutation/reservation/project 均不执行的回归。
+- 取消不能撤销已发出的 bearer capability；因此只即时释放 normalization headroom，raw quota
+  继续遵守原始 reconciliation horizon，没有伪造跨 PostgreSQL、HTTP、浏览器与 Blob 的原子事务。
+- `preview:workshop:vinext-auth` 的根路径 `GET / 404` 来自 Vite HMR WebSocket reconnect/ping 使用
+  默认 HMR base `/`；preview runner 自己轮询的是 `/workshop`，该请求与上传、配额均无关。
 
 ## [S1] Problem
 
@@ -52,10 +81,10 @@ claim 与短 TTL；Vercel grant 继续固定 pathname、media allowlist、最大
 completion callback。
 
 并发或重试使用相同 `clientRequestId` 时，事务可能返回先前创建的 intent，而不是本次候选
-intent。若两者 policy 相同，直接返回预构造 grant；若命中既有 policy，则丢弃候选 grant，
-在事务提交后为既有 intent 重新签发仍未过期的 grant。该重放分支不会创建或增加 reservation；
-若既有 grant 已过期则稳定失败，由调用方以新的上传操作重试。新建 intent 的路径必须证明所有
-grant 与 response 构造失败均发生在 persistence 调用之前。
+intent。若事务返回候选 `uploadIntentId`，直接返回预构造 grant；若命中既有 intent，则丢弃候选
+grant，在事务提交后为既有 policy 重新签发仍未过期的 grant。该重放分支不会创建或增加
+reservation；若既有 grant 已过期则稳定失败，由调用方以新的上传操作重试。新建 intent 的路径
+必须证明所有 grant 与 response 构造失败均发生在 persistence 调用之前。
 
 ## [S3] Cancellation, expiry, and reconciliation
 
@@ -65,11 +94,11 @@ ID，并只允许 owner 对仍处于 `reserved` 或 `uploaded` 的 intent 请求
 
 取消不能撤销已经签发的 bearer capability，因此不能立即释放全部 reservation。数据库事务会
 把 intent 关闭为 `expired`，立即释放不会再使用的 8 MiB normalization peak headroom，同时
-保留 declared raw bytes reservation；raw reconcile horizon 缩短到
-`max(now, uploadTokenExpiresAt + 3 minutes)`。只有 capability 已失效、quarantine object 删除并
-由 authoritative `HEAD`/delete reconciliation 确认后，现有 maintenance 才释放剩余 raw
-reservation。重复取消保持幂等；processing/ready/attached/failed 等不能安全取消的状态不被
-回退或覆盖。
+保留 declared raw bytes reservation。现有数据库把 `expires_at` 与
+`raw_reconcile_until_at` 作为不可变上传身份；在不做 migration 的边界内，取消会从
+`max(now, uploadTokenExpiresAt + 3 minutes)` 开始提前删除并持续对账，但剩余 raw reservation
+仍保留到原始 reconcile horizon，最后一次 authoritative delete reconciliation 后才释放。
+重复取消保持幂等；processing/ready/attached/failed 等不能安全取消的状态不被回退或覆盖。
 
 浏览器在已经取得 begin response、但 upload 或 normalize 尚未成功时，以短 deadline 发起
 best-effort cancellation；取消失败不得替换原始上传错误。页面关闭、响应丢失或取消请求丢失
@@ -97,7 +126,8 @@ build；不访问远端数据库/R2，不部署 Worker，不运行 migration 或
 
 - 不声称 PostgreSQL、HTTP、浏览器与 Blob provider 组成原子事务，也不引入 2PC、Queue、
   Workflow、Durable Object 或新的数据库表/迁移。
-- 不撤销已签发的 R2/Vercel bearer capability，不在 capability horizon 前释放 raw quota。
+- 不撤销已签发的 R2/Vercel bearer capability，不修改不可变 raw reconcile horizon，也不在
+  该 horizon 前释放 raw quota。
 - 不改变图片大小、normalization、attach、private/public object identity、callback 验证、
   Registry、Auth/session、RBAC、access flag、cron 频率或部署配置。
 - 不删除兼容 `/workshop/api/assets/uploads` route；当前客户端成功取得 begin grant 后不再调用它。
@@ -105,24 +135,24 @@ build；不访问远端数据库/R2，不部署 Worker，不运行 migration 或
 
 ## Tasks
 
-- [ ] T1: 扩展 additive begin command/response contract，并建立 provider-neutral precommit grant
+- [x] T1: 扩展 additive begin command/response contract，并建立 provider-neutral precommit grant
   issuer — acceptance: 当前 client command 携带 source MIME，R2/Vercel issuer 返回经 Zod
   校验的 opaque grant，兼容 token route 复用相同签发逻辑，旧字段缺失仍可解码
   (covers: S2, S5)
-- [ ] T2: 重构 begin orchestration 与幂等 replay — acceptance: 新 intent 的 grant/HMAC/presign/
+- [x] T2: 重构 begin orchestration 与幂等 replay — acceptance: 新 intent 的 grant/HMAC/presign/
   response Schema 失败时 mutation persistence 调用次数为 0；成功时一次事务提交后直接返回
   grant；相同 `clientRequestId` replay 不增加 reservation 并返回既有 intent 的有效 grant
   (covers: S2; depends: T1)
-- [ ] T3: 增加安全的 best-effort cancellation 与两阶段 quota 回收 — acceptance: owner 可取消
+- [x] T3: 增加安全的 best-effort cancellation 与两阶段 quota 回收 — acceptance: owner 可取消
   reserved/uploaded intent，8 MiB normalization headroom 立即释放而 declared raw reservation
-  保留至 capability horizon 和 Blob 删除确认；重复取消幂等，非法 owner/状态失败关闭，客户端
+  保留至不可变 reconcile horizon 和 Blob 删除确认；重复取消幂等，非法 owner/状态失败关闭，客户端
   原始错误不被取消失败覆盖 (covers: S3, S5; depends: T2)
-- [ ] T4: 分项呈现图片配额 — acceptance: dashboard 的总量/进度仍使用 actual + reserved，桌面、
+- [x] T4: 分项呈现图片配额 — acceptance: dashboard 的总量/进度仍使用 actual + reserved，桌面、
   移动和可访问文本均分别显示“实际存储”与“上传预留”，草稿 meter 不变
   (covers: S4)
-- [ ] T5: 更新 Workshop object-plane 文档并完成本地验证 — acceptance: 文档准确描述
+- [x] T5: 更新 Workshop object-plane 文档并完成本地验证 — acceptance: 文档准确描述
   precommit grant、兼容 fallback、取消与不可原子边界；相关 tests、typecheck、lint、模块边界和
   Cloudflare build PASS，或准确记录 pre-existing failure (covers: S2, S3, S5; depends: T1, T2,
   T3, T4)
-- [ ] T6: 独立 review — acceptance: reviewer 分别确认全部 acceptance criteria、正确性/安全性和
+- [x] T6: 独立 review — acceptance: reviewer 分别确认全部 acceptance criteria、正确性/安全性和
   codebase consistency，且无 critical finding (covers: S2, S3, S4, S5; depends: T5)
