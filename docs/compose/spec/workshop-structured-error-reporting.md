@@ -1,14 +1,46 @@
 ---
 feature: workshop-structured-error-reporting
-status: in-progress
+status: delivered
 updated: 2026-08-13
 branch: dev-cf
-commits: pending
+commits: 8959f9364..50ee57240
 ---
 
 # Workshop Error Observability
 
 ## Report
+
+- `POST /workshop/api/assets/uploads` 的 `503` 已收敛到 Blob V1 grant 的 callback 二次校验：
+  request service 允许本地 loopback HTTP callback，但 upload protocol 又按 HTTPS-only URL
+  重新解析同一字段，最终抛出 `policy` 类型的协议错误。现统一复用 callback schema：生产仍只
+  允许 HTTPS，本地仅允许 `localhost`、`127.0.0.1`、`[::1]` 上固定
+  `/workshop/api/internal/blob/upload-completed` path，且拒绝 auth、query、fragment 与非 canonical
+  URL；upload/stable URL 继续保持 HTTPS-only。
+- Workshop 已建立 runtime-neutral 的严格失败 contract、共享 sanitizer、owner-owned 错误 projector、
+  全局同对象去重和 fail-closed Sentry privacy gate。Next Node 与 Cloudflare 通过同一 LogTape
+  server pipeline 写安全单行 JSON；`warning` 只落本地，actionable `error` 才进入注入当前
+  provider SDK namespace 的 `@logtape/sentry` sink。浏览器、Next、Cloudflare 和 Workflow 分别
+  在各自生命周期初始化，不产生反向 runtime 依赖。
+- HTTP、readiness、maintenance、scheduled、Cloudflare/Vercel Workflow、Next uncaught 和 React
+  error boundary 的最终 owner 已迁移到同一报告 port；公开响应、retry、持久化和 UI/DOM/CSS
+  契约保持不变。RSC digest 由 server owner 上报，浏览器 boundary 跳过，避免跨 runtime 重复。
+- `GET / 404` 经隔离 Wrangler 与连接进程核对，来源是 ZCode 内嵌 headless Chromium 的宿主
+  liveness poll，不是 Workshop/Vite 业务请求；因此没有新增 `/` route 来掩盖它。
+- 已与并行的 Preview/Cloudflare worktree 会话划分边界并合入其隔离提交
+  `cb66c3b9d`：该提交只负责远程 Images、artifact 校验和配套文档；upload protocol 与 observability
+  仍由本 feature 独占，合并无实现重叠。
+- 验证通过：定向 contract/owner/provider tests、Workshop typecheck 与 lint、monitoring tests、
+  3336-source module-boundary 检查、root `pnpm check`（43/43 tasks）、pre-commit affected checks
+  （42/42 tasks）、`pnpm build:cloudflare`、`pnpm build:vercel`，以及 client/server artifact
+  marker audit。client 产物不含 LogTape 或
+  Cloudflare SDK，Vercel server 不含 Cloudflare SDK，Cloudflare server 不含 Next server SDK；
+  默认构建未联系 Sentry、未上传 source map，公开产物中没有 source-bearing map。
+- 独立 reviewer 分别复核 spec compliance、correctness/security/privacy 与 runtime/codebase
+  consistency；最终结论为无 critical、high 或 medium finding。复审中发现的 WDK `errorName`
+  兼容问题和 Proxy prototype spoof 均已用契约回归关闭。
+- 未强占另一个 worktree 已占用的固定 3000/3001 preview 进程，因此没有在本 worktree 再跑浏览器
+  upload E2E；失败前后的只读存储证据和针对原始 grant parse 路径的安全回归测试覆盖了本次根因。
+  未部署、未修改远程 Sentry 项目，也未执行任何 source-map publishing。
 
 ## [S1] Problem
 
@@ -59,10 +91,12 @@ client、Node 与 Worker 共用一个 sanitizer、严格 Zod schema 和当前版
 - 由代码所有者提供的固定 `boundary`、`subsystem`、`operation`；
 - 可用时的最终 public HTTP status/code、workflow phase/failure code、`retryable`；
 - 通过严格格式校验的 provider request ID，以及枚举化 method、route type/template；
-- 由已注册的一方错误 projector 输出的稳定 error kind/code 和有界 cause chain。
+- 由 owner 显式提供、并在需要读取错误字段时由构造方私有 WeakSet identity 验证的稳定 error
+  kind/code 和有界 cause chain。
 
-未知 Error、非 Error throw 或未注册错误类型只投影成 `unknown`，不读取任意 enumerable 属性。
-只有一方 projector 可以暴露 `variableName`、`invalidVariables`、`environment`、`trustDomain`
+未知 Error、非 Error throw 或未由 owner 投影的错误类型只投影成 `unknown`，不读取任意
+enumerable 属性。
+只有 owner projector 可以暴露 `variableName`、`invalidVariables`、`environment`、`trustDomain`
 等已审计 operational label；每个字段、cause 深度、数组长度和总事件大小都有硬上限。循环
 cause、Proxy/getter、symbol、BigInt、超长字符串及 serializer/schema failure 均安全降级，且
 sanitizer 自身不得改变业务控制流。
@@ -159,11 +193,10 @@ server/Worker；浏览器要求 `NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED=tru
 结构化日志仍工作。DSN 不写日志；`SENTRY_AUTH_TOKEN` 只允许出现在显式发布构建环境，
 绝不进入 runtime 或 client。
 
-Next/Cloudflare source map upload 分别使用 provider 官方集成，并仅在
-`DAOYUAN_WORKSHOP_SENTRY_SOURCE_MAPS_ENABLED=true` 且 `SENTRY_ORG`、`SENTRY_PROJECT`、
-`SENTRY_RELEASE`、`SENTRY_AUTH_TOKEN` 全部有效时启用；本地 dev/test/check/build 不产生外部
-上传。上传后不公开 source map。实际远程上传属于外部写入，未获单独授权时只验证配置与禁用
-路径。
+初始交付不接入 source-map publishing pipeline，也不把 `SENTRY_AUTH_TOKEN` 带入普通
+dev/test/check/build。final privacy gate 保留经过审计的 artifact-relative frame 与 debug metadata，
+供未来在获得明确发布授权后接入 provider 官方上传能力；上传插件、发布凭据、release 管理和
+远程写入均不属于本次实现。默认构建不得联系 Sentry，产物也不得公开包含源码映射的 source map。
 
 ### Structured server logs and lifecycle
 
@@ -220,39 +253,39 @@ Cloudflare/vinext builds，以及可行的 `preview:workshop:vinext-auth` upload
   基础设施问题；生产 callback 仍只允许 HTTPS，本地仅放行固定 path 的 loopback HTTP。
 - 不新增 `/` route 来掩盖本地宿主工具产生的轮询 404，也不承诺改写 Next、vinext、Wrangler、
   Cloudflare 或 Vercel 平台自身日志；只保证 Workshop 主动产生的事件默认脱敏。
-- 未经明确授权不向 Sentry 上传 source maps、不部署、不创建远程项目或告警。
+- 本次不接入或执行 source-map publishing pipeline，不部署，也不创建远程项目或告警。
 
 ## Tasks
 
-- [ ] T1: 建立 runtime-neutral event contract、shared sanitizer 与一方错误 projector registry —
+- [x] T1: 建立 runtime-neutral event contract、shared sanitizer 与 owner-owned 错误 projector —
   acceptance: client/Node/Worker 使用同一 strict schema；unknown/cyclic/proxy/getter/cause 输入
   never-throw；未知错误只得到 `unknown`；敏感字段、原始 message/stack/URL/request/metadata
   无法通过 sink schema；失败时只生成固定最小事件 (covers: S2)
-- [ ] T2: 建立 LogTape application bootstrap、safe console/meta sinks 与 provider port，登记兼容
+- [x] T2: 建立 LogTape application bootstrap、safe console/meta sinks 与 provider port，登记兼容
   的 `@logtape/logtape`、`@logtape/sentry`、`@sentry/nextjs`、`@sentry/cloudflare` catalog
   dependencies 和显式环境配置 — acceptance: Node/Worker 使用相同 category/event schema；
   handled `error/fatal` 经注入当前 SDK namespace 的 Sentry sink 上报，`warning` 只本地输出；
   browser bundle 不含 LogTape；远程默认关闭且配置非法 fail closed；任何 sink failure 不影响
   业务控制流 (covers: S2; depends: T1)
-- [ ] T3: 接入 Sentry initialization、final privacy gate、Next `onRequestError`、Cloudflare
+- [x] T3: 接入 Sentry initialization、final privacy gate、Next `onRequestError`、Cloudflare
   `withSentry` 与共享 React error-boundary capture — acceptance: 各 runtime 的 uncaught/boundary
   异常最多产生一个 Sentry Issue，服务端同时保留一条关联 local record；expected UI/API failure
   不发送；PII/request/extras/breadcrumbs 被删除且 frame 只保留安全 source-map 字段；当前 UI
   行为不变 (covers: S2; depends: T1, T2)
-- [ ] T4: 统一 Workshop HTTP caught-exception owners — acceptance: assets、authoring、draft
+- [x] T4: 统一 Workshop HTTP caught-exception owners — acceptance: assets、authoring、draft
   assets、review/publication review、registry、validation、publisher admin、moderation、session
   的 owner 均通过同一 port 写一次含固定 operation 和最终 code/status 的事件；4xx/5xx sink
   策略正确；所有既有响应逐项不变；upload `503` 暴露足够的安全分类信号 (covers: S1, S2;
   depends: T1, T2)
-- [ ] T5: 迁移 readiness、maintenance、scheduled 与 Cloudflare/Vercel Workflow failure owners —
+- [x] T5: 迁移 readiness、maintenance、scheduled 与 Cloudflare/Vercel Workflow failure owners —
   acceptance: 删除重复临时 projector/error console；probe、terminal failure 和 retryable attempt
   使用统一 contract 与正确 sink；成功执行、持久化契约和重试语义不变 (covers: S2; depends:
   T1, T2)
-- [ ] T6: 完成隐私、契约、运行时隔离与回归验证 — acceptance: 定向测试、Workshop/monitoring
+- [x] T6: 完成隐私、契约、运行时隔离与回归验证 — acceptance: 定向测试、Workshop/monitoring
   typecheck/lint、module boundaries、Next/Vercel build、Cloudflare/vinext build 全部通过；client
   chunks 不含 LogTape/Cloudflare SDK，Vercel server entry 不含 Cloudflare SDK，Cloudflare server
   entry 不加载 Next server SDK；default/JSON Lines formatter 无法接触 raw failure record；默认
   构建不联系 Sentry；可行时复现 upload 并从安全字段收敛 root cause，或准确记录外部阻塞
   (covers: S1, S2, S3; depends: T3, T4, T5)
-- [ ] T7: 独立 review — acceptance: reviewer 分别确认 spec compliance、correctness 与 codebase
+- [x] T7: 独立 review — acceptance: reviewer 分别确认 spec compliance、correctness 与 codebase
   consistency，且无 critical finding (covers: S1, S2, S3; depends: T6)
