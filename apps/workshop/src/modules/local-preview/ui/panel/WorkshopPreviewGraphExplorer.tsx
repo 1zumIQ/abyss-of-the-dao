@@ -5,7 +5,10 @@ import { useState } from 'react';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type {
+  WorkshopPreviewContextValue,
+  WorkshopPreviewRepairOutcome,
+} from '@/modules/local-preview/ui/session';
 
 import { workshopPreviewHeaderStats } from './presentation';
 import { WorkshopPreviewActions } from './WorkshopPreviewActions';
@@ -16,6 +19,7 @@ export interface WorkshopPreviewGraphExplorerProps {
   graphClassName?: string;
   busy?: boolean;
   compact?: boolean;
+  onRepairFeedback?(outcome: WorkshopPreviewRepairOutcome): void;
 }
 
 /** Shared graph/detail controller for the dock and the full preview route. */
@@ -24,6 +28,7 @@ export function WorkshopPreviewGraphExplorer({
   graphClassName,
   busy = false,
   compact = false,
+  onRepairFeedback = () => undefined,
 }: WorkshopPreviewGraphExplorerProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -37,7 +42,11 @@ export function WorkshopPreviewGraphExplorer({
         onSelectedNodeIdChange={setSelectedNodeId}
         projection={preview.state.projection}
       />
-      <WorkshopPreviewActions busy={busy} preview={preview} />
+      <WorkshopPreviewActions
+        busy={busy}
+        onRepairFeedback={onRepairFeedback}
+        preview={preview}
+      />
       {!compact || selectedNodeId !== null ? (
         <LocalPreviewSelectedNodeInspector
           applyPackageContentAction={preview.actions.applyPackageContent}

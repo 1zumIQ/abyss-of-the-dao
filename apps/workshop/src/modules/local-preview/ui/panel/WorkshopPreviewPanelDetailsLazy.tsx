@@ -2,6 +2,17 @@
 
 import dynamic from 'next/dynamic';
 
+import type {
+  WorkshopPreviewContextValue,
+  WorkshopPreviewRepairOutcome,
+} from '@/modules/local-preview/ui/session';
+
+export interface WorkshopPreviewPanelDetailsLazyProps {
+  graphClassName: string;
+  onRepairFeedback(outcome: WorkshopPreviewRepairOutcome): void;
+  preview: WorkshopPreviewContextValue;
+}
+
 export const WorkshopPreviewPanelDetailsLazy = dynamic(
   () => import('./WorkshopPreviewPanelDetails').then(
     (module) => module.WorkshopPreviewPanelDetails,

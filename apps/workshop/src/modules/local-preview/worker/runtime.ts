@@ -11,9 +11,12 @@ import {
   createLocalPreviewResolverV1,
   createLocalSnapshotFromVerifiedWorkshopTavern,
   decodeLocalSnapshotBytes,
+  discardLastLocalPreviewProposalUndoFrameV1,
   hydrateExactReleaseDocumentClosureV1,
   hydrateLocalPreviewActualStateV1,
+  hydratedReleaseDocumentClosuresEquivalentV1,
   isLocalSnapshotCoverageComplete,
+  localPreviewProposalVisibleStateEqualV1,
   isLocalSnapshotDecodeError,
   LocalPreviewPackageContentInvariantError,
   LocalPreviewProposalInvariantError,
@@ -1035,7 +1038,24 @@ export class WorkshopPreviewWorkerRuntime {
       );
     }
     this.#synchronizePackageContentFromProposal();
-    this.#undo.push(pending.undo);
+    // Undo stacks record only commits that changed visible state: a
+    // deterministic re-solve (e.g. repair reproducing the same result from
+    // unchanged inputs) is not recorded, so idle clicks cannot pollute the
+    // undo count. The domain frame is discarded in lockstep with skipping the
+    // Worker frame so both stacks stay aligned.
+    if (localPreviewProposalVisibleStateEqualV1(
+      pending.prepared.before,
+      this.#proposalState,
+    ) && hydratedReleaseDocumentClosuresEquivalentV1(
+      closure,
+      pending.undo.previousClosure,
+    )) {
+      this.#proposalState = discardLastLocalPreviewProposalUndoFrameV1(
+        this.#proposalState,
+      );
+    } else {
+      this.#undo.push(pending.undo);
+    }
     this.#rebuildProposedFromProposalState();
   }
 

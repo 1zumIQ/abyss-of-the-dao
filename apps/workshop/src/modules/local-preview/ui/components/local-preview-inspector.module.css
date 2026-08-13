@@ -1,10 +1,13 @@
 .nodeInspector {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
+  padding-block-end: var(--node-inspector-pad-bottom, 0rem);
 }
 
 .nodeInspector__empty {
   min-height: clamp(10rem, 24dvh, 16rem);
+  flex: 1;
   place-content: center;
   border: 0.0625rem dashed var(--line-strong);
   border-radius: var(--radius-lg);
@@ -99,6 +102,8 @@
   min-height: 1.25rem;
 }
 
+/* 页大小上调后卡片与行距保持自然高度;余量仅作列底留白
+   (--node-inspector-pad-bottom,由 useEntryPageSize 注入)。 */
 .nodeInspector__entries {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));

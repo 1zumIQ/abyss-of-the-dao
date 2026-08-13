@@ -14,7 +14,10 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import {
+  createEmptyLocalPreviewProjectionV1,
+  type LocalPreviewProjectionV1,
+} from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
@@ -62,6 +65,21 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
+/** 空投影基础上构造已定判(阻塞)的图判定,用于验证按钮按判定显隐。 */
+function invalidVerdictProjection(): LocalPreviewProjectionV1 {
+  const base = createEmptyLocalPreviewProjectionV1('resolution-incomplete');
+  const verdict = {
+    status: 'verdict' as const,
+    verdict: 'invalid' as const,
+    reason: null,
+    diagnosticCodes: [],
+  };
+  return {
+    ...base,
+    graph: { ...base.graph, verdict },
+  } as LocalPreviewProjectionV1;
+}
+
 function createPreview(
   transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
   reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
@@ -74,7 +92,7 @@ function createPreview(
       importCardFile: vi.fn(async () => true),
       importTavernSnapshot: vi.fn(async () => true),
       setPackageIntent: vi.fn(async () => true),
-      repair: vi.fn(async () => true),
+      repair: vi.fn(async () => 'applied' as const),
       undo: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
@@ -205,6 +223,43 @@ describe('WorkshopPreviewPanel', () => {
     }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('已自动调整。')).toBeInTheDocument();
+  });
+
+  it('hides the repair action when the verdict is already determined', () => {
+    const preview = createPreview();
+    testState.preview = {
+      ...preview,
+      state: {
+        ...preview.state,
+        projection: invalidVerdictProjection(),
+      },
+    };
+    render(<WorkshopPreviewPanel />);
+
+    expect(screen.queryByRole('button', { name: '尝试自动处理' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('reports when repair could not change anything', async () => {
+    const preview = createPreview('intent-updated', 'resolution-incomplete');
+    testState.preview = {
+      ...preview,
+      actions: {
+        ...preview.actions,
+        repair: vi.fn(async () => 'unchanged' as const),
+      },
+    };
+    render(<WorkshopPreviewPanel />);
+    const expand = screen.queryByRole('button', { name: '展开预览' });
+    if (expand) fireEvent.click(expand);
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: '尝试自动处理',
+    }));
+
+    expect(await screen.findByText('已尝试自动处理，未发现可调整的内容。'))
+      .toBeInTheDocument();
   });
 
   it('preserves expanded state across consumer client navigations', () => {

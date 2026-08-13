@@ -15,75 +15,152 @@
   gap: var(--space-4);
 }
 
+/* 页头动作组:文件选择/读取当前角色 + 裸预览操作,右对齐、可换行。 */
 .pageTitleAction {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .workspace {
-  display: grid;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   gap: var(--space-4);
-  /* 底部为「调整内容」悬浮触发按钮预留空间。 */
-  padding-bottom: calc(var(--space-12) + var(--space-8));
 }
 
 .setupBar {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* setupBar 内的自动处理反馈:与 fileStrip 同款式,时分复用同一行。 */
+.setupBarMessage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.noticeColumn {
+  flex: 0 0 auto;
   min-width: 0;
 }
 
 .projections {
   display: grid;
+  min-height: 0;
   gap: var(--space-4);
-}
-
-.noticeColumn,
-.mainColumn,
-.inspectorColumn {
-  min-width: 0;
 }
 
 .mainColumn {
   display: grid;
+  min-width: 0;
   align-content: start;
   gap: var(--space-4);
 }
 
-/* 「调整内容」底部抽屉的悬浮触发按钮:常态固定在屏幕底部居中。 */
-.diffTrigger {
+.inspectorColumn {
+  min-width: 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  margin: -0.0625rem;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 「检查与调整」抽屉把手:小箭头贴浏览器下边缘,固定定位不占文档流;
+   抽屉打开时被抽屉面板与遮罩覆盖。 */
+.drawerHandle {
   position: fixed;
   z-index: 20;
-  inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  inset-block-end: 0;
   inset-inline-start: 50%;
+  display: inline-flex;
+  height: 1.5rem;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line-strong);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--text-muted);
+  background: var(--panel-raised);
+  box-shadow: none;
   transform: translateX(-50%);
-  box-shadow: var(--shadow-lg);
+}
+
+.drawerHandle__count {
+  display: inline-flex;
+  min-width: 0.9375rem;
+  height: 0.9375rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-full);
+  color: var(--primary-foreground);
+  background: var(--gold);
+  font-size: 0.625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 @media (max-width: 40rem) {
   /* 避让移动端底部标签栏(--mobile-shell-tabbar-size,见 shell.css)。 */
-  .diffTrigger {
+  .drawerHandle {
     inset-block-end: calc(
-      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1.25rem
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem)
     );
   }
 }
 
-/* 桌面(≥64rem):依赖图与节点检查器并排双列,操作条整宽置于图列之下,
-   检查器 sticky 置顶并内部滚动;无 notice 时不产生空行。 */
+/* 桌面(≥64rem):工作台面板占满视口余高,页面本身不滚动;
+   依赖图与节点检查器并排双列且占满列高;检查器列内无滚动区域
+   (内容按列高适配,超出裁剪);无 notice 时不产生空行。 */
 @media (min-width: 64rem) {
-  .projections {
-    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
-    align-items: start;
+  .viewport {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    block-size: calc(100dvh - var(--workshop-header-block-size));
   }
 
-  .noticeColumn {
-    grid-column: 1 / -1;
+  .workspace {
+    flex: 1;
+    padding-bottom: var(--space-4);
+  }
+
+  .projections {
+    flex: 1;
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .mainColumn {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .inspectorColumn {
-    position: sticky;
-    top: var(--space-4);
-    max-height: calc(100dvh - var(--space-8));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
   }
 }
 
@@ -106,7 +183,5 @@
 
   .workspace {
     gap: var(--space-4);
-    /* 主区已避让底部标签栏,此处再为悬浮触发按钮预留空间。 */
-    padding-bottom: var(--space-12);
   }
 }
