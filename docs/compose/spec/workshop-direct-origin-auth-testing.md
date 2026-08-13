@@ -1,14 +1,43 @@
 ---
 feature: workshop-direct-origin-auth-testing
-status: in-progress
+status: delivered
 updated: 2026-08-13
 branch: preview-cf
-commits: pending
+commits: 011b85c53f0adc8396d6e5ef79cb38ac88fe2a32..58077809e46731876bb4c9ccf210a29e1e175081
 ---
 
 # Workshop Direct-Origin Auth Testing
 
 ## Report
+
+**What was built** — Workshop 现在允许 Development 的精确 3001 loopback origin 与 Preview
+的 HTTPS self-origin 发起同源 browser mutation，同时保留规范 Wiki origin。Production、
+非法/冲突环境、HTTP Preview、错误端口和跨源请求继续失败关闭；session、profile、处罚、
+RBAC 与业务 capability 仍完整执行。
+
+Workshop 新增只读 `/workshop/api/auth/session`，使 Development/Preview 直连页面能够识别
+手工注入的合法环境 Cookie。共享 browser Auth 仅在默认 `/api/auth/session` 返回 `404` 时
+回退到该同源端点；Production 不暴露该端点，Wiki 默认行为不变。README 与架构事实源已
+同步记录手工 Cookie、OAuth 和 access-gate 边界。
+
+**Verification** — `pnpm --filter @daoyuan/auth exec vitest run
+src/browser/default-adapters.test.ts` PASS（20 tests）；Workshop 三个定向测试文件 PASS
+（93 tests）；Auth 全量 PASS（211 tests）；Workshop unit PASS（443 files / 3422 tests）；
+Auth/Workshop typecheck 与 lint PASS；`pnpm validate:module-boundaries` PASS（3312 sources）；
+`pnpm --filter @daoyuan/workshop build:cloudflare` PASS。3001 HTTP 实证确认 session endpoint
+返回 current v2/no-store、同源 POST 越过 origin guard、错误端口返回 `403`；agent-browser
+确认页面非空、关键导航存在且当次验证无 error overlay/page error。实现提交的 pre-commit
+门禁 PASS（42/42 affected tasks，含完整测试与模块边界）。独立 reviewer 对 spec compliance、
+correctness、codebase consistency 均给出 PASS，无 critical finding。
+
+**Journey log**
+
+- 旧的 3001 进程运行已构建 artifact，不会吸收源码改动；Cloudflare build 后改用仓库的
+  environment-aware development command 完成运行态验证。
+- 直接运行 `wrangler dev --local` 因 Hyperdrive 缺少本地连接串而失败；既有开发编排会从
+  受控环境文件提供该连接并正确启动 vinext。
+- 开发服务器与完整 pre-commit 测试并行会触发 vinext HMR/临时 tsconfig 噪声；浏览器验证
+  在门禁前完成，审查前已停止服务器，后续验证与 review 严格串行。
 
 ## [S1] Problem
 
@@ -86,22 +115,22 @@ Workshop README 与稳定架构文档明确：development/Preview direct origin 
 
 ## Tasks
 
-- [ ] T1: 扩展 browser mutation guard 的 development/Preview direct-origin policy 并补充
+- [x] T1: 扩展 browser mutation guard 的 development/Preview direct-origin policy 并补充
   环境矩阵回归测试 — acceptance: development 的 3001 loopback 与 Preview HTTPS self-origin
   通过；Production self-origin、Preview HTTP、其它 development 端口、跨源和非法环境失败；
   规范 `PUBLIC_SITE_ORIGIN` 继续通过 (covers: S2)
-- [ ] T2: 增加 Workshop session introspection endpoint 和 codec/verifier 测试 — acceptance:
+- [x] T2: 增加 Workshop session introspection endpoint 和 codec/verifier 测试 — acceptance:
   合法手工 Cookie 返回 authenticated current-version envelope；缺失/非法 Cookie 返回明确的
   unauthenticated envelope；配置错误返回 `503`；Production 返回 `404`；响应禁止缓存
   (covers: S2)
-- [ ] T3: 为共享 browser Auth adapter 增加 opt-in session fallback，并由 Workshop 启用 —
+- [x] T3: 为共享 browser Auth adapter 增加 opt-in session fallback，并由 Workshop 启用 —
   acceptance: 默认 session endpoint 成功时不请求 fallback；仅默认 endpoint `404` 时请求
   `/workshop/api/auth/session`；401/403/5xx/无效响应不 fallback；Wiki 默认行为不变
   (covers: S2; depends: T2)
-- [ ] T4: 更新 Workshop README 与稳定架构事实源 — acceptance: 文档明确
+- [x] T4: 更新 Workshop README 与稳定架构事实源 — acceptance: 文档明确
   development/Preview direct-origin 手工 Cookie 测试、Production 失败关闭及 OAuth/RBAC
   不变 (covers: S2; depends: T1, T2, T3)
-- [ ] T5: 运行定向测试、typecheck、lint 与可行的本地 HTTP 实证 — acceptance: 所有相关命令
+- [x] T5: 运行定向测试、typecheck、lint 与可行的本地 HTTP 实证 — acceptance: 所有相关命令
   PASS，或将无法执行的外部/凭据依赖验证准确记录为未验证 (covers: S2; depends: T1, T2, T3)
-- [ ] T6: 独立 review — acceptance: reviewer 分别确认 spec compliance、correctness 与
+- [x] T6: 独立 review — acceptance: reviewer 分别确认 spec compliance、correctness 与
   codebase consistency，且无 critical finding (covers: S2; depends: T4, T5)
