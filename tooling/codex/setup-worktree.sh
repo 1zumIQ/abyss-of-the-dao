@@ -7,14 +7,17 @@ readonly daoyuan_rust_toolchain="1.92.0"
 readonly daoyuan_rust_target="wasm32-unknown-unknown"
 
 # Third-party runtimes cloned under third-party/ by this script. Each entry is
-# "<relative-dir> <clone-url> <branch>". Keep in sync with the primary
-# checkout's third-party/ remotes; third-party/ is gitignored, so a fresh
-# worktree has nothing to copy from git.
+# "<relative-dir> <clone-url> <branch>". Only upstream-available branches can
+# be cloned: the primary checkout may sit on local-only branches (Daoyuan
+# v2-ts, TauriTavern docs-refresh) that never exist on the remote, so the
+# entries below pin the closest upstream line instead (Daoyuan v2, TauriTavern
+# main). third-party/ is gitignored, so a fresh worktree has nothing to copy
+# from git.
 readonly -a daoyuan_third_party=(
-  'Daoyuan git@github-new:YttriumCarbide/Daoyuan.git v2-ts'
+  'Daoyuan git@github-new:YttriumCarbide/Daoyuan.git v2'
   'JS-Slash-Runner https://github.com/N0VI028/JS-Slash-Runner.git main'
   'SillyTavern https://github.com/SillyTavern/SillyTavern.git release'
-  'TauriTavern https://github.com/Darkatse/TauriTavern.git docs-refresh'
+  'TauriTavern https://github.com/Darkatse/TauriTavern.git main'
 )
 
 daoyuan_log() {
