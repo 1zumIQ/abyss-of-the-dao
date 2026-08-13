@@ -3,6 +3,7 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 
 import { env } from 'cloudflare:workers';
+import { WEBP } from 'image-size/types/webp';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -97,12 +98,28 @@ function isAnimatedPng(bytes: Uint8Array): boolean {
   return false;
 }
 
-function inspectWebpChunks(bytes: Uint8Array): Readonly<{
+function inspectWebpChunks(
+  bytes: Uint8Array,
+  options: Readonly<{ requireExactContainer?: boolean }> = {},
+): Readonly<{
   animated: boolean;
   metadata: boolean;
 }> {
   let animated = false;
   let metadata = false;
+  if (
+    options.requireExactContainer === true
+    && (
+      bytes.byteLength < 12
+      || new DataView(bytes.buffer, bytes.byteOffset + 4, 4).getUint32(0, true) + 8
+        !== bytes.byteLength
+    )
+  ) {
+    throw new WorkshopImageError(
+      'SOURCE_DECODE_FAILED',
+      'WebP container length is invalid',
+    );
+  }
   let offset = 12;
   while (offset + 8 <= bytes.byteLength) {
     const kind = ascii(bytes, offset, 4);
@@ -125,7 +142,52 @@ function inspectWebpChunks(bytes: Uint8Array): Readonly<{
     }
     offset = dataOffset + length + (length % 2);
   }
+  if (options.requireExactContainer === true && offset !== bytes.byteLength) {
+    throw new WorkshopImageError(
+      'SOURCE_DECODE_FAILED',
+      'WebP chunk boundaries are invalid',
+    );
+  }
   return Object.freeze({ animated, metadata });
+}
+
+function inspectNormalizedWebp(bytes: Uint8Array): Readonly<{
+  width: number;
+  height: number;
+}> {
+  try {
+    if (
+      signatureMediaType(bytes) !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+      || !WEBP.validate(bytes)
+    ) {
+      throw new TypeError('Normalized output is not WebP');
+    }
+    const chunks = inspectWebpChunks(bytes, { requireExactContainer: true });
+    if (chunks.animated || chunks.metadata) {
+      throw new TypeError('Normalized output contains forbidden WebP chunks');
+    }
+    const dimensions = WEBP.calculate(bytes);
+    if (
+      !Number.isSafeInteger(dimensions.width)
+      || !Number.isSafeInteger(dimensions.height)
+      || dimensions.width <= 0
+      || dimensions.height <= 0
+      || dimensions.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+      || dimensions.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+    ) {
+      throw new TypeError('Normalized output dimensions are invalid');
+    }
+    return Object.freeze({
+      width: dimensions.width,
+      height: dimensions.height,
+    });
+  } catch (error) {
+    throw new WorkshopImageError(
+      'NORMALIZATION_FAILED',
+      'Normalized image metadata is invalid',
+      { cause: error },
+    );
+  }
 }
 
 async function boundedBytes(
@@ -351,29 +413,19 @@ export async function normalizeWorkshopImage(
   }
   assertBudget(budget);
 
-  const normalizedInfo = requireRasterInfo(
-    await env.IMAGES.info(imageStream(normalized)),
-  );
-  if (
-    normalizedInfo.format !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
-    || normalizedInfo.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-    || normalizedInfo.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
-  ) {
-    throw new WorkshopImageError(
-      'NORMALIZATION_FAILED',
-      'Normalized image metadata is invalid',
-    );
-  }
-  const lqip = await transform(
-    normalized,
-    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-    WORKSHOP_IMAGE_LQIP_MAX_EDGE,
-    70,
-    LQIP_MAX_BYTES,
-  );
+  const normalizedInfo = inspectNormalizedWebp(normalized);
+  const [lqip, digest] = await Promise.all([
+    transform(
+      normalized,
+      WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+      WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+      70,
+      LQIP_MAX_BYTES,
+    ),
+    sha256(normalized),
+  ]);
   assertBudget(budget);
 
-  const digest = await sha256(normalized);
   const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
     // These persisted values are compatibility tokens frozen by the Neon schema.
     normalizerVersion: purpose.data === 'cover'

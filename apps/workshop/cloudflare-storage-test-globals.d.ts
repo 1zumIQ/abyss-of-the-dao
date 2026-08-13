@@ -11,7 +11,9 @@ interface R2Object {
   etag: string;
   httpEtag: string;
   uploaded: Date;
-  checksums: unknown;
+  checksums: {
+    readonly sha256?: ArrayBuffer;
+  };
   httpMetadata?: R2HTTPMetadata;
   customMetadata?: Record<string, string>;
   storageClass: string;
@@ -39,6 +41,7 @@ interface R2Bucket {
         etagMatches?: string;
       };
       httpMetadata?: R2HTTPMetadata;
+      sha256?: string;
     },
   ): Promise<R2Object | null>;
   delete(key: string): Promise<void>;
