@@ -328,6 +328,7 @@ export function LocalPreviewNodeInspector({
   }
 
   const mutationDisabled = checking || pendingOperation !== null;
+  const installedVersion = node.versions.installed;
   const installedPackageVersion = node.kind === 'package'
     ? node.versions.installed
     : null;
@@ -507,11 +508,11 @@ export function LocalPreviewNodeInspector({
             <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
               {nodeKindLabel(node)}
             </Badge>
-            {installedPackageVersion === null ? (
+            {installedVersion === null ? (
               <span className={styles.nodeInspector__uninstalled}>尚未安装</span>
             ) : (
               <Badge className="c-mono" variant="outline">
-                v{installedPackageVersion}
+                v{installedVersion}
               </Badge>
             )}
           </>
