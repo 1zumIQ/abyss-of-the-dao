@@ -9,6 +9,9 @@ import {
   beginImageUploadCommandSchemaV1,
   beginImageUploadCommandSchemaV2,
   begunImageUploadSchemaV1,
+  begunImageUploadSchemaV2,
+  cancelImageUploadCommandSchemaV1,
+  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandSchemaV1,
@@ -90,6 +93,58 @@ describe('Workshop image protocol V1', () => {
       schemaVersion: 3,
       data: { ...legacy.data, purpose: 'asset' },
     })).toThrow();
+  });
+
+  it('adds source media type and opaque grants without breaking historical envelopes', () => {
+    const current = {
+      schemaVersion: 2 as const,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 42,
+        declaredMediaType: 'image/webp' as const,
+        purpose: 'cover' as const,
+      },
+    };
+
+    expect(beginImageUploadCommandCodec.decode(current)).toEqual(current);
+    expect(beginImageUploadCommandSchemaV2.parse(current)).toEqual(current);
+
+    const begun = {
+      schemaVersion: 2 as const,
+      data: {
+        uploadIntentId,
+        serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
+        status: 'reserved' as const,
+        expiresAt: '2026-07-18T12:00:00+00:00',
+        maximumSizeInBytes: 512_000,
+        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
+        uploadGrant: 'opaque-provider-grant',
+      },
+    };
+    expect(begunImageUploadSchemaV2.parse(begun)).toEqual(begun);
+    expect(begunImageUploadSchemaV1.parse({
+      ...begun,
+      schemaVersion: 1,
+    })).not.toHaveProperty('data.uploadGrant');
+  });
+
+  it('validates the owner cancellation command and release horizon response', () => {
+    expect(cancelImageUploadCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: { uploadIntentId, ignored: true },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { uploadIntentId },
+    });
+    expect(cancelledImageUploadSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        uploadIntentId,
+        status: 'cancellation_requested',
+        reservationReleaseAfter: '2026-08-13T12:13:00.000Z',
+      },
+    }).success).toBe(true);
   });
 
   it('normalizes begin and normalize commands to their minimal projections', () => {

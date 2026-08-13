@@ -550,6 +550,7 @@ async function createHarness(options: Readonly<{
       head: unsupported,
       put: unsupported,
       delete: unsupported,
+      issueUploadGrant: unsupported,
       handleUpload: unsupported,
     },
   } satisfies WorkshopBlobPlatformPort;

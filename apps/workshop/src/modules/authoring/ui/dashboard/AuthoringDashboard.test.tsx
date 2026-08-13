@@ -84,8 +84,15 @@ describe('AuthoringDashboard', () => {
   });
 
   it('renders the overview with clickable stats, quota meters and package rows', () => {
+    const emptyDashboard = createUnprovisionedAuthoringDashboard();
     const dashboard = {
-      ...createUnprovisionedAuthoringDashboard(),
+      ...emptyDashboard,
+      usage: {
+        ...emptyDashboard.usage,
+        privateBlobBytes: 3 * 1024 * 1024,
+        privateBlobReservedBytes: 10 * 1024 * 1024,
+        privateBlobUsedBytes: 13 * 1024 * 1024,
+      },
       packages: [
         dashboardPackage({}),
         dashboardPackage({
@@ -120,6 +127,9 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('data-workshop-surface="workspace"');
     expect(markup).toContain('草稿内容');
     expect(markup).toContain('图片空间');
+    expect(markup).toContain('图片空间明细');
+    expect(markup).toContain('实际存储');
+    expect(markup).toContain('上传预留');
     expect(markup).toContain('data-compact="true"');
     expect(markup).toContain('雪景增强');
     expect(markup).toContain('c-dashboard-row__cover');
