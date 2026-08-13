@@ -20,10 +20,11 @@ import type {
 } from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  mapWorkshopModerationHttpError,
+  projectWorkshopModerationHttpError,
   workshopModerationHttpError,
 } from './http';
 
@@ -82,7 +83,10 @@ export function createWorkshopModerationHttpHandlers(
     );
   }
 
-  async function assertPrimarySession(request: Request): Promise<Response | null> {
+  async function assertPrimarySession(
+    request: Request,
+    operation: string,
+  ): Promise<Response | null> {
     try {
       await dependencies.requirePrimarySession(
         request,
@@ -90,7 +94,12 @@ export function createWorkshopModerationHttpHandlers(
       );
       return null;
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'moderation',
+        operation,
+        projectWorkshopModerationHttpError,
+      );
     }
   }
 
@@ -100,7 +109,7 @@ export function createWorkshopModerationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'soft_delete_package');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -134,7 +143,7 @@ export function createWorkshopModerationHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'soft_delete_package', projectWorkshopModerationHttpError);
     }
   }
 
@@ -144,7 +153,7 @@ export function createWorkshopModerationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'restore_package');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -178,7 +187,7 @@ export function createWorkshopModerationHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_package', projectWorkshopModerationHttpError);
     }
   }
 

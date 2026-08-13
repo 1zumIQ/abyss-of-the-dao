@@ -17,6 +17,7 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -184,19 +185,41 @@ export function workshopAuthoringHttpError(
   });
 }
 
-export function mapWorkshopAuthoringHttpError(error: unknown): Response {
+export function workshopAuthoringHttpFailure(
+  code: WorkshopAuthoringHttpErrorCode,
+  status: number,
+): WorkshopHttpFailureOutcome {
+  return Object.freeze({
+    response: workshopAuthoringHttpError(code, status),
+    code,
+    status,
+  });
+}
+
+export function projectWorkshopAuthoringHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopAuthoringHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  let status = 503;
   if (error instanceof WorkshopAuthoringError) {
-    return workshopAuthoringHttpError(error.code, authoringStatuses[error.code]);
+    code = error.code;
+    status = authoringStatuses[error.code];
   }
-  if (error instanceof WorkshopIdentityError) {
+  else if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+      code = 'AUTHENTICATION_REQUIRED';
+      status = 401;
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopAuthoringHttpError('FORBIDDEN', 403);
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
+      status = 403;
     }
   }
-  return workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+  return workshopAuthoringHttpFailure(code, status);
+}
+
+export function mapWorkshopAuthoringHttpError(error: unknown): Response {
+  return projectWorkshopAuthoringHttpError(error).response;
 }
 
 export function workshopAuthoringDataResponse<Data>(

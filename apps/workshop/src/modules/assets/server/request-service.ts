@@ -21,7 +21,10 @@ import type {
   WorkshopClientUploadResult,
   WorkshopPrivateBlobStorePort,
 } from '@/platform/blob';
-import { z } from 'zod';
+import {
+  WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH,
+  workshopClientUploadCallbackUrlSchema,
+} from '@/platform/blob/client';
 
 import type {
   WorkshopImageAssetService,
@@ -30,7 +33,7 @@ import type {
 
 const CLIENT_UPLOAD_TOKEN_MAX_AGE_MS = 10 * 60 * 1_000;
 export const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH =
-  '/workshop/api/internal/blob/upload-completed';
+  WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH;
 
 type WorkshopGenerateClientTokenResult = Extract<
   WorkshopClientUploadResult,
@@ -41,27 +44,8 @@ type WorkshopUploadCompletedResult = Extract<
   Readonly<{ type: 'blob.upload-completed' }>
 >;
 
-export const workshopImageUploadCallbackUrlSchema = z.url().max(2_048).superRefine(
-  (value, context) => {
-    const url = new URL(value);
-    const isLoopback = url.hostname === '127.0.0.1'
-      || url.hostname === 'localhost'
-      || url.hostname === '[::1]';
-    if (
-      (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback))
-      || url.pathname !== WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH
-      || url.search !== ''
-      || url.hash !== ''
-      || url.username !== ''
-      || url.password !== ''
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Workshop image upload callback URL is not trusted',
-      });
-    }
-  },
-);
+export const workshopImageUploadCallbackUrlSchema =
+  workshopClientUploadCallbackUrlSchema;
 
 export type CreateWorkshopImageAssetRequestServiceOptions = Readonly<{
   uploadCallbackUrl: string;

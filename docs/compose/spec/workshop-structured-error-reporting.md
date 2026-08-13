@@ -1,6 +1,6 @@
 ---
 feature: workshop-structured-error-reporting
-status: designed
+status: in-progress
 updated: 2026-08-13
 branch: dev-cf
 commits: pending
@@ -215,8 +215,9 @@ Cloudflare/vinext builds，以及可行的 `preview:workshop:vinext-auth` upload
   报告。
 - 不把预期 browser 网络/表单校验失败、普通 4xx/404、成功 fallback 或 cleanup failure 发送到
   Sentry；“覆盖所有异常”不等于把所有业务结果远程告警。
-- 不修改 upload、Blob/R2、数据库、Registry、auth/session、Workflow 或持久化 JSON schema 来
-  顺便修复日志揭示的独立配置/基础设施问题；独立根因另行报告或修复。
+- 除已定位的 upload-completed callback V1 信任契约不一致外，不修改 Blob/R2 provider、数据库、
+  Registry、auth/session、Workflow 或其它持久化 JSON schema 来顺便修复日志揭示的独立配置/
+  基础设施问题；生产 callback 仍只允许 HTTPS，本地仅放行固定 path 的 loopback HTTP。
 - 不新增 `/` route 来掩盖本地宿主工具产生的轮询 404，也不承诺改写 Next、vinext、Wrangler、
   Cloudflare 或 Vercel 平台自身日志；只保证 Workshop 主动产生的事件默认脱敏。
 - 未经明确授权不向 Sentry 上传 source maps、不部署、不创建远程项目或告警。

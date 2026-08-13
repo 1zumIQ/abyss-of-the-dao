@@ -57,28 +57,10 @@ import {
   type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
+import { reportProjectedWorkshopFailure } from '@/platform/observability/server';
 import { executePublicationWorkflowOperation } from './step-execution';
 
 export const PUBLICATION_WORKFLOW_STEP_MAX_RETRIES = 3;
-
-function safeStepLog(
-  event: 'start' | 'completed' | 'failed',
-  phase: PublicationWorkflowOperationPhase | 'record_failure',
-  address: PublicationWorkflowInputDataV1,
-  workflowRunId: string,
-  generation: number | null,
-  failureCode?: string,
-): void {
-  console.info('[workshop-publication]', {
-    event,
-    phase,
-    releasePublicationId: address.releasePublicationId,
-    attemptId: address.attemptId,
-    workflowRunId,
-    generation,
-    ...(failureCode === undefined ? {} : { failureCode }),
-  });
-}
 
 function parseWorkflowInput(rawArguments: readonly unknown[]): PublicationWorkflowInputDataV1 {
   const parsed = rawArguments.length === 1
@@ -163,7 +145,6 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value>> {
-  safeStepLog('start', phase, address, runId, generation);
   const execution = await executePublicationWorkflowOperation({
     service,
     phase,
@@ -181,17 +162,8 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     );
   }
   if (execution.status === 'failed') {
-    safeStepLog(
-      'failed',
-      phase,
-      address,
-      runId,
-      generation,
-      execution.failure.code,
-    );
     return execution;
   }
-  safeStepLog('completed', phase, address, runId, generation);
   return execution;
 }
 
@@ -407,14 +379,6 @@ export async function recordPublicationExecutionFailureStep(
     phase,
     failure,
   });
-  safeStepLog(
-    'start',
-    'record_failure',
-    address,
-    runId,
-    generation,
-    failure.code,
-  );
   let result: PublicationWorkflowFailureRecordStepResultDataV2;
   if (phase.owner === 'core') {
     try {
@@ -444,14 +408,19 @@ export async function recordPublicationExecutionFailureStep(
       );
     }
   }
-  safeStepLog(
-    'completed',
-    'record_failure',
-    address,
-    runId,
-    generation,
-    failure.code,
-  );
   return publicationWorkflowFailureRecordStepResultCodec.encode(result);
 }
 recordPublicationExecutionFailureStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
+
+export async function reportPublicationWorkflowTerminalFailureStep(
+  projectedError: unknown,
+): Promise<boolean> {
+  'use step';
+
+  return reportProjectedWorkshopFailure(projectedError, {
+    level: 'error',
+    boundary: 'workflow',
+    subsystem: 'publication',
+    operation: 'run_publication_workflow',
+  });
+}

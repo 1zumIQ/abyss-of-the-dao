@@ -46,6 +46,10 @@
       "cloudflare": "./src/platform/providers/cloudflare/maintenance-targets.ts",
       "default": "./src/platform/providers/vercel/maintenance-targets.ts"
     },
+    "#workshop/provider/observability-server": {
+      "cloudflare": "./src/platform/providers/cloudflare/observability-server.ts",
+      "default": "./src/platform/providers/vercel/observability-server.ts"
+    },
     "#workshop/provider/production-access": {
       "cloudflare": "./src/platform/providers/cloudflare/production-access.ts",
       "default": "./src/platform/providers/vercel/production-access.ts"
@@ -184,8 +188,13 @@
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
     "@flags-sdk/vercel": "catalog:",
+    "@logtape/logtape": "catalog:",
+    "@logtape/sentry": "catalog:",
     "@neondatabase/serverless": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
+    "@sentry/core": "catalog:",
+    "@sentry/cloudflare": "catalog:",
+    "@sentry/nextjs": "catalog:",
     "@uiw/react-codemirror": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",

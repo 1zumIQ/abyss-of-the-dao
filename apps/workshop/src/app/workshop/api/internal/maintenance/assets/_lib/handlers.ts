@@ -8,6 +8,7 @@ import type {
 } from '@/modules/assets/server/service';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE,
@@ -181,8 +182,17 @@ export function createWorkshopAssetMaintenanceHttpHandlers(
           },
         },
       );
-    } catch {
-      return errorResponse('SERVICE_UNAVAILABLE', 503);
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'assets',
+        'run_asset_maintenance',
+        () => ({
+          response: errorResponse('SERVICE_UNAVAILABLE', 503),
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+        }),
+      );
     }
   }
 

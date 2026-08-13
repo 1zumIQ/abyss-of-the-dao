@@ -9,7 +9,7 @@ describe('ConfigurationError', () => {
   it('retries the route segment without offering a destructive page reload', () => {
     const reset = vi.fn();
 
-    render(<ConfigurationError reset={reset} />);
+    render(<ConfigurationError error={new Error('safe test error')} reset={reset} />);
 
     fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
 

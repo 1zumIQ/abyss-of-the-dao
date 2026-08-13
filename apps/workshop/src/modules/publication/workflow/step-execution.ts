@@ -8,6 +8,7 @@ import {
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepExecution,
 } from '@/modules/publication/domain';
+import { reportWorkshopFailure } from '@/platform/observability/server';
 
 type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
   classifyFailure(
@@ -57,6 +58,13 @@ export async function executePublicationWorkflowOperation<
       classified.data.failure.retryable
       && options.attempt <= options.maxRetries
     ) {
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'workflow',
+        subsystem: 'publication',
+        operation: `retry_${options.phase}`,
+        retryable: true,
+      });
       return Object.freeze({
         status: 'retry' as const,
         failure: classified.data.failure,

@@ -1,20 +1,45 @@
 import { z } from 'zod';
 
-const canonicalHttpsUrlSchema = z.url().max(4_096).superRefine((value, context) => {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:'
-    || url.username !== ''
-    || url.password !== ''
-    || url.hash !== ''
-    || url.toString() !== value
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Expected one canonical HTTPS URL',
-    });
-  }
-});
+function canonicalUrlSchema(
+  maximumLength: number,
+  message: string,
+  accepts: (url: URL) => boolean,
+) {
+  return z.url().max(maximumLength).superRefine((value, context) => {
+    const url = new URL(value);
+    if (
+      url.username !== ''
+      || url.password !== ''
+      || url.hash !== ''
+      || url.toString() !== value
+      || !accepts(url)
+    ) {
+      context.addIssue({ code: 'custom', message });
+    }
+  });
+}
+
+const canonicalHttpsUrlSchema = canonicalUrlSchema(
+  4_096,
+  'Expected one canonical HTTPS URL',
+  url => url.protocol === 'https:',
+);
+
+export const WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH =
+  '/workshop/api/internal/blob/upload-completed' as const;
+
+export const workshopClientUploadCallbackUrlSchema = canonicalUrlSchema(
+  2_048,
+  'Expected one trusted Workshop upload callback URL',
+  (url) => {
+    const isLoopback = url.hostname === '127.0.0.1'
+      || url.hostname === 'localhost'
+      || url.hostname === '[::1]';
+    return (url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback))
+      && url.pathname === WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH
+      && url.search === '';
+  },
+);
 
 export const workshopR2ClientUploadGrantSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
@@ -26,7 +51,7 @@ export const workshopR2ClientUploadGrantSchemaV1 = z.strictObject({
     'If-None-Match': z.literal('*'),
   }),
   callback: z.strictObject({
-    url: canonicalHttpsUrlSchema,
+    url: workshopClientUploadCallbackUrlSchema,
     authorization: z.string().min(1).max(8_192),
   }),
   tokenPayload: z.string().min(1).max(4_096),

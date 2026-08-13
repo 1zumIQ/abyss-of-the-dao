@@ -15,6 +15,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 
@@ -142,17 +143,32 @@ export function workshopDraftAssetError(
   });
 }
 
-export function mapWorkshopDraftAssetError(error: unknown): Response {
+export function projectWorkshopDraftAssetError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopDraftAssetHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  let status = 503;
   if (error instanceof WorkshopAuthoringError) {
-    return workshopDraftAssetError(error.code, authoringStatuses[error.code]);
+    code = error.code;
+    status = authoringStatuses[error.code];
   }
-  if (error instanceof WorkshopIdentityError) {
+  else if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopDraftAssetError('AUTHENTICATION_REQUIRED', 401);
+      code = 'AUTHENTICATION_REQUIRED';
+      status = 401;
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopDraftAssetError('FORBIDDEN', 403);
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
+      status = 403;
     }
   }
-  return workshopDraftAssetError('SERVICE_UNAVAILABLE', 503);
+  return Object.freeze({
+    response: workshopDraftAssetError(code, status),
+    code,
+    status,
+  });
+}
+
+export function mapWorkshopDraftAssetError(error: unknown): Response {
+  return projectWorkshopDraftAssetError(error).response;
 }
