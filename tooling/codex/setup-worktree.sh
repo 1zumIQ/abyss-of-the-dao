@@ -6,6 +6,20 @@ readonly daoyuan_vercel_scope="mayuworld"
 readonly daoyuan_rust_toolchain="1.92.0"
 readonly daoyuan_rust_target="wasm32-unknown-unknown"
 
+# Third-party runtimes cloned under third-party/ by this script. Each entry is
+# "<relative-dir> <clone-url> <branch>". Only upstream-available branches can
+# be cloned: the primary checkout may sit on local-only branches (Daoyuan
+# v2-ts, TauriTavern docs-refresh) that never exist on the remote, so the
+# entries below pin the closest upstream line instead (Daoyuan v2, TauriTavern
+# main). third-party/ is gitignored, so a fresh worktree has nothing to copy
+# from git.
+readonly -a daoyuan_third_party=(
+  'Daoyuan git@github-new:YttriumCarbide/Daoyuan.git v2'
+  'JS-Slash-Runner https://github.com/N0VI028/JS-Slash-Runner.git main'
+  'SillyTavern https://github.com/SillyTavern/SillyTavern.git release'
+  'TauriTavern https://github.com/Darkatse/TauriTavern.git main'
+)
+
 daoyuan_log() {
   printf '[codex-setup] %s\n' "$*"
 }
@@ -50,6 +64,43 @@ daoyuan_log 'initializing Husky worktree shims'
 [[ -f .husky/_/pre-commit ]] ||
   daoyuan_fail 'Husky did not generate .husky/_/pre-commit'
 
+# Path to the primary checkout: the common Git dir is <primary>/.git whether
+# this script runs in the primary checkout or in a linked worktree.
+daoyuan_primary_checkout() {
+  local common_dir
+  common_dir="$(git rev-parse --git-common-dir)" || return 1
+  ( cd "$common_dir/.." && pwd -P )
+}
+
+# .worktreeinclude normally supplies the gitignored runtime files (Vercel
+# links, local env, Cloudflare env files) before this script runs. The fallback
+# restores any entry the worktree machinery missed from the primary checkout;
+# Cloudflare env files cannot be pulled from Vercel, so this copy is the only
+# way a fresh worktree gets them.
+daoyuan_copy_worktree_runtime_files() {
+  local primary
+  primary="$(daoyuan_primary_checkout)" || return 0
+  [[ -n "${primary:-}" && -d "$primary" && "$primary" != "$daoyuan_repo_root" ]] || return 0
+
+  local include_file="$primary/.worktreeinclude"
+  [[ -f "$include_file" ]] || return 0
+
+  local relative
+  while IFS= read -r relative || [[ -n "$relative" ]]; do
+    relative="${relative%%#*}"
+    relative="$(printf '%s' "$relative" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    [[ -n "$relative" ]] || continue
+    [[ -e "$daoyuan_repo_root/$relative" ]] && continue
+    [[ -f "$primary/$relative" ]] || continue
+    daoyuan_log "copying $relative from primary checkout"
+    mkdir -p "$(dirname "$daoyuan_repo_root/$relative")"
+    cp -p "$primary/$relative" "$daoyuan_repo_root/$relative"
+  done < "$include_file"
+}
+
+daoyuan_log 'restoring runtime files missing from the worktree'
+daoyuan_copy_worktree_runtime_files
+
 daoyuan_ensure_vercel_app() {
   local app_path="$1"
   local project_name="$2"
@@ -83,8 +134,8 @@ daoyuan_ensure_vercel_app() {
   fi
 }
 
-# .worktreeinclude normally supplies these ignored files. The fallback keeps
-# the setup usable when a source checkout lacks one of them.
+# The runtime copy above normally supplies these ignored files; the Vercel link
+# and pull stay as fallbacks for when the primary checkout lacks one of them.
 daoyuan_ensure_vercel_app \
   apps/wiki \
   abyss-of-the-dao \
@@ -97,6 +148,34 @@ daoyuan_ensure_vercel_app \
   apps/scripts \
   abyss-of-the-dao-scripts \
   NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN
+daoyuan_ensure_vercel_app \
+  apps/check-ip \
+  check-ip \
+  VERCEL_OIDC_TOKEN
+
+# third-party/ is gitignored and never tracked, so each worktree must clone the
+# local runtimes itself. Existing checkouts are reused untouched.
+daoyuan_ensure_third_party() {
+  local entry dir url branch
+  for entry in "${daoyuan_third_party[@]}"; do
+    read -r dir url branch <<< "$entry"
+    if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
+      daoyuan_log "reusing third-party/$dir"
+    elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
+      daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
+    else
+      # third-party/ is gitignored, so a fresh worktree has no directory for
+      # git clone to create its checkout in.
+      mkdir -p "$daoyuan_repo_root/third-party"
+      daoyuan_log "cloning third-party/$dir ($branch)"
+      git clone --single-branch --branch "$branch" \
+        "$url" "$daoyuan_repo_root/third-party/$dir"
+    fi
+  done
+}
+
+daoyuan_log 'ensuring third-party local runtimes'
+daoyuan_ensure_third_party
 
 daoyuan_require_command rustup
 daoyuan_log "ensuring Rust $daoyuan_rust_toolchain and Workshop WASM tooling"
