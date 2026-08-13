@@ -7,12 +7,16 @@
   opacity: 1;
 }
 
-.c-route-modal-opening > .l-modal-backdrop > * {
+.c-route-modal-opening
+  > .l-modal-backdrop
+  > :not(.l-modal-backdrop__surface) {
   opacity: 0;
   animation: c-route-modal-opening-reveal 120ms ease-out 100ms forwards;
 }
 
-.c-route-modal-opening--with-image > .l-modal-backdrop > * {
+.c-route-modal-opening--with-image
+  > .l-modal-backdrop
+  > :not(.l-modal-backdrop__surface) {
   opacity: 1;
   animation: none;
 }
@@ -28,7 +32,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-route-modal-opening > .l-modal-backdrop > * {
+  .c-route-modal-opening
+    > .l-modal-backdrop
+    > :not(.l-modal-backdrop__surface) {
     animation-duration: 0s;
   }
 }

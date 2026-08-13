@@ -1,12 +1,30 @@
 @media (max-width: 45rem) {
-  .l-modal-backdrop {
-    /* Keep the transient overlay on one viewport-sized render surface. Modal
-       resize damage is then resolved inside this surface, never against page
-       tiles that remain underneath it. */
+  .l-modal-backdrop--layered {
+    /* Keep the dimmer independent from modal resize damage. The dynamic flow
+       can repaint without invalidating the viewport surface above the page. */
     isolation: isolate;
+    background: transparent;
+  }
+
+  .l-modal-backdrop__surface {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-local-bg);
+    display: block;
     contain: paint;
+    background: var(--modal-backdrop);
+    /* This layer contains only the static dimmer. Unlike promoting the
+       backdrop container, modal resize damage can never invalidate it. */
     transform: translateZ(0);
     will-change: transform;
+    pointer-events: none;
+  }
+
+  .l-modal-backdrop--layered > .l-modal-wrapper {
+    z-index: var(--z-local-fg);
+  }
+
+  .l-modal-backdrop {
     display: flex;
     flex-direction: column;
     align-items: center;

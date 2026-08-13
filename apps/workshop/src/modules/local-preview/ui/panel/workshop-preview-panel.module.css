@@ -21,40 +21,7 @@
 }
 
 .dockHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
-}
-
-.dockTitle {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.dockTitleLine {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.dockTitleLine h2 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-}
-
-.dockTitle > p {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dockBody {
@@ -88,131 +55,30 @@
   font-size: var(--text-xs);
 }
 
-.filePanel {
-  min-width: 0;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.filePanel {
-  display: grid;
-  align-content: start;
-}
-
-.filePanel {
-  background:
-    linear-gradient(145deg, var(--gold-softer), transparent 58%),
-    var(--panel);
-}
-
-.componentHead {
+/* 页头下的文件状态条:文件名状态 + 右侧提示,随 setup 槽渲染。 */
+.fileStrip {
   display: flex;
-  align-items: flex-start;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 0.0625rem solid var(--line);
-}
-
-.componentHead h2 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.componentHead p {
-  max-width: 38rem;
-  margin: var(--space-1) 0 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-.fileBody {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-5) var(--space-4);
-}
-
-.filePanel[data-compact="true"] .fileBody {
-  padding-block-start: var(--space-4);
-}
-
-.filePanel[data-compact="true"] {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(10rem, auto) max-content;
-  grid-template-areas:
-    "heading filename action"
-    "heading note action";
-  min-height: 4rem;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) var(--space-4);
-}
-
-.filePanel[data-compact="true"] .componentHead {
-  grid-area: heading;
-  padding: 0;
-  border: 0;
-}
-
-.filePanel[data-compact="true"] .fileBody {
-  display: block;
-  grid-area: action;
-  align-items: center;
-  padding: 0;
-}
-
-.filePanel[data-compact="true"] .fileName {
-  grid-area: filename;
-  align-self: end;
-}
-
-.filePanel[data-compact="true"]:not([data-has-card]) .fileName {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: center;
-}
-
-.filePanel[data-compact="true"] .replaceNote {
-  grid-area: note;
-  align-self: start;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
-.filePicker {
-  display: inline-flex;
-  width: fit-content;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  padding-inline: var(--space-4);
-  border: 0.0625rem solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--primary-foreground);
-  background: var(--gold);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  white-space: nowrap;
+/* 页头文件选择按钮:与 Tavern「读取当前角色」同组件同 variant(label
+   无原生 :disabled,禁用态与 pointer 光标在此补充)。 */
+.filePickerButton {
   cursor: pointer;
-  transition: background 140ms ease, transform 100ms ease;
 }
 
-.filePicker:hover {
-  background: var(--gold-bright);
-}
-
-.filePicker:active {
-  transform: translateY(0.0625rem);
-}
-
-.filePicker[data-disabled="true"] {
+.filePickerButton[data-disabled="true"] {
   opacity: 0.58;
   pointer-events: none;
 }
 
-.filePicker:has(+ .fileInput:focus-visible) {
+/* label 自身不可聚焦,键盘焦点落在隐藏 input 上时给 label 画焦点环。 */
+.filePickerButton:has(+ .fileInput:focus-visible) {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
 }
@@ -240,11 +106,15 @@
   white-space: nowrap;
 }
 
-.replaceNote {
-  margin: var(--space-4) var(--space-5) var(--space-5);
-  color: var(--warning);
+.fileHint {
+  flex: 0 0 auto;
+  color: var(--text-faint);
   font-size: var(--text-xs);
-  line-height: 1.6;
+  line-height: 1.55;
+}
+
+.fileHint[data-tone="warning"] {
+  color: var(--warning);
 }
 
 .previewActions {
@@ -258,15 +128,46 @@
   background: var(--panel-soft);
 }
 
+/* 页头裸变体:与 picker 同排的内联按钮组,不保留条状 chrome;
+   `data-variant` 选择器优先级高于下方移动端 `.previewActions` 规则。 */
+.previewActions[data-variant="bare"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .previewActions__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.previewActions > span {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
+/* 撤销按钮:icon 按钮,可撤销次数为贴右上角的圆形计数徽标。 */
+.undoButton {
+  position: relative;
+}
+
+.undoButton__badge {
+  position: absolute;
+  inset-block-start: -0.3125rem;
+  inset-inline-end: -0.3125rem;
+  display: inline-flex;
+  min-width: 1rem;
+  height: 1rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-full);
+  color: var(--primary-foreground);
+  background: var(--gold);
+  font-size: 0.625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 0.125rem var(--panel-raised);
 }
 
 .graphLoading {
@@ -295,8 +196,6 @@
     display: none;
   }
 
-  .dockHead,
-  .componentHead,
   .previewActions {
     align-items: stretch;
     flex-direction: column;
@@ -323,42 +222,6 @@
 
   .dockActions [data-slot="button"] {
     width: 100%;
-  }
-
-  .filePicker {
-    width: 100%;
-  }
-
-  .filePanel[data-compact="true"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
-    grid-template-areas:
-      "heading filename"
-      "action action"
-      "note note";
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
-  }
-
-  .filePanel[data-compact="true"] .componentHead p {
-    line-height: 1.45;
-  }
-
-  .filePanel[data-compact="true"] .fileName {
-    max-width: min(42vw, 11rem);
-    align-self: start;
-    padding-block-start: 0.1rem;
-    text-align: end;
-  }
-
-  .filePanel[data-compact="true"]:not([data-has-card]) .fileName {
-    grid-area: filename;
-    align-self: start;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .filePicker {
-    transition: none;
   }
 }
 

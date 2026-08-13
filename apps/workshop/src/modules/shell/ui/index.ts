@@ -15,6 +15,7 @@ export * from './WorkshopLoginAction';
 export * from './WorkshopLandingPageIntro';
 export * from './WorkshopOverlay';
 export * from './WorkshopRouteError';
+export * from './WorkshopSectionHead';
 export * from './WorkshopStaleData';
 export * from './WorkshopShell';
 export * from './useWorkshopBrowserAuth';

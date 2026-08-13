@@ -32,6 +32,7 @@ import {
   WorkshopLocalPreviewDetailCancelledError,
   WorkshopLocalPreviewDetailError,
   WorkshopPreviewActionSupersededError,
+  WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
@@ -924,7 +925,8 @@ export class WorkshopPreviewSession {
         await this.#registryBytes.loadForWorker(),
       );
     } catch (error) {
-      throw new WorkshopPreviewWorkerActionError(
+      throw new WorkshopPreviewBootstrapError(
+        'registry-load',
         error instanceof RegistrySnapshotFreshnessError
           && error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
           ? 'SNAPSHOT_EXPIRED'
@@ -934,11 +936,27 @@ export class WorkshopPreviewSession {
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
-    const state = await this.#dispatch({
-      kind: 'bootstrap-registry',
-      descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
-      indexBytes: Uint8Array.from(loaded.indexBytes),
-    });
+    let state: WorkshopPreviewWorkerViewStateV4;
+    try {
+      state = await this.#dispatch({
+        kind: 'bootstrap-registry',
+        descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
+        indexBytes: Uint8Array.from(loaded.indexBytes),
+      });
+    } catch (error) {
+      if (
+        error instanceof WorkshopPreviewActionSupersededError
+        || error instanceof WorkshopPreviewSessionTerminatedError
+      ) {
+        throw error;
+      }
+      throw new WorkshopPreviewBootstrapError(
+        'worker-bootstrap',
+        error instanceof WorkshopPreviewWorkerActionError
+          ? error.workerCode
+          : null,
+      );
+    }
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
@@ -950,7 +968,12 @@ export class WorkshopPreviewSession {
   #ensureWorker(): WorkshopPreviewWorkerLike {
     if (this.#terminated) throw new WorkshopPreviewSessionTerminatedError();
     if (this.#worker) return this.#worker;
-    const worker = this.#workerFactory();
+    let worker: WorkshopPreviewWorkerLike;
+    try {
+      worker = this.#workerFactory();
+    } catch {
+      throw new WorkshopPreviewBootstrapError('worker-construction');
+    }
     worker.addEventListener('message', this.#onWorkerMessage);
     worker.addEventListener('error', this.#onWorkerError);
     worker.addEventListener('messageerror', this.#onWorkerMessageError);
@@ -1216,7 +1239,11 @@ export class WorkshopPreviewSession {
   }
 
   #canContinueWithGenericPreview(error: unknown): boolean {
-    return error instanceof WorkshopPreviewWorkerActionError
+    return (
+      error instanceof WorkshopPreviewWorkerActionError
+      || error instanceof WorkshopPreviewBootstrapError
+    )
+      && error.workerCode !== null
       && (
         error.workerCode === 'REGISTRY_INVALID'
         || error.workerCode === 'SNAPSHOT_EXPIRED'

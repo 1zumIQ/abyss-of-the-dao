@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  WorkshopPreviewBootstrapError,
   WorkshopPreviewSession,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
@@ -25,6 +26,7 @@ import {
   useWorkshopPreview,
   useWorkshopPreviewClient,
   useWorkshopPreviewPackageSelection,
+  type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewProvider';
 
@@ -128,6 +130,13 @@ function PreviewProbe({ location }: Readonly<{ location: string }>) {
       <output data-testid="registry-source">
         {preview.registrySnapshotSource ?? 'none'}
       </output>
+      <output data-testid="error-code">{preview.error?.code ?? 'none'}</output>
+      <output data-testid="error-stage">{preview.error?.stage ?? 'none'}</output>
+      <output data-testid="error-retryable">
+        {preview.error?.retryable === undefined
+          ? 'none'
+          : String(preview.error.retryable)}
+      </output>
       <button type="button" onClick={() => void preview.actions.start()}>
         start preview
       </button>
@@ -150,6 +159,25 @@ function PreviewIntentProbe() {
       >
         add package
       </button>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
+function RepairOutcomeProbe() {
+  const preview = useWorkshopPreview();
+  const [outcome, setOutcome] = useState<WorkshopPreviewRepairOutcome | null>(null);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          void preview.actions.repair().then(setOutcome);
+        }}
+      >
+        repair preview
+      </button>
+      <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
       {preview.error ? <p role="alert">{preview.error.message}</p> : null}
     </div>
   );
@@ -345,7 +373,53 @@ describe('Workshop preview React session boundary', () => {
       );
     });
     expect(document.body).not.toHaveTextContent(privateDetail);
+    expect(screen.getByTestId('error-code')).toHaveTextContent(
+      'registry-unavailable',
+    );
+    expect(screen.getByTestId('error-stage')).toHaveTextContent('registry-load');
+    expect(screen.getByTestId('error-retryable')).toHaveTextContent('true');
   });
+
+  it.each([
+    ['session-module-load', 'SESSION_MODULE_LOAD_FAILED', true],
+    ['session-create', 'SESSION_CREATE_FAILED', true],
+    ['worker-construction', 'WORKER_CONSTRUCTION_FAILED', false],
+    ['registry-load', 'REGISTRY_LOAD_FAILED', true],
+    ['worker-bootstrap', 'WORKER_BOOTSTRAP_FAILED', false],
+  ] as const)(
+    'keeps the generic UI copy while exposing safe %s diagnostics',
+    async (stage, code, retryable) => {
+      const privateDetail = `https://private.example/${stage}?secret=value`;
+      const createSession = () => {
+        throw new WorkshopPreviewBootstrapError(stage);
+      };
+      render(
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="directory" />
+        </WorkshopPreviewSessionBoundary>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+        '检查没有完成',
+      ));
+      expect(screen.getByTestId('error-code')).toHaveTextContent(
+        'check-incomplete',
+      );
+      expect(screen.getByTestId('error-stage')).toHaveTextContent(stage);
+      expect(screen.getByTestId('error-retryable')).toHaveTextContent(
+        String(retryable),
+      );
+      expect(new WorkshopPreviewBootstrapError(stage)).toMatchObject({
+        code,
+        stage,
+        retryable,
+      });
+      expect(String(new WorkshopPreviewBootstrapError(stage)))
+        .not.toContain(privateDetail);
+      expect(document.body).not.toHaveTextContent(privateDetail);
+    },
+  );
 
   it('coalesces concurrent first starts behind one lazy session', async () => {
     const fakeWorker = createRespondingWorker();
@@ -558,5 +632,63 @@ describe('Workshop preview React session boundary', () => {
       await Promise.resolve();
     });
     expect(listeners.size).toBe(0);
+  });
+
+  it('reports repair outcome from the session undo depth change', async () => {
+    let currentState = READY_STATE;
+    let pendingChange = true;
+    const listeners = new Set<() => void>();
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        getSnapshot: () => currentState,
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        repair: async () => {
+          if (pendingChange) {
+            pendingChange = false;
+            currentState = { ...READY_STATE, undoDepth: 1 };
+          }
+          for (const listener of listeners) listener();
+          return currentState;
+        },
+      })
+    ));
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <RepairOutcomeProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('applied');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('unchanged');
+    });
+  });
+
+  it('reports repair as failed when the session rejects', async () => {
+    const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
+      createTestPreviewSessionPort({
+        repair: async () => {
+          throw new Error('repair rejected');
+        },
+      })
+    ));
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <RepairOutcomeProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'repair preview' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
+    });
   });
 });

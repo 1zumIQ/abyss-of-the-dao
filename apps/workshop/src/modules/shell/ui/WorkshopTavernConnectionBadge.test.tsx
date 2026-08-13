@@ -18,6 +18,8 @@ describe('workshopTavernConnectionLabel', () => {
       .toEqual({ label: '连接 Tavern 中', variant: 'outline' });
     expect(workshopTavernConnectionLabel('ready'))
       .toEqual({ label: 'Tavern 已连接', variant: 'secondary' });
+    expect(workshopTavernConnectionLabel('failed'))
+      .toEqual({ label: 'Tavern 连接失败', variant: 'destructive' });
     expect(workshopTavernConnectionLabel('invalidated'))
       .toEqual({ label: 'Tavern 已失效', variant: 'destructive' });
   });
@@ -37,6 +39,10 @@ describe('WorkshopTavernConnectionBadge', () => {
     view.rerender(<WorkshopTavernConnectionBadge status="ready" />);
     expect(screen.getByText('Tavern 已连接').closest('[data-state]'))
       .toHaveAttribute('data-state', 'ready');
+
+    view.rerender(<WorkshopTavernConnectionBadge status="failed" />);
+    expect(screen.getByText('Tavern 连接失败').closest('[data-state]'))
+      .toHaveAttribute('data-state', 'failed');
 
     view.rerender(<WorkshopTavernConnectionBadge status="invalidated" />);
     expect(screen.getByText('Tavern 已失效').closest('[data-state]'))

@@ -117,12 +117,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
 
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
-    expect(fixture.bridge.connect).not.toHaveBeenCalled();
-    expect(screen.queryByText('连接 Tavern 中')).not.toBeInTheDocument();
-
-    act(() => {
-      fixture.bridge.connect();
-    });
+    await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('连接 Tavern 中')).toBeInTheDocument();
 
     act(() => {
@@ -134,6 +129,14 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     });
     expect(screen.getByText('Tavern 已连接').closest('[data-state]'))
       .toHaveAttribute('data-state', 'ready');
+
+    act(() => {
+      fixture.publish({
+        status: 'failed',
+        reason: 'controller-incompatible',
+      });
+    });
+    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
 
     act(() => {
       fixture.publish({ status: 'invalidated', reason: 'closed' });

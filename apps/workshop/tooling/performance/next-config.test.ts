@@ -13,7 +13,9 @@ type WorkshopNextConfigModule = Readonly<{
     phase: string,
     context: object,
   ): Promise<Readonly<{
-    env?: Readonly<Record<string, string>>;
+    compiler?: Readonly<{
+      define?: Readonly<Record<string, string>>;
+    }>;
   }>>;
 }>;
 
@@ -43,9 +45,11 @@ describe('Workshop Next build trust boundary', () => {
     const configModule = await importNextConfig('secretless');
     const config = await configModule.default('phase-test', {});
 
-    expect(config.env).toMatchObject({
-      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY: '',
-      NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL: '',
+    expect(config.compiler?.define).toMatchObject({
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY':
+        '',
+      'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_CONTENT_BASE_URL':
+        '',
     });
   });
 

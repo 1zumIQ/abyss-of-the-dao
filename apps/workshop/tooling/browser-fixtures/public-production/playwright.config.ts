@@ -3,9 +3,16 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 const workshopRoot = fileURLToPath(new URL('../../..', import.meta.url));
+const port = Number(process.env.DAOYUAN_WORKSHOP_PUBLIC_PRODUCTION_PORT ?? 3_001);
+
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error('DAOYUAN_WORKSHOP_PUBLIC_PRODUCTION_PORT must be a valid TCP port');
+}
+
+const baseURL = `http://127.0.0.1:${port}`;
 const baseUse = {
   ...devices['Desktop Chrome'],
-  baseURL: 'http://127.0.0.1:3001',
+  baseURL,
 } as const;
 
 export default defineConfig({
@@ -66,10 +73,10 @@ export default defineConfig({
   },
   webServer: {
     command:
-      'pnpm exec tsx tooling/http/serve-public-route-production-fixture.ts --port=3001',
+      `pnpm exec tsx tooling/http/serve-public-route-production-fixture.ts --port=${port}`,
     cwd: workshopRoot,
     reuseExistingServer: false,
     timeout: 30_000,
-    url: 'http://127.0.0.1:3001/workshop/configurations',
+    url: `${baseURL}/workshop/configurations`,
   },
 });

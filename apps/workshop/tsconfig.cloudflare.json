@@ -9,6 +9,7 @@
     }
   },
   "include": [
+    "src/**/*.d.ts",
     "vinext-worker-entry.d.ts",
     "worker-configuration.d.ts",
     "src/platform/blob/server/r2-*.ts",
