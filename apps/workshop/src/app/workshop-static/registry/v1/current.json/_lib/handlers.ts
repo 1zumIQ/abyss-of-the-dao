@@ -151,7 +151,7 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
         operation: 'read_registry_current_pointer',
         httpStatus: response.status,
         method: includeBody ? 'GET' : 'HEAD',
-      });
+      }, request);
       return response;
     }
   }

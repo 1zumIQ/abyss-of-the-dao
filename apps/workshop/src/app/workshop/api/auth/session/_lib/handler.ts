@@ -81,6 +81,7 @@ export function createWorkshopSessionHandler(
             'Content-Length': '0',
           },
         }),
+        request,
       );
     }
   };

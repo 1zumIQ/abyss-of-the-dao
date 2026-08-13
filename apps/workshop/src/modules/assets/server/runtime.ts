@@ -30,13 +30,24 @@ import {
 const PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 const publicSiteOriginSchema = z.string().trim().min(1).max(2_048).url();
 
+const workshopImageAssetRuntimeConfigurationErrorIdentities = new WeakSet<object>();
+
 export class WorkshopImageAssetRuntimeConfigurationError extends Error {
   readonly code = 'WORKSHOP_IMAGE_ASSET_RUNTIME_CONFIGURATION_INVALID';
 
   constructor(readonly variableName: typeof PUBLIC_SITE_ORIGIN_VARIABLE) {
     super('Workshop image asset runtime configuration is invalid');
     this.name = 'WorkshopImageAssetRuntimeConfigurationError';
+    workshopImageAssetRuntimeConfigurationErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopImageAssetRuntimeConfigurationError(
+  error: unknown,
+): error is WorkshopImageAssetRuntimeConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopImageAssetRuntimeConfigurationErrorIdentities.has(error);
 }
 
 export type WorkshopImageAssetMaintenanceService = Readonly<Pick<

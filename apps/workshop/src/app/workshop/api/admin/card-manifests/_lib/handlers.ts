@@ -64,6 +64,7 @@ export function createWorkshopCardManifestAdminHttpHandlers(
           'administration',
           'get_card_manifest',
           projectWorkshopPublisherAdminHttpError,
+          request,
         );
       }
     },

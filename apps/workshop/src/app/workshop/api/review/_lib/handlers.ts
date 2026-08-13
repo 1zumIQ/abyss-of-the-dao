@@ -306,7 +306,7 @@ export function createWorkshopReviewHttpHandlers(
         data: queue,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'list_queue', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'list_queue', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -333,7 +333,7 @@ export function createWorkshopReviewHttpHandlers(
         data: detail,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -364,7 +364,7 @@ export function createWorkshopReviewHttpHandlers(
         { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_section', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_section', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -395,7 +395,7 @@ export function createWorkshopReviewHttpHandlers(
         },
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_readme', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_readme', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -445,6 +445,7 @@ export function createWorkshopReviewHttpHandlers(
           'review',
           'get_submission_entry',
           projectWorkshopReviewHttpError,
+          request,
         ),
       );
     }
@@ -477,7 +478,7 @@ export function createWorkshopReviewHttpHandlers(
         },
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_style', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_style', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -520,7 +521,7 @@ export function createWorkshopReviewHttpHandlers(
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'acquire_claim', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'acquire_claim', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -559,7 +560,7 @@ export function createWorkshopReviewHttpHandlers(
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'release_claim', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'release_claim', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -598,7 +599,7 @@ export function createWorkshopReviewHttpHandlers(
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'decide_submission', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'decide_submission', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -625,7 +626,7 @@ export function createWorkshopReviewHttpHandlers(
         data: diff,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_diff', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_submission_diff', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -652,7 +653,7 @@ export function createWorkshopReviewHttpHandlers(
         data: rejection,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_rejection', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_rejection', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -694,7 +695,7 @@ export function createWorkshopReviewHttpHandlers(
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'create_rejected_revision', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'create_rejected_revision', projectWorkshopReviewHttpError, request);
     }
   }
 
@@ -737,7 +738,7 @@ export function createWorkshopReviewHttpHandlers(
         },
       });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_asset_preview', projectWorkshopReviewHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'review', 'get_asset_preview', projectWorkshopReviewHttpError, request);
     }
   }
 

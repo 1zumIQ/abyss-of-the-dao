@@ -112,6 +112,7 @@ export function createWorkshopPublicationHttpHandlers(
         'publication',
         'get_publication_status',
         projectWorkshopPublicationHttpError,
+        request,
       );
     }
   }
@@ -159,6 +160,7 @@ export function createWorkshopPublicationHttpHandlers(
         'publication',
         'retry_publication',
         projectWorkshopPublicationHttpError,
+        request,
       );
     }
   }

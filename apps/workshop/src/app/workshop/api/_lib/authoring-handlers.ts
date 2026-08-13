@@ -165,6 +165,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         type === 'mod' ? 'create_mod' : 'create_dlc',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -200,6 +201,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         'create_next_version',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -235,6 +237,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         'delete_unpublished_package',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -277,6 +280,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         options.operation,
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -335,6 +339,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         'create_entry',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -382,6 +387,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         options.operation,
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -416,6 +422,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         'create_portrait_variant',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -451,6 +458,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         'delete_portrait_variant',
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }
@@ -497,6 +505,7 @@ export function createWorkshopAuthoringHttpHandlers(
         'authoring',
         options.operation,
         projectWorkshopAuthoringHttpError,
+        request,
       );
     }
   }

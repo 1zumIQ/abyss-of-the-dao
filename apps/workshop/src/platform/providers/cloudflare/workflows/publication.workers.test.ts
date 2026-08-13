@@ -201,5 +201,12 @@ it('bounds retries at three and records the classified failure', async () => {
     level: 'error',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
+    error: {
+      kind: 'PublicationWorkflowTerminalError',
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      classification: 'infrastructure',
+      phase: 'plan_objects',
+      retryable: true,
+    },
   });
 });

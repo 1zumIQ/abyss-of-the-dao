@@ -199,6 +199,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
         }),
+        request,
       );
     }
   }
@@ -219,6 +220,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         'administration',
         operation,
         projectWorkshopPublisherAdminHttpError,
+        request,
       );
     }
   }
@@ -241,7 +243,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_publishers', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_publishers', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -269,7 +271,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'get_publisher', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'get_publisher', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -297,7 +299,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_punishments', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_punishments', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -325,7 +327,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_releases', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_releases', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -353,7 +355,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_role_history', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_role_history', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -391,7 +393,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'set_publisher_status', projectWorkshopPublisherAdminHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'set_publisher_status', projectWorkshopPublisherAdminHttpError, request);
     }
   }
 
@@ -446,6 +448,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         'administration',
         operation,
         projectWorkshopPublisherAdminHttpError,
+        request,
       );
     }
   }

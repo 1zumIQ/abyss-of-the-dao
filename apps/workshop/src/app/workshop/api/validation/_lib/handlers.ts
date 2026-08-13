@@ -151,6 +151,7 @@ export function createWorkshopValidationHttpHandlers(
         'validation',
         'validate_draft',
         projectWorkshopValidationHttpError,
+        request,
       );
     }
   }
@@ -190,6 +191,7 @@ export function createWorkshopValidationHttpHandlers(
         'validation',
         'get_validation_run',
         projectWorkshopValidationHttpError,
+        request,
       );
     }
   }
@@ -231,6 +233,7 @@ export function createWorkshopValidationHttpHandlers(
         'validation',
         'submit_draft',
         projectWorkshopValidationHttpError,
+        request,
       );
     }
   }

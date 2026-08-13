@@ -16,7 +16,7 @@ export function createWorkshopMaintenanceFailureReporter(
   target: WorkshopMaintenanceTarget,
   report: typeof reportWorkshopFailure = reportWorkshopFailure,
 ): WorkshopMaintenanceFailureReporter {
-  return (_request, error) => {
+  return (request, error) => {
     try {
       report(error, {
         boundary: 'maintenance',
@@ -24,7 +24,7 @@ export function createWorkshopMaintenanceFailureReporter(
         operation: `run_${target.replace('-', '_')}_maintenance`,
         httpStatus: 503,
         httpCode: 'SERVICE_UNAVAILABLE',
-      });
+      }, request);
     } catch {
       // Maintenance responses must not depend on diagnostics.
     }

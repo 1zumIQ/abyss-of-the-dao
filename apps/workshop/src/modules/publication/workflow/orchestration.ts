@@ -23,6 +23,7 @@ import {
   type PublicationWorkflowResultEnvelopeV1,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
+import { PublicationWorkflowTerminalError } from './terminal-error';
 
 type DurableWorkflowBoundaryCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
@@ -93,7 +94,7 @@ async function stopAfterRecordedFailure(
   if (recorded.status === 'recovered_succeeded') {
     return steps.fatal('Publication failure recovery is invalid for this phase');
   }
-  throw new Error('Release publication failed safely');
+  throw new PublicationWorkflowTerminalError(phase, failed.failure);
 }
 
 async function recoverOrStopAfterPublishFailure(
@@ -103,13 +104,20 @@ async function recoverOrStopAfterPublishFailure(
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
   steps: PublicationWorkflowSteps,
 ): Promise<PublicationWorkflowPublishRegistryResult> {
-  const recorded = await recordExecutionFailure(input, generation, {
+  const phase = {
     owner: 'registry',
     phase: 'publish_registry_snapshot',
     registryRequestId,
-  }, failed, steps);
+  } as const;
+  const recorded = await recordExecutionFailure(
+    input,
+    generation,
+    phase,
+    failed,
+    steps,
+  );
   if (recorded.status === 'recovered_succeeded') return recorded.value;
-  throw new Error('Release publication failed safely');
+  throw new PublicationWorkflowTerminalError(phase, failed.failure);
 }
 
 export async function runReleasePublicationWorkflow(

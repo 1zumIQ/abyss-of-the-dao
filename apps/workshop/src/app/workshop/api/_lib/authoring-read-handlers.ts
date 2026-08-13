@@ -140,6 +140,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
         'authoring',
         options.operation,
         mapReadError,
+        request,
       );
     }
   }
@@ -175,6 +176,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
         'authoring',
         'get_dashboard',
         mapReadError,
+        request,
       );
     }
   }
@@ -320,6 +322,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
         'authoring',
         'get_validation_findings',
         mapReadError,
+        request,
       );
     }
   }

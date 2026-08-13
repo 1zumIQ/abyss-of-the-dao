@@ -161,6 +161,7 @@ export function createWorkshopPublicationCleanupMaintenanceHttpHandlers(
           status: 503,
           code: 'SERVICE_UNAVAILABLE',
         }),
+        request,
       );
     }
   }

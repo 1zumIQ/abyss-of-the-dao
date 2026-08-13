@@ -3,20 +3,20 @@ import { z } from 'zod';
 function canonicalUrlSchema(
   maximumLength: number,
   message: string,
-  accepts: (url: URL) => boolean,
+  accepts: (url: URL, source: string) => boolean,
 ) {
-  return z.url().max(maximumLength).superRefine((value, context) => {
-    const url = new URL(value);
-    if (
-      url.username !== ''
-      || url.password !== ''
-      || url.hash !== ''
-      || url.toString() !== value
-      || !accepts(url)
-    ) {
-      context.addIssue({ code: 'custom', message });
+  return z.string().max(maximumLength).refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.username === ''
+        && url.password === ''
+        && url.hash === ''
+        && url.toString() === value
+        && accepts(url, value);
+    } catch {
+      return false;
     }
-  });
+  }, message);
 }
 
 const canonicalHttpsUrlSchema = canonicalUrlSchema(
@@ -31,13 +31,15 @@ export const WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH =
 export const workshopClientUploadCallbackUrlSchema = canonicalUrlSchema(
   2_048,
   'Expected one trusted Workshop upload callback URL',
-  (url) => {
+  (url, source) => {
     const isLoopback = url.hostname === '127.0.0.1'
       || url.hostname === 'localhost'
       || url.hostname === '[::1]';
     return (url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback))
       && url.pathname === WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH
-      && url.search === '';
+      && url.search === ''
+      && !source.includes('?')
+      && !source.includes('#');
   },
 );
 

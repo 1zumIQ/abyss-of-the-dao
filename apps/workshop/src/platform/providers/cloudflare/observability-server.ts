@@ -6,32 +6,57 @@ import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
 import type { WorkshopFailureContext } from '@/platform/observability';
-import { readWorkshopSentryDsn } from '@/platform/observability';
+import {
+  readWorkshopFailureEnvironment,
+  readWorkshopSentryDsn,
+} from '@/platform/observability';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
 } from '@/platform/observability/server';
 import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server';
+import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
 
+function withProviderRequestId(
+  context: WorkshopFailureContext,
+  request?: Request,
+): WorkshopFailureContext {
+  if (context.requestId !== undefined || request === undefined) return context;
+  const requestId = readWorkshopProviderRequestId(request);
+  return requestId === null ? context : { ...context, requestId };
+}
+
 export function workshopCloudflareSentryOptions(
   environment: unknown,
-): CloudflareOptions | undefined {
+): CloudflareOptions {
   const candidate = typeof environment === 'object' && environment !== null
     ? environment as Readonly<Record<string, string | undefined>>
     : {};
   const dsn = readWorkshopSentryDsn(candidate);
   sentryEnabled = dsn !== null;
   return dsn === null
-    ? undefined
+    ? {
+        enabled: false,
+        sendClientReports: false,
+        defaultIntegrations: false,
+        skipOpenTelemetrySetup: true,
+      }
     : {
         dsn,
         sendDefaultPii: false,
-        tracesSampleRate: 0,
+        sendClientReports: false,
         enableLogs: false,
+        defaultIntegrations: false,
+        skipOpenTelemetrySetup: true,
+        enableRpcTracePropagation: false,
+        tracePropagationTargets: [],
+        debug: false,
+        spotlight: false,
         beforeSend: sanitizeWorkshopSentryEvent,
+        beforeSendTransaction: () => null,
         beforeBreadcrumb: () => null,
       };
 }
@@ -39,12 +64,19 @@ export function workshopCloudflareSentryOptions(
 export function workshopCloudflareWorkflowSentryOptions(
   environment: CloudflareEnv,
 ): CloudflareOptions {
-  return workshopCloudflareSentryOptions(environment) ?? { enabled: false };
+  return workshopCloudflareSentryOptions(environment);
 }
 
 export function registerWorkshopObservability(): void {
-  installWorkshopFailureReporter((error, context) => (
-    reportWorkshopServerFailure(error, 'cloudflare-worker', context)
+  installWorkshopFailureReporter((error, context, request) => (
+    reportWorkshopServerFailure(
+      error,
+      'cloudflare-worker',
+      withProviderRequestId(context, request),
+      readWorkshopFailureEnvironment(
+        env as unknown as Readonly<Record<string, string | undefined>>,
+      ),
+    )
   ));
   const dsn = readWorkshopSentryDsn(
     env as unknown as Readonly<Record<string, string | undefined>>,
@@ -60,6 +92,10 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
   request,
   context,
 ) => {
+  const runtimeEnvironment = env as unknown as Readonly<
+    Record<string, string | undefined>
+  >;
+  const requestId = readWorkshopProviderRequestId(request);
   const failure = reportWorkshopServerFailure(error, 'cloudflare-worker', {
     level: 'error',
     boundary: 'next-request',
@@ -67,7 +103,8 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     operation: 'handle_next_request',
     method: request.method,
     routeType: context.routeType,
-  });
+    ...(requestId === null ? {} : { requestId }),
+  }, readWorkshopFailureEnvironment(runtimeEnvironment));
   if (!sentryEnabled || failure === null) return;
   try {
     Sentry.withScope((scope) => {
@@ -83,6 +120,14 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
 export function reportWorkshopFailure(
   error: unknown,
   context: WorkshopFailureContext,
+  request?: Request,
 ) {
-  return reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+  return reportWorkshopServerFailure(
+    error,
+    'cloudflare-worker',
+    withProviderRequestId(context, request),
+    readWorkshopFailureEnvironment(
+      env as unknown as Readonly<Record<string, string | undefined>>,
+    ),
+  );
 }

@@ -1,9 +1,13 @@
-import type { WorkshopFailureSubsystem } from './contract';
+import type {
+  SanitizedWorkshopError,
+  WorkshopFailureSubsystem,
+} from './contract';
 
 export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
   status: number;
   code?: string;
+  errorProjection?: SanitizedWorkshopError;
 }>;
 
 export type WorkshopHttpFailureReporter = (
@@ -14,7 +18,9 @@ export type WorkshopHttpFailureReporter = (
     operation: string;
     httpStatus: number;
     httpCode?: string;
+    errorProjection?: SanitizedWorkshopError;
   }>,
+  request?: Request,
 ) => unknown;
 
 export function reportWorkshopHttpFailure(
@@ -23,6 +29,7 @@ export function reportWorkshopHttpFailure(
   subsystem: WorkshopFailureSubsystem,
   operation: string,
   outcome: WorkshopHttpFailureOutcome,
+  request?: Request,
 ): Response {
   try {
     reporter(error, {
@@ -31,10 +38,12 @@ export function reportWorkshopHttpFailure(
       operation,
       httpStatus: outcome.status,
       ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
-    });
+      ...(outcome.errorProjection === undefined
+        ? {}
+        : { errorProjection: outcome.errorProjection }),
+    }, request);
   } catch {
     // Reporter dependencies are user-provided seams and remain best-effort.
   }
   return outcome.response;
 }
-

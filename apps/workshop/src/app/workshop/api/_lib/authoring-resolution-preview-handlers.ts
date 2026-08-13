@@ -54,6 +54,7 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
         'authoring',
         'read_resolution_preview_parameters',
         () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+        request,
       );
     }
     const parsed = parametersSchema.safeParse(rawParameters);
@@ -79,6 +80,7 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
         caught => caught instanceof WorkshopDraftResolutionPreviewError
           ? workshopAuthoringHttpFailure('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE', 422)
           : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
+        request,
       );
     }
   }

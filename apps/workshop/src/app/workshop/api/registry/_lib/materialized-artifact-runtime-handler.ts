@@ -164,7 +164,7 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
         operation: 'initialize_private_artifact_download',
         httpStatus: response.status,
         method: 'GET',
-      });
+      }, request);
       return Promise.resolve(response);
     }
   },
@@ -192,7 +192,7 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
         operation: 'initialize_private_artifact_download',
         httpStatus: response.status,
         method: 'HEAD',
-      });
+      }, request);
       return Promise.resolve(response);
     }
   },

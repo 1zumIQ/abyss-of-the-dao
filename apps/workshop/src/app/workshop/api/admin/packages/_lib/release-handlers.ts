@@ -150,6 +150,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         'moderation',
         operation,
         projectWorkshopModerationHttpError,
+        request,
       );
     }
   }
@@ -214,7 +215,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'yank_release', projectWorkshopModerationHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'yank_release', projectWorkshopModerationHttpError, request);
     }
   }
 
@@ -257,7 +258,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_release', projectWorkshopModerationHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_release', projectWorkshopModerationHttpError, request);
     }
   }
 
@@ -289,7 +290,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'read_package_releases', projectWorkshopModerationHttpError);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'read_package_releases', projectWorkshopModerationHttpError, request);
     }
   }
 

@@ -3,6 +3,7 @@ export type {
   SanitizedWorkshopFailure,
   WorkshopFailureBoundary,
   WorkshopFailureContext,
+  WorkshopFailureEnvironment,
   WorkshopFailureRuntime,
   WorkshopFailureSubsystem,
 } from './contract';
@@ -13,6 +14,7 @@ export {
 } from './contract';
 export {
   readWorkshopBrowserSentryDsn,
+  readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
 } from './environment';
 export type {
@@ -24,6 +26,7 @@ export {
   createSanitizedWorkshopFailure,
   isErrorObject,
   markWorkshopErrorReported,
+  normalizeSanitizedWorkshopError,
   projectWorkshopError,
   wasWorkshopErrorReported,
 } from './sanitizer';

@@ -37,6 +37,8 @@ export type WorkshopDatabaseConfigurationVariable =
   | 'STORAGE_PROD_DATABASE_URL'
   | 'WORKSHOP_DATABASE';
 
+const workshopDatabaseConfigurationErrorIdentities = new WeakSet<object>();
+
 export class WorkshopDatabaseConfigurationError extends Error {
   readonly code = 'WORKSHOP_DATABASE_CONFIGURATION_INVALID';
 
@@ -46,5 +48,14 @@ export class WorkshopDatabaseConfigurationError extends Error {
   ) {
     super(`Workshop ${environment} database configuration is invalid`);
     this.name = 'WorkshopDatabaseConfigurationError';
+    workshopDatabaseConfigurationErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopDatabaseConfigurationError(
+  error: unknown,
+): error is WorkshopDatabaseConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopDatabaseConfigurationErrorIdentities.has(error);
 }

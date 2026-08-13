@@ -51,8 +51,8 @@ describe('Workshop Sentry privacy gate', () => {
     const serialized = JSON.stringify(sanitized);
 
     expect(sanitized?.exception?.values?.[0]).toMatchObject({
-      type: 'WorkshopDatabaseConfigurationError',
-      value: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
+      type: 'UnknownFailure',
+      value: 'UnknownFailure',
       stacktrace: {
         frames: [{
           filename: '_next/static/chunks/app.js',
@@ -76,5 +76,30 @@ describe('Workshop Sentry privacy gate', () => {
     expect(sanitized).not.toHaveProperty('breadcrumbs');
     expect(sanitized).not.toHaveProperty('release');
     expect(sanitized).not.toHaveProperty('environment');
+  });
+
+  it('drops local absolute paths instead of retaining their trailing segments', () => {
+    const event = {
+      type: undefined,
+      exception: {
+        values: [{
+          type: 'Error',
+          value: 'private',
+          stacktrace: {
+            frames: [
+              { filename: '/Users/alice/secret-project/src/handler.ts' },
+              { filename: 'C:\\Users\\alice\\secret-project\\src\\handler.ts' },
+            ],
+          },
+        }],
+      },
+    } satisfies ErrorEvent;
+
+    const sanitized = sanitizeWorkshopSentryEvent(event, {
+      originalException: new Error('private'),
+    });
+
+    expect(sanitized?.exception?.values?.[0]?.stacktrace).toBeUndefined();
+    expect(JSON.stringify(sanitized)).not.toMatch(/alice|secret-project|Users/u);
   });
 });

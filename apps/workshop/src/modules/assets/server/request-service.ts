@@ -52,13 +52,24 @@ export type CreateWorkshopImageAssetRequestServiceOptions = Readonly<{
   now?: () => number;
 }>;
 
+const workshopImageRequestProtocolErrorIdentities = new WeakSet<object>();
+
 export class WorkshopImageRequestProtocolError extends Error {
   readonly code = 'WORKSHOP_IMAGE_REQUEST_PROTOCOL_INVALID';
 
   constructor(readonly boundary: 'request' | 'policy') {
     super(`The Workshop image upload ${boundary} is invalid`);
     this.name = 'WorkshopImageRequestProtocolError';
+    workshopImageRequestProtocolErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopImageRequestProtocolError(
+  error: unknown,
+): error is WorkshopImageRequestProtocolError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopImageRequestProtocolErrorIdentities.has(error);
 }
 
 export type WorkshopImageAssetRequestService = Readonly<{

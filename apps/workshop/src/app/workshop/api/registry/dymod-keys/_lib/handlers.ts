@@ -154,7 +154,7 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
         operation: 'read_dymod_key_registry',
         httpStatus: response.status,
         method: 'GET',
-      });
+      }, request);
       return response;
     }
 

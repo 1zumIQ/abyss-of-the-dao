@@ -25,10 +25,8 @@ import {
   type PublicationWorkflowResultEnvelopeV1,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
-import {
-  markWorkshopErrorReported,
-  projectWorkshopError,
-} from '@/platform/observability';
+import { markWorkshopErrorReported } from '@/platform/observability';
+import { projectPublicationWorkflowTerminalError } from './terminal-error';
 import {
   buildPublicationArtifactStep,
   listUnverifiedPublicationAssetsStep,
@@ -40,6 +38,9 @@ import {
   registerPublicationAttemptStep,
   reportPublicationWorkflowTerminalFailureStep,
 } from './steps';
+import {
+  PublicationWorkflowTerminalError,
+} from './terminal-error';
 
 type DurableWorkflowBoundaryCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
@@ -88,7 +89,7 @@ async function stopAfterRecordedFailure(
   if (recorded.status === 'recovered_succeeded') {
     throw new FatalError('Publication failure recovery is invalid for this phase');
   }
-  throw new Error('Release publication failed safely');
+  throw new PublicationWorkflowTerminalError(phase, failed.failure);
 }
 
 async function recoverOrStopAfterPublishFailure(
@@ -97,13 +98,14 @@ async function recoverOrStopAfterPublishFailure(
   registryRequestId: string,
   failed: Extract<PublicationWorkflowStepOutcome<unknown>, { status: 'failed' }>,
 ): Promise<PublicationWorkflowPublishRegistryResult> {
-  const recorded = await recordExecutionFailure(input, generation, {
+  const phase = {
     owner: 'registry',
     phase: 'publish_registry_snapshot',
     registryRequestId,
-  }, failed);
+  } as const;
+  const recorded = await recordExecutionFailure(input, generation, phase, failed);
   if (recorded.status === 'recovered_succeeded') return recorded.value;
-  throw new Error('Release publication failed safely');
+  throw new PublicationWorkflowTerminalError(phase, failed.failure);
 }
 
 /**
@@ -269,7 +271,7 @@ export async function releasePublicationWorkflow(
   } catch (error) {
     try {
       const reported = await reportPublicationWorkflowTerminalFailureStep(
-        projectWorkshopError(error),
+        projectPublicationWorkflowTerminalError(error),
       );
       if (reported) markWorkshopErrorReported(error, 'error');
     } catch {
