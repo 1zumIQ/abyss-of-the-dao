@@ -764,8 +764,10 @@ class WorkshopPreviewReactStore {
   }
 
   /**
-   * 「尝试自动处理」执行前后的撤销深度差即可见变化信号:Worker 对空转提交
-   * (可见状态等价)不推撤销帧,因此撤销深度不变意味着这次重算没有可调整项。
+   * The undo-depth delta between before and after an auto-resolve is the
+   * visible-change signal: the Worker skips the undo frame for no-op commits
+   * (visible state unchanged), so an unchanged depth means nothing was
+   * adjustable this run.
    */
   async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
     this.#scrubTavernStateInBackground({

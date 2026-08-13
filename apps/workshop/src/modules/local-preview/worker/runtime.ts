@@ -11,6 +11,7 @@ import {
   createLocalPreviewResolverV1,
   createLocalSnapshotFromVerifiedWorkshopTavern,
   decodeLocalSnapshotBytes,
+  discardLastLocalPreviewProposalUndoFrameV1,
   hydrateExactReleaseDocumentClosureV1,
   hydrateLocalPreviewActualStateV1,
   hydratedReleaseDocumentClosuresEquivalentV1,
@@ -1037,15 +1038,22 @@ export class WorkshopPreviewWorkerRuntime {
       );
     }
     this.#synchronizePackageContentFromProposal();
-    // 撤销栈只记录真正改变可见状态的提交:确定性重算(如 repair 在相同输入下
-    // 再次得到相同结果)不推帧,避免空转点击污染可撤销数。
-    if (!localPreviewProposalVisibleStateEqualV1(
+    // Undo stacks record only commits that changed visible state: a
+    // deterministic re-solve (e.g. repair reproducing the same result from
+    // unchanged inputs) is not recorded, so idle clicks cannot pollute the
+    // undo count. The domain frame is discarded in lockstep with skipping the
+    // Worker frame so both stacks stay aligned.
+    if (localPreviewProposalVisibleStateEqualV1(
       pending.prepared.before,
       this.#proposalState,
-    ) || !hydratedReleaseDocumentClosuresEquivalentV1(
+    ) && hydratedReleaseDocumentClosuresEquivalentV1(
       closure,
       pending.undo.previousClosure,
     )) {
+      this.#proposalState = discardLastLocalPreviewProposalUndoFrameV1(
+        this.#proposalState,
+      );
+    } else {
       this.#undo.push(pending.undo);
     }
     this.#rebuildProposedFromProposalState();

@@ -1297,6 +1297,22 @@ export function undoLocalPreviewProposalActionV1(
   });
 }
 
+/**
+ * Drops the newest undo frame while keeping the committed state. The Worker
+ * commits a no-op repair with the same domain function and then discards its
+ * frame here so the domain stack stays in lockstep with the Worker's own undo
+ * stack, which skips recording the same commit.
+ */
+export function discardLastLocalPreviewProposalUndoFrameV1(
+  state: LocalPreviewProposalStateV1,
+): LocalPreviewProposalStateV1 {
+  if (state.undoStack.length === 0) return state;
+  return createState({
+    ...state,
+    undoStack: state.undoStack.slice(0, -1),
+  });
+}
+
 function proposedEntryEqual(
   left: LocalPreviewProposedEntryV1,
   right: LocalPreviewProposedEntryV1,
@@ -1356,17 +1372,20 @@ function resolutionStateEqual(
     return false;
   }
   if (left.status === 'unsatisfiable' && right.status === 'unsatisfiable') {
-    // 求解器原因对象是冻结的确定性结构,序列化比较与逐字段等价。
+    // Solver reasons are frozen deterministic structures; serialized
+    // comparison is equivalent to field-wise equality here.
     return JSON.stringify(left.reasons ?? []) === JSON.stringify(right.reasons ?? []);
   }
   return true;
 }
 
 /**
- * Compares every part of a proposal that is visible in the projection. Undo
- * frames are only meaningful when a commit changed at least one of these, so
- * the Worker skips recording no-op commits (e.g. a deterministic re-solve)
- * against this predicate.
+ * Compares the proposal-derived parts of the projection-visible state. The
+ * actual baseline is intentionally excluded: proposal actions never mutate it,
+ * so `before` and a committed state always share the same actual. Undo frames
+ * are only meaningful when a commit changed at least one compared part, so the
+ * Worker skips recording no-op commits (e.g. a deterministic re-solve) against
+ * this predicate together with its closure-equivalence check.
  */
 export function localPreviewProposalVisibleStateEqualV1(
   left: LocalPreviewProposalSnapshotV1,
