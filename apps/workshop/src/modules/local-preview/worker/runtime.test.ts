@@ -717,8 +717,9 @@ describe('Workshop preview Worker runtime', () => {
     expect(repaired.projection).toEqual(committed.projection);
     expect(repaired.analysis).toEqual(committed.analysis);
 
-    // 空转提交不得错位撤销栈:撤销必须完整恢复到 pin 之前,而不是
-    // 「恢复协调器意图但保留提案锁定」的混合状态。
+    // A suppressed commit must not misalign the undo stacks: undoing restores
+    // the full pre-pin state instead of a hybrid of reverted intents plus a
+    // still-pinned proposal.
     const undone = finalState(await harness.send({ kind: 'undo' }));
     expect(undone.undoDepth).toBe(0);
     expect(undone.packageIntents).toEqual([]);
