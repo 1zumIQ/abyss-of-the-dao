@@ -158,7 +158,7 @@ function createPreview(
     importCardFile: vi.fn(async () => true),
     importTavernSnapshot: vi.fn(async () => true),
     setPackageIntent: vi.fn(async () => true),
-    repair: vi.fn(async () => true),
+    repair: vi.fn(async () => 'applied' as const),
     undo: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),

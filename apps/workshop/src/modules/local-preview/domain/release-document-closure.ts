@@ -304,3 +304,68 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   } as const;
   return Object.freeze(result);
 }
+
+function stableBytesEqual(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/**
+ * Content equivalence of two hydrated closures (either side may be null).
+ * A re-hydration of the same selections produces a distinct frozen object, so
+ * identity is not a usable proxy; the canonical bytes are the authenticated
+ * contract and are compared byte-for-byte.
+ */
+export function hydratedReleaseDocumentClosuresEquivalentV1(
+  left: HydratedReleaseDocumentClosureV1 | null,
+  right: HydratedReleaseDocumentClosureV1 | null,
+): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  if (
+    left.status !== right.status
+    || left.registryIndexIdentity.sha256 !== right.registryIndexIdentity.sha256
+    || left.registryIndexIdentity.byteLength
+      !== right.registryIndexIdentity.byteLength
+  ) {
+    return false;
+  }
+  const leftUsage = left.usage;
+  const rightUsage = right.usage;
+  if (
+    leftUsage.releases !== rightUsage.releases
+    || leftUsage.releaseDocumentBytes !== rightUsage.releaseDocumentBytes
+    || leftUsage.entries !== rightUsage.entries
+  ) {
+    return false;
+  }
+  if (left.withdrawn.length !== right.withdrawn.length) return false;
+  for (let index = 0; index < left.withdrawn.length; index += 1) {
+    const leftGap = left.withdrawn[index]!;
+    const rightGap = right.withdrawn[index]!;
+    if (
+      leftGap.packageId !== rightGap.packageId
+      || leftGap.version !== rightGap.version
+      || leftGap.verification !== rightGap.verification
+    ) {
+      return false;
+    }
+  }
+  if (left.releases.length !== right.releases.length) return false;
+  for (let index = 0; index < left.releases.length; index += 1) {
+    const leftRelease = left.releases[index]!;
+    const rightRelease = right.releases[index]!;
+    if (
+      leftRelease.packageId !== rightRelease.packageId
+      || leftRelease.version !== rightRelease.version
+      || leftRelease.availability !== rightRelease.availability
+      || !stableBytesEqual(leftRelease.canonicalBytes, rightRelease.canonicalBytes)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}

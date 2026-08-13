@@ -653,6 +653,86 @@ describe('Workshop preview Worker runtime', () => {
     ]));
   });
 
+  it('does not record an undo frame for a repair that re-solves to the same closure', async () => {
+    const fixture = await createSignedFixture(1, '', true);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes('ALPHA', true),
+    });
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      (response) => response.kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected actual hydration plan');
+    }
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+
+    const resolving = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version },
+    });
+    const plan = resolving.find(
+      (response) => response.kind === 'release-document-fetch-plan',
+    );
+    if (!plan || plan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected resolver hydration plan');
+    }
+    const proposalCompletion = await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    const committed = finalState(proposalCompletion);
+    expect(committed.undoDepth).toBe(1);
+
+    const repair = await harness.send({ kind: 'repair' });
+    const repairPlan = repair.find(
+      (response) => response.kind === 'release-document-fetch-plan',
+    );
+    if (!repairPlan || repairPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected repair hydration plan');
+    }
+    const repairCompletion = await harness.send({
+      kind: 'complete-release-documents',
+      requestId: repairPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    const repaired = finalState(repairCompletion);
+    expect(repaired.undoDepth).toBe(1);
+    expect(repaired.projection).toEqual(committed.projection);
+    expect(repaired.analysis).toEqual(committed.analysis);
+  });
+
+  it('does not record an undo frame for a repair that re-fails identically', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const first = finalState(await harness.send({ kind: 'repair' }));
+    expect(first.undoDepth).toBe(1);
+
+    const second = finalState(await harness.send({ kind: 'repair' }));
+    expect(second.undoDepth).toBe(1);
+    expect(second.projection).toEqual(first.projection);
+  });
+
   it('cancels a stale solve and coalesces a rapid clear to the committed intent', async () => {
     const fixture = await createSignedFixture();
     let rejectSolve: ((reason: Error) => void) | null = null;

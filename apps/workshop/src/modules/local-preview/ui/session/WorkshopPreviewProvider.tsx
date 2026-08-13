@@ -69,6 +69,9 @@ export type WorkshopPreviewUiError = Readonly<{
   message: string;
 }>;
 
+/** 「尝试自动处理」的可见结果:是否真正改变了预览。 */
+export type WorkshopPreviewRepairOutcome = 'applied' | 'unchanged' | 'failed';
+
 export type WorkshopPreviewPackageIntent = Parameters<
   WorkshopPreviewSession['setPackageIntent']
 >[1];
@@ -94,7 +97,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
-  repair(): Promise<boolean>;
+  repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
@@ -395,7 +398,7 @@ class WorkshopPreviewReactStore {
       setPackageIntent: (packageId, intent) => this.#runAction(
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      repair: () => this.#runAction((session) => session.repair()),
+      repair: () => this.#runRepairAction(),
       undo: () => this.#runAction((session) => session.undo()),
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
@@ -757,6 +760,39 @@ class WorkshopPreviewReactStore {
         this.#setError(safeError);
       }
       return false;
+    }
+  }
+
+  /**
+   * 「尝试自动处理」执行前后的撤销深度差即可见变化信号:Worker 对空转提交
+   * (可见状态等价)不推撤销帧,因此撤销深度不变意味着这次重算没有可调整项。
+   */
+  async #runRepairAction(): Promise<WorkshopPreviewRepairOutcome> {
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
+    const generation = ++this.#actionGeneration;
+    if (this.#mounted && this.#pageActive) this.#setError(null);
+    try {
+      const session = await this.#getSession();
+      this.#assertActionCurrent(generation, session);
+      const before = session.getSnapshot();
+      await session.repair();
+      this.#assertActionCurrent(generation, session);
+      const after = session.getSnapshot();
+      return after.undoDepth === before.undoDepth ? 'unchanged' : 'applied';
+    } catch (actionError) {
+      const safeError = toPrivacySafeError(actionError);
+      if (
+        safeError
+        && this.#mounted
+        && this.#pageActive
+        && this.#actionGeneration === generation
+      ) {
+        this.#setError(safeError);
+      }
+      return 'failed';
     }
   }
 
