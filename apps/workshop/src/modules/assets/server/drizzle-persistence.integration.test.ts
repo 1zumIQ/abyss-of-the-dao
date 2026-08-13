@@ -159,6 +159,9 @@ function createMemoryBlobPlatform() {
       }
       objects.delete(pathname);
     },
+    async issueUploadGrant() {
+      throw new Error('client upload grant is not used by this integration test');
+    },
     async handleUpload() {
       throw new Error('client upload adapter is not used by this integration test');
     },
@@ -627,6 +630,138 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         reserved_bytes: 0,
       });
     });
+
+  it.each(['reserved', 'uploaded'] as const)(
+    'cancels an owner %s upload with two-stage reservation release',
+    async (initialState) => {
+      const source = Buffer.from([137, 80, 78, 71]);
+      let currentTime = new Date('2026-08-13T12:00:00.000Z');
+      const ids = [
+        uploadIntentId,
+        privateObjectId,
+        leaseId,
+        retryLeaseId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37021',
+      ][Symbol.iterator]();
+      const blob = createMemoryBlobPlatform();
+      const service = createWorkshopImageAssetService({
+        persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
+        blobPlatform: blob.platform,
+        uploadCallbackUrl:
+          'https://workshop.example/workshop/api/internal/blob/upload-completed',
+        runTransaction: inTransaction,
+        generateId: () => ids.next().value!,
+        now: () => new Date(currentTime),
+      });
+      const begun = await inTransaction((transaction) => service.beginUpload(
+        actor,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+        },
+      ));
+      blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+      if (initialState === 'uploaded') {
+        await service.recordUploadCallback({ uploadIntentId });
+      }
+
+      const command = { schemaVersion: 1 as const, data: { uploadIntentId } };
+      await expect(inTransaction((transaction) => service.cancelUpload(
+        otherActor,
+        transaction,
+        command,
+      ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_NOT_FOUND' });
+      const cancelled = await inTransaction((transaction) => service.cancelUpload(
+        actor,
+        transaction,
+        command,
+      ));
+      expect(cancelled).toEqual({
+        schemaVersion: 1,
+        data: {
+          uploadIntentId,
+          status: 'cancellation_requested',
+          reservationReleaseAfter: begun.data.expiresAt,
+        },
+      });
+      await expect(inTransaction((transaction) => service.cancelUpload(
+        actor,
+        transaction,
+        command,
+      ))).resolves.toEqual(cancelled);
+
+      const afterCancellation = await database.query<{
+        state: string;
+        intent_reserved_bytes: number;
+        private_blob_reserved_bytes: number;
+        raw_reconcile_until_at: Date;
+      }>(`
+        select i.state, i.reserved_bytes as intent_reserved_bytes,
+          i.raw_reconcile_until_at,
+          u.private_blob_reserved_bytes
+        from workshop_image_upload_intents i
+        join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+        where i.upload_intent_id = $1
+      `, [uploadIntentId], { rowMode: 'object' });
+      expect(afterCancellation.rows[0]).toMatchObject({
+        state: 'expired',
+        intent_reserved_bytes: source.byteLength,
+        private_blob_reserved_bytes: source.byteLength,
+        raw_reconcile_until_at: new Date(cancelled.data.reservationReleaseAfter),
+      });
+      expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(true);
+
+      currentTime = new Date('2026-08-13T12:12:59.999Z');
+      await expect(service.runExpiryBatch()).resolves.toEqual({
+        claimedCount: 0,
+        completedCount: 0,
+        failedCount: 0,
+      });
+      currentTime = new Date('2026-08-13T12:13:00.000Z');
+      await expect(service.runExpiryBatch()).resolves.toEqual({
+        claimedCount: 1,
+        completedCount: 1,
+        failedCount: 0,
+      });
+      expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+      const duringReconciliation = await database.query<{
+        intent_reserved_bytes: number;
+        private_blob_reserved_bytes: number;
+      }>(`
+        select i.reserved_bytes as intent_reserved_bytes,
+          u.private_blob_reserved_bytes
+        from workshop_image_upload_intents i
+        join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+        where i.upload_intent_id = $1
+      `, [uploadIntentId], { rowMode: 'object' });
+      expect(duringReconciliation.rows[0]).toMatchObject({
+        intent_reserved_bytes: source.byteLength,
+        private_blob_reserved_bytes: source.byteLength,
+      });
+
+      currentTime = new Date(cancelled.data.reservationReleaseAfter);
+      await expect(service.runExpiryBatch()).resolves.toEqual({
+        claimedCount: 1,
+        completedCount: 1,
+        failedCount: 0,
+      });
+      const afterReconciliation = await database.query<{
+        intent_reserved_bytes: number;
+        private_blob_reserved_bytes: number;
+      }>(`
+        select i.reserved_bytes as intent_reserved_bytes,
+          u.private_blob_reserved_bytes
+        from workshop_image_upload_intents i
+        join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+        where i.upload_intent_id = $1
+      `, [uploadIntentId], { rowMode: 'object' });
+      expect(afterReconciliation.rows[0]).toMatchObject({
+        intent_reserved_bytes: 0,
+        private_blob_reserved_bytes: 0,
+      });
+    },
+  );
 
   it('finalizes despite best-effort raw delete failure and keeps raw charged through attach', async () => {
     const source = await sharp({

@@ -52,6 +52,7 @@ import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
+  CancelImageUploadRecord,
   ClaimExpiredUploadsRecord,
   DraftAssetPreviewDescriptor,
   ExpiredUploadCleanup,
@@ -772,6 +773,82 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
       const mapped = mapIntent(intent);
       return mapped ? success(mapped) : failure('DRAFT_NOT_EDITABLE');
+    },
+
+    async cancelUpload(transaction, record: CancelImageUploadRecord) {
+      const [preliminaryIntent] = await transaction
+        .select()
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ));
+      if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
+      const ledgers = await lockMaintenanceLedgers(
+        transaction,
+        preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
+        [preliminaryIntent.ownerProfileId],
+      );
+      const [intent] = await transaction
+        .select()
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ))
+        .for('update');
+      if (!intent) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (intent.state === 'expired') {
+        if (intent.reservedBytes !== 0 && intent.reservedBytes !== intent.declaredByteLength) {
+          return failure('UPLOAD_INTENT_EXPIRED');
+        }
+        return success(Object.freeze({
+          uploadIntentId: intent.uploadIntentId,
+          reservationReleaseAfter: intent.rawReconcileUntilAt,
+        }));
+      }
+      if (intent.state !== 'reserved' && intent.state !== 'uploaded') {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
+      if (
+        intent.reservedBytes
+          !== intent.declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+      ) {
+        throw new Error('Workshop upload reservation ledger is inconsistent');
+      }
+      const usage = ledgers.get(intent.ownerProfileId);
+      if (
+        !usage
+        || usage.privateBlobReservedBytes < WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+      ) {
+        throw new Error('Workshop private image usage ledger is inconsistent');
+      }
+      const cleanupStartsAt = new Date(Math.max(
+        record.cancelledAt.getTime(),
+        intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+      ));
+      const nextPrivateBlobReservedBytes = usage.privateBlobReservedBytes
+        - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+      await transaction.update(workshopProfileUsage).set({
+        privateBlobReservedBytes: nextPrivateBlobReservedBytes,
+        updatedAt: record.cancelledAt,
+      }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+      await transaction.update(workshopImageUploadIntents).set({
+        state: 'expired',
+        reservedBytes: intent.declaredByteLength,
+        expiredAt: record.cancelledAt,
+        cleanupNextAttemptAt: cleanupStartsAt,
+        updatedAt: record.cancelledAt,
+      }).where(and(
+        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+        inArray(workshopImageUploadIntents.state, ['reserved', 'uploaded']),
+      ));
+      return success(Object.freeze({
+        uploadIntentId: intent.uploadIntentId,
+        reservationReleaseAfter: intent.rawReconcileUntilAt,
+      }));
     },
 
     async getUploadCallbackDescriptor(transaction, environment, uploadIntentId) {

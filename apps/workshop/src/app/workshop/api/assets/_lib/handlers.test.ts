@@ -5,6 +5,7 @@ import {
   normalizedImageUploadSchemaV2,
   type AttachedNormalizedImageV2,
   type BegunImageUploadV2,
+  type CancelledImageUploadV1,
   type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
@@ -58,6 +59,15 @@ const attached: AttachedNormalizedImageV2 = {
   },
 };
 
+const cancelled: CancelledImageUploadV1 = {
+  schemaVersion: 1,
+  data: {
+    uploadIntentId,
+    status: 'cancellation_requested',
+    reservationReleaseAfter: '2030-01-01T00:13:00.000Z',
+  },
+};
+
 function requestWith(
   body: unknown,
   pathname = '/workshop/api/assets/upload-intents',
@@ -83,6 +93,7 @@ function serviceWith(
   };
   return {
     beginUpload: unused,
+    cancelUpload: unused,
     generateUploadToken: unused,
     completeUpload: unused,
     normalizeUpload: unused,
@@ -258,6 +269,38 @@ describe('Workshop asset HTTP handlers', () => {
       type: 'blob.generate-client-token',
       clientToken: 'short-lived-client-token',
     });
+  });
+
+  it('cancels only when the authenticated command matches the intent path', async () => {
+    const cancelUpload = vi.fn<WorkshopImageAssetRequestService['cancelUpload']>(
+      async () => cancelled,
+    );
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ cancelUpload }),
+      environment,
+    });
+    const command = { schemaVersion: 1, data: { uploadIntentId } };
+    const response = await handlers.cancelUpload(
+      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
+      Promise.resolve({ uploadIntentId }),
+    );
+
+    expect(response.status).toBe(200);
+    await expectExactJsonResponse(response, cancelled);
+    expect(cancelUpload).toHaveBeenCalledWith(
+      expect.any(Request),
+      command,
+      environment,
+    );
+
+    const mismatch = await handlers.cancelUpload(
+      requestWith(command, `/workshop/api/assets/upload-intents/${uploadIntentId}/cancel`),
+      Promise.resolve({
+        uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789ac0',
+      }),
+    );
+    expect(mismatch.status).toBe(400);
+    expect(cancelUpload).toHaveBeenCalledOnce();
   });
 
   it('forwards the original callback object without rebuilding signed property order', async () => {
@@ -519,5 +562,37 @@ describe('Workshop asset HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     await expect(response.text()).resolves.not.toContain('secret');
+  });
+
+  it('logs unexpected begin failures as a fixed safe category', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(async () => {
+      throw new Error(
+        'provider token: secret; pathname: quarantine/private; url: https://signed.example',
+      );
+    });
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ beginUpload }),
+      environment,
+    });
+
+    try {
+      const response = await handlers.beginUpload(requestWith({
+        schemaVersion: 1,
+        data: { draftId, clientRequestId, declaredByteLength: 1_024 },
+      }));
+
+      expect(response.status).toBe(503);
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+        level: 'error',
+        event: 'workshop.asset.failed',
+        operation: 'begin_upload',
+        category: 'unexpected_service_failure',
+      }));
+      expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('secret');
+      await expect(response.text()).resolves.not.toContain('secret');
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

@@ -1,12 +1,15 @@
 import 'server-only';
 
 import {
+  beginImageUploadCommandCodec,
+  begunImageUploadSchemaV2,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
   type AttachedNormalizedImageV2,
   type BegunImageUploadV2,
+  type CancelledImageUploadV1,
   type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import {
@@ -25,6 +28,7 @@ import { z } from 'zod';
 
 import type {
   WorkshopImageAssetService,
+  WorkshopImageUploadReservation,
   WorkshopImagePreviewRead,
 } from './service';
 
@@ -83,6 +87,11 @@ export type WorkshopImageAssetRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<BegunImageUploadV2>;
+  cancelUpload: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<CancelledImageUploadV1>;
   generateUploadToken: (
     request: Request,
     body: unknown,
@@ -150,6 +159,21 @@ function validateClientUploadPolicy(
   return policy;
 }
 
+function sameClientUploadPolicy(
+  left: WorkshopClientUploadPolicy,
+  right: WorkshopClientUploadPolicy,
+): boolean {
+  return left.pathname === right.pathname
+    && left.maximumSizeInBytes === right.maximumSizeInBytes
+    && left.validUntil === right.validUntil
+    && left.tokenPayload === right.tokenPayload
+    && left.callbackUrl === right.callbackUrl
+    && left.allowedContentTypes.length === right.allowedContentTypes.length
+    && left.allowedContentTypes.every((contentType, index) => (
+      contentType === right.allowedContentTypes[index]
+    ));
+}
+
 export function createWorkshopImageAssetRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   assets: WorkshopImageAssetService<Transaction>,
@@ -160,6 +184,32 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     rawOptions.uploadCallbackUrl,
   );
   const now = rawOptions.now ?? Date.now;
+  async function issueUploadGrant(
+    request: Request,
+    reservation: WorkshopImageUploadReservation,
+    contentType: string,
+  ): Promise<BegunImageUploadV2> {
+    const uploadPolicy = validateClientUploadPolicy(reservation.uploadPolicy, {
+      pathname: reservation.response.data.serverChosenUploadPathname,
+      uploadIntentId: reservation.response.data.uploadIntentId,
+      uploadCallbackUrl,
+      now: now(),
+    });
+    const grant = await privateStore.issueUploadGrant({
+      request,
+      uploadPolicy,
+      contentType,
+      signal: request.signal,
+    });
+    return begunImageUploadSchemaV2.parse({
+      ...reservation.response,
+      data: {
+        ...reservation.response.data,
+        uploadGrant: grant.clientToken,
+      },
+    });
+  }
+
   async function withMutation<Result>(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> | undefined,
@@ -179,10 +229,44 @@ export function createWorkshopImageAssetRequestService<Transaction>(
   }
 
   return Object.freeze({
-    beginUpload: (request, command, environment) => withMutation(
+    async beginUpload(request, command, environment) {
+      const decoded = beginImageUploadCommandCodec.decode(command);
+      if (decoded.data.declaredMediaType === undefined) {
+        return withMutation(
+          request,
+          environment,
+          (actor, transaction) => assets.beginUpload(actor, transaction, command),
+        );
+      }
+
+      const prepared = assets.prepareUpload(decoded);
+      const sourceMediaType = prepared.sourceMediaType;
+      if (sourceMediaType === undefined) {
+        throw new WorkshopImageRequestProtocolError('policy');
+      }
+      const candidate = await issueUploadGrant(
+        request,
+        prepared.reservation,
+        sourceMediaType,
+      );
+      const reserved = await withMutation(
+        request,
+        environment,
+        (actor, transaction) => assets.reserveUpload(actor, transaction, prepared),
+      );
+      if (sameClientUploadPolicy(
+        prepared.reservation.uploadPolicy,
+        reserved.uploadPolicy,
+      )) {
+        return candidate;
+      }
+      return issueUploadGrant(request, reserved, sourceMediaType);
+    },
+
+    cancelUpload: (request, command, environment) => withMutation(
       request,
       environment,
-      (actor, transaction) => assets.beginUpload(actor, transaction, command),
+      (actor, transaction) => assets.cancelUpload(actor, transaction, command),
     ),
 
     async generateUploadToken(request, body, environment) {

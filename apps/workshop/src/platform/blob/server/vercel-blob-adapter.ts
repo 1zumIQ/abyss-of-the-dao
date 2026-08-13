@@ -32,8 +32,6 @@ import {
   type WorkshopRegistryReadinessBlobPort,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
-  type WorkshopClientUploadRequest,
-  type WorkshopClientUploadResult,
   type WorkshopPrivateBlobStorePort,
 } from '@/platform/blob';
 import {
@@ -703,53 +701,86 @@ function createPrivateStore(
   operations: VercelBlobOperations,
 ): WorkshopPrivateBlobStorePort {
   const store = createStore('private', token, operations);
+  const handleUpload: WorkshopPrivateBlobStorePort['handleUpload'] = async (input) => runBounded(
+    [input.signal, input.request.signal],
+    async (signal) => {
+      const context = Object.freeze({ signal });
+      const options: HandleUploadOptions = {
+        request: input.request,
+        body: asHandleUploadBody(input.body),
+        token,
+        async onBeforeGenerateToken(pathname, clientPayload, multipart) {
+          signal.throwIfAborted();
+          const policy = parseClientUploadPolicy(await raceWithAbort(
+            input.authorize(pathname, clientPayload, multipart, context),
+            signal,
+          ));
+          if (policy.pathname !== pathname) {
+            throw new WorkshopBlobProtocolError('policy');
+          }
+          return {
+            allowedContentTypes: [...policy.allowedContentTypes],
+            maximumSizeInBytes: policy.maximumSizeInBytes,
+            validUntil: policy.validUntil,
+            tokenPayload: policy.tokenPayload,
+            callbackUrl: policy.callbackUrl,
+            addRandomSuffix: false,
+            allowOverwrite: false,
+          };
+        },
+        async onUploadCompleted(result) {
+          signal.throwIfAborted();
+          const completion = parseVerifiedUploadCompletion(result);
+          await raceWithAbort(input.completed({
+            blob: mapWriteResult(completion.blob, 'private'),
+            tokenPayload: completion.tokenPayload,
+          }, context), signal);
+        },
+      };
+      const result = await raceWithAbort(operations.handleUpload(options), signal);
+      const parsed = providerHandleUploadResultSchema.safeParse(result);
+      if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
+      return parsed.data;
+    },
+  );
   return Object.freeze({
     ...store,
     access: 'private' as const,
-    async handleUpload(input: WorkshopClientUploadRequest): Promise<WorkshopClientUploadResult> {
-      return runBounded(
-        [input.signal, input.request.signal],
-        async (signal) => {
-          const context = Object.freeze({ signal });
-          const options: HandleUploadOptions = {
-            request: input.request,
-            body: asHandleUploadBody(input.body),
-            token,
-            async onBeforeGenerateToken(pathname, clientPayload, multipart) {
-              signal.throwIfAborted();
-              const policy = parseClientUploadPolicy(await raceWithAbort(
-                input.authorize(pathname, clientPayload, multipart, context),
-                signal,
-              ));
-              if (policy.pathname !== pathname) {
-                throw new WorkshopBlobProtocolError('policy');
-              }
-              return {
-                allowedContentTypes: [...policy.allowedContentTypes],
-                maximumSizeInBytes: policy.maximumSizeInBytes,
-                validUntil: policy.validUntil,
-                tokenPayload: policy.tokenPayload,
-                callbackUrl: policy.callbackUrl,
-                addRandomSuffix: false,
-                allowOverwrite: false,
-              };
-            },
-            async onUploadCompleted(result) {
-              signal.throwIfAborted();
-              const completion = parseVerifiedUploadCompletion(result);
-              await raceWithAbort(input.completed({
-                blob: mapWriteResult(completion.blob, 'private'),
-                tokenPayload: completion.tokenPayload,
-              }, context), signal);
-            },
-          };
-          const result = await raceWithAbort(operations.handleUpload(options), signal);
-          const parsed = providerHandleUploadResultSchema.safeParse(result);
-          if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
-          return parsed.data;
+    async issueUploadGrant(input) {
+      if (!input.uploadPolicy.allowedContentTypes.includes(input.contentType)) {
+        throw new WorkshopBlobProtocolError('policy');
+      }
+      const result = await handleUpload({
+        request: input.request,
+        body: {
+          type: 'blob.generate-client-token',
+          payload: {
+            pathname: input.uploadPolicy.pathname,
+            clientPayload: input.uploadPolicy.tokenPayload,
+            multipart: false,
+          },
         },
-      );
+        async authorize(pathname, clientPayload, multipart) {
+          if (
+            multipart
+            || pathname !== input.uploadPolicy.pathname
+            || clientPayload !== input.uploadPolicy.tokenPayload
+          ) {
+            throw new WorkshopBlobProtocolError('request');
+          }
+          return input.uploadPolicy;
+        },
+        async completed() {
+          throw new WorkshopBlobProtocolError('request');
+        },
+        signal: input.signal,
+      });
+      if (result.type !== 'blob.generate-client-token') {
+        throw new WorkshopBlobProtocolError('provider');
+      }
+      return result;
     },
+    handleUpload,
   });
 }
 

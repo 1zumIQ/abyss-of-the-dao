@@ -7,6 +7,8 @@ import {
   attachNormalizedImageCommandCodec,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV2,
+  cancelImageUploadCommandSchemaV1,
+  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
@@ -19,9 +21,11 @@ import {
   workshopSourceImageMediaTypeSchema,
   type AttachedNormalizedImageV2,
   type BegunImageUploadV2,
+  type CancelledImageUploadV1,
   type NormalizedImageUploadV2,
   type NormalizedPrivateImageMetadata,
   type WorkshopImageErrorCode,
+  type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -54,6 +58,7 @@ import type {
   NormalizedWorkshopImage,
 } from './image-normalizer-contract';
 import type {
+  BeginImageUploadRecord,
   DraftAssetPreviewDescriptor,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
@@ -240,11 +245,22 @@ async function openVerifiedImagePreview(
 }
 
 export type WorkshopImageAssetService<Transaction> = Readonly<{
+  prepareUpload: (command: unknown) => PreparedWorkshopImageUpload;
+  reserveUpload: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    prepared: PreparedWorkshopImageUpload,
+  ) => Promise<WorkshopImageUploadReservation>;
   beginUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
   ) => Promise<BegunImageUploadV2>;
+  cancelUpload: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CancelledImageUploadV1>;
   authorizeUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -291,6 +307,17 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   ) => Promise<WorkshopImagePreviewRead>;
   runExpiryBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
   runGcBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
+}>;
+
+export type WorkshopImageUploadReservation = Readonly<{
+  response: BegunImageUploadV2;
+  uploadPolicy: WorkshopClientUploadPolicy;
+}>;
+
+export type PreparedWorkshopImageUpload = Readonly<{
+  sourceMediaType?: WorkshopSourceImageMediaType;
+  record: Omit<BeginImageUploadRecord, 'actor'>;
+  reservation: WorkshopImageUploadReservation;
 }>;
 
 export type WorkshopImageMaintenanceBatchResult = Readonly<{
@@ -673,29 +700,35 @@ export function createWorkshopImageAssetService<Transaction>(
     // worker no longer owns a normalization lease after failNormalization commits.
   }
 
-  return Object.freeze({
-    async beginUpload(actor, transaction, rawCommand) {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = beginImageUploadCommandCodec.decode(rawCommand);
-      const createdAt = now();
-      const uploadIntentId = generateId();
-      const privateObjectId = generateId();
-      const intent = unwrap(await persistence.beginUpload(transaction, {
-        actor,
-        environment: blobPlatform.environment,
-        draftId: command.data.draftId,
-        clientRequestId: command.data.clientRequestId,
-        declaredByteLength: command.data.declaredByteLength,
-        purpose: command.data.purpose,
-        uploadIntentId,
-        privateObjectId,
-        quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
-        reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
-        createdAt,
-        uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
-        expiresAt: new Date(createdAt.getTime() + WORKSHOP_QUARANTINE_TTL_MS),
-      }));
-      return begunImageUploadSchemaV2.parse({
+  function imageUploadPolicy(
+    intent: Readonly<{
+      uploadIntentId: string;
+      quarantinePathname: ServerOwnedBlobPathname;
+      declaredByteLength: number;
+      uploadTokenExpiresAt: Date;
+    }>,
+  ): WorkshopClientUploadPolicy {
+    return Object.freeze({
+      pathname: intent.quarantinePathname,
+      allowedContentTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+      maximumSizeInBytes: intent.declaredByteLength,
+      validUntil: intent.uploadTokenExpiresAt.getTime(),
+      tokenPayload: intent.uploadIntentId,
+      callbackUrl: uploadCallbackUrl,
+    });
+  }
+
+  function imageUploadReservation(
+    intent: Readonly<{
+      uploadIntentId: string;
+      quarantinePathname: ServerOwnedBlobPathname;
+      declaredByteLength: number;
+      uploadTokenExpiresAt: Date;
+      expiresAt: Date;
+    }>,
+  ): WorkshopImageUploadReservation {
+    return Object.freeze({
+      response: begunImageUploadSchemaV2.parse({
         schemaVersion: 2,
         data: {
           uploadIntentId: intent.uploadIntentId,
@@ -705,7 +738,56 @@ export function createWorkshopImageAssetService<Transaction>(
           maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
           allowedMediaTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
         },
-      });
+      }),
+      uploadPolicy: imageUploadPolicy(intent),
+    });
+  }
+
+  function prepareUpload(rawCommand: unknown): PreparedWorkshopImageUpload {
+    const command = beginImageUploadCommandCodec.decode(rawCommand);
+    const createdAt = now();
+    const uploadIntentId = generateId();
+    const record = Object.freeze({
+      environment: blobPlatform.environment,
+      draftId: command.data.draftId,
+      clientRequestId: command.data.clientRequestId,
+      declaredByteLength: command.data.declaredByteLength,
+      purpose: command.data.purpose,
+      uploadIntentId,
+      privateObjectId: generateId(),
+      quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
+      reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
+      createdAt,
+      uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
+      expiresAt: new Date(createdAt.getTime() + WORKSHOP_QUARANTINE_TTL_MS),
+    });
+    return Object.freeze({
+      ...(command.data.declaredMediaType === undefined
+        ? {}
+        : { sourceMediaType: command.data.declaredMediaType }),
+      record,
+      reservation: imageUploadReservation(record),
+    });
+  }
+
+  async function reserveUpload(
+    actor: WorkshopActor,
+    transaction: Transaction,
+    prepared: PreparedWorkshopImageUpload,
+  ): Promise<WorkshopImageUploadReservation> {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    const intent = unwrap(await persistence.beginUpload(transaction, {
+      ...prepared.record,
+      actor,
+    }));
+    return imageUploadReservation(intent);
+  }
+
+  return Object.freeze({
+    prepareUpload,
+    reserveUpload,
+    async beginUpload(actor, transaction, rawCommand) {
+      return (await reserveUpload(actor, transaction, prepareUpload(rawCommand))).response;
     },
 
     async authorizeUpload(actor, transaction, input) {
@@ -717,13 +799,25 @@ export function createWorkshopImageAssetService<Transaction>(
         requestedPathname: input.requestedPathname,
         now: now(),
       }));
-      return Object.freeze({
-        pathname: intent.quarantinePathname,
-        allowedContentTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-        maximumSizeInBytes: intent.declaredByteLength,
-        validUntil: intent.uploadTokenExpiresAt.getTime(),
-        tokenPayload: intent.uploadIntentId,
-        callbackUrl: uploadCallbackUrl,
+      return imageUploadPolicy(intent);
+    },
+
+    async cancelUpload(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = cancelImageUploadCommandSchemaV1.parse(rawCommand);
+      const cancelled = unwrap(await persistence.cancelUpload(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        uploadIntentId: command.data.uploadIntentId,
+        cancelledAt: now(),
+      }));
+      return cancelledImageUploadSchemaV1.parse({
+        schemaVersion: 1,
+        data: {
+          uploadIntentId: cancelled.uploadIntentId,
+          status: 'cancellation_requested',
+          reservationReleaseAfter: cancelled.reservationReleaseAfter.toISOString(),
+        },
       });
     },
 

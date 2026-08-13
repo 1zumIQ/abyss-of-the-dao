@@ -59,28 +59,32 @@ export async function uploadWorkshopImage(
   options: Readonly<{
     handleUploadUrl: string;
     clientPayload: string;
+    uploadGrant?: string;
     onProgress?: (percentage: number) => void;
   }>,
 ): Promise<void> {
-  const tokenResponse = await fetch(options.handleUploadUrl, {
-    method: 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({
-      type: 'blob.generate-client-token',
-      payload: {
-        pathname,
-        clientPayload: options.clientPayload,
-        multipart: false,
-        contentType: file.type,
-      },
-    }),
-  });
-  if (!tokenResponse.ok) throw new TypeError('R2 upload grant was rejected');
-  const token = tokenResponseSchema.parse(await tokenResponse.json());
+  let clientToken = options.uploadGrant;
+  if (clientToken === undefined) {
+    const tokenResponse = await fetch(options.handleUploadUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({
+        type: 'blob.generate-client-token',
+        payload: {
+          pathname,
+          clientPayload: options.clientPayload,
+          multipart: false,
+          contentType: file.type,
+        },
+      }),
+    });
+    if (!tokenResponse.ok) throw new TypeError('R2 upload grant was rejected');
+    clientToken = tokenResponseSchema.parse(await tokenResponse.json()).clientToken;
+  }
   const grant = workshopR2ClientUploadGrantSchemaV1.parse(
-    JSON.parse(token.clientToken),
+    JSON.parse(clientToken),
   );
   if (
     grant.pathname !== pathname

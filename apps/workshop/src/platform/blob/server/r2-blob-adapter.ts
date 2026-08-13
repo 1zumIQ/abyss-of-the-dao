@@ -347,6 +347,38 @@ export function createWorkshopR2BlobPlatform(
   const privateStore: WorkshopPrivateBlobStorePort = Object.freeze({
     ...privateBase,
     access: 'private',
+    async issueUploadGrant(input) {
+      const result = await handleUpload({
+        request: input.request,
+        body: {
+          type: 'blob.generate-client-token',
+          payload: {
+            pathname: input.uploadPolicy.pathname,
+            clientPayload: input.uploadPolicy.tokenPayload,
+            multipart: false,
+            contentType: input.contentType,
+          },
+        },
+        async authorize(pathname, clientPayload, multipart) {
+          if (
+            multipart
+            || pathname !== input.uploadPolicy.pathname
+            || clientPayload !== input.uploadPolicy.tokenPayload
+          ) {
+            throw new WorkshopBlobProtocolError('request');
+          }
+          return input.uploadPolicy;
+        },
+        async completed() {
+          throw new WorkshopBlobProtocolError('request');
+        },
+        signal: input.signal,
+      });
+      if (result.type !== 'blob.generate-client-token') {
+        throw new WorkshopBlobProtocolError('provider');
+      }
+      return result;
+    },
     handleUpload,
   });
   return Object.freeze({

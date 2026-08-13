@@ -8,6 +8,8 @@ import {
   attachedNormalizedImageSchemaV2,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV2,
+  cancelImageUploadCommandSchemaV1,
+  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
@@ -28,6 +30,7 @@ import {
   hasNoQueryParameters,
   mapWorkshopAssetError,
   parseWorkshopAssetJson,
+  reportUnexpectedWorkshopAssetFailure,
   workshopAssetError,
 } from './http';
 
@@ -196,6 +199,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
+      reportUnexpectedWorkshopAssetFailure('begin_upload', error);
       return mapWorkshopAssetError(error);
     }
   }
@@ -318,6 +322,35 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
+  async function cancelUpload(
+    request: Request,
+    params: Promise<DynamicParameter>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request);
+    if (denied) return denied;
+    const parameters = await readParameters(params, uploadIntentParametersSchema);
+    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+    const parsed = await readCommand(request, cancelImageUploadCommandSchemaV1);
+    if (!parsed.ok) return parsed.response;
+    if (parsed.command.data.uploadIntentId !== parameters.uploadIntentId) {
+      return workshopAssetError('INVALID_REQUEST', 400);
+    }
+    try {
+      const result = await dependencies.getRequestService().cancelUpload(
+        request,
+        parsed.command,
+        dependencies.environment,
+      );
+      return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {
+        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return mapWorkshopAssetError(error);
+    }
+  }
+
   async function getPrivatePreview(
     request: Request,
     params: Promise<DynamicParameter>,
@@ -417,6 +450,7 @@ export function createWorkshopAssetHttpHandlers(
     generateUploadToken,
     completeUpload,
     normalizeUpload,
+    cancelUpload,
     attachImage,
     getDraftAssetPreview,
     getPrivatePreview,
