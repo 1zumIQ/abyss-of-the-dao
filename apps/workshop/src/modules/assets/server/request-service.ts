@@ -159,21 +159,6 @@ function validateClientUploadPolicy(
   return policy;
 }
 
-function sameClientUploadPolicy(
-  left: WorkshopClientUploadPolicy,
-  right: WorkshopClientUploadPolicy,
-): boolean {
-  return left.pathname === right.pathname
-    && left.maximumSizeInBytes === right.maximumSizeInBytes
-    && left.validUntil === right.validUntil
-    && left.tokenPayload === right.tokenPayload
-    && left.callbackUrl === right.callbackUrl
-    && left.allowedContentTypes.length === right.allowedContentTypes.length
-    && left.allowedContentTypes.every((contentType, index) => (
-      contentType === right.allowedContentTypes[index]
-    ));
-}
-
 export function createWorkshopImageAssetRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   assets: WorkshopImageAssetService<Transaction>,
@@ -249,18 +234,16 @@ export function createWorkshopImageAssetRequestService<Transaction>(
         prepared.reservation,
         sourceMediaType,
       );
-      const reserved = await withMutation(
+      const persisted = await withMutation(
         request,
         environment,
         (actor, transaction) => assets.reserveUpload(actor, transaction, prepared),
       );
-      if (sameClientUploadPolicy(
-        prepared.reservation.uploadPolicy,
-        reserved.uploadPolicy,
-      )) {
+      if (persisted.uploadIntentId === prepared.record.uploadIntentId) {
         return candidate;
       }
-      return issueUploadGrant(request, reserved, sourceMediaType);
+      const replay = assets.projectUploadReservation(persisted);
+      return issueUploadGrant(request, replay, sourceMediaType);
     },
 
     cancelUpload: (request, command, environment) => withMutation(

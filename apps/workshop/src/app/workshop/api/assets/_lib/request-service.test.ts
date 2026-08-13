@@ -133,9 +133,16 @@ describe('Workshop image asset request service', () => {
       tokenPayload: uploadIntentId,
       callbackUrl: uploadCallbackUrl,
     } as const;
-    const prepared = { sourceMediaType: 'image/jpeg', reservation: { response, uploadPolicy: policy } };
+    const prepared = {
+      sourceMediaType: 'image/jpeg',
+      record: { uploadIntentId },
+      reservation: { response, uploadPolicy: policy },
+    };
     const prepareUpload = vi.fn(() => prepared as never);
-    const reserveUpload = vi.fn(async () => prepared.reservation as never);
+    const reserveUpload = vi.fn(async () => ({ uploadIntentId }) as never);
+    const projectUploadReservation = vi.fn(() => {
+      throw new Error('New uploads must reuse the prevalidated reservation');
+    });
     const issueUploadGrant = vi.fn<WorkshopPrivateBlobStorePort['issueUploadGrant']>(
       async ({ uploadPolicy, contentType }) => {
         expect(uploadPolicy).toBe(policy);
@@ -145,7 +152,7 @@ describe('Workshop image asset request service', () => {
     );
     const service = createWorkshopImageAssetRequestService(
       requestIdentity(),
-      { prepareUpload, reserveUpload } as never,
+      { prepareUpload, projectUploadReservation, reserveUpload } as never,
       privateStoreWith(async () => {
         throw new Error('Unexpected compatibility upload protocol');
       }, issueUploadGrant),
@@ -169,6 +176,7 @@ describe('Workshop image asset request service', () => {
       reserveUpload.mock.invocationCallOrder[0]!,
     );
     expect(reserveUpload).toHaveBeenCalledWith(actor, transaction, prepared);
+    expect(projectUploadReservation).not.toHaveBeenCalled();
   });
 
   it('does not open a reservation transaction when upload grant construction fails', async () => {
@@ -224,6 +232,63 @@ describe('Workshop image asset request service', () => {
     expect(reserveUpload).not.toHaveBeenCalled();
   });
 
+  it('does not open a reservation transaction when the precommit response is invalid', async () => {
+    const prepareUpload = vi.fn(() => ({
+      sourceMediaType: 'image/png',
+      record: { uploadIntentId },
+      reservation: {
+        response: {
+          schemaVersion: 2,
+          data: {
+            uploadIntentId,
+            serverChosenUploadPathname: pathname,
+            status: 'reserved',
+            expiresAt: 'invalid-date',
+            maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+            allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'],
+          },
+        },
+        uploadPolicy: {
+          pathname,
+          allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+          maximumSizeInBytes: declaredByteLength,
+          validUntil: Date.now() + 60_000,
+          tokenPayload: uploadIntentId,
+          callbackUrl: uploadCallbackUrl,
+        },
+      },
+    }) as never);
+    const reserveUpload = vi.fn();
+    const projectUploadReservation = vi.fn();
+    const identity = requestIdentity();
+    const withMutationActor = vi.spyOn(identity, 'withMutationActor');
+    const service = createWorkshopImageAssetRequestService(
+      identity,
+      { prepareUpload, projectUploadReservation, reserveUpload } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected compatibility upload protocol');
+      }, async () => ({
+        type: 'blob.generate-client-token',
+        clientToken: 'opaque-client-token',
+      })),
+      { uploadCallbackUrl },
+    );
+
+    await expect(service.beginUpload(request, {
+      schemaVersion: 2,
+      data: {
+        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
+        declaredByteLength,
+        declaredMediaType: 'image/png',
+        purpose: 'asset',
+      },
+    }, environment)).rejects.toThrow();
+    expect(withMutationActor).not.toHaveBeenCalled();
+    expect(reserveUpload).not.toHaveBeenCalled();
+    expect(projectUploadReservation).not.toHaveBeenCalled();
+  });
+
   it('reissues a grant for the persisted intent when an idempotent replay wins', async () => {
     const replayIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f06';
     const replayPathname = `quarantine/${replayIntentId}/source` as ServerOwnedBlobPathname;
@@ -254,8 +319,13 @@ describe('Workshop image asset request service', () => {
     });
     const candidate = reservation(uploadIntentId, pathname, 601_000);
     const replay = reservation(replayIntentId, replayPathname, 600_000);
-    const prepared = { sourceMediaType: 'image/webp', reservation: candidate };
-    const reserveUpload = vi.fn(async () => replay as never);
+    const prepared = {
+      sourceMediaType: 'image/webp',
+      record: { uploadIntentId },
+      reservation: candidate,
+    };
+    const reserveUpload = vi.fn(async () => ({ uploadIntentId: replayIntentId }) as never);
+    const projectUploadReservation = vi.fn(() => replay as never);
     const issueUploadGrant = vi.fn<WorkshopPrivateBlobStorePort['issueUploadGrant']>(
       async ({ uploadPolicy }) => ({
         type: 'blob.generate-client-token',
@@ -264,7 +334,11 @@ describe('Workshop image asset request service', () => {
     );
     const service = createWorkshopImageAssetRequestService(
       requestIdentity(),
-      { prepareUpload: () => prepared as never, reserveUpload } as never,
+      {
+        prepareUpload: () => prepared as never,
+        projectUploadReservation,
+        reserveUpload,
+      } as never,
       privateStoreWith(async () => {
         throw new Error('Unexpected compatibility upload protocol');
       }, issueUploadGrant),
@@ -289,6 +363,10 @@ describe('Workshop image asset request service', () => {
     });
     expect(issueUploadGrant).toHaveBeenCalledTimes(2);
     expect(reserveUpload).toHaveBeenCalledOnce();
+    expect(projectUploadReservation).toHaveBeenCalledOnce();
+    expect(reserveUpload.mock.invocationCallOrder[0]).toBeLessThan(
+      projectUploadReservation.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('binds a short-lived single-part token to the actor, exact path and intent', async () => {
