@@ -2653,6 +2653,32 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
+    id: 'workshop.observability',
+    sourceRoot: 'apps/workshop/src/platform/observability',
+    entryFile: 'apps/workshop/src/platform/observability/index.ts',
+    importPath: '@/platform/observability',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.observability.client',
+    sourceRoot: 'apps/workshop/src/platform/observability/client',
+    entryFile: 'apps/workshop/src/platform/observability/client/index.ts',
+    importPath: '@/platform/observability/client',
+    runtimeKind: 'client',
+  },
+  {
+    id: 'workshop.observability.server',
+    sourceRoot: 'apps/workshop/src/platform/observability/server',
+    entryFile: 'apps/workshop/src/platform/observability/server/index.ts',
+    importPath: '@/platform/observability/server',
+    additionalEntries: [{
+      entryFile:
+        'apps/workshop/src/platform/observability/server/reporter.ts',
+      importPath: '@/platform/observability/server/reporter',
+    }],
+    runtimeKind: 'server',
+  },
+  {
     id: 'workshop.providers.server',
     sourceRoot: 'apps/workshop/src/platform/providers',
     entryFile: 'apps/workshop/src/platform/providers/index.ts',
@@ -2697,6 +2723,16 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/maintenance-targets.ts',
         importPath: '#workshop/provider/maintenance-targets',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/observability-server.ts',
+        importPath: '#workshop/provider/observability-server',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/observability.ts',
+        importPath: '@/platform/providers/cloudflare/observability',
       },
       {
         entryFile:
@@ -3449,6 +3485,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.assets.server', to: 'workshop.assets.domain' },
   { from: 'workshop.assets.server', to: 'workshop.authoring.server' },
   { from: 'workshop.assets.server', to: 'workshop.blob' },
+  { from: 'workshop.assets.server', to: 'workshop.blob.client' },
   { from: 'workshop.assets.server', to: 'workshop.blob.server' },
   { from: 'workshop.assets.server', to: 'workshop.content.domain' },
   { from: 'workshop.assets.server', to: 'workshop.content.server' },
@@ -3795,6 +3832,35 @@ const catalogDataAllowedEdges = [
 ]
 
 const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
+  {
+    from: 'workshop.observability.client',
+    to: 'workshop.observability',
+  },
+  {
+    from: 'workshop.observability.server',
+    to: 'workshop.observability',
+  },
+  {
+    from: 'workshop.publication.workflow',
+    to: 'workshop.observability',
+  },
+  {
+    from: 'workshop.publication.workflow',
+    to: 'workshop.observability.server',
+  },
+  { from: 'workshop.shell.ui', to: 'workshop.observability' },
+  {
+    from: 'workshop.shell.ui',
+    to: 'workshop.observability.client',
+  },
+  {
+    from: 'workshop.validation.workflow',
+    to: 'workshop.observability',
+  },
+  {
+    from: 'workshop.validation.workflow',
+    to: 'workshop.observability.server',
+  },
   { from: 'workshop.access.server', to: 'workshop.providers.server' },
   { from: 'workshop.assets.server', to: 'workshop.providers.server' },
   { from: 'workshop.authoring.server', to: 'workshop.blob' },
@@ -3819,6 +3885,11 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.database.contract' },
   { from: 'workshop.providers.server', to: 'workshop.database.schema' },
   { from: 'workshop.providers.server', to: 'workshop.maintenance' },
+  { from: 'workshop.providers.server', to: 'workshop.observability' },
+  {
+    from: 'workshop.providers.server',
+    to: 'workshop.observability.server',
+  },
   { from: 'workshop.providers.server', to: 'workshop.publication.domain' },
   { from: 'workshop.providers.server', to: 'workshop.publication.server' },
   { from: 'workshop.providers.server', to: 'workshop.publication.workflow' },

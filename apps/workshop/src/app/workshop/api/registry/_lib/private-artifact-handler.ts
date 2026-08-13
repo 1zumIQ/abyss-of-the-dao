@@ -14,13 +14,14 @@ import {
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
 } from './contracts';
 import {
   WORKSHOP_REGISTRY_NO_STORE_HEADERS,
-  mapWorkshopRegistryHttpError,
+  projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
 
@@ -119,11 +120,20 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
       admission = await dependencies.limiter.admit(
         authentication.principal.identifier,
       );
-    } catch {
-      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-        'Referrer-Policy': 'no-referrer',
-        'Retry-After': '5',
-      });
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'admit_artifact_download',
+        () => ({
+          response: workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+            'Referrer-Policy': 'no-referrer',
+            'Retry-After': '5',
+          }),
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+        }),
+      );
     }
     if (!admission.allowed) {
       return workshopRegistryHttpError('RATE_LIMITED', {
@@ -161,12 +171,25 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
         { status: 200, headers: privateHeaders() },
       );
     } catch (error) {
-      const response = mapWorkshopRegistryHttpError(error);
-      if (response.status !== 503) return response;
-      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-        'Referrer-Policy': 'no-referrer',
-        'Retry-After': '5',
-      });
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        method === 'HEAD'
+          ? 'preflight_private_artifact'
+          : 'issue_private_artifact',
+        (caught) => {
+          const outcome = projectWorkshopRegistryHttpError(caught);
+          if (outcome.status !== 503) return outcome;
+          return {
+            response: workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+              'Referrer-Policy': 'no-referrer',
+              'Retry-After': '5',
+            }),
+            status: 503,
+            code: 'SERVICE_UNAVAILABLE',
+          };
+        },
+      );
     }
   }
 

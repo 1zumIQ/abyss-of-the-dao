@@ -8,6 +8,7 @@ import {
   type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
+import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
 
 import { createWorkshopAssetHttpHandlers } from './handlers';
 
@@ -257,6 +258,45 @@ describe('Workshop asset HTTP handlers', () => {
     await expect(response.json()).resolves.toEqual({
       type: 'blob.generate-client-token',
       clientToken: 'short-lived-client-token',
+    });
+  });
+
+  it('reports the final upload-token failure outcome without changing its public response', async () => {
+    const failure = new WorkshopBlobProtocolError('policy');
+    const reportFailure = vi.fn();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        generateUploadToken: async () => {
+          throw failure;
+        },
+      }),
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+      reportFailure,
+    });
+
+    const response = await handlers.generateUploadToken(requestWith({
+      type: 'blob.generate-client-token',
+      payload: {
+        pathname: `quarantine/${uploadIntentId}/source`,
+        clientPayload: uploadIntentId,
+        multipart: false,
+      },
+    }, '/workshop/api/assets/uploads'));
+
+    expect(response.status).toBe(503);
+    await expectExactJsonResponse(response, {
+      schemaVersion: 1,
+      data: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The Workshop asset service is temporarily unavailable',
+      },
+    });
+    expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure, {
+      boundary: 'http',
+      subsystem: 'assets',
+      operation: 'generate_upload_token',
+      httpStatus: 503,
+      httpCode: 'SERVICE_UNAVAILABLE',
     });
   });
 

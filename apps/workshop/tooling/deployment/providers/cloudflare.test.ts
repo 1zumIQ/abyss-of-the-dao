@@ -287,6 +287,40 @@ describe('Cloudflare Workshop deployment input', () => {
     );
   });
 
+  it('separates optional server telemetry from public browser build values', () => {
+    const input = parseCloudflareDeploymentInput('preview', {
+      ...deploymentEnvironment('preview'),
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://browser@example.ingest.sentry.io/2',
+    });
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop-preview',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        vars: {},
+      },
+      input,
+    );
+
+    expect(input.runtimeVariables).toMatchObject({
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
+    });
+    expect(input.browserBuildVariables).toEqual({
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://browser@example.ingest.sentry.io/2',
+    });
+    expect(config.vars).not.toHaveProperty(
+      'NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED',
+    );
+    expect(config.vars).not.toHaveProperty('NEXT_PUBLIC_SENTRY_DSN');
+  });
+
   it('materializes every selected runtime value as a plaintext Worker var', () => {
     const input = parseCloudflareDeploymentInput(
       'production',

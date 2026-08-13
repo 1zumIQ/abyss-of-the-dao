@@ -9,6 +9,7 @@ import {
 import {
   probeWorkshopDownloadsReadiness,
 } from '@/modules/monitoring/server/readiness';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,4 +20,10 @@ export const GET = createProductionReadinessHandler({
   cdn: WORKSHOP_CDN_PROVIDER,
   isEnabled: isWorkshopMonitoringEnabled,
   probe: probeWorkshopDownloadsReadiness,
+  onProbeFailure: error => reportWorkshopFailure(error, {
+    boundary: 'readiness',
+    subsystem: 'monitoring',
+    operation: 'probe_downloads',
+    httpStatus: 503,
+  }),
 });

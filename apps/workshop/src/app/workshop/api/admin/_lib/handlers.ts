@@ -31,10 +31,11 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
-  mapWorkshopPublisherAdminHttpError,
+  projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from './http';
 
@@ -178,7 +179,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       : workshopPublisherAdminHttpError('NOT_FOUND');
   }
 
-  function assertMutationBoundary(request: Request): Response | null {
+  function assertMutationBoundary(request: Request, operation: string): Response | null {
     try {
       const result = dependencies.mutationBoundary.evaluate(
         request,
@@ -188,12 +189,24 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopPublisherAdminHttpError(
         result.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
       );
-    } catch {
-      return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'administration',
+        operation,
+        () => ({
+          response: workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE'),
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+        }),
+      );
     }
   }
 
-  async function assertPrimarySession(request: Request): Promise<Response | null> {
+  async function assertPrimarySession(
+    request: Request,
+    operation: string,
+  ): Promise<Response | null> {
     try {
       await dependencies.requirePrimarySession(
         request,
@@ -201,14 +214,19 @@ export function createWorkshopPublisherAdminHttpHandlers(
       );
       return null;
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'administration',
+        operation,
+        projectWorkshopPublisherAdminHttpError,
+      );
     }
   }
 
   async function listPublishers(request: Request): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'list_publishers');
     if (unauthenticated) return unauthenticated;
     const query = parsePublisherListQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
@@ -223,7 +241,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_publishers', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -233,7 +251,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'get_publisher');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -251,7 +269,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'get_publisher', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -261,7 +279,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'list_punishments');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -279,7 +297,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_punishments', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -289,7 +307,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'list_releases');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -307,7 +325,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_releases', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -317,7 +335,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'list_role_history');
     if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -335,7 +353,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: model,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_role_history', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -345,9 +363,9 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'set_publisher_status');
     if (unauthenticated) return unauthenticated;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, 'set_publisher_status');
     if (denied) return denied;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -373,7 +391,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'administration', 'set_publisher_status', projectWorkshopPublisherAdminHttpError);
     }
   }
 
@@ -384,9 +402,10 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request);
+    const operation = action === 'grant' ? 'grant_publisher_role' : 'revoke_publisher_role';
+    const unauthenticated = await assertPrimarySession(request, operation);
     if (unauthenticated) return unauthenticated;
-    const denied = assertMutationBoundary(request);
+    const denied = assertMutationBoundary(request, operation);
     if (denied) return denied;
     const parameters = await readParameters(params, publisherRoleParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -422,7 +441,12 @@ export function createWorkshopPublisherAdminHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublisherAdminHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'administration',
+        operation,
+        projectWorkshopPublisherAdminHttpError,
+      );
     }
   }
 

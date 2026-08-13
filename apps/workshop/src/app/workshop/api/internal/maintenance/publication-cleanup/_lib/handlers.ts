@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
@@ -150,8 +151,17 @@ export function createWorkshopPublicationCleanupMaintenanceHttpHandlers(
           },
         },
       );
-    } catch {
-      return errorResponse('SERVICE_UNAVAILABLE', 503);
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'publication',
+        'run_publication_cleanup',
+        () => ({
+          response: errorResponse('SERVICE_UNAVAILABLE', 503),
+          status: 503,
+          code: 'SERVICE_UNAVAILABLE',
+        }),
+      );
     }
   }
 

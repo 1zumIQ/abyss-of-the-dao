@@ -85,6 +85,7 @@ const {
   mockPlanStep,
   mockRecordFailureStep,
   mockRegisterStep,
+  mockReportTerminalFailureStep,
 } = vi.hoisted(() => ({
   mockRegisterStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
@@ -110,6 +111,9 @@ const {
   mockRecordFailureStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
+  mockReportTerminalFailureStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<boolean> => true,
+  ),
 }));
 
 vi.mock('workflow', () => ({
@@ -125,6 +129,7 @@ vi.mock('./steps', () => ({
   prepareRegistryPublicationStep: mockPrepareStep,
   publishRegistrySnapshotStep: mockPublishRegistryStep,
   recordPublicationExecutionFailureStep: mockRecordFailureStep,
+  reportPublicationWorkflowTerminalFailureStep: mockReportTerminalFailureStep,
 }));
 
 let releasePublicationWorkflow: typeof import(
@@ -185,8 +190,10 @@ beforeEach(() => {
     mockPrepareStep,
     mockPublishRegistryStep,
     mockRecordFailureStep,
+    mockReportTerminalFailureStep,
   ]) step.mockReset();
   setCurrentStepOutputs();
+  mockReportTerminalFailureStep.mockResolvedValue(true);
 });
 
 describe('release publication durable orchestration', () => {
@@ -344,6 +351,8 @@ describe('release publication durable orchestration', () => {
       )).rejects.toThrow('Publication Workflow durable boundary is invalid');
       expect(nextStep).not.toHaveBeenCalled();
       expect(mockRecordFailureStep).not.toHaveBeenCalled();
+      expect(mockReportTerminalFailureStep)
+        .toHaveBeenCalledExactlyOnceWith({ kind: 'UnknownFailure' });
     },
   );
 

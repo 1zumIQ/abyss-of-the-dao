@@ -5,10 +5,11 @@ import {
   type CardManifestAdministrationViewV1,
 } from '@/modules/administration/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
-  mapWorkshopPublisherAdminHttpError,
+  projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
 
@@ -58,7 +59,12 @@ export function createWorkshopCardManifestAdminHttpHandlers(
           { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS },
         );
       } catch (error) {
-        return mapWorkshopPublisherAdminHttpError(error);
+        return mapAndReportWorkshopHttpFailure(
+          error,
+          'administration',
+          'get_card_manifest',
+          projectWorkshopPublisherAdminHttpError,
+        );
       }
     },
   });

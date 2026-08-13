@@ -39,6 +39,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import {
   createWorkshopPrivateArtifactHttpHandlers,
@@ -147,8 +148,8 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
     }
     try {
       return getRuntimeHandlers().GET(request, params);
-    } catch {
-      return Promise.resolve(new Response(null, {
+    } catch (error) {
+      const response = new Response(null, {
         status: 503,
         headers: {
           'Cache-Control': 'private, no-store',
@@ -156,7 +157,15 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           'Retry-After': '5',
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
-      }));
+      });
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'initialize_private_artifact_download',
+        httpStatus: response.status,
+        method: 'GET',
+      });
+      return Promise.resolve(response);
     }
   },
   HEAD(request: Request, params: Promise<Readonly<Record<string, string>>>) {
@@ -167,8 +176,8 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
     }
     try {
       return getRuntimeHandlers().HEAD(request, params);
-    } catch {
-      return Promise.resolve(new Response(null, {
+    } catch (error) {
+      const response = new Response(null, {
         status: 503,
         headers: {
           'Cache-Control': 'private, no-store',
@@ -176,7 +185,15 @@ export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
           'Retry-After': '5',
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
-      }));
+      });
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'initialize_private_artifact_download',
+        httpStatus: response.status,
+        method: 'HEAD',
+      });
+      return Promise.resolve(response);
     }
   },
 });

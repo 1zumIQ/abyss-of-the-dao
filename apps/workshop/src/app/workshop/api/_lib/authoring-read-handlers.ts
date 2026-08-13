@@ -24,9 +24,11 @@ import {
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   workshopAuthoringDataResponse,
+  workshopAuthoringHttpFailure,
   workshopAuthoringHttpError,
 } from './authoring-http';
 import { hasNoQueryParameters, hasNoRequestBody } from './http';
@@ -78,19 +80,19 @@ function readFindingsOffset(request: Request): number | null {
   return parsed.success ? parsed.data : null;
 }
 
-function mapReadError(error: unknown): Response {
+function mapReadError(error: unknown) {
   if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
+      return workshopAuthoringHttpFailure('AUTHENTICATION_REQUIRED', 401);
     }
     if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopAuthoringHttpError('FORBIDDEN', 403);
+      return workshopAuthoringHttpFailure('FORBIDDEN', 403);
     }
   }
   if (error instanceof WorkshopAuthoringReadModelError) {
-    return workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+    return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
   }
-  return workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+  return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
 }
 
 export function createWorkshopAuthoringReadHttpHandlers(
@@ -116,6 +118,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     options: Readonly<{
       parametersSchema: z.ZodType<Parameters>;
       responseSchema: z.ZodType<Result>;
+      operation: string;
       read: (
         service: WorkshopAuthoringReadModelRequestService,
         parameters: Parameters,
@@ -132,7 +135,12 @@ export function createWorkshopAuthoringReadHttpHandlers(
         ? workshopAuthoringHttpError('NOT_FOUND', 404)
         : workshopAuthoringDataResponse(options.responseSchema, result);
     } catch (error) {
-      return mapReadError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        options.operation,
+        mapReadError,
+      );
     }
   }
 
@@ -162,7 +170,12 @@ export function createWorkshopAuthoringReadHttpHandlers(
         ? workshopAuthoringDataResponse(workshopAuthoringDashboardSchemaV1, parsed.data)
         : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
     } catch (error) {
-      return mapReadError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'get_dashboard',
+        mapReadError,
+      );
     }
   }
 
@@ -170,6 +183,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringEditorReadModelSchemaV1,
+      operation: 'get_editor_shell',
       read: (service, { draftId }) => service.getEditorShell(
         request,
         draftId,
@@ -181,6 +195,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringEditorBasicSchemaV1,
+      operation: 'get_editor_basic',
       read: (service, { draftId }) => service.getEditorBasic(
         request,
         draftId,
@@ -192,6 +207,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringEditorRelationsSchemaV1,
+      operation: 'get_editor_relations',
       read: (service, { draftId }) => service.getEditorRelations(
         request,
         draftId,
@@ -203,6 +219,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringEntryListSchemaV1,
+      operation: 'get_entry_list',
       read: (service, { draftId }) => service.getEntryList(
         request,
         draftId,
@@ -214,6 +231,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: entryParametersSchema,
       responseSchema: workshopAuthoringEntryReadModelSchemaV1,
+      operation: 'get_entry',
       read: (service, address) => service.getEntry(
         request,
         address,
@@ -225,6 +243,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringReadmeReadModelSchemaV1,
+      operation: 'get_readme',
       read: (service, { draftId }) => service.getReadme(
         request,
         draftId,
@@ -236,6 +255,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringStyleListSchemaV1,
+      operation: 'get_style_list',
       read: (service, { draftId }) => service.getStyleList(
         request,
         draftId,
@@ -247,6 +267,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: styleParametersSchema,
       responseSchema: workshopAuthoringStyleReadModelSchemaV1,
+      operation: 'get_style',
       read: (service, address) => service.getStyle(
         request,
         address,
@@ -258,6 +279,7 @@ export function createWorkshopAuthoringReadHttpHandlers(
     readDraftSection(request, params, {
       parametersSchema: draftParametersSchema,
       responseSchema: workshopAuthoringAssetsReadModelSchemaV1,
+      operation: 'get_assets',
       read: (service, { draftId }) => service.getAssets(
         request,
         draftId,
@@ -293,7 +315,12 @@ export function createWorkshopAuthoringReadHttpHandlers(
           )
         : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
     } catch (error) {
-      return mapReadError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'get_validation_findings',
+        mapReadError,
+      );
     }
   }
 

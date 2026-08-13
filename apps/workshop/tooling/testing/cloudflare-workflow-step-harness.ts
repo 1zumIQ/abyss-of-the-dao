@@ -48,7 +48,12 @@ function normalizeDelayMs(delay: number | string): number {
 }
 
 export function createWorkflowEntrypointTestContext(): ExecutionContext {
-  return {} as ExecutionContext;
+  return {
+    passThroughOnException() {},
+    waitUntil(promise) {
+      void promise.catch(() => undefined);
+    },
+  } as ExecutionContext;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 
@@ -142,8 +143,16 @@ export function createWorkshopRegistryCurrentPointerHttpHandlers(
       // the bytes themselves remain the exact verified Blob representation.
       const responseBytes = Uint8Array.from(bytes);
       return new Response(includeBody ? responseBytes : null, { headers });
-    } catch {
-      return emptyResponse(503);
+    } catch (error) {
+      const response = emptyResponse(503);
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'read_registry_current_pointer',
+        httpStatus: response.status,
+        method: includeBody ? 'GET' : 'HEAD',
+      });
+      return response;
     }
   }
 

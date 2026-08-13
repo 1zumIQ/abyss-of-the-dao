@@ -1,0 +1,114 @@
+import { z } from 'zod';
+
+export const WORKSHOP_FAILURE_SCHEMA_VERSION = 1 as const;
+
+const operationalLabelSchema = z.string()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9_.:-]+$/u);
+
+export const workshopFailureRuntimeSchema = z.enum([
+  'browser',
+  'next-node',
+  'cloudflare-worker',
+]);
+
+export const workshopFailureBoundarySchema = z.enum([
+  'http',
+  'next-request',
+  'react',
+  'readiness',
+  'maintenance',
+  'scheduled',
+  'workflow',
+]);
+
+export const workshopFailureSubsystemSchema = z.enum([
+  'administration',
+  'assets',
+  'authoring',
+  'identity',
+  'monitoring',
+  'moderation',
+  'observability',
+  'publication',
+  'registry',
+  'review',
+  'session',
+  'validation',
+]);
+
+export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> =
+  z.strictObject({
+    kind: operationalLabelSchema,
+    code: operationalLabelSchema.optional(),
+    reason: operationalLabelSchema.optional(),
+    classification: operationalLabelSchema.optional(),
+    phase: operationalLabelSchema.optional(),
+    variableName: operationalLabelSchema.optional(),
+    environment: operationalLabelSchema.optional(),
+    trustDomain: operationalLabelSchema.optional(),
+    retryable: z.boolean().optional(),
+    invalidVariables: z.array(operationalLabelSchema).max(16).optional(),
+    cause: z.lazy(() => sanitizedWorkshopErrorSchema).optional(),
+  });
+
+export type SanitizedWorkshopError = Readonly<{
+  kind: string;
+  code?: string;
+  reason?: string;
+  classification?: string;
+  phase?: string;
+  variableName?: string;
+  environment?: string;
+  trustDomain?: string;
+  retryable?: boolean;
+  invalidVariables?: readonly string[];
+  cause?: SanitizedWorkshopError;
+}>;
+
+export const sanitizedWorkshopFailureSchema = z.strictObject({
+  schemaVersion: z.literal(WORKSHOP_FAILURE_SCHEMA_VERSION),
+  event: z.literal('workshop.failure'),
+  failureId: z.uuid(),
+  level: z.enum(['warning', 'error', 'fatal']),
+  runtime: workshopFailureRuntimeSchema,
+  boundary: workshopFailureBoundarySchema,
+  subsystem: workshopFailureSubsystemSchema,
+  operation: operationalLabelSchema,
+  httpStatus: z.number().int().min(400).max(599).optional(),
+  httpCode: operationalLabelSchema.optional(),
+  routeType: z.enum(['render', 'route', 'action', 'proxy']).optional(),
+  method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']).optional(),
+  requestId: operationalLabelSchema.optional(),
+  retryable: z.boolean().optional(),
+  error: sanitizedWorkshopErrorSchema,
+});
+
+export type SanitizedWorkshopFailure = z.infer<
+  typeof sanitizedWorkshopFailureSchema
+>;
+
+export type WorkshopFailureRuntime = z.infer<
+  typeof workshopFailureRuntimeSchema
+>;
+export type WorkshopFailureBoundary = z.infer<
+  typeof workshopFailureBoundarySchema
+>;
+export type WorkshopFailureSubsystem = z.infer<
+  typeof workshopFailureSubsystemSchema
+>;
+
+export type WorkshopFailureContext = Readonly<{
+  level?: 'warning' | 'error' | 'fatal';
+  boundary: WorkshopFailureBoundary;
+  subsystem: WorkshopFailureSubsystem;
+  operation: string;
+  httpStatus?: number;
+  httpCode?: string;
+  routeType?: 'render' | 'route' | 'action' | 'proxy';
+  method?: string;
+  requestId?: string;
+  retryable?: boolean;
+}>;
+

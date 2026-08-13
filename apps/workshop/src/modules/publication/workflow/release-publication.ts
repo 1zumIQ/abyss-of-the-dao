@@ -26,6 +26,10 @@ import {
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
 import {
+  markWorkshopErrorReported,
+  projectWorkshopError,
+} from '@/platform/observability';
+import {
   buildPublicationArtifactStep,
   listUnverifiedPublicationAssetsStep,
   planPublicationObjectsStep,
@@ -34,6 +38,7 @@ import {
   publishRegistrySnapshotStep,
   recordPublicationExecutionFailureStep,
   registerPublicationAttemptStep,
+  reportPublicationWorkflowTerminalFailureStep,
 } from './steps';
 
 type DurableWorkflowBoundaryCodec<Data> = Readonly<{
@@ -110,6 +115,7 @@ export async function releasePublicationWorkflow(
 ): Promise<PublicationWorkflowResultEnvelopeV1> {
   'use workflow';
 
+  try {
   const input = decodeDurableWorkflowBoundary(
     publicationWorkflowInputCodec,
     persistedInput,
@@ -260,4 +266,15 @@ export async function releasePublicationWorkflow(
     artifactSha256: artifact.value.artifactSha256,
     artifactByteLength: artifact.value.byteLength,
   });
+  } catch (error) {
+    try {
+      const reported = await reportPublicationWorkflowTerminalFailureStep(
+        projectWorkshopError(error),
+      );
+      if (reported) markWorkshopErrorReported(error, 'error');
+    } catch {
+      // The framework remains the fallback owner if the reporting step fails.
+    }
+    throw error;
+  }
 }

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import {
   validationExecutionWorkflowInputCodec,
@@ -64,6 +64,7 @@ it('settles the validation run in a single execute step', async () => {
 });
 
 it('bounds execute retries at two and settles the run afterwards', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { service, order } = installValidationWorkflowTestContext();
   service.executeValidationAttempt.mockImplementation(async () => {
     order.push('execute');
@@ -104,4 +105,14 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
     validationWorkflowTestRunId,
     instanceId,
   );
+  expect(consoleWarn).toHaveBeenCalledTimes(3);
+  for (const [serialized] of consoleWarn.mock.calls) {
+    expect(JSON.parse(String(serialized))).toMatchObject({
+      event: 'workshop.failure',
+      level: 'warning',
+      subsystem: 'validation',
+      operation: 'retry_execute_validation',
+      retryable: true,
+    });
+  }
 });

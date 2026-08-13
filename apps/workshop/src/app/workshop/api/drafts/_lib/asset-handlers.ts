@@ -18,10 +18,11 @@ import {
   parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
-  mapWorkshopDraftAssetError,
+  projectWorkshopDraftAssetError,
   workshopDeletedDraftAssetHttpResponseSchemaV1,
   workshopDraftAssetError,
   workshopRenamedDraftAssetHttpResponseSchemaV1,
@@ -113,7 +114,12 @@ export function createWorkshopDraftAssetHttpHandlers(
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopDraftAssetError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'rename_draft_asset',
+        projectWorkshopDraftAssetError,
+      );
     }
   }
 
@@ -151,7 +157,12 @@ export function createWorkshopDraftAssetHttpHandlers(
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopDraftAssetError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'delete_draft_asset',
+        projectWorkshopDraftAssetError,
+      );
     }
   }
 
@@ -186,7 +197,12 @@ export function createWorkshopDraftAssetHttpHandlers(
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopDraftAssetError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'delete_draft_cover',
+        projectWorkshopDraftAssetError,
+      );
     }
   }
 

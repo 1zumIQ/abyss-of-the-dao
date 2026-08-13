@@ -15,6 +15,7 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 const workshopPublisherAdminTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,
@@ -91,16 +92,24 @@ export function workshopPublisherAdminHttpError(
   });
 }
 
-export function mapWorkshopPublisherAdminHttpError(error: unknown): Response {
+export function projectWorkshopPublisherAdminHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopPublisherAdminHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopPublisherAdministrationError) {
-    const code = workshopPublisherAdministrationErrorCodeSchema.safeParse(error.code);
-    if (code.success) {
-      return workshopPublisherAdminHttpError(
-        code.data === 'PUBLISHER_NOT_FOUND' ? 'NOT_FOUND' : code.data,
-      );
+    const parsed = workshopPublisherAdministrationErrorCodeSchema.safeParse(error.code);
+    if (parsed.success) {
+      code = parsed.data === 'PUBLISHER_NOT_FOUND' ? 'NOT_FOUND' : parsed.data;
     }
   }
-  const accessCode = workshopAdministrationAccessHttpErrorCode(error);
-  if (accessCode) return workshopPublisherAdminHttpError(accessCode);
-  return workshopPublisherAdminHttpError('SERVICE_UNAVAILABLE');
+  else {
+    const accessCode = workshopAdministrationAccessHttpErrorCode(error);
+    if (accessCode) code = accessCode;
+  }
+  const response = workshopPublisherAdminHttpError(code);
+  return Object.freeze({ response, code, status: response.status });
+}
+
+export function mapWorkshopPublisherAdminHttpError(error: unknown): Response {
+  return projectWorkshopPublisherAdminHttpError(error).response;
 }

@@ -22,6 +22,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_ASSET_JSON_MAX_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
@@ -143,31 +144,38 @@ export function workshopAssetError(
   });
 }
 
-export function mapWorkshopAssetError(error: unknown): Response {
+export function projectWorkshopAssetError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopAssetHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  let status = 503;
   if (error instanceof WorkshopImageError) {
-    return workshopAssetError(error.code, imageErrorStatuses[error.code]);
+    code = error.code;
+    status = imageErrorStatuses[error.code];
   }
-  if (error instanceof WorkshopIdentityError) {
+  else if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopAssetError('AUTHENTICATION_REQUIRED', 401);
+      code = 'AUTHENTICATION_REQUIRED';
+      status = 401;
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopAssetError('FORBIDDEN', 403);
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
+      status = 403;
     }
   }
-  if (error instanceof WorkshopImageRequestProtocolError) {
-    return workshopAssetError(
-      error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-      error.boundary === 'request' ? 400 : 503,
-    );
+  else if (error instanceof WorkshopImageRequestProtocolError) {
+    code = error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE';
+    status = error.boundary === 'request' ? 400 : 503;
   }
-  if (error instanceof WorkshopBlobProtocolError) {
-    return workshopAssetError(
-      error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-      error.boundary === 'request' ? 400 : 503,
-    );
+  else if (error instanceof WorkshopBlobProtocolError) {
+    code = error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE';
+    status = error.boundary === 'request' ? 400 : 503;
   }
-  return workshopAssetError('SERVICE_UNAVAILABLE', 503);
+  return Object.freeze({ response: workshopAssetError(code, status), code, status });
+}
+
+export function mapWorkshopAssetError(error: unknown): Response {
+  return projectWorkshopAssetError(error).response;
 }
 
 export type ParsedWorkshopAssetJson<Value> = ParsedWorkshopJson<Value>;

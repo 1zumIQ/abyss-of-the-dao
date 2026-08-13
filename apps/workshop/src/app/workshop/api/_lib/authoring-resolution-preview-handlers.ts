@@ -9,9 +9,11 @@ import {
   type WorkshopDraftResolutionPreviewRequestService,
 } from '@/modules/authoring/server/draft-resolution-preview';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   workshopAuthoringDataResponse,
+  workshopAuthoringHttpFailure,
   workshopAuthoringHttpError,
 } from './authoring-http';
 import { hasNoQueryParameters, hasNoRequestBody } from './http';
@@ -46,8 +48,13 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
     let rawParameters: DynamicParameters;
     try {
       rawParameters = await params;
-    } catch {
-      return workshopAuthoringHttpError('NOT_FOUND', 404);
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'read_resolution_preview_parameters',
+        () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+      );
     }
     const parsed = parametersSchema.safeParse(rawParameters);
     if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
@@ -65,9 +72,14 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
             result,
           );
     } catch (error) {
-      return error instanceof WorkshopDraftResolutionPreviewError
-        ? workshopAuthoringHttpError('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE', 422)
-        : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'get_resolution_preview',
+        caught => caught instanceof WorkshopDraftResolutionPreviewError
+          ? workshopAuthoringHttpFailure('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE', 422)
+          : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
+      );
     }
   }
 
