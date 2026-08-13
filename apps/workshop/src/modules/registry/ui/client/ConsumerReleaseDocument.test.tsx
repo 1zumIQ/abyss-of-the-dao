@@ -21,7 +21,7 @@ import type {
   ConsumerReleaseEntryPageV1,
   ConsumerReleaseStyleDetailPageV1,
   ConsumerReleaseStylePageV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/release-document-presentation';
 
 import { ConsumerReleaseDocument } from './ConsumerReleaseDocument';
 

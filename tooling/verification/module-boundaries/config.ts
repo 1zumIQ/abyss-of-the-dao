@@ -2009,6 +2009,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           '@/modules/registry/domain/release-document-presentation',
       },
       {
+        entryFile:
+          'apps/workshop/src/modules/registry/domain/readme-preview.ts',
+        importPath: '@/modules/registry/domain/readme-preview',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/registry/domain/routes.ts',
         importPath: '@/modules/registry/domain/routes',
       },
