@@ -3,7 +3,7 @@ feature: navigation-scroll-reset
 status: delivered
 updated: 2026-08-15
 branch: dev-cf
-commits: 738e4b4eb..b5dab4c79
+commits: 738e4b4eb..4f18ea895
 ---
 
 # Navigation Scroll Reset
