@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
@@ -14,6 +15,8 @@ export interface WorkshopPreviewFilePickerRenderProps {
   action: ReactNode;
   /** setup 槽:文件状态行与提示。 */
   details: ReactNode;
+  /** 移动端顶栏操作槽:黄色反色高亮按钮。 */
+  mobileAction: ReactNode;
 }
 
 export interface WorkshopPreviewFilePickerProps {
@@ -47,22 +50,29 @@ export function WorkshopPreviewFilePicker({
     await selection.importFile(file);
   }
 
+  const fileActionLabel = importing
+    ? '正在本地读取'
+    : state.readOnly
+      ? '刷新后重新选择'
+      : hasCard ? '更换 JSON 文件' : '选择 JSON 文件';
+
   const action = (
     <>
-      <Button
-        asChild
-        className={styles.filePickerButton}
-        data-disabled={fileSelectionDisabled || undefined}
-        variant={hasCard ? 'outline' : 'default'}
-      >
-        <label htmlFor={inputId}>
-          {importing
-            ? '正在本地读取'
-            : state.readOnly
-              ? '刷新后重新选择'
-              : hasCard ? '更换 JSON 文件' : '选择 JSON 文件'}
-        </label>
-      </Button>
+      <div className={styles.filePickerDesktopGroup}>
+        <Button
+          asChild
+          className={styles.filePickerButton}
+          data-disabled={fileSelectionDisabled || undefined}
+          variant={hasCard ? 'outline' : 'default'}
+        >
+          <label htmlFor={inputId}>
+            {fileActionLabel}
+          </label>
+        </Button>
+        <WorkshopHelpHint label="JSON 文件">
+          SillyTavern 角色卡 JSON，最大 16 MiB
+        </WorkshopHelpHint>
+      </div>
       <input
         accept=".json,application/json"
         aria-describedby={statusId}
@@ -75,10 +85,22 @@ export function WorkshopPreviewFilePicker({
         ref={inputRef}
         type="file"
       />
-      <WorkshopHelpHint label="JSON 文件">
-        SillyTavern 角色卡 JSON，最大 16 MiB
-      </WorkshopHelpHint>
     </>
+  );
+
+  const mobileAction = (
+    <button
+      aria-label={fileActionLabel}
+      className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+      disabled={fileSelectionDisabled}
+      onClick={() => {
+        inputRef.current?.click();
+      }}
+      title={fileActionLabel}
+      type="button"
+    >
+      <FolderOpen aria-hidden="true" />
+    </button>
   );
 
   const details = (
@@ -96,5 +118,5 @@ export function WorkshopPreviewFilePicker({
     </p>
   );
 
-  return children({ action, details });
+  return children({ action, details, mobileAction });
 }
