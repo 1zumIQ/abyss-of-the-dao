@@ -228,6 +228,78 @@ type ReleaseNotice = Readonly<{
   text: string;
 }>;
 
+interface ReleaseCardProps {
+  title: string;
+  titleId: string;
+  badge?: React.ReactNode;
+  danger?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}
+
+function ReleaseCard({
+  title,
+  titleId,
+  badge,
+  danger,
+  className,
+  children,
+}: ReleaseCardProps) {
+  const rootClassName = [
+    'c-panel c-release-card',
+    danger ? 'c-release-card--danger' : null,
+    className,
+  ].filter(Boolean).join(' ');
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className={rootClassName}
+    >
+      <div className="c-panel__head">
+        <h3 className="c-panel__title" id={titleId}>{title}</h3>
+        {badge}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+interface ReleaseActionRowProps {
+  title?: string;
+  description: React.ReactNode;
+  notice?: ReleaseNotice | null;
+  actions: React.ReactNode;
+}
+
+function ReleaseActionRow({
+  title,
+  description,
+  notice,
+  actions,
+}: ReleaseActionRowProps) {
+  return (
+    <div className="c-release-card__row">
+      <div className="c-release-card__copy">
+        {title ? <strong>{title}</strong> : null}
+        <p>{description}</p>
+        {notice !== undefined ? (
+          <p
+            className="c-release-card__message"
+            data-tone={notice?.tone}
+            role="alert"
+          >
+            {notice?.text}
+          </p>
+        ) : null}
+      </div>
+      <div className="c-release-card__actions">
+        {actions}
+      </div>
+    </div>
+  );
+}
+
 export function VersionSubmissionWorkspace({
   editor: initialEditor,
 }: VersionSubmissionWorkspaceProps) {
@@ -418,11 +490,12 @@ export function VersionSubmissionWorkspace({
       </header>
 
       <div className={`c-release__layout${showDangerOps ? '' : ' c-release__layout--solo'}`}>
-        <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
-          <div className="c-panel__head">
-            <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
-            <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
-          </div>
+        <ReleaseCard
+          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>}
+          className="c-release-pipeline"
+          title="发布流水线"
+          titleId="release-pipeline-title"
+        >
           <div className="c-panel__body c-release-pipeline__body">
             <div className="c-release-pipeline__track">
               <DashboardStatusProgress
@@ -490,7 +563,7 @@ export function VersionSubmissionWorkspace({
               </div>
             </dl>
           </div>
-        </section>
+        </ReleaseCard>
 
         <div className="c-release__main">
           {editor.rejection ? (
@@ -521,46 +594,41 @@ export function VersionSubmissionWorkspace({
             </section>
           ) : null}
 
-          <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
-            <div className="c-panel__head">
-              <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
+          <ReleaseCard
+            badge={(
               <Badge variant={submitReady ? 'default' : 'outline'}>
                 {validationStatus(validationState.validation, currentRevision)}
               </Badge>
-            </div>
-            <div className="c-release-validation__row">
-              <div className="c-release-validation__copy">
-                <p className="c-release-validation__hint">
-                  保存草稿时不会自动运行；提交审核前需要通过一次完整检查。
-                </p>
-                <p
-                  className="c-release-validation__message"
-                  data-tone={notice?.tone}
-                  role="alert"
-                >
-                  {notice?.text}
-                </p>
-              </div>
-              <div className="c-release-validation__actions">
-                <Button
-                  disabled={!editor.permissions.canValidate || releaseLocked}
-                  onClick={() => void validate()}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  {pending === 'validation' ? '正在校验…' : '开始校验'}
-                </Button>
-                <Button
-                  disabled={!editor.permissions.canSubmit || releaseLocked}
-                  onClick={() => void submit()}
-                  size="sm"
-                  type="button"
-                >
-                  {pending === 'submit' ? '正在提交…' : '提交审核'}
-                </Button>
-              </div>
-            </div>
+            )}
+            className="c-release-validation"
+            title="完整校验"
+            titleId="release-validation-title"
+          >
+            <ReleaseActionRow
+              actions={(
+                <>
+                  <Button
+                    disabled={!editor.permissions.canValidate || releaseLocked}
+                    onClick={() => void validate()}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {pending === 'validation' ? '正在校验…' : '开始校验'}
+                  </Button>
+                  <Button
+                    disabled={!editor.permissions.canSubmit || releaseLocked}
+                    onClick={() => void submit()}
+                    size="sm"
+                    type="button"
+                  >
+                    {pending === 'submit' ? '正在提交…' : '提交审核'}
+                  </Button>
+                </>
+              )}
+              description="保存草稿时不会自动运行；提交审核前需要通过一次完整检查。"
+              notice={notice}
+            />
             {showValidationDetails ? (
               <div className="c-panel__body c-release-validation__body">
                 {isValidationStale ? (
@@ -630,60 +698,58 @@ export function VersionSubmissionWorkspace({
                 ) : null}
               </div>
             ) : null}
-          </section>
+          </ReleaseCard>
         </div>
 
         {showDangerOps ? (
           <div className="c-release__aside">
-            <section aria-labelledby="release-danger-title" className="c-panel c-release-danger">
-              <div className="c-panel__head">
-                <h3 className="c-panel__title" id="release-danger-title">危险操作</h3>
-              </div>
-              <div className="c-release-danger__list">
+            <ReleaseCard danger title="危险操作" titleId="release-danger-title">
+              <div className="c-release-card__list">
                 {editor.permissions.canCreateNextVersion ? (
-                  <div className="c-release-danger__row">
-                    <div className="c-release-danger__copy">
-                      <strong>创建下一版本</strong>
-                      <p>基于最新正式版本开启下一份草稿；不影响当前内容。</p>
-                    </div>
-                    <Button
-                      disabled={pending !== null}
-                      onClick={() => void nextVersion()}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      {pending === 'next' ? '正在创建…' : '创建下一版本'}
-                    </Button>
-                  </div>
+                  <ReleaseActionRow
+                    actions={(
+                      <Button
+                        disabled={pending !== null}
+                        onClick={() => void nextVersion()}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {pending === 'next' ? '正在创建…' : '创建下一版本'}
+                      </Button>
+                    )}
+                    description="基于最新正式版本开启下一份草稿；不影响当前内容。"
+                    title="创建下一版本"
+                  />
                 ) : null}
                 {editor.permissions.canDeletePackage ? (
-                  <div className="c-release-danger__row">
-                    <div className="c-release-danger__copy">
-                      <strong>删除草稿与 package</strong>
-                      <p>仅可删除从未发布的内容；删除后无法恢复。</p>
-                    </div>
-                    <Button
-                      disabled={pending !== null}
-                      onClick={() => setDeleteDialogOpen(true)}
-                      size="sm"
-                      type="button"
-                      variant="destructive"
-                    >
-                      删除草稿与 package
-                    </Button>
-                  </div>
+                  <ReleaseActionRow
+                    actions={(
+                      <Button
+                        disabled={pending !== null}
+                        onClick={() => setDeleteDialogOpen(true)}
+                        size="sm"
+                        type="button"
+                        variant="destructive"
+                      >
+                        删除草稿与 package
+                      </Button>
+                    )}
+                    description="仅可删除从未发布的内容；删除后无法恢复。"
+                    title="删除草稿与 package"
+                  />
                 ) : null}
               </div>
-            </section>
+            </ReleaseCard>
           </div>
         ) : null}
 
-        <section aria-labelledby="release-diff-title" className="c-panel c-release-diff">
-          <div className="c-panel__head">
-            <h3 className="c-panel__title" id="release-diff-title">版本差异</h3>
-            <Badge variant="outline">与审核页一致</Badge>
-          </div>
+        <ReleaseCard
+          badge={<Badge variant="outline">与审核页一致</Badge>}
+          className="c-release-diff"
+          title="版本差异"
+          titleId="release-diff-title"
+        >
           <div className="c-panel__body c-release-diff__body">
             <p className="c-release-diff__note">
               这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
@@ -710,7 +776,7 @@ export function VersionSubmissionWorkspace({
               )}
             </div>
           </div>
-        </section>
+        </ReleaseCard>
       </div>
 
       <ConfirmDialog
