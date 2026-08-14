@@ -663,6 +663,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |
 | 2026-08-08 | Cloudflare PostgreSQL 改用 request-scoped `pg.Client` + cache-disabled Hyperdrive + Neon unpooled endpoint | Accepted |
 | 2026-08-10 | Preview/Production access KV 由共享 Cloudflare Flagship app/binding 取代 | Accepted |
+| 2026-08-14 | rebaseline 以持久化数据库 fence、精确 R2 purge、兼容 Worker checkpoint 和可恢复 state machine 执行 | Accepted |
 
 ## 15. Preview 部署事实（2026-08-02）
 
@@ -711,3 +712,30 @@ idempotency、fencing、retry、recovery 与失败关闭。
   `outcome` 为 `ok`、无 exception，并记录 `workshop-maintenance completed`；空库下 assets
   expiry、GC 与 publication cleanup 均领取 `0` 项。旧部署的连续 Cron 错误来自 shell/env
   链路截断 JSON/keyring 后，scheduled composition 无法加载 Registry 签名配置。
+
+## 17. Preview rebaseline 与兼容部署事实（2026-08-14）
+
+- 固定 Preview operator 对 Neon project `polished-frog-76125629`、Worker
+  `daoyuan-workshop-preview`、Hyperdrive `6b1b4100c5ed44729f85372639074d42`、两条 Preview
+  Workflow 和两只 Preview R2 bucket 做 provider readback，并核对 Production counterpart
+  不碰撞。执行前 active Workflow、non-idle database client、open transaction 和非终态 work
+  全部为 `0`。
+- operation `938019e5-bcd4-4eb3-894e-f58f7d77671c` 先完整分页固定并清空 public/private R2，
+  回读为空后才 reset 旧 15-entry/46-table database lineage、应用 2-entry/42-table target。
+  database default read-only、fresh-connection probe、版本化 control record 和 advisory lock 共同
+  形成跨进程恢复 fence；首次运行在 Worker compatibility checkpoint 安全停止。
+- 部署 `e8b20381-5598-457c-8f65-a7125da1077f` 的 version
+  `d48f354c-e6d1-4abf-8b6a-aa59470e48aa` 接管 100% traffic，并带精确
+  `workshop-db-01da66d04d6e157207cb21e39d67ba2a` tag。operator 随后从 checkpoint 恢复，
+  没有重复 purge/reset/migration；受限 Registry write window 复用唯一 publisher 重建合法空
+  Registry。
+- 完成态 public R2 只有一个 641890-byte Index，private R2 只有一个 593-byte
+  `current.json`；Neon head/snapshot/descriptor/index object/publication request 各 1，状态分别
+  满足 current/published/verified/succeeded 契约，不存在 missing ledger 或 unledgered object。
+- health 为 `204`、Preview readiness 按匿名契约为 `404`、公开 Registry pointer 与 packages API
+  均为 `200`。绑定到该 Worker version 的实时 tail 捕获上述公开请求，全部
+  `outcome=ok`、无 exception/log error。用户明确把本轮验收收敛为正常验收，因此不执行需要
+  Discord 身份的 create/upload/publish 集成烟测。
+- 完成后的只读 operator 结果是 `complete/idempotent-verify-only`、无 blocker；control schema、
+  临时 guard 和 database default read-only 均已恢复。Production Worker、database、Hyperdrive
+  与 R2 未执行 rebaseline 或 deployment。

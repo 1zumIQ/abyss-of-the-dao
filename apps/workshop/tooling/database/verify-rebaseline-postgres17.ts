@@ -24,9 +24,14 @@ import {
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
+  normalizeWorkshopCatalogRuntimeOwnership,
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
+import {
+  workshopDatabaseCatalogManifestSha256,
+  workshopDatabaseRuntimeCatalogManifestSha256,
+} from './deployment-compatibility';
 import {
   assertCatalogReaderProvenance,
   assertCatalogRuntimeProvenance,
@@ -47,6 +52,11 @@ import {
   stopLocalPostgres17,
 } from './local-postgres17';
 import { workshopMigrationTimeouts } from './safe-migration-runner';
+import {
+  workshopRebaselineDatabaseResetSql,
+  workshopRebaselineRejectMutationFunctionSql,
+  workshopRebaselineWriteGuardSql,
+} from './rebaseline-operator';
 
 const referenceDatabase = 'workshop_reference';
 const candidateDatabase = 'workshop_candidate';
@@ -79,6 +89,13 @@ const functionSecuritySchema = z.object({
 });
 const countSchema = z.object({
   count: z.number().int().nonnegative(),
+});
+const resetCheckpointSchema = z.object({
+  workshop_object_count: z.number().int().nonnegative(),
+  journal_exists: z.boolean(),
+});
+const writeGuardSchema = z.object({
+  trigger_count: z.number().int().nonnegative(),
 });
 
 type Journal = z.infer<typeof journalSchema>;
@@ -481,6 +498,99 @@ async function readRelationNotNullConstraintCount(
   return count;
 }
 
+async function verifyOperatorWriteGuards(
+  containerId: string,
+): Promise<Readonly<{
+  protectedTable: string;
+  registryWritableTable: string;
+  triggerCount: number;
+  rejectedSqlState: '55000';
+}>> {
+  const protectedTable = 'workshop_security_audit_events';
+  const registryWritableTable = 'workshop_registry_heads';
+  await executeSql(
+    containerId,
+    referenceDatabase,
+    [
+      'create schema workshop_rebaseline',
+      workshopRebaselineRejectMutationFunctionSql,
+      ...workshopRebaselineWriteGuardSql(protectedTable),
+    ].join(';\n'),
+    'Operator Registry write-guard installation',
+  );
+  const guardRows = await queryJsonRows(
+    containerId,
+    referenceDatabase,
+    `
+select count(*)::int as trigger_count
+from pg_catalog.pg_trigger as trigger
+join pg_catalog.pg_class as relation on relation.oid = trigger.tgrelid
+join pg_catalog.pg_namespace as namespace
+  on namespace.oid = relation.relnamespace
+where not trigger.tgisinternal
+  and namespace.nspname = 'public'
+  and relation.relname = '${protectedTable}'
+  and trigger.tgname like 'workshop_rebaseline_%_fence'
+`,
+    'Operator Registry write-guard catalog query',
+  );
+  if (guardRows.length !== 1) {
+    throw new Error('Operator Registry write-guard query returned invalid evidence');
+  }
+  const { trigger_count: triggerCount } = writeGuardSchema.parse(guardRows[0]);
+  if (triggerCount !== 2) {
+    throw new Error(
+      `Operator Registry write guard installed ${triggerCount} triggers, expected 2`,
+    );
+  }
+
+  await executeSql(
+    containerId,
+    referenceDatabase,
+    `
+do $workshop_rebaseline_test$
+declare
+  rejected boolean := false;
+begin
+  begin
+    delete from public.${protectedTable} where false;
+  exception when sqlstate '55000' then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'Business-table DML escaped the rebaseline guard';
+  end if;
+
+  rejected := false;
+  begin
+    truncate table public.${protectedTable};
+  exception when sqlstate '55000' then
+    rejected := true;
+  end;
+  if not rejected then
+    raise exception 'Business-table TRUNCATE escaped the rebaseline guard';
+  end if;
+
+  delete from public.${registryWritableTable} where false;
+end
+$workshop_rebaseline_test$;
+`,
+    'Operator Registry write-guard behavior verification',
+  );
+  await executeSql(
+    containerId,
+    referenceDatabase,
+    'drop schema workshop_rebaseline cascade',
+    'Operator Registry write-guard cleanup',
+  );
+  return {
+    protectedTable,
+    registryWritableTable,
+    triggerCount,
+    rejectedSqlState: '55000',
+  };
+}
+
 async function verify(
   temporaryDirectory: string,
   containerId: string,
@@ -585,6 +695,83 @@ async function verify(
   const relationNotNullConstraintCount =
     await readRelationNotNullConstraintCount(containerId);
 
+  await executeSql(
+    containerId,
+    referenceDatabase,
+    `begin;
+${workshopRebaselineDatabaseResetSql}
+commit;
+`,
+    'Operator source-lineage reset rehearsal',
+  );
+  const resetRows = await queryJsonRows(
+    containerId,
+    referenceDatabase,
+    `
+select
+  (
+    select count(*)::int
+    from (
+      select relation.oid
+      from pg_catalog.pg_class as relation
+      join pg_catalog.pg_namespace as namespace
+        on namespace.oid = relation.relnamespace
+      where namespace.nspname = 'public'
+        and relation.relname like 'workshop\\_%' escape '\\'
+      union all
+      select function.oid
+      from pg_catalog.pg_proc as function
+      join pg_catalog.pg_namespace as namespace
+        on namespace.oid = function.pronamespace
+      where namespace.nspname = 'public'
+        and function.proname like 'workshop\\_%' escape '\\'
+      union all
+      select type.oid
+      from pg_catalog.pg_type as type
+      join pg_catalog.pg_namespace as namespace
+        on namespace.oid = type.typnamespace
+      where namespace.nspname = 'public'
+        and type.typname like 'workshop\\_%' escape '\\'
+    ) as workshop_objects
+  ) as workshop_object_count,
+  to_regclass('drizzle.__workshop_migrations') is not null as journal_exists
+`,
+    'Operator reset checkpoint query',
+  );
+  if (resetRows.length !== 1) {
+    throw new Error('Operator reset checkpoint query returned invalid evidence');
+  }
+  const resetCheckpoint = resetCheckpointSchema.parse(resetRows[0]);
+  if (resetCheckpoint.workshop_object_count !== 0 || resetCheckpoint.journal_exists) {
+    throw new Error('Operator reset did not produce the exact empty checkpoint');
+  }
+  const operatorJournal = await verifyMigrationJournal(
+    containerId,
+    referenceDatabase,
+    candidateMigrations,
+  );
+  const operatorCatalog = await readPostgres17WorkshopCatalog(
+    containerId,
+    referenceDatabase,
+  );
+  const operatorCatalogSha256 = sha256(JSON.stringify(
+    createWorkshopCatalogManifest(operatorCatalog),
+  ));
+  const operatorRuntimeCatalogSha256 = sha256(JSON.stringify(
+    createWorkshopCatalogManifest(
+      normalizeWorkshopCatalogRuntimeOwnership(operatorCatalog),
+    ),
+  ));
+  if (
+    operatorCatalogSha256 !== reference.target.catalogManifestSha256
+    || operatorCatalogSha256 !== workshopDatabaseCatalogManifestSha256
+    || operatorRuntimeCatalogSha256
+      !== workshopDatabaseRuntimeCatalogManifestSha256
+  ) {
+    throw new Error('Operator reset and reapply did not reach the target catalog');
+  }
+  const operatorWriteGuards = await verifyOperatorWriteGuards(containerId);
+
   return {
     image,
     serverVersion,
@@ -617,6 +804,13 @@ async function verify(
       functions: functionSecurity,
       exactSearchPath: workshopFunctionSearchPathConfiguration,
       relationNotNullConstraintCount,
+    },
+    operatorRebaseline: {
+      resetCheckpoint,
+      migrationJournal: operatorJournal,
+      targetCatalogManifestSha256: operatorCatalogSha256,
+      targetRuntimeCatalogManifestSha256: operatorRuntimeCatalogSha256,
+      writeGuards: operatorWriteGuards,
     },
     equivalentToReviewedConsolidationTarget: true,
   } as const;
@@ -651,10 +845,7 @@ async function main(): Promise<void> {
       try {
         await stopLocalPostgres17(containerId);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes('No such container')) {
-          cleanupFailures.push(error);
-        }
+        cleanupFailures.push(error);
       }
     }
     try {

@@ -22,6 +22,9 @@ import {
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
 } from './cloudflare';
+import {
+  workshopCloudflareDatabaseCompatibilityTag,
+} from '../../database/deployment-compatibility';
 
 const ACCOUNT_ID = 'a'.repeat(32);
 
@@ -285,6 +288,7 @@ describe('Cloudflare Workshop deployment input', () => {
         action,
       );
       expect(arguments_).toContain('--keep-vars');
+      expect(arguments_).toContain(workshopCloudflareDatabaseCompatibilityTag);
       expect(arguments_).not.toContain('--strict');
       expect(arguments_).not.toContain('--secrets-file');
     }
@@ -298,6 +302,7 @@ describe('Cloudflare Workshop deployment input', () => {
     );
 
     expect(arguments_).not.toContain('--strict');
+    expect(arguments_).toContain(workshopCloudflareDatabaseCompatibilityTag);
     expect(arguments_).not.toContain('--keep-vars');
     expect(arguments_).not.toContain('--secrets-file');
   });

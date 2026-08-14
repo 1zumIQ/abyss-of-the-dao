@@ -1004,7 +1004,12 @@ db:generate
 db:check
 db:verify-rebaseline
 db:verify-rebaseline:pg17
+db:preflight:preview
+db:preflight:production
+db:verify-remote:preview
+db:verify-remote:production
 db:rebaseline:preview
+db:rebaseline:production
 db:migrate:preview
 db:migrate:production
 ```
@@ -1018,29 +1023,49 @@ history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目�
 Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行
 migration。
 
-Cloudflare Preview consolidation cutover 的唯一根入口是
-`pnpm workshop:db:rebaseline:preview [--apply]`。workspace operator 归
-`apps/workshop/tooling/database` 所有；根脚本只通过隔离的 Preview environment 精确转发，
-不在根 workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、
-PostgreSQL、journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/
-deployment、两个 Preview R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象
-ledger 组合成一次 go/no-go 证据。它没有 Production counterpart，也不能由 build、deploy、
-应用启动或 migration runner 隐式调用。
+Cloudflare consolidation cutover 只有两个固定环境的根入口：
+`pnpm workshop:db:rebaseline:preview [--apply]` 与
+`pnpm workshop:db:rebaseline:production [--apply]`。workspace operator 归
+`apps/workshop/tooling/database` 所有；根脚本只通过对应的隔离 environment 精确转发，不在根
+workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、PostgreSQL、
+journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/deployment、
+对应环境两个 R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象 ledger 组合成
+一次 go/no-go 证据。两条命令都不能由 build、deploy、应用启动或 migration runner 隐式调用；
+Production 入口存在不代表已获得 Production apply 或部署授权。
 
-operator 内部的证据采集、门禁判断和步骤编排由环境无关的 rebaseline 模块实现；
-`rebaseline-preview.ts` 只是固定 Preview Neon、Cloudflare 和旧 lineage/catalog 身份的薄入口。
-这只是代码复用，不是可在命令行动态选择环境的通用清理器。未来只有在 Preview 完成验收、
-Production 资源和 source fingerprint 重新只读核验且该环境操作获得单独授权后，才可增加固定
-Production 身份的独立 root/workspace 命令和薄入口并复用同一执行器；不得复制第二套流程，
-也不得让 Preview 命令、`--target` 或环境变量切换到 Production。
+operator 内部的证据采集、门禁判断、错误投影和步骤编排由环境无关的 rebaseline 模块实现；
+`rebaseline-preview.ts` 与 `rebaseline-production.ts` 分别固定 Neon、Cloudflare 和旧
+lineage/catalog 身份。这只是代码复用，不是可在命令行动态选择环境的通用清理器；不得复制
+第二套流程，也不得让某个环境命令、`--target` 或环境变量切换到另一环境。Production 必须在
+Preview 完成验收后重新核验其资源、source fingerprint，并获得单独授权。
 
 Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 bucket 分别配置。
-维护时由操作者保持 Preview 停机；operator 在破坏性边界前紧邻确认 active Workflow、
-non-idle connection、open transaction 和数据库非终态工作均为 0，并完整分页枚举两个固定的
-Preview bucket。对象先于数据库删除的顺序、partial failure 与不可逆边界由
+operator 用数据库内版本化 control record、环境唯一 advisory lock、database default
+read-only 与 fresh-connection readback 持久化维护 fence；恢复运行必须匹配同一环境、endpoint、
+role、Cloudflare account/resource、migration tree、catalog 和初始 R2 inventory。它在破坏性
+边界前紧邻确认 active Workflow、non-idle connection、open transaction 和数据库非终态 work
+均为 0，并完整分页枚举两个固定 bucket。对象先于数据库删除的顺序、partial failure、恢复
+checkpoint 与不可逆边界由
 [`2026-08-13-workshop-database-consolidation-rebaseline.md`](../decisions/2026-08-13-workshop-database-consolidation-rebaseline.md)
-的 Cloudflare Preview operator runbook 定义。不得把命令改成可接受 Production target 的通用
-清理器，也不得使用模糊 prefix、glob 或未展开变量决定删除范围。
+的 operator runbook 定义。不得把命令改成接受动态 target 的通用清理器，也不得使用模糊
+prefix、glob 或未展开变量决定删除范围。
+
+R2 purge 完成前绝不删除数据库；target baseline 完成后必须先回读 100% traffic Worker 的
+catalog compatibility tag，匹配后才进入 Registry write window。该 window 只允许现有 Registry
+publisher 所需表写入，其余 Workshop 表用 statement-level DML/TRUNCATE guard 继续 fail
+closed。成功后重新认证 database/Registry/R2 与公开运行时，最后才移除 control/guards 并恢复
+数据库默认可写。再次执行已完成环境只返回 `idempotent-verify-only`，不会重复 purge/reset。
+
+仓库/PGlite/PG17 的 raw target catalog hash 与远端 provider-neutral runtime hash 分开固定：
+前者用于 Worker compatibility tag，后者只剥离 provider-local owner/ACL 后比较结构；实际
+owner、ACL 和 default privileges 必须由独立安全策略核验。所有 rebaseline CLI 失败统一为稳定
+且脱敏的 code/stage/cause codes，并在内存异常链中保留 provider 原因及 operation/cleanup 的
+`AggregateError`，不得用空 `catch`、无条件 fallback 或 cleanup 忽略吞错。
+
+2026-08-14 Cloudflare Preview 已完成真实 rebaseline、兼容 Worker 部署、空 Registry 重建和
+正常验收；完成后 dry-run 为 `complete/idempotent-verify-only` 且 fence 已释放。Production 未
+执行。精确资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion
+evidence。
 
 迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
 

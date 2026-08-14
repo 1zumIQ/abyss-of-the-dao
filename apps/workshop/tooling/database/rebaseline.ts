@@ -11,7 +11,12 @@ import { z } from 'zod';
 import WebSocket from 'ws';
 
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
+import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
+import { resolveWorkshopRegistryPublishConfiguration } from '../registry/publish-registry';
 import { readWorkshopConsolidationReference } from '../testing/database-consolidation-reference';
+import {
+  workshopDatabaseRuntimeCatalogManifestSha256,
+} from './deployment-compatibility';
 import { loadWorkshopMigrationConnection } from './drizzle-config';
 import { readWorkshopMigrationPlan } from './migration-contract';
 import {
@@ -20,6 +25,7 @@ import {
   workshopTargetIdentitySql,
   type FullRecordedMigrationJournalRow,
 } from './migration-plumbing';
+import { withNeonPoolClient } from './neon-pool-session';
 import { materializePinnedWorkshopConsolidationSource } from './pinned-consolidation-source';
 import {
   readWorkshopRebaselineCloudflareContract,
@@ -30,16 +36,36 @@ import {
   type WorkshopRebaselineCloudflareObject,
 } from './rebaseline-cloudflare';
 import {
+  assertWorkshopRebaselineControlTarget,
+  inventoryIsAuthorizedSubset,
+  readWorkshopRebaselineControl,
+  workshopRebaselineR2ProbeByteLength,
+} from './rebaseline-control';
+import {
   counterpartEnvironment,
   createWorkshopRebaselineApplySequence,
   createWorkshopRebaselineFailureBoundaries,
   evaluateWorkshopRebaselineGates,
   parseWorkshopRebaselineArguments,
+  workshopRebaselineReadinessContract,
   workshopRebaselineEnvironmentVariables,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
 import { readWorkshopRebaselineDatabaseEvidence } from './rebaseline-database-evidence';
 import { readWorkshopRebaselineNeonConnectionIdentity } from './rebaseline-neon';
+import {
+  executeWorkshopRebaseline,
+  readWorkshopRebaselineFenceEvidence,
+  workshopRebaselineOperatorFailure,
+} from './rebaseline-operator';
+import {
+  formatWorkshopRebaselineFailure,
+  projectWorkshopRebaselineError,
+  throwWorkshopRebaselineOperationError,
+  withWorkshopRebaselineStage,
+  WorkshopRebaselineError,
+  wrapWorkshopRebaselineError,
+} from './rebaseline-errors';
 import { readWorkshopRemoteCatalogSnapshot } from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 
@@ -48,6 +74,10 @@ const repositoryRoot = resolve(workshopRoot, '../..');
 const execFileAsync = promisify(execFile);
 const projectIdSchema = z.string().regex(/^[a-z0-9-]{1,60}$/u);
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
+const targetOrigins = Object.freeze({
+  preview: 'https://preview.example.com',
+  production: 'https://daoyuan.mayuworld.com',
+});
 
 type DatabaseSession = Readonly<{
   query(
@@ -62,32 +92,23 @@ type SafeInventorySummary = Readonly<{
   inventorySha256: string;
 }>;
 
-class WorkshopRebaselineEvidenceStageError extends Error {
-  readonly code: string;
-
-  constructor(code: string) {
-    super(code);
-    this.name = 'WorkshopRebaselineEvidenceStageError';
-    this.code = code;
-  }
-}
+type RuntimePreflightEvidence = Readonly<{
+  origin: string;
+  maintenanceConfigurationValid: boolean;
+  maintenanceConfigurationFailureCode: string | null;
+  healthStatus: number | null;
+  healthFailureCode: string | null;
+  readinessStatus: number | null;
+  readinessFailureCode: string | null;
+  readinessExpectedStatus: 204 | 404;
+  blockers: readonly string[];
+}>;
 
 async function evidenceStage<T>(
   code: string,
   action: () => T | Promise<T>,
 ): Promise<T> {
-  try {
-    return await action();
-  } catch (error) {
-    if (
-      error instanceof Error
-      && /^WORKSHOP_(?:PREVIEW|PRODUCTION)_DATABASE_[A-Za-z0-9_.:]+$/u
-        .test(error.message)
-    ) {
-      throw new WorkshopRebaselineEvidenceStageError(error.message);
-    }
-    throw new WorkshopRebaselineEvidenceStageError(code);
-  }
+  return withWorkshopRebaselineStage({ code }, action);
 }
 
 function sha256(value: string | Uint8Array): string {
@@ -215,7 +236,14 @@ async function readRepositoryEvidence(reference: Awaited<
   if (journalSha256 !== reference.target.journalSha256) {
     throw new Error('Workshop rebaseline target journal drifted');
   }
-  const [commit, migrationsTreeOid, migrationTreeStatus] = await Promise.all([
+  const [
+    branch,
+    commit,
+    migrationsTreeOid,
+    migrationTreeStatus,
+    worktreeStatus,
+  ] = await Promise.all([
+    execFileAsync('git', ['branch', '--show-current'], { cwd: repositoryRoot }),
     execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repositoryRoot }),
     execFileAsync('git', ['rev-parse', 'HEAD:apps/workshop/drizzle'], {
       cwd: repositoryRoot,
@@ -225,9 +253,20 @@ async function readRepositoryEvidence(reference: Awaited<
       ['status', '--porcelain=v1', '--', 'apps/workshop/drizzle'],
       { cwd: repositoryRoot },
     ),
+    execFileAsync(
+      'git',
+      ['status', '--porcelain=v1', '--untracked-files=all'],
+      { cwd: repositoryRoot },
+    ),
   ]);
+  const stableWorktreeStatus = worktreeStatus.stdout.trim();
   return Object.freeze({
+    branch: branch.stdout.trim(),
     commit: commit.stdout.trim(),
+    worktreeStatusEntryCount: stableWorktreeStatus === ''
+      ? 0
+      : stableWorktreeStatus.split('\n').length,
+    worktreeStatusSha256: sha256(stableWorktreeStatus),
     migrationsTreeOid: migrationsTreeOid.stdout.trim(),
     migrationTreeClean: migrationTreeStatus.stdout.trim() === '',
     migrationCount: plan.length,
@@ -240,6 +279,8 @@ async function readRepositoryEvidence(reference: Awaited<
     ))),
     catalogTableCount: reference.target.catalogSummary.tables.count,
     catalogManifestSha256: reference.target.catalogManifestSha256,
+    runtimeCatalogManifestSha256:
+      workshopDatabaseRuntimeCatalogManifestSha256,
   });
 }
 
@@ -251,15 +292,33 @@ async function readExpectedSourceJournal(
     tmpdir(),
     `daoyuan-workshop-${target.environment}-rebaseline-`,
   ));
+  let journalRows: readonly FullRecordedMigrationJournalRow[] | undefined;
+  let operationError: unknown;
   try {
     const source = await materializePinnedWorkshopConsolidationSource(
       temporaryDirectory,
       reference,
     );
-    return projectJournalRows(source.migrations);
-  } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
+    journalRows = projectJournalRows(source.migrations);
+  } catch (error) {
+    operationError = error;
   }
+  const cleanupErrors: unknown[] = [];
+  try {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  } catch (error) {
+    cleanupErrors.push(error);
+  }
+  throwWorkshopRebaselineOperationError(operationError, cleanupErrors, {
+    code: 'PINNED_SOURCE_MATERIALIZATION_FAILED',
+  });
+  if (journalRows === undefined) {
+    throw new WorkshopRebaselineError({
+      code: 'PINNED_SOURCE_JOURNAL_MISSING',
+      stage: 'PINNED_SOURCE_MATERIALIZATION_FAILED',
+    });
+  }
+  return journalRows;
 }
 
 async function canRebuildEmptyRegistry(): Promise<boolean> {
@@ -269,14 +328,121 @@ async function canRebuildEmptyRegistry(): Promise<boolean> {
       'tooling/registry/rebuild-empty-cloudflare-registry.ts',
     ));
     return metadata.isFile();
-  } catch {
-    return false;
+  } catch (error) {
+    if (
+      error instanceof Error
+      && 'code' in error
+      && error.code === 'ENOENT'
+    ) return false;
+    throw wrapWorkshopRebaselineError(error, {
+      code: 'EMPTY_REGISTRY_REBUILD_CAPABILITY_CHECK_FAILED',
+    });
   }
+}
+
+async function readRuntimePreflightEvidence(
+  target: WorkshopRebaselineTarget,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<RuntimePreflightEvidence> {
+  const blockers: string[] = [];
+  const origin = targetOrigins[target.environment];
+  const readinessContract = workshopRebaselineReadinessContract(
+    target.environment,
+  );
+  let maintenanceConfigurationValid = false;
+  let maintenanceConfigurationFailureCode: string | null = null;
+  try {
+    const configuration = resolveWorkshopRegistryPublishConfiguration(
+      target.environment,
+      'cloudflare',
+      environment,
+    );
+    maintenanceConfigurationValid = new URL(configuration.endpointUrl).origin
+      === origin;
+  } catch (error) {
+    maintenanceConfigurationFailureCode = projectWorkshopRebaselineError(
+      error,
+      { fallbackCode: 'REGISTRY_MAINTENANCE_CONFIGURATION_INVALID' },
+    ).code;
+  }
+  if (!maintenanceConfigurationValid) {
+    maintenanceConfigurationFailureCode ??=
+      'REGISTRY_MAINTENANCE_ORIGIN_MISMATCH';
+    blockers.push('REGISTRY_MAINTENANCE_CONFIGURATION_INVALID');
+  }
+
+  const readinessSecret = environment.DAOYUAN_PRODUCTION_READINESS_SECRET;
+  if (
+    readinessContract.credentialRequired
+    && (typeof readinessSecret !== 'string' || readinessSecret.length === 0)
+  ) {
+    blockers.push('READINESS_CREDENTIAL_INVALID');
+  }
+  const probeStatus = async (
+    pathname: string,
+    authorization?: string,
+  ): Promise<Readonly<{
+    status: number | null;
+    failureCode: string | null;
+  }>> => {
+    try {
+      const response = await fetch(`${origin}${pathname}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(authorization === undefined ? {} : { Authorization: authorization }),
+        },
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (response.redirected) {
+        throw new WorkshopRebaselineError({
+          code: 'RUNTIME_PREFLIGHT_REDIRECTED',
+          stage: 'RUNTIME_PREFLIGHT_REDIRECTED',
+        });
+      }
+      await response.body?.cancel();
+      return Object.freeze({ status: response.status, failureCode: null });
+    } catch (error) {
+      const failure = projectWorkshopRebaselineError(error, {
+        fallbackCode: 'RUNTIME_PREFLIGHT_REQUEST_FAILED',
+      });
+      return Object.freeze({ status: null, failureCode: failure.code });
+    }
+  };
+  const [health, readiness] = await Promise.all([
+    probeStatus('/workshop/api/healthz'),
+    readinessContract.credentialRequired
+      && typeof readinessSecret === 'string'
+      && readinessSecret.length > 0
+      ? probeStatus(
+          '/workshop/api/readyz/registry',
+          `Bearer ${readinessSecret}`,
+        )
+      : probeStatus('/workshop/api/readyz/registry'),
+  ]);
+  if (health.status !== 204) blockers.push('RUNTIME_HEALTH_PREFLIGHT_FAILED');
+  if (readiness.status !== readinessContract.expectedStatus) {
+    blockers.push('REGISTRY_READINESS_PREFLIGHT_FAILED');
+  }
+  return Object.freeze({
+    origin,
+    maintenanceConfigurationValid,
+    maintenanceConfigurationFailureCode,
+    healthStatus: health.status,
+    healthFailureCode: health.failureCode,
+    readinessStatus: readiness.status,
+    readinessFailureCode: readiness.failureCode,
+    readinessExpectedStatus: readinessContract.expectedStatus,
+    blockers: Object.freeze(blockers),
+  });
 }
 
 function createPool(
   connectionString: string,
   target: WorkshopRebaselineTarget,
+  mode: 'apply' | 'dry-run',
 ): Pool {
   neonConfig.webSocketConstructor = WebSocket;
   return new Pool({
@@ -288,12 +454,53 @@ function createPool(
     statement_timeout: 60_000,
     lock_timeout: 5_000,
     idle_in_transaction_session_timeout: 30_000,
-    application_name: `daoyuan-workshop-${target.environment}-rebaseline-dry-run`,
+    application_name: `daoyuan-workshop-${target.environment}-rebaseline-${mode}`,
   });
+}
+
+function isCertifiedEmptyRegistry(
+  input: Readonly<{
+    database: Awaited<ReturnType<typeof readWorkshopRebaselineDatabaseEvidence>>;
+    cloudflare: WorkshopRebaselineCloudflareEvidence | null;
+    contract: WorkshopRebaselineCloudflareContract;
+    rowCounts: readonly Readonly<{ table: string; count: string }>[];
+  }>,
+): boolean {
+  if (input.cloudflare === null) return false;
+  const registryTables = new Set<string>(
+    emptyCloudflareRegistryRebuildTableNames,
+  );
+  const businessRowCount = input.rowCounts.reduce((total, row) => (
+    total + (registryTables.has(row.table) ? 0 : Number(row.count))
+  ), 0);
+  const publicKeys = input.cloudflare.buckets.public.objects.map(({ key }) => key);
+  const privateKeys = input.cloudflare.buckets.private.objects.map(({ key }) => key);
+  const publicAuthorized = new Set(input.database.authorizedObjects.public);
+  const privateAuthorized = new Set([
+    ...input.database.authorizedObjects.private,
+    input.contract.registryPointerKey,
+  ]);
+  return businessRowCount === 0
+    && input.database.nonTerminalWorkCount === 0
+    && input.database.registry.headCount === 1
+    && input.database.registry.snapshotCount === 1
+    && input.database.registry.descriptorCount === 1
+    && input.database.registry.indexObjectCount === 1
+    && input.database.registry.releaseStateCount === 0
+    && input.database.registry.publicationRequestCount === 1
+    && publicKeys.length === 1
+    && publicKeys[0]?.startsWith(input.contract.registryIndexPrefix) === true
+    && privateKeys.length === 1
+    && privateKeys[0] === input.contract.registryPointerKey
+    && publicAuthorized.size === 1
+    && publicAuthorized.has(publicKeys[0]!)
+    && privateAuthorized.size === 1
+    && privateAuthorized.has(input.contract.registryPointerKey);
 }
 
 function cloudflareCollectionFailure(
   contract: WorkshopRebaselineCloudflareContract,
+  failureCode: string,
 ) {
   return Object.freeze({
     contract: Object.freeze({
@@ -305,9 +512,11 @@ function cloudflareCollectionFailure(
       hyperdriveId: contract.hyperdriveId,
       validationWorkflowName: contract.validationWorkflowName,
       publicationWorkflowName: contract.publicationWorkflowName,
+      deploymentCompatibilityTag: contract.deploymentCompatibilityTag,
       crons: contract.crons,
     }),
     provider: null,
+    failure: Object.freeze({ code: failureCode }),
   });
 }
 
@@ -323,11 +532,25 @@ export async function runWorkshopRebaseline(
   const variables = workshopRebaselineEnvironmentVariables[target.environment];
   const counterpart = counterpartEnvironment(target.environment);
   const counterpartVariables = workshopRebaselineEnvironmentVariables[counterpart];
-  const environment = await readCloudflareEnvironment(
+  const isolatedCloudflareEnvironment = await readCloudflareEnvironment(
     workshopRoot,
     target.environment,
-    process.env,
+    {},
   );
+  const injectedEnvironment = Object.fromEntries(Object.entries(process.env)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  // The target-specific Cloudflare input is authoritative for Cloudflare and
+  // runtime credentials; the isolated Vercel environment supplies Neon facts
+  // that are intentionally absent from the local deployment input.
+  const environment = Object.freeze({
+    ...injectedEnvironment,
+    ...isolatedCloudflareEnvironment,
+  });
+  const runtimePreflight = await readRuntimePreflightEvidence(
+    target,
+    environment,
+  );
+  collectionBlockers.push(...runtimePreflight.blockers);
   const projectId = projectIdSchema.parse(requiredEnvironmentValue(
     environment,
     variables.project,
@@ -368,6 +591,7 @@ export async function runWorkshopRebaseline(
   );
 
   let cloudflareProvider: WorkshopRebaselineCloudflareEvidence | null = null;
+  let cloudflareProviderFailureCode: string | null = null;
   const cloudflareAccountId = accountIdSchema.parse(requiredEnvironmentValue(
     environment,
     'CLOUDFLARE_ACCOUNT_ID',
@@ -390,15 +614,18 @@ export async function runWorkshopRebaseline(
         ),
       },
     );
-  } catch {
+  } catch (error) {
+    cloudflareProviderFailureCode = projectWorkshopRebaselineError(error, {
+      fallbackCode: 'CLOUDFLARE_PROVIDER_READBACK_FAILED',
+      schemaCode: 'CLOUDFLARE_PROVIDER_RESULT_INVALID',
+    }).code;
     collectionBlockers.push('CLOUDFLARE_PROVIDER_READBACK_FAILED');
   }
 
-  const pool = createPool(connection.connectionString, target);
-  let client: PoolClient | undefined;
-  let databaseFailed = false;
-  try {
-    client = await evidenceStage('DATABASE_CONNECTION_FAILED', () => pool.connect());
+  const pool = createPool(connection.connectionString, target, command.mode);
+  await evidenceStage('DATABASE_SESSION_FAILED', () => withNeonPoolClient<PoolClient>(
+    pool,
+    async (client) => {
     const session = adaptPoolClient(client);
     const identity = await evidenceStage(
       'DATABASE_IDENTITY_READBACK_FAILED',
@@ -406,12 +633,46 @@ export async function runWorkshopRebaseline(
         (await session.query(workshopTargetIdentitySql)).rows,
       ),
     );
+    const control = await evidenceStage(
+      'REBASELINE_CONTROL_READBACK_FAILED',
+      () => readWorkshopRebaselineControl(session),
+    );
+    let controlTargetMatches = control === null;
+    let controlTargetFailureCode: string | null = null;
+    if (control !== null) {
+      try {
+        assertWorkshopRebaselineControlTarget(control, {
+          target,
+          endpointId: connectionIdentity.endpointId,
+          roleName: connectionIdentity.roleName,
+          cloudflareAccountId,
+          targetMigrationsTreeOid: repository.migrationsTreeOid,
+          targetCatalogManifestSha256: reference.target.catalogManifestSha256,
+        });
+        controlTargetMatches = true;
+      } catch (error) {
+        controlTargetMatches = false;
+        controlTargetFailureCode = projectWorkshopRebaselineError(error, {
+          fallbackCode: 'REBASELINE_CONTROL_TARGET_MISMATCH',
+          schemaCode: 'REBASELINE_CONTROL_TARGET_INVALID',
+        }).code;
+      }
+    }
+    const fence = await evidenceStage(
+      'REBASELINE_WRITE_FENCE_READBACK_FAILED',
+      () => readWorkshopRebaselineFenceEvidence(session),
+    );
+    const ownedReadOnlyFence = control !== null
+      && controlTargetMatches
+      && fence.databaseDefaultReadOnly === 'on'
+      && fence.currentRoleOverrideCount === 0;
     const preflight = await evidenceStage(
       'DATABASE_PREFLIGHT_FAILED',
       () => readWorkshopRemoteDatabasePreflight(session, {
         target: target.environment,
         expectedDatabaseName: target.databaseName,
         providerProjectId: projectId,
+        requiredAccess: ownedReadOnlyFence ? 'read-only' : 'read-write',
       }),
     );
     const catalog = await evidenceStage(
@@ -432,6 +693,9 @@ export async function runWorkshopRebaseline(
       || preflight.data.catalog.workshopTableCount !== catalog.summary.tables.count
     ) {
       collectionBlockers.push('DATABASE_CONNECTION_IDENTITY_READBACK_MISMATCH');
+    }
+    if (!catalog.ownershipPolicySafe) {
+      collectionBlockers.push('DATABASE_CATALOG_SECURITY_POLICY_FAILED');
     }
 
     const publicAuthorized = new Set(database.authorizedObjects.public);
@@ -468,6 +732,30 @@ export async function runWorkshopRebaseline(
       && cloudflareProvider.hyperdrive.databaseName === connectionIdentity.databaseName
       && cloudflareProvider.hyperdrive.roleName === connectionIdentity.roleName
       && r2AccountId === cloudflareAccountId;
+    if (
+      control === null
+      && (fence.guardFunctionExists || fence.guardTriggerCount !== 0)
+    ) collectionBlockers.push('UNOWNED_REBASELINE_WRITE_GUARDS');
+    const certifiedEmptyRegistry = isCertifiedEmptyRegistry({
+      database,
+      cloudflare: cloudflareProvider,
+      contract,
+      rowCounts: preflight.data.rowCounts,
+    });
+    const currentInventoryIsControlSubset = control === null
+      || cloudflareProvider !== null
+        && inventoryIsAuthorizedSubset(
+          cloudflareProvider.buckets.public,
+          control.initialStorage.public,
+        )
+        && inventoryIsAuthorizedSubset(
+          cloudflareProvider.buckets.private,
+          control.initialStorage.private,
+          new Map([[
+            control.r2WriteProbeKey,
+            workshopRebaselineR2ProbeByteLength,
+          ]]),
+        );
     const gate = evaluateWorkshopRebaselineGates(target, {
       collectionBlockers,
       identity: {
@@ -497,6 +785,22 @@ export async function runWorkshopRebaseline(
       },
       cloudflare: {
         activeWorkflowCount: cloudflareProvider?.activeWorkflowCount ?? null,
+        workerDeploymentCompatible:
+          cloudflareProvider?.deployment.compatible ?? null,
+      },
+      storage: {
+        publicObjectCount: cloudflareProvider?.buckets.public.objectCount ?? null,
+        privateObjectCount: cloudflareProvider?.buckets.private.objectCount ?? null,
+        certifiedEmptyRegistry,
+        currentInventoryIsControlSubset,
+      },
+      control: {
+        present: control !== null,
+        targetMatches: controlTargetMatches,
+        databaseDefaultReadOnly: fence.databaseDefaultReadOnly,
+        guardFunctionExists: fence.guardFunctionExists,
+        guardTriggerCount: fence.guardTriggerCount,
+        currentRoleOverrideCount: fence.currentRoleOverrideCount,
       },
       capabilities: {
         exactPurgeInventory,
@@ -505,7 +809,8 @@ export async function runWorkshopRebaseline(
       expected: {
         sourceJournalRows: expectedSourceJournal,
         targetJournalRows: expectedTargetJournal,
-        targetCatalogManifestSha256: reference.target.catalogManifestSha256,
+        targetCatalogManifestSha256:
+          workshopDatabaseRuntimeCatalogManifestSha256,
         targetCatalogTableCount: reference.target.catalogSummary.tables.count,
       },
     });
@@ -547,7 +852,11 @@ export async function runWorkshopRebaseline(
             identitySource: 'isolated-environment-and-database' as const,
           }),
           cloudflare: cloudflareProvider === null
-            ? cloudflareCollectionFailure(contract)
+            ? cloudflareCollectionFailure(
+                contract,
+                cloudflareProviderFailureCode
+                  ?? 'CLOUDFLARE_PROVIDER_READBACK_FAILED',
+              )
             : Object.freeze({
                 contract: Object.freeze({
                   workerName: contract.workerName,
@@ -558,6 +867,8 @@ export async function runWorkshopRebaseline(
                   hyperdriveId: contract.hyperdriveId,
                   validationWorkflowName: contract.validationWorkflowName,
                   publicationWorkflowName: contract.publicationWorkflowName,
+                  deploymentCompatibilityTag:
+                    contract.deploymentCompatibilityTag,
                   crons: contract.crons,
                 }),
                 provider: Object.freeze({
@@ -594,6 +905,8 @@ export async function runWorkshopRebaseline(
             workshopObjectCount: preflight.data.catalog.workshopObjectCount,
             manifestSha256: catalog.manifestSha256,
             summary: catalog.summary,
+            ownershipPolicy: catalog.ownershipPolicy,
+            ownershipPolicySafe: catalog.ownershipPolicySafe,
           }),
           expectedSource: Object.freeze({
             commit: reference.source.commit,
@@ -682,14 +995,48 @@ export async function runWorkshopRebaseline(
           ),
         }),
         safety: Object.freeze({
+          runtimePreflight: Object.freeze({
+            origin: runtimePreflight.origin,
+            maintenanceConfigurationValid:
+              runtimePreflight.maintenanceConfigurationValid,
+            maintenanceConfigurationFailureCode:
+              runtimePreflight.maintenanceConfigurationFailureCode,
+            healthStatus: runtimePreflight.healthStatus,
+            healthFailureCode: runtimePreflight.healthFailureCode,
+            readinessStatus: runtimePreflight.readinessStatus,
+            readinessFailureCode: runtimePreflight.readinessFailureCode,
+            readinessExpectedStatus:
+              runtimePreflight.readinessExpectedStatus,
+          }),
           shutdownBoundary: Object.freeze({
-            status: 'operator-managed' as const,
-            requirement: `Keep the isolated ${target.environment} service stopped for the complete rebaseline window.`,
+            status: fence.databaseDefaultReadOnly === 'on'
+              ? 'database-read-only-fenced' as const
+              : 'not-fenced' as const,
+            requirement: 'A persistent database-default read-only fence must cover the complete destructive window.',
             observedActiveWorkflowCount: cloudflareProvider?.activeWorkflowCount ?? null,
             observedNonIdleClientConnections:
               preflight.data.activity.nonIdleClientConnections,
             observedOpenTransactions: preflight.data.activity.openTransactions,
             observedNonTerminalWorkCount: database.nonTerminalWorkCount,
+          }),
+          operatorControl: control === null
+            ? null
+            : Object.freeze({
+                schemaVersion: control.schemaVersion,
+                operationId: control.operationId,
+                phase: control.phase,
+                createdAt: control.createdAt,
+                updatedAt: control.updatedAt,
+                targetMatches: controlTargetMatches,
+                targetFailureCode: controlTargetFailureCode,
+                currentInventoryIsInitialSubset:
+                  currentInventoryIsControlSubset,
+              }),
+          fence: Object.freeze({
+            databaseDefaultReadOnly: fence.databaseDefaultReadOnly,
+            currentRoleOverrideCount: fence.currentRoleOverrideCount,
+            guardFunctionExists: fence.guardFunctionExists,
+            guardTriggerCount: fence.guardTriggerCount,
           }),
           exactPurgeInventory,
           emptyRegistryRebuild,
@@ -697,6 +1044,7 @@ export async function runWorkshopRebaseline(
           recoveryBoundary: `Keep ${target.environment} stopped after the first destructive action; recover only from a separately verified backup, never from ${counterpart} or another database.`,
         }),
         plan: Object.freeze({
+          state: gate.state,
           disposition: gate.disposition,
           blockers: gate.blockers,
           applySequence: createWorkshopRebaselineApplySequence(
@@ -709,26 +1057,64 @@ export async function runWorkshopRebaseline(
       }),
     });
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-    if (command.mode === 'apply' && gate.disposition !== 'idempotent-verify-only') {
-      process.stderr.write(
-        `Workshop ${target.environment} rebaseline apply blocked; no mutation was performed.\n`,
-      );
-      process.exitCode = 1;
+    if (command.mode === 'apply') {
+      if (gate.disposition === 'blocked') {
+        process.stderr.write(
+          `Workshop ${target.environment} rebaseline apply blocked; no mutation was performed.\n`,
+        );
+        process.exitCode = 1;
+      } else if (gate.disposition === 'rebaseline-plan-ready') {
+        if (cloudflareProvider === null) {
+          throw new Error('Workshop Cloudflare apply evidence is unavailable');
+        }
+        const result = await executeWorkshopRebaseline({
+          target,
+          contract,
+          cloudflare: {
+            accountId: cloudflareAccountId,
+            apiToken: requiredEnvironmentValue(
+              environment,
+              'CLOUDFLARE_API_TOKEN',
+            ),
+            initialEvidence: cloudflareProvider,
+          },
+          database: {
+            connectionString: connection.connectionString,
+            client,
+            endpointId: connectionIdentity.endpointId,
+            roleName: connectionIdentity.roleName,
+            sourceJournalRows: expectedSourceJournal,
+            targetJournalRows: expectedTargetJournal,
+            targetCatalogManifestSha256:
+              reference.target.catalogManifestSha256,
+            targetRuntimeCatalogManifestSha256:
+              workshopDatabaseRuntimeCatalogManifestSha256,
+            targetCatalogTableCount:
+              reference.target.catalogSummary.tables.count,
+          },
+          repository: {
+            targetMigrationsTreeOid: repository.migrationsTreeOid,
+          },
+          environment,
+        });
+        process.stdout.write(`${JSON.stringify({
+          schemaVersion: 1,
+          data: Object.freeze({
+            kind: 'apply-result',
+            ...result,
+          }),
+        }, null, 2)}\n`);
+      }
     }
-  } catch (error) {
-    databaseFailed = true;
-    throw error;
-  } finally {
-    client?.release(databaseFailed);
-    await pool.end();
-  }
+    },
+  ));
 }
 
 function safeFailureCode(
   target: WorkshopRebaselineTarget,
   error: unknown,
 ): string {
-  if (error instanceof WorkshopRebaselineEvidenceStageError) return error.code;
+  if (error instanceof WorkshopRebaselineError) return error.code;
   if (error instanceof z.ZodError) {
     return 'OPERATOR_CONFIGURATION_OR_PROVIDER_RESULT_INVALID';
   }
@@ -751,17 +1137,63 @@ function safeFailureCode(
   ) {
     return 'REPOSITORY_TARGET_LINEAGE_DRIFTED';
   }
-  return 'READ_ONLY_EVIDENCE_COLLECTION_FAILED';
+  return projectWorkshopRebaselineError(error, {
+    fallbackCode: 'READ_ONLY_EVIDENCE_COLLECTION_FAILED',
+  }).code;
+}
+
+function projectSafeFailure(
+  target: WorkshopRebaselineTarget,
+  error: unknown,
+) {
+  const failure = projectWorkshopRebaselineError(error, {
+    fallbackCode: 'READ_ONLY_EVIDENCE_COLLECTION_FAILED',
+    schemaCode: 'OPERATOR_CONFIGURATION_OR_PROVIDER_RESULT_INVALID',
+  });
+  const code = safeFailureCode(target, error);
+  return Object.freeze({
+    ...failure,
+    code,
+    stage: failure.code === code ? failure.stage : code,
+  });
 }
 
 export async function runWorkshopRebaselineCli(
   target: WorkshopRebaselineTarget,
   arguments_: readonly string[] = process.argv.slice(2),
 ): Promise<void> {
-  await runWorkshopRebaseline(target, arguments_).catch((error: unknown) => {
-    process.stderr.write(
-      `Workshop ${target.environment} rebaseline blocked: ${safeFailureCode(target, error)}; no mutation was performed.\n`,
-    );
-    process.exitCode = 1;
-  });
+  const requestedApply = arguments_.includes('--apply');
+  let applySucceeded = false;
+  await runWorkshopRebaseline(target, arguments_)
+    .then(() => {
+      applySucceeded = requestedApply && process.exitCode !== 1;
+    })
+    .catch((error: unknown) => {
+      if (!requestedApply) {
+        const failure = projectSafeFailure(target, error);
+        process.stderr.write(
+          `Workshop ${target.environment} rebaseline dry-run failed: ${
+            formatWorkshopRebaselineFailure(failure)
+          }; no mutation was performed.\n`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const operatorFailure = workshopRebaselineOperatorFailure(error);
+      process.stderr.write(operatorFailure.mutationPerformed
+        ? `Workshop ${target.environment} rebaseline stopped: ${formatWorkshopRebaselineFailure(operatorFailure)}; mutationPerformed=${operatorFailure.mutationPerformed}. The persistent write fence remains active.\n`
+        : `Workshop ${target.environment} rebaseline blocked: ${formatWorkshopRebaselineFailure(projectSafeFailure(target, error))}; no mutation was performed.\n`);
+      process.exitCode = 1;
+    });
+  if (applySucceeded) {
+    await runWorkshopRebaseline(target, []).catch((error: unknown) => {
+      const failure = projectSafeFailure(target, error);
+      process.stderr.write(
+        `Workshop ${target.environment} post-apply verification failed: ${
+          formatWorkshopRebaselineFailure(failure)
+        }.\n`,
+      );
+      process.exitCode = 1;
+    });
+  }
 }

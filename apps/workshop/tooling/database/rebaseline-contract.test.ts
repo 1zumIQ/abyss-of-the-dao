@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { FullRecordedMigrationJournalRow } from './migration-plumbing';
 import {
+  createWorkshopRebaselineApplySequence,
   evaluateWorkshopRebaselineGates,
   parseWorkshopRebaselineArguments,
+  workshopRebaselineReadinessContract,
   type WorkshopRebaselineGateInput,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
@@ -67,6 +69,21 @@ function gateInput(
     },
     cloudflare: {
       activeWorkflowCount: 0,
+      workerDeploymentCompatible: true,
+    },
+    storage: {
+      publicObjectCount: 1,
+      privateObjectCount: 1,
+      certifiedEmptyRegistry: false,
+      currentInventoryIsControlSubset: true,
+    },
+    control: {
+      present: false,
+      targetMatches: true,
+      databaseDefaultReadOnly: 'off',
+      guardFunctionExists: false,
+      guardTriggerCount: 0,
+      currentRoleOverrideCount: 0,
     },
     capabilities: {
       exactPurgeInventory: 'verified',
@@ -97,6 +114,35 @@ describe('Workshop rebaseline contract', () => {
     )).toThrow();
   });
 
+  it('preserves the environment-specific readiness contract', () => {
+    expect(workshopRebaselineReadinessContract('preview')).toEqual({
+      expectedStatus: 404,
+      credentialRequired: false,
+    });
+    expect(workshopRebaselineReadinessContract('production')).toEqual({
+      expectedStatus: 204,
+      credentialRequired: true,
+    });
+  });
+
+  it('keeps purge, database, deployment, and Registry boundaries ordered', () => {
+    const sequence = createWorkshopRebaselineApplySequence('preview');
+    const position = (step: string) => sequence.indexOf(step);
+
+    expect(position('purge-exact-preview-external-objects')).toBeLessThan(
+      position('destructive-preview-database-rebaseline'),
+    );
+    expect(position('verify-journal-idempotence-and-catalog')).toBeLessThan(
+      position('require-compatible-preview-worker-version'),
+    );
+    expect(position('require-compatible-preview-worker-version')).toBeLessThan(
+      position('rebuild-empty-registry'),
+    );
+    expect(position('rebuild-empty-registry')).toBeLessThan(
+      position('release-preview-write-fence-after-smoke'),
+    );
+  });
+
   it('recognizes the stopped, isolated source as ready to rehearse', () => {
     const result = evaluateWorkshopRebaselineGates(
       previewTarget,
@@ -104,6 +150,7 @@ describe('Workshop rebaseline contract', () => {
     );
 
     expect(result.lineage).toBe('known-source');
+    expect(result.state).toBe('not-started');
     expect(result.disposition).toBe('rebaseline-plan-ready');
     expect(result.blockers).toEqual([]);
   });
@@ -118,13 +165,45 @@ describe('Workshop rebaseline contract', () => {
         catalogTableCount: 42,
         catalogObjectCount: 1,
       },
+      storage: {
+        publicObjectCount: 1,
+        privateObjectCount: 1,
+        certifiedEmptyRegistry: true,
+        currentInventoryIsControlSubset: true,
+      },
     }));
 
     expect(result).toEqual({
       lineage: 'current-target',
+      state: 'complete',
       disposition: 'idempotent-verify-only',
       blockers: [],
     });
+  });
+
+  it('requires a catalog-tagged Worker before releasing a target database', () => {
+    const input = gateInput();
+    const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
+      database: {
+        ...input.database,
+        journalRows: targetJournal,
+        catalogManifestSha256: 'target-catalog',
+        catalogTableCount: 42,
+        catalogObjectCount: 380,
+      },
+      cloudflare: {
+        activeWorkflowCount: 0,
+        workerDeploymentCompatible: false,
+      },
+      storage: {
+        ...input.storage,
+        certifiedEmptyRegistry: true,
+      },
+    }));
+
+    expect(result.state).toBe('complete');
+    expect(result.disposition).toBe('blocked');
+    expect(result.blockers).toContain('COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED');
   });
 
   it('fails closed on unknown lineage and counterpart data', () => {
@@ -144,11 +223,13 @@ describe('Workshop rebaseline contract', () => {
     }));
 
     expect(result.lineage).toBe('unknown');
+    expect(result.state).toBe('unsafe');
     expect(result.disposition).toBe('blocked');
     expect(result.blockers).toEqual([
       'COUNTERPART_IDENTITY_COLLISION',
       'DATABASE_HAS_COUNTERPART_EXTERNAL_OBJECT_LEDGER',
       'JOURNAL_OR_CATALOG_LINEAGE_UNKNOWN',
+      'REBASELINE_INTERMEDIATE_STATE_UNSAFE',
     ]);
   });
 
@@ -162,6 +243,7 @@ describe('Workshop rebaseline contract', () => {
         nonTerminalWorkCount: 2,
       },
       cloudflare: {
+        ...input.cloudflare,
         activeWorkflowCount: 1,
       },
       capabilities: {
@@ -202,8 +284,140 @@ describe('Workshop rebaseline contract', () => {
 
     expect(result).toEqual({
       lineage: 'known-source',
+      state: 'not-started',
       disposition: 'rebaseline-plan-ready',
       blockers: [],
     });
+  });
+
+  it('recognizes the two empty checkpoints and requires an owned fence after reset', () => {
+    const input = gateInput();
+    const purgeComplete = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+      }),
+    );
+    expect(purgeComplete).toMatchObject({
+      lineage: 'known-source',
+      state: 'purge-complete',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+
+    const unsafeReset = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        database: {
+          ...input.database,
+          journalRows: [],
+          catalogManifestSha256: 'empty-catalog',
+          catalogTableCount: 0,
+          catalogObjectCount: 0,
+        },
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+      }),
+    );
+    expect(unsafeReset).toMatchObject({
+      lineage: 'empty-reset-checkpoint',
+      state: 'database-reset-checkpoint',
+      disposition: 'blocked',
+    });
+    expect(unsafeReset.blockers).toContain(
+      'RESET_CHECKPOINT_HAS_NO_OWNED_WRITE_FENCE',
+    );
+
+    const ownedReset = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        database: {
+          ...input.database,
+          journalRows: [],
+          catalogManifestSha256: 'empty-catalog',
+          catalogTableCount: 0,
+          catalogObjectCount: 0,
+        },
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+        control: {
+          ...input.control,
+          present: true,
+          databaseDefaultReadOnly: 'on',
+        },
+      }),
+    );
+    expect(ownedReset).toMatchObject({
+      lineage: 'empty-reset-checkpoint',
+      state: 'database-reset-checkpoint',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+  });
+
+  it('distinguishes an empty target from a certified complete Registry', () => {
+    const input = gateInput();
+    const targetDatabase = {
+      ...input.database,
+      journalRows: targetJournal,
+      catalogManifestSha256: 'target-catalog',
+      catalogTableCount: 42,
+      catalogObjectCount: 380,
+    };
+    const targetWithEmptyStorage = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        database: targetDatabase,
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+      }),
+    );
+    expect(targetWithEmptyStorage).toMatchObject({
+      lineage: 'current-target',
+      state: 'database-baseline-complete',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+
+    const incompleteRegistry = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({ database: targetDatabase }),
+    );
+    expect(incompleteRegistry.state).toBe('unsafe');
+    expect(incompleteRegistry.blockers).toContain(
+      'REBASELINE_INTERMEDIATE_STATE_UNSAFE',
+    );
+  });
+
+  it('allows only stored R2 subsets while resuming a purge', () => {
+    const input = gateInput();
+    const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
+      control: {
+        ...input.control,
+        present: true,
+        databaseDefaultReadOnly: 'on',
+      },
+      storage: {
+        ...input.storage,
+        currentInventoryIsControlSubset: false,
+      },
+    }));
+
+    expect(result.state).toBe('purge-in-progress');
+    expect(result.disposition).toBe('blocked');
+    expect(result.blockers).toContain('R2_INVENTORY_NOT_CONTROL_SUBSET');
   });
 });

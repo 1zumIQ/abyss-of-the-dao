@@ -95,6 +95,7 @@ export function assertWorkshopMigrationTargetSafe<
 >(
   identity: Identity,
   expectedDatabaseName: string,
+  requiredAccess: 'read-only' | 'read-write' = 'read-write',
 ): asserts identity is Identity & { currentSchema: 'public' } {
   const serverVersionNum = Number(identity.serverVersionNum);
   const safe = Number.isSafeInteger(serverVersionNum)
@@ -103,7 +104,9 @@ export function assertWorkshopMigrationTargetSafe<
     && identity.currentSchema === 'public'
     && identity.currentDatabase === expectedDatabaseName
     && !identity.inRecovery
-    && identity.transactionReadOnly === 'off';
+    && identity.transactionReadOnly === (
+      requiredAccess === 'read-only' ? 'on' : 'off'
+    );
   if (!safe) {
     throw new Error(
       'Workshop migration target identity, PostgreSQL major, schema, or write capability differs',

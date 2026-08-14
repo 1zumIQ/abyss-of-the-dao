@@ -50,12 +50,25 @@ export function counterpartEnvironment(
   return environment === 'preview' ? 'production' : 'preview';
 }
 
+export function workshopRebaselineReadinessContract(
+  environment: WorkshopRebaselineEnvironment,
+): Readonly<{
+  expectedStatus: 204 | 404;
+  credentialRequired: boolean;
+}> {
+  return environment === 'production'
+    ? Object.freeze({ expectedStatus: 204, credentialRequired: true })
+    : Object.freeze({ expectedStatus: 404, credentialRequired: false });
+}
+
 export function createWorkshopRebaselineApplySequence(
   environment: WorkshopRebaselineEnvironment,
 ): readonly string[] {
   return Object.freeze([
     'adjacent-read-only-preflight',
-    `confirm-${environment}-is-stopped`,
+    `acquire-unique-${environment}-operator-lock`,
+    'establish-persistent-database-read-only-fence',
+    'drain-issued-upload-grants',
     'verify-no-workflows-or-transactions',
     `enumerate-exact-${environment}-bucket-objects`,
     `purge-exact-${environment}-external-objects`,
@@ -63,12 +76,11 @@ export function createWorkshopRebaselineApplySequence(
     `destructive-${environment}-database-rebaseline`,
     'fresh-apply-baseline-and-integrity',
     'verify-journal-idempotence-and-catalog',
+    `require-compatible-${environment}-worker-version`,
     'rebuild-empty-registry',
     'reverify-database-registry-and-objects',
-    `cloudflare-${environment}-deployment-dry-run`,
-    `deploy-current-commit-to-${environment}`,
     'health-readiness-registry-and-log-smoke',
-    `resume-${environment}-after-smoke`,
+    `release-${environment}-write-fence-after-smoke`,
   ]);
 }
 
@@ -108,8 +120,19 @@ export type WorkshopRebaselineCommand = Readonly<{
 
 export type WorkshopRebaselineLineage =
   | 'current-target'
+  | 'empty-reset-checkpoint'
   | 'known-source'
+  | 'target-prefix-checkpoint'
   | 'unknown';
+
+export type WorkshopRebaselineOperationalState =
+  | 'complete'
+  | 'database-baseline-complete'
+  | 'database-reset-checkpoint'
+  | 'not-started'
+  | 'purge-complete'
+  | 'purge-in-progress'
+  | 'unsafe';
 
 export type WorkshopRebaselineDisposition =
   | 'blocked'
@@ -143,6 +166,21 @@ export type WorkshopRebaselineGateInput = Readonly<{
   }>;
   cloudflare: Readonly<{
     activeWorkflowCount: number | null;
+    workerDeploymentCompatible: boolean | null;
+  }>;
+  storage: Readonly<{
+    publicObjectCount: number | null;
+    privateObjectCount: number | null;
+    certifiedEmptyRegistry: boolean;
+    currentInventoryIsControlSubset: boolean;
+  }>;
+  control: Readonly<{
+    present: boolean;
+    targetMatches: boolean;
+    databaseDefaultReadOnly: 'off' | 'on' | 'unknown';
+    guardFunctionExists: boolean;
+    guardTriggerCount: number;
+    currentRoleOverrideCount: number | null;
   }>;
   capabilities: Readonly<{
     exactPurgeInventory: 'unavailable' | 'verified';
@@ -158,6 +196,7 @@ export type WorkshopRebaselineGateInput = Readonly<{
 
 export type WorkshopRebaselineGateResult = Readonly<{
   lineage: WorkshopRebaselineLineage;
+  state: WorkshopRebaselineOperationalState;
   disposition: WorkshopRebaselineDisposition;
   blockers: readonly string[];
 }>;
@@ -190,6 +229,14 @@ function exactRows(
   return JSON.stringify(project(actual)) === JSON.stringify(project(expected));
 }
 
+function prefixRows(
+  actual: readonly FullRecordedMigrationJournalRow[],
+  expected: readonly FullRecordedMigrationJournalRow[],
+): boolean {
+  return actual.length < expected.length
+    && exactRows(actual, expected.slice(0, actual.length));
+}
+
 function pushIf(
   blockers: string[],
   condition: boolean,
@@ -217,11 +264,45 @@ export function evaluateWorkshopRebaselineGates(
   const targetCatalog = input.database.catalogManifestSha256
       === input.expected.targetCatalogManifestSha256
     && input.database.catalogTableCount === input.expected.targetCatalogTableCount;
+  const emptyReset = input.database.journalRows.length === 0
+    && input.database.catalogTableCount === 0
+    && input.database.catalogObjectCount === 0;
+  const targetPrefix = input.database.journalRows.length > 0
+    && prefixRows(
+      input.database.journalRows,
+      input.expected.targetJournalRows,
+    );
   const lineage: WorkshopRebaselineLineage = sourceJournal && sourceCatalog
     ? 'known-source'
     : targetJournal && targetCatalog
       ? 'current-target'
-      : 'unknown';
+      : emptyReset
+        ? 'empty-reset-checkpoint'
+        : targetPrefix
+          ? 'target-prefix-checkpoint'
+          : 'unknown';
+
+  const storageEmpty = input.storage.publicObjectCount === 0
+    && input.storage.privateObjectCount === 0;
+  let state: WorkshopRebaselineOperationalState = 'unsafe';
+  if (lineage === 'known-source') {
+    state = storageEmpty
+      ? 'purge-complete'
+      : input.control.present
+        ? 'purge-in-progress'
+        : 'not-started';
+  } else if (lineage === 'current-target') {
+    state = storageEmpty
+      ? 'database-baseline-complete'
+      : input.storage.certifiedEmptyRegistry
+        ? 'complete'
+        : 'unsafe';
+  } else if (
+    lineage === 'empty-reset-checkpoint'
+    || lineage === 'target-prefix-checkpoint'
+  ) {
+    state = storageEmpty ? 'database-reset-checkpoint' : 'unsafe';
+  }
 
   const blockers = [...input.collectionBlockers];
   pushIf(
@@ -272,17 +353,65 @@ export function evaluateWorkshopRebaselineGates(
     'DATABASE_HAS_COUNTERPART_EXTERNAL_OBJECT_LEDGER',
   );
   pushIf(blockers, lineage === 'unknown', 'JOURNAL_OR_CATALOG_LINEAGE_UNKNOWN');
+  pushIf(
+    blockers,
+    lineage === 'current-target'
+      && input.cloudflare.workerDeploymentCompatible !== true,
+    'COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED',
+  );
+  pushIf(
+    blockers,
+    input.control.currentRoleOverrideCount !== 0,
+    'DATABASE_ROLE_OVERRIDES_READ_ONLY_FENCE',
+  );
+  pushIf(
+    blockers,
+    input.control.present && !input.control.targetMatches,
+    'REBASELINE_CONTROL_TARGET_MISMATCH',
+  );
+  pushIf(
+    blockers,
+    input.control.present && !input.storage.currentInventoryIsControlSubset,
+    'R2_INVENTORY_NOT_CONTROL_SUBSET',
+  );
+  pushIf(
+    blockers,
+    state === 'unsafe',
+    'REBASELINE_INTERMEDIATE_STATE_UNSAFE',
+  );
+  pushIf(
+    blockers,
+    (lineage === 'empty-reset-checkpoint'
+      || lineage === 'target-prefix-checkpoint')
+      && (!input.control.present
+        || input.control.databaseDefaultReadOnly !== 'on'),
+    'RESET_CHECKPOINT_HAS_NO_OWNED_WRITE_FENCE',
+  );
+  pushIf(
+    blockers,
+    input.control.present
+      && input.control.databaseDefaultReadOnly === 'off'
+      && !(input.control.guardFunctionExists
+        && input.control.guardTriggerCount > 0),
+    'PERSISTENT_WRITE_FENCE_IS_INCOMPLETE',
+  );
 
   const identityBlockerCount = blockers.length;
-  if (lineage === 'current-target' && identityBlockerCount === 0) {
+  if (
+    state === 'complete'
+    && !input.control.present
+    && input.control.databaseDefaultReadOnly === 'off'
+    && identityBlockerCount === 0
+  ) {
     return Object.freeze({
       lineage,
+      state,
       disposition: 'idempotent-verify-only',
       blockers: Object.freeze([]),
     });
   }
 
-  if (lineage === 'known-source') {
+  if (state === 'not-started' || state === 'purge-in-progress') {
     pushIf(
       blockers,
       input.database.nonIdleClientConnections !== 0,
@@ -318,6 +447,7 @@ export function evaluateWorkshopRebaselineGates(
   const uniqueBlockers = Object.freeze([...new Set(blockers)].sort());
   return Object.freeze({
     lineage,
+    state,
     disposition: uniqueBlockers.length === 0
       ? 'rebaseline-plan-ready'
       : 'blocked',
