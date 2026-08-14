@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
-import { releasePublicationInputCodec } from '@/modules/review/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
 import {
@@ -13,7 +12,6 @@ import {
   validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
-  createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
@@ -37,7 +35,6 @@ import {
 } from './canonical';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import { createDrizzleWorkshopReviewPersistence } from './drizzle-persistence';
-import { createWorkshopLegacyPublicationRetryConfiguration } from './legacy-publication';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac37201',
@@ -143,10 +140,10 @@ async function seedAwaitingSubmission(): Promise<void> {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'owner', 'Owner'),
-        ($4, $5, $6, 'reviewer', 'Reviewer')
+        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
+        ($4, $5, $6, 'reviewer', 'Reviewer', 'Reviewer')
     `, [
       ids.owner,
       `dsk_v1_${'a'.repeat(64)}`,
@@ -176,6 +173,22 @@ async function seedAwaitingSubmission(): Promise<void> {
       ) values ($1, $2, 'awaiting_review', $3)
     `, [ids.workItem, ids.packageRecord, ids.owner]);
     await database.query(`
+      insert into workshop_validation_rulesets (
+        ruleset_version, manifest_hash, descriptor_envelope, sealed_at
+      ) values ($1, $2, $3::jsonb, statement_timestamp())
+    `, [
+      rulesetVersion,
+      rulesetManifestHash,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          rulesetVersion,
+          manifestHash: rulesetManifestHash,
+          rules: [],
+        },
+      }),
+    ]);
+    await database.query(`
       insert into workshop_validation_snapshots (
         snapshot_id, package_record_id, work_item_id, draft_id, revision,
         source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
@@ -194,28 +207,23 @@ async function seedAwaitingSubmission(): Promise<void> {
     ]);
     await database.query(`
       insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, package_record_id, work_item_id,
-        draft_id, revision, snapshot_hash, ruleset_version,
-        ruleset_manifest_hash, status, workflow_run_id, claim_token, claim_generation,
+        validation_run_id, snapshot_id, ruleset_version,
+        status, workflow_run_id, dispatch_acknowledged_at, next_dispatch_at,
+        claim_token, claim_generation,
         attempt_count, claim_acquired_at, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes, created_by_profile_id,
         started_at, completed_at
       ) values (
-        $1, $2, $3, $4, $5, 0, $6, $7, $8, 'completed',
-        'review-queue-fixture', $9, 1, 1, now(), $10::jsonb, $11,
-        0, 0, 0, $12::jsonb, $13, $14, $15,
+        $1, $2, $3, 'completed', 'review-queue-fixture', now(), null,
+        $4, 1, 1, now(), $5::jsonb, $6,
+        0, 0, 0, $7::jsonb, $8, $9, $10,
         now(), now()
       )
     `, [
       ids.run,
       ids.snapshot,
-      ids.packageRecord,
-      ids.workItem,
-      ids.draft,
-      snapshotHash,
       rulesetVersion,
-      rulesetManifestHash,
       ids.claim1,
       JSON.stringify(encodedReport.envelope),
       encodedReport.reportHash,
@@ -226,30 +234,20 @@ async function seedAwaitingSubmission(): Promise<void> {
     ]);
     await database.query(`
       insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id, draft_id,
-        revision, snapshot_id, snapshot_hash, validation_run_id,
-        ruleset_version, ruleset_manifest_hash, report_hash, content_envelope,
-        content_hash, payload_bytes, review_queue_summary_envelope, version,
+        submission_id, package_record_id, package_id, work_item_id,
+        validation_run_id, content_hash, review_queue_summary_envelope, version,
         submitted_by_profile_id, submitted_at
       ) values (
-        $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11, $12::jsonb,
-        $13, $14, $15::jsonb, $16, $17, '2026-07-19T00:00:00Z'
+        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9,
+        '2026-07-19T00:00:00Z'
       )
     `, [
       ids.submission,
       ids.packageRecord,
       packageId,
       ids.workItem,
-      ids.draft,
-      ids.snapshot,
-      snapshotHash,
       ids.run,
-      rulesetVersion,
-      rulesetManifestHash,
-      encodedReport.reportHash,
-      JSON.stringify(encodedContent.envelope),
       encodedContent.contentHash,
-      encodedContent.payloadBytes,
       JSON.stringify(encodedQueueSummary.envelope),
       content.package.version,
       ids.owner,
@@ -486,12 +484,11 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     ]);
     await database.query(`
       update workshop_validation_runs
-      set snapshot_hash = $1, report_envelope = $2::jsonb, report_hash = $3,
-        submission_candidate_envelope = $4::jsonb,
-        submission_content_hash = $5, submission_payload_bytes = $6
-      where validation_run_id = $7
+      set report_envelope = $1::jsonb, report_hash = $2,
+        submission_candidate_envelope = $3::jsonb,
+        submission_content_hash = $4, submission_payload_bytes = $5
+      where validation_run_id = $6
     `, [
-      encodedInheritedSnapshot.snapshotHash,
       JSON.stringify(encodedInheritedReport.envelope),
       encodedInheritedReport.reportHash,
       JSON.stringify(encodedInheritedContent.envelope),
@@ -501,16 +498,11 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     ]);
     await database.query(`
       update workshop_submissions
-      set snapshot_hash = $1, report_hash = $2, content_envelope = $3::jsonb,
-        content_hash = $4, payload_bytes = $5,
-        review_queue_summary_envelope = $6::jsonb, version = '1.0.1'
-      where submission_id = $7
+      set content_hash = $1,
+        review_queue_summary_envelope = $2::jsonb, version = '1.0.1'
+      where submission_id = $3
     `, [
-      encodedInheritedSnapshot.snapshotHash,
-      encodedInheritedReport.reportHash,
-      JSON.stringify(encodedInheritedContent.envelope),
       encodedInheritedContent.contentHash,
-      encodedInheritedContent.payloadBytes,
       JSON.stringify(encodedInheritedQueueSummary.envelope),
       ids.submission,
     ]);
@@ -524,77 +516,88 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       values ($1, $2)
     `, [ids.releaseAsset, ids.packageRecord]);
     await database.query(`
-      insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id, snapshot_hash,
-        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
-        content_hash, package_id, version, display_name, summary, environment,
-        build_plan_envelope, build_plan_hash, build_envelope, build_hash,
-        build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
-        manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
-        artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
-        artifact_download_url, artifact_etag, artifact_sha256, artifact_byte_length,
-        artifact_content_type, published_at
+      insert into workshop_release_publications (
+        release_publication_id, approval_decision_id, submission_id,
+        package_record_id, version, planned_release_id, status,
+        input_envelope, input_hash
+      ) values ($1, $2, $3, $4, $5, $6, 'pending', $7::jsonb, $8)
+    `, [
+      ids.publication,
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      baseVersion,
+      ids.plannedRelease,
+      JSON.stringify(additiveBuildPlanEnvelope),
+      hashPersistedReviewEnvelope(additiveBuildPlanEnvelope),
+    ]);
+    await database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        created_at, written_at, verified_at, updated_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-        $16, 'Snow', 'Inherited release fixture.', 'preview', $17::jsonb, $18,
-        '{"schemaVersion":1,"data":{}}'::jsonb, $19, $20, $21,
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $22, 1,
-        'Ed25519', 'preview-review-key', 'preview', $23, $24, $25, $26, $27,
-        'artifact-etag', $28, 1, 'application/vnd.daoyuan.dymod+zip',
+        $1, $2, 0, $3, $4, $5, $6, 'asset', $7,
+        'preview', 'public', $8, $9, $10, $11, $12, 4096,
+        'sharp-static-webp-v1', 'image/webp', 64, 64,
+        'data:image/webp;base64,AAAA', 'verified', $13, $14, 'snow-etag',
+        'image/webp', $15, 1, 'review-inherited-fixture',
+        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
+      )
+    `, [
+      ids.releaseAssetObject,
+      ids.publication,
+      hashPersistedReviewEnvelope(additiveBuildPlanEnvelope),
+      '1'.repeat(64),
+      ids.packageRecord,
+      baseVersion,
+      ids.releaseAsset,
+      previewPublicStoreIdentity,
+      previewPublicOrigin,
+      assetPathname,
+      assetBlobId,
+      assetSha256,
+      assetUrl,
+      `${assetUrl}?download=1`,
+      ids.initialAttempt,
+    ]);
+    await database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, 'Snow', 'Inherited release fixture.',
+        'preview', '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $7, 1, 'Ed25519', 'preview-review-key', 'preview', $8,
         '2026-07-18T00:00:00Z'
       )
     `, [
       ids.plannedRelease,
       ids.publication,
       ids.releaseBuild,
-      ids.decision,
-      ids.submission,
       ids.packageRecord,
-      ids.workItem,
-      ids.snapshot,
-      encodedInheritedSnapshot.snapshotHash,
-      ids.run,
-      rulesetVersion,
-      rulesetManifestHash,
-      encodedInheritedReport.reportHash,
       encodedInheritedContent.contentHash,
-      packageId,
       baseVersion,
-      JSON.stringify(additiveBuildPlanEnvelope),
-      hashPersistedReviewEnvelope(additiveBuildPlanEnvelope),
       '1'.repeat(64),
-      '2'.repeat(64),
-      '3'.repeat(64),
-      '4'.repeat(64),
       ids.releaseArtifact,
-      previewPublicStoreIdentity,
-      `packages/${ids.packageRecord}/releases/${baseVersion}/artifact.dymod`,
-      `${previewPublicOrigin}/artifact.dymod`,
-      `${previewPublicOrigin}/artifact.dymod?download=1`,
-      '5'.repeat(64),
     ]);
     await database.query(`
       insert into workshop_package_release_assets (
-        release_id, package_record_id, asset_id, object_id, label, virtual_path,
-        blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        blur_data_url, store_identity, pathname, url, download_url, etag
-      ) values (
-        $1, $2, $3, $4, 'Snow image', 'assets/snow.webp', $5, $6,
-        'sharp-static-webp-v1', 'image/webp', 64, 64, 4096,
-        'data:image/webp;base64,AAAA', $7, $8, $9, $10, 'snow-etag'
-      )
+        release_id, package_record_id, asset_id, object_id, label, virtual_path
+      ) values ($1, $2, $3, $4, 'Snow image', 'assets/snow.webp')
     `, [
       ids.plannedRelease,
       ids.packageRecord,
       ids.releaseAsset,
       ids.releaseAssetObject,
-      assetBlobId,
-      assetSha256,
-      previewPublicStoreIdentity,
-      assetPathname,
-      assetUrl,
-      `${assetUrl}?download=1`,
     ]);
   } finally {
     await database.exec('set session_replication_role = origin');
@@ -613,6 +616,11 @@ async function setApprovedPublicationState(
       await database.query(`
         update workshop_publication_attempts
         set status = 'pending', workflow_run_id = null, generation = null,
+          dispatch_acknowledged_at = null,
+          next_dispatch_at = statement_timestamp(),
+          dispatch_lease_token = null, dispatch_lease_expires_at = null,
+          dispatch_failure_envelope = null, dispatch_failure_hash = null,
+          dispatch_updated_at = statement_timestamp(),
           lease_acquired_at = null, lease_renewed_at = null,
           lease_expires_at = null, failure_envelope = null, failure_hash = null,
           started_at = null, finished_at = null, updated_at = statement_timestamp()
@@ -622,6 +630,10 @@ async function setApprovedPublicationState(
       await database.query(`
         update workshop_publication_attempts
         set status = 'failed', workflow_run_id = null, generation = null,
+          dispatch_acknowledged_at = null, next_dispatch_at = null,
+          dispatch_lease_token = null, dispatch_lease_expires_at = null,
+          dispatch_failure_envelope = null, dispatch_failure_hash = null,
+          dispatch_updated_at = statement_timestamp(),
           lease_acquired_at = null, lease_renewed_at = null,
           lease_expires_at = null, started_at = null,
           failure_envelope = $1::jsonb, failure_hash = $2,
@@ -645,6 +657,10 @@ async function setApprovedPublicationState(
         update workshop_publication_attempts
         set status = $1::workshop_publication_attempt_status,
           workflow_run_id = 'review-integration-run-v1', generation = 1,
+          dispatch_acknowledged_at = statement_timestamp(), next_dispatch_at = null,
+          dispatch_lease_token = null, dispatch_lease_expires_at = null,
+          dispatch_failure_envelope = null, dispatch_failure_hash = null,
+          dispatch_updated_at = statement_timestamp(),
           lease_acquired_at = statement_timestamp(),
           lease_renewed_at = statement_timestamp(),
           lease_expires_at = statement_timestamp() + interval '5 minutes',
@@ -727,13 +743,18 @@ describe('Drizzle Workshop review persistence', () => {
 
     await database.exec('set session_replication_role = replica');
     await database.query(`
-      update workshop_submissions
-      set content_envelope = jsonb_build_object(
+      update workshop_validation_runs
+      set submission_candidate_envelope = jsonb_build_object(
           'schemaVersion', 1,
           'data', jsonb_build_object('poison', repeat('x', 2 * 1024 * 1024))
         ),
-        content_hash = $1,
-        payload_bytes = 2 * 1024 * 1024
+        submission_content_hash = $1,
+        submission_payload_bytes = 2 * 1024 * 1024
+      where validation_run_id = $2
+    `, ['f'.repeat(64), ids.run]);
+    await database.query(`
+      update workshop_submissions
+      set content_hash = $1
       where submission_id = $2
     `, ['f'.repeat(64), ids.submission]);
     await database.exec('set session_replication_role = origin');
@@ -917,7 +938,7 @@ describe('Drizzle Workshop review persistence', () => {
     ]);
   });
 
-  it('fails closed when persisted claim lineage is corrupted', async () => {
+  it('fails closed when a persisted claim violates its public contract', async () => {
     const persistence = createDrizzleWorkshopReviewPersistence();
     const acquired = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
       actor: reviewer,
@@ -932,9 +953,9 @@ describe('Drizzle Workshop review persistence', () => {
     try {
       await database.query(`
         update workshop_submission_review_claims
-        set work_item_id = $1
-        where submission_id = $2
-      `, [ids.draft, ids.submission]);
+        set claimed_by_profile_id = '00000000-0000-4000-8000-000000000000'
+        where submission_id = $1
+      `, [ids.submission]);
     } finally {
       await database.exec('set session_replication_role = origin');
     }
@@ -949,17 +970,8 @@ describe('Drizzle Workshop review persistence', () => {
       transaction,
       ids.submission,
     ));
-    const renewal = await inTransaction((transaction) => persistence.acquireClaim(transaction, {
-      actor: reviewer,
-      submissionId: ids.submission,
-      expectedSnapshotHash: snapshotHash,
-      claimId: ids.claim2,
-      auditEventId: ids.claimAudit2,
-    }));
-
     expect(queue).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
     expect(detail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
-    expect(renewal).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
   it('atomically persists approval, pending publication, audit, and workflow state', async () => {
@@ -993,7 +1005,6 @@ describe('Drizzle Workshop review persistence', () => {
       audit_count: 1,
     }]);
     const publication = await database.query<{
-      execution_schema_version: number;
       planned_release_id: string;
       schema_version: number;
       configuration: string;
@@ -1005,8 +1016,7 @@ describe('Drizzle Workshop review persistence', () => {
       workflow_run_id: string | null;
       generation: number | null;
     }>(`
-      select publication.execution_schema_version,
-        publication.planned_release_id,
+      select publication.planned_release_id,
         (publication.input_envelope ->> 'schemaVersion')::int schema_version,
         publication.input_envelope #>> '{data,configuration}' configuration,
         (publication.input_envelope #>> '{data,approvalCatalog,schemaVersion}')::int
@@ -1025,7 +1035,6 @@ describe('Drizzle Workshop review persistence', () => {
       where publication.release_publication_id = $1
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
-      execution_schema_version: 2,
       planned_release_id: ids.plannedRelease,
       schema_version: 2,
       configuration: 'configured',
@@ -1168,132 +1177,6 @@ describe('Drizzle Workshop review persistence', () => {
     });
   });
 
-  it('lazily configures an M10 approval into one dispatchable attempt', async () => {
-    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
-    const legacyEnvelope = releasePublicationInputCodec.encode({
-      releasePublicationId: ids.publication,
-      approvalDecisionId: ids.decision,
-      submissionId: ids.submission,
-      packageRecordId: ids.packageRecord,
-      workItemId: ids.workItem,
-      snapshotId: ids.snapshot,
-      snapshotHash,
-      validationRunId: ids.run,
-      rulesetVersion,
-      rulesetManifestHash,
-      reportHash: encodedReport.reportHash,
-      contentHash: encodedContent.contentHash,
-      packageId,
-      version: content.package.version,
-    });
-    await database.exec('set session_replication_role = replica');
-    try {
-      await database.query(
-        'delete from workshop_publication_attempts where release_publication_id = $1',
-        [ids.publication],
-      );
-      await database.query(`
-        update workshop_release_publications
-        set execution_schema_version = null, planned_release_id = null,
-          input_envelope = $1::jsonb, input_hash = $2,
-          updated_at = statement_timestamp()
-        where release_publication_id = $3
-      `, [
-        JSON.stringify(legacyEnvelope),
-        hashPersistedReviewEnvelope(legacyEnvelope),
-        ids.publication,
-      ]);
-    } finally {
-      await database.exec('set session_replication_role = origin');
-    }
-
-    const persistence = createDrizzleWorkshopReviewPersistence();
-    await expect(inTransaction((transaction) => persistence.readSubmission(
-      transaction,
-      ids.submission,
-    ))).resolves.toMatchObject({
-      ok: true,
-      value: {
-        decision: {
-          outcome: 'approved',
-          releasePublication: {
-            releasePublicationId: ids.publication,
-            status: 'pending',
-          },
-        },
-      },
-    });
-
-    const recovery = createWorkshopLegacyPublicationRetryConfiguration({
-      catalog: createStaticWorkshopValidationCatalogPort(
-        snapshot.trustedCatalog.data,
-      ),
-      approvalPublicationPlan,
-      generatePlannedReleaseId: () => ids.plannedRelease,
-      now: () => '2026-07-19T00:02:00.000Z',
-    });
-    const first = await inTransaction((transaction) => recovery.configureForRetry({
-      actor: reviewer,
-      transaction,
-      releasePublicationId: ids.publication,
-      clientRequestId: ids.initialAttempt,
-    }));
-    expect(first).toEqual({
-      status: 'handled',
-      changed: true,
-      preparation: { status: 'ready' },
-    });
-    const replay = await inTransaction((transaction) => recovery.configureForRetry({
-      actor: reviewer,
-      transaction,
-      releasePublicationId: ids.publication,
-      clientRequestId: ids.initialAttempt,
-    }));
-    expect(replay).toEqual({
-      status: 'handled',
-      changed: false,
-      preparation: { status: 'ready' },
-    });
-
-    const configured = await database.query<{
-      execution_schema_version: number;
-      planned_release_id: string;
-      configuration: string;
-      frozen_at: string;
-      approval_catalog_hash: string;
-      attempt_id: string;
-      attempt_reason: string;
-      attempt_status: string;
-      attempt_count: number;
-    }>(`
-      select publication.execution_schema_version,
-        publication.planned_release_id,
-        publication.input_envelope #>> '{data,configuration}' configuration,
-        publication.input_envelope #>> '{data,frozenAt}' frozen_at,
-        publication.input_envelope #>> '{data,approvalCatalogHash}' approval_catalog_hash,
-        attempt.attempt_id,
-        attempt.reason attempt_reason,
-        attempt.status attempt_status,
-        (select count(*)::int from workshop_publication_attempts
-          where release_publication_id = publication.release_publication_id) attempt_count
-      from workshop_release_publications publication
-      join workshop_publication_attempts attempt
-        on attempt.release_publication_id = publication.release_publication_id
-      where publication.release_publication_id = $1
-    `, [ids.publication]);
-    expect(configured.rows).toEqual([{
-      execution_schema_version: 2,
-      planned_release_id: ids.plannedRelease,
-      configuration: 'configured',
-      frozen_at: '2026-07-19T00:02:00.000Z',
-      approval_catalog_hash: snapshot.catalogHash,
-      attempt_id: ids.initialAttempt,
-      attempt_reason: 'initial',
-      attempt_status: 'pending',
-      attempt_count: 1,
-    }]);
-  });
-
   it('atomically persists rejection feedback without a publication', async () => {
     const persistence = createDrizzleWorkshopReviewPersistence();
     const decision = await inTransaction(async (transaction) => {
@@ -1344,9 +1227,13 @@ describe('Drizzle Workshop review persistence', () => {
       publication_count: number;
     }>(`
       select workflow.status, workflow.completed_at is not null completed,
-        (select count(*)::int from workshop_review_feedback) feedback_count,
+        coalesce(jsonb_array_length(
+          decision.details_envelope #> '{data,feedback}'
+        ), 0)::int feedback_count,
         (select count(*)::int from workshop_release_publications) publication_count
       from workshop_package_version_workflows workflow
+      inner join workshop_review_decisions decision
+        on decision.submission_id = '${ids.submission}'
       where work_item_id = '${ids.workItem}'
     `);
     expect(state.rows).toEqual([{

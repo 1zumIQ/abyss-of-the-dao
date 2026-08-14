@@ -17,7 +17,6 @@ import {
   type PgTableExtraConfigValue,
 } from 'drizzle-orm/pg-core';
 
-import { workshopPackageVersionWorkflows } from './authoring';
 import {
   workshopBlobCleanupItemStatus,
   workshopBlobCleanupObjectKind,
@@ -43,6 +42,7 @@ import {
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopPackageReleaseReference } from './references';
 import { workshopReviewDecisions } from './review';
+import { workshopSubmissions } from './validation';
 import {
   jsSafeNonnegativeIntegerCheck,
   jsSafePositiveIntegerCheck,
@@ -51,6 +51,9 @@ import {
   uuidV7Check,
   versionedObjectEnvelopeCheck,
 } from './shared';
+import {
+  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
+} from '@/platform/maintenance';
 
 const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => sql`(
   (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-public')
@@ -73,20 +76,9 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     .default('approved'),
   submissionId: uuid('submission_id').notNull(),
   packageRecordId: uuid('package_record_id').notNull(),
-  workItemId: uuid('work_item_id').notNull(),
-  snapshotId: uuid('snapshot_id').notNull(),
-  snapshotHash: text('snapshot_hash').notNull(),
-  validationRunId: uuid('validation_run_id').notNull(),
-  rulesetVersion: text('ruleset_version').notNull(),
-  rulesetManifestHash: text('ruleset_manifest_hash').notNull(),
-  reportHash: text('report_hash').notNull(),
-  contentHash: text('content_hash').notNull(),
-  packageId: text('package_id').notNull(),
   version: text('version').notNull(),
   plannedReleaseId: uuid('planned_release_id'),
   status: workshopReleasePublicationStatus('status').notNull().default('pending'),
-  executionSchemaVersion: integer('execution_schema_version'),
-  /** Physical M10 column name retained for forward-compatible rollout. */
   inputEnvelope: jsonb('input_envelope').notNull().$type<unknown>(),
   inputHash: text('input_hash').notNull(),
   leaseGeneration: bigint('lease_generation', { mode: 'number' }).notNull().default(0),
@@ -124,20 +116,12 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
   ),
   check(
     'workshop_release_publications_hashes_format',
-    sql`${sha256Check(table.snapshotHash)}
-      and ${sha256Check(table.rulesetManifestHash)}
-      and ${sha256Check(table.reportHash)}
-      and ${sha256Check(table.contentHash)}
-      and ${sha256Check(table.inputHash)}`,
+    sha256Check(table.inputHash),
   ),
   check(
-    'workshop_release_publications_execution_schema',
-    sql`((
-      ${table.executionSchemaVersion} is null
-      and ${table.inputEnvelope} ->> 'schemaVersion' = '1'
-      and ${table.plannedReleaseId} is null
-    ) or (
-      ${table.executionSchemaVersion} = 2
+    'workshop_release_publications_execution_input',
+    sql`(
+      ${versionedObjectEnvelopeCheck(table.inputEnvelope)}
       and ${table.inputEnvelope} ->> 'schemaVersion' = '2'
       and ${table.inputEnvelope} #>> '{data,configuration}' = 'configured'
       and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog}') = 'object'
@@ -149,7 +133,16 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
       and ${table.plannedReleaseId} is not null
       and ${table.inputEnvelope} #>> '{data,plannedReleaseId}'
         = ${table.plannedReleaseId}::text
-    )) is true`,
+      and ${table.inputEnvelope} #>> '{data,sourceLineage,releasePublicationId}'
+        = ${table.releasePublicationId}::text
+      and ${table.inputEnvelope} #>> '{data,sourceLineage,approvalDecisionId}'
+        = ${table.approvalDecisionId}::text
+      and ${table.inputEnvelope} #>> '{data,sourceLineage,submissionId}'
+        = ${table.submissionId}::text
+      and ${table.inputEnvelope} #>> '{data,sourceLineage,packageRecordId}'
+        = ${table.packageRecordId}::text
+      and ${table.inputEnvelope} #>> '{data,sourceLineage,version}' = ${table.version}
+    ) is true`,
   ),
   check(
     'workshop_release_publications_planned_release_id_v7',
@@ -160,7 +153,6 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     sql`(${jsSafeNonnegativeIntegerCheck(table.leaseGeneration)}
       and (
         (${table.status} = 'running'
-          and ${table.executionSchemaVersion} = 2
           and ${jsSafePositiveIntegerCheck(table.leaseGeneration)}
           and ${table.activeAttemptId} is not null
           and ${table.activeWorkflowRunId} is not null
@@ -195,61 +187,6 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
     'workshop_release_publications_timestamps',
     sql`${table.updatedAt} >= ${table.createdAt}`,
   ),
-  check(
-    'workshop_release_publications_input_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.inputEnvelope)}
-      and (
-        (${table.executionSchemaVersion} is null
-          and ${table.inputEnvelope} #>> '{data,releasePublicationId}'
-            = ${table.releasePublicationId}::text
-          and ${table.inputEnvelope} #>> '{data,approvalDecisionId}'
-            = ${table.approvalDecisionId}::text
-          and ${table.inputEnvelope} #>> '{data,submissionId}' = ${table.submissionId}::text
-          and ${table.inputEnvelope} #>> '{data,packageRecordId}'
-            = ${table.packageRecordId}::text
-          and ${table.inputEnvelope} #>> '{data,workItemId}' = ${table.workItemId}::text
-          and ${table.inputEnvelope} #>> '{data,snapshotId}' = ${table.snapshotId}::text
-          and ${table.inputEnvelope} #>> '{data,snapshotHash}' = ${table.snapshotHash}
-          and ${table.inputEnvelope} #>> '{data,validationRunId}'
-            = ${table.validationRunId}::text
-          and ${table.inputEnvelope} #>> '{data,rulesetVersion}' = ${table.rulesetVersion}
-          and ${table.inputEnvelope} #>> '{data,rulesetManifestHash}'
-            = ${table.rulesetManifestHash}
-          and ${table.inputEnvelope} #>> '{data,reportHash}' = ${table.reportHash}
-          and ${table.inputEnvelope} #>> '{data,contentHash}' = ${table.contentHash}
-          and ${table.inputEnvelope} #>> '{data,packageId}' = ${table.packageId}
-          and ${table.inputEnvelope} #>> '{data,version}' = ${table.version})
-        or (${table.executionSchemaVersion} = 2
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,releasePublicationId}'
-            = ${table.releasePublicationId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,approvalDecisionId}'
-            = ${table.approvalDecisionId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,submissionId}'
-            = ${table.submissionId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,packageRecordId}'
-            = ${table.packageRecordId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,workItemId}'
-            = ${table.workItemId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,snapshotId}'
-            = ${table.snapshotId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,snapshotHash}'
-            = ${table.snapshotHash}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,validationRunId}'
-            = ${table.validationRunId}::text
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,rulesetVersion}'
-            = ${table.rulesetVersion}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,rulesetManifestHash}'
-            = ${table.rulesetManifestHash}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,reportHash}'
-            = ${table.reportHash}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,contentHash}'
-            = ${table.contentHash}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,packageId}' = ${table.packageId}
-          and ${table.inputEnvelope} #>> '{data,sourceLineage,version}' = ${table.version})
-      )
-    ) is true`,
-  ),
   check('workshop_release_publications_version_format', packageVersionCheck(table.version)),
   foreignKey({
     name: 'workshop_release_publications_approved_decision_fk',
@@ -258,50 +195,30 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
       table.decisionOutcome,
       table.submissionId,
       table.packageRecordId,
-      table.workItemId,
-      table.snapshotId,
-      table.snapshotHash,
-      table.validationRunId,
-      table.rulesetVersion,
-      table.rulesetManifestHash,
-      table.reportHash,
-      table.contentHash,
-      table.packageId,
-      table.version,
     ],
     foreignColumns: [
       workshopReviewDecisions.decisionId,
       workshopReviewDecisions.outcome,
       workshopReviewDecisions.submissionId,
       workshopReviewDecisions.packageRecordId,
-      workshopReviewDecisions.workItemId,
-      workshopReviewDecisions.snapshotId,
-      workshopReviewDecisions.snapshotHash,
-      workshopReviewDecisions.validationRunId,
-      workshopReviewDecisions.rulesetVersion,
-      workshopReviewDecisions.rulesetManifestHash,
-      workshopReviewDecisions.reportHash,
-      workshopReviewDecisions.contentHash,
-      workshopReviewDecisions.packageId,
-      workshopReviewDecisions.version,
+    ],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_release_publications_submission_fk',
+    columns: [table.submissionId, table.packageRecordId, table.version],
+    foreignColumns: [
+      workshopSubmissions.submissionId,
+      workshopSubmissions.packageRecordId,
+      workshopSubmissions.version,
     ],
   }).onDelete('cascade'),
   foreignKey({
     name: 'workshop_release_publications_package_fk',
-    columns: [table.packageRecordId, table.packageId],
-    foreignColumns: [workshopPackages.packageRecordId, workshopPackages.packageId],
-  }).onDelete('cascade'),
-  foreignKey({
-    name: 'workshop_release_publications_workflow_fk',
-    columns: [table.packageRecordId, table.workItemId],
-    foreignColumns: [
-      workshopPackageVersionWorkflows.packageRecordId,
-      workshopPackageVersionWorkflows.workItemId,
-    ],
+    columns: [table.packageRecordId],
+    foreignColumns: [workshopPackages.packageRecordId],
   }).onDelete('cascade'),
   unique('workshop_release_publications_decision_unique').on(table.approvalDecisionId),
   unique('workshop_release_publications_submission_unique').on(table.submissionId),
-  unique('workshop_release_publications_work_item_unique').on(table.workItemId),
   unique('workshop_release_publications_package_version_unique')
     .on(table.packageRecordId, table.version),
   unique('workshop_release_publications_planned_release_unique')
@@ -311,19 +228,6 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
   unique('workshop_release_publications_object_lineage_unique').on(
     table.releasePublicationId,
     table.packageRecordId,
-    table.packageId,
-    table.version,
-  ),
-  unique('workshop_release_publications_release_lineage_unique').on(
-    table.releasePublicationId,
-    table.approvalDecisionId,
-    table.submissionId,
-    table.packageRecordId,
-    table.workItemId,
-    table.snapshotId,
-    table.snapshotHash,
-    table.contentHash,
-    table.packageId,
     table.version,
   ),
   index('workshop_release_publications_status_created_idx')
@@ -343,6 +247,23 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
   ),
   status: workshopPublicationAttemptStatus('status').notNull().default('pending'),
   workflowRunId: text('workflow_run_id'),
+  dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
+  nextDispatchAt: timestamp('next_dispatch_at', { withTimezone: true, mode: 'date' })
+    .defaultNow(),
+  dispatchLeaseToken: uuid('dispatch_lease_token'),
+  dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', {
+    withTimezone: true,
+    mode: 'date',
+  }),
+  dispatchFailureEnvelope: jsonb('dispatch_failure_envelope').$type<unknown>(),
+  dispatchFailureHash: text('dispatch_failure_hash'),
+  dispatchAcknowledgedAt: timestamp('dispatch_acknowledged_at', {
+    withTimezone: true,
+    mode: 'date',
+  }),
+  dispatchUpdatedAt: timestamp('dispatch_updated_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
   generation: bigint('generation', { mode: 'number' }),
   leaseAcquiredAt: timestamp('lease_acquired_at', { withTimezone: true, mode: 'date' }),
   leaseRenewedAt: timestamp('lease_renewed_at', { withTimezone: true, mode: 'date' }),
@@ -359,6 +280,42 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     .defaultNow(),
 }, (table) => [
   check('workshop_publication_attempts_id_v7', uuidV7Check(table.attemptId)),
+  check(
+    'workshop_publication_attempts_dispatch_lease_token_v7',
+    sql`${table.dispatchLeaseToken} is null or ${uuidV7Check(table.dispatchLeaseToken)}`,
+  ),
+  check(
+    'workshop_publication_attempts_dispatch_shape',
+    sql`${table.dispatchAttemptCount} >= 0
+      and (${table.dispatchLeaseToken} is null)
+        = (${table.dispatchLeaseExpiresAt} is null)
+      and (${table.dispatchLeaseExpiresAt} is null or (
+        ${table.dispatchLeaseExpiresAt} > ${table.dispatchUpdatedAt}
+        and ${table.dispatchLeaseExpiresAt}
+          <= ${table.dispatchUpdatedAt} + interval '${
+            sql.raw(String(WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS))
+          } seconds'
+      ))
+      and (${table.dispatchFailureEnvelope} is null)
+        = (${table.dispatchFailureHash} is null)
+      and (${table.dispatchFailureHash} is null
+        or ${sha256Check(table.dispatchFailureHash)})
+      and (${table.dispatchFailureEnvelope} is null or (
+        ${versionedObjectEnvelopeCheck(table.dispatchFailureEnvelope)}
+        and octet_length(${table.dispatchFailureEnvelope}::text) <= 1024
+      ))
+      and (${table.workflowRunId} is null
+        or ${table.dispatchAcknowledgedAt} is not null)
+      and (${table.workflowRunId} is null or (
+        ${table.nextDispatchAt} is null
+        and ${table.dispatchLeaseToken} is null
+        and ${table.dispatchFailureEnvelope} is null
+      ))
+      and (${table.workflowRunId} is not null
+        or ${table.status} <> 'pending'
+        or ${table.nextDispatchAt} is not null)
+      and ${table.dispatchUpdatedAt} >= ${table.createdAt}`,
+  ),
   check(
     'workshop_publication_attempts_failure_shape',
     sql`(${table.failureEnvelope} is null) = (${table.failureHash} is null)
@@ -465,6 +422,12 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
     .where(sql`${table.status} in ('pending', 'running')`),
   index('workshop_publication_attempts_publication_created_idx')
     .on(table.releasePublicationId, table.createdAt),
+  index('workshop_publication_attempts_dispatch_due_idx')
+    .on(table.nextDispatchAt, table.createdAt, table.attemptId)
+    .where(sql`${table.status} = 'pending' and ${table.workflowRunId} is null`),
+  index('workshop_publication_attempts_dispatch_reconcile_idx')
+    .on(table.dispatchAcknowledgedAt, table.attemptId)
+    .where(sql`${table.status} = 'pending' and ${table.workflowRunId} is not null`),
 ]);
 
 export const workshopReleasePublicationObjects = pgTable(
@@ -476,7 +439,6 @@ export const workshopReleasePublicationObjects = pgTable(
     buildPlanHash: text('build_plan_hash').notNull(),
     objectInventoryHash: text('object_inventory_hash').notNull(),
     packageRecordId: uuid('package_record_id').notNull(),
-    packageId: text('package_id').notNull(),
     version: text('version').notNull(),
     kind: workshopPublicationObjectKind('kind').notNull(),
     assetId: uuid('asset_id'),
@@ -631,13 +593,11 @@ export const workshopReleasePublicationObjects = pgTable(
       columns: [
         table.releasePublicationId,
         table.packageRecordId,
-        table.packageId,
         table.version,
       ],
       foreignColumns: [
         workshopReleasePublications.releasePublicationId,
         workshopReleasePublications.packageRecordId,
-        workshopReleasePublications.packageId,
         workshopReleasePublications.version,
       ],
     }).onDelete('cascade'),
@@ -663,7 +623,7 @@ export const workshopReleasePublicationObjects = pgTable(
         workshopPackageAssetIdentities.packageRecordId,
         workshopPackageAssetIdentities.assetId,
       ],
-    }).onDelete('no action'),
+    }).onDelete('cascade'),
     unique('workshop_release_publication_objects_publication_object_unique')
       .on(table.releasePublicationId, table.objectId),
     unique('workshop_release_publication_objects_ordinal_unique')
@@ -759,30 +719,14 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   releaseId: uuid('release_id').primaryKey(),
   releasePublicationId: uuid('release_publication_id').notNull(),
   buildId: uuid('build_id').notNull(),
-  approvalDecisionId: uuid('approval_decision_id').notNull(),
-  submissionId: uuid('submission_id').notNull(),
   packageRecordId: uuid('package_record_id').notNull(),
-  workItemId: uuid('work_item_id').notNull(),
-  snapshotId: uuid('snapshot_id').notNull(),
-  snapshotHash: text('snapshot_hash').notNull(),
-  validationRunId: uuid('validation_run_id').notNull(),
-  rulesetVersion: text('ruleset_version').notNull(),
-  rulesetManifestHash: text('ruleset_manifest_hash').notNull(),
-  reportHash: text('report_hash').notNull(),
   contentHash: text('content_hash').notNull(),
-  packageId: text('package_id').notNull(),
   version: text('version').notNull(),
   /** Immutable, bounded public summary projection; never re-read from the full snapshot. */
   displayName: text('display_name').notNull(),
   summary: text('summary').notNull(),
   baseReleaseId: uuid('base_release_id'),
   environment: workshopBlobEnvironment('environment').notNull(),
-  buildPlanEnvelope: jsonb('build_plan_envelope').notNull().$type<unknown>(),
-  buildPlanHash: text('build_plan_hash').notNull(),
-  buildEnvelope: jsonb('build_envelope').notNull().$type<unknown>(),
-  buildHash: text('build_hash').notNull(),
-  buildProfileHash: text('build_profile_hash').notNull(),
-  authoringSnapshotHash: text('authoring_snapshot_hash').notNull(),
   manifestEnvelope: jsonb('manifest_envelope').notNull().$type<unknown>(),
   manifestHash: text('manifest_hash').notNull(),
   manifestByteLength: bigint('manifest_byte_length', { mode: 'number' }).notNull(),
@@ -790,17 +734,6 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   signingKeyId: text('signing_key_id').notNull(),
   trustDomain: text('trust_domain').notNull(),
   artifactObjectId: uuid('artifact_object_id').notNull(),
-  artifactStore: text('artifact_store', {
-    enum: ['public', 'private'],
-  }).notNull().default('public'),
-  artifactStoreIdentity: text('artifact_store_identity').notNull(),
-  artifactPathname: text('artifact_pathname').notNull(),
-  artifactUrl: text('artifact_url').notNull(),
-  artifactDownloadUrl: text('artifact_download_url'),
-  artifactEtag: text('artifact_etag').notNull(),
-  artifactSha256: text('artifact_sha256').notNull(),
-  artifactByteLength: bigint('artifact_byte_length', { mode: 'number' }).notNull(),
-  artifactContentType: text('artifact_content_type').notNull(),
   publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
@@ -830,45 +763,21 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   ),
   check(
     'workshop_package_releases_hashes',
-    sql`${sha256Check(table.snapshotHash)}
-      and ${sha256Check(table.rulesetManifestHash)}
-      and ${sha256Check(table.reportHash)}
-      and ${sha256Check(table.contentHash)}
-      and ${sha256Check(table.buildPlanHash)}
-      and ${sha256Check(table.buildHash)}
-      and ${sha256Check(table.buildProfileHash)}
-      and ${sha256Check(table.authoringSnapshotHash)}
-      and ${sha256Check(table.manifestHash)}
-      and ${sha256Check(table.artifactSha256)}`,
+    sql`${sha256Check(table.contentHash)} and ${sha256Check(table.manifestHash)}`,
   ),
   check(
     'workshop_package_releases_envelopes',
-    sql`(${versionedObjectEnvelopeCheck(table.buildPlanEnvelope)}
-      and ${table.buildPlanEnvelope} ->> 'schemaVersion' = '2'
-      and ${table.buildPlanEnvelope} #>> '{data,configuration}' = 'configured'
-      and ${versionedObjectEnvelopeCheck(table.buildEnvelope)}
-      and jsonb_typeof(${table.manifestEnvelope}) = 'object'
+    sql`(jsonb_typeof(${table.manifestEnvelope}) = 'object'
       and jsonb_typeof(${table.manifestEnvelope} -> 'schemaVersion') = 'number'
       and jsonb_typeof(${table.manifestEnvelope} -> 'payload') = 'object'
       and jsonb_typeof(${table.manifestEnvelope} -> 'signature') = 'object') is true`,
   ),
   check(
-    'workshop_package_releases_artifact',
+    'workshop_package_releases_manifest',
     sql`${jsSafePositiveIntegerCheck(table.manifestByteLength)}
-      and ${jsSafePositiveIntegerCheck(table.artifactByteLength)}
       and ${table.signatureAlgorithm} = 'Ed25519'
       and char_length(${table.signingKeyId}) between 1 and 64
-      and ${table.trustDomain} = ${table.environment}::text
-      and (
-        (${table.artifactStore} = 'public'
-          and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
-          and ${table.artifactDownloadUrl} is not null)
-        or (${table.artifactStore} = 'private'
-          and ${publicationPrivateStoreCheck(table.environment, table.artifactStoreIdentity)}
-          and ${table.artifactDownloadUrl} is null)
-      )
-      and ${table.artifactPathname} = 'packages/' || ${table.packageRecordId}::text
-        || '/releases/' || ${table.version} || '/artifact.dymod'`,
+      and ${table.trustDomain} = ${table.environment}::text`,
   ),
   check(
     'workshop_package_releases_yank_pair',
@@ -887,33 +796,19 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   ),
   foreignKey({
     name: 'workshop_package_releases_package_fk',
-    columns: [table.packageRecordId, table.packageId],
-    foreignColumns: [workshopPackages.packageRecordId, workshopPackages.packageId],
+    columns: [table.packageRecordId],
+    foreignColumns: [workshopPackages.packageRecordId],
   }).onDelete('restrict'),
   foreignKey({
     name: 'workshop_package_releases_publication_fk',
     columns: [
       table.releasePublicationId,
-      table.approvalDecisionId,
-      table.submissionId,
       table.packageRecordId,
-      table.workItemId,
-      table.snapshotId,
-      table.snapshotHash,
-      table.contentHash,
-      table.packageId,
       table.version,
     ],
     foreignColumns: [
       workshopReleasePublications.releasePublicationId,
-      workshopReleasePublications.approvalDecisionId,
-      workshopReleasePublications.submissionId,
       workshopReleasePublications.packageRecordId,
-      workshopReleasePublications.workItemId,
-      workshopReleasePublications.snapshotId,
-      workshopReleasePublications.snapshotHash,
-      workshopReleasePublications.contentHash,
-      workshopReleasePublications.packageId,
       workshopReleasePublications.version,
     ],
   }).onDelete('restrict'),
@@ -946,14 +841,12 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   unique('workshop_package_releases_publication_unique').on(table.releasePublicationId),
   unique('workshop_package_releases_package_version_unique')
     .on(table.packageRecordId, table.version),
-  unique('workshop_package_releases_public_identity_unique')
-    .on(table.packageId, table.version),
   unique('workshop_package_releases_artifact_object_unique').on(table.artifactObjectId),
   unique('workshop_package_releases_build_unique').on(table.buildId),
   index('workshop_package_releases_package_published_idx')
     .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc()),
   index('workshop_package_releases_catalog_idx')
-    .on(table.publishedAt.desc(), table.packageId.asc()),
+    .on(table.publishedAt.desc(), table.packageRecordId.asc()),
   index('workshop_package_releases_available_package_idx')
     .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc())
     .where(sql`${table.yankedAt} is null`),
@@ -971,7 +864,6 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
   'workshop_package_release_authoring_snapshots',
   {
     releaseId: uuid('release_id').primaryKey(),
-    packageRecordId: uuid('package_record_id').notNull(),
     sourceSubmissionId: uuid('source_submission_id').notNull(),
     sourceContentHash: text('source_content_hash').notNull(),
     snapshotEnvelope: jsonb('snapshot_envelope').notNull().$type<unknown>(),
@@ -990,8 +882,6 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
       sql`(${versionedObjectEnvelopeCheck(table.snapshotEnvelope)}
         and ${table.snapshotEnvelope} ->> 'schemaVersion' = '1'
         and ${table.snapshotEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
-        and ${table.snapshotEnvelope} #>> '{data,packageRecordId}'
-          = ${table.packageRecordId}::text
         and ${table.snapshotEnvelope} #>> '{data,sourceSubmissionId}'
           = ${table.sourceSubmissionId}::text
         and ${table.snapshotEnvelope} #>> '{data,sourceContentHash}'
@@ -999,12 +889,17 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
     ),
     foreignKey({
       name: 'workshop_package_release_authoring_snapshots_release_fk',
-      columns: [table.packageRecordId, table.releaseId],
-      foreignColumns: [
-        workshopPackageReleases.packageRecordId,
-        workshopPackageReleases.releaseId,
-      ],
+      columns: [table.releaseId],
+      foreignColumns: [workshopPackageReleases.releaseId],
     }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_package_release_authoring_snapshots_submission_fk',
+      columns: [table.sourceSubmissionId, table.sourceContentHash],
+      foreignColumns: [
+        workshopSubmissions.submissionId,
+        workshopSubmissions.contentHash,
+      ],
+    }).onDelete('restrict'),
     unique('workshop_package_release_authoring_snapshots_submission_unique')
       .on(table.sourceSubmissionId),
   ],
@@ -1120,19 +1015,6 @@ export const workshopPackageReleaseAssets = pgTable(
     objectId: uuid('object_id').notNull(),
     label: text('label').notNull(),
     virtualPath: text('virtual_path').notNull(),
-    blobId: text('blob_id').notNull(),
-    sha256: text('sha256').notNull(),
-    normalizerVersion: text('normalizer_version').notNull(),
-    mimeType: text('mime_type').notNull(),
-    width: integer('width').notNull(),
-    height: integer('height').notNull(),
-    byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
-    blurDataUrl: text('blur_data_url').notNull(),
-    storeIdentity: text('store_identity').notNull(),
-    pathname: text('pathname').notNull(),
-    url: text('url').notNull(),
-    downloadUrl: text('download_url').notNull(),
-    etag: text('etag').notNull(),
   },
   (table) => [
     primaryKey({
@@ -1141,21 +1023,7 @@ export const workshopPackageReleaseAssets = pgTable(
     }),
     check(
       'workshop_package_release_assets_identity',
-      sql`${table.blobId} = 'sha256:' || ${table.sha256}
-        and ${sha256Check(table.sha256)}
-        and ${table.normalizerVersion} in (
-          'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2',
-          'sharp-static-cover-webp-v1'
-        )
-        and ${table.mimeType} = 'image/webp'
-        and ${table.width} > 0
-        and ${table.height} > 0
-        and ${jsSafePositiveIntegerCheck(table.byteLength)}
-        and ${table.blurDataUrl}
-          ~ ('^data:image/webp' || chr(59)
-            || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
-        and char_length(${table.blurDataUrl}) <= 2048
+      sql`char_length(btrim(${table.label})) between 1 and 120
         and octet_length(${table.virtualPath}) between 1 and 240`,
     ),
     foreignKey({
@@ -1182,10 +1050,6 @@ export const workshopPackageReleaseAssets = pgTable(
     unique('workshop_package_release_assets_object_unique').on(table.objectId),
     unique('workshop_package_release_assets_path_unique')
       .on(table.releaseId, table.virtualPath),
-    unique('workshop_package_release_assets_blob_unique')
-      .on(table.releaseId, table.blobId),
-    unique('workshop_package_release_assets_sha_unique')
-      .on(table.releaseId, table.sha256),
   ],
 );
 

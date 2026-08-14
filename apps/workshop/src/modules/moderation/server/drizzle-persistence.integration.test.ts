@@ -410,30 +410,23 @@ async function seedRegistryReleaseReservation(
     await database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
-        package_record_id, work_item_id, snapshot_id, snapshot_hash,
-        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
-        content_hash, package_id, version, planned_release_id, status,
-        execution_schema_version, input_envelope, input_hash, lease_generation,
+        package_record_id, version, planned_release_id, status,
+        input_envelope, input_hash, lease_generation,
         active_attempt_id, active_workflow_run_id, lease_acquired_at,
         lease_renewed_at, lease_expires_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, 'rules-v1', $7, $7, $7,
-        $9, '1.0.0', $10, $11, 2, $12::jsonb, $7, $13,
-        $14, $15, $16, $17, $18
+        $1, $2, $3, $4, '1.0.0', $5, $6, $7::jsonb, $8, $9,
+        $10, $11, $12, $13, $14
       )
     `, [
       ids.publication,
       ids.decision,
       ids.submission,
       ids.publishedPackage,
-      ids.workItem,
-      ids.snapshot,
-      hash,
-      ids.validationRun,
-      packageId,
       ids.release,
       coreStatus,
       JSON.stringify(registryCoreInputEnvelope),
+      hash,
       state === 'running_ready' ? 1 : 0,
       state === 'running_ready' ? ids.decision : null,
       state === 'running_ready' ? 'registry-reservation-test' : null,
@@ -596,10 +589,10 @@ beforeEach(async () => {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'owner', 'Owner'),
-        ($4, $5, $6, 'moderator', 'Moderator')
+        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
+        ($4, $5, $6, 'moderator', 'Moderator', 'Moderator')
     `, [
       ids.owner,
       `dsk_v1_${'a'.repeat(64)}`,
@@ -644,81 +637,45 @@ beforeEach(async () => {
     ]);
     await database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-        report_hash, content_hash, package_id, version, display_name, summary, environment,
-        build_plan_envelope, build_plan_hash, build_envelope, build_hash,
-        build_profile_hash, authoring_snapshot_hash, manifest_envelope,
-        manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
-        trust_domain, artifact_object_id, artifact_store_identity,
-        artifact_pathname, artifact_url, artifact_download_url, artifact_etag,
-        artifact_sha256, artifact_byte_length, artifact_content_type, published_at
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'rules-v1', $9,
-        $9, $9, $11, '1.0.0', 'Snow', 'Snow package', 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow package', 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'preview-key', 'preview', $12,
-        'workshop-preview-blob-public', $13,
-        'https://public.example/artifact',
-        'https://public.example/artifact?download=1', 'artifact-etag',
-        $9, 1, 'application/vnd.daoyuan.dymod+zip', '2026-07-19T00:00:00Z'
+        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
+        '2026-07-19T00:00:00Z'
       )
     `, [
       ids.release,
       ids.publication,
       ids.build,
-      ids.decision,
-      ids.submission,
       ids.publishedPackage,
-      ids.workItem,
-      ids.snapshot,
       hash,
-      ids.validationRun,
-      packageId,
       ids.artifactObject,
-      `packages/${ids.publishedPackage}/releases/1.0.0/artifact.dymod`,
     ]);
     await database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-        report_hash, content_hash, package_id, version, display_name, summary, environment,
-        build_plan_envelope, build_plan_hash, build_envelope, build_hash,
-        build_profile_hash, authoring_snapshot_hash, manifest_envelope,
-        manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
-        trust_domain, artifact_object_id, artifact_store_identity,
-        artifact_pathname, artifact_url, artifact_download_url, artifact_etag,
-        artifact_sha256, artifact_byte_length, artifact_content_type, published_at
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'rules-v1', $9,
-        $9, $9, $11, '2.0.0', 'Official', 'Official package', 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+        $1, $2, $3, $4, $5, '2.0.0', 'Official', 'Official package', 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'preview-key', 'preview', $12,
-        'workshop-preview-blob-public', $13,
-        'https://public.example/dlc-artifact',
-        'https://public.example/dlc-artifact?download=1', 'dlc-artifact-etag',
-        $9, 1, 'application/vnd.daoyuan.dymod+zip', '2026-07-19T01:00:00Z'
+        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
+        '2026-07-19T01:00:00Z'
       )
     `, [
       ids.dlcRelease,
       ids.dlcPublication,
       ids.dlcBuild,
-      ids.dlcDecision,
-      ids.dlcSubmission,
       ids.dlcPackage,
-      ids.dlcWorkItem,
-      ids.dlcSnapshot,
       hash,
-      ids.dlcValidationRun,
-      dlcPackageId,
       ids.dlcArtifactObject,
-      `packages/${ids.dlcPackage}/releases/2.0.0/artifact.dymod`,
     ]);
   } finally {
     await database.exec('set session_replication_role = origin');

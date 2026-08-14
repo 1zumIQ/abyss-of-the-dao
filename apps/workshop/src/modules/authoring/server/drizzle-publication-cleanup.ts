@@ -16,6 +16,7 @@ import {
   workshopBlobCleanupRuns,
   workshopBlobCleanupSources,
   workshopPublicationAttempts,
+  workshopPackages,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
 } from '@/platform/database/schema';
@@ -241,7 +242,7 @@ export async function persistPublicationCleanupHandoff(
         ${workshopReleasePublicationObjects.buildPlanHash},
         ${workshopReleasePublicationObjects.objectInventoryHash},
         ${workshopReleasePublicationObjects.packageRecordId},
-        ${workshopReleasePublicationObjects.packageId},
+        ${workshopPackages.packageId},
         ${workshopReleasePublicationObjects.version},
         ${workshopReleasePublicationObjects.kind}::text
           ::workshop_blob_cleanup_object_kind,
@@ -264,6 +265,9 @@ export async function persistPublicationCleanupHandoff(
         ${workshopReleasePublicationObjects.height},
         ${requestedAt}, ${requestedAt}
       from ${workshopReleasePublicationObjects}
+      inner join ${workshopPackages}
+        on ${workshopPackages.packageRecordId}
+          = ${workshopReleasePublicationObjects.packageRecordId}
       inner join (values ${itemIdMappings})
         as mapping(source_object_id, cleanup_item_id)
         on mapping.source_object_id = ${workshopReleasePublicationObjects.objectId}

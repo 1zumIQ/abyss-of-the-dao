@@ -299,50 +299,86 @@ async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void
   const build = release.build.data;
   const manifest = build.signedManifest;
   await testDatabase.database.query(`
-    insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, approval_decision_id,
-      submission_id, package_record_id, work_item_id, snapshot_id,
-      snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-      report_hash, content_hash, package_id, version, base_release_id,
-      environment, build_plan_envelope, build_plan_hash, build_envelope,
-      build_hash, build_profile_hash, authoring_snapshot_hash,
-      manifest_envelope, manifest_hash, manifest_byte_length,
-      signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      artifact_store, artifact_store_identity, artifact_pathname, artifact_url,
-      artifact_download_url, artifact_etag, artifact_sha256,
-      artifact_byte_length, artifact_content_type, published_at,
-      display_name, summary
+    insert into workshop_release_publication_objects (
+      object_id, release_publication_id, ordinal, build_plan_hash,
+      object_inventory_hash, package_record_id, version, kind, environment,
+      store, store_identity, public_origin, pathname, sha256, byte_length,
+      mime_type, status, url, download_url, etag, content_type,
+      updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+      created_at, written_at, verified_at, updated_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-      $15, $16, $17, $18, $19::jsonb, $20, $21::jsonb, $22, $23, $24,
-      $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35,
-      $36, $37, $38, $39, $40, $41, $42, $43
+      $1, $2, 0, $3, $4, $5, $6, 'artifact', $7, 'private', $8, $9,
+      $10, $11, $12, $13, 'verified', $14, null, $15, $13,
+      $16, $17, $18, $19, $19, $19, $19
+    )
+  `, [
+    release.artifact.objectId,
+    release.releasePublicationId,
+    build.buildPlanHash,
+    build.objectInventoryHash,
+    lineage.packageRecordId,
+    lineage.version,
+    release.environment,
+    release.artifact.storeIdentity,
+    publicOrigin,
+    release.artifact.pathname,
+    release.artifact.sha256,
+    release.artifact.byteLength,
+    release.artifact.contentType,
+    `https://private-workshop-store.example/${release.artifact.pathname}`,
+    release.artifact.etag,
+    build.attemptId,
+    build.generation,
+    `trusted-catalog-fixture:${release.releaseId}`,
+    builtAt,
+  ]);
+  await testDatabase.database.query(`
+    insert into workshop_publication_builds (
+      build_id, release_publication_id, planned_release_id, attempt_id,
+      generation, workflow_run_id, artifact_object_id, build_plan_hash,
+      build_profile_hash, object_inventory_hash, build_envelope, build_hash,
+      built_at, created_at
+    ) values (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14
+    )
+  `, [
+    build.buildId,
+    release.releasePublicationId,
+    release.releaseId,
+    build.attemptId,
+    build.generation,
+    `trusted-catalog-fixture:${release.releaseId}`,
+    release.artifact.objectId,
+    build.buildPlanHash,
+    build.buildProfileHash,
+    build.objectInventoryHash,
+    JSON.stringify(release.build),
+    canonicalHash(release.build),
+    builtAt,
+    frozenAt,
+  ]);
+  await testDatabase.database.query(`
+    insert into workshop_package_releases (
+      release_id, release_publication_id, build_id, package_record_id,
+      content_hash, version, display_name, summary, base_release_id,
+      environment, manifest_envelope, manifest_hash, manifest_byte_length,
+      signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+      published_at
+    ) values (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12,
+      $13, $14, $15, $16, $17, $18
     )
   `, [
     release.releaseId,
     release.releasePublicationId,
     build.buildId,
-    lineage.approvalDecisionId,
-    lineage.submissionId,
     lineage.packageRecordId,
-    lineage.workItemId,
-    lineage.snapshotId,
-    lineage.snapshotHash,
-    lineage.validationRunId,
-    lineage.rulesetVersion,
-    lineage.rulesetManifestHash,
-    lineage.reportHash,
     lineage.contentHash,
-    lineage.packageId,
     lineage.version,
+    release.authoringSnapshot.data.content.data.package.displayName,
+    release.authoringSnapshot.data.content.data.summary,
     lineage.baseReleaseId,
     release.environment,
-    JSON.stringify(build.buildPlan),
-    canonicalHash(build.buildPlan),
-    JSON.stringify(release.build),
-    canonicalHash(release.build),
-    build.buildProfileHash,
-    release.authoringSnapshotHash,
     JSON.stringify(manifest.manifest),
     manifest.sha256,
     manifest.byteLength,
@@ -350,27 +386,15 @@ async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void
     manifest.signature.keyId,
     manifest.signature.trustDomain,
     release.artifact.objectId,
-    'private',
-    release.artifact.storeIdentity,
-    release.artifact.pathname,
-    `https://private-workshop-store.example/${release.artifact.pathname}`,
-    null,
-    release.artifact.etag,
-    release.artifact.sha256,
-    release.artifact.byteLength,
-    release.artifact.contentType,
     release.publishedAt,
-    release.authoringSnapshot.data.content.data.package.displayName,
-    release.authoringSnapshot.data.content.data.summary,
   ]);
   await testDatabase.database.query(`
     insert into workshop_package_release_authoring_snapshots (
-      release_id, package_record_id, source_submission_id, source_content_hash,
+      release_id, source_submission_id, source_content_hash,
       snapshot_envelope, snapshot_hash
-    ) values ($1, $2, $3, $4, $5::jsonb, $6)
+    ) values ($1, $2, $3, $4::jsonb, $5)
   `, [
     release.releaseId,
-    lineage.packageRecordId,
     lineage.submissionId,
     lineage.contentHash,
     JSON.stringify(release.authoringSnapshot),
@@ -622,9 +646,9 @@ describe('Drizzle trusted Workshop package catalog', () => {
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.query(`
-        update workshop_package_releases
+        update workshop_publication_builds
         set build_envelope = $2::jsonb, build_hash = $3
-        where release_id = $1
+        where planned_release_id = $1
       `, [
         availableRelease.releaseId,
         JSON.stringify(tamperedBuild),

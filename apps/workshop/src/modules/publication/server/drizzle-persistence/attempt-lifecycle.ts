@@ -20,6 +20,7 @@ import {
   workshopPackageReleases,
   workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
+  workshopReleasePublicationLineage,
   workshopReleasePublications,
 } from '@/platform/database/schema';
 
@@ -74,32 +75,18 @@ export async function readStatus(
   releasePublicationId: string,
 ): Promise<PublicationPersistenceResult<PublicationStatusRead>> {
   const [publication] = await transaction.select().from(
-    workshopReleasePublications,
+    workshopReleasePublicationLineage,
   ).where(eq(
-    workshopReleasePublications.releasePublicationId,
+    workshopReleasePublicationLineage.releasePublicationId,
     releasePublicationId,
   ));
   if (!publication) return failure('not_found');
 
   try {
-    const plan = decodePersistedPublicationBuildPlan(
+    decodePersistedPublicationBuildPlan(
       publication.inputEnvelope,
       publication.inputHash,
-    ).data;
-    if (plan.configuration === 'legacy_unconfigured') {
-      return success(Object.freeze({
-        releasePublicationId,
-        packageId: publication.packageId,
-        version: publication.version,
-        status: publication.status,
-        executable: false,
-        releaseId: null,
-        attemptCount: 0,
-        attempts: Object.freeze([]),
-        createdAt: iso(publication.createdAt),
-        updatedAt: iso(publication.updatedAt),
-      }));
-    }
+    );
     decodePlan(publication);
     const [[attemptTotal], attemptRows, [release], [leaseState]] = await Promise.all([
       transaction.select({ value: count() }).from(workshopPublicationAttempts).where(eq(
@@ -278,6 +265,8 @@ export async function registerManualRetry(
     reason: 'manual_retry',
     initiatedByProfileId: record.initiatedByProfileId,
     status: 'pending',
+    nextDispatchAt: sql`statement_timestamp()`,
+    dispatchUpdatedAt: sql`statement_timestamp()`,
     createdAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).returning();
@@ -313,6 +302,16 @@ export async function recordWorkflowStarted(
   }
   const [updated] = await transaction.update(workshopPublicationAttempts).set({
     workflowRunId: record.workflowRunId,
+    dispatchAcknowledgedAt: sql`coalesce(
+      ${workshopPublicationAttempts.dispatchAcknowledgedAt},
+      statement_timestamp()
+    )`,
+    nextDispatchAt: null,
+    dispatchLeaseToken: null,
+    dispatchLeaseExpiresAt: null,
+    dispatchFailureEnvelope: null,
+    dispatchFailureHash: null,
+    dispatchUpdatedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
     eq(workshopPublicationAttempts.attemptId, record.attemptId),
@@ -401,6 +400,16 @@ export async function claimAttempt(
   if (attempt.workflowRunId === null) {
     const [registered] = await transaction.update(workshopPublicationAttempts).set({
       workflowRunId: record.workflowRunId,
+      dispatchAcknowledgedAt: sql`coalesce(
+        ${workshopPublicationAttempts.dispatchAcknowledgedAt},
+        statement_timestamp()
+      )`,
+      nextDispatchAt: null,
+      dispatchLeaseToken: null,
+      dispatchLeaseExpiresAt: null,
+      dispatchFailureEnvelope: null,
+      dispatchFailureHash: null,
+      dispatchUpdatedAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     }).where(and(
       eq(workshopPublicationAttempts.attemptId, record.attemptId),

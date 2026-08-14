@@ -39,6 +39,7 @@ const dependencies = vi.hoisted(() => {
     version,
     artifact,
   }));
+  const workflowDispatchAssertReady = vi.fn(async () => undefined);
   return {
     databaseExecute,
     databaseTransaction,
@@ -59,6 +60,9 @@ const dependencies = vi.hoisted(() => {
       privateStore: { head: privateBlobHead },
     })),
     getMaterializedRegistryRuntime: vi.fn(() => ({ loadSnapshot })),
+    getWorkflowDispatchService: vi.fn(() => ({
+      assertReady: workflowDispatchAssertReady,
+    })),
     loadSnapshot,
     parseAuthOriginRuntimeConfigSchema: vi.fn(() => ({
       config: { authOrigin: 'https://daoyuan.example' },
@@ -70,6 +74,7 @@ const dependencies = vi.hoisted(() => {
       config: { environment: 'production' },
     })),
     privateFact,
+    workflowDispatchAssertReady,
     probeArtifactRedis: vi.fn(async () => undefined),
     readArtifactRedisConfig: vi.fn(() => ({
       url: 'https://redis.example',
@@ -141,6 +146,10 @@ vi.mock('@/platform/database/server', () => ({
   withWorkshopDb: dependencies.withWorkshopDb,
 }));
 
+vi.mock('@/platform/providers/workflow-dispatch-runtime', () => ({
+  getWorkshopWorkflowDispatchService: dependencies.getWorkflowDispatchService,
+}));
+
 import {
   probeWorkshopAuthoringReadiness,
   probeWorkshopDownloadsReadiness,
@@ -193,6 +202,7 @@ describe('Workshop authoring readiness composition', () => {
     expect(dependencies.withWorkshopDb)
       .toHaveBeenCalledExactlyOnceWith(expect.any(Function), environment);
     expect(dependencies.databaseExecute).toHaveBeenCalledOnce();
+    expect(dependencies.workflowDispatchAssertReady).toHaveBeenCalledOnce();
     expect(dependencies.resolveBlobConfig)
       .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.createVercelBlobPlatform)

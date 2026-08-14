@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/cloudflare';
 
 import {
   runWorkshopScheduledMaintenance,
+  runWorkshopWorkflowDispatchMaintenance,
 } from '#workshop/provider/scheduled-maintenance';
 import {
   registerWorkshopObservability,
@@ -26,7 +27,11 @@ const workshopCloudflareHandler = {
   async scheduled(controller) {
     registerWorkshopObservability();
     try {
-      await runWorkshopScheduledMaintenance(controller.scheduledTime);
+      await (
+        controller.cron === '* * * * *'
+          ? runWorkshopWorkflowDispatchMaintenance()
+          : runWorkshopScheduledMaintenance(controller.scheduledTime)
+      );
     } catch (error) {
       reportWorkshopFailure(error, {
         level: 'error',

@@ -10,8 +10,8 @@ const toolingDirectory = dirname(fileURLToPath(import.meta.url));
 export const workshopMigrationsFolder = resolve(toolingDirectory, '../../drizzle');
 
 const initialMigrationTags = [
-  '20260727090059_workshop_database_baseline',
-  '20260727090100_workshop_database_integrity',
+  '20260813170247_workshop_database_baseline',
+  '20260813170249_workshop_database_integrity',
 ] as const;
 
 export const workshopMigrationPhases = [

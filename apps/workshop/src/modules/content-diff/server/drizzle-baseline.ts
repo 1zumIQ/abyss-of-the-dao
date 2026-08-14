@@ -8,7 +8,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleaseAuthoringSnapshots,
-  workshopPackageReleases,
+  workshopPackageReleaseLineage,
 } from '@/platform/database/schema';
 import { and, eq } from 'drizzle-orm';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -32,33 +32,27 @@ ContentDiffBaselinePort<WorkshopDatabaseTransaction> {
     async readBaseline(transaction, address) {
       const [row] = await transaction.select({
         releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
-        packageRecordId: workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+        packageRecordId: workshopPackageReleaseLineage.packageRecordId,
         sourceSubmissionId:
           workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
         sourceContentHash:
           workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
         snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
         snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
-        releaseSubmissionId: workshopPackageReleases.submissionId,
-        releaseContentHash: workshopPackageReleases.contentHash,
-        releasePackageId: workshopPackageReleases.packageId,
-        releaseVersion: workshopPackageReleases.version,
-        releaseEnvironment: workshopPackageReleases.environment,
+        releaseSubmissionId: workshopPackageReleaseLineage.submissionId,
+        releaseContentHash: workshopPackageReleaseLineage.contentHash,
+        releasePackageId: workshopPackageReleaseLineage.packageId,
+        releaseVersion: workshopPackageReleaseLineage.version,
+        releaseEnvironment: workshopPackageReleaseLineage.environment,
       }).from(workshopPackageReleaseAuthoringSnapshots).innerJoin(
-        workshopPackageReleases,
-        and(
-          eq(
-            workshopPackageReleases.releaseId,
-            workshopPackageReleaseAuthoringSnapshots.releaseId,
-          ),
-          eq(
-            workshopPackageReleases.packageRecordId,
-            workshopPackageReleaseAuthoringSnapshots.packageRecordId,
-          ),
+        workshopPackageReleaseLineage,
+        eq(
+          workshopPackageReleaseLineage.releaseId,
+          workshopPackageReleaseAuthoringSnapshots.releaseId,
         ),
       ).where(and(
         eq(
-          workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+          workshopPackageReleaseLineage.packageRecordId,
           address.packageRecordId,
         ),
         eq(

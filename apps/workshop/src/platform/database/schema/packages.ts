@@ -27,7 +27,7 @@ export const workshopPackages = pgTable('workshop_packages', {
       when "type" = 'dlc' then 'dlc:daoyuan.' || "slug"
       else 'mod:' || "publisher_id" || '.' || "slug"
     end
-  `),
+  `).notNull(),
   createdByProfileId: uuid('created_by_profile_id').notNull().references(
     () => workshopPublisherProfiles.profileId,
     { onDelete: 'restrict' },
@@ -134,7 +134,7 @@ export const workshopPackageEntryIdentities = pgTable('workshop_package_entry_id
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_package_entry_identities_entry_id_v7', uuidV7Check(table.entryId)),
-  uniqueIndex('workshop_package_entry_identities_package_entry_unique')
+  unique('workshop_package_entry_identities_package_entry_unique')
     .on(table.packageRecordId, table.entryId),
 ]);
 
@@ -147,6 +147,6 @@ export const workshopPackageAssetIdentities = pgTable('workshop_package_asset_id
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_package_asset_identities_asset_id_v7', uuidV7Check(table.assetId)),
-  uniqueIndex('workshop_package_asset_identities_package_asset_unique')
+  unique('workshop_package_asset_identities_package_asset_unique')
     .on(table.packageRecordId, table.assetId),
 ]);

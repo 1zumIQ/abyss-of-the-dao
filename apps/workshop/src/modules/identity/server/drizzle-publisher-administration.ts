@@ -558,11 +558,11 @@ function releaseCursorCondition(cursor: Readonly<{
     lt(publishedAtMilliseconds, publishedAt),
     and(
       eq(publishedAtMilliseconds, publishedAt),
-      gt(workshopPackageReleases.packageId, cursor.packageId),
+      gt(workshopPackages.packageId, cursor.packageId),
     ),
     and(
       eq(publishedAtMilliseconds, publishedAt),
-      eq(workshopPackageReleases.packageId, cursor.packageId),
+      eq(workshopPackages.packageId, cursor.packageId),
       gt(workshopPackageReleases.version, cursor.version),
     ),
   );
@@ -836,7 +836,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       const rows = await transaction
         .select({
           packageRecordId: workshopPackageReleases.packageRecordId,
-          packageId: workshopPackageReleases.packageId,
+          packageId: workshopPackages.packageId,
           version: workshopPackageReleases.version,
           publishedAt: workshopPackageReleases.publishedAt,
           availabilityRevision: workshopPackages.availabilityRevision,
@@ -857,7 +857,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           desc(sql<Date>`date_trunc(
             'milliseconds', ${workshopPackageReleases.publishedAt}
           )`),
-          asc(workshopPackageReleases.packageId),
+          asc(workshopPackages.packageId),
           asc(workshopPackageReleases.version),
         )
         .limit(query.limit + 1);

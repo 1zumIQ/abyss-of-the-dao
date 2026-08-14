@@ -85,66 +85,36 @@ async function seedRelease(input: Readonly<{
     const sourceContentHash = 'b'.repeat(64);
     await testDatabase.database.query(`
     insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, approval_decision_id,
-      submission_id, package_record_id, work_item_id, snapshot_id,
-      snapshot_hash, validation_run_id, ruleset_version,
-      ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-      environment, build_plan_envelope, build_plan_hash, build_envelope,
-      build_hash, build_profile_hash, authoring_snapshot_hash,
+      release_id, release_publication_id, build_id, package_record_id,
+      content_hash, version, display_name, summary, environment,
       manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      artifact_store_identity, artifact_pathname, artifact_url,
-      artifact_download_url, artifact_etag, artifact_sha256,
-      artifact_byte_length, artifact_content_type, published_at,
-      display_name, summary
+      published_at, availability_updated_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8,
-      $9, $10, 'rules-v1', $11, $12, $13, $14, $15,
-      'preview', '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb, $16,
-      '{"schemaVersion":1,"data":{}}'::jsonb, $17, $18, $19,
+      $1, $2, $3, $4, $5, $6, $7, $8, 'preview',
       '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-      $20, 1, 'Ed25519', 'preview-key', 'preview', $21,
-      'workshop-preview-blob-public', $22, $23, $24, 'etag', $25,
-      4096, 'application/octet-stream', $26, $27, $28
+      $9, 1, 'Ed25519', 'preview-key', 'preview', $10, $11, $11
     )
     `, [
     input.releaseId,
     uuid(Number.parseInt(unique.slice(-4), 16) + 100),
     uuid(Number.parseInt(unique.slice(-4), 16) + 200),
-    uuid(Number.parseInt(unique.slice(-4), 16) + 300),
-    uuid(Number.parseInt(unique.slice(-4), 16) + 400),
     input.packageRecordId,
-    uuid(Number.parseInt(unique.slice(-4), 16) + 500),
-    uuid(Number.parseInt(unique.slice(-4), 16) + 600),
-    '1'.repeat(64),
-    uuid(Number.parseInt(unique.slice(-4), 16) + 700),
-    '2'.repeat(64),
-    '3'.repeat(64),
     '4'.repeat(64),
-    input.packageId,
     input.version,
-    '5'.repeat(64),
-    '6'.repeat(64),
-    '7'.repeat(64),
-    '8'.repeat(64),
-    '9'.repeat(64),
-    uuid(Number.parseInt(unique.slice(-4), 16) + 800),
-    `packages/${input.packageRecordId}/releases/${input.version}/artifact.dymod`,
-    `https://public.example/packages/${input.packageRecordId}/releases/${input.version}/artifact.dymod`,
-    `https://public.example/packages/${input.packageRecordId}/releases/${input.version}/artifact.dymod?download=1`,
-    'a'.repeat(64),
-    input.publishedAt,
     input.displayName,
     input.summary,
+    '9'.repeat(64),
+    uuid(Number.parseInt(unique.slice(-4), 16) + 800),
+    input.publishedAt,
     ]);
     await testDatabase.database.query(`
     insert into workshop_package_release_authoring_snapshots (
-      release_id, package_record_id, source_submission_id, source_content_hash,
+      release_id, source_submission_id, source_content_hash,
       snapshot_envelope, snapshot_hash
-    ) values ($1, $2, $3, $4, $5::jsonb, $6)
+    ) values ($1, $2, $3, $4::jsonb, $5)
     `, [
     input.releaseId,
-    input.packageRecordId,
     sourceSubmissionId,
     sourceContentHash,
     JSON.stringify(snapshot({
@@ -201,18 +171,11 @@ async function seedUnrelatedPublicReleases(count: number): Promise<void> {
         where slug like 'unrelated_%'
       )
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        environment, build_plan_envelope, build_plan_hash, build_envelope,
-        build_hash, build_profile_hash, authoring_snapshot_hash,
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        artifact_store_identity, artifact_pathname, artifact_url,
-        artifact_download_url, artifact_etag, artifact_sha256,
-        artifact_byte_length, artifact_content_type, published_at,
-        display_name, summary
+        published_at, availability_updated_at
       )
       select
         (
@@ -227,41 +190,12 @@ async function seedUnrelatedPublicReleases(count: number): Promise<void> {
           '019b1023-8a8e-7a86-96e8-'
           || lpad(to_hex(3000000 + sequence), 12, '0')
         )::uuid,
-        (
-          '019b1023-8a8e-7a86-96e8-'
-          || lpad(to_hex(4000000 + sequence), 12, '0')
-        )::uuid,
-        (
-          '019b1023-8a8e-7a86-96e8-'
-          || lpad(to_hex(5000000 + sequence), 12, '0')
-        )::uuid,
         package_record_id,
-        (
-          '019b1023-8a8e-7a86-96e8-'
-          || lpad(to_hex(6000000 + sequence), 12, '0')
-        )::uuid,
-        (
-          '019b1023-8a8e-7a86-96e8-'
-          || lpad(to_hex(7000000 + sequence), 12, '0')
-        )::uuid,
-        repeat('1', 64),
-        (
-          '019b1023-8a8e-7a86-96e8-'
-          || lpad(to_hex(8000000 + sequence), 12, '0')
-        )::uuid,
-        'rules-v1',
-        repeat('2', 64),
-        repeat('3', 64),
         repeat('4', 64),
-        package_id,
         '1.0.0',
+        'Unrelated ' || sequence,
+        'Unrelated release ' || sequence,
         'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        repeat('5', 64),
-        '{"schemaVersion":1,"data":{}}'::jsonb,
-        repeat('6', 64),
-        repeat('7', 64),
-        repeat('8', 64),
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
         repeat('9', 64),
         1,
@@ -272,17 +206,8 @@ async function seedUnrelatedPublicReleases(count: number): Promise<void> {
           '019b1023-8a8e-7a86-96e8-'
           || lpad(to_hex(9000000 + sequence), 12, '0')
         )::uuid,
-        'workshop-preview-blob-public',
-        'packages/' || package_record_id::text || '/releases/1.0.0/artifact.dymod',
-        'https://public.example/unrelated/' || sequence || '/artifact.dymod',
-        'https://public.example/unrelated/' || sequence || '/artifact.dymod?download=1',
-        'etag-' || sequence,
-        repeat('a', 64),
-        4096,
-        'application/octet-stream',
         '2026-07-18T10:00:00Z',
-        'Unrelated ' || sequence,
-        'Unrelated release ' || sequence
+        '2026-07-18T10:00:00Z'
       from unrelated_packages
     `);
   } finally {
@@ -297,10 +222,10 @@ beforeEach(async () => {
     await testDatabase.database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'snow', 'Author 100%_Snow'),
-        ($4, $5, $6, 'rain', 'Rain Author')
+        ($1, $2, $3, 'snow', 'Author 100%_Snow', 'Author 100%_Snow'),
+        ($4, $5, $6, 'rain', 'Rain Author', 'Rain Author')
     `, [
       ids.profileA,
       `dsk_v1_${'a'.repeat(64)}`,
@@ -382,6 +307,102 @@ beforeEach(async () => {
       publishedAt: '2026-07-22T10:00:00Z',
     });
     try {
+      const releaseUnique = Number.parseInt(ids.releaseA2.slice(-4), 16);
+      const releasePublicationId = uuid(releaseUnique + 100);
+      const releaseBuildId = uuid(releaseUnique + 200);
+      const releaseArtifactObjectId = uuid(releaseUnique + 800);
+      const releaseSubmissionId = uuid(releaseUnique + 900);
+      const releaseDecisionId = uuid(1_100);
+      const releaseAttemptId = uuid(1_101);
+      const buildPlanHash = '1'.repeat(64);
+      const objectInventoryHash = '2'.repeat(64);
+      const artifactSha256 = '3'.repeat(64);
+      const artifactPathname = `packages/${ids.packageA}/releases/2.0.0/artifact.dymod`;
+      const artifactUrl = `https://public.example/${artifactPathname}`;
+      await testDatabase.database.query(`
+      insert into workshop_release_publications (
+        release_publication_id, approval_decision_id, submission_id,
+        package_record_id, version, planned_release_id, status, input_envelope,
+        input_hash, lease_generation, object_plan_count, object_plan_hash,
+        object_plan_sealed_at
+      ) values (
+        $1, $2, $3, $4, '2.0.0', $5, 'succeeded', $6::jsonb,
+        $7, 1, 2, $8, statement_timestamp()
+      )
+    `, [
+        releasePublicationId,
+        releaseDecisionId,
+        releaseSubmissionId,
+        ids.packageA,
+        ids.releaseA2,
+        JSON.stringify({
+          schemaVersion: 2,
+          data: {
+            configuration: 'configured',
+            approvalCatalog: { schemaVersion: 1, data: {} },
+            approvalCatalogHash: 'a'.repeat(64),
+            plannedReleaseId: ids.releaseA2,
+            sourceLineage: {
+              releasePublicationId,
+              approvalDecisionId: releaseDecisionId,
+              submissionId: releaseSubmissionId,
+              packageRecordId: ids.packageA,
+              version: '2.0.0',
+            },
+          },
+        }),
+        '4'.repeat(64),
+        objectInventoryHash,
+      ]);
+      await testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, environment,
+        store, store_identity, public_origin, pathname, sha256, byte_length,
+        mime_type, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        written_at, verified_at
+      ) values (
+        $1, $2, 1, $3, $4, $5, '2.0.0', 'artifact', 'preview',
+        'public', 'workshop-preview-blob-public', 'https://public.example',
+        $6, $7, 4096, 'application/octet-stream', 'verified', $8, $9,
+        'artifact-etag', 'application/octet-stream', $10, 1,
+        'registry-fixture', statement_timestamp(), statement_timestamp()
+      )
+    `, [
+        releaseArtifactObjectId,
+        releasePublicationId,
+        buildPlanHash,
+        objectInventoryHash,
+        ids.packageA,
+        artifactPathname,
+        artifactSha256,
+        artifactUrl,
+        `${artifactUrl}?download=1`,
+        releaseAttemptId,
+      ]);
+      await testDatabase.database.query(`
+      insert into workshop_publication_builds (
+        build_id, release_publication_id, planned_release_id, attempt_id,
+        generation, workflow_run_id, artifact_object_id, build_plan_hash,
+        build_profile_hash, object_inventory_hash, build_envelope, build_hash,
+        built_at, created_at
+      ) values (
+        $1, $2, $3, $4, 1, 'registry-fixture', $5, $6, $7, $8,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $9,
+        '2026-07-20T10:00:00Z', '2026-07-20T10:00:00Z'
+      )
+    `, [
+        releaseBuildId,
+        releasePublicationId,
+        ids.releaseA2,
+        releaseAttemptId,
+        releaseArtifactObjectId,
+        buildPlanHash,
+        '5'.repeat(64),
+        objectInventoryHash,
+        '6'.repeat(64),
+      ]);
       await testDatabase.database.query(`
       insert into workshop_package_release_relations (
         release_id, package_record_id, relation_kind, target_kind,
@@ -403,27 +424,55 @@ beforeEach(async () => {
       `worldbooks/entry_${ids.entry}.json`,
       'd'.repeat(64),
     ]);
+      const releaseObjectId = uuid(1_000);
+      const assetReleasePublicationId = uuid(
+        Number.parseInt(ids.releaseA2.slice(-4), 16) + 100,
+      );
+      const assetSha256 = 'e'.repeat(64);
+      const assetPathname = `packages/${ids.packageA}/releases/2.0.0/assets/${assetSha256}.webp`;
+      await testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        written_at, verified_at
+      ) values (
+        $1, $2, 0, $3, $4, $5, '2.0.0', 'asset', $6,
+        'preview', 'public', 'workshop-preview-blob-public',
+        'https://public.example', $7, $8, $9, 128,
+        'sharp-static-webp-v1', 'image/webp', 64, 64,
+        'data:image/webp;base64,AAAA', 'verified', $10, $11,
+        'asset-etag', 'image/webp', $12, 1, 'registry-fixture',
+        statement_timestamp(), statement_timestamp()
+      )
+    `, [
+        releaseObjectId,
+        assetReleasePublicationId,
+        '1'.repeat(64),
+        '2'.repeat(64),
+        ids.packageA,
+        ids.asset,
+        assetPathname,
+        `sha256:${assetSha256}`,
+        assetSha256,
+        `https://public.example/${assetPathname}`,
+        `https://public.example/${assetPathname}?download=1`,
+        uuid(1_001),
+      ]);
       await testDatabase.database.query(`
       insert into workshop_package_release_assets (
-        release_id, package_record_id, asset_id, object_id, label,
-        virtual_path, blob_id, sha256, normalizer_version, mime_type,
-        width, height, byte_length, blur_data_url, store_identity, pathname, url,
-        download_url, etag
+        release_id, package_record_id, asset_id, object_id, label, virtual_path
       ) values (
-        $1, $2, $3, $4, 'Snow image', 'assets/snow.webp', $5, $6,
-        'sharp-static-webp-v1', 'image/webp', 64, 64, 128,
-        'data:image/webp;base64,AAAA',
-        'workshop-preview-blob-public', 'packages/image.webp',
-        'https://public.example/image.webp',
-        'https://public.example/image.webp?download=1', 'asset-etag'
+        $1, $2, $3, $4, 'Snow image', 'assets/snow.webp'
       )
     `, [
       ids.releaseA2,
       ids.packageA,
       ids.asset,
-      uuid(1_000),
-      `sha256:${'e'.repeat(64)}`,
-      'e'.repeat(64),
+      releaseObjectId,
     ]);
     } catch (error) {
       throw new Error('Failed to seed Registry release children', { cause: error });
@@ -544,8 +593,10 @@ describe('Drizzle Workshop Registry persistence', () => {
       count: number;
     }>(`
       select count(*)::integer as count
-      from workshop_package_releases
-      where package_id like $1
+      from workshop_package_releases as release
+      join workshop_packages as package
+        on package.package_record_id = release.package_record_id
+      where package.package_id like $1
     `, [`mod:${publisherA}.unrelated_%`]);
     expect(unrelatedReleaseCount.rows).toEqual([{ count: 10_001 }]);
 

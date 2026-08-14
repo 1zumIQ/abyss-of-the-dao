@@ -10,7 +10,6 @@ import type {
 import {
   createWorkshopPublicationRequestService,
   type CreateWorkshopPublicationRequestServiceOptions,
-  type WorkshopLegacyPublicationRetryConfigurationPort,
   type WorkshopPublicationAdministrationPort,
   type WorkshopPublicationAdministrationMutationPort,
 } from './request-service';
@@ -85,14 +84,6 @@ function createAdministrationMutation(
   return Object.freeze({ registerManualRetry });
 }
 
-function createLegacyConfiguration(
-  configureForRetry: WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction>[
-    'configureForRetry'
-  ] = async () => ({ status: 'not_legacy' }),
-): WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction> {
-  return Object.freeze({ configureForRetry });
-}
-
 function createService(
   actorResult: WorkshopActor | null,
   administration = createAdministration(),
@@ -102,7 +93,6 @@ function createService(
       'dispatcher'
     ]['dispatchRegisteredAttempt']
   >(async () => undefined),
-  legacyConfiguration = createLegacyConfiguration(),
 ) {
   const identity: WorkshopRequestIdentity<TestTransaction> = {
     readActor: vi.fn(async () => actorResult),
@@ -144,7 +134,6 @@ function createService(
       identity,
       administration,
       administrationMutation,
-      legacyConfiguration,
       dispatcher: { dispatchRegisteredAttempt: dispatcher },
     } satisfies CreateWorkshopPublicationRequestServiceOptions<TestTransaction>),
   };
@@ -225,7 +214,7 @@ describe('Workshop publication request service', () => {
     )).resolves.toMatchObject({ status: 'running', canRetry: true });
   });
 
-  it('projects a legacy pending publication as recoverable by reviewer retry', async () => {
+  it('fails closed for an impossible non-executable pending publication', async () => {
     const administration = createAdministration({
       readPublicationStatus: async () => ({
         ...status(),
@@ -241,7 +230,7 @@ describe('Workshop publication request service', () => {
       request,
       { releasePublicationId: ids.publication },
       {},
-    )).resolves.toMatchObject({ status: 'pending', canRetry: true });
+    )).rejects.toThrow();
   });
 
   it('keeps DLC publication access admin-only', async () => {
@@ -307,71 +296,19 @@ describe('Workshop publication request service', () => {
     expect(identity.readActor).not.toHaveBeenCalled();
   });
 
-  it('configures and dispatches a legacy publication in the retry transaction', async () => {
-    const registerManualRetry = vi.fn<
-      WorkshopPublicationAdministrationMutationPort<TestTransaction>['registerManualRetry']
-    >();
-    const configureForRetry = vi.fn<
-      WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction>['configureForRetry']
-    >(async () => ({
-      status: 'handled',
-      changed: true,
-      preparation: { status: 'ready' },
-    }));
-    const { service, dispatcher } = createService(
-      actor(['moderator']),
-      createAdministration(),
-      createAdministrationMutation(registerManualRetry),
-      undefined,
-      createLegacyConfiguration(configureForRetry),
-    );
-
-    await expect(service.retryPublication(request, {
-      releasePublicationId: ids.publication,
-      clientRequestId: ids.clientRequest,
-    }, {})).resolves.toMatchObject({ changed: true });
-    expect(configureForRetry).toHaveBeenCalledWith({
-      actor: actor(['moderator']),
-      transaction,
-      releasePublicationId: ids.publication,
-      clientRequestId: ids.clientRequest,
-    });
-    expect(registerManualRetry).not.toHaveBeenCalled();
-    expect(dispatcher).toHaveBeenCalledWith(ids.publication);
-  });
-
-  it('re-dispatches an idempotent legacy configuration replay', async () => {
-    const configureForRetry = vi.fn<
-      WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction>['configureForRetry']
-    >(async () => ({
-      status: 'handled',
-      changed: false,
-      preparation: { status: 'ready' },
-    }));
-    const { service, dispatcher } = createService(
-      actor(['moderator']),
-      createAdministration(),
-      createAdministrationMutation(),
-      undefined,
-      createLegacyConfiguration(configureForRetry),
-    );
-
-    await expect(service.retryPublication(request, {
-      releasePublicationId: ids.publication,
-      clientRequestId: ids.clientRequest,
-    }, {})).resolves.toMatchObject({ changed: false });
-    expect(dispatcher).toHaveBeenCalledTimes(1);
-  });
-
-  it('re-dispatches an idempotent replay so a post-commit crash can recover', async () => {
+  it('returns an idempotent replay when its post-commit dispatch fast path fails', async () => {
     const administrationMutation = createAdministrationMutation(async () => ({
         changed: false,
         preparation: { status: 'ready' },
       }));
-    const { service, dispatcher } = createService(
+    const dispatcher = vi.fn(async () => {
+      throw new Error('provider unavailable after commit');
+    });
+    const { service } = createService(
       actor(['moderator']),
       createAdministration(),
       administrationMutation,
+      dispatcher,
     );
 
     await expect(service.retryPublication(request, {

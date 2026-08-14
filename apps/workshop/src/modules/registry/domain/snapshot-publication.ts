@@ -26,15 +26,11 @@ import {
   registryAvailablePackageSchemaV1,
   registryAvailablePackageSchemaV3,
   registryCardManifestSchemaV1,
-  migrateRegistryAvailablePackageReleaseV1ToCurrent,
-  migrateRegistryAvailablePackageV1ToCurrent,
   registryPackageSchemaV1,
   registryPackageSchemaV3,
   registryWithdrawnPackageSchemaV1,
 } from './snapshot-index';
 
-export const RegistrySnapshotPublicationSourceSchemaVersionV1 = 1 as const;
-export const RegistrySnapshotPublicationSourceSchemaVersionV2 = 2 as const;
 export const RegistrySnapshotPublicationSourceSchemaVersion = 3 as const;
 
 const registrySnapshotIndexIdentitySchemaV1 = z.strictObject({
@@ -477,44 +473,6 @@ export const registrySnapshotRenewalMutationSchemaV1 = z.object({
   indexIdentity: registrySnapshotIndexIdentitySchemaV1,
 });
 
-export const registrySnapshotPublicationSourceDataSchemaV1 = z.discriminatedUnion(
-  'kind',
-  [
-    registryReleasePublishedMutationSchemaV1,
-    registryCardManifestsChangedMutationSchemaV1,
-    registryReleaseYankedMutationSchemaV1,
-    registryReleaseRestoredMutationSchemaV1,
-    registryPackageWithdrawnMutationSchemaV1,
-    registryPackageRestoredMutationSchemaV1,
-    registryPublisherProfileChangedMutationSchemaV1,
-    registrySnapshotRenewalMutationSchemaV1,
-  ],
-);
-
-export const registrySnapshotPublicationSourceEnvelopeSchemaV1 = createEnvelopeSchema(
-  RegistrySnapshotPublicationSourceSchemaVersionV1,
-  registrySnapshotPublicationSourceDataSchemaV1,
-);
-
-export const registrySnapshotPublicationSourceDataSchemaV2 = z.discriminatedUnion(
-  'kind',
-  [
-    registryReleasePublishedMutationSchemaV2,
-    registryCardManifestsChangedMutationSchemaV1,
-    registryReleaseYankedMutationSchemaV2,
-    registryReleaseRestoredMutationSchemaV2,
-    registryPackageWithdrawnMutationSchemaV2,
-    registryPackageRestoredMutationSchemaV2,
-    registryPublisherProfileChangedMutationSchemaV2,
-    registrySnapshotRenewalMutationSchemaV1,
-  ],
-);
-
-export const registrySnapshotPublicationSourceEnvelopeSchemaV2 = createEnvelopeSchema(
-  RegistrySnapshotPublicationSourceSchemaVersionV2,
-  registrySnapshotPublicationSourceDataSchemaV2,
-);
-
 export const registrySnapshotPublicationSourceDataSchemaV3 = z.discriminatedUnion(
   'kind',
   [
@@ -534,133 +492,14 @@ export const registrySnapshotPublicationSourceEnvelopeSchemaV3 = createEnvelopeS
   registrySnapshotPublicationSourceDataSchemaV3,
 );
 
-const legacyRegistryPackageWithdrawnReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryPackageWithdrawnMutationSchemaV1.shape,
-  availabilityRevision: z.null(),
-  availabilityUpdatedAt: z.null(),
-});
-
-const legacyRegistryPackageRestoredReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryPackageRestoredMutationSchemaV1.shape,
-  availabilityRevision: z.null(),
-  availabilityUpdatedAt: z.null(),
-});
-
-const legacyRegistryReleasePublishedReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryReleasePublishedMutationSchemaV1.shape,
-});
-
-const legacyRegistryReleaseYankedReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryReleaseYankedMutationSchemaV1.shape,
-  availabilityUpdatedAt: z.null(),
-});
-
-const legacyRegistryReleaseRestoredReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryReleaseRestoredMutationSchemaV1.shape,
-  availabilityUpdatedAt: z.null(),
-});
-
-const legacyRegistryPublisherProfileChangedReadSchema = z.object({
-  sourceSchemaVersion: z.literal(1),
-  ...registryPublisherProfileChangedMutationSchemaV1.shape,
-  publicProjectionRevision: z.null(),
-  publicProjectionChangedAt: z.null(),
-});
-
-export const registrySnapshotPublicationSourceReadDataSchema = z.union([
-  registrySnapshotPublicationSourceDataSchemaV3,
-  legacyRegistryReleasePublishedReadSchema,
-  legacyRegistryReleaseYankedReadSchema,
-  legacyRegistryReleaseRestoredReadSchema,
-  legacyRegistryPackageWithdrawnReadSchema,
-  legacyRegistryPackageRestoredReadSchema,
-  legacyRegistryPublisherProfileChangedReadSchema,
-]);
+export const registrySnapshotPublicationSourceReadDataSchema =
+  registrySnapshotPublicationSourceDataSchemaV3;
 
 const registrySnapshotPublicationSourceReaderCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceReadDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    registrySnapshotPublicationSourceEnvelopeSchemaV1,
-    registrySnapshotPublicationSourceEnvelopeSchemaV2,
-    registrySnapshotPublicationSourceEnvelopeSchemaV3,
-  ]),
-  migrate: (persisted) => registrySnapshotPublicationSourceReadDataSchema.parse((() => {
-    if (persisted.schemaVersion === RegistrySnapshotPublicationSourceSchemaVersion) {
-      return persisted.data;
-    }
-    if (
-      persisted.schemaVersion === RegistrySnapshotPublicationSourceSchemaVersionV2
-      && persisted.data.kind === 'release_published'
-    ) {
-      return {
-        ...persisted.data,
-        release: migrateRegistryAvailablePackageReleaseV1ToCurrent(
-          persisted.data.release,
-        ),
-        targetPackage: migrateRegistryAvailablePackageV1ToCurrent(
-          persisted.data.targetPackage,
-        ),
-      };
-    }
-    if (
-      persisted.schemaVersion === RegistrySnapshotPublicationSourceSchemaVersionV2
-      && persisted.data.kind === 'package_restored'
-    ) {
-      return {
-        ...persisted.data,
-        package: migrateRegistryAvailablePackageV1ToCurrent(
-          persisted.data.package,
-        ),
-      };
-    }
-    if (persisted.schemaVersion === RegistrySnapshotPublicationSourceSchemaVersionV2) {
-      return persisted.data;
-    }
-    if (persisted.data.kind === 'release_published') {
-      return { sourceSchemaVersion: 1 as const, ...persisted.data };
-    }
-    if (persisted.data.kind === 'package_withdrawn') {
-      return {
-        sourceSchemaVersion: 1 as const,
-        ...persisted.data,
-        availabilityRevision: null,
-        availabilityUpdatedAt: null,
-      };
-    }
-    if (persisted.data.kind === 'package_restored') {
-      return {
-        sourceSchemaVersion: 1 as const,
-        ...persisted.data,
-        availabilityRevision: null,
-        availabilityUpdatedAt: null,
-      };
-    }
-    if (
-      persisted.data.kind === 'release_yanked'
-      || persisted.data.kind === 'release_restored'
-    ) {
-      return {
-        sourceSchemaVersion: 1 as const,
-        ...persisted.data,
-        availabilityUpdatedAt: null,
-      };
-    }
-    if (persisted.data.kind === 'publisher_profile_changed') {
-      return {
-        sourceSchemaVersion: 1 as const,
-        ...persisted.data,
-        publicProjectionRevision: null,
-        publicProjectionChangedAt: null,
-      };
-    }
-    return persisted.data;
-  })()),
+  persistedSchema: registrySnapshotPublicationSourceEnvelopeSchemaV3,
+  migrate: (persisted) => persisted.data,
 });
 
 const registrySnapshotPublicationSourceWriterCodec = createVersionedEnvelopeCodec({
@@ -734,18 +573,6 @@ export type RegistryPublisherProfileChangedMutationV2 = z.infer<
 >;
 export type RegistrySnapshotRenewalMutationV1 = z.infer<
   typeof registrySnapshotRenewalMutationSchemaV1
->;
-export type RegistrySnapshotPublicationSourceDataV1 = z.infer<
-  typeof registrySnapshotPublicationSourceDataSchemaV1
->;
-export type RegistrySnapshotPublicationSourceEnvelopeV1 = z.infer<
-  typeof registrySnapshotPublicationSourceEnvelopeSchemaV1
->;
-export type RegistrySnapshotPublicationSourceDataV2 = z.infer<
-  typeof registrySnapshotPublicationSourceDataSchemaV2
->;
-export type RegistrySnapshotPublicationSourceEnvelopeV2 = z.infer<
-  typeof registrySnapshotPublicationSourceEnvelopeSchemaV2
 >;
 export type RegistrySnapshotPublicationSourceDataV3 = z.infer<
   typeof registrySnapshotPublicationSourceDataSchemaV3

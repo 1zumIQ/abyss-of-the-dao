@@ -19,10 +19,10 @@ import {
 
 const temporaryDirectories: string[] = [];
 const baselineTags = [
-  '20260727090059_workshop_database_baseline',
-  '20260727090100_workshop_database_integrity',
+  '20260813170247_workshop_database_baseline',
+  '20260813170249_workshop_database_integrity',
 ] as const;
-const baselineTimestamps = [1_785_142_859_087, 1_785_142_860_000] as const;
+const baselineTimestamps = [1_786_640_567_681, 1_786_640_569_118] as const;
 
 type TestJournalEntry = Readonly<{
   sql?: string;
@@ -95,71 +95,14 @@ afterEach(() => {
 });
 
 describe('Workshop migration plan contract', () => {
-  it('accepts the committed baseline pair followed by phased migrations', () => {
+  it('accepts the committed rebaseline pair', () => {
     const plan = readWorkshopMigrationPlan();
 
     expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       { tag: baselineTags[0], phase: 'baseline' },
       { tag: baselineTags[1], phase: 'integrity' },
     ]);
-    expect(plan.slice(2, 10).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
-      {
-        tag: '20260727112704_expand_review_queue_projection',
-        phase: 'expand',
-      },
-      {
-        tag: '20260727112705_backfill_review_queue_projection',
-        phase: 'backfill',
-      },
-      {
-        tag: '20260727112706_validate_review_queue_projection',
-        phase: 'validate',
-      },
-      {
-        tag: '20260727112707_contract_review_queue_projection',
-        phase: 'contract',
-      },
-      {
-        tag: '20260727114633_expand_validation_execution_limits',
-        phase: 'expand',
-      },
-      {
-        tag: '20260727114634_backfill_validation_execution_limits',
-        phase: 'backfill',
-      },
-      {
-        tag: '20260727114635_validate_validation_execution_limits',
-        phase: 'validate',
-      },
-      {
-        tag: '20260727114636_contract_validation_execution_limits',
-        phase: 'contract',
-      },
-    ]);
-    expect(plan.slice(10, 15).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
-      {
-        tag: '20260727123021_expand_image_normalization_permits',
-        phase: 'expand',
-      },
-      {
-        tag: '20260727123244_expand_authoring_draft_slices',
-        phase: 'expand',
-      },
-      {
-        tag: '20260727123245_backfill_authoring_draft_slices',
-        phase: 'backfill',
-      },
-      {
-        tag: '20260727123246_validate_authoring_draft_slices',
-        phase: 'validate',
-      },
-      {
-        tag: '20260727123247_contract_authoring_draft_slices',
-        phase: 'contract',
-      },
-    ]);
-    expect(plan.slice(2).every(({ phase }) =>
-      phase !== 'baseline' && phase !== 'integrity')).toBe(true);
+    expect(plan).toHaveLength(2);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);
   });
@@ -169,19 +112,19 @@ describe('Workshop migration plan contract', () => {
       ...initialEntries(),
       {
         tag: '20260728090000_expand_package_summary',
-        when: 1_785_229_200_000,
+        when: 1_786_700_000_000,
       },
       {
         tag: '20260728090100_backfill_package_summary',
-        when: 1_785_229_260_000,
+        when: 1_786_700_060_000,
       },
       {
         tag: '20260728090200_validate_package_summary',
-        when: 1_785_229_320_000,
+        when: 1_786_700_120_000,
       },
       {
         tag: '20260728090300_contract_package_summary',
-        when: 1_785_229_380_000,
+        when: 1_786_700_180_000,
       },
     ];
 
@@ -202,7 +145,7 @@ describe('Workshop migration plan contract', () => {
       ...initialEntries(),
       {
         tag: '20260728090000_add_package_summary',
-        when: 1_785_229_200_000,
+        when: 1_786_700_000_000,
       },
     ]);
 
@@ -238,7 +181,7 @@ describe('Workshop migration plan contract', () => {
         ...initialEntries(),
         {
           tag: `20260728090000_${phase}_phase_ownership`,
-          when: 1_785_229_200_000,
+          when: 1_786_700_000_000,
           sql,
         },
       ]);

@@ -11,6 +11,10 @@ export type {
 export { createStaticWorkshopValidationCatalogPort } from './catalog';
 export { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 export {
+  loadWorkshopSubmissionLineage,
+  type WorkshopSubmissionLineage,
+} from './drizzle-submission-lineage';
+export {
   createPublishedWorkshopValidationCatalogPort,
   type WorkshopTrustedPackageCatalogLoader,
 } from './published-catalog';

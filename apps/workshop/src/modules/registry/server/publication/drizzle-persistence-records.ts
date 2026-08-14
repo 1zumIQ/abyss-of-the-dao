@@ -25,6 +25,7 @@ import {
 } from '@/modules/resolution/domain';
 import {
   workshopRegistryHeads,
+  workshopRegistryHeadProjection,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
@@ -47,7 +48,7 @@ import {
 export type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 export type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
 type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect;
-type HeadRow = typeof workshopRegistryHeads.$inferSelect;
+type HeadRow = typeof workshopRegistryHeadProjection.$inferSelect;
 
 export const uuidV7Schema = z.uuidv7();
 export const environmentSchema = z.enum(['preview', 'production']);
@@ -571,11 +572,9 @@ export function decodeSnapshotRow(row: SnapshotRow): RegistryPublicationSnapshot
       descriptorExpiresAt: exactIso(row.descriptorExpiresAt),
       expectedCurrentEtag: row.expectedCurrentEtag,
       expectedHeadRevision: row.expectedHeadRevision,
-      currentEtag: row.currentEtag,
+      publishedPointerEtag: row.publishedPointerEtag,
       objectsVerifiedAt: exactIso(row.objectsVerifiedAt),
-      pointerSwitchedAt: exactIso(row.pointerSwitchedAt),
       publishedAt: exactIso(row.publishedAt),
-      supersededAt: exactIso(row.supersededAt),
       failedAt: exactIso(row.failedAt),
       failure,
       recordedAt: row.recordedAt.toISOString(),
@@ -727,11 +726,22 @@ export async function readHeadRow(
   environment: RegistryPublicationEnvironment,
   lock = false,
 ): Promise<HeadRow | null> {
-  const query = transaction.select().from(workshopRegistryHeads)
-    .where(eq(workshopRegistryHeads.environment, environment))
-    .limit(1);
-  const rows = lock ? await query.for('update') : await query;
-  return rows[0] ?? null;
+  if (lock) {
+    const [locked] = await transaction.select({
+      trustDomain: workshopRegistryHeads.trustDomain,
+    }).from(workshopRegistryHeads).where(eq(
+      workshopRegistryHeads.trustDomain,
+      environment,
+    )).limit(1).for('update');
+    if (!locked) return null;
+  }
+  const [row] = await transaction.select().from(
+    workshopRegistryHeadProjection,
+  ).where(eq(
+    workshopRegistryHeadProjection.trustDomain,
+    environment,
+  )).limit(1);
+  return row ?? null;
 }
 
 export function asClaimedRequest(
@@ -826,9 +836,7 @@ export function sourceLineage(
         releaseId: null,
         releasePublicationId: null,
         plannedReleaseId: null,
-        sourceAvailabilityRevision: 'sourceSchemaVersion' in source
-          ? null
-          : source.availabilityRevision,
+        sourceAvailabilityRevision: source.availabilityRevision,
       });
     case 'release_yanked':
     case 'release_restored':
@@ -963,9 +971,7 @@ export function sourcePackageId(
     case 'release_published':
       return source.package.packageId;
     case 'package_withdrawn':
-      return 'sourceSchemaVersion' in source
-        ? source.packageId
-        : source.package.packageId;
+      return source.package.packageId;
     case 'package_restored':
       return source.package.packageId;
     case 'release_yanked':

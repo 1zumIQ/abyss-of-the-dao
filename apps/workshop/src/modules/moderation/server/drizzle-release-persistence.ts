@@ -97,7 +97,6 @@ function abortClaimedMutation(message: string): never {
 
 const releaseRowProjection = Object.freeze({
   packageRecordId: workshopPackageReleases.packageRecordId,
-  packageId: workshopPackageReleases.packageId,
   releaseId: workshopPackageReleases.releaseId,
   version: workshopPackageReleases.version,
   publishedAt: workshopPackageReleases.publishedAt,
@@ -281,15 +280,22 @@ async function lockRelease(
   packageRecordId: string,
   releaseId: string,
 ): Promise<WorkshopPackageReleaseModerationRow | null> {
-  const [release] = await transaction.select(releaseRowProjection)
+  const [release] = await transaction.select({
+    ...releaseRowProjection,
+    packageId: workshopPackages.packageId,
+  })
     .from(workshopPackageReleases)
+    .innerJoin(
+      workshopPackages,
+      eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+    )
     .where(and(
       eq(workshopPackageReleases.packageRecordId, packageRecordId),
       eq(workshopPackageReleases.releaseId, releaseId),
     ))
     .limit(1)
-    .for('update');
-  return release ?? null;
+    .for('update', { of: workshopPackageReleases });
+  return release?.packageId ? { ...release, packageId: release.packageId } : null;
 }
 
 function projectState(
@@ -435,10 +441,13 @@ async function readReplay(
   // Publication facts are immutable authority and intentionally not duplicated
   // inside the moderation audit envelope.
   const [release] = await transaction.select({
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     publishedAt: workshopPackageReleases.publishedAt,
-  }).from(workshopPackageReleases).where(and(
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).where(and(
     eq(workshopPackageReleases.packageRecordId, details.target.packageRecordId),
     eq(workshopPackageReleases.releaseId, details.target.releaseId),
   )).limit(1);
@@ -606,7 +615,7 @@ async function mutateRelease(
   if (!updated) {
     abortClaimedMutation('The claimed Workshop release mutation lost its CAS token');
   }
-  const after = projectState(updated);
+  const after = projectState({ ...updated, packageId: row.packageId });
   if (!after || !sameAuthority(after, projectedAfter)) {
     abortClaimedMutation('The claimed Workshop release mutation produced invalid authority');
   }

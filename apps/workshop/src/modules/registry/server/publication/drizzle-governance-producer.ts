@@ -11,7 +11,6 @@ import { z } from 'zod';
 import { publisherIdSchema } from '@/modules/content/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
-  migrateRegistryAvailablePackageReleaseV1ToCurrent,
   registryAvailablePackageReleaseSchemaV3,
   registryAvailablePackageSchemaV3,
   registryReleasePublishedPackageSchemaV1,
@@ -25,6 +24,7 @@ import {
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
+  workshopReleasePublicationObjects,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
@@ -132,9 +132,7 @@ function projectCurrentRelease(
   ) {
     fail('data_integrity', 'Registry release authority diverged from frozen history');
   }
-  const current = 'thumbnail' in source
-    ? registryAvailablePackageReleaseSchemaV3.parse(source)
-    : migrateRegistryAvailablePackageReleaseV1ToCurrent(source);
+  const current = registryAvailablePackageReleaseSchemaV3.parse(source);
   if (row.yankedAt === null) return current;
   if (row.yankedAt.getTime() !== row.availabilityUpdatedAt.getTime()) {
     fail('data_integrity', 'Registry release availability time is invalid');
@@ -289,26 +287,46 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           },
         };
 
-    const releases = await transaction.select({
+    const lockedReleaseIds = await transaction.select({
       releaseId: workshopPackageReleases.releaseId,
-      releasePublicationId: workshopPackageReleases.releasePublicationId,
-      packageRecordId: workshopPackageReleases.packageRecordId,
-      packageId: workshopPackageReleases.packageId,
-      version: workshopPackageReleases.version,
-      displayName: workshopPackageReleases.displayName,
-      summary: workshopPackageReleases.summary,
-      artifactPathname: workshopPackageReleases.artifactPathname,
-      artifactSha256: workshopPackageReleases.artifactSha256,
-      artifactByteLength: workshopPackageReleases.artifactByteLength,
-      artifactContentType: workshopPackageReleases.artifactContentType,
-      publishedAt: workshopPackageReleases.publishedAt,
-      yankedAt: workshopPackageReleases.yankedAt,
-      availabilityRevision: workshopPackageReleases.availabilityRevision,
-      availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
     }).from(workshopPackageReleases).where(eq(
       workshopPackageReleases.packageRecordId,
       packageRecordId,
     )).orderBy(asc(workshopPackageReleases.releaseId)).for('update');
+    const releases = lockedReleaseIds.length === 0
+      ? []
+      : await transaction.select({
+          releaseId: workshopPackageReleases.releaseId,
+          releasePublicationId: workshopPackageReleases.releasePublicationId,
+          packageRecordId: workshopPackageReleases.packageRecordId,
+          packageId: workshopPackages.packageId,
+          version: workshopPackageReleases.version,
+          displayName: workshopPackageReleases.displayName,
+          summary: workshopPackageReleases.summary,
+          artifactPathname: workshopReleasePublicationObjects.pathname,
+          artifactSha256: workshopReleasePublicationObjects.sha256,
+          artifactByteLength: workshopReleasePublicationObjects.byteLength,
+          artifactContentType: workshopReleasePublicationObjects.contentType,
+          publishedAt: workshopPackageReleases.publishedAt,
+          yankedAt: workshopPackageReleases.yankedAt,
+          availabilityRevision: workshopPackageReleases.availabilityRevision,
+          availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
+        }).from(workshopPackageReleases).innerJoin(
+          workshopPackages,
+          eq(
+            workshopPackages.packageRecordId,
+            workshopPackageReleases.packageRecordId,
+          ),
+        ).innerJoin(
+          workshopReleasePublicationObjects,
+          eq(
+            workshopReleasePublicationObjects.objectId,
+            workshopPackageReleases.artifactObjectId,
+          ),
+        ).where(inArray(
+          workshopPackageReleases.releaseId,
+          lockedReleaseIds.map(({ releaseId }) => releaseId),
+        )).orderBy(asc(workshopPackageReleases.releaseId));
     if (releases.length === 0) {
       return Object.freeze({
         package: packageProjection,
@@ -389,6 +407,13 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     ]));
 
     const projectedReleases = releases.map((release) => {
+      if (
+        release.artifactSha256 === null
+        || release.artifactByteLength === null
+        || release.artifactContentType === null
+      ) {
+        fail('data_integrity', 'Registry release artifact authority is incomplete');
+      }
       const request = requestByReleaseId.get(release.releaseId);
       const state = stateByReleaseId.get(release.releaseId);
       const object = state === undefined
@@ -413,7 +438,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         || snapshot.requestId !== request.requestId
         || snapshot.sourceHash !== request.sourceHash
         || snapshot.generation !== state.firstVisibleGeneration
-        || (snapshot.status !== 'current' && snapshot.status !== 'superseded')
+        || snapshot.status !== 'published'
         || object.environment !== environment
         || object.trustDomain !== environment
         || object.kind !== 'release_document'
@@ -438,7 +463,12 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       ) {
         fail('data_integrity', 'Registry ReleaseDocument ledger diverged');
       }
-      return projectCurrentRelease(release, frozen);
+      return projectCurrentRelease({
+        ...release,
+        artifactSha256: release.artifactSha256,
+        artifactByteLength: release.artifactByteLength,
+        artifactContentType: release.artifactContentType,
+      }, frozen);
     }).sort((left, right) => semver.rcompare(left.version, right.version));
 
     return Object.freeze({
@@ -513,19 +543,39 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         releaseId: uuidV7Schema,
       }).parse(inputValue);
       await lockOwnerProfileThenPackage(transaction, input.packageRecordId);
-      const [release] = await transaction.select({
+      const [lockedRelease] = await transaction.select({
         releaseId: workshopPackageReleases.releaseId,
-        packageRecordId: workshopPackageReleases.packageRecordId,
-        packageId: workshopPackageReleases.packageId,
-        version: workshopPackageReleases.version,
-        artifactPathname: workshopPackageReleases.artifactPathname,
-        yankedAt: workshopPackageReleases.yankedAt,
-        availabilityRevision: workshopPackageReleases.availabilityRevision,
-        availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
       }).from(workshopPackageReleases).where(and(
         eq(workshopPackageReleases.packageRecordId, input.packageRecordId),
         eq(workshopPackageReleases.releaseId, input.releaseId),
       )).limit(1).for('update');
+      const [release] = lockedRelease
+        ? await transaction.select({
+            releaseId: workshopPackageReleases.releaseId,
+            packageRecordId: workshopPackageReleases.packageRecordId,
+            packageId: workshopPackages.packageId,
+            version: workshopPackageReleases.version,
+            artifactPathname: workshopReleasePublicationObjects.pathname,
+            yankedAt: workshopPackageReleases.yankedAt,
+            availabilityRevision: workshopPackageReleases.availabilityRevision,
+            availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
+          }).from(workshopPackageReleases).innerJoin(
+            workshopPackages,
+            eq(
+              workshopPackages.packageRecordId,
+              workshopPackageReleases.packageRecordId,
+            ),
+          ).innerJoin(
+            workshopReleasePublicationObjects,
+            eq(
+              workshopReleasePublicationObjects.objectId,
+              workshopPackageReleases.artifactObjectId,
+            ),
+          ).where(eq(
+            workshopPackageReleases.releaseId,
+            lockedRelease.releaseId,
+          ))
+        : [];
       if (release === undefined) {
         fail('not_found', 'Registry release availability authority was not found');
       }

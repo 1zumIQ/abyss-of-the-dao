@@ -14,8 +14,6 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import { parseCliOptions } from '@daoyuan/cli/parse';
-
 import {
   assertRecordedMigrationJournalExactMatch,
   buildPostgres17MigrationApplyScript,
@@ -26,7 +24,6 @@ import {
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
-  normalizeWorkshopCatalogForPrelaunchParity,
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
 } from '../testing/database-catalog';
@@ -34,13 +31,12 @@ import {
   assertCatalogReaderProvenance,
   assertCatalogRuntimeProvenance,
   readCatalogRuntimeProvenance,
-  refreshCatalogRuntimeReference,
   type CatalogRuntimeProvenance,
-  type CatalogRuntimeReference,
 } from '../testing/catalog-runtime-provenance';
 import {
-  workshopPrelaunchCatalogReference,
-} from '../testing/database-catalog-reference';
+  readWorkshopConsolidationReference,
+  type WorkshopConsolidationReference,
+} from '../testing/database-consolidation-reference';
 import {
   createPostgres17Database as createDatabase,
   executePostgres17Sql as executeSql,
@@ -105,20 +101,17 @@ function sha256(value: string | Uint8Array): string {
 }
 
 async function readLocalCatalogProvenance(
-  refresh: boolean,
+  reference: WorkshopConsolidationReference,
 ): Promise<Readonly<{
   catalogReaderSha256: string;
   runtime: CatalogRuntimeProvenance;
 }>> {
-  const reference = workshopPrelaunchCatalogReference;
   const catalogReaderSha256 = await assertCatalogReaderProvenance(
     resolve(repositoryRoot, reference.generator.sourcePath),
     reference.generator.sourceSha256,
   );
   const runtime = await readCatalogRuntimeProvenance();
-  if (!refresh) {
-    assertCatalogRuntimeProvenance(runtime, reference.runtime);
-  }
+  assertCatalogRuntimeProvenance(runtime, reference.runtime);
   return { catalogReaderSha256, runtime };
 }
 
@@ -198,8 +191,8 @@ async function createInitialCandidateLineage(
 
 async function extractReferenceLineage(
   temporaryDirectory: string,
+  reference: WorkshopConsolidationReference,
 ): Promise<string> {
-  const reference = workshopPrelaunchCatalogReference;
   const tree = await runProcess(
     'git',
     [
@@ -427,6 +420,7 @@ async function verifyMigrationJournal(
 
 async function readCandidateFunctionSecurity(
   containerId: string,
+  expectedCount: number,
 ): Promise<z.infer<typeof functionSecuritySchema>> {
   const rows = await queryJsonRows(
     containerId,
@@ -453,12 +447,12 @@ where n.nspname = 'public'
   }
   const security = functionSecuritySchema.parse(rows[0]);
   if (
-    security.total !== 77
-    || security.invoker !== 77
-    || security.exact_search_path !== 77
+    security.total !== expectedCount
+    || security.invoker !== expectedCount
+    || security.exact_search_path !== expectedCount
   ) {
     throw new Error(
-      `Candidate function policy is ${JSON.stringify(security)}, expected 77 invoker functions with exact search_path`,
+      `Candidate function policy is ${JSON.stringify(security)}, expected ${expectedCount} invoker functions with exact search_path`,
     );
   }
   return security;
@@ -491,11 +485,12 @@ async function verify(
   temporaryDirectory: string,
   containerId: string,
   image: LocalPostgres17ImageEvidence,
-  refresh: boolean,
 ) {
-  const localProvenance = await readLocalCatalogProvenance(refresh);
+  const reference = await readWorkshopConsolidationReference();
+  const localProvenance = await readLocalCatalogProvenance(reference);
   const referenceMigrationsFolder = await extractReferenceLineage(
     temporaryDirectory,
+    reference,
   );
   const candidateInitialMigrationsFolder = resolve(
     temporaryDirectory,
@@ -506,14 +501,14 @@ async function verify(
     loadMigrations(referenceMigrationsFolder),
     loadMigrations(candidateInitialMigrationsFolder),
   ]);
-  if (referenceMigrations.length !== 25) {
+  if (referenceMigrations.length !== reference.source.journal.entryCount) {
     throw new Error(
-      `Reference lineage has ${referenceMigrations.length} migrations, expected 25`,
+      `Reference lineage has ${referenceMigrations.length} migrations, expected ${reference.source.journal.entryCount}`,
     );
   }
-  if (candidateMigrations.length !== 2) {
+  if (candidateMigrations.length !== reference.target.migrationCount) {
     throw new Error(
-      `Candidate lineage has ${candidateMigrations.length} migrations, expected 2`,
+      `Candidate lineage has ${candidateMigrations.length} migrations, expected ${reference.target.migrationCount}`,
     );
   }
 
@@ -531,19 +526,13 @@ async function verify(
     candidateMigrations,
   );
 
-  const rawReferenceCatalog = await readPostgres17WorkshopCatalog(
+  const referenceCatalog = await readPostgres17WorkshopCatalog(
     containerId,
     referenceDatabase,
   );
-  const rawCandidateCatalog = await readPostgres17WorkshopCatalog(
+  const candidateCatalog = await readPostgres17WorkshopCatalog(
     containerId,
     candidateDatabase,
-  );
-  const referenceCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-    rawReferenceCatalog,
-  );
-  const candidateCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-    rawCandidateCatalog,
   );
   const referenceManifest = createWorkshopCatalogManifest(referenceCatalog);
   const candidateManifest = createWorkshopCatalogManifest(candidateCatalog);
@@ -551,9 +540,15 @@ async function verify(
     referenceManifest,
     candidateManifest,
   );
-  if (differences.length > 0) {
+  if (
+    differences.length !== reference.reviewedDifferences.count
+    || sha256(JSON.stringify(differences))
+      !== reference.reviewedDifferences.sha256
+    || JSON.stringify(differences)
+      !== JSON.stringify(reference.reviewedDifferences.entries)
+  ) {
     throw new Error(
-      `PostgreSQL 17 catalog has ${differences.length} object differences:\n${
+      `PostgreSQL 17 catalog has an unreviewed difference among ${differences.length} objects:\n${
         JSON.stringify(differences.slice(0, 20), null, 2)
       }`,
     );
@@ -562,14 +557,31 @@ async function verify(
   const candidateSummary = summarizeWorkshopCatalog(candidateCatalog);
   if (
     JSON.stringify(referenceSummary)
-      !== JSON.stringify(workshopPrelaunchCatalogReference.summary)
+      !== JSON.stringify(reference.source.catalogSummary)
   ) {
     throw new Error(
       'PostgreSQL 17 reference catalog does not match the pinned summary',
     );
   }
+  if (
+    JSON.stringify(candidateSummary)
+      !== JSON.stringify(reference.target.catalogSummary)
+    || sha256(JSON.stringify(referenceManifest))
+      !== reference.source.catalogManifestSha256
+    || sha256(JSON.stringify(candidateManifest))
+      !== reference.target.catalogManifestSha256
+    || JSON.stringify(candidateManifest.columns)
+      !== JSON.stringify(reference.target.columns)
+  ) {
+    throw new Error(
+      'PostgreSQL 17 consolidation target does not match its exact catalog reference',
+    );
+  }
 
-  const functionSecurity = await readCandidateFunctionSecurity(containerId);
+  const functionSecurity = await readCandidateFunctionSecurity(
+    containerId,
+    reference.target.catalogSummary.functions.count,
+  );
   const relationNotNullConstraintCount =
     await readRelationNotNullConstraintCount(containerId);
 
@@ -577,7 +589,7 @@ async function verify(
     image,
     serverVersion,
     localProvenance,
-    source: workshopPrelaunchCatalogReference.source,
+    source: reference.source,
     migrationJournals: {
       reference: referenceJournal,
       candidate: candidateJournal,
@@ -591,31 +603,29 @@ async function verify(
       ),
     },
     catalog: {
-      normalizationContract:
-        workshopPrelaunchCatalogReference.generator.contract,
+      consolidationContract: reference.generator.contract,
       referenceSummary,
       candidateSummary,
       referenceManifestSha256: sha256(JSON.stringify(referenceManifest)),
       candidateManifestSha256: sha256(JSON.stringify(candidateManifest)),
       differenceCount: differences.length,
+      reviewedDifferenceManifestSha256: reference.reviewedDifferences.sha256,
+      targetColumnManifestCount: reference.target.columns.length,
+      retainedTriggerManifestCount: reference.target.retainedTriggers.length,
     },
     candidateSecurity: {
       functions: functionSecurity,
       exactSearchPath: workshopFunctionSearchPathConfiguration,
       relationNotNullConstraintCount,
     },
-    equivalent: true,
+    equivalentToReviewedConsolidationTarget: true,
   } as const;
 }
 
 async function main(): Promise<void> {
-  const options = parseCliOptions({
-    name: 'db:verify-rebaseline:pg17',
-    args: process.argv.slice(2),
-    options: ['--refresh'],
-    unknownError: 'Usage: pnpm db:verify-rebaseline:pg17 [--refresh]',
-  });
-  const refresh = options.refresh === true;
+  if (process.argv.length !== 2) {
+    throw new Error('Usage: pnpm db:verify-rebaseline:pg17');
+  }
   const temporaryDirectory = await mkdtemp(
     join(tmpdir(), 'daoyuan-workshop-postgres17-'),
   );
@@ -632,23 +642,7 @@ async function main(): Promise<void> {
       temporaryDirectory,
       containerId,
       container.image,
-      refresh,
     );
-    if (refresh) {
-      const reference = workshopPrelaunchCatalogReference;
-      const newRuntime: CatalogRuntimeReference = {
-        ...evidence.localProvenance.runtime,
-        embeddedPostgres: reference.runtime.embeddedPostgres,
-      };
-      await refreshCatalogRuntimeReference(
-        resolve(
-          scriptDirectory,
-          '../testing/database-catalog-reference.ts',
-        ),
-        reference,
-        newRuntime,
-      );
-    }
   } catch (error) {
     failure = error;
   } finally {

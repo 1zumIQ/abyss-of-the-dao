@@ -3,8 +3,6 @@ import 'server-only';
 const HOUR_MS = 60 * 60 * 1_000;
 const MINUTE_MS = 60 * 1_000;
 
-export const WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION = 2;
-
 // Production asset maintenance runs every eight hours. The five-hour
 // quarantine window plus the worst scheduling phase leaves about one hour
 // inside the fourteen-hour operational target for jitter and bounded work.

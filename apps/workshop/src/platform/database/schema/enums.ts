@@ -160,5 +160,5 @@ export const workshopRegistryObjectStatus = pgEnum(
 
 export const workshopRegistrySnapshotStatus = pgEnum(
   'workshop_registry_snapshot_status',
-  ['building', 'ready', 'current', 'superseded', 'failed'],
+  ['building', 'ready', 'published', 'failed'],
 );

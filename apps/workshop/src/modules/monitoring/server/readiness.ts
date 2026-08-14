@@ -31,6 +31,9 @@ import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
 import { withWorkshopDb } from '@/platform/database/server';
+import {
+  getWorkshopWorkflowDispatchService,
+} from '@/platform/providers/workflow-dispatch-runtime';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 
@@ -164,6 +167,7 @@ export async function probeWorkshopAuthoringReadiness(
   await Promise.all([
     probeWorkshopDatabase(environment),
     probeWorkshopBlob(environment),
+    getWorkshopWorkflowDispatchService().assertReady(),
   ]);
 }
 

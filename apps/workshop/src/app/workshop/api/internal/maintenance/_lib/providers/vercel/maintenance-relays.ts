@@ -9,3 +9,6 @@ export {
 export {
   createWorkshopPreviewRegistryMaintenanceRelay,
 } from '@/app/workshop/api/internal/maintenance/registry/_lib/preview-relay';
+export {
+  createWorkshopPreviewWorkflowDispatchMaintenanceRelay,
+} from '@/app/workshop/api/internal/maintenance/workflow-dispatch/_lib/preview-relay';

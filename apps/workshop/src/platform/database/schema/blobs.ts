@@ -34,8 +34,6 @@ const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
 const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
-const LEGACY_UPLOAD_RETENTION_POLICY_VERSION = 1;
-const CURRENT_UPLOAD_RETENTION_POLICY_VERSION = 2;
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {
   uploadIntentId: uuid('upload_intent_id').primaryKey(),
   clientRequestId: uuid('client_request_id').notNull(),
@@ -46,9 +44,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   state: workshopImageUploadIntentState('state').notNull().default('reserved'),
   quarantinePathname: text('quarantine_pathname').notNull(),
   purpose: text('purpose').notNull().default('asset'),
-  retentionPolicyVersion: smallint('retention_policy_version')
-    .notNull()
-    .default(CURRENT_UPLOAD_RETENTION_POLICY_VERSION),
   declaredByteLength: bigint('declared_byte_length', { mode: 'number' }).notNull(),
   uploadedByteLength: bigint('uploaded_byte_length', { mode: 'number' }),
   reservedBytes: bigint('reserved_bytes', { mode: 'number' }).notNull(),
@@ -116,13 +111,6 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   check(
     'workshop_upload_intents_purpose',
     sql`${table.purpose} in ('asset', 'cover')`,
-  ),
-  check(
-    'workshop_upload_intents_retention_policy_version',
-    sql`${table.retentionPolicyVersion} in (
-      ${sql.raw(String(LEGACY_UPLOAD_RETENTION_POLICY_VERSION))},
-      ${sql.raw(String(CURRENT_UPLOAD_RETENTION_POLICY_VERSION))}
-    )`,
   ),
   check(
     'workshop_upload_intents_declared_bytes_range',
@@ -247,14 +235,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     sql`${table.uploadTokenExpiresAt} > ${table.createdAt}
       and ${table.uploadTokenExpiresAt} <= ${table.createdAt} + interval '10 minutes'
       and ${table.expiresAt} >= ${table.uploadTokenExpiresAt}
-      and (
-        (${table.retentionPolicyVersion}
-          = ${sql.raw(String(LEGACY_UPLOAD_RETENTION_POLICY_VERSION))}
-          and ${table.expiresAt} <= ${table.createdAt} + interval '24 hours')
-        or (${table.retentionPolicyVersion}
-          = ${sql.raw(String(CURRENT_UPLOAD_RETENTION_POLICY_VERSION))}
-          and ${table.expiresAt} <= ${table.createdAt} + interval '6 hours')
-      )`,
+      and ${table.expiresAt} <= ${table.createdAt} + interval '6 hours'`,
   ),
   check(
     'workshop_upload_intents_quota_release_shape',
@@ -629,6 +610,8 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     .on(table.packageRecordId, table.privateObjectId),
   unique('workshop_private_images_package_object_blob_unique')
     .on(table.packageRecordId, table.privateObjectId, table.blobId),
+  unique('workshop_private_images_object_blob_unique')
+    .on(table.privateObjectId, table.blobId),
   index('workshop_private_images_owner_state_idx')
     .on(table.ownerProfileId, table.state, table.createdAt),
   index('workshop_private_images_gc_idx')

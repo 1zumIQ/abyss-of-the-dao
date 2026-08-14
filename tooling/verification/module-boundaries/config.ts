@@ -2316,11 +2316,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/review/server/legacy-publication.ts',
-        importPath: '@/modules/review/server/legacy-publication',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/review/server/operational-runtime.ts',
         importPath: '@/modules/review/server/operational-runtime',
       },
@@ -2689,6 +2684,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.workflow-dispatch',
+    sourceRoot: 'apps/workshop/src/platform/workflow-dispatch',
+    entryFile: 'apps/workshop/src/platform/workflow-dispatch/index.ts',
+    importPath: '@/platform/workflow-dispatch',
+    runtimeKind: 'server',
+  },
+  {
     id: 'workshop.providers.server',
     sourceRoot: 'apps/workshop/src/platform/providers',
     entryFile: 'apps/workshop/src/platform/providers/index.ts',
@@ -2791,6 +2793,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
+        importPath: '#workshop/provider/workflow-dispatch-provider',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
         importPath:
           '@/platform/providers/cloudflare/workflows/publication',
@@ -2818,6 +2825,11 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/vercel/production-access.ts',
         importPath:
           '@/platform/providers/vercel/production-access',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/workflow-dispatch-runtime.ts',
+        importPath: '@/platform/providers/workflow-dispatch-runtime',
       },
     ],
     runtimeKind: 'server',
@@ -3467,6 +3479,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.server', to: 'workshop.blob' },
   { from: 'workshop.review.server', to: 'workshop.blob.server' },
   { from: 'workshop.review.server', to: 'workshop.content.domain' },
+  { from: 'workshop.review.server', to: 'workshop.database.contract' },
   { from: 'workshop.review.server', to: 'workshop.database.schema' },
   { from: 'workshop.review.server', to: 'workshop.database.server' },
   { from: 'workshop.review.server', to: 'workshop.identity.domain' },
@@ -3488,6 +3501,7 @@ const catalogDataAllowedEdges = [
     from: 'workshop.validation.server',
     to: 'catalog-data.workshop-card-manifests',
   },
+  { from: 'workshop.validation.server', to: 'workshop.database.contract' },
   { from: 'workshop.validation.server', to: 'workshop.database.schema' },
   { from: 'workshop.validation.server', to: 'workshop.database.server' },
   { from: 'workshop.validation.server', to: 'workshop.identity.domain' },
@@ -3582,6 +3596,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.dymod.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.dymod.server', to: 'workshop.validation.domain' },
   { from: 'workshop.database.contract', to: 'workshop.database.schema' },
+  { from: 'workshop.database.schema', to: 'workshop.maintenance' },
   { from: 'workshop.database.server', to: 'workshop.database.contract' },
   { from: 'workshop.database.server', to: 'workshop.database.schema' },
   { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
@@ -3914,10 +3929,21 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.validation.domain' },
   { from: 'workshop.providers.server', to: 'workshop.validation.server' },
   { from: 'workshop.providers.server', to: 'workshop.validation.workflow' },
+  { from: 'workshop.providers.server', to: 'workshop.workflow-dispatch' },
+  { from: 'workshop.publication.server', to: 'workshop.workflow-dispatch' },
   { from: 'workshop.publication.server', to: 'workshop.providers.server' },
   { from: 'workshop.publication.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
+  { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },
+  { from: 'workshop.workflow-dispatch', to: 'schema.canonical-json' },
+  { from: 'workshop.workflow-dispatch', to: 'schema.versioned-envelope' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.database.contract' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.database.schema' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.database.server' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.maintenance' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.publication.domain' },
+  { from: 'workshop.workflow-dispatch', to: 'workshop.validation.domain' },
 ]
 
 const wikiProviderAllowedEdges: AllowedEntryEdge[] = [

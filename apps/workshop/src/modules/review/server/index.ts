@@ -8,7 +8,6 @@ export * from './diff-engine';
 export * from './diff-projection';
 export * from './feedback-locator';
 export * from './drizzle-persistence';
-export * from './legacy-publication';
 export * from './persistence';
 export * from './request-service';
 export * from './release-baseline';
