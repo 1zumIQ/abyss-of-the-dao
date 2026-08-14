@@ -1,6 +1,6 @@
 'use client';
 
-import { upload } from '@vercel/blob/client';
+import { put, upload } from '@vercel/blob/client';
 
 export function uploadWorkshopImage(
   pathname: string,
@@ -8,9 +8,19 @@ export function uploadWorkshopImage(
   options: Readonly<{
     handleUploadUrl: string;
     clientPayload: string;
+    uploadGrant?: string;
     onProgress?: (percentage: number) => void;
   }>,
 ) {
+  if (options.uploadGrant !== undefined) {
+    return put(pathname, file, {
+      access: 'private',
+      contentType: file.type,
+      token: options.uploadGrant,
+      multipart: false,
+      onUploadProgress: ({ percentage }) => options.onProgress?.(percentage),
+    });
+  }
   return upload(pathname, file, {
     access: 'private',
     contentType: file.type,

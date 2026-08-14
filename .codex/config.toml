@@ -1,5 +1,6 @@
 sandbox_mode = "danger-full-access"
 
+model_verbosity = "high"
 [agents]
 max_concurrent_threads_per_session = 6
 

@@ -1,14 +1,15 @@
 import 'server-only';
 
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleaseEntries,
   workshopPackageReleaseRelations,
   workshopPackageReleases,
   workshopPackages,
+  workshopReleasePublicationObjects,
 } from '@/platform/database/schema';
 
 import {
@@ -63,12 +64,18 @@ async function readCatalogRows(transaction: WorkshopDatabaseTransaction) {
   const releaseRows = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
-    artifactSha256: workshopPackageReleases.artifactSha256,
+    artifactSha256: workshopReleasePublicationObjects.sha256,
     publishedAt: workshopPackageReleases.publishedAt,
     yankedAt: workshopPackageReleases.yankedAt,
-  }).from(workshopPackageReleases).orderBy(
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).innerJoin(
+    workshopReleasePublicationObjects,
+    eq(workshopReleasePublicationObjects.objectId, workshopPackageReleases.artifactObjectId),
+  ).orderBy(
     asc(workshopPackageReleases.packageRecordId),
     asc(workshopPackageReleases.publishedAt),
     asc(workshopPackageReleases.releaseId),
@@ -106,13 +113,13 @@ async function readCatalogRows(transaction: WorkshopDatabaseTransaction) {
   requireWithinLimit(entryRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.entries);
 
   const assetRows = await transaction.select({
-    releaseId: workshopPackageReleaseAssets.releaseId,
-    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
-    assetId: workshopPackageReleaseAssets.assetId,
-    blobId: workshopPackageReleaseAssets.blobId,
-  }).from(workshopPackageReleaseAssets).orderBy(
-    asc(workshopPackageReleaseAssets.releaseId),
-    asc(workshopPackageReleaseAssets.assetId),
+    releaseId: workshopPackageReleaseAssetLineage.releaseId,
+    packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
+    assetId: workshopPackageReleaseAssetLineage.assetId,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+  }).from(workshopPackageReleaseAssetLineage).orderBy(
+    asc(workshopPackageReleaseAssetLineage.releaseId),
+    asc(workshopPackageReleaseAssetLineage.assetId),
   ).limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.assets + 1);
   requireWithinLimit(assetRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.assets);
 
@@ -166,8 +173,12 @@ WorkshopTrustedPackageCatalogReadPort<WorkshopDatabaseTransaction> {
         const assets = groupByRelease(rows.assetRows);
         const releasesByPackage = new Map<string, WorkshopCatalogReleaseRecord[]>();
         for (const release of rows.releaseRows) {
+          if (release.artifactSha256 === null) {
+            throw new WorkshopTrustedPackageCatalogIntegrityError();
+          }
           const projected: WorkshopCatalogReleaseRecord = {
             ...release,
+            artifactSha256: release.artifactSha256,
             blobIds: (assets.get(release.releaseId) ?? []).map(({ blobId }) => blobId),
             relations: (relations.get(release.releaseId) ?? []).map((relation) => ({
               relationKind: relation.relationKind,

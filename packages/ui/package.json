@@ -25,6 +25,7 @@
     "./navigation-menu": "./src/components/navigation-menu.tsx",
     "./popover": "./src/components/popover.tsx",
     "./select": "./src/components/select.tsx",
+    "./scroll-to-top-on-navigation": "./src/components/scroll-to-top-on-navigation.tsx",
     "./separator": "./src/components/separator.tsx",
     "./sheet": "./src/components/sheet.tsx",
     "./textarea": "./src/components/textarea.tsx",

@@ -12,12 +12,13 @@ import type {
 } from '@/modules/registry/server/download-rankings';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 
 import {
-  mapWorkshopRegistryHttpError,
+  projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
 
@@ -115,7 +116,13 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         { status: 200, headers },
       );
     } catch (error) {
-      return mapWorkshopRegistryHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'get_download_rankings',
+        projectWorkshopRegistryHttpError,
+        request,
+      );
     }
   }
 
@@ -154,7 +161,13 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
         { status: 200, headers },
       );
     } catch (error) {
-      return mapWorkshopRegistryHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'get_package_count',
+        projectWorkshopRegistryHttpError,
+        request,
+      );
     }
   }
 

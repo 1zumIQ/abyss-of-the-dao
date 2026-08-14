@@ -10,10 +10,11 @@ import type {
   WorkshopPackageGovernanceRequestService,
 } from '@/modules/moderation/server/governance-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  mapWorkshopModerationHttpError,
+  projectWorkshopModerationHttpError,
   workshopModerationHttpError,
 } from './http';
 
@@ -99,7 +100,13 @@ export function createWorkshopPackageGovernanceHttpHandlers(
           dependencies.environment,
         );
       } catch (error) {
-        return mapWorkshopModerationHttpError(error);
+        return mapAndReportWorkshopHttpFailure(
+          error,
+          'moderation',
+          'list_published_packages',
+          projectWorkshopModerationHttpError,
+          request,
+        );
       }
       const query = parseWorkshopPackageGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');
@@ -115,7 +122,13 @@ export function createWorkshopPackageGovernanceHttpHandlers(
           { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
         );
       } catch (error) {
-        return mapWorkshopModerationHttpError(error);
+        return mapAndReportWorkshopHttpFailure(
+          error,
+          'moderation',
+          'list_published_packages',
+          projectWorkshopModerationHttpError,
+          request,
+        );
       }
     },
   });

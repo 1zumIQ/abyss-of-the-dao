@@ -61,8 +61,8 @@ const normalizedBytes = Buffer.from('normalized');
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadata = Object.freeze({
   normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
-  blobId: `sha256:${'a'.repeat(64)}`,
-  sha256: 'a'.repeat(64),
+  blobId: `sha256:${normalizedSha256}`,
+  sha256: normalizedSha256,
   mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   width: 1,
   height: 1,
@@ -116,6 +116,7 @@ function blobPlatform(overrides: Readonly<Record<string, unknown>> = {}) {
     head: vi.fn(async () => null),
     put: vi.fn(async () => { throw new Error('unexpected put'); }),
     delete: vi.fn(async () => undefined),
+    async issueUploadGrant() { throw new Error('unexpected upload grant'); },
     async handleUpload() { throw new Error('unexpected upload handler'); },
     ...overrides,
   };
@@ -139,6 +140,7 @@ function serviceWith(
   ]>,
   maintenanceItemTimeoutMs?: number,
   normalizationComputeTimeoutMs?: number,
+  deferTask?: (task: () => Promise<void>) => void,
 ) {
   return createWorkshopImageAssetService({
     persistence: {
@@ -153,6 +155,7 @@ function serviceWith(
     now: () => new Date('2029-01-01T00:00:00.000Z'),
     maintenanceItemTimeoutMs,
     normalizationComputeTimeoutMs,
+    deferTask,
   });
 }
 
@@ -253,6 +256,138 @@ describe('Workshop reserved upload reconciliation', () => {
 });
 
 describe('Workshop image normalization lease fencing', () => {
+  it('finalizes an attested canonical write without a preflight or readback', async () => {
+    const planNormalizedImage = vi.fn(async () => ({
+      ok: true as const,
+      value: plannedObject,
+    }));
+    const renewNormalizationLease = vi.fn(async () => ({
+      ok: true as const,
+      value: undefined,
+    }));
+    const finalizeNormalization = vi.fn(async () => ({
+      ok: true as const,
+      value: normalizedMetadata,
+    }));
+    const put = vi.fn(async () => ({
+      pathname: canonicalPathname,
+      url: 'https://private-blob.example/canonical',
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      contentDisposition: 'inline',
+      etag: 'canonical-etag',
+      verifiedSha256: normalizedSha256,
+    }));
+    const deferred: Array<() => Promise<void>> = [];
+    const deferTask = vi.fn((task: () => Promise<void>) => { deferred.push(task); });
+    const blob = blobPlatform({ put });
+    const service = serviceWith(
+      {
+        planNormalizedImage,
+        renewNormalizationLease,
+        finalizeNormalization,
+        failNormalization: vi.fn(async () => ({
+          ok: true as const,
+          value: undefined,
+        })),
+      },
+      blob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+      undefined,
+      undefined,
+      deferTask,
+    );
+
+    await expect(service.completeNormalization(claim)).resolves.toMatchObject({
+      schemaVersion: 2,
+      data: { status: 'ready' },
+    });
+
+    expect(put).toHaveBeenCalledWith(expect.objectContaining({
+      pathname: canonicalPathname,
+      expectedSha256: normalizedSha256,
+    }));
+    expect(blob.privateStore.get).toHaveBeenCalledOnce();
+    expect(blob.privateStore.head).not.toHaveBeenCalled();
+    expect(blob.privateStore.delete).not.toHaveBeenCalled();
+    expect(deferTask).toHaveBeenCalledOnce();
+    expect(deferred).toHaveLength(1);
+
+    await deferred[0]!();
+
+    expect(blob.privateStore.delete).toHaveBeenCalledWith(
+      claim.quarantinePathname,
+      { signal: undefined },
+    );
+    expect(blob.privateStore.head).toHaveBeenCalledWith(
+      claim.quarantinePathname,
+      { signal: undefined },
+    );
+  });
+
+  it('fully verifies an unattested canonical write before finalizing it', async () => {
+    const planNormalizedImage = vi.fn(async () => ({
+      ok: true as const,
+      value: plannedObject,
+    }));
+    const renewNormalizationLease = vi.fn(async () => ({
+      ok: true as const,
+      value: undefined,
+    }));
+    const finalizeNormalization = vi.fn(async () => ({
+      ok: true as const,
+      value: normalizedMetadata,
+    }));
+    const canonicalRead = {
+      metadata: {
+        pathname: canonicalPathname,
+        url: 'https://private-blob.example/canonical',
+        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+        contentDisposition: 'inline',
+        cacheControl: 'private, no-store',
+        etag: 'canonical-etag',
+        size: normalizedBytes.byteLength,
+        uploadedAt: new Date(0),
+      },
+      stream: new Blob([normalizedBytes]).stream(),
+    };
+    const rawRead = blobPlatform().privateStore.get;
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>()
+      .mockImplementationOnce(rawRead)
+      .mockResolvedValueOnce(canonicalRead);
+    const put = vi.fn(async () => ({
+      pathname: canonicalPathname,
+      url: canonicalRead.metadata.url,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      contentDisposition: 'inline',
+      etag: canonicalRead.metadata.etag,
+    }));
+    const deferred: Array<() => Promise<void>> = [];
+    const blob = blobPlatform({
+      get,
+      put,
+      head: vi.fn(async () => null),
+    });
+    const service = serviceWith(
+      { planNormalizedImage, renewNormalizationLease, finalizeNormalization },
+      blob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+      undefined,
+      undefined,
+      (task) => { deferred.push(task); },
+    );
+
+    await expect(service.completeNormalization(claim)).resolves.toMatchObject({
+      data: { status: 'ready' },
+    });
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenLastCalledWith(canonicalPathname, {
+      bodyTimeoutMs: 45_000,
+    });
+    expect(blob.privateStore.head).not.toHaveBeenCalled();
+    expect(deferred).toHaveLength(1);
+  });
+
   it('does not delete raw bytes when deterministic failure loses its lease CAS', async () => {
     const failNormalization = vi.fn(async () => ({
       ok: false as const,

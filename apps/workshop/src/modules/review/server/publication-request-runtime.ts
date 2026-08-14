@@ -7,31 +7,15 @@ import {
   getWorkshopPublicationAdministrationService,
 } from '@/modules/publication/server/administration-runtime';
 import {
-  getWorkshopPublicationPlanSelection,
-} from '@/modules/publication/server/runtime-configuration';
-import {
   getWorkshopPublicationAdministrationMutationService,
-  getWorkshopPublicationRequestDispatchService,
 } from '@/modules/publication/server/request-orchestration-runtime';
 import {
-  createWorkshopPublicationWorkflowDispatcher,
-} from '#workshop/provider/publication-workflow';
-import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/published-catalog';
+  getWorkshopWorkflowDispatchService,
+} from '@/platform/providers/workflow-dispatch-runtime';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
-import {
-  createWorkshopApprovalPublicationPlanFactory,
-} from './approval-publication';
-import {
-  createWorkshopLegacyPublicationRetryConfiguration,
-} from './legacy-publication';
 import {
   createWorkshopPublicationRequestService,
   type WorkshopPublicationRequestService,
@@ -47,23 +31,19 @@ export function getWorkshopPublicationRequestService(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
 ): WorkshopPublicationRequestService {
   if (requestService) return requestService;
-  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   requestService = createWorkshopPublicationRequestService<WorkshopDatabaseTransaction>({
     identity: requestIdentity,
     administration: getWorkshopPublicationAdministrationService(),
     administrationMutation:
       getWorkshopPublicationAdministrationMutationService(),
-    legacyConfiguration: createWorkshopLegacyPublicationRetryConfiguration({
-      catalog: createPublishedWorkshopValidationCatalogPort(
-        trustedPackages.loadTrustedPackages,
-      ),
-      approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
-        getWorkshopPublicationPlanSelection(),
-      ),
+    dispatcher: Object.freeze({
+      async dispatchRegisteredAttempt(releasePublicationId: string) {
+        await getWorkshopWorkflowDispatchService().dispatch({
+          kind: 'publication',
+          releasePublicationId,
+        });
+      },
     }),
-    dispatcher: createWorkshopPublicationWorkflowDispatcher(
-      getWorkshopPublicationRequestDispatchService(),
-    ),
   });
   return requestService;
 }

@@ -173,8 +173,9 @@ upload、publication、download 与 maintenance flow 必须在 local Workers run
   现有 `sharp-*` values 作为冻结的 purpose-specific 兼容标识继续由 writer/reader
   使用，但不能据此推断 Provider engine；不同 Provider 的实际 bytes 由 SHA-256
   identity 区分，未知未来版本失败关闭。
-- 低保真本地 Images 实现只用于快速单元反馈；输出 profile 与异常输入必须在
-  high-fidelity remote Preview contract test 验证。
+- 低保真本地 Images 实现只用于不持久化输出的快速单元反馈；会写远程 Preview R2 的
+  artifact preview 使用 remote binding，输出 profile 与异常输入继续由 high-fidelity
+  remote Preview contract test 验证。
 
 ## 6. R2 迁移验收
 
@@ -230,7 +231,8 @@ presigned `PUT`。Provider capability 必须固定：
 
 application upload intent 继续绑定 authenticated Workshop principal、draft/revision、
 purpose、declared type 与 maximum bytes。Presigned URL 是 bearer capability，bucket
-CORS 只允许 canonical Workshop origins、`PUT` 和所需 headers；同一 URL 可在过期前
+CORS 只允许 canonical Workshop origins、private download 的 `GET`、upload 的 `PUT` 与所需
+headers，并只暴露客户端完成协议读取的 `ETag`；同一 URL 可在过期前
 重放，因此 completion 必须通过 private binding `HEAD` 校验 exact pathname、ETag、
 实际 bytes/type、ledger 与 intent，再执行 idempotent normalized-image state transition。
 失败或超限 object 只按 write-once key 清理。

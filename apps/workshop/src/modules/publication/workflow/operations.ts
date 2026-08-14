@@ -79,25 +79,6 @@ export class PublicationWorkflowRetryError extends Error {
   }
 }
 
-function safeStepLog(
-  event: 'start' | 'completed' | 'failed',
-  phase: PublicationWorkflowOperationPhase | 'record_failure',
-  address: PublicationWorkflowInputDataV1,
-  workflowRunId: string,
-  generation: number | null,
-  failureCode?: string,
-): void {
-  console.info('[workshop-publication]', {
-    event,
-    phase,
-    releasePublicationId: address.releasePublicationId,
-    attemptId: address.attemptId,
-    workflowRunId,
-    generation,
-    ...(failureCode === undefined ? {} : { failureCode }),
-  });
-}
-
 function runId(value: string): string {
   const parsed = publicationWorkflowRunIdSchema.safeParse(value);
   if (!parsed.success) {
@@ -175,7 +156,6 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value>> {
-  safeStepLog('start', phase, address, workflowRunId, generation);
   const execution = await executePublicationWorkflowOperation({
     service,
     phase,
@@ -191,17 +171,8 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     );
   }
   if (execution.status === 'failed') {
-    safeStepLog(
-      'failed',
-      phase,
-      address,
-      workflowRunId,
-      generation,
-      execution.failure.code,
-    );
     return execution;
   }
-  safeStepLog('completed', phase, address, workflowRunId, generation);
   return execution;
 }
 
@@ -390,14 +361,6 @@ export async function recordPublicationExecutionFailureOperation(
     phase,
     failure,
   });
-  safeStepLog(
-    'start',
-    'record_failure',
-    address,
-    workflowRunId,
-    generation,
-    failure.code,
-  );
   let result: PublicationWorkflowFailureRecordStepResultDataV2;
   if (phase.owner === 'core') {
     try {
@@ -426,13 +389,5 @@ export async function recordPublicationExecutionFailureOperation(
       );
     }
   }
-  safeStepLog(
-    'completed',
-    'record_failure',
-    address,
-    workflowRunId,
-    generation,
-    failure.code,
-  );
   return publicationWorkflowFailureRecordStepResultCodec.encode(result);
 }

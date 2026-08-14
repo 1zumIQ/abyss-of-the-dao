@@ -59,6 +59,8 @@ export type WorkshopActor = z.infer<typeof workshopActorSchema>;
 export type WorkshopCapability = z.infer<typeof workshopCapabilitySchema>;
 export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;
 
+const workshopIdentityErrorIdentities = new WeakSet<object>();
+
 export class WorkshopIdentityError extends Error {
   constructor(
     readonly code: WorkshopIdentityErrorCode,
@@ -66,5 +68,14 @@ export class WorkshopIdentityError extends Error {
   ) {
     super(message);
     this.name = 'WorkshopIdentityError';
+    workshopIdentityErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopIdentityError(
+  error: unknown,
+): error is WorkshopIdentityError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopIdentityErrorIdentities.has(error);
 }

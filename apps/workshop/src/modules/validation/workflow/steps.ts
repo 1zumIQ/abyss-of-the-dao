@@ -12,8 +12,10 @@ import {
   validationWorkflowRunIdSchema,
   type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
+import { reportProjectedWorkshopFailure } from '@/platform/observability/server';
 
 import { getWorkshopValidationWorkflowStepService } from './step-service';
+import { reportWorkshopFailure } from '@/platform/observability/server';
 
 export const VALIDATION_EXECUTION_STEP_MAX_RETRIES = 2;
 
@@ -53,12 +55,21 @@ function requireSettled(
       'executeValidationAttempt'
     ]
   >>,
+  operation: 'execute_validation' | 'settle_validation',
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
-    throw new RetryableError(
+    const error = new RetryableError(
       'Validation execution is waiting for a durable database claim',
       { retryAfter: result.retryAfterSeconds * 1_000 },
     );
+    reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'workflow',
+      subsystem: 'validation',
+      operation: `retry_${operation}`,
+      retryable: true,
+    });
+    throw error;
   }
   return terminalResult(result.run.validationRunId, result.run.status);
 }
@@ -74,6 +85,7 @@ export async function executeValidationRunStep(
       input.validationRunId,
       workflowRunId(),
     ),
+    'execute_validation',
   );
 }
 executeValidationRunStep.maxRetries = VALIDATION_EXECUTION_STEP_MAX_RETRIES;
@@ -89,6 +101,20 @@ export async function settleValidationRunStep(
       input.validationRunId,
       workflowRunId(),
     ),
+    'settle_validation',
   );
 }
 settleValidationRunStep.maxRetries = VALIDATION_EXECUTION_STEP_MAX_RETRIES;
+
+export async function reportValidationWorkflowTerminalFailureStep(
+  projectedError: unknown,
+): Promise<boolean> {
+  'use step';
+
+  return reportProjectedWorkshopFailure(projectedError, {
+    level: 'error',
+    boundary: 'workflow',
+    subsystem: 'validation',
+    operation: 'run_validation_workflow',
+  });
+}

@@ -31,6 +31,9 @@ import {
   type WorkshopDeploymentProvider,
   type WorkshopDeploymentTarget,
 } from '../contracts';
+import {
+  workshopCloudflareDatabaseCompatibilityTag,
+} from '../../database/deployment-compatibility';
 
 const generatedWranglerConfigSchema = z.looseObject({
   name: z.string(),
@@ -38,6 +41,10 @@ const generatedWranglerConfigSchema = z.looseObject({
   main: z.string(),
   assets: z.looseObject({
     directory: z.string(),
+  }),
+  images: z.looseObject({
+    binding: z.literal('IMAGES'),
+    remote: z.boolean().optional(),
   }),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
@@ -162,6 +169,8 @@ export function cloudflareWorkersDeployArguments(
     generatedWranglerConfigPath(projectRoot),
     '--cwd',
     projectRoot,
+    '--tag',
+    workshopCloudflareDatabaseCompatibilityTag,
     '--keep-vars',
   ];
 }
@@ -177,6 +186,8 @@ export function cloudflareDirectDeployArguments(
     configPath,
     '--cwd',
     projectRoot,
+    '--tag',
+    workshopCloudflareDatabaseCompatibilityTag,
     ...(dryRun ? ['--dry-run'] : []),
   ];
 }
@@ -238,8 +249,11 @@ async function assertCloudflarePreviewWorkerArtifact(
     );
     try {
       return await readFile(chunkPath, 'utf8');
-    } catch {
-      throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
+    } catch (error) {
+      throw new Error(
+        'Cloudflare Workshop Preview Worker artifact is unavailable',
+        { cause: error },
+      );
     }
   }));
   const workerUrls = chunks.flatMap((chunk) => [
@@ -249,16 +263,13 @@ async function assertCloudflarePreviewWorkerArtifact(
     ...[...chunk.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
       (match) => ({ base: match[4]!, url: match[2]! }),
     ),
-  ]).filter(({ url }) => {
-    try {
-      return WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(new URL(
-        url,
-        'https://workshop-artifact.invalid/',
-      ).pathname);
-    } catch {
-      return false;
-    }
-  });
+  ]).filter(({ url }) => URL.canParse(
+    url,
+    'https://workshop-artifact.invalid/',
+  ) && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(new URL(
+    url,
+    'https://workshop-artifact.invalid/',
+  ).pathname));
   if (workerUrls.length !== 1 || workerUrls[0]!.base !== null) {
     throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
   }
@@ -273,8 +284,11 @@ async function assertCloudflarePreviewWorkerArtifact(
       workerUrl,
       'https://workshop-artifact.invalid/workshop/configurations',
     );
-  } catch {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop Preview Worker artifact is invalid',
+      { cause: error },
+    );
   }
   if (
     !['http:', 'https:'].includes(resolvedWorkerUrl.protocol)
@@ -306,9 +320,14 @@ async function assertCloudflarePreviewWorkerArtifact(
     workerAsset,
     'Preview Worker asset',
   );
-  await access(workerAssetPath, constants.R_OK).catch(() => {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
-  });
+  try {
+    await access(workerAssetPath, constants.R_OK);
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop Preview Worker artifact is unavailable',
+      { cause: error },
+    );
+  }
 }
 
 export async function assertCloudflareBrowserBuildArtifact(
@@ -322,8 +341,11 @@ export async function assertCloudflareBrowserBuildArtifact(
       resolve(clientRoot, '.vite/manifest.json'),
       'utf8',
     )) as unknown;
-  } catch {
-    throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop client artifact manifest is unavailable',
+      { cause: error },
+    );
   }
   const manifest = viteClientManifestSchema.safeParse(manifestInput);
   if (!manifest.success) {
@@ -345,8 +367,11 @@ export async function assertCloudflareBrowserBuildArtifact(
   let chunk: string;
   try {
     chunk = await readFile(chunkPath, 'utf8');
-  } catch {
-    throw new Error('Cloudflare Workshop Registry client artifact is unavailable');
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop Registry client artifact is unavailable',
+      { cause: error },
+    );
   }
   if (
     !chunk.includes(expected.publicKeyRegistryJson)
@@ -363,19 +388,7 @@ export async function assertCloudflareDeploymentArtifact(
   projectRoot: string,
   target: WorkshopDeploymentTarget,
 ): Promise<GeneratedWranglerConfig> {
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(
-      await readFile(generatedWranglerConfigPath(projectRoot), 'utf8'),
-    ) as unknown;
-  } catch {
-    throw new Error('Cloudflare Workshop deployment artifact is unavailable');
-  }
-  const parsed = generatedWranglerConfigSchema.safeParse(decoded);
-  if (!parsed.success) {
-    throw new Error('Generated Cloudflare Workshop configuration is invalid');
-  }
-  const config = parsed.data;
+  const config = await readCloudflareArtifactConfig(projectRoot);
   if (
     config.name !== expectedWorkerName(target)
     || config.vars.DAOYUAN_ENVIRONMENT !== target
@@ -383,7 +396,53 @@ export async function assertCloudflareDeploymentArtifact(
   ) {
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
+  await assertCloudflareArtifactFiles(projectRoot, config);
+  return config;
+}
 
+export async function assertCloudflareDevelopmentArtifact(
+  projectRoot: string,
+): Promise<GeneratedWranglerConfig> {
+  const config = await readCloudflareArtifactConfig(projectRoot);
+  if (
+    config.name !== 'daoyuan-workshop-local'
+    || config.vars.DAOYUAN_ENVIRONMENT !== 'development'
+    || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    || config.images.remote !== true
+  ) {
+    throw new Error(
+      'Generated Cloudflare Workshop development configuration must use remote Images',
+    );
+  }
+  await assertCloudflareArtifactFiles(projectRoot, config);
+  return config;
+}
+
+async function readCloudflareArtifactConfig(
+  projectRoot: string,
+): Promise<GeneratedWranglerConfig> {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(
+      await readFile(generatedWranglerConfigPath(projectRoot), 'utf8'),
+    ) as unknown;
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop deployment artifact is unavailable',
+      { cause: error },
+    );
+  }
+  const parsed = generatedWranglerConfigSchema.safeParse(decoded);
+  if (!parsed.success) {
+    throw new Error('Generated Cloudflare Workshop configuration is invalid');
+  }
+  return parsed.data;
+}
+
+async function assertCloudflareArtifactFiles(
+  projectRoot: string,
+  config: GeneratedWranglerConfig,
+): Promise<void> {
   const distRoot = resolve(projectRoot, 'dist');
   const serverRoot = resolve(distRoot, 'server');
   const mainPath = assertArtifactPath(
@@ -398,13 +457,17 @@ export async function assertCloudflareDeploymentArtifact(
     config.assets.directory,
     'assets',
   );
-  await Promise.all([
-    access(mainPath, constants.R_OK),
-    access(assetsPath, constants.R_OK),
-  ]).catch(() => {
-    throw new Error('Cloudflare Workshop artifact files are unavailable');
-  });
-  return config;
+  try {
+    await Promise.all([
+      access(mainPath, constants.R_OK),
+      access(assetsPath, constants.R_OK),
+    ]);
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop artifact files are unavailable',
+      { cause: error },
+    );
+  }
 }
 
 function wranglerEnvironment(

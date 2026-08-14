@@ -121,14 +121,22 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('keeps Workshop public CORS writes target-explicit and opt-in', () => {
+  it('keeps Workshop bucket CORS writes target-explicit and opt-in', () => {
     expect(workshopPackage.scripts).toMatchObject({
+      'sync:private-cors:preview':
+        'tsx tooling/storage/sync-private-bucket-cors.ts preview',
+      'sync:private-cors:production':
+        'tsx tooling/storage/sync-private-bucket-cors.ts production',
       'sync:public-cors:preview':
         'tsx tooling/storage/sync-public-bucket-cors.ts preview',
       'sync:public-cors:production':
         'tsx tooling/storage/sync-public-bucket-cors.ts production',
     });
     expect(rootPackage.scripts).toMatchObject({
+      'workshop:sync:private-cors:preview':
+        'pnpm --filter @daoyuan/workshop sync:private-cors:preview',
+      'workshop:sync:private-cors:production':
+        'pnpm --filter @daoyuan/workshop sync:private-cors:production',
       'workshop:sync:public-cors:preview':
         'pnpm --filter @daoyuan/workshop sync:public-cors:preview',
       'workshop:sync:public-cors:production':
@@ -137,6 +145,10 @@ describe('monorepo operational safety', () => {
     expect(workshopPackage.scripts?.['sync:public-cors:preview'])
       .not.toContain('--apply');
     expect(workshopPackage.scripts?.['sync:public-cors:production'])
+      .not.toContain('--apply');
+    expect(workshopPackage.scripts?.['sync:private-cors:preview'])
+      .not.toContain('--apply');
+    expect(workshopPackage.scripts?.['sync:private-cors:production'])
       .not.toContain('--apply');
   });
 

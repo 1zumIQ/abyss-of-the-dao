@@ -136,7 +136,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     check(
       'workshop_registry_requests_source',
       sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+        and ${table.sourceEnvelope} ->> 'schemaVersion' = '3'
         and ${sha256Check(table.sourceHash)}`,
     ),
     check(
@@ -168,16 +168,11 @@ export const workshopRegistryPublicationRequests = pgTable(
           and jsonb_typeof(
             ${table.sourceEnvelope} #> '{data,release,artifact,sha256}'
           ) = 'string'
-          and (
-            ${table.sourceEnvelope} ->> 'schemaVersion' = '1'
-            or (
-              ${table.sourceEnvelope} #>> '{data,targetPackage,availability}' = 'available'
-              and ${table.sourceEnvelope} #>> '{data,targetPackage,packageId}'
-                = ${table.sourceEnvelope} #>> '{data,package,packageId}'
-              and ${table.sourceEnvelope} #>> '{data,publisherAuthority,type}'
-                = ${table.sourceEnvelope} #>> '{data,package,type}'
-            )
-          )
+          and ${table.sourceEnvelope} #>> '{data,targetPackage,availability}' = 'available'
+          and ${table.sourceEnvelope} #>> '{data,targetPackage,packageId}'
+            = ${table.sourceEnvelope} #>> '{data,package,packageId}'
+          and ${table.sourceEnvelope} #>> '{data,publisherAuthority,type}'
+            = ${table.sourceEnvelope} #>> '{data,package,type}'
         when 'package_withdrawn' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
@@ -187,17 +182,10 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_withdrawn'
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
-          and case
-            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then
-              ${table.sourceAvailabilityRevision} is null
-              and jsonb_typeof(${table.sourceEnvelope} #> '{data,packageId}') = 'string'
-            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
-              ${table.sourceAvailabilityRevision} is not null
-              and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-                = ${table.sourceAvailabilityRevision}::text
-              and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'withdrawn'
-            else false
-          end
+          and ${table.sourceAvailabilityRevision} is not null
+          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+            = ${table.sourceAvailabilityRevision}::text
+          and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'withdrawn'
         when 'package_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
@@ -208,15 +196,9 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
           and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'available'
-          and case
-            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then
-              ${table.sourceAvailabilityRevision} is null
-            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
-              ${table.sourceAvailabilityRevision} is not null
-              and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
-                = ${table.sourceAvailabilityRevision}::text
-            else false
-          end
+          and ${table.sourceAvailabilityRevision} is not null
+          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+            = ${table.sourceAvailabilityRevision}::text
         when 'release_yanked' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
@@ -228,18 +210,13 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
           and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
             = ${table.sourceAvailabilityRevision}::text
-          and case
-            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
-            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
-              jsonb_typeof(
-                ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
-              ) = 'string'
-              and (
-                ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
-              )::timestamp with time zone = ${table.sourceChangedAt}
-              and ${table.sourceAvailabilityRevision} % 2 = 1
-            else false
-          end
+          and jsonb_typeof(
+            ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
+          ) = 'string'
+          and (
+            ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
+          )::timestamp with time zone = ${table.sourceChangedAt}
+          and ${table.sourceAvailabilityRevision} % 2 = 1
         when 'release_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
@@ -251,18 +228,13 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
           and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
             = ${table.sourceAvailabilityRevision}::text
-          and case
-            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
-            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
-              jsonb_typeof(
-                ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
-              ) = 'string'
-              and (
-                ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
-              )::timestamp with time zone = ${table.sourceChangedAt}
-              and ${table.sourceAvailabilityRevision} % 2 = 0
-            else false
-          end
+          and jsonb_typeof(
+            ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
+          ) = 'string'
+          and (
+            ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
+          )::timestamp with time zone = ${table.sourceChangedAt}
+          and ${table.sourceAvailabilityRevision} % 2 = 0
         when 'publisher_profile_changed' then
           ${table.packageRecordId} is null
           and ${table.releaseId} is null
@@ -277,25 +249,20 @@ export const workshopRegistryPublicationRequests = pgTable(
           ) = 'string'
           and ${table.sourceEnvelope} #>> '{data,publisher,publisherId}'
             = ${table.sourceEnvelope} #>> '{data,publisherId}'
-          and case
-            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
-            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
-              jsonb_typeof(
-                ${table.sourceEnvelope} #> '{data,publicProjectionRevision}'
-              ) = 'number'
-              and ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
-                ~ '^(0|[1-9][0-9]*)$'
-              and (
-                ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
-              )::numeric between 0 and 9007199254740991
-              and jsonb_typeof(
-                ${table.sourceEnvelope} #> '{data,publicProjectionChangedAt}'
-              ) = 'string'
-              and (
-                ${table.sourceEnvelope} #>> '{data,publicProjectionChangedAt}'
-              )::timestamp with time zone = ${table.sourceChangedAt}
-            else false
-          end
+          and jsonb_typeof(
+            ${table.sourceEnvelope} #> '{data,publicProjectionRevision}'
+          ) = 'number'
+          and ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
+            ~ '^(0|[1-9][0-9]*)$'
+          and (
+            ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
+          )::numeric between 0 and 9007199254740991
+          and jsonb_typeof(
+            ${table.sourceEnvelope} #> '{data,publicProjectionChangedAt}'
+          ) = 'string'
+          and (
+            ${table.sourceEnvelope} #>> '{data,publicProjectionChangedAt}'
+          )::timestamp with time zone = ${table.sourceChangedAt}
         else
           ${table.packageRecordId} is null
           and ${table.releaseId} is null
@@ -538,17 +505,12 @@ export const workshopRegistrySnapshots = pgTable(
     }),
     expectedCurrentEtag: text('expected_current_etag'),
     expectedHeadRevision: bigint('expected_head_revision', { mode: 'number' }),
-    currentEtag: text('current_etag'),
+    publishedPointerEtag: text('published_pointer_etag'),
     objectsVerifiedAt: timestamp('objects_verified_at', {
       withTimezone: true,
       mode: 'date',
     }),
-    pointerSwitchedAt: timestamp('pointer_switched_at', {
-      withTimezone: true,
-      mode: 'date',
-    }),
     publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' }),
-    supersededAt: timestamp('superseded_at', { withTimezone: true, mode: 'date' }),
     failedAt: timestamp('failed_at', { withTimezone: true, mode: 'date' }),
     failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
     failureHash: text('failure_hash'),
@@ -610,41 +572,25 @@ export const workshopRegistrySnapshots = pgTable(
         when 'building' then
           ${table.descriptorEnvelope} is null
           and ${table.objectsVerifiedAt} is null
-          and ${table.currentEtag} is null
-          and ${table.pointerSwitchedAt} is null
+          and ${table.publishedPointerEtag} is null
           and ${table.publishedAt} is null
-          and ${table.supersededAt} is null
           and ${table.failedAt} is null
         when 'ready' then
           ${table.descriptorEnvelope} is not null
           and ${table.objectsVerifiedAt} is not null
-          and ${table.currentEtag} is null
-          and ${table.pointerSwitchedAt} is null
+          and ${table.publishedPointerEtag} is null
           and ${table.publishedAt} is null
-          and ${table.supersededAt} is null
           and ${table.failedAt} is null
-        when 'current' then
+        when 'published' then
           ${table.descriptorEnvelope} is not null
           and ${table.objectsVerifiedAt} is not null
-          and ${table.currentEtag} is not null
-          and ${table.pointerSwitchedAt} is not null
+          and ${table.publishedPointerEtag} is not null
           and ${table.publishedAt} is not null
-          and ${table.supersededAt} is null
-          and ${table.failedAt} is null
-        when 'superseded' then
-          ${table.descriptorEnvelope} is not null
-          and ${table.objectsVerifiedAt} is not null
-          and ${table.currentEtag} is not null
-          and ${table.pointerSwitchedAt} is not null
-          and ${table.publishedAt} is not null
-          and ${table.supersededAt} is not null
           and ${table.failedAt} is null
         else
           ${table.failedAt} is not null
-          and ${table.currentEtag} is null
-          and ${table.pointerSwitchedAt} is null
+          and ${table.publishedPointerEtag} is null
           and ${table.publishedAt} is null
-          and ${table.supersededAt} is null
       end`,
     ),
     check(
@@ -692,19 +638,8 @@ export const workshopRegistrySnapshots = pgTable(
       .on(table.trustDomain, table.generation),
     unique('workshop_registry_snapshots_id_generation_unique')
       .on(table.snapshotId, table.generation),
-    unique('workshop_registry_snapshots_head_identity_unique').on(
-      table.snapshotId,
-      table.trustDomain,
-      table.environment,
-      table.generation,
-      table.indexPathname,
-      table.indexSha256,
-      table.descriptorHash,
-      table.currentEtag,
-    ),
-    uniqueIndex('workshop_registry_snapshots_current_unique')
-      .on(table.trustDomain)
-      .where(sql`${table.status} = 'current'`),
+    unique('workshop_registry_snapshots_head_identity_unique')
+      .on(table.trustDomain, table.snapshotId),
     index('workshop_registry_snapshots_status_idx')
       .on(table.environment, table.status, table.generation),
   ],
@@ -714,13 +649,7 @@ export const workshopRegistryHeads = pgTable(
   'workshop_registry_heads',
   {
     trustDomain: text('trust_domain').primaryKey(),
-    environment: workshopBlobEnvironment('environment').notNull(),
     snapshotId: uuid('snapshot_id').notNull(),
-    generation: bigint('generation', { mode: 'bigint' }).notNull(),
-    indexPathname: text('index_pathname').notNull(),
-    indexSha256: text('index_sha256').notNull(),
-    descriptorHash: text('descriptor_hash').notNull(),
-    currentEtag: text('current_etag').notNull(),
     revision: bigint('revision', { mode: 'number' }).notNull().default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
       .notNull()
@@ -728,42 +657,17 @@ export const workshopRegistryHeads = pgTable(
   },
   (table) => [
     check(
-      'workshop_registry_heads_environment',
-      sql`${table.trustDomain} = ${table.environment}::text`,
-    ),
-    check('workshop_registry_heads_generation', sql`${table.generation} > 0`),
-    check(
-      'workshop_registry_heads_hashes',
-      sql`${sha256Check(table.indexSha256)} and ${sha256Check(table.descriptorHash)}`,
-    ),
-    check(
       'workshop_registry_heads_revision',
       jsSafeNonnegativeIntegerCheck(table.revision),
     ),
     foreignKey({
       name: 'workshop_registry_heads_snapshot_fk',
-      columns: [
-        table.snapshotId,
-        table.trustDomain,
-        table.environment,
-        table.generation,
-        table.indexPathname,
-        table.indexSha256,
-        table.descriptorHash,
-        table.currentEtag,
-      ],
+      columns: [table.trustDomain, table.snapshotId],
       foreignColumns: [
-        workshopRegistrySnapshots.snapshotId,
         workshopRegistrySnapshots.trustDomain,
-        workshopRegistrySnapshots.environment,
-        workshopRegistrySnapshots.generation,
-        workshopRegistrySnapshots.indexPathname,
-        workshopRegistrySnapshots.indexSha256,
-        workshopRegistrySnapshots.descriptorHash,
-        workshopRegistrySnapshots.currentEtag,
+        workshopRegistrySnapshots.snapshotId,
       ],
     }).onDelete('restrict'),
-    unique('workshop_registry_heads_environment_unique').on(table.environment),
     unique('workshop_registry_heads_snapshot_unique').on(table.snapshotId),
   ],
 );

@@ -97,28 +97,12 @@ export function decodePersistedPublicationFailure(
   return publicationFailureCodec.decode(persisted);
 }
 
-/**
- * V1 has no nested catalog identity. V2 verifies its raw catalog before the
- * build-plan codec may strip same-version additions from either envelope.
- */
+/** Verifies the current plan and its nested catalog before decoding. */
 export function decodePersistedPublicationBuildPlan(
   persisted: unknown,
   expectedHash: string,
 ) {
-  requireHash(
-    persisted,
-    expectedHash,
-    'PUBLICATION_BUILD_PLAN_HASH_MISMATCH',
-  );
-  const version = z.object({ schemaVersion: z.number().int() }).parse(persisted).schemaVersion;
-  if (version === 2) {
-    const wire = publicationBuildPlanIdentityWireSchema.parse(persisted);
-    requireHash(
-      wire.data.approvalCatalog,
-      wire.data.approvalCatalogHash,
-      'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH',
-    );
-  }
+  requireCurrentBuildPlanWire(persisted, expectedHash);
   return publicationBuildPlanReadCodec.decode(persisted);
 }
 

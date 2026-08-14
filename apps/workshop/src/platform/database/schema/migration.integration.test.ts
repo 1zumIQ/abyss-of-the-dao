@@ -55,7 +55,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(15);
+    expect(migrations.rows[0]?.count).toBe(2);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -754,7 +754,7 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
   });
 
-  it('enforces fresh upload retention and immutable reservation facts', async () => {
+  it('enforces bounded upload retention and immutable reservation facts', async () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
@@ -775,15 +775,20 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     const retained = await database.query<{
       declared_byte_length: number;
-      retention_policy_version: number;
+      retention_hours: number;
+      raw_reconcile_matches_expiry: boolean;
     }>(`
-      select declared_byte_length::int, retention_policy_version::int
+      select declared_byte_length::int,
+        extract(epoch from (expires_at - created_at))::int / 3600
+          as retention_hours,
+        raw_reconcile_until_at = expires_at as raw_reconcile_matches_expiry
       from workshop_image_upload_intents
       where upload_intent_id = $1
     `, [uploadIntentId]);
     expect(retained.rows).toEqual([{
       declared_byte_length: 1024,
-      retention_policy_version: 2,
+      retention_hours: 6,
+      raw_reconcile_matches_expiry: true,
     }]);
 
     await expect(database.exec(`
@@ -791,26 +796,6 @@ describe('Workshop PostgreSQL foundation', () => {
       set declared_byte_length = 2048
       where upload_intent_id = '${uploadIntentId}'
     `)).rejects.toThrow('Workshop image upload intent identity is immutable');
-
-    await expect(database.exec(`
-      insert into workshop_image_upload_intents (
-        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
-        environment, quarantine_pathname, retention_policy_version,
-        declared_byte_length, reserved_bytes, private_object_id,
-        upload_token_expires_at, expires_at, raw_reconcile_until_at
-      ) values (
-        '01890d57-02d8-7cc1-98a1-123456789ba3',
-        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview',
-        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba3/source', 1,
-        1024, ${imageUploadPeakReservationBytes(1024)},
-        '01890d57-02d8-7cc1-98a1-123456789ba5',
-        now() + interval '5 minutes', now() + interval '6 hours',
-        now() + interval '6 hours'
-      )
-    `)).rejects.toThrow(
-      'New Workshop image uploads require the current retention policy',
-    );
 
     await expect(database.exec(`
       insert into workshop_image_upload_intents (

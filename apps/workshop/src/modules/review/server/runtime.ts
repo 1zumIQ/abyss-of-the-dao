@@ -8,15 +8,10 @@ import {
   resolveWorkshopPublicationRuntimeComponents,
 } from '@/modules/publication/server/runtime-configuration';
 import {
-  createWorkshopPublicationRequestDispatchService,
-  getWorkshopPublicationRequestDispatchService,
-} from '@/modules/publication/server/request-orchestration-runtime';
-import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createWorkshopPublicationWorkflowDispatcher,
-} from '#workshop/provider/publication-workflow';
+import { createRuntimeWorkshopWorkflowDispatchService } from '@/platform/workflow-dispatch';
+import { workshopWorkflowDispatchProvider } from '#workshop/provider/workflow-dispatch-provider';
 import {
   activeWorkshopValidationRuleset,
 } from '@/modules/validation/server/active-ruleset';
@@ -53,9 +48,10 @@ export function createWorkshopReviewRuntime(
   const planSelection = environment === process.env
     ? getWorkshopPublicationPlanSelection()
     : resolveWorkshopPublicationRuntimeComponents(environment).planSelection;
-  const dispatchService = environment === process.env
-    ? getWorkshopPublicationRequestDispatchService()
-    : createWorkshopPublicationRequestDispatchService(environment);
+  const workflowDispatch = createRuntimeWorkshopWorkflowDispatchService(
+    workshopWorkflowDispatchProvider,
+    environment,
+  );
   const blobPlatform = createWorkshopBlobPlatform(
     resolveWorkshopBlobProviderConfig(environment),
   );
@@ -78,10 +74,8 @@ export function createWorkshopReviewRuntime(
     currentRuleset: activeWorkshopValidationRuleset.descriptor,
   });
   return createWorkshopReviewRequestService(requestIdentity, review, {
-    dispatchRegisteredAttempt(releasePublicationId) {
-      return createWorkshopPublicationWorkflowDispatcher(
-        dispatchService,
-      ).dispatchRegisteredAttempt(releasePublicationId);
+    async dispatchRegisteredAttempt(releasePublicationId) {
+      await workflowDispatch.dispatch({ kind: 'publication', releasePublicationId });
     },
   });
 }

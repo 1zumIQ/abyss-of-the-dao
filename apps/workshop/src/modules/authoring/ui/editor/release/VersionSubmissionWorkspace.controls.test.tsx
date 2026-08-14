@@ -1,0 +1,367 @@
+/** @vitest-environment jsdom */
+
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  WorkshopAuthoringEditorReadModelV1,
+  WorkshopAuthoringValidationFindingsPageV1,
+  WorkshopAuthoringValidationReadModelV1,
+} from '@/modules/authoring/domain';
+import { WorkshopDataProvider } from '@/modules/client-data';
+import type { ValidationFindingV1 } from '@/modules/content/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+
+import { AuthoringIssuesProvider } from '../AuthoringIssues';
+import { DraftEditorProvider } from '../../state';
+import { VersionSubmissionWorkspace } from './VersionSubmissionWorkspace';
+
+const api = vi.hoisted(() => ({
+  getEditorShell: vi.fn(),
+  startValidation: vi.fn(),
+  submitDraft: vi.fn(),
+  createNextVersionDraft: vi.fn(),
+  deleteUnpublishedPackage: vi.fn(),
+  getDraftDiff: vi.fn(),
+  getValidationRun: vi.fn(),
+  getValidationFindings: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, prefetch: _prefetch, ...props }: {
+    href: string;
+    children: React.ReactNode;
+    prefetch?: boolean;
+  }) => <a href={href} {...props}>{children}</a>,
+}));
+
+vi.mock('../../api/editor-shell', () => ({ getEditorShell: api.getEditorShell }));
+vi.mock('../../api/release', () => ({
+  getDraftDiff: api.getDraftDiff,
+  getValidationRun: api.getValidationRun,
+  startValidation: api.startValidation,
+  submitDraft: api.submitDraft,
+}));
+vi.mock('../../api/packages', () => ({
+  createNextVersionDraft: api.createNextVersionDraft,
+  deleteUnpublishedPackage: api.deleteUnpublishedPackage,
+}));
+vi.mock('../../api/validation-findings', () => ({
+  getValidationFindings: api.getValidationFindings,
+}));
+vi.mock('../data/release-data', () => ({
+  useDraftDiffProjection: () => ({
+    data: undefined,
+    error: undefined,
+    isLoading: false,
+  }),
+  useValidationRunPolling: () => ({
+    data: undefined,
+    stopped: false,
+    retry: vi.fn(),
+  }),
+}));
+
+const draftId = '01890d57-02d8-7cc1-98a1-123456789a00';
+const runId = '01890d57-02d8-7cc1-98a1-123456789a02';
+const evidenceRunId = '01890d57-02d8-7cc1-98a1-123456789a03';
+const submittedAt = '2026-07-19T10:00:00.000Z';
+
+function readModelRun(
+  overrides?: Partial<WorkshopAuthoringValidationReadModelV1>,
+): WorkshopAuthoringValidationReadModelV1 {
+  return {
+    purpose: 'draft_gate',
+    validationRunId: runId,
+    revision: 7,
+    rulesetVersion: 'workshop-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    queuedAt: '2026-07-19T08:00:00.000Z',
+    status: 'completed',
+    startedAt: '2026-07-19T08:00:01.000Z',
+    completedAt: '2026-07-19T08:00:02.000Z',
+    summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
+    canSubmit: true,
+    ...overrides,
+  } as WorkshopAuthoringValidationReadModelV1;
+}
+
+function evidenceRun(): WorkshopAuthorValidationRunTransportV1 {
+  return {
+    purpose: 'submission_evidence',
+    validationRunId: evidenceRunId,
+    revision: 8,
+    rulesetVersion: 'workshop-v1',
+    matchesDraftRevision: true,
+    staleReasons: [],
+    isStale: false,
+    status: 'completed',
+    summary: { errorCount: 0, warningCount: 0, infoCount: 0, gate: 'passed' },
+    canSubmit: false,
+  };
+}
+
+function editorModel(
+  overrides: Partial<WorkshopAuthoringEditorReadModelV1> = {},
+): WorkshopAuthoringEditorReadModelV1 {
+  return {
+    package: {
+      packageRecordId: '01890d57-02d8-7cc1-98a1-123456789a01',
+      packageId: 'pkg-test-mod',
+      packageType: 'mod',
+      slug: 'test-mod',
+      removedAt: null,
+    },
+    workflowStatus: 'draft',
+    draft: {
+      draftId,
+      revision: 7,
+      frozen: false,
+      updatedAt: '2026-07-19T09:00:00.000Z',
+    },
+    contentSummary: {
+      dependencyCount: 0,
+      conflictCount: 0,
+      entryCount: 2,
+      assetCount: 1,
+      styleCount: 0,
+      hasReadme: false,
+    },
+    baseRelease: null,
+    latestRelease: null,
+    validation: null,
+    submission: null,
+    rejection: null,
+    publication: null,
+    permissions: {
+      canEdit: true,
+      canValidate: true,
+      canSubmit: true,
+      canDeletePackage: true,
+      canCreateRejectedRevision: false,
+      canCreateNextVersion: true,
+      canViewPrivateAssets: true,
+    },
+    ...overrides,
+  };
+}
+
+function finding(message: string): ValidationFindingV1 {
+  return {
+    source: 'validation',
+    ruleId: 'test-rule',
+    ruleVersion: '1',
+    code: 'test_finding',
+    severity: 'error',
+    message,
+    locator: {
+      area: 'package',
+      target: { kind: 'package' },
+      pointer: '/summary',
+    },
+    relatedLocators: [],
+  };
+}
+
+function findingsPage(
+  findings: ValidationFindingV1[],
+): WorkshopAuthoringValidationFindingsPageV1 {
+  return {
+    validationRunId: runId,
+    findings,
+    total: findings.length,
+    nextOffset: null,
+  };
+}
+
+function renderWorkspace(editor: WorkshopAuthoringEditorReadModelV1 = editorModel()) {
+  return render(
+    <WorkshopDataProvider>
+      <DraftEditorProvider draftId={draftId} revision={editor.draft.revision}>
+        <AuthoringIssuesProvider editor={editor}>
+          <VersionSubmissionWorkspace editor={editor} />
+        </AuthoringIssuesProvider>
+      </DraftEditorProvider>
+    </WorkshopDataProvider>,
+  );
+}
+
+describe('VersionSubmissionWorkspace release controls', () => {
+  it('keeps the release actions enabled for an editable draft', () => {
+    renderWorkspace();
+
+    expect(screen.getByRole('button', { name: '开始校验' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+  });
+
+  it('disables the release actions while the draft is frozen', () => {
+    renderWorkspace(editorModel({
+      workflowStatus: 'submitted',
+      draft: {
+        draftId,
+        revision: 8,
+        frozen: true,
+        updatedAt: '2026-07-19T10:01:00.000Z',
+      },
+      submission: {
+        submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+        version: '1.2.0',
+        submittedAt,
+      },
+    }));
+
+    expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+  });
+
+  it('freezes the release actions and reports the outcome after submitting', async () => {
+    api.submitDraft.mockResolvedValue({
+      outcome: 'submitted',
+      submission: {
+        submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+        version: '1.2.0',
+        workItemStatus: 'awaiting_review',
+        submittedAt,
+        changed: true,
+      },
+      validation: evidenceRun(),
+    });
+    api.getEditorShell.mockResolvedValue({
+      draft: {
+        draftId,
+        revision: 8,
+        frozen: true,
+        updatedAt: '2026-07-19T10:01:00.000Z',
+      },
+      workflowStatus: 'submitted',
+      validation: null,
+      submission: {
+        submissionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+        version: '1.2.0',
+        submittedAt,
+      },
+      rejection: null,
+      publication: null,
+    });
+    api.getValidationFindings.mockResolvedValue({
+      validationRunId: evidenceRunId,
+      findings: [],
+      total: 0,
+      nextOffset: null,
+    });
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+
+    const notice = await screen.findByText('已提交审核；当前草稿已冻结为只读。');
+    expect(notice).toHaveAttribute('data-tone', 'success');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '开始校验' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '提交审核' })).toBeDisabled();
+    });
+    expect(screen.getByText('提交时校验通过')).toBeInTheDocument();
+  });
+
+  it('reports a failed submission with an error tone in the notice slot', async () => {
+    api.submitDraft.mockResolvedValue({
+      outcome: 'validation_failed',
+      validation: {
+        purpose: 'draft_gate',
+        validationRunId: runId,
+        revision: 7,
+        rulesetVersion: 'workshop-v1',
+        matchesDraftRevision: true,
+        staleReasons: [],
+        isStale: false,
+        status: 'failed',
+        failure: {
+          code: 'rule_execution_failed',
+          message: '校验服务无法完成本次检查。',
+          retryable: true,
+        },
+        canSubmit: false,
+      },
+    });
+    api.getEditorShell.mockResolvedValue({
+      draft: {
+        draftId,
+        revision: 7,
+        frozen: false,
+        updatedAt: '2026-07-19T09:00:00.000Z',
+      },
+      workflowStatus: 'draft',
+      validation: null,
+      submission: null,
+      rejection: null,
+      publication: null,
+    });
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '提交审核' }));
+
+    const notice = await screen.findByText('校验服务无法完成本次检查。');
+    expect(notice).toHaveAttribute('data-tone', 'error');
+    expect(screen.getByRole('button', { name: '提交审核' })).toBeEnabled();
+  });
+
+  it('renders the reserved notice slot without a message by default', () => {
+    renderWorkspace();
+
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('renders no findings section before a validation report exists', () => {
+    const { container } = renderWorkspace();
+
+    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
+    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
+  });
+
+  it('renders no findings section while a validation run is queued', () => {
+    const { container } = renderWorkspace(editorModel({
+      validation: readModelRun({ status: 'queued', canSubmit: false }),
+    }));
+
+    expect(screen.getByText('已排队')).toBeInTheDocument();
+    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
+  });
+
+  it('renders no findings section when a completed report has no issues', async () => {
+    api.getValidationFindings.mockResolvedValue(findingsPage([]));
+    const { container } = renderWorkspace(editorModel({ validation: readModelRun() }));
+
+    expect(await screen.findByText('校验通过')).toBeInTheDocument();
+    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
+  });
+
+  it('shows the findings error when loading fails', async () => {
+    api.getValidationFindings.mockRejectedValue(new Error('network down'));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
+
+    expect(await screen.findByText('无法载入校验问题')).toBeInTheDocument();
+  });
+
+  it('lists findings from a completed report', async () => {
+    api.getValidationFindings.mockResolvedValue(findingsPage([finding('条目内容与封面不符。')]));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
+
+    expect(await screen.findByText('条目内容与封面不符。')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /前往/ })).toBeInTheDocument();
+  });
+});

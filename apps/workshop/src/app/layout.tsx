@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
+import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
@@ -21,7 +22,10 @@ export default function WorkshopRootLayout({ children }: { children: ReactNode }
     <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <ThemeProvider>
-          <NuqsAdapter>{children}</NuqsAdapter>
+          <NuqsAdapter>
+            {children}
+            <ScrollToTopOnNavigation />
+          </NuqsAdapter>
         </ThemeProvider>
       </body>
     </html>

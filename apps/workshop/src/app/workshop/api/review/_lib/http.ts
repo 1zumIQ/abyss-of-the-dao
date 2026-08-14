@@ -14,6 +14,7 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION =
   WorkshopReviewProtocolSchemaVersion;
@@ -228,18 +229,26 @@ export function workshopReviewHttpError(
   });
 }
 
-export function mapWorkshopReviewHttpError(error: unknown): Response {
+export function projectWorkshopReviewHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopReviewHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopReviewError) {
     const parsedCode = workshopReviewErrorCodeSchema.safeParse(error.code);
-    if (parsedCode.success) return workshopReviewHttpError(parsedCode.data);
+    if (parsedCode.success) code = parsedCode.data;
   }
-  if (error instanceof WorkshopIdentityError) {
+  else if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopReviewHttpError('AUTHENTICATION_REQUIRED');
+      code = 'AUTHENTICATION_REQUIRED';
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopReviewHttpError('FORBIDDEN');
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
     }
   }
-  return workshopReviewHttpError('SERVICE_UNAVAILABLE');
+  const response = workshopReviewHttpError(code);
+  return Object.freeze({ response, code, status: response.status });
+}
+
+export function mapWorkshopReviewHttpError(error: unknown): Response {
+  return projectWorkshopReviewHttpError(error).response;
 }

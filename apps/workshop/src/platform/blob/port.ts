@@ -39,6 +39,8 @@ export type WorkshopBlobWrite = Readonly<{
   contentType: string;
   contentDisposition: string;
   etag: string;
+  /** Present only when the provider verified the write against this SHA-256. */
+  verifiedSha256?: string;
 }>;
 
 export type WorkshopPublicBlobWrite = WorkshopBlobWrite & Readonly<{
@@ -57,6 +59,8 @@ export type PutWorkshopBlobInput = Readonly<{
   contentType: string;
   cacheControlMaxAge: number;
   maximumSizeInBytes: number;
+  /** Optional lowercase content digest for providers with integrity-constrained writes. */
+  expectedSha256?: string;
   signal?: AbortSignal;
 }>;
 
@@ -187,8 +191,23 @@ export type WorkshopClientUploadResult =
   | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
   | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>;
 
+export type WorkshopClientUploadGrantRequest = Readonly<{
+  request: Request;
+  uploadPolicy: WorkshopClientUploadPolicy;
+  contentType: string;
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopClientUploadGrant = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.generate-client-token' }>
+>;
+
 export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'> & Readonly<{
   access: 'private';
+  issueUploadGrant: (
+    input: WorkshopClientUploadGrantRequest,
+  ) => Promise<WorkshopClientUploadGrant>;
   handleUpload: (input: WorkshopClientUploadRequest) => Promise<WorkshopClientUploadResult>;
 }>;
 

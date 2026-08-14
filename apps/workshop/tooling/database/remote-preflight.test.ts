@@ -12,6 +12,7 @@ function session(
     database?: string;
     serverVersionNum?: string;
     tableCount?: string;
+    transactionReadOnly?: 'off' | 'on';
   }> = {},
 ): WorkshopRemoteDatabasePreflightSession {
   return {
@@ -23,9 +24,10 @@ function session(
             serverVersion: '17.10',
             serverVersionNum: overrides.serverVersionNum ?? '170010',
             currentDatabase: overrides.database ?? 'workshop_preview',
+            currentRole: 'workshop_owner',
             currentSchema: 'public',
             inRecovery: false,
-            transactionReadOnly: 'off',
+            transactionReadOnly: overrides.transactionReadOnly ?? 'off',
             hasPublicUsage: true,
             hasPublicCreate: true,
             hasDatabaseCreate: true,
@@ -141,6 +143,24 @@ describe('Workshop remote database preflight', () => {
       expectedDatabaseName: 'workshop_preview',
       providerProjectId: 'project-preview-1',
     })).rejects.toThrow('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH');
+  });
+
+  it('accepts a read-only target only for an explicit owned-fence read', async () => {
+    const readOnlySession = session({ transactionReadOnly: 'on' });
+    const input = {
+      target: 'preview' as const,
+      expectedDatabaseName: 'workshop_preview',
+      providerProjectId: 'project-preview-1',
+    };
+
+    await expect(readWorkshopRemoteDatabasePreflight(
+      readOnlySession,
+      input,
+    )).rejects.toThrow('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH');
+    await expect(readWorkshopRemoteDatabasePreflight(
+      readOnlySession,
+      { ...input, requiredAccess: 'read-only' },
+    )).resolves.toEqual(expect.objectContaining({ schemaVersion: 1 }));
   });
 
   it('rejects invalid provider identity and catalog count drift before reporting', async () => {

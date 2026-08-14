@@ -126,6 +126,9 @@ function blobPlatform() {
       throw new Error('Unexpected private Blob write');
     },
     delete: unsupportedDelete,
+    issueUploadGrant: async () => {
+      throw new Error('Unexpected upload grant');
+    },
     handleUpload: async () => {
       throw new Error('Unexpected upload handling');
     },

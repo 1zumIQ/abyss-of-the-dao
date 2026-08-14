@@ -19,6 +19,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION =
   WorkshopModerationProtocolSchemaVersion;
@@ -157,16 +158,32 @@ export function workshopModerationHttpError(
   });
 }
 
-export function mapWorkshopModerationHttpError(error: unknown): Response {
+export function projectWorkshopModerationHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopModerationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopModerationError) {
     const parsed = workshopModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) return workshopModerationHttpError(parsed.data);
+    if (parsed.success) code = parsed.data;
   }
-  if (error instanceof WorkshopReleaseModerationError) {
+  else if (error instanceof WorkshopReleaseModerationError) {
     const parsed = workshopReleaseModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) return workshopModerationHttpError(parsed.data);
+    if (parsed.success) code = parsed.data;
   }
-  const accessCode = workshopAdministrationAccessHttpErrorCode(error);
-  if (accessCode) return workshopModerationHttpError(accessCode);
-  return workshopModerationHttpError('SERVICE_UNAVAILABLE');
+  else {
+    const accessCode = workshopAdministrationAccessHttpErrorCode(error);
+    if (accessCode) code = accessCode;
+  }
+  const publicCode = code === 'PACKAGE_NOT_FOUND' || code === 'RELEASE_NOT_FOUND'
+    ? 'NOT_FOUND'
+    : code === 'MODERATION_DATA_INTEGRITY_FAILED'
+      || code === 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED'
+      ? 'SERVICE_UNAVAILABLE'
+      : code;
+  const response = workshopModerationHttpError(code);
+  return Object.freeze({ response, code: publicCode, status: response.status });
+}
+
+export function mapWorkshopModerationHttpError(error: unknown): Response {
+  return projectWorkshopModerationHttpError(error).response;
 }

@@ -19,6 +19,7 @@ import {
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   AccessibleSortableItem,
@@ -30,7 +31,6 @@ import {
   ConfirmDialog,
   PromptDialog,
 } from '../../components/confirm-dialog';
-import { HelpHint } from '../../components/help-hint';
 import {
   convertEntry,
   createEntry,
@@ -396,7 +396,7 @@ function EntryEditor({
             <Field>
               <div className="c-entries-field-label-row">
                 <FieldLabel id={`${idPrefix}-portrait-label`}>主肖像</FieldLabel>
-                <HelpHint label="主肖像">从「图片与样式」中已经上传的图片里选择。</HelpHint>
+                <WorkshopHelpHint label="主肖像">从「图片与样式」中已经上传的图片里选择。</WorkshopHelpHint>
               </div>
               <PortraitImagePicker
                 id={`${idPrefix}-portrait`}
@@ -465,7 +465,7 @@ function EntryEditor({
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
                 <h4 id={`entry-${initial.entryId}-worldbook`}>角色知识</h4>
-                <HelpHint label="角色知识">这些内容会像普通世界书一样参与关键词匹配并注入对话。</HelpHint>
+                <WorkshopHelpHint label="角色知识">这些内容会像普通世界书一样参与关键词匹配并注入对话。</WorkshopHelpHint>
               </div>
             </div>
             <WorldbookFields
@@ -965,7 +965,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       <header className="c-entries-head">
         <div className="c-entries-head__copy">
           <h2 id="entries-title">内容条目</h2>
-          <p>管理世界书、角色与正则条目，拖拽调整顺序。</p>
+          <WorkshopHelpHint label="内容条目">
+            管理世界书、角色与正则条目，拖拽调整顺序。
+          </WorkshopHelpHint>
         </div>
         <Badge variant="outline">{entries.length}</Badge>
       </header>

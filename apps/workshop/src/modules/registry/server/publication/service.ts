@@ -34,14 +34,12 @@ import {
   WORKSHOP_COVER_ASSET_PATH,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
-  migrateRegistryAvailablePackageReleaseV1ToCurrent,
   registryAvailablePackageReleaseSchemaV3,
   releaseDocumentWireSchemaV2,
   registryContentBaseUrlSchema,
   registryAvailablePackageSchemaV3,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  registrySnapshotPublicationSourceEnvelopeSchemaV1,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
@@ -478,7 +476,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const pointer = await readCurrentPointer();
     if (
       pointer === null
-      || snapshot.status !== 'current'
+      || snapshot.status !== 'published'
       || snapshot.descriptor === null
       || snapshot.snapshotId !== head.snapshotId
       || pointer.etag !== head.currentEtag
@@ -530,7 +528,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   ): Promise<VerifiedRegistryIndex> {
     const descriptor = snapshot.descriptor;
     if (
-      snapshot.status !== 'superseded'
+      snapshot.status !== 'published'
       || descriptor === null
       || descriptor.trustDomain !== signingKeys.trustDomain
       || descriptor.contentBaseUrl !== contentBaseUrl
@@ -639,9 +637,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const release = pkg?.releases.find(({ version }) => (
       version === source.release.version
     ));
-    const expectedRelease = 'thumbnail' in source.release
-      ? registryAvailablePackageReleaseSchemaV3.parse(source.release)
-      : migrateRegistryAvailablePackageReleaseV1ToCurrent(source.release);
+    const expectedRelease = registryAvailablePackageReleaseSchemaV3.parse(
+      source.release,
+    );
     if (
       pkg === undefined
       || pkg.type !== source.package.type
@@ -843,28 +841,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       request.kind !== 'release_published'
       || request.source.kind !== 'release_published'
     ) return false;
-    if (!('sourceSchemaVersion' in request.source)) {
-      return exactCanonical(request.sourceEnvelope, projection.sourceEnvelope);
-    }
-    const { thumbnail, ...legacyRelease } = projection.source.release;
-    void thumbnail;
-    const legacyEnvelope = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
-      schemaVersion: 1,
-      data: {
-        kind: projection.source.kind,
-        releasePublicationId: projection.source.releasePublicationId,
-        plannedReleaseId: projection.source.plannedReleaseId,
-        package: projection.source.package,
-        release: {
-          ...legacyRelease,
-          artifact: {
-            pathname: projection.finalization.artifact.pathname,
-            ...legacyRelease.artifact,
-          },
-        },
-      },
-    });
-    return exactCanonical(request.sourceEnvelope, legacyEnvelope);
+    return exactCanonical(request.sourceEnvelope, projection.sourceEnvelope);
   }
 
   async function projectReleasePublicationInTransaction(
@@ -1117,10 +1094,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const decodedSource = registrySnapshotPublicationSourceCodec.decode(
       input.sourceEnvelope,
     ).data;
-    if (
-      decodedSource.kind === 'release_published'
-      || 'sourceSchemaVersion' in decodedSource
-    ) {
+    if (decodedSource.kind === 'release_published') {
       throw serviceError(
         'REGISTRY_MAINTENANCE_REQUEST_INVALID',
         'source_integrity',
@@ -1624,10 +1598,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     if (
       state.state !== 'already_finalized'
       || state.request.requestId !== request.requestId
-      || (
-        state.snapshot.status !== 'current'
-        && state.snapshot.status !== 'superseded'
-      )
+      || state.snapshot.status !== 'published'
       || state.snapshot.descriptor === null
       || request.plannedReleaseId === null
     ) {
@@ -1639,15 +1610,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
     let verifiedIndex: VerifiedRegistryIndex;
-    if (state.snapshot.status === 'current') {
-      if (state.head === null) {
-        throw serviceError(
-          'REGISTRY_CURRENT_POINTER_UNCERTAIN',
-          'finalization',
-          true,
-          'Registry current pointer state requires reconciliation',
-        );
-      }
+    if (state.head?.snapshotId === state.snapshot.snapshotId) {
       verifiedIndex = (await readVerifiedCurrentIndex(
         state.head,
         state.snapshot,

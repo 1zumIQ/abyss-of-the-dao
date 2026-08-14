@@ -1,0 +1,33 @@
+export type {
+  SanitizedWorkshopError,
+  SanitizedWorkshopFailure,
+  WorkshopFailureBoundary,
+  WorkshopFailureContext,
+  WorkshopFailureEnvironment,
+  WorkshopFailureRuntime,
+  WorkshopFailureSubsystem,
+} from './contract';
+export {
+  sanitizedWorkshopErrorSchema,
+  sanitizedWorkshopFailureSchema,
+  WORKSHOP_FAILURE_SCHEMA_VERSION,
+} from './contract';
+export {
+  readWorkshopBrowserSentryDsn,
+  readWorkshopFailureEnvironment,
+  readWorkshopSentryDsn,
+} from './environment';
+export type {
+  WorkshopHttpFailureOutcome,
+  WorkshopHttpFailureReporter,
+} from './http';
+export { reportWorkshopHttpFailure } from './http';
+export {
+  createSanitizedWorkshopFailure,
+  isErrorObject,
+  markWorkshopErrorReported,
+  normalizeSanitizedWorkshopError,
+  projectWorkshopError,
+  wasWorkshopErrorReported,
+} from './sanitizer';
+export { sanitizeWorkshopSentryEvent } from './sentry-privacy';

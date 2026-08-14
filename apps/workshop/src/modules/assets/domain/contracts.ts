@@ -168,6 +168,7 @@ const beginImageUploadCommandDataSchemaV2 = z.object({
     .positive()
     .max(WORKSHOP_RAW_IMAGE_MAX_BYTES)
     .safe(),
+  declaredMediaType: workshopSourceImageMediaTypeSchema.optional(),
   purpose: workshopImageUploadPurposeSchema,
 });
 
@@ -213,6 +214,13 @@ export const normalizeImageUploadCommandCodec = createVersionedEnvelopeCodec({
   ]),
   migrate: (persisted) => persisted.data,
 });
+
+export const cancelImageUploadCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersionV1,
+  z.object({
+    uploadIntentId: workshopImageUploadIntentIdSchema,
+  }),
+);
 
 const attachNormalizedImageOperationSchemaV1 = z.discriminatedUnion('kind', [
   z.object({
@@ -276,7 +284,7 @@ export const getDraftAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-const begunImageUploadDataSchemaV1 = z.object({
+const begunImageUploadDataShape = {
   uploadIntentId: workshopImageUploadIntentIdSchema,
   serverChosenUploadPathname: z.string().max(240),
   status: z.literal('reserved'),
@@ -291,7 +299,12 @@ const begunImageUploadDataSchemaV1 = z.object({
     z.literal('image/png'),
     z.literal('image/webp'),
   ]),
-}).superRefine((result, context) => {
+};
+
+function validateBegunImageUploadPathname(
+  result: Readonly<{ uploadIntentId: string; serverChosenUploadPathname: string }>,
+  context: z.RefinementCtx,
+): void {
   if (result.serverChosenUploadPathname !== `quarantine/${result.uploadIntentId}/source`) {
     context.addIssue({
       code: 'custom',
@@ -299,7 +312,15 @@ const begunImageUploadDataSchemaV1 = z.object({
       message: 'Upload pathname must be the server-owned quarantine path for this intent',
     });
   }
-});
+}
+
+const begunImageUploadDataSchemaV1 = z.object(begunImageUploadDataShape)
+  .superRefine(validateBegunImageUploadPathname);
+
+const begunImageUploadDataSchemaV2 = z.object({
+  ...begunImageUploadDataShape,
+  uploadGrant: z.string().min(1).max(16_384).optional(),
+}).superRefine(validateBegunImageUploadPathname);
 
 export const begunImageUploadSchemaV1 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersionV1,
@@ -308,7 +329,16 @@ export const begunImageUploadSchemaV1 = createEnvelopeSchema(
 
 export const begunImageUploadSchemaV2 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
-  begunImageUploadDataSchemaV1,
+  begunImageUploadDataSchemaV2,
+);
+
+export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersionV1,
+  z.object({
+    uploadIntentId: workshopImageUploadIntentIdSchema,
+    status: z.literal('cancellation_requested'),
+    reservationReleaseAfter: z.iso.datetime({ offset: true }),
+  }),
 );
 
 export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
@@ -458,6 +488,7 @@ export type NormalizeImageUploadCommandV1 = z.infer<
 export type NormalizeImageUploadCommandV2 = z.infer<
   typeof normalizeImageUploadCommandSchemaV2
 >;
+export type CancelImageUploadCommandV1 = z.infer<typeof cancelImageUploadCommandSchemaV1>;
 export type AttachNormalizedImageCommandV1 = z.infer<
   typeof attachNormalizedImageCommandSchemaV1
 >;
@@ -472,6 +503,7 @@ export type GetDraftAssetPreviewCommandV1 = z.infer<
 >;
 export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
 export type BegunImageUploadV2 = z.infer<typeof begunImageUploadSchemaV2>;
+export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
 export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;
 export type NormalizedImageUploadV2 = z.infer<typeof normalizedImageUploadSchemaV2>;
 export type AttachedNormalizedImageV1 = z.infer<typeof attachedNormalizedImageSchemaV1>;
@@ -488,6 +520,8 @@ export type NormalizedPrivateImageMetadataV2 = z.infer<
 export type NormalizedPrivateImageMetadata = NormalizedPrivateImageMetadataV2;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
 
+const workshopImageErrorIdentities = new WeakSet<object>();
+
 export class WorkshopImageError extends Error {
   constructor(
     readonly code: WorkshopImageErrorCode,
@@ -496,5 +530,14 @@ export class WorkshopImageError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopImageError';
+    workshopImageErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopImageError(
+  error: unknown,
+): error is WorkshopImageError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopImageErrorIdentities.has(error);
 }

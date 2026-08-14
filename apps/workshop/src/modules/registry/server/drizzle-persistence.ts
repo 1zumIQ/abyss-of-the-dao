@@ -2,13 +2,16 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleaseEntries,
   workshopPackageReleaseRelations,
   workshopPackageReleases,
   workshopPackages,
+  workshopPublicationBuilds,
   workshopPublisherProfiles,
+  workshopReleasePublicationObjects,
+  workshopReleasePublications,
 } from '@/platform/database/schema';
 import {
   and,
@@ -77,7 +80,7 @@ function rankedTargetReleases(transaction: WorkshopDatabaseTransaction) {
   return transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     displayName: workshopPackageReleases.displayName,
     summary: workshopPackageReleases.summary,
@@ -89,7 +92,10 @@ function rankedTargetReleases(transaction: WorkshopDatabaseTransaction) {
         split_part(${workshopPackageReleases.version}, '.', 2)::numeric desc,
         split_part(${workshopPackageReleases.version}, '.', 3)::numeric desc
     )`.as('registry_target_semver_rank'),
-  }).from(workshopPackageReleases).as('registry_target_ranked_releases');
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).as('registry_target_ranked_releases');
 }
 
 async function listLatestReleases(
@@ -129,7 +135,7 @@ async function listLatestReleases(
       lt(workshopPackageReleases.publishedAt, afterPublishedAt),
       and(
         eq(workshopPackageReleases.publishedAt, afterPublishedAt),
-        sql`${workshopPackageReleases.packageId} > ${input.after.packageId}`,
+        sql`${workshopPackages.packageId} > ${input.after.packageId}`,
       ),
     );
     if (after) conditions.push(after);
@@ -147,7 +153,7 @@ async function listLatestReleases(
   const statement = transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     type: workshopPackages.type,
     version: workshopPackageReleases.version,
     displayName: workshopPackageReleases.displayName,
@@ -163,7 +169,7 @@ async function listLatestReleases(
     eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
   ).where(and(...conditions)).orderBy(
     desc(workshopPackageReleases.publishedAt),
-    asc(workshopPackageReleases.packageId),
+    asc(workshopPackages.packageId),
   ).limit(input.limit);
   const rows = await statement;
 
@@ -210,12 +216,15 @@ async function readReleaseSummaries(
   return transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     displayName: workshopPackageReleases.displayName,
     summary: workshopPackageReleases.summary,
     publishedAt: publishedAtIso(workshopPackageReleases.publishedAt),
-  }).from(workshopPackageReleases).where(eq(
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).where(eq(
     workshopPackageReleases.packageRecordId,
     packageRecordId,
   )).orderBy(asc(workshopPackageReleases.releaseId)).limit(limit);
@@ -229,7 +238,7 @@ async function readExactRelease(
   const [release] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     displayName: workshopPackageReleases.displayName,
     summary: workshopPackageReleases.summary,
@@ -240,33 +249,45 @@ async function readExactRelease(
       workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
     snapshotSourceContentHash:
       workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
-    releaseSubmissionId: workshopPackageReleases.submissionId,
+    releaseSubmissionId: workshopReleasePublications.submissionId,
     releasePublicationId: workshopPackageReleases.releasePublicationId,
     releaseContentHash: workshopPackageReleases.contentHash,
-    releaseAuthoringSnapshotHash: workshopPackageReleases.authoringSnapshotHash,
+    releaseAuthoringSnapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
     environment: workshopPackageReleases.environment,
-    buildEnvelope: workshopPackageReleases.buildEnvelope,
-    buildHash: workshopPackageReleases.buildHash,
+    buildEnvelope: workshopPublicationBuilds.buildEnvelope,
+    buildHash: workshopPublicationBuilds.buildHash,
     signingKeyId: workshopPackageReleases.signingKeyId,
-    artifactStore: workshopPackageReleases.artifactStore,
-    artifactStoreIdentity: workshopPackageReleases.artifactStoreIdentity,
-    artifactPathname: workshopPackageReleases.artifactPathname,
-    artifactUrl: workshopPackageReleases.artifactUrl,
-    artifactDownloadUrl: workshopPackageReleases.artifactDownloadUrl,
-    artifactSha256: workshopPackageReleases.artifactSha256,
-    artifactByteLength: workshopPackageReleases.artifactByteLength,
-    artifactContentType: workshopPackageReleases.artifactContentType,
-  }).from(workshopPackageReleases).leftJoin(
+    artifactStore: workshopReleasePublicationObjects.store,
+    artifactStoreIdentity: workshopReleasePublicationObjects.storeIdentity,
+    artifactPathname: workshopReleasePublicationObjects.pathname,
+    artifactUrl: sql<string>`${workshopReleasePublicationObjects.url}`,
+    artifactDownloadUrl: sql<string>`${workshopReleasePublicationObjects.downloadUrl}`,
+    artifactSha256: sql<string>`${workshopReleasePublicationObjects.sha256}`,
+    artifactByteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`,
+    artifactContentType: sql<string>`${workshopReleasePublicationObjects.contentType}`,
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).innerJoin(
+    workshopReleasePublications,
+    eq(
+      workshopReleasePublications.releasePublicationId,
+      workshopPackageReleases.releasePublicationId,
+    ),
+  ).innerJoin(
+    workshopPublicationBuilds,
+    eq(workshopPublicationBuilds.buildId, workshopPackageReleases.buildId),
+  ).innerJoin(
+    workshopReleasePublicationObjects,
+    eq(
+      workshopReleasePublicationObjects.objectId,
+      workshopPackageReleases.artifactObjectId,
+    ),
+  ).innerJoin(
     workshopPackageReleaseAuthoringSnapshots,
-    and(
-      eq(
-        workshopPackageReleaseAuthoringSnapshots.releaseId,
-        workshopPackageReleases.releaseId,
-      ),
-      eq(
-        workshopPackageReleaseAuthoringSnapshots.packageRecordId,
-        workshopPackageReleases.packageRecordId,
-      ),
+    eq(
+      workshopPackageReleaseAuthoringSnapshots.releaseId,
+      workshopPackageReleases.releaseId,
     ),
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),
@@ -298,20 +319,20 @@ async function readExactRelease(
     asc(workshopPackageReleaseEntries.ordinal),
   );
   const assets = await transaction.select({
-    assetId: workshopPackageReleaseAssets.assetId,
-    label: workshopPackageReleaseAssets.label,
-    virtualPath: workshopPackageReleaseAssets.virtualPath,
-    blobId: workshopPackageReleaseAssets.blobId,
-    sha256: workshopPackageReleaseAssets.sha256,
-    mimeType: workshopPackageReleaseAssets.mimeType,
-    width: workshopPackageReleaseAssets.width,
-    height: workshopPackageReleaseAssets.height,
-    byteLength: workshopPackageReleaseAssets.byteLength,
-    url: workshopPackageReleaseAssets.url,
-  }).from(workshopPackageReleaseAssets).where(eq(
-    workshopPackageReleaseAssets.releaseId,
+    assetId: workshopPackageReleaseAssetLineage.assetId,
+    label: workshopPackageReleaseAssetLineage.label,
+    virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    sha256: workshopPackageReleaseAssetLineage.sha256,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+    url: workshopPackageReleaseAssetLineage.url,
+  }).from(workshopPackageReleaseAssetLineage).where(eq(
+    workshopPackageReleaseAssetLineage.releaseId,
     release.releaseId,
-  )).orderBy(asc(workshopPackageReleaseAssets.assetId));
+  )).orderBy(asc(workshopPackageReleaseAssetLineage.assetId));
 
   return { release, relations, entries, assets };
 }
@@ -504,20 +525,32 @@ async function readArtifact(
 ): Promise<WorkshopRegistryArtifactRead | null> {
   const [row] = await transaction.select({
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
-    buildEnvelope: workshopPackageReleases.buildEnvelope,
-    buildHash: workshopPackageReleases.buildHash,
+    buildEnvelope: workshopPublicationBuilds.buildEnvelope,
+    buildHash: workshopPublicationBuilds.buildHash,
     signingKeyId: workshopPackageReleases.signingKeyId,
-    store: workshopPackageReleases.artifactStore,
-    storeIdentity: workshopPackageReleases.artifactStoreIdentity,
-    pathname: workshopPackageReleases.artifactPathname,
-    url: workshopPackageReleases.artifactUrl,
-    downloadUrl: workshopPackageReleases.artifactDownloadUrl,
-    sha256: workshopPackageReleases.artifactSha256,
-    byteLength: workshopPackageReleases.artifactByteLength,
-    contentType: workshopPackageReleases.artifactContentType,
-  }).from(workshopPackageReleases).where(and(
+    store: workshopReleasePublicationObjects.store,
+    storeIdentity: workshopReleasePublicationObjects.storeIdentity,
+    pathname: workshopReleasePublicationObjects.pathname,
+    url: sql<string>`${workshopReleasePublicationObjects.url}`,
+    downloadUrl: sql<string>`${workshopReleasePublicationObjects.downloadUrl}`,
+    sha256: sql<string>`${workshopReleasePublicationObjects.sha256}`,
+    byteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`,
+    contentType: sql<string>`${workshopReleasePublicationObjects.contentType}`,
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+  ).innerJoin(
+    workshopPublicationBuilds,
+    eq(workshopPublicationBuilds.buildId, workshopPackageReleases.buildId),
+  ).innerJoin(
+    workshopReleasePublicationObjects,
+    eq(
+      workshopReleasePublicationObjects.objectId,
+      workshopPackageReleases.artifactObjectId,
+    ),
+  ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),
     eq(workshopPackageReleases.version, version),
   )).limit(1);

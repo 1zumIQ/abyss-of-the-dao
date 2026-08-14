@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -17,6 +18,11 @@ import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+
+// Modal 导航显式 scroll:false(背景滚动必须保持),跳过 /modal/* 两个方向
+const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;
+// 所有路由 modal(character/lore/share,含 loading 壳)都渲染 aria-modal dialog
+const MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]';
 
 const notoSans = Noto_Sans_SC({
   display: 'swap',
@@ -81,6 +87,12 @@ export default function RootLayout({
         </ThemeProvider>
         <WikiPlatformAnalytics />
         <WikiScrollbarCompatibility />
+        {/* 路由 modal(拦截路由)打开时 URL 与 history.length 都变化,但背景滚动必须
+            保持:浮层存在(role=dialog)即视为 modal 打开,跳过滚顶 */}
+        <ScrollToTopOnNavigation
+          skipPathnamePrefixes={MODAL_ROUTE_PREFIXES}
+          skipWhenSelector={MODAL_DIALOG_SELECTOR}
+        />
       </body>
     </html>
   );

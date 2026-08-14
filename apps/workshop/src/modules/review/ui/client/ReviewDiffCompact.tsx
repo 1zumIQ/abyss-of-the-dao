@@ -6,7 +6,6 @@ import {
   useState,
 } from 'react';
 
-import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
 import type {
   AuthorVisibleAssetChange,
   AuthorVisibleEntryChange,
@@ -16,6 +15,7 @@ import type {
   DiffSectionVisibility,
   ReviewDiffDisplayData,
 } from '@/modules/review/ui/display/ReviewDiff';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import './ReviewDiffCompact.css';
@@ -290,153 +290,155 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
   }
 
   return (
-    <section aria-labelledby="review-compact-title" className="c-panel c-review-section c-review-compact">
-      <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-compact-title">版本差异</h2>
-        <Badge variant={diff.isInitialRelease ? 'secondary' : 'outline'}>
-          {diff.isInitialRelease ? '首次发布' : '相对上一版本'}
-        </Badge>
+    <div className="c-review-compact">
+      <div className="c-review-diff-identity">
+        {diff.baselinePackage ? (
+          <p>
+            基线: <code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
+          </p>
+        ) : (
+          <p>基线: 无(首次发布)</p>
+        )}
+        <p>
+          当前: <code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+        </p>
       </div>
 
-      <div className="c-panel__body c-review-section__body">
-        <div className="c-review-diff-identity">
-          {diff.baselinePackage ? (
-            <p>基线:<code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code></p>
-          ) : <p>基线:无(首次发布)</p>}
-          <p>当前:<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code></p>
-        </div>
+      <div
+        aria-label="差异分区"
+        aria-orientation="horizontal"
+        className="c-review-compact__tabs"
+        role="tablist"
+      >
+        {DIFF_TABS.map((tab, index) => (
+          <button
+            aria-controls={`review-compact-panel-${tab.id}`}
+            aria-selected={active === tab.id}
+            className="c-review-compact__tab"
+            data-active={active === tab.id ? 'true' : undefined}
+            id={`review-compact-tab-${tab.id}`}
+            key={tab.id}
+            onClick={() => setActive(tab.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+            ref={(node) => {
+              tabRefs.current[index] = node;
+            }}
+            role="tab"
+            tabIndex={active === tab.id ? 0 : -1}
+            type="button"
+          >
+            {tab.label}
+            <span className="c-review-compact__count" data-zero={counts[tab.id] === 0 ? 'true' : undefined}>
+              {counts[tab.id]}
+            </span>
+          </button>
+        ))}
+      </div>
 
-        <div
-          aria-label="差异分区"
-          aria-orientation="horizontal"
-          className="c-review-compact__tabs"
-          role="tablist"
-        >
-          {DIFF_TABS.map((tab, index) => (
-            <button
-              aria-controls={`review-compact-panel-${tab.id}`}
-              aria-selected={active === tab.id}
-              className="c-review-compact__tab"
-              data-active={active === tab.id ? 'true' : undefined}
-              id={`review-compact-tab-${tab.id}`}
-              key={tab.id}
-              onClick={() => setActive(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              role="tab"
-              tabIndex={active === tab.id ? 0 : -1}
-              type="button"
-            >
-              {tab.label}
-              <span className="c-review-compact__count" data-zero={counts[tab.id] === 0 ? 'true' : undefined}>
-                {counts[tab.id]}
-              </span>
-            </button>
-          ))}
-        </div>
+      <div
+        aria-labelledby={`review-compact-tab-${active}`}
+        className="c-review-compact__panel"
+        id={`review-compact-panel-${active}`}
+        role="tabpanel"
+        tabIndex={0}
+      >
+        {active === 'package' ? (
+          <>
+            {diff.packageChanges.length === 0 ? (
+              <p className="c-review-empty">没有包字段变更。</p>
+            ) : (
+              <ol className="c-review-compact__list">
+                {diff.packageChanges.map((change) => (
+                  <ValueChangeRow change={change} key={`${change.kind}:${change.pointer}`} />
+                ))}
+              </ol>
+            )}
+            <VisibilityNotice section={diff.sections.packageChanges} subject="包字段变更" />
+          </>
+        ) : null}
 
-        <div
-          aria-labelledby={`review-compact-tab-${active}`}
-          className="c-review-compact__panel"
-          id={`review-compact-panel-${active}`}
-          role="tabpanel"
-          tabIndex={0}
-        >
-          {active === 'package' ? (
-            <>
-              {diff.packageChanges.length === 0 ? (
-                <p className="c-review-empty">没有包字段变更。</p>
-              ) : (
-                <ol className="c-review-compact__list">
-                  {diff.packageChanges.map((change) => (
-                    <ValueChangeRow change={change} key={`${change.kind}:${change.pointer}`} />
-                  ))}
-                </ol>
-              )}
-              <VisibilityNotice section={diff.sections.packageChanges} subject="包字段变更" />
-            </>
-          ) : null}
+        {active === 'relations' ? (
+          <>
+            {diff.relationChanges.length === 0 ? (
+              <p className="c-review-empty">没有依赖关系变更。</p>
+            ) : (
+              <ul className="c-review-compact__list">
+                {diff.relationChanges.map((change) => (
+                  <RelationChangeRow change={change} key={`${change.relation}:${change.targetId}`} />
+                ))}
+              </ul>
+            )}
+            <VisibilityNotice section={diff.sections.relationChanges} subject="依赖关系变更" />
+          </>
+        ) : null}
 
-          {active === 'relations' ? (
-            <>
-              {diff.relationChanges.length === 0 ? (
-                <p className="c-review-empty">没有依赖关系变更。</p>
-              ) : (
-                <ul className="c-review-compact__list">
-                  {diff.relationChanges.map((change) => (
-                    <RelationChangeRow change={change} key={`${change.relation}:${change.targetId}`} />
-                  ))}
-                </ul>
-              )}
-              <VisibilityNotice section={diff.sections.relationChanges} subject="依赖关系变更" />
-            </>
-          ) : null}
-
-          {active === 'entries' ? (
-            <>
-              {diff.entryChanges.length === 0 ? (
-                <p className="c-review-empty">没有条目变更。</p>
-              ) : (
-                <ol className="c-review-compact__list">
-                  {diff.entryChanges.map((change) => (
-                    <EntryChangeRow change={change} key={change.entryId} />
-                  ))}
-                </ol>
-              )}
-              <VisibilityNotice section={diff.sections.entryChanges} subject="条目变更" />
-              {diff.sections.entryFieldChanges.truncated ? (
-                <p className="c-review-compact__notice">
-                  字段路径当前显示 {diff.sections.entryFieldChanges.visibleCount} /
-                  {' '}{diff.sections.entryFieldChanges.totalCount} 项;
-                  其余路径请进入对应条目分区核对。
-                </p>
-              ) : null}
-            </>
-          ) : null}
-
-          {active === 'assets' ? (
-            <>
-              {diff.assetChanges.length === 0 ? (
-                <p className="c-review-empty">没有资源变更。</p>
-              ) : (
-                <ol className="c-review-compact__list">
-                  {diff.assetChanges.map((change) => (
-                    <AssetChangeRow change={change} key={change.assetId} />
-                  ))}
-                </ol>
-              )}
-              <VisibilityNotice section={diff.sections.assetChanges} subject="资源变更" />
-              {diff.sections.valueChanges.truncated ? (
-                <p className="c-review-compact__notice">
-                  包与资源标量值当前显示 {diff.sections.valueChanges.visibleCount} /
-                  {' '}{diff.sections.valueChanges.totalCount} 项;
-                  其余值请进入对应单项分区核对。
-                </p>
-              ) : null}
-            </>
-          ) : null}
-
-          {active === 'text' ? (
-            <>
+        {active === 'entries' ? (
+          <>
+            {diff.entryChanges.length === 0 ? (
+              <p className="c-review-empty">没有条目变更。</p>
+            ) : (
+              <ol className="c-review-compact__list">
+                {diff.entryChanges.map((change) => (
+                  <EntryChangeRow change={change} key={change.entryId} />
+                ))}
+              </ol>
+            )}
+            <VisibilityNotice section={diff.sections.entryChanges} subject="条目变更" />
+            {diff.sections.entryFieldChanges.truncated ? (
               <p className="c-review-compact__notice">
-                差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。
+                字段路径当前显示 {diff.sections.entryFieldChanges.visibleCount} /
+                {' '}{diff.sections.entryFieldChanges.totalCount} 项;
+                其余路径请进入对应条目分区核对。
               </p>
-              {textChanges.length === 0 ? (
-                <p className="c-review-empty">没有文本变更。</p>
-              ) : (
-                <ol className="c-review-compact__list">
-                  {textChanges.map((change) => (
-                    <TextChangeRow change={change} key={change.path} />
-                  ))}
-                </ol>
-              )}
-              <VisibilityNotice section={textVisibility} subject="文本文件变更" />
-            </>
-          ) : null}
-        </div>
+            ) : null}
+          </>
+        ) : null}
+
+        {active === 'assets' ? (
+          <>
+            {diff.assetChanges.length === 0 ? (
+              <p className="c-review-empty">没有资源变更。</p>
+            ) : (
+              <ol className="c-review-compact__list">
+                {diff.assetChanges.map((change) => (
+                  <AssetChangeRow change={change} key={change.assetId} />
+                ))}
+              </ol>
+            )}
+            <VisibilityNotice section={diff.sections.assetChanges} subject="资源变更" />
+            {diff.sections.styleChanges.totalCount > 0 ? (
+              <p className="c-review-compact__notice">
+                CSS 样式文件的改动汇总在“文本”分区。
+              </p>
+            ) : null}
+            {diff.assetChanges.some((c) => c.kind === 'changed' && c.metadataChangesTruncated) ? (
+              <p className="c-review-compact__notice">
+                部分图片的元数据字段过多，已折叠；完整内容请进入对应资源核对。
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        {active === 'text' ? (
+          <>
+            <div className="c-review-compact__panel-hint">
+              <WorkshopHelpHint label="文本差异">
+                <p>差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。</p>
+              </WorkshopHelpHint>
+            </div>
+            {textChanges.length === 0 ? (
+              <p className="c-review-empty">没有文本变更。</p>
+            ) : (
+              <ol className="c-review-compact__list">
+                {textChanges.map((change) => (
+                  <TextChangeRow change={change} key={change.path} />
+                ))}
+              </ol>
+            )}
+            <VisibilityNotice section={textVisibility} subject="文本文件变更" />
+          </>
+        ) : null}
       </div>
-    </section>
+    </div>
   );
 }

@@ -2,7 +2,9 @@ export interface QuotaMeterProps {
   label: string;
   usedBytes: number;
   quotaBytes: number;
-  detail: string;
+  /** 非紧凑模式下展示在用量条下方;紧凑模式下仅供读屏。缺省时(如已有 breakdown)不渲染。 */
+  detail?: string;
+  breakdown?: readonly Readonly<{ label: string; bytes: number }>[];
   compact?: boolean;
 }
 
@@ -19,6 +21,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function QuotaMeter({
+  breakdown,
   compact = false,
   detail,
   label,
@@ -47,7 +50,19 @@ export function QuotaMeter({
       >
         <div className="c-meter__fill" style={{ inlineSize: `${percentage}%` }} />
       </div>
-      <p className={compact ? 'sr-only' : 'c-meter__detail'}>{detail}</p>
+      {breakdown && breakdown.length > 0 ? (
+        <dl className="c-meter__breakdown" aria-label={`${label}明细`}>
+          {breakdown.map((item) => (
+            <div className="c-meter__breakdown-item" key={item.label}>
+              <dt>{item.label}</dt>
+              <dd>{formatBytes(item.bytes)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {detail ? (
+        <p className={compact ? 'sr-only' : 'c-meter__detail'}>{detail}</p>
+      ) : null}
     </div>
   );
 }

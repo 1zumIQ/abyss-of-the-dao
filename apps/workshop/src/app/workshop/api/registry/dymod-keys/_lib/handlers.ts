@@ -12,6 +12,7 @@ import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -145,8 +146,16 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
       const canonicalByteLength = Buffer.byteLength(registry.canonicalJson, 'utf8');
       if (canonicalByteLength !== registry.bytes.byteLength) throw new Error();
       assertWorkshopBrowserJsonByteLength(canonicalByteLength);
-    } catch {
-      return emptyResponse(503);
+    } catch (error) {
+      const response = emptyResponse(503);
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'read_dymod_key_registry',
+        httpStatus: response.status,
+        method: 'GET',
+      }, request);
+      return response;
     }
 
     const headers = {

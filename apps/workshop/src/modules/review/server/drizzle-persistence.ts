@@ -7,7 +7,7 @@ import {
   type WorkshopActor,
   type WorkshopRole,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { publicationBuildPlanReadCodec } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
@@ -37,6 +37,10 @@ import {
   decodeValidationSnapshot,
 } from '@/modules/validation/server/canonical';
 import {
+  loadWorkshopSubmissionLineage,
+  type WorkshopSubmissionLineage,
+} from '@/modules/validation/server';
+import {
   workshopPackageAuditEvents,
   workshopPackageReleaseAssets,
   workshopPackageReleases,
@@ -46,13 +50,14 @@ import {
   workshopPublicationAttempts,
   workshopPublisherProfiles,
   workshopReleasePublications,
+  workshopReleasePublicationObjects,
   workshopReviewDecisions,
-  workshopReviewFeedback,
   workshopRoleGrants,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionReviewClaims,
   workshopSubmissions,
   workshopValidationRuns,
+  workshopValidationRulesets,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
 import { buildPrivateImageBlobPathname } from '@/platform/blob';
@@ -142,7 +147,7 @@ async function lockCurrentReviewer(
   return success(Object.freeze({ actor: parsed.data, effectiveRole }));
 }
 
-type SubmissionRow = typeof workshopSubmissions.$inferSelect;
+type SubmissionRow = WorkshopSubmissionLineage;
 
 type SubmissionContextRows = Readonly<{
   submission: SubmissionRow;
@@ -158,31 +163,29 @@ async function readSubmissionContextRows(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Promise<SubmissionContextRows | null> {
+  const submission = await loadWorkshopSubmissionLineage(transaction, submissionId);
+  if (!submission) return null;
   const [row] = await transaction.select({
-    submission: workshopSubmissions,
-    submittedAt: sql<string>`to_char(
-      ${workshopSubmissions.submittedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
     packageDeletedAt: workshopPackages.deletedAt,
     workflowStatus: workshopPackageVersionWorkflows.status,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
-  }).from(workshopSubmissions).innerJoin(
-    workshopPackages,
-    eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
-  ).innerJoin(
+  }).from(workshopPackages).innerJoin(
     workshopPackageVersionWorkflows,
     and(
-      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
+      eq(workshopPackageVersionWorkflows.workItemId, submission.workItemId),
       eq(
         workshopPackageVersionWorkflows.packageRecordId,
-        workshopSubmissions.packageRecordId,
+        workshopPackages.packageRecordId,
       ),
     ),
-  ).where(eq(workshopSubmissions.submissionId, submissionId));
-  return row ?? null;
+  ).where(eq(workshopPackages.packageRecordId, submission.packageRecordId));
+  return row === undefined ? null : {
+    submission,
+    submittedAt: submission.submittedAt.toISOString(),
+    ...row,
+  };
 }
 
 type LockedSubmissionContext = SubmissionContextRows & Readonly<{
@@ -245,25 +248,18 @@ async function lockSubmissionContext(
   )).for('update');
   if (!workflow) return failure('SUBMISSION_NOT_FOUND');
 
-  const [submissionRow] = await transaction.select({
-    submission: workshopSubmissions,
-    submittedAt: sql<string>`to_char(
-      ${workshopSubmissions.submittedAt} at time zone 'UTC',
-      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
-    )`,
-  }).from(workshopSubmissions).where(and(
-    eq(workshopSubmissions.submissionId, submissionId),
-    eq(workshopSubmissions.packageRecordId, packageRow.packageRecordId),
-    eq(workshopSubmissions.workItemId, address.workItemId),
-  )).for('update');
-  const submission = submissionRow?.submission;
+  const submission = await loadWorkshopSubmissionLineage(
+    transaction,
+    submissionId,
+    true,
+  );
   if (!submission || submission.packageId !== packageRow.packageId) {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');
   }
 
   return success(Object.freeze({
     submission,
-    submittedAt: submissionRow.submittedAt,
+    submittedAt: submission.submittedAt.toISOString(),
     packageType: packageRow.packageType,
     ownerProfileId: packageRow.ownerProfileId,
     packageDeletedAt: packageRow.deletedAt,
@@ -292,35 +288,10 @@ function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null
   return parsed.success ? parsed.data : null;
 }
 
-type ReviewClaimLineageRow = Readonly<{
-  submissionId: string | null;
-  packageRecordId: string | null;
-  workItemId: string | null;
-  snapshotId: string | null;
-  snapshotHash: string | null;
-  packageId: string | null;
-  version: string | null;
-}>;
-
-function claimLineageMatches(
-  row: ReviewClaimLineageRow,
-  lineage: ReviewSubmissionLineageV1,
-): boolean {
-  return row.submissionId === lineage.submissionId
-    && row.packageRecordId === lineage.packageRecordId
-    && row.workItemId === lineage.workItemId
-    && row.snapshotId === lineage.snapshotId
-    && row.snapshotHash === lineage.snapshotHash
-    && row.packageId === lineage.packageId
-    && row.version === lineage.version;
-}
-
 function activeClaimFromRow(
   row: typeof workshopSubmissionReviewClaims.$inferSelect | null,
-  lineage: ReviewSubmissionLineageV1,
 ) {
   if (row === null) return null;
-  if (!claimLineageMatches(row, lineage)) return undefined;
   const parsed = reviewClaimReadModelSchemaV1.safeParse({
     claimId: row.claimId,
     claimedByProfileId: row.claimedByProfileId,
@@ -341,7 +312,7 @@ async function readActiveClaim(
     eq(workshopSubmissionReviewClaims.submissionId, lineage.submissionId),
     gt(workshopSubmissionReviewClaims.expiresAt, sql`statement_timestamp()`),
   ));
-  return activeClaimFromRow(row ?? null, lineage);
+  return activeClaimFromRow(row ?? null);
 }
 
 async function readDecision(
@@ -358,16 +329,6 @@ async function readDecision(
     if (
       decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)
       || decision.packageRecordId !== lineage.packageRecordId
-      || decision.workItemId !== lineage.workItemId
-      || decision.snapshotId !== lineage.snapshotId
-      || decision.snapshotHash !== lineage.snapshotHash
-      || decision.validationRunId !== lineage.validationRunId
-      || decision.rulesetVersion !== lineage.rulesetVersion
-      || decision.rulesetManifestHash !== lineage.rulesetManifestHash
-      || decision.reportHash !== lineage.reportHash
-      || decision.contentHash !== lineage.contentHash
-      || decision.packageId !== lineage.packageId
-      || decision.version !== lineage.version
     ) {
       return undefined;
     }
@@ -389,31 +350,16 @@ async function readDecision(
       || audit.eventType !== (decision.outcome === 'approved'
         ? 'submission_review_approved'
         : 'submission_review_rejected')
-      || !canonicalEqual(audit.detailsEnvelope, decision.detailsEnvelope)
+      || !canonicalEqual(audit.detailsEnvelope, {
+        schemaVersion: 1,
+        data: { decisionId: decision.decisionId },
+      })
     ) {
       return undefined;
     }
-
-    const feedbackRows = await transaction.select().from(
-      workshopReviewFeedback,
-    ).where(eq(
-      workshopReviewFeedback.reviewDecisionId,
-      decision.decisionId,
-    )).orderBy(asc(workshopReviewFeedback.ordinal));
-    const feedback = feedbackRows.map((row, ordinal) => {
-      if (
-        row.ordinal !== ordinal
-        || row.decisionOutcome !== 'rejected'
-        || row.feedbackHash !== hashPersistedReviewEnvelope(row.feedbackEnvelope)
-      ) {
-        throw new TypeError('Persisted review feedback identity is inconsistent');
-      }
-      const decoded = reviewFeedbackCodec.decode(row.feedbackEnvelope).data;
-      if (decoded.feedbackId !== row.feedbackId) {
-        throw new TypeError('Persisted review feedback ID is inconsistent');
-      }
-      return decoded;
-    });
+    const feedback = detailsEnvelope.data.outcome === 'rejected'
+      ? detailsEnvelope.data.feedback
+      : [];
 
     const [publication] = await transaction.select().from(
       workshopReleasePublications,
@@ -431,10 +377,7 @@ async function readDecision(
     };
 
     if (detailsEnvelope.data.outcome === 'rejected') {
-      if (
-        publication
-        || !canonicalEqual(detailsEnvelope.data.feedback, feedback)
-      ) {
+      if (publication) {
         return undefined;
       }
       return reviewDecisionReadModelSchemaV1.parse({
@@ -445,7 +388,7 @@ async function readDecision(
       });
     }
 
-    if (!publication || feedback.length !== 0) return undefined;
+    if (!publication) return undefined;
     if (
       publication.inputHash !== hashPersistedReviewEnvelope(publication.inputEnvelope)
       || publication.approvalDecisionId !== decision.decisionId
@@ -457,14 +400,11 @@ async function readDecision(
       publication.inputEnvelope,
       publication.inputHash,
     ).data;
-    if (input.configuration === 'configured' ? (
-      publication.executionSchemaVersion !== 2
+    if (
+      input.configuration !== 'configured'
       || publication.plannedReleaseId !== input.plannedReleaseId
       || input.sourceLineage.baseReleaseId !== baseReleaseId
-    ) : (
-      publication.executionSchemaVersion !== null
-      || publication.plannedReleaseId !== null
-    )) {
+    ) {
       return undefined;
     }
     const sourceLineage = input.sourceLineage;
@@ -536,6 +476,7 @@ async function projectSubmissionRead(
   const lineage = submissionLineage(row);
   if (!lineage || context.packageDeletedAt !== null) return null;
   try {
+    if (row.contentEnvelope === null || row.payloadBytes === null) return null;
     const canonicalContent = requireCanonicalJson(row.contentEnvelope);
     if (
       hashPersistedReviewEnvelope(row.contentEnvelope) !== row.contentHash
@@ -553,23 +494,15 @@ async function projectSubmissionRead(
     }
     const contentEnvelope = submissionContentCodec.encode(content);
 
-    const [run] = await transaction.select({
-      reportEnvelope: workshopValidationRuns.reportEnvelope,
-      reportHash: workshopValidationRuns.reportHash,
-      status: workshopValidationRuns.status,
-    }).from(workshopValidationRuns).where(eq(
-      workshopValidationRuns.validationRunId,
-      row.validationRunId,
-    ));
     if (
-      !run?.reportEnvelope
-      || run.reportHash !== row.reportHash
-      || run.status !== 'completed'
+      !row.reportEnvelope
+      || !row.reportHash
+      || row.validationStatus !== 'completed'
     ) {
       return null;
     }
     const report = decodeValidationExecutionReport(
-      run.reportEnvelope,
+      row.reportEnvelope,
       row.reportHash,
     ).envelope.data;
     if (
@@ -583,20 +516,11 @@ async function projectSubmissionRead(
     ) {
       return null;
     }
-    const [snapshotRow] = await transaction.select({
-      contentEnvelope: workshopValidationSnapshots.contentEnvelope,
-      snapshotHash: workshopValidationSnapshots.snapshotHash,
-      payloadBytes: workshopValidationSnapshots.payloadBytes,
-    }).from(workshopValidationSnapshots).where(eq(
-      workshopValidationSnapshots.snapshotId,
-      row.snapshotId,
-    ));
-    if (!snapshotRow || snapshotRow.snapshotHash !== row.snapshotHash) return null;
     const validationSnapshot = decodeValidationSnapshot(
-      snapshotRow.contentEnvelope,
+      row.snapshotEnvelope,
       {
         snapshotHash: row.snapshotHash,
-        payloadBytes: snapshotRow.payloadBytes,
+        payloadBytes: row.snapshotPayloadBytes,
       },
     ).envelope.data;
     if (
@@ -680,12 +604,12 @@ async function listQueue(
     submissionId: workshopSubmissions.submissionId,
     packageRecordId: workshopSubmissions.packageRecordId,
     workItemId: workshopSubmissions.workItemId,
-    snapshotId: workshopSubmissions.snapshotId,
-    snapshotHash: workshopSubmissions.snapshotHash,
+    snapshotId: workshopValidationSnapshots.snapshotId,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
     validationRunId: workshopSubmissions.validationRunId,
-    rulesetVersion: workshopSubmissions.rulesetVersion,
-    rulesetManifestHash: workshopSubmissions.rulesetManifestHash,
-    reportHash: workshopSubmissions.reportHash,
+    rulesetVersion: workshopValidationRuns.rulesetVersion,
+    rulesetManifestHash: workshopValidationRulesets.manifestHash,
+    reportHash: workshopValidationRuns.reportHash,
     contentHash: workshopSubmissions.contentHash,
     packageId: workshopSubmissions.packageId,
     version: workshopSubmissions.version,
@@ -698,17 +622,20 @@ async function listQueue(
     reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
     claimId: workshopSubmissionReviewClaims.claimId,
     claimSubmissionId: workshopSubmissionReviewClaims.submissionId,
-    claimPackageRecordId: workshopSubmissionReviewClaims.packageRecordId,
-    claimWorkItemId: workshopSubmissionReviewClaims.workItemId,
-    claimSnapshotId: workshopSubmissionReviewClaims.snapshotId,
-    claimSnapshotHash: workshopSubmissionReviewClaims.snapshotHash,
-    claimPackageId: workshopSubmissionReviewClaims.packageId,
-    claimVersion: workshopSubmissionReviewClaims.version,
     claimedByProfileId: workshopSubmissionReviewClaims.claimedByProfileId,
     claimGeneration: workshopSubmissionReviewClaims.claimGeneration,
     claimedAt: workshopSubmissionReviewClaims.claimedAt,
     expiresAt: workshopSubmissionReviewClaims.expiresAt,
   }).from(workshopSubmissions).innerJoin(
+    workshopValidationRuns,
+    eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
+  ).innerJoin(
+    workshopValidationSnapshots,
+    eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
+  ).innerJoin(
+    workshopValidationRulesets,
+    eq(workshopValidationRulesets.rulesetVersion, workshopValidationRuns.rulesetVersion),
+  ).innerJoin(
     workshopPackages,
     eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
   ).innerJoin(
@@ -765,18 +692,7 @@ async function listQueue(
         packageId: row.packageId,
         version: row.version,
       });
-      if (
-        row.claimId !== null
-        && !claimLineageMatches({
-          submissionId: row.claimSubmissionId,
-          packageRecordId: row.claimPackageRecordId,
-          workItemId: row.claimWorkItemId,
-          snapshotId: row.claimSnapshotId,
-          snapshotHash: row.claimSnapshotHash,
-          packageId: row.claimPackageId,
-          version: row.claimVersion,
-        }, lineage)
-      ) {
+      if (row.claimId !== null && row.claimSubmissionId !== row.submissionId) {
         throw new TypeError('Queue review claim lineage is inconsistent');
       }
       return reviewQueueItemSchemaV1.parse({
@@ -852,19 +768,13 @@ async function acquireClaim(
     ).values({
       submissionId: context.submission.submissionId,
       claimId: record.claimId,
-      packageRecordId: context.submission.packageRecordId,
-      workItemId: context.submission.workItemId,
-      snapshotId: context.submission.snapshotId,
-      snapshotHash: context.submission.snapshotHash,
-      packageId: context.submission.packageId,
-      version: context.submission.version,
       claimedByProfileId: record.actor.profileId,
       claimGeneration: 1,
       claimedAt: sql`statement_timestamp()`,
       expiresAt: expiry,
       updatedAt: sql`statement_timestamp()`,
     }).returning();
-    const claim = activeClaimFromRow(inserted ?? null, lineage);
+    const claim = activeClaimFromRow(inserted ?? null);
     if (claim) {
       await transaction.insert(workshopPackageAuditEvents).values({
         eventId: record.auditEventId,
@@ -886,10 +796,6 @@ async function acquireClaim(
       : failure('REVIEW_DATA_INTEGRITY_FAILED');
   }
 
-  if (!claimLineageMatches(existing, lineage)) {
-    return failure('REVIEW_DATA_INTEGRITY_FAILED');
-  }
-
   const [updated] = await transaction.update(workshopSubmissionReviewClaims).set({
     claimId: record.claimId,
     claimedByProfileId: record.actor.profileId,
@@ -906,7 +812,7 @@ async function acquireClaim(
       sql`${workshopSubmissionReviewClaims.expiresAt} <= statement_timestamp()`,
     ),
   )).returning();
-  const claim = activeClaimFromRow(updated ?? null, lineage);
+  const claim = activeClaimFromRow(updated ?? null);
   if (claim) {
     const action = existing.claimedByProfileId === record.actor.profileId
       ? 'renew' as const
@@ -1020,7 +926,6 @@ async function persistDecision(
           ).data,
           record.publication.buildPlan,
         )
-        || record.publication.buildPlan.configuration !== 'configured'
         || record.publication.buildPlan.sourceLineage.releasePublicationId
           !== record.publication.releasePublicationId
         || record.publication.buildPlan.sourceLineage.approvalDecisionId
@@ -1073,7 +978,10 @@ async function persistDecision(
       ? 'submission_review_approved'
       : 'submission_review_rejected',
     actorProfileId: record.target.reviewerProfileId,
-    detailsEnvelope: record.detailsEnvelope,
+    detailsEnvelope: {
+      schemaVersion: 1,
+      data: { decisionId: record.decisionId },
+    },
     occurredAt: sql`statement_timestamp()`,
   });
 
@@ -1081,16 +989,6 @@ async function persistDecision(
     decisionId: record.decisionId,
     submissionId: lineage.submissionId,
     packageRecordId: lineage.packageRecordId,
-    workItemId: lineage.workItemId,
-    snapshotId: lineage.snapshotId,
-    snapshotHash: lineage.snapshotHash,
-    validationRunId: lineage.validationRunId,
-    rulesetVersion: lineage.rulesetVersion,
-    rulesetManifestHash: lineage.rulesetManifestHash,
-    reportHash: lineage.reportHash,
-    contentHash: lineage.contentHash,
-    packageId: lineage.packageId,
-    version: lineage.version,
     outcome: record.details.outcome,
     reviewerProfileId: record.target.reviewerProfileId,
     reviewerEffectiveRole: record.target.reviewerEffectiveRole,
@@ -1100,19 +998,7 @@ async function persistDecision(
     decidedAt: sql`statement_timestamp()`,
   });
 
-  if (record.details.outcome === 'rejected') {
-    for (const [ordinal, feedback] of record.feedback.entries()) {
-      await transaction.insert(workshopReviewFeedback).values({
-        feedbackId: feedback.value.feedbackId,
-        reviewDecisionId: record.decisionId,
-        decisionOutcome: 'rejected',
-        ordinal,
-        feedbackEnvelope: feedback.envelope,
-        feedbackHash: feedback.hash,
-        createdAt: sql`statement_timestamp()`,
-      });
-    }
-  } else {
+  if (record.details.outcome === 'approved') {
     const publication = record.publication;
     if (publication === null) return failure('REVIEW_DATA_INTEGRITY_FAILED');
     await transaction.insert(workshopReleasePublications).values({
@@ -1121,19 +1007,9 @@ async function persistDecision(
       decisionOutcome: 'approved',
       submissionId: lineage.submissionId,
       packageRecordId: lineage.packageRecordId,
-      workItemId: lineage.workItemId,
-      snapshotId: lineage.snapshotId,
-      snapshotHash: lineage.snapshotHash,
-      validationRunId: lineage.validationRunId,
-      rulesetVersion: lineage.rulesetVersion,
-      rulesetManifestHash: lineage.rulesetManifestHash,
-      reportHash: lineage.reportHash,
-      contentHash: lineage.contentHash,
-      packageId: lineage.packageId,
       version: lineage.version,
       plannedReleaseId: publication.buildPlan.plannedReleaseId,
       status: 'pending',
-      executionSchemaVersion: 2,
       inputEnvelope: publication.buildPlanEnvelope,
       inputHash: publication.buildPlanHash,
       createdAt: sql`statement_timestamp()`,
@@ -1145,6 +1021,8 @@ async function persistDecision(
       reason: 'initial',
       initiatedByProfileId: record.target.reviewerProfileId,
       status: 'pending',
+      nextDispatchAt: sql`statement_timestamp()`,
+      dispatchUpdatedAt: sql`statement_timestamp()`,
       createdAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     });
@@ -1212,21 +1090,21 @@ async function readSubmissionAsset(
       packageRecordId: workshopPackageReleaseAssets.packageRecordId,
       releaseId: workshopPackageReleaseAssets.releaseId,
       assetId: workshopPackageReleaseAssets.assetId,
-      blobId: workshopPackageReleaseAssets.blobId,
-      sha256: workshopPackageReleaseAssets.sha256,
-      mimeType: workshopPackageReleaseAssets.mimeType,
-      width: workshopPackageReleaseAssets.width,
-      height: workshopPackageReleaseAssets.height,
-      byteLength: workshopPackageReleaseAssets.byteLength,
-      storeIdentity: workshopPackageReleaseAssets.storeIdentity,
-      pathname: workshopPackageReleaseAssets.pathname,
-      url: workshopPackageReleaseAssets.url,
-      downloadUrl: workshopPackageReleaseAssets.downloadUrl,
-      etag: workshopPackageReleaseAssets.etag,
+      blobId: workshopReleasePublicationObjects.blobId,
+      sha256: workshopReleasePublicationObjects.sha256,
+      mimeType: workshopReleasePublicationObjects.mimeType,
+      width: workshopReleasePublicationObjects.width,
+      height: workshopReleasePublicationObjects.height,
+      byteLength: workshopReleasePublicationObjects.byteLength,
+      storeIdentity: workshopReleasePublicationObjects.storeIdentity,
+      pathname: workshopReleasePublicationObjects.pathname,
+      url: workshopReleasePublicationObjects.url,
+      downloadUrl: workshopReleasePublicationObjects.downloadUrl,
+      etag: workshopReleasePublicationObjects.etag,
       environment: workshopPackageReleases.environment,
       version: workshopPackageReleases.version,
-      buildPlanEnvelope: workshopPackageReleases.buildPlanEnvelope,
-      buildPlanHash: workshopPackageReleases.buildPlanHash,
+      buildPlanEnvelope: workshopReleasePublications.inputEnvelope,
+      buildPlanHash: workshopReleasePublications.inputHash,
     }).from(workshopPackageReleaseAssets).innerJoin(
       workshopPackageReleases,
       and(
@@ -1239,6 +1117,18 @@ async function readSubmissionAsset(
           workshopPackageReleaseAssets.packageRecordId,
         ),
       ),
+    ).innerJoin(
+      workshopReleasePublications,
+      eq(
+        workshopReleasePublications.releasePublicationId,
+        workshopPackageReleases.releasePublicationId,
+      ),
+    ).innerJoin(
+      workshopReleasePublicationObjects,
+      eq(
+        workshopReleasePublicationObjects.objectId,
+        workshopPackageReleaseAssets.objectId,
+      ),
     ).where(and(
       eq(
         workshopPackageReleaseAssets.packageRecordId,
@@ -1247,7 +1137,19 @@ async function readSubmissionAsset(
       eq(workshopPackageReleaseAssets.releaseId, source.releaseId),
       eq(workshopPackageReleaseAssets.assetId, source.assetId.slice('asset_'.length)),
     ));
-    if (!releaseAsset) return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    if (
+      !releaseAsset
+      || !releaseAsset.blobId
+      || !releaseAsset.sha256
+      || releaseAsset.width === null
+      || releaseAsset.height === null
+      || releaseAsset.byteLength === null
+      || releaseAsset.url === null
+      || releaseAsset.downloadUrl === null
+      || releaseAsset.etag === null
+    ) {
+      return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
     let expectedPublicOrigin: string;
     try {
       if (
@@ -1279,7 +1181,17 @@ async function readSubmissionAsset(
       expectedAssetId: assetId,
       expectedPublicOrigin,
       frozen: source,
-      persisted: releaseAsset,
+      persisted: {
+        ...releaseAsset,
+        blobId: releaseAsset.blobId,
+        sha256: releaseAsset.sha256,
+        width: releaseAsset.width,
+        height: releaseAsset.height,
+        byteLength: releaseAsset.byteLength,
+        url: releaseAsset.url,
+        downloadUrl: releaseAsset.downloadUrl,
+        etag: releaseAsset.etag,
+      },
     });
     if (storageSource === null) return failure('REVIEW_DATA_INTEGRITY_FAILED');
     return success(Object.freeze({
@@ -1314,10 +1226,6 @@ async function readSubmissionAsset(
   ).where(and(
     eq(workshopSubmissionPrivateImageReferences.submissionId, submissionId),
     eq(workshopSubmissionPrivateImageReferences.assetId, assetRecordId),
-    eq(
-      workshopSubmissionPrivateImageReferences.packageRecordId,
-      context.submission.packageRecordId,
-    ),
   ));
   if (!storage || storage.etag === null || storage.packageRecordId === null) {
     return failure('REVIEW_DATA_INTEGRITY_FAILED');

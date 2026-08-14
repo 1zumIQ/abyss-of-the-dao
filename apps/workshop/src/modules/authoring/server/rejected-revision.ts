@@ -28,6 +28,7 @@ import {
   workshopPrivateImageObjects,
   workshopReviewDecisions,
   workshopSubmissionPrivateImageReferences,
+  workshopSubmissionLineage,
   workshopSubmissions,
   workshopProfileUsage,
 } from '@/platform/database/schema';
@@ -246,34 +247,34 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   )).for('update');
   if (!sourceWorkflow) return failure('SUBMISSION_NOT_FOUND');
 
-  const [submission] = await transaction.select({
+  const [lockedSubmission] = await transaction.select({
     submissionId: workshopSubmissions.submissionId,
-    packageRecordId: workshopSubmissions.packageRecordId,
-    packageId: workshopSubmissions.packageId,
-    workItemId: workshopSubmissions.workItemId,
-    snapshotId: workshopSubmissions.snapshotId,
-    snapshotHash: workshopSubmissions.snapshotHash,
-    contentEnvelope: workshopSubmissions.contentEnvelope,
-    contentHash: workshopSubmissions.contentHash,
-    payloadBytes: workshopSubmissions.payloadBytes,
-    version: workshopSubmissions.version,
   }).from(workshopSubmissions).where(and(
     eq(workshopSubmissions.submissionId, record.submissionId),
     eq(workshopSubmissions.packageRecordId, lockedPackage.packageRecordId),
     eq(workshopSubmissions.workItemId, sourceWorkflow.workItemId),
   )).for('update');
-  if (!submission) return failure('SUBMISSION_NOT_FOUND');
+  if (!lockedSubmission) return failure('SUBMISSION_NOT_FOUND');
+  const [submission] = await transaction.select().from(
+    workshopSubmissionLineage,
+  ).where(eq(
+    workshopSubmissionLineage.submissionId,
+    lockedSubmission.submissionId,
+  ));
+  if (
+    !submission
+    || submission.contentEnvelope === null
+    || submission.payloadBytes === null
+  ) return failure('SUBMISSION_NOT_FOUND');
 
   const [decision] = await transaction.select({
     decisionId: workshopReviewDecisions.decisionId,
     submissionId: workshopReviewDecisions.submissionId,
     packageRecordId: workshopReviewDecisions.packageRecordId,
-    workItemId: workshopReviewDecisions.workItemId,
     outcome: workshopReviewDecisions.outcome,
   }).from(workshopReviewDecisions).where(and(
     eq(workshopReviewDecisions.submissionId, submission.submissionId),
     eq(workshopReviewDecisions.packageRecordId, lockedPackage.packageRecordId),
-    eq(workshopReviewDecisions.workItemId, sourceWorkflow.workItemId),
   )).for('update');
   if (
     sourceWorkflow.status !== 'rejected'
@@ -429,15 +430,9 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       workshopPrivateImageObjects.privateObjectId,
       workshopSubmissionPrivateImageReferences.privateObjectId,
     ),
-  ).where(and(
-    eq(
-      workshopSubmissionPrivateImageReferences.submissionId,
-      submission.submissionId,
-    ),
-    eq(
-      workshopSubmissionPrivateImageReferences.packageRecordId,
-      lockedPackage.packageRecordId,
-    ),
+  ).where(eq(
+    workshopSubmissionPrivateImageReferences.submissionId,
+    submission.submissionId,
   )).orderBy(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.assetId),

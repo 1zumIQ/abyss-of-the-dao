@@ -220,11 +220,11 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     await testDatabase.database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'owner', 'Owner'),
-        ($4, $5, $6, 'other', 'Other'),
-        ($7, $8, $9, 'reviewer', 'Reviewer')
+        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
+        ($4, $5, $6, 'other', 'Other', 'Other'),
+        ($7, $8, $9, 'reviewer', 'Reviewer', 'Reviewer')
     `, [
       ownerProfileId,
       `dsk_v1_${'a'.repeat(64)}`,
@@ -262,50 +262,24 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     `, [packageRecordId, packageType, ownerProfileId, publisherId]);
     await testDatabase.database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id, submission_id,
-        package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
-        ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        display_name, summary, environment, build_plan_envelope, build_plan_hash,
-        build_envelope, build_hash,
-        build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
-        manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
-        artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
-        artifact_download_url, artifact_etag, artifact_sha256, artifact_byte_length,
-        artifact_content_type, published_at
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at
       ) values (
         $1, '01890d57-02d8-7cc1-98a1-123456789a23',
         '01890d57-02d8-7cc1-98a1-123456789a24',
-        '01890d57-02d8-7cc1-98a1-123456789a25', $2, $3, $4, $5, $6,
-        $7, 'rules-v1', $8, $9, $10, $11, '1.0.0',
-        'Snow Workshop', 'A released Snow package.', 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $12, '{"schemaVersion":1,"data":{}}'::jsonb, $13, $14, $15,
-        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $16, 1,
+        $2, $3, '1.0.0', 'Snow Workshop', 'A released Snow package.', 'preview',
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $4, 1,
         'Ed25519', 'preview-key', 'preview',
-        '01890d57-02d8-7cc1-98a1-123456789a26',
-        'workshop-preview-blob-public', $17, 'https://public.example/artifact',
-        'https://public.example/artifact?download=1', 'artifact-etag', $18, 1,
-        'application/vnd.daoyuan.dymod+zip', '2026-07-18T00:00:00Z'
+        '01890d57-02d8-7cc1-98a1-123456789a26', '2026-07-18T00:00:00Z'
       )
     `, [
       baseReleaseId,
-      submissionId,
       packageRecordId,
-      sourceWorkItemId,
-      snapshotId,
-      snapshotHash,
-      validationRunId,
-      rulesetManifestHash,
-      reportHash,
       encoded.contentHash,
-      packageId,
-      '2'.repeat(64),
-      '3'.repeat(64),
-      '4'.repeat(64),
-      '5'.repeat(64),
       '6'.repeat(64),
-      `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`,
-      '7'.repeat(64),
     ]);
     await testDatabase.database.query(`
       insert into workshop_package_version_workflows (
@@ -335,29 +309,89 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       packageRecordId,
     ]);
     await testDatabase.database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id, draft_id,
-        revision, snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
+      insert into workshop_validation_rulesets (
+        ruleset_version, manifest_hash, descriptor_envelope
+      ) values ('workshop-v1', $1, $2::jsonb)
+    `, [
+      rulesetManifestHash,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          rulesetVersion: 'workshop-v1',
+          manifestHash: rulesetManifestHash,
+          rules: [],
+        },
+      }),
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id, created_at
       ) values (
-        $1, $2, $3, $4, $5, 7, $6, $7, $8, 'workshop-v1',
-        $9, $10, $11::jsonb, $12, $13, $14::jsonb, '1.2.3', $15
+        $1, $2, $3, $4, 7, $5, $6, $7::jsonb, 1, $8,
+        '2026-07-18T01:00:00Z'
+      )
+    `, [
+      snapshotId,
+      packageRecordId,
+      sourceWorkItemId,
+      sourceDraftId,
+      encoded.contentHash,
+      snapshotHash,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          catalogHash: snapshotHash,
+          trustedCatalog: { schemaVersion: 1, data: {} },
+          assetSources: {},
+        },
+      }),
+      ownerProfileId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, status,
+        next_dispatch_at, dispatch_updated_at, claim_token, claim_generation,
+        attempt_count, claim_acquired_at, report_envelope, report_hash,
+        error_count, warning_count, info_count, submission_candidate_envelope,
+        submission_content_hash, submission_payload_bytes,
+        created_by_profile_id, created_at, deadline_at, started_at,
+        completed_at, updated_at
+      ) values (
+        $1, $2, 'workshop-v1', 'completed', null,
+        '2026-07-18T01:00:00Z', $3, 1, 1, '2026-07-18T01:00:00Z',
+        $4::jsonb, $5, 0, 0, 0, $6::jsonb, $7, $8, $9,
+        '2026-07-18T01:00:00Z', '2026-07-18T01:01:00Z',
+        '2026-07-18T01:00:00Z', '2026-07-18T01:00:01Z',
+        '2026-07-18T01:00:01Z'
+      )
+    `, [
+      validationRunId,
+      snapshotId,
+      decisionId,
+      JSON.stringify({ schemaVersion: 1, data: {} }),
+      reportHash,
+      JSON.stringify(envelope),
+      encoded.contentHash,
+      encoded.payloadBytes,
+      ownerProfileId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id,
+        validation_run_id, content_hash, review_queue_summary_envelope,
+        version, submitted_by_profile_id
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7::jsonb, '1.2.3', $8
       )
     `, [
       submissionId,
       packageRecordId,
       packageId,
       sourceWorkItemId,
-      sourceDraftId,
-      snapshotId,
-      snapshotHash,
       validationRunId,
-      rulesetManifestHash,
-      reportHash,
-      JSON.stringify(envelope),
       encoded.contentHash,
-      encoded.payloadBytes,
       JSON.stringify({
         schemaVersion: 1,
         data: {
@@ -371,28 +405,17 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     ]);
     await testDatabase.database.query(`
       insert into workshop_review_decisions (
-        decision_id, submission_id, package_record_id, work_item_id,
-        snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        outcome, reviewer_profile_id, reviewer_effective_role,
+        decision_id, submission_id, package_record_id, outcome,
+        reviewer_profile_id, reviewer_effective_role,
         details_envelope, details_hash, audit_event_id
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, 'workshop-v1', $8, $9,
-        $10, $11, '1.2.3', $12::workshop_review_decision_outcome,
-        $13, 'admin', $14::jsonb, $15, $16
+        $1, $2, $3, $4::workshop_review_decision_outcome,
+        $5, 'admin', $6::jsonb, $7, $8
       )
     `, [
       decisionId,
       submissionId,
       packageRecordId,
-      sourceWorkItemId,
-      snapshotId,
-      snapshotHash,
-      validationRunId,
-      rulesetManifestHash,
-      reportHash,
-      encoded.contentHash,
-      packageId,
       decisionOutcome,
       reviewerProfileId,
       JSON.stringify(decisionDetails),
@@ -424,13 +447,10 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     ]);
     await testDatabase.database.query(`
       insert into workshop_submission_private_image_references (
-        submission_id, snapshot_id, package_record_id, asset_id,
-        private_object_id, blob_id
-      ) values ($1, $2, $3, $4, $5, $6)
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
     `, [
       submissionId,
-      snapshotId,
-      packageRecordId,
       privateAssetId.slice('asset_'.length),
       privateObjectId,
       privateBlobId,

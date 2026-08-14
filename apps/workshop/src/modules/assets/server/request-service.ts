@@ -1,12 +1,15 @@
 import 'server-only';
 
 import {
+  beginImageUploadCommandCodec,
+  begunImageUploadSchemaV2,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
   type AttachedNormalizedImageV2,
   type BegunImageUploadV2,
+  type CancelledImageUploadV1,
   type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import {
@@ -21,16 +24,20 @@ import type {
   WorkshopClientUploadResult,
   WorkshopPrivateBlobStorePort,
 } from '@/platform/blob';
-import { z } from 'zod';
+import {
+  WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH,
+  workshopClientUploadCallbackUrlSchema,
+} from '@/platform/blob/client';
 
 import type {
   WorkshopImageAssetService,
+  WorkshopImageUploadReservation,
   WorkshopImagePreviewRead,
 } from './service';
 
 const CLIENT_UPLOAD_TOKEN_MAX_AGE_MS = 10 * 60 * 1_000;
 export const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH =
-  '/workshop/api/internal/blob/upload-completed';
+  WORKSHOP_CLIENT_UPLOAD_CALLBACK_PATH;
 
 type WorkshopGenerateClientTokenResult = Extract<
   WorkshopClientUploadResult,
@@ -41,32 +48,15 @@ type WorkshopUploadCompletedResult = Extract<
   Readonly<{ type: 'blob.upload-completed' }>
 >;
 
-export const workshopImageUploadCallbackUrlSchema = z.url().max(2_048).superRefine(
-  (value, context) => {
-    const url = new URL(value);
-    const isLoopback = url.hostname === '127.0.0.1'
-      || url.hostname === 'localhost'
-      || url.hostname === '[::1]';
-    if (
-      (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback))
-      || url.pathname !== WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH
-      || url.search !== ''
-      || url.hash !== ''
-      || url.username !== ''
-      || url.password !== ''
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Workshop image upload callback URL is not trusted',
-      });
-    }
-  },
-);
+export const workshopImageUploadCallbackUrlSchema =
+  workshopClientUploadCallbackUrlSchema;
 
 export type CreateWorkshopImageAssetRequestServiceOptions = Readonly<{
   uploadCallbackUrl: string;
   now?: () => number;
 }>;
+
+const workshopImageRequestProtocolErrorIdentities = new WeakSet<object>();
 
 export class WorkshopImageRequestProtocolError extends Error {
   readonly code = 'WORKSHOP_IMAGE_REQUEST_PROTOCOL_INVALID';
@@ -74,7 +64,16 @@ export class WorkshopImageRequestProtocolError extends Error {
   constructor(readonly boundary: 'request' | 'policy') {
     super(`The Workshop image upload ${boundary} is invalid`);
     this.name = 'WorkshopImageRequestProtocolError';
+    workshopImageRequestProtocolErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopImageRequestProtocolError(
+  error: unknown,
+): error is WorkshopImageRequestProtocolError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopImageRequestProtocolErrorIdentities.has(error);
 }
 
 export type WorkshopImageAssetRequestService = Readonly<{
@@ -83,6 +82,11 @@ export type WorkshopImageAssetRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<BegunImageUploadV2>;
+  cancelUpload: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<CancelledImageUploadV1>;
   generateUploadToken: (
     request: Request,
     body: unknown,
@@ -160,6 +164,32 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     rawOptions.uploadCallbackUrl,
   );
   const now = rawOptions.now ?? Date.now;
+  async function issueUploadGrant(
+    request: Request,
+    reservation: WorkshopImageUploadReservation,
+    contentType: string,
+  ): Promise<BegunImageUploadV2> {
+    const uploadPolicy = validateClientUploadPolicy(reservation.uploadPolicy, {
+      pathname: reservation.response.data.serverChosenUploadPathname,
+      uploadIntentId: reservation.response.data.uploadIntentId,
+      uploadCallbackUrl,
+      now: now(),
+    });
+    const grant = await privateStore.issueUploadGrant({
+      request,
+      uploadPolicy,
+      contentType,
+      signal: request.signal,
+    });
+    return begunImageUploadSchemaV2.parse({
+      ...reservation.response,
+      data: {
+        ...reservation.response.data,
+        uploadGrant: grant.clientToken,
+      },
+    });
+  }
+
   async function withMutation<Result>(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> | undefined,
@@ -179,10 +209,42 @@ export function createWorkshopImageAssetRequestService<Transaction>(
   }
 
   return Object.freeze({
-    beginUpload: (request, command, environment) => withMutation(
+    async beginUpload(request, command, environment) {
+      const decoded = beginImageUploadCommandCodec.decode(command);
+      if (decoded.data.declaredMediaType === undefined) {
+        return withMutation(
+          request,
+          environment,
+          (actor, transaction) => assets.beginUpload(actor, transaction, command),
+        );
+      }
+
+      const prepared = assets.prepareUpload(decoded);
+      const sourceMediaType = prepared.sourceMediaType;
+      if (sourceMediaType === undefined) {
+        throw new WorkshopImageRequestProtocolError('policy');
+      }
+      const candidate = await issueUploadGrant(
+        request,
+        prepared.reservation,
+        sourceMediaType,
+      );
+      const persisted = await withMutation(
+        request,
+        environment,
+        (actor, transaction) => assets.reserveUpload(actor, transaction, prepared),
+      );
+      if (persisted.uploadIntentId === prepared.record.uploadIntentId) {
+        return candidate;
+      }
+      const replay = assets.projectUploadReservation(persisted);
+      return issueUploadGrant(request, replay, sourceMediaType);
+    },
+
+    cancelUpload: (request, command, environment) => withMutation(
       request,
       environment,
-      (actor, transaction) => assets.beginUpload(actor, transaction, command),
+      (actor, transaction) => assets.cancelUpload(actor, transaction, command),
     ),
 
     async generateUploadToken(request, body, environment) {

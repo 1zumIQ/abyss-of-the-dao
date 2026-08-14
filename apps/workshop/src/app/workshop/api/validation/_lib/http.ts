@@ -25,6 +25,7 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;
@@ -220,34 +221,44 @@ export function workshopValidationHttpError(
   });
 }
 
-export function mapWorkshopValidationHttpError(error: unknown): Response {
+export function projectWorkshopValidationHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopValidationHttpErrorCode = 'SERVICE_UNAVAILABLE';
+  let status: number | undefined;
   if (error instanceof WorkshopValidationAdmissionError) {
-    const response = workshopValidationHttpError('SERVICE_UNAVAILABLE', 429);
+    status = 429;
+    const response = workshopValidationHttpError(code, status);
     response.headers.set(
       'Retry-After',
       String(Math.max(1, Math.ceil(error.retryAfterSeconds))),
     );
-    return response;
+    return Object.freeze({ response, code, status });
   }
   if (error instanceof WorkshopValidationError) {
-    const code = String(error.code);
-    const parsedCode = workshopValidationHttpErrorCodeSchema.safeParse(code);
+    const candidate = String(error.code);
+    const parsedCode = workshopValidationHttpErrorCodeSchema.safeParse(candidate);
     const mapping = (
       validationErrors as Readonly<Record<string, ErrorMapping | undefined>>
-    )[code];
+    )[candidate];
     if (parsedCode.success && mapping) {
-      return workshopValidationHttpError(parsedCode.data);
+      code = parsedCode.data;
     }
   }
-  if (error instanceof WorkshopIdentityError) {
+  else if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopValidationHttpError('AUTHENTICATION_REQUIRED');
+      code = 'AUTHENTICATION_REQUIRED';
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopValidationHttpError('FORBIDDEN');
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
     }
   }
-  return workshopValidationHttpError('SERVICE_UNAVAILABLE');
+  const response = workshopValidationHttpError(code, status);
+  return Object.freeze({ response, code, status: response.status });
+}
+
+export function mapWorkshopValidationHttpError(error: unknown): Response {
+  return projectWorkshopValidationHttpError(error).response;
 }
 
 export type ParsedWorkshopValidationJson<Value> = ParsedWorkshopJson<Value>;

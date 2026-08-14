@@ -461,8 +461,7 @@ export async function recordPreCasFailure(
   const snapshotRow = await readSnapshotByRequestRow(transaction, request.requestId, true);
   if (
     snapshotRow?.status === 'ready'
-    || snapshotRow?.status === 'current'
-    || snapshotRow?.status === 'superseded'
+    || snapshotRow?.status === 'published'
   ) {
     throw persistenceError(
       'post_cas_reconciliation_required',
@@ -563,8 +562,7 @@ async function readReconciliationState(
     (state === 'ready_for_finalize' && snapshot.status !== 'ready')
     || (
       state === 'already_finalized'
-      && snapshot.status !== 'current'
-      && snapshot.status !== 'superseded'
+      && snapshot.status !== 'published'
     )
   ) {
     throw persistenceError(
@@ -590,14 +588,6 @@ async function readReconciliationState(
         'Registry head no longer matches the snapshot CAS lineage',
       );
     }
-  } else if (
-    snapshot.status === 'current'
-    && head?.snapshotId !== snapshot.snapshotId
-  ) {
-    throw persistenceError(
-      'data_integrity',
-      'Finalized Registry snapshot is not the current head',
-    );
   }
 
   const previousRow = snapshot.previousSnapshotId === null
@@ -756,7 +746,7 @@ export async function finalizePostCas(
 
   if (state.state === 'already_finalized') {
     if (
-      state.snapshot.currentEtag !== input.currentEtag
+      state.snapshot.publishedPointerEtag !== input.currentEtag
       || state.head?.currentEtag !== input.currentEtag
     ) {
       throw persistenceError(
@@ -777,40 +767,27 @@ export async function finalizePostCas(
   }
 
   if (state.expectedPreviousSnapshot !== null) {
-    const previousCurrentEtag = state.expectedPreviousSnapshot.currentEtag;
+    const previousCurrentEtag = state.expectedPreviousSnapshot.publishedPointerEtag;
     if (previousCurrentEtag === null) {
       throw persistenceError(
         'data_integrity',
         'Registry previous current snapshot has no pointer identity',
       );
     }
-    const [superseded] = await transaction.update(workshopRegistrySnapshots).set({
-      status: 'superseded',
-      supersededAt: sql`statement_timestamp()`,
-      updatedAt: nextSnapshotUpdatedAt,
-    }).where(and(
-      eq(
-        workshopRegistrySnapshots.snapshotId,
-        state.expectedPreviousSnapshot.snapshotId,
-      ),
-      eq(workshopRegistrySnapshots.status, 'current'),
-      eq(
-        workshopRegistrySnapshots.currentEtag,
-        previousCurrentEtag,
-      ),
-    )).returning({ snapshotId: workshopRegistrySnapshots.snapshotId });
-    if (superseded === undefined) {
+    if (
+      state.expectedPreviousSnapshot.status !== 'published'
+      || previousCurrentEtag !== snapshot.expectedCurrentEtag
+    ) {
       throw persistenceError(
         'state_conflict',
-        'Registry previous snapshot supersession lost its CAS lineage',
+        'Registry previous snapshot lost its immutable CAS lineage',
       );
     }
   }
 
   const [current] = await transaction.update(workshopRegistrySnapshots).set({
-    status: 'current',
-    currentEtag: input.currentEtag,
-    pointerSwitchedAt: sql`statement_timestamp()`,
+    status: 'published',
+    publishedPointerEtag: input.currentEtag,
     publishedAt: sql`statement_timestamp()`,
     updatedAt: nextSnapshotUpdatedAt,
   }).where(and(
@@ -832,13 +809,7 @@ export async function finalizePostCas(
   if (state.head === null) {
     const [head] = await transaction.insert(workshopRegistryHeads).values({
       trustDomain: currentSnapshot.trustDomain,
-      environment: currentSnapshot.environment,
       snapshotId: currentSnapshot.snapshotId,
-      generation: BigInt(currentSnapshot.generation),
-      indexPathname: currentSnapshot.indexPathname,
-      indexSha256: currentSnapshot.indexSha256,
-      descriptorHash,
-      currentEtag: input.currentEtag,
       revision: 0,
     }).returning({ snapshotId: workshopRegistryHeads.snapshotId });
     if (head === undefined) {
@@ -847,17 +818,11 @@ export async function finalizePostCas(
   } else {
     const [head] = await transaction.update(workshopRegistryHeads).set({
       snapshotId: currentSnapshot.snapshotId,
-      generation: BigInt(currentSnapshot.generation),
-      indexPathname: currentSnapshot.indexPathname,
-      indexSha256: currentSnapshot.indexSha256,
-      descriptorHash,
-      currentEtag: input.currentEtag,
       revision: sql`${workshopRegistryHeads.revision} + 1`,
       updatedAt: nextHeadUpdatedAt,
     }).where(and(
       eq(workshopRegistryHeads.trustDomain, state.head.trustDomain),
       eq(workshopRegistryHeads.snapshotId, state.head.snapshotId),
-      eq(workshopRegistryHeads.currentEtag, state.head.currentEtag),
       eq(workshopRegistryHeads.revision, state.head.revision),
     )).returning({ snapshotId: workshopRegistryHeads.snapshotId });
     if (head === undefined) {

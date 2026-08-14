@@ -272,16 +272,111 @@ async function insertDraft(
   ]);
 }
 
+async function insertRejectedSubmissionEvidence(input: Readonly<{
+  detailsEnvelope: unknown;
+  detailsHash: string;
+  contentHash: string;
+}>): Promise<void> {
+  const frozenSnapshot = {
+    schemaVersion: 1,
+    data: {
+      catalogHash: input.contentHash,
+      trustedCatalog: { schemaVersion: 1, data: {} },
+      assetSources: {},
+    },
+  };
+  const validationResult = { schemaVersion: 1, data: {} };
+  await database.query(`
+    insert into workshop_validation_snapshots (
+      snapshot_id, package_record_id, work_item_id, draft_id, revision,
+      source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+      created_by_profile_id, created_at
+    ) values (
+      $1, $2, $3, $4, 0, $5, $5, $6::jsonb, 1, $7,
+      '2026-07-19T02:00:00Z'
+    )
+  `, [
+    ids.snapshot,
+    ids.package,
+    ids.terminalWorkItem,
+    ids.terminalDraft,
+    input.contentHash,
+    JSON.stringify(frozenSnapshot),
+    ids.owner,
+  ]);
+  await database.query(`
+    insert into workshop_validation_runs (
+      validation_run_id, snapshot_id, ruleset_version, status,
+      next_dispatch_at, claim_token, claim_generation, attempt_count,
+      claim_acquired_at, report_envelope, report_hash,
+      error_count, warning_count, info_count,
+      submission_candidate_envelope, submission_content_hash,
+      submission_payload_bytes, created_by_profile_id, created_at, deadline_at,
+      started_at, completed_at, updated_at
+    ) values (
+      $1, $2, 'authoring-read-v1', 'completed', null, $3, 1, 1,
+      '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
+      $4::jsonb, $5, 1, $6, '2026-07-19T02:00:00Z',
+      '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
+      '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
+    )
+  `, [
+    ids.validationRun,
+    ids.snapshot,
+    ids.validationClaim,
+    JSON.stringify(validationResult),
+    input.contentHash,
+    ids.owner,
+  ]);
+  await database.query(`
+    insert into workshop_submissions (
+      submission_id, package_record_id, package_id, work_item_id,
+      validation_run_id, content_hash, review_queue_summary_envelope,
+      version, submitted_by_profile_id, submitted_at
+    ) values (
+      $1, $2, $3, $4, $5, $6, $7::jsonb, '1.0.0', $8,
+      '2026-07-19T02:00:00Z'
+    )
+  `, [
+    ids.submission,
+    ids.package,
+    `mod:${ownerPublisherId}.snow`,
+    ids.terminalWorkItem,
+    ids.validationRun,
+    input.contentHash,
+    JSON.stringify(reviewQueueSummaryEnvelope),
+    ids.owner,
+  ]);
+  await database.query(`
+    insert into workshop_review_decisions (
+      decision_id, submission_id, package_record_id, outcome,
+      reviewer_profile_id, reviewer_effective_role, details_envelope,
+      details_hash, audit_event_id, decided_at
+    ) values (
+      $1, $2, $3, 'rejected', $4, 'admin', $5::jsonb, $6, $7,
+      '2026-07-19T02:30:00Z'
+    )
+  `, [
+    ids.decision,
+    ids.submission,
+    ids.package,
+    ids.admin,
+    JSON.stringify(input.detailsEnvelope),
+    input.detailsHash,
+    ids.auditEvent,
+  ]);
+}
+
 async function seedDashboard(): Promise<void> {
   await database.exec('set session_replication_role = replica');
   try {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'owner', 'Owner'),
-        ($4, $5, $6, 'admin', 'Admin')
+        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
+        ($4, $5, $6, 'admin', 'Admin', 'Admin')
     `, [
       ids.owner,
       `dsk_v1_${'1'.repeat(64)}`,
@@ -296,6 +391,32 @@ async function seedDashboard(): Promise<void> {
         private_blob_reserved_bytes
       ) values ($1, 4096, 8192, 1024), ($2, 0, 0, 0)
     `, [ids.owner, ids.admin]);
+    await database.query(`
+      insert into workshop_validation_rulesets (
+        ruleset_version, manifest_hash, descriptor_envelope
+      ) values
+        ('authoring-read-v1', $1, $2::jsonb),
+        ('authoring-read-v2', $3, $4::jsonb)
+    `, [
+      'e'.repeat(64),
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          rulesetVersion: 'authoring-read-v1',
+          manifestHash: 'e'.repeat(64),
+          rules: [],
+        },
+      }),
+      'f'.repeat(64),
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          rulesetVersion: 'authoring-read-v2',
+          manifestHash: 'f'.repeat(64),
+          rules: [],
+        },
+      }),
+    ]);
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -350,44 +471,68 @@ async function seedDashboard(): Promise<void> {
     await insertDraft(ids.removedDraft, ids.removedWorkItem, 'Removed', true);
     await database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        display_name, summary, environment, build_plan_envelope, build_plan_hash,
-        build_envelope,
-        build_hash, build_profile_hash, authoring_snapshot_hash,
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        artifact_store_identity, artifact_pathname, artifact_url,
-        artifact_download_url, artifact_etag, artifact_sha256,
-        artifact_byte_length, artifact_content_type, published_at
+        published_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, 'workshop-v1', $9, $9, $9,
-        $11, '1.0.0', 'Removed', 'A small Workshop test package.', 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+        $1, $2, $3, $4, $5, '1.0.0', 'Removed',
+        'A small Workshop test package.', 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'test-key', 'preview', $12,
-        'workshop-preview-blob-public', $13, 'https://public.example/artifact.dymod',
-        'https://public.example/artifact.dymod', 'test-etag', $9, 1,
-        'application/zip', '2026-07-19T00:00:00Z'
+        $5, 1, 'Ed25519', 'test-key', 'preview', $6,
+        '2026-07-19T00:00:00Z'
       )
     `, [
       ids.removedRelease,
       ids.removedPublication,
       ids.removedBuild,
-      ids.removedDecision,
+      ids.removedPackage,
+      'a'.repeat(64),
+      ids.removedArtifact,
+    ]);
+    await database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id,
+        validation_run_id, content_hash, review_queue_summary_envelope,
+        version, submitted_by_profile_id, submitted_at
+      ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, '1.0.0', $8, $9)
+    `, [
       ids.removedSubmission,
       ids.removedPackage,
-      ids.removedWorkItem,
-      ids.snapshot,
-      'a'.repeat(64),
-      ids.removedValidation,
       `mod:${ownerPublisherId}.removed`,
-      ids.removedArtifact,
-      `packages/${ids.removedPackage}/releases/1.0.0/artifact.dymod`,
+      ids.removedWorkItem,
+      ids.removedValidation,
+      'a'.repeat(64),
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          packageId: `mod:${ownerPublisherId}.removed`,
+          packageType: 'mod',
+          version: '1.0.0',
+          displayName: 'Removed',
+        },
+      }),
+      ids.owner,
+      '2026-07-19T00:00:00Z',
+    ]);
+    await database.query(`
+      insert into workshop_package_release_authoring_snapshots (
+        release_id, source_submission_id, source_content_hash,
+        snapshot_envelope, snapshot_hash
+      ) values ($1, $2, $3, $4::jsonb, $3)
+    `, [
+      ids.removedRelease,
+      ids.removedSubmission,
+      'a'.repeat(64),
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          releaseId: ids.removedRelease,
+          sourceSubmissionId: ids.removedSubmission,
+          sourceContentHash: 'a'.repeat(64),
+        },
+      }),
     ]);
   } finally {
     await database.exec('set session_replication_role = origin');
@@ -486,18 +631,37 @@ describe('Workshop authoring private read models', () => {
     await database.exec('set session_replication_role = replica');
     try {
       await database.query(`
-        insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, package_record_id, work_item_id,
-          draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, created_by_profile_id
-        ) values ($1, $2, $3, $4, $5, 0, $6, 'dashboard-test-v1', $6, $7)
+        insert into workshop_validation_snapshots (
+          snapshot_id, package_record_id, work_item_id, draft_id, revision,
+          source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+          created_by_profile_id
+        ) values (
+          $1, $2, $3, $4, 0, $5, $5,
+          $6::jsonb, 1, $7
+        )
       `, [
-        ids.newerValidation,
         ids.snapshot,
         ids.package,
         ids.activeWorkItem,
         ids.activeDraft,
         'a'.repeat(64),
+        JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            catalogHash: 'a'.repeat(64),
+            trustedCatalog: { schemaVersion: 1, data: {} },
+            assetSources: {},
+          },
+        }),
+        ids.owner,
+      ]);
+      await database.query(`
+        insert into workshop_validation_runs (
+          validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+        ) values ($1, $2, 'authoring-read-v1', $3)
+      `, [
+        ids.newerValidation,
+        ids.snapshot,
         ids.owner,
       ]);
     } finally {
@@ -571,58 +735,11 @@ describe('Workshop authoring private read models', () => {
         'delete from workshop_package_version_workflows where work_item_id = $1',
         [ids.activeWorkItem],
       );
-      await database.query(`
-        insert into workshop_submissions (
-          submission_id, package_record_id, package_id, work_item_id, draft_id,
-          revision, snapshot_id, snapshot_hash, validation_run_id,
-          ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes,
-          review_queue_summary_envelope, version, submitted_by_profile_id,
-          submitted_at
-        ) values (
-          $1, $2, $3, $4, $5, 0, $6, $7, $8,
-          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1,
-          $10::jsonb, '1.0.0', $11, '2026-07-19T02:00:00Z'
-        )
-      `, [
-        ids.submission,
-        ids.package,
-        `mod:${ownerPublisherId}.snow`,
-        ids.terminalWorkItem,
-        ids.terminalDraft,
-        ids.snapshot,
-        lineageHash,
-        ids.validationRun,
-        JSON.stringify({ schemaVersion: 1, data: {} }),
-        JSON.stringify(reviewQueueSummaryEnvelope),
-        ids.owner,
-      ]);
-      await database.query(`
-        insert into workshop_review_decisions (
-          decision_id, submission_id, package_record_id, work_item_id,
-          snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
-          ruleset_manifest_hash, report_hash, content_hash, package_id,
-          version, outcome, reviewer_profile_id, reviewer_effective_role,
-          details_envelope, details_hash, audit_event_id, decided_at
-        ) values (
-          $1, $2, $3, $4, $5, $6, $7, 'authoring-read-v1',
-          $6, $6, $6, $8, '1.0.0', 'rejected', $9, 'admin',
-          $10::jsonb, $11, $12, '2026-07-19T02:30:00Z'
-        )
-      `, [
-        ids.decision,
-        ids.submission,
-        ids.package,
-        ids.terminalWorkItem,
-        ids.snapshot,
-        lineageHash,
-        ids.validationRun,
-        `mod:${ownerPublisherId}.snow`,
-        ids.admin,
-        JSON.stringify(details),
+      await insertRejectedSubmissionEvidence({
+        detailsEnvelope: details,
         detailsHash,
-        ids.auditEvent,
-      ]);
+        contentHash: lineageHash,
+      });
     } finally {
       await database.exec('set session_replication_role = origin');
     }
@@ -783,27 +900,23 @@ describe('Workshop authoring private read models', () => {
       ]);
       await database.query(`
         insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, package_record_id, work_item_id,
-          draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, status, workflow_run_id, claim_token,
-          claim_generation, attempt_count, claim_acquired_at, claim_expires_at,
-          report_envelope, report_hash,
+          validation_run_id, snapshot_id, ruleset_version, status,
+          next_dispatch_at, dispatch_updated_at,
+          claim_token, claim_generation, attempt_count,
+          claim_acquired_at, report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
-          started_at, completed_at
+          created_at, deadline_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, $3, $4, $5, 7, $6, 'authoring-read-v1', $7,
-          'completed', 'validation:authoring-read-v1', $8, 1, 1,
-          statement_timestamp(), null, $9::jsonb, $10,
-          1, 0, 0, $11, statement_timestamp(), statement_timestamp()
+          $1, $2, 'authoring-read-v1', 'completed', null,
+          '2026-07-19T02:00:00Z', $3, 1, 1,
+          statement_timestamp(), $4::jsonb, $5,
+          1, 0, 0, $6, '2026-07-19T02:00:00Z',
+          '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
+          '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
         )
       `, [
         ids.validationRun,
         ids.snapshot,
-        ids.package,
-        ids.activeWorkItem,
-        ids.activeDraft,
-        encodedSnapshot.snapshotHash,
-        'e'.repeat(64),
         ids.validationClaim,
         JSON.stringify(encodedReport.envelope),
         encodedReport.reportHash,
@@ -1003,16 +1116,16 @@ describe('Workshop authoring private read models', () => {
     try {
       await database.query(`
         insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, package_record_id, work_item_id,
-          draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, status, workflow_run_id, claim_token, claim_generation,
-          attempt_count, claim_acquired_at, report_envelope, report_hash,
+          validation_run_id, snapshot_id, ruleset_version, status,
+          next_dispatch_at, dispatch_updated_at,
+          claim_token, claim_generation, attempt_count,
+          claim_acquired_at, report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
-          $1, $2, $3, $4, $5, 7, $6, 'authoring-read-v2', $7,
-          'failed', 'validation:authoring-read-v2', $8, 1, 1,
-          statement_timestamp() + interval '1 second', $9::jsonb, $10,
-          $11, statement_timestamp() + interval '1 second',
+          $1, $2, 'authoring-read-v2', 'failed', null,
+          statement_timestamp() + interval '1 second', $3, 1, 1,
+          statement_timestamp() + interval '1 second', $4::jsonb, $5,
+          $6, statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second'
@@ -1020,11 +1133,6 @@ describe('Workshop authoring private read models', () => {
       `, [
         ids.newerValidation,
         ids.snapshot,
-        ids.package,
-        ids.activeWorkItem,
-        ids.activeDraft,
-        encodedSnapshot.snapshotHash,
-        'f'.repeat(64),
         ids.removedValidation,
         JSON.stringify(newerUnboundReport.envelope),
         newerUnboundReport.reportHash,
@@ -1032,31 +1140,21 @@ describe('Workshop authoring private read models', () => {
       ]);
       await database.query(`
         insert into workshop_submissions (
-          submission_id, package_record_id, package_id, work_item_id, draft_id,
-          revision, snapshot_id, snapshot_hash, validation_run_id,
-          ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes,
+          submission_id, package_record_id, package_id, work_item_id,
+          validation_run_id, content_hash,
           review_queue_summary_envelope, version, submitted_by_profile_id,
           submitted_at
         ) values (
-          $1, $2, $3, $4, $5, 7, $6, $7, $8,
-          'authoring-read-v1', $9, $10, $11::jsonb, $12, $13,
-          $14::jsonb, '1.0.0', $15, statement_timestamp()
+          $1, $2, $3, $4, $5, $6,
+          $7::jsonb, '1.0.0', $8, statement_timestamp()
         )
       `, [
         ids.submission,
         ids.package,
         `mod:${ownerPublisherId}.snow`,
         ids.activeWorkItem,
-        ids.activeDraft,
-        ids.snapshot,
-        encodedSnapshot.snapshotHash,
         ids.validationRun,
-        'e'.repeat(64),
-        passedButOldRuleset.reportHash,
-        JSON.stringify(submissionCandidate.envelope),
         submissionCandidate.contentHash,
-        submissionCandidate.payloadBytes,
         JSON.stringify(reviewQueueSummaryEnvelope),
         ids.owner,
       ]);
@@ -1269,58 +1367,11 @@ describe('Workshop authoring private read models', () => {
     const lineageHash = 'f'.repeat(64);
     await database.exec('set session_replication_role = replica');
     try {
-      await database.query(`
-        insert into workshop_submissions (
-          submission_id, package_record_id, package_id, work_item_id, draft_id,
-          revision, snapshot_id, snapshot_hash, validation_run_id,
-          ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes,
-          review_queue_summary_envelope, version, submitted_by_profile_id,
-          submitted_at
-        ) values (
-          $1, $2, $3, $4, $5, 0, $6, $7, $8,
-          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1,
-          $10::jsonb, '1.0.0', $11, '2026-07-19T02:00:00Z'
-        )
-      `, [
-        ids.submission,
-        ids.package,
-        `mod:${ownerPublisherId}.snow`,
-        ids.terminalWorkItem,
-        ids.terminalDraft,
-        ids.snapshot,
-        lineageHash,
-        ids.validationRun,
-        JSON.stringify({ schemaVersion: 1, data: {} }),
-        JSON.stringify(reviewQueueSummaryEnvelope),
-        ids.owner,
-      ]);
-      await database.query(`
-        insert into workshop_review_decisions (
-          decision_id, submission_id, package_record_id, work_item_id,
-          snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
-          ruleset_manifest_hash, report_hash, content_hash, package_id,
-          version, outcome, reviewer_profile_id, reviewer_effective_role,
-          details_envelope, details_hash, audit_event_id, decided_at
-        ) values (
-          $1, $2, $3, $4, $5, $6, $7, 'authoring-read-v1',
-          $6, $6, $6, $8, '1.0.0', 'rejected', $9, 'admin',
-          $10::jsonb, $11, $12, '2026-07-19T02:30:00Z'
-        )
-      `, [
-        ids.decision,
-        ids.submission,
-        ids.package,
-        ids.terminalWorkItem,
-        ids.snapshot,
-        lineageHash,
-        ids.validationRun,
-        `mod:${ownerPublisherId}.snow`,
-        ids.admin,
-        JSON.stringify(details),
+      await insertRejectedSubmissionEvidence({
+        detailsEnvelope: details,
         detailsHash,
-        ids.auditEvent,
-      ]);
+        contentHash: lineageHash,
+      });
       await database.query(`
         update workshop_package_version_workflows
         set revised_from_submission_id = $1

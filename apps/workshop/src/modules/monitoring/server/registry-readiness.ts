@@ -374,14 +374,6 @@ export async function probeWorkshopRegistryReadiness(
       controller.signal,
     );
   } catch (error) {
-    if (options === undefined) {
-      console.error(JSON.stringify({
-        event: 'workshop_registry_readiness_failed',
-        reason: error instanceof WorkshopRegistryReadinessError
-          ? error.message
-          : 'Workshop Registry readiness verification failed',
-      }));
-    }
     if (error instanceof WorkshopRegistryReadinessError) {
       throw error;
     }

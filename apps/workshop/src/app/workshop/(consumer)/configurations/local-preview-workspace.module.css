@@ -1,22 +1,27 @@
 .pageHead {
   min-width: 0;
+  align-items: center;
 }
 
 .pageHeadCopy {
-  width: 100%;
-  max-width: none;
-}
-
-.pageTitleRow {
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
+}
+
+.pageHeading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pageTitle {
+  margin: 0;
 }
 
 /* 页头动作组:文件选择/读取当前角色 + 裸预览操作,右对齐、可换行。 */
-.pageTitleAction {
+.pageActions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -165,20 +170,9 @@
 }
 
 @media (max-width: 40rem) {
+  /* 移动端顶栏已展示标题与高亮文件选择操作,页内页头与说明图标按 layout 适当隐藏 */
   .pageHead {
-    padding-block-start: var(--space-3);
-  }
-
-  .pageTitle {
-    position: absolute;
-    inline-size: 0.0625rem;
-    block-size: 0.0625rem;
-    margin: -0.0625rem;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 
   .workspace {

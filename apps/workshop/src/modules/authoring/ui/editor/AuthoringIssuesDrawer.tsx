@@ -50,6 +50,43 @@ function IssuesIcon() {
   );
 }
 
+function CompactIssuesIndicator({
+  count,
+  mobileShell,
+}: {
+  count: number;
+  mobileShell: boolean;
+}) {
+  if (mobileShell) {
+    return (
+      <>
+        <IssuesIcon />
+        {count > 0 ? (
+          <Badge
+            variant="secondary"
+            className="c-mobile-topbar__action-badge"
+            aria-hidden="true"
+          >
+            {count}
+          </Badge>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <IssuesIcon />
+      <span className="c-ed-topbar__issues-value" aria-hidden="true">
+        {count > 0 ? count : null}
+        <span className="c-ed-topbar__issues-label">
+          {count > 0 ? ' 个问题' : '暂无问题'}
+        </span>
+      </span>
+    </>
+  );
+}
+
 function validationStatus(
   validation: AuthoringValidationView | null,
   currentRevision: number,
@@ -90,12 +127,17 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
 
 export interface AuthoringIssuesDrawerProps {
   draftId: string;
-  /** Compact trigger styling for the narrow top bar on small viewports. */
-  compact?: boolean;
+  /** Trigger presentation for the editor sidebar, tablet toolbar, or shared mobile shell. */
+  appearance?: 'default' | 'compact' | 'mobile-shell';
 }
 
 /** 「N 个问题」入口 + 右侧问题抽屉，按编辑区分组展示。 */
-export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIssuesDrawerProps) {
+export function AuthoringIssuesDrawer({
+  draftId,
+  appearance = 'default',
+}: AuthoringIssuesDrawerProps) {
+  const mobileShell = appearance === 'mobile-shell';
+  const compact = appearance !== 'default';
   const [open, setOpen] = useState(false);
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const {
@@ -110,6 +152,12 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0 ? `${issues.length} 个问题` : '暂无问题';
+  const triggerClassName = mobileShell
+    ? 'c-mobile-topbar__action c-ed-mobile-chrome__issues'
+    : compact
+      ? 'c-ed-topbar__issues'
+      : 'c-ed-issues-trigger';
+  const triggerSize = mobileShell ? 'icon' : compact ? 'sm' : 'default';
   const groups = useMemo(
     () => EDITOR_SECTIONS
       .map((section) => ({
@@ -126,23 +174,15 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
         <Button
           type="button"
           variant={compact ? 'ghost' : 'outline'}
-          size={compact ? 'sm' : 'default'}
-          className={compact ? 'c-ed-topbar__issues' : 'c-ed-issues-trigger'}
+          size={triggerSize}
+          className={triggerClassName}
           aria-label={compact ? triggerLabel : undefined}
           title={compact ? triggerLabel : undefined}
           data-has-issues={issues.length > 0 ? 'true' : 'false'}
           disabled={issues.length === 0}
         >
           {compact ? (
-            <>
-              <IssuesIcon />
-              <span className="c-ed-topbar__issues-value" aria-hidden="true">
-                {issues.length > 0 ? issues.length : null}
-                <span className="c-ed-topbar__issues-label">
-                  {issues.length > 0 ? ' 个问题' : '暂无问题'}
-                </span>
-              </span>
-            </>
+            <CompactIssuesIndicator count={issues.length} mobileShell={mobileShell} />
           ) : triggerLabel}
         </Button>
       </WorkshopDrawerTrigger>

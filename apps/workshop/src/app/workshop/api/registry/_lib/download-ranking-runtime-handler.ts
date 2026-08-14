@@ -16,6 +16,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { workshopRegistryHttpError } from './http';
@@ -53,15 +54,22 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
     }
     try {
       return getRuntime().rankings(request);
-    } catch {
-      return Promise.resolve(new Response(null, {
+    } catch (error) {
+      const response = new Response(null, {
         status: 503,
         headers: {
           'Cache-Control': 'no-store',
           'Retry-After': '5',
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
-      }));
+      });
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'initialize_download_rankings',
+        httpStatus: response.status,
+      }, request);
+      return Promise.resolve(response);
     }
   },
   packageCount(
@@ -73,15 +81,22 @@ export const workshopDownloadRankingRuntimeHandlers = Object.freeze({
     }
     try {
       return getRuntime().packageCount(request, params);
-    } catch {
-      return Promise.resolve(new Response(null, {
+    } catch (error) {
+      const response = new Response(null, {
         status: 503,
         headers: {
           'Cache-Control': 'no-store',
           'Retry-After': '5',
           ...createWorkshopProviderCacheHeaders('no-store'),
         },
-      }));
+      });
+      reportWorkshopFailure(error, {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'initialize_package_download_count',
+        httpStatus: response.status,
+      }, request);
+      return Promise.resolve(response);
     }
   },
 });

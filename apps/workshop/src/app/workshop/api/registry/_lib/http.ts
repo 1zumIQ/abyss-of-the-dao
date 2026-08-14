@@ -9,6 +9,7 @@ import {
   workshopRegistryErrorCodeSchema,
 } from '@/modules/registry/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 const workshopRegistryTransportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
@@ -60,27 +61,32 @@ export function workshopRegistryHttpError(
   });
 }
 
-export function mapWorkshopRegistryHttpError(error: unknown): Response {
+export function projectWorkshopRegistryHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopRegistryHttpErrorCode = 'SERVICE_UNAVAILABLE';
   const serviceCode = workshopRegistryErrorCodeSchema.safeParse(
     typeof error === 'object' && error !== null && 'code' in error
       ? error.code
       : null,
   );
-  if (!serviceCode.success) {
-    return workshopRegistryHttpError('SERVICE_UNAVAILABLE');
-  }
-  if (
+  if (serviceCode.success && (
     serviceCode.data === 'INVALID_CURSOR'
     || serviceCode.data === 'CURSOR_QUERY_MISMATCH'
-  ) {
-    return workshopRegistryHttpError('INVALID_REQUEST');
+  )) {
+    code = 'INVALID_REQUEST';
   }
-  if (
+  else if (serviceCode.success && (
     serviceCode.data === 'PACKAGE_NOT_FOUND'
     || serviceCode.data === 'RELEASE_NOT_FOUND'
     || serviceCode.data === 'PUBLISHER_NOT_FOUND'
-  ) {
-    return workshopRegistryHttpError('NOT_FOUND');
+  )) {
+    code = 'NOT_FOUND';
   }
-  return workshopRegistryHttpError('SERVICE_UNAVAILABLE');
+  const response = workshopRegistryHttpError(code);
+  return Object.freeze({ response, code, status: response.status });
+}
+
+export function mapWorkshopRegistryHttpError(error: unknown): Response {
+  return projectWorkshopRegistryHttpError(error).response;
 }

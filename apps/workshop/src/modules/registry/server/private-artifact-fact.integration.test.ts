@@ -24,19 +24,29 @@ let testDatabase: WorkshopPGliteTestDatabase;
 async function seedPrivateArtifact(): Promise<void> {
   await testDatabase.database.exec('set session_replication_role = replica');
   await testDatabase.database.query(`
+    insert into workshop_packages (
+      package_record_id, type, slug, publisher_id, owner_profile_id,
+      created_by_profile_id
+    ) values ($1, 'mod', 'private_fact', $2, $3, $3)
+  `, [
+    packageRecordId,
+    publisherId,
+    '019b1022-8a8e-7a86-96e8-000000000010',
+  ]);
+  await testDatabase.database.query(`
     insert into workshop_release_publication_objects (
       object_id, release_publication_id, ordinal, build_plan_hash,
-      object_inventory_hash, package_record_id, package_id, version, kind,
+      object_inventory_hash, package_record_id, version, kind,
       environment, store, store_identity, public_origin, pathname, sha256,
       byte_length, mime_type, status, url, etag, content_type,
       updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
       written_at, verified_at
     ) values (
-      $1, $2, 0, $3, $4, $5, $6, '1.2.3', 'artifact',
+      $1, $2, 0, $3, $4, $5, '1.2.3', 'artifact',
       'preview', 'private', 'workshop-preview-blob-private',
-      'https://private.example', $7, $8, 2048, 'application/octet-stream',
-      'verified', $9, $10, 'application/octet-stream',
-      $11, 1, 'fixture-workflow', now(), now()
+      'https://private.example', $6, $7, 2048, 'application/octet-stream',
+      'verified', $8, $9, 'application/octet-stream',
+      $10, 1, 'fixture-workflow', now(), now()
     )
   `, [
     artifactObjectId,
@@ -44,7 +54,6 @@ async function seedPrivateArtifact(): Promise<void> {
     'b'.repeat(64),
     'c'.repeat(64),
     packageRecordId,
-    packageId,
     pathname,
     sha256,
     privateUrl,
@@ -53,53 +62,24 @@ async function seedPrivateArtifact(): Promise<void> {
   ]);
   await testDatabase.database.query(`
     insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, approval_decision_id,
-      submission_id, package_record_id, work_item_id, snapshot_id,
-      snapshot_hash, validation_run_id, ruleset_version,
-      ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-      display_name, summary, environment, build_plan_envelope, build_plan_hash,
-      build_envelope, build_hash, build_profile_hash, authoring_snapshot_hash,
+      release_id, release_publication_id, build_id, package_record_id,
+      content_hash, version, display_name, summary, environment,
       manifest_envelope, manifest_hash, manifest_byte_length,
-      signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      artifact_store, artifact_store_identity, artifact_pathname, artifact_url,
-      artifact_download_url, artifact_etag, artifact_sha256,
-      artifact_byte_length, artifact_content_type
+      signature_algorithm, signing_key_id, trust_domain, artifact_object_id
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8,
-      $9, $10, 'rules-v1', $11, $12, $13, $14, '1.2.3',
+      $1, $2, $3, $4, $5, '1.2.3',
       'Private fixture', 'Private artifact fact', 'preview',
-      '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb, $15,
-      '{"schemaVersion":1,"data":{}}'::jsonb, $16, $17, $18,
-      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $19, 1,
-      'Ed25519', 'preview-key', 'preview', $20,
-      'private', 'workshop-preview-blob-private', $21, $22,
-      null, $23, $24, 2048, 'application/octet-stream'
+      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $6, 1,
+      'Ed25519', 'preview-key', 'preview', $7
     )
   `, [
     releaseId,
     releasePublicationId,
     '019b1022-8a8e-7a86-96e8-000000000006',
-    '019b1022-8a8e-7a86-96e8-000000000007',
-    '019b1022-8a8e-7a86-96e8-000000000008',
     packageRecordId,
-    '019b1022-8a8e-7a86-96e8-000000000009',
-    '019b1022-8a8e-7a86-96e8-00000000000a',
     'd'.repeat(64),
-    '019b1022-8a8e-7a86-96e8-00000000000b',
     'e'.repeat(64),
-    'f'.repeat(64),
-    '1'.repeat(64),
-    packageId,
-    '2'.repeat(64),
-    '3'.repeat(64),
-    '4'.repeat(64),
-    '5'.repeat(64),
-    '6'.repeat(64),
     artifactObjectId,
-    pathname,
-    privateUrl,
-    etag,
-    sha256,
   ]);
 }
 
@@ -141,24 +121,12 @@ describe('private artifact fact projection', () => {
     });
   });
 
-  it('fails closed for mismatched, incomplete, public, or cross-environment facts', async () => {
+  it('fails closed for incomplete, public, or cross-environment facts', async () => {
     await testDatabase.database.query(`
       update workshop_release_publication_objects
-      set etag = 'mismatched-etag'
+      set content_type = 'application/vnd.daoyuan.dymod+zip'
       where object_id = $1
     `, [artifactObjectId]);
-    await expect(readFact()).resolves.toBeNull();
-
-    await testDatabase.database.query(`
-      update workshop_release_publication_objects
-      set etag = $2, content_type = 'application/vnd.daoyuan.dymod+zip'
-      where object_id = $1
-    `, [artifactObjectId, etag]);
-    await testDatabase.database.query(`
-      update workshop_package_releases
-      set artifact_content_type = 'application/vnd.daoyuan.dymod+zip'
-      where release_id = $1
-    `, [releaseId]);
     await expect(readFact()).resolves.toBeNull();
 
     await testDatabase.database.query(`
@@ -167,11 +135,6 @@ describe('private artifact fact projection', () => {
           status = 'written', verified_at = null
       where object_id = $1
     `, [artifactObjectId]);
-    await testDatabase.database.query(`
-      update workshop_package_releases
-      set artifact_content_type = 'application/octet-stream'
-      where release_id = $1
-    `, [releaseId]);
     await expect(readFact()).resolves.toBeNull();
 
     await testDatabase.database.query(`
@@ -181,13 +144,6 @@ describe('private artifact fact projection', () => {
           download_url = $2
       where object_id = $1
     `, [artifactObjectId, `${privateUrl}?download=1`]);
-    await testDatabase.database.query(`
-      update workshop_package_releases
-      set artifact_store = 'public',
-          artifact_store_identity = 'workshop-preview-blob-public',
-          artifact_download_url = $2
-      where release_id = $1
-    `, [releaseId, `${privateUrl}?download=1`]);
     await expect(readFact()).resolves.toBeNull();
 
     await expect(testDatabase.execute((database) => database.transaction(

@@ -14,6 +14,7 @@ import {
 } from '../../environment/cloudflare-environment';
 import {
   assertCloudflareBrowserBuildArtifact,
+  assertCloudflareDevelopmentArtifact,
   cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
@@ -21,6 +22,9 @@ import {
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
 } from './cloudflare';
+import {
+  workshopCloudflareDatabaseCompatibilityTag,
+} from '../../database/deployment-compatibility';
 
 const ACCOUNT_ID = 'a'.repeat(32);
 
@@ -124,7 +128,42 @@ async function writeBrowserBuildFixture(
   }
 }
 
+async function writeDevelopmentArtifactFixture(
+  projectRoot: string,
+  remoteImages: boolean,
+): Promise<void> {
+  await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
+  await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
+  await writeFile(join(projectRoot, 'dist/server/index.js'), 'export default {};\n');
+  await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+    name: 'daoyuan-workshop-local',
+    keep_vars: true,
+    main: 'index.js',
+    assets: { directory: '../client' },
+    images: { binding: 'IMAGES', remote: remoteImages },
+    vars: {
+      DAOYUAN_ENVIRONMENT: 'development',
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+    },
+  }));
+}
+
 describe('Cloudflare Workshop deployment input', () => {
+  it('requires high-fidelity Images for the development artifact', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-artifact-'));
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .resolves.toMatchObject({ images: { binding: 'IMAGES', remote: true } });
+
+      await writeDevelopmentArtifactFixture(projectRoot, false);
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .rejects.toThrow('must use remote Images');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('attests the exact browser trust values in the generated client chunk', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-client-artifact-'));
     const environment = browserBuildEnvironment();
@@ -249,6 +288,7 @@ describe('Cloudflare Workshop deployment input', () => {
         action,
       );
       expect(arguments_).toContain('--keep-vars');
+      expect(arguments_).toContain(workshopCloudflareDatabaseCompatibilityTag);
       expect(arguments_).not.toContain('--strict');
       expect(arguments_).not.toContain('--secrets-file');
     }
@@ -262,6 +302,7 @@ describe('Cloudflare Workshop deployment input', () => {
     );
 
     expect(arguments_).not.toContain('--strict');
+    expect(arguments_).toContain(workshopCloudflareDatabaseCompatibilityTag);
     expect(arguments_).not.toContain('--keep-vars');
     expect(arguments_).not.toContain('--secrets-file');
   });
@@ -287,6 +328,41 @@ describe('Cloudflare Workshop deployment input', () => {
     );
   });
 
+  it('separates optional server telemetry from public browser build values', () => {
+    const input = parseCloudflareDeploymentInput('preview', {
+      ...deploymentEnvironment('preview'),
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://browser@example.ingest.sentry.io/2',
+    });
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop-preview',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
+        vars: {},
+      },
+      input,
+    );
+
+    expect(input.runtimeVariables).toMatchObject({
+      DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      SENTRY_DSN: 'https://public@example.ingest.sentry.io/1',
+    });
+    expect(input.browserBuildVariables).toEqual({
+      NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://browser@example.ingest.sentry.io/2',
+    });
+    expect(config.vars).not.toHaveProperty(
+      'NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED',
+    );
+    expect(config.vars).not.toHaveProperty('NEXT_PUBLIC_SENTRY_DSN');
+  });
+
   it('materializes every selected runtime value as a plaintext Worker var', () => {
     const input = parseCloudflareDeploymentInput(
       'production',
@@ -299,6 +375,7 @@ describe('Cloudflare Workshop deployment input', () => {
         keep_vars: true,
         main: 'index.js',
         assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
         vars: {
           DAOYUAN_ENVIRONMENT: 'production',
           DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',

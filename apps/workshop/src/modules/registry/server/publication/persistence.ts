@@ -70,8 +70,7 @@ export type RegistryPublicationObjectStatus = 'planned' | 'written' | 'verified'
 export type RegistryPublicationSnapshotStatus =
   | 'building'
   | 'ready'
-  | 'current'
-  | 'superseded'
+  | 'published'
   | 'failed';
 
 export type RegistryPublicationPersistenceErrorCode =
@@ -178,11 +177,9 @@ export type RegistryPublicationSnapshotRead = Readonly<{
   descriptorExpiresAt: string | null;
   expectedCurrentEtag: string | null;
   expectedHeadRevision: number | null;
-  currentEtag: string | null;
+  publishedPointerEtag: string | null;
   objectsVerifiedAt: string | null;
-  pointerSwitchedAt: string | null;
   publishedAt: string | null;
-  supersededAt: string | null;
   failedAt: string | null;
   failure: RegistryPublicationFailureRead | null;
   recordedAt: string;

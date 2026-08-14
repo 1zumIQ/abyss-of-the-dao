@@ -9,6 +9,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
 import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from './contracts';
 
@@ -79,30 +80,40 @@ export function workshopPublicationHttpError(
   });
 }
 
-export function mapWorkshopPublicationHttpError(error: unknown): Response {
+export function projectWorkshopPublicationHttpError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  let code: WorkshopPublicationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopIdentityError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopPublicationHttpError('AUTHENTICATION_REQUIRED');
+      code = 'AUTHENTICATION_REQUIRED';
     }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopPublicationHttpError('FORBIDDEN');
-    }
-  }
-  const serviceCode = mappedPublicationServiceErrorCodeSchema.safeParse(
-    typeof error === 'object' && error !== null && 'code' in error
-      ? error.code
-      : null,
-  );
-  if (serviceCode.success) {
-    if (serviceCode.data === 'PUBLICATION_NOT_FOUND') {
-      return workshopPublicationHttpError('NOT_FOUND');
-    }
-    if (serviceCode.data === 'PUBLICATION_STATE_CONFLICT') {
-      return workshopPublicationHttpError('PUBLICATION_NOT_RETRYABLE');
-    }
-    if (serviceCode.data === 'PUBLICATION_FENCE_LOST') {
-      return workshopPublicationHttpError('PUBLICATION_CONFLICT');
+    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      code = 'FORBIDDEN';
     }
   }
-  return workshopPublicationHttpError('SERVICE_UNAVAILABLE');
+  else {
+    const serviceCode = mappedPublicationServiceErrorCodeSchema.safeParse(
+      typeof error === 'object' && error !== null && 'code' in error
+        ? error.code
+        : null,
+    );
+    if (serviceCode.success) {
+      if (serviceCode.data === 'PUBLICATION_NOT_FOUND') {
+        code = 'NOT_FOUND';
+      }
+      else if (serviceCode.data === 'PUBLICATION_STATE_CONFLICT') {
+        code = 'PUBLICATION_NOT_RETRYABLE';
+      }
+      else if (serviceCode.data === 'PUBLICATION_FENCE_LOST') {
+        code = 'PUBLICATION_CONFLICT';
+      }
+    }
+  }
+  const response = workshopPublicationHttpError(code);
+  return Object.freeze({ response, code, status: response.status });
+}
+
+export function mapWorkshopPublicationHttpError(error: unknown): Response {
+  return projectWorkshopPublicationHttpError(error).response;
 }

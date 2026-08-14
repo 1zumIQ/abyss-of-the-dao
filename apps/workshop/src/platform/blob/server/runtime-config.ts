@@ -26,6 +26,8 @@ type WorkshopBlobTokenVariable =
   | 'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN'
   | 'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN';
 
+const workshopBlobConfigurationErrorIdentities = new WeakSet<object>();
+
 export class WorkshopBlobConfigurationError
   extends WorkshopBlobProviderConfigurationError {
   constructor(
@@ -34,7 +36,16 @@ export class WorkshopBlobConfigurationError
   ) {
     super(`Workshop ${environment} Blob configuration is invalid`);
     this.name = 'WorkshopBlobConfigurationError';
+    workshopBlobConfigurationErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopBlobConfigurationError(
+  error: unknown,
+): error is WorkshopBlobConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopBlobConfigurationErrorIdentities.has(error);
 }
 
 const tokenVariables = Object.freeze({

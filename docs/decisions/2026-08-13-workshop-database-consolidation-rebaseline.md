@@ -1,7 +1,7 @@
 # ADR：Workshop 数据库去重、血缘归一化与 rebaseline
 
-> 状态：Implemented locally with pending amendment（2026-08-14；数据库 consolidation
-> 已完成本地 artifact；人工恢复 amendment 已接受但尚未实施；未执行远端 cutover）
+> 状态：Implemented locally（2026-08-14；数据库 consolidation 与人工恢复 amendment
+> 已收敛并通过本地门禁；未执行远端数据库 cutover）
 >
 > 日期：2026-08-13
 >
@@ -539,40 +539,56 @@ pnpm build:vercel
 adopt；其它外部对象要么先通过现有 cleanup 完成，要么另行授权并记录处置，不能静默遗留。
 
 现有 `registry:adopt-current:*` 只证明“经过认证的空 Registry history”可以恢复，不能把
-非空 Index 还原成 publisher ownership、package/release、authoring snapshot、artifact
-ledger 和后续 generation 所需的全部关系事实。若 fresh preflight 发现非空 Registry，
-本 ADR 默认 no-go；不得把现有 adoption 工具扩大解释为备份。后续只有两条可接受路径：
+含业务 package/release 的 Index 还原成 publisher ownership、authoring snapshot、artifact
+ledger 和后续 generation 所需的全部关系事实。若 fresh preflight 发现业务非空 Registry，
+本 ADR 默认 no-go；不得把现有 adoption 工具扩大解释为备份。只有两条可接受路径：
 
 1. 在删除旧数据库前另行设计并验证 old→new canonical export/transform/import，逐项证明
    ownership、签名来源、对象引用和新 schema 约束；或
 2. 取得对公开 Registry 与相关对象执行破坏性 reset 的单独明确授权。
 
-两者都属于新的决策和授权，不在本文已接受的外部执行路径内。
+两者都需要独立决策和授权。2026-08-14 的 Preview preflight 证明 Index 的 packages 为空、
+没有业务 work/ledger，且 public/private bucket 都是该环境专用资源；本任务随后明确授权精确
+Preview R2 reset，因此使用第 2 条路径。该授权不适用于 Production，也不能把“空 Registry
+可重建”放宽为任意非空业务 Registry 可删除。
 
 ### 2. 每个环境的执行顺序
 
 1. 部署/入口/Workflow/maintenance 保持冻结，锁定新 artifact；
-2. 执行 fresh preflight 并作出 go 决定；
-3. drop/recreate 精确数据库；
-4. 应用新 2-entry journal，验证 target catalog 和 second apply 0；
-5. 对保留的 Registry pointer/object 执行验签后的 history adoption；
-6. 在入口仍冻结时部署匹配的新应用 artifact；
-7. 验证 health/readiness、authoring、Validation/Publication 请求内即时启动、人工重置、
-   review、registry、private artifact/download 等关键路径；
-8. 运行三个两小时 maintenance 的 bounded dry-run，确认它们不 dispatch Workflow；
-9. 恢复入口并观察失败记录和人工处置入口。
+2. 执行 fresh preflight 并作出 go 决定，取得环境唯一 advisory lock，创建持久化 control
+   record，并把数据库默认事务设为只读；新的连接也必须实测为只读；
+3. 等待已签发 upload grant 到期，紧邻重验没有 active Workflow、非空闲连接、打开事务或
+   非终态 work，并完整分页固定两只环境专用 bucket 的精确对象清单；
+4. 先删除清单中的精确 R2 对象并回读两只 bucket 均为空；对象删除失败时保留数据库及其
+   ledger，不得开始数据库 reset；
+5. 在数据库只读 fence 内删除 Workshop catalog 和 migration journal，应用新 2-entry
+   journal，并验证 target catalog、安全策略、PostgreSQL 17 和 second apply 0；
+6. 要求线上 100% traffic 的 Worker version 带有由 raw target catalog 派生的精确
+   compatibility tag；不兼容时停在可恢复的 database-baseline checkpoint，由操作者部署
+   同一 artifact 后重跑同一 `--apply`，不得绕过检查；
+7. 临时打开受限 Registry write window：除现有 Registry publisher 所需表外，所有 Workshop
+   表同时安装 statement-level DML/TRUNCATE guard；复用唯一 Registry publisher 生成并认证
+   空 Registry，然后立即恢复数据库默认只读；
+8. 重新核验 database/Registry/R2 ledger、health、环境契约规定的 readiness、公开 pointer 与
+   Registry API；全部通过后删除 control/guard 并释放数据库只读 fence；
+9. 运行正常验收与日志观察后恢复入口。需要认证的业务集成烟测不是 destructive operator
+   释放 fence 的隐含前提；若某次交付另行要求，作为 fence 释放后的独立验收执行。
 
 Preview 全部完成并留下独立证据后，Production 才可开始；不得把两个环境描述为一个不可
 停止的“原子窗口”。
 
-### 3. Rollback boundary
+### 3. Rollback 与不可逆边界
 
-- **恢复 writer 前**：可以重新 drop/recreate，应用固定的旧 15-migration lineage、
-  重新 adoption 保留的 Registry 状态，并部署旧 artifact。
+- **首个 R2 delete 前**：只有 control/fence 发生持久化变化；同一 operator 可以校验身份后
+  恢复，或在尚未删除数据时由操作者安全解除 fence。
+- **首个 R2 delete 后、数据库 reset 前**：不能声称无损 rollback；数据库 ledger 仍保留，
+  必须保持环境停止并完成或从明确验证的对象备份恢复。operator 不会自动删除数据库。
+- **数据库 reset 后、恢复 writer 前**：只能从显式验证的同环境备份恢复旧数据库和对象，
+  或继续完成固定 target；不得借用另一环境、另一个数据库或 Production 数据补救。
 - **恢复 writer 后**：新 schema 已可能产生新数据，不存在无损自动 rollback；默认只做
   forward fix。若必须回退，需要再次明确授权 destructive rebuild，并接受切换后数据丢失。
-- Blob/R2/Redis 从未由数据库 rollback 自动回滚，始终依赖各自 ledger、CAS 和
-  reconciliation。
+- R2/Redis 从未由数据库 transaction 或 rollback 自动回滚，始终依赖各自 ledger、CAS 和
+  reconciliation。没有经过验证的备份时，R2 purge 与 database reset 都视为不可逆。
 
 ## Implementation work packages
 
@@ -602,9 +618,11 @@ Preview 全部完成并留下独立证据后，Production 才可开始；不得�
    - 新增 source/target reference 和 reviewed diff manifest；
    - 完成 PGlite、PG17、fresh/current/second-apply 和行为门禁。
 6. **External execution**
-   - 不属于默认实现；
-   - 只在单独授权后按 Preview → Production 执行，并把证据追加到本文
-     Completion evidence。
+   - Preview 与 Production 各有固定身份的 root/workspace 命令；默认只读，只有精确
+     `--apply` 才进入破坏性路径；
+   - 两者复用同一 operator，但不能用 target 参数或环境变量动态切换；
+   - 只在单独授权后按 Preview → Production 执行，并把证据追加到本文 Completion
+     evidence。本次仅执行 Preview，Production 保持未执行。
 
 ## Consequences
 
@@ -689,10 +707,10 @@ expand/backfill/contract 会增加一次性代码和锁风险。重建之后恢�
 ### Local artifact identity
 
 - 完成日期：2026-08-14。
-- 本地分支：`preview-cf`；实施开始与验收时的 Git `HEAD` 均为
-  `342b3e9d5be3746c4af81412e81fb39fb58c1ab2`。本次权限明确禁止 stage/commit，
-  因此实现保留为该 commit 之上的未暂存本地 working-tree artifact，不存在虚构的
-  implementation commit。
+- 本地分支：`preview-cf`；数据库 consolidation 基础提交为
+  `74b3d179319e103d1fd6102c0906bb4770691eb6`。人工恢复 amendment、稳定 spec 与本 ADR
+  作为同一个最终 implementation commit 收敛；包含本文件的 commit 无法在自身内容中
+  预先硬编码其 SHA，最终 identity 以提交后的 Git 记录和交付证据为准。
 - 固定 source provenance：migration tree OID
   `b3f75dc87705e07ddcd6ed1f80bedeb02d1df9fd`；旧 15-entry journal SHA-256
   `b45c17e00aebf3b1979ceea3854c98a833fa9822e8a0f7e2f7879d06471995c5`；
@@ -738,26 +756,37 @@ PGlite 与 PostgreSQL 17.10 实测 target catalog 完全一致；总 manifest SH
   455 个约束全部 validated，198 个索引全部 valid/ready，89 个 trigger 全部 enabled；
   owner、ACL 与 default privileges 已纳入 catalog 核验。
 
-### Superseded dispatch evidence and amendment status
+### Dispatch amendment implementation
 
-- 2026-08-14 首次本地 artifact 实现了 Validation/Publication 自动恢复：request fast path
-  与 60 秒 maintenance 共用 dispatcher，并具有 lease、退避、reconciliation 和 backlog
-  readiness。其 crash-window、并发 winner 与 provider fence 测试当时通过。
-- 同日后续决策已撤销定时自动恢复，改为请求内即时启动、失败留存和管理员/审核员人工重置。
-  现有 60 秒 Cron、heavy maintenance 附带 dispatch、自动 retry/reconciliation 与 backlog
-  readiness evidence 因此只作为被取代实现的历史记录，不再满足当前 ADR。
-- Cloudflare deterministic instance、Vercel first-step winner、Validation claim 和
-  Publication generation/attempt fence 仍属于当前决策，继续防止人工重置或不确定 provider
-  结果产生重复业务副作用。
-- 本 amendment 当前只完成 ADR/spec 更新，尚未修改或重新验证本地代码、migration、测试和
-  build。实现后必须完整重跑本 ADR 的本地门禁；若 schema/catalog 随之变化，还必须重新生成
-  受影响的 target catalog evidence，之后才能恢复无保留的 `Implemented locally` 状态或用于
-  远端 cutover。
+- Validation 与 Publication 的创建事务提交后，请求服务只对本次新建的单个业务 ID 调用
+  dispatcher；幂等 replay 不会被当成隐式恢复入口。启动失败由 dispatcher 在既有 work row
+  上记录稳定且脱敏的 failure，并保留 queued/pending/failed 状态、attempt 和运行 identity。
+- 自动扫描、退避、provider reconciliation、backlog readiness gate 和专用 maintenance route
+  已删除；Cloudflare 与 Vercel 配置均无 workflow-dispatch Cron。Cloudflare scheduled handler
+  以及三个两小时 maintenance 只组合 assets、publication cleanup 与 Registry maintenance，
+  不调用 dispatcher。
+- Publication 继续通过既有
+  `POST /workshop/api/review/publications/:releasePublicationId/attempts` 由有审核权限的
+  moderator/admin 显式重试。Validation 新增
+  `POST /workshop/api/review/validations/:validationRunId/attempts`：事务内重验 actor/RBAC、锁定
+  source run、保留并脱敏旧 failure、写入版本化 audit，并为同一冻结 snapshot/ruleset 创建
+  新的 queued successor；事务提交后立即通过同一 dispatcher 启动。重复的 client request
+  只返回已审计结果，不重复 dispatch；running、active lease、completed 或已被后继消费的状态
+  fail closed。
+- Validation 的每个 successor 获得独立的 3 分钟 aggregate deadline；deadline 只约束该次执行，
+  不触发后台恢复。旧 run/report 保持历史不可变，完成报告和成功 Publication 不可被人工重置
+  改写。
+- Cloudflare deterministic instance ID、Vercel first-step winner、Validation claim、Publication
+  attempt/generation fence 均保留。Provider 启动或结果不确定时，只有数据库 winner 能越过
+  Workflow 首步并产生 Blob/R2/Registry 副作用。
+- amendment 未改变 schema、migration 或 catalog evidence。现有 dispatch 字段继续承载
+  claim/acknowledgement/failure 与兼容解码；它们不再代表后台扫描或自动恢复契约。被删除的
+  分钟级自动恢复实现及其测试不属于当前 artifact，也不能作为当前完成证据。
 
 ### Local verification
 
-以下命令均在 amendment 前的未提交 working tree 上通过；它们证明数据库 consolidation
-artifact，当 dispatch amendment 落地后必须重新运行，不能视为新行为已经通过：
+以下结果均在 consolidation 与人工恢复 amendment 同时存在的最终本地 artifact 上于
+2026-08-14 重新产生；未以旧的自动恢复证据替代：
 
 - `pnpm --filter @daoyuan/workshop db:check`：2-entry migration contract 通过；
 - `pnpm --filter @daoyuan/workshop db:verify-rebaseline`：固定 source provenance、613 项
@@ -765,10 +794,10 @@ artifact，当 dispatch amendment 落地后必须重新运行，不能视为新�
 - `pnpm --filter @daoyuan/workshop db:verify-current-lineage`：PGlite current lineage 通过；
 - `pnpm --filter @daoyuan/workshop db:verify:pg17`：官方 PostgreSQL 17.10、PGlite/PG17
   parity、replica second apply、security policy、WAL 与并发 suite 全部通过；
-- `pnpm --filter @daoyuan/workshop test`：447 个 unit test files / 3448 tests、8 个
+- `pnpm --filter @daoyuan/workshop test`：455 个 unit test files / 3488 tests、8 个
   Workflow files / 8 tests、5 个 Worker files / 12 tests，以及 7 个 Rust resolver tests
   全部通过；
-- `pnpm check`：43/43 workspace tasks 通过，包括 3352 个 production source 的 module
+- `pnpm check`：43/43 workspace tasks 通过，包括 3355 个 production source 的 module
   boundary validation；
 - `pnpm build:cloudflare`：5/5 build tasks 通过；
 - `pnpm build:vercel`：5/5 build tasks 通过；
@@ -776,10 +805,147 @@ artifact，当 dispatch amendment 落地后必须重新运行，不能视为新�
 
 ### External execution status
 
-未执行 Preview/Production fresh preflight、drop/recreate、migration、Registry adoption、
-readiness/cutover、deployment、release、push、PR、stage 或 commit；未修改任何远端
-Database、Blob/R2、Redis、Registry 或 Workflow。远端 cutover 与 rollback-boundary 证据
-仍必须在另行明确授权并实际执行后追加，不能由本地证据替代。
+2026-08-14 已在单独授权下完成 Cloudflare Preview 的 R2 purge、database rebaseline、兼容
+Worker 部署、空 Registry 重建、远端核验和正常验收，实时身份与结果记录在下文。未执行
+Production rebaseline/deployment，也未修改 Vercel、Redis、WAF、CORS、DNS，未执行 release、
+push 或 PR。Preview 完成不构成任何 Production 操作授权。
+
+### Rebaseline operator contract（2026-08-14）
+
+Cloudflare Preview/Production 的 rebaseline 由两个固定身份的仓库根命令统一编排：
+
+```sh
+# 默认：只读采证和 go/no-go
+pnpm workshop:db:rebaseline:preview
+pnpm workshop:db:rebaseline:production
+
+# 仅在该环境获得明确授权后执行；任一 gate 不满足即以非零状态停止
+pnpm workshop:db:rebaseline:preview --apply
+pnpm workshop:db:rebaseline:production --apply
+```
+
+根命令只精确转发到 `apps/workshop` 的 operator，并通过隔离的 Vercel environment 注入对应
+环境的 unpooled Neon 配置。两个薄入口分别在代码中固定 Preview 或 Production 的 Neon、
+Worker、Hyperdrive、Workflow 和 R2 身份；它们不接受 `--force`、动态 target、bucket glob
+或任意资源名，也不能互相切换。默认 dry-run 不写 Neon、R2、Worker、Workflow 或
+deployment；输出中不得包含数据库 URL、口令、API token、签名密钥或完整对象 pathname
+清单。
+
+实现上，`rebaseline-preview.ts` 与 `rebaseline-production.ts` 只拥有环境固定值；证据采集、
+门禁、错误投影和步骤编排复用环境无关的内部模块。内部复用不增加通用 destructive CLI。
+Production 即使已有固定入口，也必须在 Preview 完整验收后重新只读核验真实资源身份、source
+fingerprint，并取得 Production 单独操作授权；禁止用 `--target`、另一环境命令或环境变量
+动态切换。
+
+每次 dry-run 都重新读取并交叉核对以下证据，而不是复用本文快照：
+
+- 隔离 Preview environment 中固定的 Neon project `polished-frog-76125629`、unpooled
+  connection 的 endpoint/database/role、数据库会话 `current_database()`/`current_user`，以及
+  Cloudflare Preview Hyperdrive 回读的同一组连接身份；不额外要求 Neon 管理 API key；
+- 远端完整 migration journal、按 `id/hash/createdAt` 的 SHA-256、entry count 与 waterline，
+  并与固定旧 commit 的 15-entry source 或当前 2-entry target 做逐行匹配；未知、future 或
+  混合 lineage 一律关闭；
+- 远端完整规范化 catalog manifest、Workshop table/object 数量，以及仓库 target commit、
+  migration tree OID、2-entry journal SHA 和 42-table manifest；旧 source 由精确 15-entry
+  journal、46-table/419-object 数量和已固定的 Preview source catalog fingerprint 共同识别，
+  current target 仍要求精确 target manifest，已是 current target 时只做 idempotent verify；
+- non-idle connection、open transaction，各类 Validation、
+  Publication、Registry、image、cleanup 与 package Workflow 的非终态行，以及 Cloudflare
+  两个 Workflow 的 active instance 汇总；任一不为零即 no-go；
+- 每张 Workshop 表行数和每个 `pathname`/`*_pathname` 外部对象账本的行数、已知字节、
+  environment/store identity、去重 pathname count 与 fingerprint；Production ledger 或同一
+  pathname 被分到两个 bucket 时失败；账本用于操作证据和删除前留存，不把 Preview 专用
+  bucket 中缺少账本的对象误判成 Production；
+- Cloudflare account、Worker `daoyuan-workshop-preview`、Hyperdrive、两个 Workflow、cron、
+  最新 deployment 和 live binding readback；Preview 与 Production 的 Worker、Hyperdrive、
+  Workflow 和 bucket identity 必须完全分离；
+- 对 `daoyuan-workshop-preview-public` 与 `daoyuan-workshop-preview-private` 使用 cursor 逐页
+  完整枚举，分别记录对象数、总字节和 inventory fingerprint；quarantine 是 private bucket
+  中精确的 `quarantine/` logical namespace，不是假设存在第三个物理 bucket；
+- Registry 固定 private pointer
+  `workshop-static/registry/v1/current.json`、public Index prefix
+  `workshop-static/registry/v1/indexes/`、durable head/descriptor/snapshot/release-state/object
+  ledger 与状态。两个 bucket 是环境隔离后的 Workshop Cloudflare Preview 专用资源，因此
+  完整分页得到的 bucket inventory 本身就是精确 purge scope；禁止改成 Production 名称、
+  模糊前缀或 glob。
+
+Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 bucket 已分别配置。
+`--apply` 使用数据库内的版本化 control record、环境唯一 session advisory lock、database
+default read-only 和 fresh-connection readback 建立可跨进程恢复的 fence；不依赖操作者一直
+保持某个 CLI 进程存活。operator 在破坏性边界前紧邻检查 active Workflow、non-idle
+connection、open transaction 和数据库非终态工作均为 0；对当前 role 的 read-only override
+一律 fail closed。
+
+当且仅当固定环境身份、lineage、quiescence、完整 bucket inventory 和空 Registry rebuild
+gate 同时通过时，apply 顺序固定如下，不能跳步或重排：
+
+1. 动作紧邻地重跑只读 preflight；
+2. 取得唯一 operator lock，创建或验证 control record，并建立持久化数据库只读 fence；
+3. 等待 upload grant 到期，再次确认 Workflow、non-idle connection、事务与非终态 work 归零；
+4. 完整分页生成两个固定 bucket 的精确对象清单，并保留数据库账本证据；
+5. 先删除精确外部对象；
+6. 回读确认对应环境的两个 bucket 已空；
+7. 才允许执行该环境 database 的 destructive rebaseline；
+8. fresh apply baseline/integrity 并验证安全策略；
+9. 验证 journal、second apply 0 与 target catalog；
+10. 检查 100% traffic 的 Worker version 带有匹配 catalog 的 compatibility tag；不满足时
+    保留 fence 并停止，由显式 deployment 命令完成同一 artifact 的部署；
+11. 重跑 `--apply`，从 control checkpoint 恢复且不重复 purge/reset；
+12. 在受限 Registry write window 中重建经过认证的空 Registry；
+13. 再验数据库、Registry pointer/descriptor/Index 与 R2；
+14. 执行 health/readiness/Registry 探测；
+15. 全部通过后删除临时 control/guards，恢复数据库默认可写。
+
+第 5 步必须先于第 7 步，以便在对象清理完成前保留数据库 ledger 作为核对和故障定位证据。
+对象 purge 中途失败时数据库保持不动；database rebaseline、catalog、Registry rebuild 或
+deployment 在首个破坏性动作后失败时保持 Preview 停机，并禁止借用 Production 或其它数据库
+补救。对象删除和
+database rebaseline 在没有单独验证的备份时视为不可逆；恢复只允许使用明确验证的同一
+环境备份。Preview 的本次 apply 和部署已由本任务单独授权并完成；任何 Production apply/
+部署、push、PR 或 release 仍需新的明确授权。
+
+失败统一投影为稳定且脱敏的 `code; stage=...; causes=...`，provider/HTTP/schema 错误通过
+显式阶段包装保留原始 `cause`；operation 与 rollback、unlock、connection release、pool end、
+temporary-directory cleanup 同时失败时使用 `AggregateError` 保留全部原因。CLI 只输出安全
+code/stage/cause code，不打印凭据或 provider 原始响应，也不以空 `catch` 或无条件 fallback
+吞掉失败。
+
+### Cloudflare Preview completion evidence（2026-08-14）
+
+- Fresh preflight 精确解析 Neon project `polished-frog-76125629`、endpoint
+  `ep-long-resonance-azzgl69w`、database `neondb`、role `neondb_owner` 和 PostgreSQL
+  `17.10`；Cloudflare account、Worker、Hyperdrive、Workflow 和两只 Preview bucket 回读
+  一致，且未与 Production 身份碰撞。active Workflow、non-idle connection、open transaction
+  与数据库非终态 work 均为 `0`。
+- 初始数据库是精确 15-entry source lineage、46 tables/419 normalized objects；初始 public
+  R2 为 1 个对象、641890 bytes，inventory SHA-256
+  `7922ab3e3481a236916d76ea0e56870163489bb18025081543c0c9d2e5eff9d2`；private R2 为
+  5 个对象、1093507 bytes，inventory SHA-256
+  `22a78459d83c4fdbfd681bca1353286504e274ec301fc60fb1a545e647b3916d`。
+- 操作 ID `938019e5-bcd4-4eb3-894e-f58f7d77671c` 完成精确 R2 purge、数据库 reset、2-entry
+  target fresh apply 与 second apply 0。仓库/PGlite/PG17 raw catalog SHA-256 为
+  `01da66d04d6e157207cb21e39d67ba2ad36707b80881b603f395a1b83c49194c`；远端结构归一化
+  后排除 provider-local owner/ACL 的 runtime SHA-256 为
+  `59a25f7edaf1f327cec158d52892db583a92d70c69c16673a26dc45bbc6273af`。owner/ACL 另行
+  通过安全策略核验，不能用 runtime normalization 隐藏权限漂移。
+- 首次运行按设计停在兼容 Worker 检查点。随后部署 `daoyuan-workshop-preview` deployment
+  `e8b20381-5598-457c-8f65-a7125da1077f`、version
+  `d48f354c-e6d1-4abf-8b6a-aa59470e48aa`，100% traffic，精确 tag
+  `workshop-db-01da66d04d6e157207cb21e39d67ba2a`。重跑同一 `--apply` 从 database-baselined
+  checkpoint 恢复，未再次删除 R2、reset 数据库或应用 migration。
+- 唯一 Registry publisher 产生合法空 Registry：Neon 中 head/snapshot/descriptor/index
+  object/publication request 各 1，request 为 succeeded、object 为 verified、snapshot 为
+  published；public R2 仅 1 个 641890-byte Index，private R2 仅 1 个 593-byte
+  `workshop-static/registry/v1/current.json`，没有 missing ledger 或 unledgered object。
+- operator 探测结果：health `204`、Preview readiness 契约值 `404`、公开 current pointer
+  `200`、Registry packages API `200`。对同一 version 的实时 Cloudflare tail 同时捕获 health、
+  pointer、Registry 与页面请求，invocation outcome 全部为 `ok`，`exceptions=[]`、`logs=[]`。
+- fence 释放后自动 dry-run 得到 `state=complete`、`disposition=idempotent-verify-only`、
+  `blockers=[]`；control schema、临时 guard function/triggers 均不存在，database default
+  read-only 为 `off`。Production project/Worker/Hyperdrive/R2/database 未被读取以外的操作修改。
+- 按本次验收范围，不执行需要 Discord 身份的 create/upload/publish 集成烟测；正常验收由
+  本地完整测试/构建、远端数据库与 catalog 核验、Cloudflare deployment check、公开运行时
+  探测和实时日志共同组成。
 
 ## Key files
 
@@ -788,7 +954,9 @@ Database、Blob/R2、Redis、Registry 或 Workflow。远端 cutover 与 rollback
 - 当前 journal：`apps/workshop/drizzle/meta/_journal.json`
 - Review persistence：`apps/workshop/src/modules/review/server/drizzle-persistence.ts`
 - Validation persistence/dispatch：
-  `apps/workshop/src/modules/validation/server/{drizzle-persistence,request-service}.ts`
+  `apps/workshop/src/modules/validation/server/{drizzle-persistence,request-service,
+  manual-restart-persistence,manual-restart-request-service}.ts`、
+  `apps/workshop/src/app/workshop/api/review/validations/*`
 - Publication persistence/dispatch：
   `apps/workshop/src/modules/publication/server/drizzle-persistence/*`、
   `apps/workshop/src/modules/publication/workflow/dispatcher-core.ts`
@@ -803,5 +971,6 @@ Database、Blob/R2、Redis、Registry 或 Workflow。远端 cutover 与 rollback
   `apps/workshop/tooling/registry/adopt-current-history.ts`、
   `apps/workshop/src/modules/registry/server/drizzle-history-adoption.ts`
 - Migration tooling：
+  `apps/workshop/tooling/database/{rebaseline*.ts,pinned-consolidation-source.ts}`、
   `apps/workshop/tooling/database/*`、
   `apps/workshop/tooling/testing/database-catalog-reference.ts`

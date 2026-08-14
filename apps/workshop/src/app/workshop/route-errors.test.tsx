@@ -36,7 +36,7 @@ const cases: readonly {
     title: '本地预览暂时无法显示',
     actionLabel: '重新尝试',
     renderBoundary: retry => (
-      <ConfigurationError reset={retry} />
+      <ConfigurationError error={sensitiveError} reset={retry} />
     ),
   },
   {

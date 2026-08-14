@@ -46,9 +46,17 @@
       "cloudflare": "./src/platform/providers/cloudflare/maintenance-targets.ts",
       "default": "./src/platform/providers/vercel/maintenance-targets.ts"
     },
+    "#workshop/provider/observability-server": {
+      "cloudflare": "./src/platform/providers/cloudflare/observability-server.ts",
+      "default": "./src/platform/providers/vercel/observability-server.ts"
+    },
     "#workshop/provider/production-access": {
       "cloudflare": "./src/platform/providers/cloudflare/production-access.ts",
       "default": "./src/platform/providers/vercel/production-access.ts"
+    },
+    "#workshop/provider/request-lifecycle": {
+      "cloudflare": "./src/platform/providers/cloudflare/request-lifecycle.ts",
+      "default": "./src/platform/providers/vercel/request-lifecycle.ts"
     },
     "#workshop/provider/preview-worker": {
       "cloudflare": "./src/platform/providers/client/cloudflare/preview-worker.ts",
@@ -85,6 +93,10 @@
     "#workshop/provider/workflow-machine-route": {
       "cloudflare": "./src/platform/providers/cloudflare/workflow-machine-route.ts",
       "default": "./src/platform/providers/vercel/workflow-machine-route.ts"
+    },
+    "#workshop/provider/workflow-dispatch-provider": {
+      "cloudflare": "./src/platform/providers/cloudflare/workflow-dispatch-provider.ts",
+      "default": "./src/platform/providers/vercel/workflow-dispatch-provider.ts"
     },
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
@@ -146,6 +158,8 @@
     "db:preflight:production": "tsx tooling/database/remote-preflight.ts production",
     "db:verify-remote:preview": "tsx tooling/database/remote-catalog-verifier.ts preview",
     "db:verify-remote:production": "tsx tooling/database/remote-catalog-verifier.ts production",
+    "db:rebaseline:preview": "tsx tooling/database/rebaseline-preview.ts",
+    "db:rebaseline:production": "tsx tooling/database/rebaseline-production.ts",
     "db:migrate:preview": "tsx tooling/database/run-migrations.ts preview",
     "db:migrate:production": "tsx tooling/database/run-migrations.ts production",
     "db:bootstrap-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts",
@@ -161,6 +175,8 @@
     "registry:publish:cloudflare:production": "tsx tooling/registry/publish-registry.ts cloudflare production",
     "registry:publish:vercel:production": "tsx tooling/registry/publish-registry.ts vercel production",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
+    "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
+    "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",
     "sync:public-cors:preview": "tsx tooling/storage/sync-public-bucket-cors.ts preview",
     "sync:public-cors:production": "tsx tooling/storage/sync-public-bucket-cors.ts production",
     "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"
@@ -184,8 +200,13 @@
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
     "@flags-sdk/vercel": "catalog:",
+    "@logtape/logtape": "catalog:",
+    "@logtape/sentry": "catalog:",
     "@neondatabase/serverless": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
+    "@sentry/core": "catalog:",
+    "@sentry/cloudflare": "catalog:",
+    "@sentry/nextjs": "catalog:",
     "@uiw/react-codemirror": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",
@@ -197,6 +218,7 @@
     "diff": "catalog:",
     "drizzle-orm": "catalog:",
     "flags": "catalog:",
+    "image-size": "catalog:",
     "jsonc-parser": "catalog:",
     "mdast-util-definitions": "catalog:",
     "jsondiffpatch": "catalog:",

@@ -6,6 +6,7 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
 import {
   runValidationWorkflow,
@@ -16,6 +17,11 @@ import {
   ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,
 } from '@/modules/validation/workflow/operations';
+import {
+  registerWorkshopObservability,
+  workshopCloudflareWorkflowSentryOptions,
+} from '@/platform/providers/cloudflare/observability';
+import { reportWorkshopFailure } from '@/platform/observability/server';
 
 const RETRIES = Object.freeze({
   limit: 2,
@@ -46,7 +52,7 @@ async function runStep(
   });
 }
 
-export class WorkshopValidationWorkflow extends WorkflowEntrypoint<
+class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
   CloudflareEnv,
   unknown
 > {
@@ -54,24 +60,42 @@ export class WorkshopValidationWorkflow extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
-    return runValidationWorkflow(event.payload, {
-      fatal(message): never {
-        throw new NonRetryableError(message);
-      },
-      execute: (input) => runStep(
-        step,
-        'execute validation run',
-        input,
-        event.instanceId,
-        executeValidationRunOperation,
-      ),
-      settle: (input) => runStep(
-        step,
-        'settle validation run',
-        input,
-        event.instanceId,
-        settleValidationRunOperation,
-      ),
-    });
+    registerWorkshopObservability();
+    try {
+      return await runValidationWorkflow(event.payload, {
+        fatal(message): never {
+          throw new NonRetryableError(message);
+        },
+        execute: (input) => runStep(
+          step,
+          'execute validation run',
+          input,
+          event.instanceId,
+          executeValidationRunOperation,
+        ),
+        settle: (input) => runStep(
+          step,
+          'settle validation run',
+          input,
+          event.instanceId,
+          settleValidationRunOperation,
+        ),
+      });
+    } catch (error) {
+      reportWorkshopFailure(error, {
+        boundary: 'workflow',
+        subsystem: 'validation',
+        operation: 'run_validation_workflow',
+      });
+      throw error;
+    }
   }
 }
+
+const InstrumentedWorkshopValidationWorkflow = instrumentWorkflowWithSentry(
+  workshopCloudflareWorkflowSentryOptions,
+  WorkshopValidationWorkflowBase,
+);
+
+export class WorkshopValidationWorkflow
+  extends InstrumentedWorkshopValidationWorkflow {}

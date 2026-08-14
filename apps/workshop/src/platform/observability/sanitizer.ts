@@ -1,0 +1,179 @@
+import {
+  sanitizedWorkshopErrorSchema,
+  sanitizedWorkshopFailureSchema,
+  type SanitizedWorkshopError,
+  type SanitizedWorkshopFailure,
+  type WorkshopFailureContext,
+  type WorkshopFailureEnvironment,
+  type WorkshopFailureRuntime,
+  WORKSHOP_FAILURE_SCHEMA_VERSION,
+} from './contract';
+
+const MAX_ERROR_CAUSE_DEPTH = 4;
+const MAX_FAILURE_SERIALIZED_LENGTH = 16_384;
+const ERROR_PROJECTION_KEYS = new Set<PropertyKey>([
+  'kind',
+  'code',
+  'reason',
+  'classification',
+  'phase',
+  'variableName',
+  'environment',
+  'trustDomain',
+  'retryable',
+  'invalidVariables',
+  'cause',
+]);
+const reportedErrorLevelsSymbol = Symbol.for(
+  'daoyuan.workshop.observability.reported-error-levels',
+);
+type ReportedErrorGlobal = typeof globalThis & {
+  [reportedErrorLevelsSymbol]?: WeakMap<object, number>;
+};
+
+export function projectWorkshopError(
+  _error: unknown,
+): SanitizedWorkshopError {
+  return Object.freeze({ kind: 'UnknownFailure' });
+}
+
+function normalizeErrorProjection(
+  value: unknown,
+  depth: number,
+  ancestors: ReadonlySet<object>,
+): SanitizedWorkshopError | null {
+  if (typeof value !== 'object' || value === null || ancestors.has(value)) {
+    return null;
+  }
+  try {
+    const keys = Reflect.ownKeys(value);
+    if (keys.some(key => !ERROR_PROJECTION_KEYS.has(key))) return null;
+    const candidate: Record<string, unknown> = {};
+    let cause: unknown;
+    let hasCause = false;
+    for (const key of keys) {
+      if (typeof key !== 'string') return null;
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !('value' in descriptor)) return null;
+      if (key === 'cause') {
+        cause = descriptor.value;
+        hasCause = true;
+      } else {
+        candidate[key] = descriptor.value;
+      }
+    }
+    const parsed = sanitizedWorkshopErrorSchema.safeParse(candidate);
+    if (!parsed.success) return null;
+    if (!hasCause) return Object.freeze(parsed.data);
+    if (depth >= MAX_ERROR_CAUSE_DEPTH) return null;
+    const normalizedCause = normalizeErrorProjection(
+      cause,
+      depth + 1,
+      new Set([...ancestors, value]),
+    );
+    if (normalizedCause === null) return null;
+    return Object.freeze({ ...parsed.data, cause: normalizedCause });
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeSanitizedWorkshopError(
+  value: unknown,
+): SanitizedWorkshopError | null {
+  return normalizeErrorProjection(value, 0, new Set());
+}
+
+function createFailureId(): string {
+  try {
+    return globalThis.crypto.randomUUID();
+  } catch {
+    return '00000000-0000-4000-8000-000000000000';
+  }
+}
+
+export function createSanitizedWorkshopFailure(
+  error: unknown,
+  runtime: WorkshopFailureRuntime,
+  context: WorkshopFailureContext,
+  environment: WorkshopFailureEnvironment = 'unknown',
+): SanitizedWorkshopFailure | null {
+  try {
+    const candidate = {
+      schemaVersion: WORKSHOP_FAILURE_SCHEMA_VERSION,
+      event: 'workshop.failure',
+      failureId: createFailureId(),
+      level: context.level ?? (
+        context.httpStatus !== undefined && context.httpStatus < 500
+          ? 'warning'
+          : 'error'
+      ),
+      runtime,
+      environment,
+      boundary: context.boundary,
+      subsystem: context.subsystem,
+      operation: context.operation,
+      ...(context.httpStatus === undefined ? {} : { httpStatus: context.httpStatus }),
+      ...(context.httpCode === undefined ? {} : { httpCode: context.httpCode }),
+      ...(context.routeType === undefined ? {} : { routeType: context.routeType }),
+      ...(context.method === undefined ? {} : { method: context.method }),
+      ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
+      ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
+      error: context.errorProjection === undefined
+        ? projectWorkshopError(error)
+        : normalizeSanitizedWorkshopError(context.errorProjection),
+    };
+    if (candidate.error === null) return null;
+    const parsed = sanitizedWorkshopFailureSchema.safeParse(candidate);
+    if (!parsed.success) return null;
+    const serialized = JSON.stringify(parsed.data);
+    return serialized.length <= MAX_FAILURE_SERIALIZED_LENGTH
+      ? Object.freeze(parsed.data)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isErrorObject(error: unknown): error is Error {
+  try {
+    return error instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
+function levelWeight(level: 'warning' | 'error' | 'fatal'): number {
+  return level === 'warning' ? 1 : level === 'error' ? 2 : 3;
+}
+
+function reportedErrorLevels(): WeakMap<object, number> {
+  const scope = globalThis as ReportedErrorGlobal;
+  return scope[reportedErrorLevelsSymbol] ??= new WeakMap<object, number>();
+}
+
+export function markWorkshopErrorReported(
+  error: unknown,
+  level: 'warning' | 'error' | 'fatal',
+): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  try {
+    const next = levelWeight(level);
+    const levels = reportedErrorLevels();
+    const previous = levels.get(error) ?? 0;
+    if (previous >= next) return true;
+    levels.set(error, next);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function wasWorkshopErrorReported(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  try {
+    return reportedErrorLevels().has(error);
+  } catch {
+    return false;
+  }
+}

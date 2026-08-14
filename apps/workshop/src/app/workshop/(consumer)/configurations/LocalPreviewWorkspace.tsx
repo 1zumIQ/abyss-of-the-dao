@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
@@ -24,6 +25,7 @@ import {
 import {
   useWorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
@@ -37,19 +39,23 @@ function LocalPreviewPageHeader({
   return (
     <header className={`c-page-head ${styles.pageHead}`}>
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
-        <div className={styles.pageTitleRow}>
+        <div className={styles.pageHeading}>
           <h1
             className={`c-page-head__title ${styles.pageTitle}`}
             id="local-preview-page-title"
           >
             本地配置预览
           </h1>
-          {action ? <div className={styles.pageTitleAction}>{action}</div> : null}
+          <WorkshopHelpHint label="本地配置预览">
+            选择角色卡，查看已安装内容和可以进行的调整。
+          </WorkshopHelpHint>
         </div>
-        <p className="c-page-head__description">
-          选择角色卡，查看已安装内容和可以进行的调整。
-        </p>
       </div>
+      {action ? (
+        <div className={`c-page-head__actions ${styles.pageActions}`}>
+          {action}
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -62,11 +68,13 @@ function LocalPreviewPageHeader({
  */
 function LocalPreviewWorkspaceLayout({
   headerAction,
+  mobileAction,
   preview,
   selection,
   setup,
 }: Readonly<{
   headerAction?: ReactNode;
+  mobileAction?: ReactNode;
   preview: WorkshopPreviewContextValue;
   selection: EphemeralWorkshopPreviewFileSelection;
   setup?: ReactNode;
@@ -78,6 +86,10 @@ function LocalPreviewWorkspaceLayout({
 
   return (
     <div className={styles.viewport}>
+      <MobileShellChrome
+        leadingActions={mobileAction}
+        title="本地配置预览"
+      />
       <LocalPreviewPageHeader
         action={(
           <>
@@ -170,12 +182,15 @@ export function LocalPreviewWorkspaceView({
   const renderLayout = ({
     action,
     details,
+    mobileAction,
   }: Readonly<{
     action: ReactNode;
     details: ReactNode;
+    mobileAction: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
       headerAction={action}
+      mobileAction={mobileAction}
       preview={preview}
       selection={selection}
       setup={details}

@@ -27,10 +27,11 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  mapWorkshopModerationHttpError,
+  projectWorkshopModerationHttpError,
   workshopModerationHttpError,
 } from './http';
 
@@ -135,6 +136,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
 ) {
   async function assertPrimarySession(
     request: Request,
+    operation: string,
   ): Promise<Response | null> {
     try {
       await dependencies.requirePrimarySession(
@@ -143,15 +145,24 @@ export function createWorkshopPackageReleaseHttpHandlers(
       );
       return null;
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'moderation',
+        operation,
+        projectWorkshopModerationHttpError,
+        request,
+      );
     }
   }
 
-  async function unavailable(request: Request): Promise<Response | null> {
+  async function unavailable(
+    request: Request,
+    operation: string,
+  ): Promise<Response | null> {
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopModerationHttpError('NOT_FOUND');
     }
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, operation);
     if (unauthenticated) return unauthenticated;
     const boundary = dependencies.evaluateMutationRequest(
       request,
@@ -169,7 +180,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const denied = await unavailable(request);
+    const denied = await unavailable(request, 'yank_release');
     if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -204,7 +215,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'yank_release', projectWorkshopModerationHttpError, request);
     }
   }
 
@@ -212,7 +223,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const denied = await unavailable(request);
+    const denied = await unavailable(request, 'restore_release');
     if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -247,7 +258,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_release', projectWorkshopModerationHttpError, request);
     }
   }
 
@@ -258,7 +269,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopModerationHttpError('NOT_FOUND');
     }
-    const unauthenticated = await assertPrimarySession(request);
+    const unauthenticated = await assertPrimarySession(request, 'read_package_releases');
     if (unauthenticated) return unauthenticated;
     const parameters = await readPackageParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -279,7 +290,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
         { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
       );
     } catch (error) {
-      return mapWorkshopModerationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'read_package_releases', projectWorkshopModerationHttpError, request);
     }
   }
 

@@ -179,12 +179,15 @@ async function seedReleasePublication(): Promise<void> {
     await testDatabase.database.exec(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name,
-        created_at, updated_at
+        last_known_username, last_known_display_name, public_display_name,
+        public_projection_changed_at, identity_snapshot_observed_at,
+        created_at, updated_at, last_seen_at
       ) values (
         '${ids.profile}', 'dsk_v1_${'d'.repeat(64)}', '${publisherId}',
-        'registry-adapter', 'Registry Adapter',
-        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z'
+        'registry-adapter', 'Registry Adapter', 'Registry Adapter',
+        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z',
+        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z',
+        '2026-07-20T00:00:00.000Z'
       );
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -195,16 +198,11 @@ async function seedReleasePublication(): Promise<void> {
       );
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id,
-        package_record_id, work_item_id, snapshot_id, snapshot_hash,
-        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
-        content_hash, package_id, version, planned_release_id,
-        execution_schema_version, input_envelope, input_hash
+        package_record_id, version, planned_release_id,
+        input_envelope, input_hash
       ) values (
         '${ids.publication}', '${ids.approvalDecision}', '${ids.submission}',
-        '${ids.packageRecord}', '${ids.workItem}', '${ids.authoringSnapshot}',
-        '${'1'.repeat(64)}', '${ids.validationRun}', 'workshop-v1',
-        '${'2'.repeat(64)}', '${'3'.repeat(64)}', '${'4'.repeat(64)}',
-        '${packageId}', '${version}', '${ids.plannedRelease}', 2,
+        '${ids.packageRecord}', '${version}', '${ids.plannedRelease}',
         '{"schemaVersion":2,"data":{"configuration":"configured","plannedReleaseId":"${ids.plannedRelease}","sourceLineage":{"releasePublicationId":"${ids.publication}","approvalDecisionId":"${ids.approvalDecision}","submissionId":"${ids.submission}","packageRecordId":"${ids.packageRecord}","workItemId":"${ids.workItem}","snapshotId":"${ids.authoringSnapshot}","snapshotHash":"${'1'.repeat(64)}","validationRunId":"${ids.validationRun}","rulesetVersion":"workshop-v1","rulesetManifestHash":"${'2'.repeat(64)}","reportHash":"${'3'.repeat(64)}","contentHash":"${'4'.repeat(64)}","packageId":"${packageId}","version":"${version}","baseReleaseId":null},"environment":"preview","trustDomain":"preview","keyId":"preview-key","buildProfile":{"contentCompiler":{},"archive":{}},"publicStoreIdentity":"workshop-preview-blob-public","publicOrigin":"https://preview.example","approvalCatalog":{"schemaVersion":1,"data":{"packages":[]}},"approvalCatalogHash":"${'5'.repeat(64)}","frozenAt":"2026-07-20T00:00:00.000Z"}}',
         '${'6'.repeat(64)}'
       );
@@ -668,18 +666,13 @@ describe('Drizzle Registry publication persistence', () => {
     );
     await testDatabase.database.exec(`
       update workshop_registry_snapshots
-      set status = 'current', current_etag = 'current-etag-terminal',
-        pointer_switched_at = statement_timestamp(),
+      set status = 'published', published_pointer_etag = 'current-etag-terminal',
         published_at = statement_timestamp(),
         updated_at = greatest(updated_at + interval '1 microsecond',
           statement_timestamp())
       where snapshot_id = '${ids.snapshot1}';
-      insert into workshop_registry_heads (
-        trust_domain, environment, snapshot_id, generation, index_pathname,
-        index_sha256, descriptor_hash, current_etag
-      ) select trust_domain, environment, snapshot_id, generation, index_pathname,
-        index_sha256, descriptor_hash, current_etag
-      from workshop_registry_snapshots where snapshot_id = '${ids.snapshot1}';
+      insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
+      values ('preview', '${ids.snapshot1}', 0);
       update workshop_registry_publication_requests
       set status = 'succeeded', claim_token = null, claimed_by = null,
         lease_expires_at = null, completed_at = statement_timestamp(),
@@ -691,27 +684,17 @@ describe('Drizzle Registry publication persistence', () => {
     await expect(readWithdrawalReservation()).resolves.toMatchObject({
       status: 'integrity',
       requestStatus: 'succeeded',
-      snapshotStatus: 'current',
+      snapshotStatus: 'published',
     });
     await setCorePublicationStatus('succeeded');
-    await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
-
-    await testDatabase.database.exec(`
-      update workshop_registry_snapshots
-      set status = 'superseded', superseded_at = statement_timestamp(),
-        updated_at = greatest(updated_at + interval '1 microsecond',
-          statement_timestamp())
-      where snapshot_id = '${ids.snapshot1}'
-    `);
     await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
 
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.exec(`
         update workshop_registry_snapshots
-        set status = 'ready', current_etag = null,
-          pointer_switched_at = null, published_at = null,
-          superseded_at = null,
+        set status = 'ready', published_pointer_etag = null,
+          published_at = null,
           updated_at = greatest(updated_at + interval '1 microsecond',
             statement_timestamp())
         where snapshot_id = '${ids.snapshot1}'
@@ -1262,18 +1245,13 @@ describe('Drizzle Registry publication persistence', () => {
 
     await testDatabase.database.exec(`
       update workshop_registry_snapshots
-      set status = 'current', current_etag = 'current-etag-1',
-          pointer_switched_at = statement_timestamp(),
+      set status = 'published', published_pointer_etag = 'current-etag-1',
           published_at = statement_timestamp(),
           updated_at = greatest(updated_at + interval '1 microsecond',
             statement_timestamp())
       where snapshot_id = '${ids.snapshot1}';
-      insert into workshop_registry_heads (
-        trust_domain, environment, snapshot_id, generation, index_pathname,
-        index_sha256, descriptor_hash, current_etag
-      ) select trust_domain, environment, snapshot_id, generation, index_pathname,
-        index_sha256, descriptor_hash, current_etag
-      from workshop_registry_snapshots where snapshot_id = '${ids.snapshot1}';
+      insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
+      values ('preview', '${ids.snapshot1}', 0);
       update workshop_registry_publication_requests
       set status = 'succeeded', claim_token = null, claimed_by = null,
           lease_expires_at = null, completed_at = statement_timestamp(),
@@ -1356,7 +1334,7 @@ describe('Drizzle Registry publication persistence', () => {
 
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
-      const corruptedSource = '{"data":{"kind":"unknown"},"schemaVersion":1}';
+      const corruptedSource = '{"data":{"kind":"unknown"},"schemaVersion":3}';
       const corruptedHash = createHash('sha256').update(corruptedSource).digest('hex');
       await testDatabase.database.exec(`
         update workshop_registry_publication_requests
