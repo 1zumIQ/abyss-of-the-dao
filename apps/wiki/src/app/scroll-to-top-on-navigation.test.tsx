@@ -10,8 +10,13 @@ vi.mock('next/navigation', async () => {
   return createNextNavigationMock({ usePathname: () => mockUsePathname() });
 });
 
-function renderComponent(skipPathnamePrefixes?: readonly string[]) {
-  return render(<ScrollToTopOnNavigation skipPathnamePrefixes={skipPathnamePrefixes} />);
+function renderComponent(skipPathnamePrefixes?: readonly string[], skipWhenSelector?: string) {
+  return render(
+    <ScrollToTopOnNavigation
+      skipPathnamePrefixes={skipPathnamePrefixes}
+      skipWhenSelector={skipWhenSelector}
+    />,
+  );
 }
 
 /** 模拟一次 Next push 导航:history.length +1 且 pathname 变化。 */
@@ -79,6 +84,46 @@ describe('ScrollToTopOnNavigation', () => {
     rerender(<ScrollToTopOnNavigation />);
 
     expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('路由 modal 打开时(skipWhenSelector 命中)不滚动,背景滚动保持', () => {
+    const dialog = document.createElement('section');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+    const props = {
+      skipPathnamePrefixes: ['/modal/'] as const,
+      skipWhenSelector: '[role="dialog"][aria-modal="true"]',
+    };
+    const { rerender } = renderComponent(props.skipPathnamePrefixes, props.skipWhenSelector);
+    try {
+      // modal 打开:push 导航 + pathname 变化,但浮层已挂载 → 不滚动
+      pushNavigate(
+        () => rerender(
+          <ScrollToTopOnNavigation
+            skipPathnamePrefixes={props.skipPathnamePrefixes}
+            skipWhenSelector={props.skipWhenSelector}
+          />,
+        ),
+        '/v53/characters/%E5%A7%9C%E6%A2%A6',
+      );
+      expect(window.scrollTo).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+
+    // 浮层关闭后的正常导航:滚回顶部
+    pushNavigate(
+      () => rerender(
+        <ScrollToTopOnNavigation
+          skipPathnamePrefixes={props.skipPathnamePrefixes}
+          skipWhenSelector={props.skipWhenSelector}
+        />,
+      ),
+      '/changelog',
+    );
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
   });
 
   it('命中 skipPathnamePrefixes 的路径变化不滚动(modal 打开与关闭两个方向)', () => {

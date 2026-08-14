@@ -10,6 +10,13 @@ export type ScrollToTopOnNavigationProps = {
    * 都必须保持背景滚动位置)。
    */
   skipPathnamePrefixes?: readonly string[];
+  /**
+   * 路径变化后 DOM 中存在匹配元素时不滚动。用于路由 modal(拦截路由)打开
+   * 的场景:URL 与 history.length 都会变化,但背景页面必须保持滚动位置,
+   * 且页面会立即挂载 `role="dialog"` 浮层——用浮层存在与否区分
+   * "新页面导航"与"背景之上打开浮层"。
+   */
+  skipWhenSelector?: string;
 };
 
 /**
@@ -23,7 +30,10 @@ export type ScrollToTopOnNavigationProps = {
  * push 导航,长度不变可能为回退/前进,也可能是一次恰被截断的回退后 push,
  * 后者与前进在信息论上不可区分,保持不滚动、交由 Next.js 处理)。
  */
-export function ScrollToTopOnNavigation({ skipPathnamePrefixes }: ScrollToTopOnNavigationProps) {
+export function ScrollToTopOnNavigation({
+  skipPathnamePrefixes,
+  skipWhenSelector,
+}: ScrollToTopOnNavigationProps) {
   const pathname = usePathname();
   const previousPathnameRef = useRef(pathname);
   const historyLengthRef = useRef(0);
@@ -62,10 +72,11 @@ export function ScrollToTopOnNavigation({ skipPathnamePrefixes }: ScrollToTopOnN
     ) {
       return;
     }
+    if (skipWhenSelector && document.querySelector(skipWhenSelector)) return;
     // 'instant' 显式覆盖 CSS scroll-behavior:smooth,保证同步归零,
     // 不与 App Router / window virtualizer 的滚动处理竞争。
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [pathname, skipPathnamePrefixes]);
+  }, [pathname, skipPathnamePrefixes, skipWhenSelector]);
 
   return null;
 }
