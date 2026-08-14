@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-08-10
+> 最近更新：2026-08-14
 >
 > 适用范围：Wiki、Workshop、Scripts、Check IP、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -17,7 +17,9 @@
 Wiki 与 Workshop 迁移到 vinext/Cloudflare Workers 的决策已接受并完成；Production
 ingress 已切换到 `daoyuan.mayuworld.com`，Workshop Registry 公开对象使用
 `workshop-objects.daoyuan.mayuworld.com`。Vercel Production deployment 保留原版本，
-但不再承接正式域名流量。Workers Builds/GitHub 发布控制面已接受但尚未连接。实现规格与边界分别见
+但不再承接正式域名流量。Workers Builds/GitHub 发布控制面已接受；Wiki/Workshop
+Preview Workers Builds projects 已连接 `dev-cf`，Production Workers Builds projects
+与 `main-cf` triggers 尚未配置。实现规格与边界分别见
 [`wiki-vinext-cloudflare-migration-spec.md`](./wiki-vinext-cloudflare-migration-spec.md)
 和 [`wiki-cloudflare-runtime.md`](./wiki-cloudflare-runtime.md)，Workshop 对应文档，
 以及跨 app 的
@@ -176,8 +178,8 @@ turbo.json
 `apps/wiki/src/app` 仍只承担 App Router delivery adapter，不实现 Redis、session、业务规则或可复用页面组件。
 Wiki 的 workspace `build` 必须经平台选择器分派到 `next build` 或 `vinext build`；
 `apps/wiki/vercel.json` 显式选择 Vercel，根级 Cloudflare 验证构建显式选择 Cloudflare。
-本地根 `pnpm dev` 仍启动 Vercel Multi-Zone 组合；Wiki 单区 Cloudflare 开发使用
-`pnpm dev:wiki`。
+本地根 `pnpm dev` 启动 Cloudflare 各 zone（当前默认平台）；历史 Vercel Multi-Zone 组合使用
+`pnpm dev:vercel`，Wiki 单区开发使用 `pnpm dev:wiki`。
 
 ### 4.2 Workshop
 
@@ -246,7 +248,7 @@ Patch 1 的 private `.dymod` 交付完全属于 Workshop delivery unit：
 Envelope、subject limiter、计数、private object fact 与 signer composition；
 canonical 首跳以 `200` Envelope 返回短期能力，浏览器再以无
 Cookie/Auth/DPoP headers 的独立请求读取 Blob。`apps/workshop/tooling` 拥有
-Workshop Project exact-route method rule、`IP+JA4 50/10s` edge limit 和
+Workshop provider-specific exact-route method rule、network characteristics `50/10s` edge limit 和
 Preview/Production 两条默认关闭 emergency stop 的本地 manifest、dry-run、
 sync 与 readback 验证。rate-limit Firewall 通过目标 Project 的 Firewall
 CLI/API 管理，不放入 `vercel.json`、Wiki 或共享 Auth package；任何远端 apply
@@ -335,7 +337,8 @@ Cookie、不持久化数据、不调用外部 IP 数据库，也不导入其它 
 Check IP 保留 Vercel 与 Cloudflare 双线。Production 域名由 Cloudflare Worker
 `daoyuan-check-ip`（vinext 构建）经 custom domain 承载；Vercel Project `check-ip`
 保留但不再持有生产域名。Check IP 是轻量诊断服务，不设 Cloudflare Preview Worker。
-远程构建部署复用 Workers Builds GitHub 集成（`main-cf`→Production，见
+远程构建部署目标复用 Workers Builds GitHub 集成（`main-cf`→Production；Production
+Workers Builds Production project 与 trigger 尚未连接，见
 [`2026-08-04-check-ip-vinext-cloudflare.md`](../decisions/2026-08-04-check-ip-vinext-cloudflare.md)），
 远端入口为 `cloudflare-builds:{prepare,deploy}`；本地手动入口为根
 `deploy:check-ip:check`（dry-run）与 `deploy:check-ip`（需显式授权）。

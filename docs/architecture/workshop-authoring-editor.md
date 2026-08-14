@@ -132,7 +132,7 @@ V1 不做标签页身份判断、客户端时钟排序、字段级自动合并�
 - CSS 列表、单个 CSS 和样式顺序，单个 CSS 正文上限为 512 KiB，另加版本化 envelope；
 - 图片资源列表、单个资源操作与安全预览。
 
-普通命令请求上限为 64 KiB；单个条目请求上限为 1 MiB，另加版本化 envelope。列表只返回编辑所需的摘要，单项正文按需加载；客户端不能为了简化状态管理而先下载完整 Draft，也不能通过 RSC 把完整 Draft 序列化进页面。这样既保持六个区域独立演进，也避免 8 MiB 草稿穿越 [Vercel Functions 非流式 request/response 的 4.5 MiB 限制](https://vercel.com/docs/functions/limitations)。
+普通命令请求上限为 64 KiB；单个条目请求上限为 1 MiB，另加版本化 envelope。列表只返回编辑所需的摘要，单项正文按需加载；客户端不能为了简化状态管理而先下载完整 Draft，也不能通过 RSC 把完整 Draft 序列化进页面。这样既保持六个区域独立演进，也避免 8 MiB 草稿穿越服务端非流式 request/response 的 body 预算（历史 Vercel Functions 限制为 4.5 MiB）。
 
 所有普通浏览器 JSON 与跨 client boundary 的 RSC 最终投影共用 `3,500,000` UTF-8 bytes 的安全上限；JSON 上限计算必须包含 `schemaVersion + data` 完整 envelope，RSC 必须计算同一 client component 收到的组合 props，不能只分别检查内部对象。Route Handler 固定执行“当前 Zod transport 解析并剥离 additive 字段 -> 序列化一次 -> 对这一次序列化做 UTF-8 byte check -> 发送同一字符串”，不能在 `Response.json()` 之后估算另一份字符串。密码学 JCS 文档保留 canonical serializer，但仍对其 exact canonical bytes 使用同一上限。
 
@@ -305,7 +305,7 @@ background-image: url("./snow.webp");
 
 ### 6.3 V1 不提供图片裁剪
 
-图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Character、README 或 CSS。新上传/替换资源的预览必须展示服务端使用 `sharp` 生成的最终 private WebP；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
+图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Character、README 或 CSS。新上传/替换资源的预览必须展示服务端规范化的最终 private WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
 
 V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。原始上传在规范化后按既定 quarantine 规则删除，不能作为可恢复编辑源。
 
@@ -357,7 +357,7 @@ V1 不增加评论回复、讨论串、@提醒或单条问题“已解决”工�
 
 审核批准是针对不可变 submission 的持久化决定，发布构建是其后的独立技术任务。Neon 分别保存不可变 ApprovalDecision 和绑定同一 `submissionId + snapshotHash + packageId + version` 的 ReleasePublication；后者使用 `pending | running | failed | succeeded` 状态并保存每次尝试的审计结果。Redis、请求进程内状态或某次 HTTP 响应都不能成为发布任务的事实源。
 
-V1 使用 [Vercel Workflows](https://vercel.com/docs/workflows) 执行审核通过后的 ReleasePublication，不把整段 Blob 复制、归档与签名工作绑在审核 HTTP 请求里，也不自建 worker、任务队列或重试器。审核请求必须先在 Neon 事务中保存 ApprovalDecision 和 `pending` ReleasePublication，提交成功后再以唯一的 `releasePublicationId` 调用 Workflow `start()` 并立即返回；返回的 `workflowRunId` 回写到对应发布尝试。若 Workflow 启动本身失败，ReleasePublication 保持 `pending`，由同一幂等重试入口再次启动，不撤销审批。
+V1 使用 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/)（历史 Vercel build 经 Workflow SDK 对等实现）执行审核通过后的 ReleasePublication，不把整段 Blob 复制、归档与签名工作绑在审核 HTTP 请求里，也不自建 worker、任务队列或重试器。审核请求必须先在 Neon 事务中保存 ApprovalDecision 和 `pending` ReleasePublication，提交成功后再以唯一的 `releasePublicationId` 调用 Workflow `start()` 并立即返回；返回的 `workflowRunId` 回写到对应发布尝试。若 Workflow 启动本身失败，ReleasePublication 保持 `pending`，由同一幂等重试入口再次启动，不撤销审批。
 
 Workflow 只负责执行，不取代领域记录：ApprovalDecision、ReleasePublication、尝试历史、PackageRelease 和审计继续以 Neon 为事实源，Workflow 运行记录只是运维诊断来源。首个持久化步骤必须使用 Neon 条件更新取得该 ReleasePublication 的执行权；重复启动、步骤自动重试或人工重试都不得创建第二个 PackageRelease、覆盖不同字节的对象或重复推进领域状态。
 
@@ -400,14 +400,14 @@ V1 不把创作功能限制为桌面端。手机端与桌面端拥有相同领�
 - `@dnd-kit`：条目排序的 pointer、touch 与 keyboard 输入。
 - `postcss` 与 `postcss-value-parser`：CSS AST、URL 识别和资源替换。
 - [`remark`](https://github.com/remarkjs/remark) 与 [`remark-gfm`](https://github.com/remarkjs/remark-gfm)：README Markdown/GFM AST、相对资源识别和确定性序列化。
-- `sharp`：图片解码、规范化和元数据移除。
-- `workflow`：审核后 ReleasePublication 的持久化步骤执行、自动重试和运行追踪；领域状态仍由 Neon 维护。
+- `sharp`（历史 Vercel provider）：图片解码、规范化和元数据移除；Cloudflare 线经 Images binding 对等实现。
+- `workflow`（历史 Vercel build）：审核后 ReleasePublication 的持久化步骤执行、自动重试和运行追踪；领域状态仍由 Neon 维护。Cloudflare 线经 Cloudflare Workflows binding 对等实现。
 - Zod：草稿、submission 与 release 的版本化结构验证。
 
 这些库只承担通用算法。package ownership、目标可见性、审核权限、`daoyuan.core` 根可达性、release 不可变性和资源归属仍由 Workshop 领域层解释和约束。
 
 ## 11. 确认状态
 
-本文记录的创建流程、只从最新正式 release 派生下一版本的草稿血缘、正式图片的零复制继承与 private 配额边界、作者 Dashboard、未发布 package 删除边界、自动保存并发规则、草稿与提交校验体验、不可变校验快照与完整校验框架、工作台结构、条目编辑方式、字段分层、V1 历史条目边界、依赖选择、`assetId` 跨版本身份、可改名 package 虚拟路径、资源内容覆盖、README/CSS AST 编译、资源删除后的引用清空、图片编辑边界、版本差异、审核反馈、审批后发布失败的幂等重试、Vercel Workflows 发布执行边界、不可复用 Blob package 命名空间、首发残留清理和移动端能力已经确认。
+本文记录的创建流程、只从最新正式 release 派生下一版本的草稿血缘、正式图片的零复制继承与 private 配额边界、作者 Dashboard、未发布 package 删除边界、自动保存并发规则、草稿与提交校验体验、不可变校验快照与完整校验框架、工作台结构、条目编辑方式、字段分层、V1 历史条目边界、依赖选择、`assetId` 跨版本身份、可改名 package 虚拟路径、资源内容覆盖、README/CSS AST 编译、资源删除后的引用清空、图片编辑边界、版本差异、审核反馈、审批后发布失败的幂等重试、Cloudflare Workflows 发布执行边界、不可复用 Blob package 命名空间、首发残留清理和移动端能力已经确认。
 
 创作器专项设计访谈已经结束，本文与上位架构、`.dymod` 格式及 CardComponent 文档共同作为 V1 实现事实源。实现可以继续细化不改变既有契约的控件布局、文案和组件拆分；若出现新的产品、领域、数据、安全或发布边界，必须先补充设计决策，不能在代码中静默扩张范围。本文状态只表示架构已经确认，不表示功能已经实现。

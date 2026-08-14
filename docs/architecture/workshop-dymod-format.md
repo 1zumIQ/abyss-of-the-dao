@@ -1,8 +1,10 @@
 # Workshop `.dymod` 格式与发布设计
 
-> 状态：V1 发布格式、发布链路与本地验真已实施；候选版本搜索等待 Accepted ADR
+> 状态：V1 发布格式、发布链路与本地验真已实施；候选版本搜索已按 Accepted Route A 实施（WASM resolver）
 >
 > 日期：2026-07-20
+>
+> 最近更新：2026-08-14
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -180,11 +182,11 @@ MOD-{{name}}-{{regex}}
 
 作者不能为正式 release 填写任意第三方图片 URL，也不能覆盖服务端生成字段。
 
-原始图片通过受限客户端令牌直传当前环境的 private Blob Store quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的图片字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并按 Patch 1 目标把归档写入 private Store 的同一逻辑 release 前缀 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
+原始图片通过受限客户端令牌直传当前环境的 private Blob Store quarantine，不能被草稿直接引用。Workshop 将原始上传规范化为 private 静态 WebP 并删除原始对象（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的图片字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并把归档写入 private Store 的同一逻辑 release 前缀 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
 
 资源版本关系只按 `assetId` 跨 PackageRelease 匹配，不为单个资源分配 SemVer。后续 release 可以保留同一 `assetId` 并改变 `assets[assetId].path`、`blobId` 或两者；这分别表示改名和内容替换。每个历史 release 已冻结的路径、内容、public URL 与 Blob 都保持不可变，所谓“覆盖新版本”只覆盖当前可变草稿中的资源映射。
 
-图片流水线使用 owning workspace 显式依赖的 `sharp`，不手写图片格式、EXIF 或编解码逻辑。上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；完整解码后拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入，先用 `.autoOrient()` 应用 EXIF 方向，再以最长边 4096、禁止放大规范化为静态 WebP。规范结果不得超过 8 MiB。禁止调用 `keepMetadata()`、`withMetadata()` 或其它元数据保留 API。`blobId` 与全部正式元数据以规范 WebP 的最终字节为准，原始上传文件不公开。
+图片流水线复用成熟实现，不手写图片格式、EXIF 或编解码逻辑：Cloudflare provider 经 Images binding，历史 Vercel provider 显式依赖 owning workspace 的 `sharp`。上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；完整解码后拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入，应用 EXIF 方向后以最长边 4096、禁止放大规范化为静态 WebP。规范结果不得超过 8 MiB。`blobId` 与全部正式元数据以规范 WebP 的最终字节为准，原始上传文件不公开。
 
 V1 作者界面不提供裁剪、手动旋转、滤镜或其它图片编辑，也不保存裁剪参数或可恢复原图。作者只能预览服务端规范化后的 private WebP 并替换整个资源内容；需要改变构图时重新上传外部处理后的图片。
 
@@ -192,7 +194,7 @@ V1 作者界面不提供裁剪、手动旋转、滤镜或其它图片编辑，�
 
 内部 `releaseId` 只作为 PostgreSQL 主键，不进入公开 manifest。公开 release 由不可变 `packageId + version` 唯一标识，例如 `mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack@1.2.0`。
 
-服务端持久化使用 Neon PostgreSQL 混合模型：package/release/依赖/审核等稳定关系进入规范化表，条目正文与草稿、提交、release 快照进入带 `schemaVersion` 且经 Zod 验证的 JSONB；图片和 `.dymod` 二进制只进入独立的 Vercel Blob，不复用现有 R2/CDN 发布管线。
+服务端持久化使用 Neon PostgreSQL 混合模型：package/release/依赖/审核等稳定关系进入规范化表，条目正文与草稿、提交、release 快照进入带 `schemaVersion` 且经 Zod 验证的 JSONB；图片和 `.dymod` 二进制只进入独立的 Workshop 对象存储（Cloudflare 线为独立 R2 buckets，历史 Vercel 线为 Vercel Blob），不复用现有角色卡图片或 Scripts 的 R2/CDN 发布管线。
 
 manifest 不保存 `createdAt`、`updatedAt`、`approvedAt` 或 `publishedAt`。这些时间只存在于 PostgreSQL 与 Workshop API，不属于签名内容；相同提交快照可以确定性地重新构建为相同 artifact。
 
@@ -696,21 +698,21 @@ type EntryOrdering = {
 
 ## 9. 构建与签名
 
-审核批准后，服务端先在 Neon 中保存不可变 ApprovalDecision，并为同一 `submissionId + snapshotHash + packageId + version` 创建唯一 ReleasePublication。事务提交后以 `releasePublicationId` 启动 Vercel Workflow；审核请求不等待构建完成。Workflow 将一次发布运行拆为以下持久化、幂等步骤：
+审核批准后，服务端先在 Neon 中保存不可变 ApprovalDecision，并为同一 `submissionId + snapshotHash + packageId + version` 创建唯一 ReleasePublication。事务提交后以 `releasePublicationId` 启动 Cloudflare Workflow（历史 Vercel build 经 Workflow SDK 对等实现）；审核请求不等待构建完成。Workflow 将一次发布运行拆为以下持久化、幂等步骤：
 
 1. 读取不可变提交快照，以及每项资源经过服务端验证的 `inherited_release | draft_private` source binding。
 2. 从当前环境的基线 release public 对象或 private submission 对象读取并重新验证规范字节，把全部实际使用图片复制到新 release 自己的确定 pathname，并冻结 public URL。
 3. 使用 `remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 解析 README/CSS，把命中冻结映射的 package 相对图片路径改写为对应 public URL。
 4. 对最终 JSON、Markdown、CSS、Unicode、换行和文件顺序执行确定性规范化，并使用 6.5 的唯一 ZIP build profile；不得继承 ZIP library 或运行环境默认 metadata。
 5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 protected message，把结果写入同一文件的 `signature.value`。
-6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256；Patch 1 目标把相同 bytes 写入当前环境 private Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成；builder 专用校验不能代替 reader 自检。
+6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256；正式归档写入当前环境 private Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`（Patch 1 private 交付已实施），当前 V1 public writer 只保留到逐环境迁移完成；builder 专用校验不能代替 reader 自检。
 7. 从同一冻结输入生成一份 canonical ReleaseDocument，验证 12 MiB/client profile、hash、identity 与 artifact/relations 交叉约束，写入并重新读取精确不可变对象；图片 bytes 不进入该文档。
 8. 在 Neon 事务中冻结 PackageRelease 与 authoring snapshot 事实，但保持只对 publication/admin 可见；取得 RegistrySnapshot 单写者/CAS，基于当前 generation 加入这次唯一目录 mutation，构建并验证完整 Index，签名下一代 descriptor，写入所有不可变对象后原子切换 `current`。
 9. 重新读取 `current` 并确认 `trustDomain + generation + indexSha256` 后，把 PackageRelease 记录为公开、保存 generation，并将 ReleasePublication 标记为 `succeeded`。公开页面只读 Index，因此第 8 步切换前不会提前发现该 release。
 
 ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置、ZIP build profile、已冻结 `keyId` 与签名输入。密钥轮换不能改变同一 ReleasePublication 的重试 artifact。
 
-Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
+Cloudflare Workflows（历史 Vercel 线为 Vercel Workflows）是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
 
 任何正式 public/private 对象写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 的哈希可以在确定性构建后补齐，但其固定 private Store/pathname 必须在首次写入前进入清单。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
 
@@ -1035,13 +1037,13 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 已发布 release 与提交快照不可变；只有可变草稿在下一次成功写操作中执行 lazy migration 持久化。
 - 图片和 `.dymod` 二进制不写入 Neon，只保存对象引用、哈希、元数据和引用关系。
 
-### DYM30：Workshop 对象存储使用 Vercel Blob
+### DYM30：Workshop 对象存储使用 Vercel Blob（历史决策；Cloudflare 线已改用每环境独立 R2 buckets，见 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)）
 
-- 状态：已确认（Patch 1 存储修订尚未实施）
-- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission、审核对象，以及 Patch 1 目标中的正式 `.dymod`；public Store 保存 ReleasePublication 的正式目标图片与 ReleaseDocument。当前 V1 的 public `.dymod` 只保留到逐环境迁移和 cleanup 完成。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
-- Workshop Vercel Blob 与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 R2 release bucket。
+- 状态：已确认；平台已修订为 Cloudflare R2（Patch 1 private 交付已实施）
+- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission、审核对象，以及正式 `.dymod`；public Store 保存 ReleasePublication 的正式目标图片与 ReleaseDocument。当前 V1 的 public `.dymod` 只保留到逐环境迁移和 cleanup 完成。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
+- Workshop 对象存储与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 release bucket。
 - 正式图片写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`；发布后不得原地覆盖。
-- Neon 保存 Blob Store identity、pathname、稳定 provider object identity、哈希、大小、媒体元数据与引用关系；不得持久化 private artifact 的短期签名 URL。Vercel Blob 只拥有二进制对象。
+- Neon 保存对象存储 identity、pathname、稳定 provider object identity、哈希、大小、媒体元数据与引用关系；不得持久化 private artifact 的短期签名 URL。对象存储只拥有二进制对象。
 
 ### DYM31：新草稿资源私有，继承资源复用基线正式对象
 
@@ -1061,13 +1063,14 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 管理员可以审核、withdraw/restore MOD package，并 yank/restore 精确 release，但不能把 package 重新分配给另一账户。
 - V1 不提供 fork 功能，也不提供从现有 package 一键复制内容创建新 MOD 的路径。
 
-### DYM33：正式图片由 sharp 规范化为静态 WebP
+### DYM33：正式图片规范化为静态 WebP（历史 Vercel 线使用 sharp；Cloudflare 线经 Images binding，输出契约不变）
 
 - 状态：已确认
-- 实现必须在拥有图片流水线的 workspace 中把 `sharp` 声明为直接依赖，不依赖框架的传递依赖，也不手写图片格式、EXIF、尺寸解析或编解码器。
-- 原始上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；规范化处理使用 `sharp` 完整解码并拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入。
-- 规范输出先使用 `.autoOrient()` 将 EXIF 方向应用到像素，再以最长边 4096、`fit: "inside"`、`withoutEnlargement: true` 编码为保留透明通道的静态 WebP；输出超过 8 MiB 时拒绝。
-- 不调用 `keepMetadata()`、`withMetadata()` 或其它保留 API，依靠 `sharp` 默认输出移除 EXIF、ICC、XMP、IPTC 等元数据并转换到 sRGB。
+- 平台修订：Cloudflare provider 经 Images binding 实现同一规范化契约，不加载 native `sharp`；下列 `sharp` 要求为历史 Vercel provider 的实现细节。
+- 实现必须在拥有图片流水线的 workspace 中显式声明图片处理依赖（历史 Vercel 线为 `sharp`），不依赖框架的传递依赖，也不手写图片格式、EXIF、尺寸解析或编解码器。
+- 原始上传只接受最大 10 MiB 的 JPEG、PNG 与静态 WebP；规范化处理完整解码并拒绝动画、损坏、超过 4000 万像素或任一边超过 8192 的输入。
+- 规范输出先把 EXIF 方向应用到像素，再以最长边 4096、`fit: "inside"`、禁止放大编码为保留透明通道的静态 WebP；输出超过 8 MiB 时拒绝。
+- 不调用元数据保留 API（历史 Vercel 线为 `keepMetadata()`/`withMetadata()`），依靠默认输出移除 EXIF、ICC、XMP、IPTC 等元数据并转换到 sRGB。
 - manifest `blobId`、SHA-256、MIME、宽高和字节数全部从规范 WebP 字节生成；审核与正式发布不再次转码。原始上传文件不进入 public Blob，也不提供原文件下载。
 
 ### DYM34：同一 package 的版本审核串行
@@ -1114,7 +1117,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 状态：已确认
 - 原始客户端上传每张最多 10 MiB、4000 万像素、单边 8192；只接受 JPEG、PNG 与静态 WebP，并先进入不可引用的 private quarantine。
-- Workshop 在进入草稿前用 `sharp` 规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP；成功后立即删除原始对象，失败或未完成 quarantine 保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
+- Workshop 在进入草稿前将上传规范化为最长边 4096、禁止放大、最多 8 MiB 的静态 WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；成功后立即删除原始对象，失败或未完成 quarantine 保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
 - 单个 release 最多 100 个图片引用；按不同 `blobId` 去重后的规范图片总量最多 100 MiB。每个 profile 的 quarantine 与可变 draft 私有对象配额为 128 MiB；从 `baseReleaseId` 继承的 public 正式图片不计入该 private 配额。
 - 每个 profile 的 PostgreSQL 可变 MOD 草稿逻辑配额为 8 MiB，按全部自有 mutable draft 的版本化 payload、条目、README、CSS 和文本资源的规范 UTF-8 字节合计；图片不重复计入。ValidationSnapshot、submission、release、审核和数据库物理开销不计入个人配额，官方 DLC 也不归属某个 admin 的个人配额。
 - 草稿 mutation 必须在 revision CAS 的同一事务中原子检查并更新 PostgreSQL 逻辑用量；超额写入失败且不得部分保存。private Blob 配额继续根据 Neon 中的对象归属、引用和 `byteLength` 原子预留，不能依赖 Blob 列表推算。
@@ -1145,13 +1148,13 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - `ValidationRule` 与 ruleset 只由 Workshop 仓库中的显式代码 registry 定义并随审查、测试和部署启用。Neon 只保存规则身份/版本、快照、运行与报告，不保存可执行源码；V1 不提供管理员规则编辑器、表达式 DSL、单次规则开关或任何数据库动态代码执行路径。
 - 首批规则把 Schema、标识、SemVer、依赖图、冲突、资源/README/CSS 引用与归档闭包接入统一 registry，并复用 Zod、`semver`、`@dagrejs/graphlib`、`remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 等成熟依赖；最终 artifact 仍由发布构建器重新验证哈希、Blob 和签名。
 
-### DYM42：两个 Neon 数据库与四个 Blob Store
+### DYM42：两个 Neon 数据库与四个对象存储 bucket/Store
 
-- 状态：已确认（Patch 1 存储修订尚未实施）
+- 状态：已确认；平台已修订为 Cloudflare R2（Patch 1 private 交付已实施）
 - Production 与 Preview 使用两个独立 Neon 数据库和独立连接配置；运行时只持有当前环境连接，不支持动态选择数据库或跨环境查询。两库使用同一套 schema 定义，但分别迁移和记录版本。
-- Production 使用 `workshop-blob-public` 与 `workshop-blob-private`；Preview 使用 `workshop-preview-blob-public` 与 `workshop-preview-blob-private`。四个 Store 均位于 `hkg1` 并连接到 Workshop 项目的对应 Vercel 环境。
-- 每个部署环境只注入自己的 public/private Store 令牌；Preview 凭证不能访问 Production Store。Store ID 和令牌值不写入仓库或 `.dymod`。
-- private Store 保存原始 quarantine、草稿新增/替换后的规范图片、submission private 引用、审核资源与 Patch 1 目标中的正式 `.dymod`；public Store 保存正式图片，并作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
+- Cloudflare 线：Production 使用 `daoyuan-workshop-public` 与 `daoyuan-workshop-private`；Preview 使用 `daoyuan-workshop-preview-public` 与 `daoyuan-workshop-preview-private`，分别挂载到对应环境的 Worker R2 binding（历史 Vercel 线为 `workshop-blob-*` Store）。
+- 每个部署环境只挂载自己的 public/private 对象存储凭据；Preview 凭证不能访问 Production bucket/Store。bucket/Store identity 和令牌值不写入仓库或 `.dymod`。
+- private Store 保存原始 quarantine、草稿新增/替换后的规范图片、submission private 引用、审核资源与正式 `.dymod`；public Store 保存正式图片，并作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
 - 全部 Blob 操作经过统一路径策略，业务用例不得接收或拼接完整 pathname；Store 选择只能来自部署配置。
 - Production 与 Preview 使用不同的 Ed25519 发布密钥和 `keyId`；Preview 不得持有 Production 私钥。
 - 数据库和 Blob 用量、引用及环境归属仍以当前环境 Neon 数据库中的关系记录为事实源，前缀遍历只用于运维核对。
@@ -1237,10 +1240,10 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 具备当前审核权限的操作者可以对同一冻结输入幂等重试。重试复用版本、资源映射、目标 pathname 和构建配置；已有 public 对象仅在内容身份完全匹配时复用，不一致时停止且禁止覆盖。
 - PackageRelease 只在全部正式对象验证、ReleaseDocument/Index 生成、signed RegistrySnapshot `current` 切换并回读确认后对外成立。此前旧 generation 继续公开，首次发布继续不可见；发布任务、generation 与尝试记录以 Neon 为事实源，不能只存在于 Redis、进程内存或日志。
 
-### DYM51：ReleasePublication 使用 Vercel Workflows 执行
+### DYM51：ReleasePublication 使用 Vercel Workflows 执行（历史 Vercel 线；Cloudflare 线使用 Cloudflare Workflows binding，见 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)）
 
-- 状态：已确认
-- 审核请求先在 Neon 中提交 ApprovalDecision 与 `pending` ReleasePublication，再以唯一 `releasePublicationId` 启动 Vercel Workflow 并立即返回；启动失败保留 `pending` 供幂等重试。
+- 状态：已确认；平台已修订为 Cloudflare Workflows
+- 审核请求先在 Neon 中提交 ApprovalDecision 与 `pending` ReleasePublication，再以唯一 `releasePublicationId` 启动 Cloudflare Workflow（历史 Vercel 线经 Workflow SDK 对等实现）并立即返回；启动失败保留 `pending` 供幂等重试。
 - Workflow 负责资源复制、内容编译、归档签名、对象验证和最终事务的持久化步骤、自动重试与运行追踪。V1 不把长任务绑在审核请求中，也不手写 worker、任务队列或通用重试器。
 - 首步以 Neon 条件更新取得执行权；重复启动、自动重试和人工重试都必须复用冻结输入，不能创建重复 PackageRelease 或覆盖不同字节的 public 对象。Neon 仍是审批、发布状态、尝试历史与审计的事实源。
 - Workflow 输入输出只携带 ID、哈希和小型元数据；所有文件字节由步骤直接读取当前环境 Neon/Blob，禁止通过 Workflow payload 传递。人工审核发生在启动前，不使用 Workflow hook。

@@ -1,10 +1,10 @@
 # Cloudflare Workers Builds / GitHub 目标架构
 
-> 状态：Frozen / Accepted（远端尚未配置）
+> 状态：Frozen / Accepted（Preview projects 已连接，见 §11；Production projects 与 `main-cf` 触发尚未配置）
 >
 > 创建日期：2026-08-01
 >
-> 最近更新：2026-08-01
+> 最近更新：2026-08-14
 >
 > 冻结日期：2026-08-01。后续只允许补充实施事实和无语义勘误；拓扑、trigger、权限或发布
 > 语义变更必须先有新 ADR。

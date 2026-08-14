@@ -52,7 +52,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 - 可选依赖、peer dependency、recommend、provide 或 replace 等扩展依赖语义。
 - MOD 共同维护者、所有权转移、组织发布者或 Workshop fork 功能。
 
-第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。当前 V1 `.dymod` 仍是 public artifact；Patch 1 目标把相同正式 bytes 迁入 private Store，并只通过登录保护的 canonical Workshop 入口签发短期读取能力。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
+第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。正式 `.dymod` 已按 Patch 1 走 private 交付：canonical Workshop 入口以 `200` 能力 Envelope 签发短期 exact-object 读取能力，浏览器再以无 Cookie/Auth/DPoP headers 的独立请求读取 private 对象；历史 V1 public artifact 只保留到逐环境迁移和 cleanup 完成。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
 
 ## 3. 核心术语
 
@@ -565,7 +565,7 @@ current revision 的校验快照满足提交门禁
   或
   -> ApprovalDecision(approved)
   -> ReleasePublication(pending | running | failed | succeeded)
-  -> Vercel Workflow run（只负责执行）
+  -> Cloudflare Workflow run（只负责执行）
   -> PackageRelease(published)
 ```
 
@@ -585,7 +585,7 @@ V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产�
 
 ApprovalDecision 与 ReleasePublication 分开持久化。批准事务固定绑定 `submissionId + snapshotHash + packageId + version` 并创建待执行发布记录；Blob、归档、签名或数据库最终确认的技术失败只把 ReleasePublication 标记为 `failed`，不得撤销批准、伪装成驳回或要求作者重新提交。MOD 的 moderator/admin、DLC 的 admin 可以基于同一不可变 submission 幂等重试。
 
-ReleasePublication 的执行引擎固定为 [Vercel Workflows](https://vercel.com/docs/workflows)。批准事务提交后，审核请求仅以 `releasePublicationId` 立即启动 Workflow 并返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending` 并保存脱敏失败信息，不由 Cron 自动恢复。拥有对应审核权限的 moderator/admin 通过既有入口人工重置并重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
+ReleasePublication 的执行引擎固定为 [Cloudflare Workflows](https://developers.cloudflare.com/workflows/)（历史 Vercel build 仍通过 Workflow SDK 提供对等实现）。批准事务提交后，审核请求仅以 `releasePublicationId` 立即启动 Workflow 并返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending` 并保存脱敏失败信息，不由 Cron 自动恢复。拥有对应审核权限的 moderator/admin 通过既有入口人工重置并重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
 
 Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权，随后把资源复制与验证、README/CSS 编译、归档签名、最终对象验证和 PackageRelease 事务确认拆成可重试的幂等步骤。自动步骤重试属于同一运行，人工重试创建新的运行记录但仍复用同一 ReleasePublication 与冻结输入。不可重试的身份、哈希或目标对象不一致必须停止运行，不能被自动重试解释为可覆盖冲突。
 
@@ -678,11 +678,11 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 
 - 作者只能上传图片二进制，不能为正式 release 填写任意第三方图片 URL。
 - 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
-- 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端使用 `sharp` 完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入。
+- 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入；Cloudflare provider 经 Images binding 解码与校验，历史 Vercel provider 保留 sharp 实现。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
 - 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。数据库新写入只接受 `retentionPolicyVersion = 2` 且 eligibility 期限不超过 6 小时；历史 V1 行继续按原 24 小时上限读取，不允许新建或降级为旧策略。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
-- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；Patch 1 目标把正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
+- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`（Patch 1 private 交付已实施），当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
 - 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
@@ -828,7 +828,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 浏览器首次进入 Workshop 消费者界面时读取 signed RegistrySnapshot descriptor，以 Workshop 应用构建产物内置的 Production/Preview 公钥集合验签，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。运行时下载的 key registry 不能扩大浏览器信任根。
 - 目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享该浏览器会话固定的 `trustDomain + generation + indexSha256`。公开 SSR 可以独立读取当时的当前 Registry，但水合后的公共文案和交互必须重新投影到浏览器固定 Index；不通过 URL、Cookie、服务端 session 或页面 Lease 与 SSR 强制共享 generation。
 - 浏览器会话不追踪 `current.json`，Workshop 内部导航不换代；完整刷新才创建新会话。公开 publisher/作者页面仍属于消费者界面；authoring、review 和 admin 工作台不加入该会话。
-- descriptor 有效期固定 7 天。Production Deployment 上的 Vercel Cron 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一幂等维护入口；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。2 小时周期在最坏相位下提供约 11 次有效续签机会。Production 请求同时 relay 稳定 Preview，Preview Deployment 不单独承担 Cron。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
+- descriptor 有效期固定 7 天。Cloudflare Production 与 Preview 各自的 Cron Trigger 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一幂等维护入口（三个 heavy maintenance 任务共用该周期，不附带 Workflow dispatch）；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。2 小时周期在最坏相位下提供约 11 次有效续签机会。两环境各自独立承担本环境维护，不存在 Production relay Preview。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
 - 每个 trust domain 的专用公共 Cache Storage 最多保存一个已验证 descriptor+Index last-known-good，并在每次会话重新验证；它不保存 LocalSnapshot、actual/proposed、正文、内容 hash 或其它用户派生状态。ReleaseDocument 只使用普通 HTTP cache。
 - Index 包含全部受支持 CardManifest、每个公开 package/release 的求解事实和 ReleaseDocument/artifact 身份，不包含 PackageRelease entries/default/order/正文。版本求解得到精确 closure 后才按 hash 加载完整 ReleaseDocument。
 - Workshop 消费者 client layout 只拥有一个按需启动的 Worker，在共享会话中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
@@ -842,7 +842,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 无公共版本、缺失前置、命中冲突或没有完整版本组合时返回可解释失败；版本确定后才由最终图检查依赖循环、core 可达性和加载顺序。
 - `semver` 负责范围解析、满足判断和候选版本比较。
 - `@dagrejs/graphlib` 负责最终已选版本图、完整循环诊断和拓扑排序；V1 不使用 `dependency-graph`。
-- 跨候选版本求解使用 Accepted Route A：固定 Rust `1.92.0`、`pubgrub 0.4.0` 与 `wasm-bindgen 0.2.126` 的 browser WASM kernel；Workshop 只维护 strict Zod/`semver` 离散候选 adapter、稳定偏好和领域原因映射，不手写通用 SAT/CDCL/PubGrub 内核。生成物提交到 `apps/workshop/generated/resolver`，普通 Next/Vercel build 不安装 Rust。
+- 跨候选版本求解使用 Accepted Route A：固定 Rust `1.92.0`、`pubgrub 0.4.0` 与 `wasm-bindgen 0.2.126` 的 browser WASM kernel；Workshop 只维护 strict Zod/`semver` 离散候选 adapter、稳定偏好和领域原因映射，不手写通用 SAT/CDCL/PubGrub 内核。生成物提交到 `apps/workshop/generated/resolver`，普通 build（Cloudflare/Vercel）不安装 Rust。
 - Resolver 的可信候选只来自已验证 Index；默认值、顺序和正文只来自已验证 ReleaseDocument。Index/ReleaseDocument 的发布和浏览器读取都执行固定结构/字节 profile，超过上限失败关闭，不能截断。
 - 图节点只包含已经选定精确版本的 PackageRelease 和当前有效 CardComponent；版本求解完成前的候选不得混入最终加载图。
 - 依赖边决定的先后关系永远优先。当前同时可加载的无依赖节点按 `CardComponent -> DLC -> MOD -> 完整节点 ID 升序` 稳定排序。
@@ -888,7 +888,7 @@ type EntryOrdering = {
 
 - V1 用户明确选择完整角色卡 JSON；原始快照只存在于当前浏览器内存，其 coverage 明确只覆盖主世界书与角色 Regex，独立额外世界书、全局 Regex、预设 Regex、运行时和扩展状态保持未验证。Tavern capture 按各采集 facet 的实际成功结果生成 coverage：已采集的全局/预设 Regex 参与只读冲突检查，角色卡声明的扩展参与安装、启用、版本范围与状态检查；只有全部规定 facet 完整时才移除外部作用域未验证提示。
 - V1 输入在领域匹配前执行有界解码：UTF-8 文件最多 16 MiB、JSON 深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB；超过任一项拒绝整份输入，不截断也不上传服务端。
-- V1 文件适配器用于本地、自动化测试和 Vercel Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
+- V1 文件适配器用于本地、自动化测试和 Cloudflare Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
 - 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。
 - CardComponent 与 DLC/MOD 的依赖图开关粒度仍是完整节点；条目开关不参与依赖图，也不能绕过组件级冲突。节点总开关的既有重置语义只作用于内存中的 `proposed`。
 - 候选在 hard pin、hard exclusion 和未经用户移除的 `actual` package presence 约束内先尝试当前精确版本，再按稳定 MRV/packageId/SemVer 顺序返回第一个兼容方案；不做全局最小变更优化。用户显式选择的 available exact version 形成 hard pin，withdrawn/yanked 或当前固定 Index 不存在的版本不得静默替换。
@@ -934,7 +934,7 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wi
 - public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一套物化 Index schema 和发布事实。公开 SSR 可按请求读取当时的当前 generation；浏览器消费者会话则在目录、package/release 详情、预览和配置详情之间统一固定另一代。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影；浏览器会话不通过 Lease、URL、Cookie 或 session 与 SSR 强制共用 generation。
 - descriptor、Index 和 ReleaseDocument 都使用独立 strict 版本化 schema、确定性编码、hash/signature 链与固定资源预算；未知未来版本失败关闭。
 
-Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm workshop:registry:publish:cloudflare:preview` 与 `pnpm workshop:registry:publish:vercel:production` 只是这个入口的 Provider/target 显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/R2，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
+Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。Registry metadata 在无积压、无持续故障时的额外调度延迟不超过约 2 小时。`pnpm workshop:registry:publish:cloudflare:preview`、`pnpm workshop:registry:publish:cloudflare:production` 与历史 `pnpm workshop:registry:publish:vercel:production` 只是这个入口的 Provider/target 显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/R2，因此没有独立 dev 命令；Cloudflare Production 与 Preview 由各自环境的维护入口独立维护，历史 Vercel Production 命令保留其 Preview relay 契约。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
 
 ### 12.2 Neon PostgreSQL
 
@@ -959,7 +959,7 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - 已发布 release 与审核提交快照不可变，不在数据库中原地迁移；可变草稿按既定 lazy migration 规则在下一次成功写操作中事务性保存为当前 schema。
 - 高频草稿保存保留整份 Draft Envelope 作为 immutable base，并以固定字段、relations、README、ordering、assets、单 entry 与单 style 为 owning slice；父行只推进全局 revision、materialized hash/bytes 与 updatedAt。初始 base hash/bytes 必须与初始内容身份相等；slice insert/update 必须和父行 CAS tuple 同属当前 PostgreSQL transaction，revision 与 updatedAt 必须匹配，既有地址只能递增，业务删除写 tombstone，只有父行级联删除才能物理删除 slice。父行 revision 的 deferred constraint trigger 要求提交前至少存在同事务 current-revision slice；ValidationSnapshot 在数据库门禁中从 base 加全部 slice 物化当前 Draft 后，才继续执行原 lineage、source hash、asset source 与 trusted catalog 检查。
 - 审核队列摘要是数据库拥有的有界派生投影，不是第二份 submission 内容事实。projection 引入前的历史行只允许在显式 phased backfill 中从仍受约束的 immutable submission content 执行一次 `NULL -> deterministic current envelope` 物化；该操作不得改写 content envelope、hash、snapshot/validation lineage 或其它 submission 字段，失败必须回滚并恢复 immutable trigger。projection 一旦存在即随 submission 不可变；未来版本由 reader 显式迁移，不能借 schema 升级重写历史 submission。
-- 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease 一一绑定并有两分钟 TTL，Blob fetch 与 Sharp 计算只能在 permit admission 成功后开始。过期 permit 可回收，但任何最终状态写入仍须通过原 upload-intent lease fence。
+- 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease 一一绑定并有两分钟 TTL，Blob fetch 与图片规范化计算只能在 permit admission 成功后开始。过期 permit 可回收，但任何最终状态写入仍须通过原 upload-intent lease fence。
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。现有配置表与数据属于待退役实现；迁移或清理必须另行盘点和执行，文档更新本身不授权删除。
@@ -993,7 +993,7 @@ Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接
   writer，并在动作紧邻之前分环境重新只读核验身份、PostgreSQL version、
   journal 与行数。先完成 Preview 全验收，再处理 Production；目标不符立即停止。
 - Next.js 运行时只读取 pooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL`。数据库 client 必须通过普通的 lazy `getDb()` 工厂创建，不能在模块顶层因为缺少环境变量而让 `next build` 失败，也不使用 JavaScript `Proxy` 包装 client。
-- `VERCEL_ENV=development` 或未设置时只允许使用 Preview 连接；本地开发不得回退或动态选择 Production 数据库。
+- 环境为 `development` 或未设置时只允许使用 Preview 连接（Cloudflare 线读取 `DAOYUAN_ENVIRONMENT`，历史 Vercel 线读取 `VERCEL_ENV`）；本地开发不得回退或动态选择 Production 数据库。
 - `drizzle-kit migrate` 只读取对应环境的 unpooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL_UNPOOLED`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。运行时请求不得读取 unpooled 凭证。
 - 迁移目录只有一份，两个数据库分别通过自己的 Drizzle migration journal 记录已应用版本。Production 和 Preview 不维护两套手写 SQL 分支。
 
@@ -1013,11 +1013,12 @@ history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目�
 对象比较 initial baseline pair；`:pg17` 变体只使用本地预缓存、固定 digest
 的无网络 PostgreSQL 17 容器验证目标 major，绝不连接远端。两个
 `db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用
-`drizzle-kit push` 修改 Production，也禁止在 `next build`、Vercel Build
-Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行
+`drizzle-kit push` 修改 Production，也禁止在 `next build`/`vinext build`、
+Cloudflare/Vercel 部署构建入口、应用启动、普通请求、`pnpm dev` 或 Turbo
+可缓存任务中隐式执行
 migration。
 
-迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
+迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或任何部署构建（Cloudflare Workers Builds 或 Vercel）自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
 
 四个 phase 的 statement ownership 固定为：
 
@@ -1045,16 +1046,16 @@ Production 恢复只能由操作者在 Neon 控制台显式执行。误删数据
 
 ### 12.3 Blob 对象存储
 
-Workshop 对象存储 provider 固定为 Vercel Blob。Production 与 Preview 各使用一个 public Store 和一个 private Store，共四个彼此独立的 Store：
+Workshop 对象存储 provider 固定为 Cloudflare R2（历史 Vercel 线仍以 Blob adapter 构建）。Production 与 Preview 各使用一个 public bucket 和一个 private bucket，共四个彼此独立的 bucket：
 
-| 环境 | public Store | private Store | 只注入该环境的令牌变量 |
+| 环境 | public bucket | private bucket | 只挂载到该环境的 binding |
 | --- | --- | --- | --- |
-| Production | `workshop-blob-public` | `workshop-blob-private` | `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` |
-| Preview | `workshop-preview-blob-public` | `workshop-preview-blob-private` | `BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN` |
+| Production | `daoyuan-workshop-public` | `daoyuan-workshop-private` | `WORKSHOP_PUBLIC_OBJECTS`、`WORKSHOP_PRIVATE_OBJECTS` |
+| Preview | `daoyuan-workshop-preview-public` | `daoyuan-workshop-preview-private` | `WORKSHOP_PUBLIC_OBJECTS`、`WORKSHOP_PRIVATE_OBJECTS` |
 
-两个环境都以同名 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 注入当前 public Store 的 origin，但值必须分别指向各自 Store；本地 development 只使用 Preview 值。它是用于构建计划冻结、公开 URL 编译与 artifact 闭包复验的运行时信任配置，必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。应用不得从 Blob token、Store ID 或某个对象返回的 URL 推导该值，也不得在变量缺失或无效时跨环境回退。
+两个环境都以同名 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 注入当前环境 public bucket 的 canonical origin，但值必须分别指向各自 bucket；本地 development 只使用 Preview 值。它是用于构建计划冻结、公开 URL 编译与 artifact 闭包复验的运行时信任配置，必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。应用不得从 bucket/binding identity 或某个对象返回的 URL 推导该值，也不得在变量缺失或无效时跨环境回退。
 
-四个 Store 均位于 `hkg1`，并已连接到 `abyss-of-the-dao-workshop` 对应的 Vercel 环境。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 R2 release bucket。Store ID、读写令牌和其它凭证只存在于 Vercel 环境配置，不写入仓库或架构文档。
+四个 bucket 分别挂载到对应环境的 Workshop Worker R2 binding（`WORKSHOP_PUBLIC_OBJECTS`/`WORKSHOP_PRIVATE_OBJECTS`）；public bucket 使用 R2 custom domain（Production 为 `workshop-objects.daoyuan.mayuworld.com`），不使用 `r2.dev`。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 release bucket。bucket 与 binding 凭据只存在于 Cloudflare Workers 环境配置，不写入仓库或架构文档。
 
 private Store 保存：
 
@@ -1082,21 +1083,21 @@ private Store
 └─ packages/{packageRecordId}/releases/{version}/artifact.dymod
 ```
 
-部署环境通过各自唯一的 Store 令牌选择物理 Store，pathname 不再重复包含 `production/` 或 `preview/`，Store identity 仍是对象身份的一部分。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
+部署环境通过各自唯一的 bucket binding 选择物理 bucket，pathname 不再重复包含 `production/` 或 `preview/`，bucket identity 仍是对象身份的一部分。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
 
-客户端直传授权只能写入当前部署所连接 private Store 的 quarantine 前缀；private Store 的长期读写令牌只存在于 Workshop 服务端，浏览器只能得到短期受限上传令牌，public Store 与 private Store 不共用读写令牌。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
+客户端直传授权只能写入当前部署所连接 private bucket 的 quarantine 前缀；private bucket 的长期读写凭据只存在于 Worker binding，浏览器只能得到短期受限的 exact-object presigned PUT 令牌，public bucket 与 private bucket 不共用凭据。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
 
-Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取；正式图片发布到 Production public Store，Patch 1 正式 `.dymod` 发布到 Production private Store，Preview 同理。由于四个 Store 使用不同令牌，Preview 运行时在凭证层无法读取或改写 Production Blob。
+Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取；正式图片发布到 Production public Store，Patch 1 正式 `.dymod` 发布到 Production private Store，Preview 同理。由于 Preview 与 Production Worker 只挂载各自环境的 bucket binding，Preview 运行时在凭证层无法读取或改写 Production 对象。
 
-Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私钥；Blob Store 隔离不能代替发布签名密钥隔离。
+Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私钥；bucket 隔离不能代替发布签名密钥隔离。
 
-按 package/release 前缀遍历适合运维核对和定位对象，但用量、配额和引用统计仍以 Neon 保存的 `byteLength` 与引用关系为事实源，不能仅靠 Blob `list()` 结果计费或判断可删除性。作者上传通过 Workshop 授权端点取得受限客户端上传令牌，所有权、配额预留、大小、类型和最终引用仍由 Neon 记录与校验。
+按 package/release 前缀遍历适合运维核对和定位对象，但用量、配额和引用统计仍以 Neon 保存的 `byteLength` 与引用关系为事实源，不能仅靠对象存储 `list()` 结果计费或判断可删除性。作者上传通过 Workshop 授权端点取得受限客户端上传令牌，所有权、配额预留、大小、类型和最终引用仍由 Neon 记录与校验。
 
 草稿区与正式发布区使用不同访问边界：
 
 - 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口；资产维护每 2 小时运行，无持续故障且无积压时的正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。
 - 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
-- 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
+- 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private bucket 对象；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
 - 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入 private Store 的同一逻辑前缀 `artifact.dymod`，再生成只引用这些新 public 图片 URL 的签名 manifest。
 - 零引用 private 规范草稿对象连续保留 24 小时后按 Neon 两阶段状态回收；资产维护每 2 小时运行，正常首轮回收不晚于 `unreferencedAt + 26 小时`。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。

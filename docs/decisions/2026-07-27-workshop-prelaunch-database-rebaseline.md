@@ -9,6 +9,11 @@
 >
 > 数据平台事实源：
 > [`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)
+>
+> 基线修订（2026-08-14）：本 ADR 的 15 条 migration lineage 已被
+> [`2026-08-13-workshop-database-consolidation-rebaseline.md`](./2026-08-13-workshop-database-consolidation-rebaseline.md)
+> 取代（consolidation 已完成本地 artifact；远端 cutover 尚未执行，远端数据库
+> 切换前仍保留旧 lineage）。
 
 ## Context
 

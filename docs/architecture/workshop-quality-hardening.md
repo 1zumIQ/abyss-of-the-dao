@@ -4,8 +4,10 @@
 > Preview/Production 验收阶段各单次部署、两环境 PostgreSQL 17 fresh rebuild、
 > Registry history adoption、catalog parity 与 Production readiness 已完成。
 > GitHub 自动 Quality 因共享 runner 成本与耗时按用户决定停用，继续由
-> `pnpm verify:local` 和 Husky pre-push 执行完整本地门禁。三 zone Git
-> 自动部署仍只允许 `dev`，`main` 保持关闭以避免非计划 Vercel 成本
+> `pnpm verify:local` 和 Husky pre-push 执行完整本地门禁。当前 Cloudflare 分支归属为
+> `dev-cf` → Preview、`main-cf` → Production；Preview Workers Builds projects 已连接，
+> Production Workers Builds projects 与 `main-cf` triggers 尚未配置。历史 Vercel
+> 线仍只允许 `dev` 自动 Preview，`main` 保持关闭以避免非计划 Vercel 成本
 >
 > 日期：2026-07-27；实施收口：2026-07-28
 >

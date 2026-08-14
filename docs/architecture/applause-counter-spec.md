@@ -159,7 +159,7 @@ type ApplauseErrorResponse = {
 ```text
 Date: <Redis TIME 对应 HTTP date>
 Cache-Control: private, no-store
-Vercel-CDN-Cache-Control: no-store
+Cloudflare-CDN-Cache-Control: no-store（历史 Vercel 线为 Vercel-CDN-Cache-Control）
 RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 ```
 
@@ -258,7 +258,7 @@ POST 只执行一次逻辑原子 Lua：
 
 ## 5. 防滥用与成本边界
 
-- Vercel WAF 保留 IP + JA4 规则、自动 DDoS 缓解和紧急停用规则。JA4 不再用于应用账户身份。
+- Cloudflare WAF 保留基于 `cf.colo.id + ip.src` 的规则、自动 DDoS 缓解和紧急停用规则；只有账号具备 Bot Management/JA4 entitlement 并经独立评审后才加入 `cf.bot_management.ja4`。历史 Vercel Project Firewall 使用 IP + JA4；JA4 在任一平台都不再用于应用账户身份。
 - 应用保留 HMAC IP 来源限制：已知来源 `24 requests/10s`、`300 delta/10s`、`3000 delta/10m`、`20000 delta/24h`；未知来源使用更保守的 `12/200/1000/5000`。
 - 全站请求与增量 limiter 保留为成本熔断器，明确超限返回 `503`。
 - Redis 操作统一使用 `2s` deadline，故障时实例熔断 `30s` 并只允许恢复探针。
@@ -329,7 +329,7 @@ POST 只执行一次逻辑原子 Lua：
 - 不记录成功榜单读取、quota、点赞、登录或退出。
 - 不记录人物、delta、原始 IP、JA4、Discord ID、profile、account/source HMAC、Cookie、请求体或完整 URL/query。角色子额度只存在于当日 Redis 聚合、当前会话的已触达角色缓存及同源 quota hint，不进入日志或 Analytics。
 - 应用 `429` 只允许固定低比例无身份采样；`503` 使用固定错误分类和实例内去重，不包含原始 Error。
-- Vercel Firewall 和 Redis provider 仍按各自服务策略处理网络元数据；本功能不新增 Log Drain、Analytics、队列或事件副本。
+- Cloudflare WAF（历史 Vercel 线为 Vercel Firewall）和 Redis provider 仍按各自服务策略处理网络元数据；本功能不新增 Log Drain、Analytics、队列或事件副本。
 - 人物聚合 counts 是永久产品数据；source 与 account-day 都是有 TTL 的伪名化防滥用状态。
 
 ## 11. 发布边界

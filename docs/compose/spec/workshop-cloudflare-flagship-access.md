@@ -1,14 +1,33 @@
 ---
 feature: workshop-cloudflare-flagship-access
-status: in-progress
-updated: 2026-08-10
+status: delivered
+updated: 2026-08-14
 branch: compose/workshop-cloudflare-flagship
-commits:
+commits: 0d1b9aec5..9d12fd07d
 ---
 
 # Workshop Cloudflare Flagship Access
 
 ## Report
+
+**What was built** — Workshop 的 Cloudflare access 从 Workers KV allowlist
+迁移到原生 Flagship binding：`WORKSHOP_ACCESS_FLAGS` Flagship binding 在
+local/preview/production 三处 Wrangler 配置（共用 app
+`8e5d3f69-8436-4373-8fe5-d87c714ee576`），policy 经
+`WorkshopAccessFlagProvider` 窄端口按 `userId` 直接评估兼容 key
+`workshop-production-access`；KV access schema/binding 与读取路径已从
+Cloudflare provider 移除，Vercel adapter 继续使用 `user.id`。Preview 与
+Production 共用同一 Flagship app，本地 Development/未设置环境无 I/O 放行，
+失败关闭语义与 [`workshop-production-access-gate.md`](../../architecture/workshop-production-access-gate.md)
+（2026-08-10 双 Provider 版）一致。
+
+**Verification** — 实现提交 `0d1b9aec5..9d12fd07d`（含
+`feat(workshop): use Cloudflare Flagship access`、`fix(workshop): hide
+Flagship error details`），2026-08-10 经 `3b1bc7d06` 合并入 `dev-cf`，现已在
+`main-cf`；`access-flag.ts`/`access-flag.test.ts` 覆盖 allow/deny/unavailable
+与本地放行分支。后续 delivered specs（`workshop-dev-preview-environment`、
+`workshop-direct-origin-auth-testing`、`workshop-registry-public-discovery-access`）
+均以 Flagship 门禁为已上线前提。
 
 ## [S1] Problem
 
@@ -111,9 +130,9 @@ KV 说明，补充 Flagship binding 由 Wrangler 配置而非 secret/env var 提
 
 ## Tasks
 
-- [ ] T1: 将 access policy 扩展到 Preview 并收敛 provider-neutral port — acceptance: Preview/Production 均执行 session + flag，Development/local 无 I/O 放行，所有错误失败关闭 (covers: S2, S3)
-- [ ] T2: 用 Cloudflare Flagship adapter/binding 替换 KV allowlist — acceptance: Cloudflare 以 `userId` 直接评估兼容 key，generated env 为必需 `Flagship` 且无 access KV binding/schema/hash (covers: S3, S4; depends: T1)
-- [ ] T3: 保持并验证 Vercel Flags adapter 的直接 Discord ID targeting — acceptance: Vercel Preview/Production 使用同一兼容 key 与 `user.id`，缺失 `FLAGS` 失败关闭 (covers: S2, S3; depends: T1)
-- [ ] T4: 创建共享 Cloudflare Flagship app/flag 并只读回查 — acceptance: 单一 app 中 flag 已启用、默认 false、无本次新增 target，真实 app ID 进入三处 Wrangler binding 且未部署 Worker (covers: S4; depends: T2)
-- [ ] T5: 更新架构文档与最窄回归覆盖 — acceptance: 当前事实源不再描述 KV/Preview bypass，policy、adapter、proxy、config 与 provider isolation 有对应证据 (covers: S5; depends: T1, T2, T3)
-- [ ] T6: 完成相关验证与独立审查 — acceptance: S5 的本地 gates 有新鲜结果，review 对 spec compliance、correctness、codebase consistency 分别给出结论且无 critical finding (covers: S5; depends: T4, T5)
+- [x] T1: 将 access policy 扩展到 Preview 并收敛 provider-neutral port — acceptance: Preview/Production 均执行 session + flag，Development/local 无 I/O 放行，所有错误失败关闭 (covers: S2, S3)
+- [x] T2: 用 Cloudflare Flagship adapter/binding 替换 KV allowlist — acceptance: Cloudflare 以 `userId` 直接评估兼容 key，generated env 为必需 `Flagship` 且无 access KV binding/schema/hash (covers: S3, S4; depends: T1)
+- [x] T3: 保持并验证 Vercel Flags adapter 的直接 Discord ID targeting — acceptance: Vercel Preview/Production 使用同一兼容 key 与 `user.id`，缺失 `FLAGS` 失败关闭 (covers: S2, S3; depends: T1)
+- [x] T4: 创建共享 Cloudflare Flagship app/flag 并只读回查 — acceptance: 单一 app 中 flag 已启用、默认 false、无本次新增 target，真实 app ID 进入三处 Wrangler binding 且未部署 Worker (covers: S4; depends: T2)
+- [x] T5: 更新架构文档与最窄回归覆盖 — acceptance: 当前事实源不再描述 KV/Preview bypass，policy、adapter、proxy、config 与 provider isolation 有对应证据 (covers: S5; depends: T1, T2, T3)
+- [x] T6: 完成相关验证与独立审查 — acceptance: S5 的本地 gates 有新鲜结果，review 对 spec compliance、correctness、codebase consistency 分别给出结论且无 critical finding (covers: S5; depends: T4, T5)

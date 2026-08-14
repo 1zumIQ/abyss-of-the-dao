@@ -670,8 +670,8 @@ pathname 或 Store metadata，也不产生 `artifact_url_issued`。只有 `GET`
 
 应用层 subject limiter 固定为该 policy 独立 keyspace 的 `GET + HEAD 120/60s`；
 Cookie 与 DPoP 归一为同一稳定 subject，不能通过切换 transport 获取新额度。
-Workshop Vercel Project 另在认证前为精确 artifact path 配置 `GET/HEAD` method
-allow、`IP+JA4 50/10s` fixed-window edge limit，以及 Preview/Production 两条
+Workshop 的 Cloudflare WAF（历史 Vercel 线为 Workshop Project Firewall）另在认证前为精确 artifact path 配置 `GET/HEAD` method
+allow、以 `cf.colo.id + ip.src` 为 characteristics 的 `50/10s` fixed-window edge limit，以及 Preview/Production 两条
 默认关闭、环境隔离的 emergency stop。边缘层不是认证或 consumer policy
 authority；其 deny/`429` 不得被 Auth facade 解读为 `reauth-required`，也不
 删除 Cookie、grant 或 access-token generation。emergency stop 只阻断新的
@@ -753,7 +753,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | `GET /workshop/api/registry/packages/:packageId/releases/:version/artifact` | Patch 1 目标：primary/embed Cookie 或 `workshop.artifact-download.v1` DPoP | Workshop 验证 current Registry 后签发 exact-path、GET-only、300 秒 private Blob URL 并执行下载计数，再返回 `200` 专用能力 Envelope；浏览器以无 Cookie/Auth/DPoP headers 的独立请求读取 Blob，当前运行时仍以 Patch 1 迁移状态为准 |
 | `HEAD /workshop/api/registry/packages/:packageId/releases/:version/artifact` | Patch 1 目标：primary/embed Cookie 或 `workshop.artifact-download.v1` DPoP | 只做鉴权、limiter 与 current Registry 预检；返回 `200` 空响应和公开 identity headers，不调用 signer/计数且不返回 `Location` |
 
-所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
+所有认证响应使用 `Cache-Control: private, no-store` 和 `Cloudflare-CDN-Cache-Control: no-store`（历史 Vercel 线为 `Vercel-CDN-Cache-Control`）。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
 DPoP consumer fallback 不把 access token 字段追加进 external result v1；它在授权前由第 3.1 节的 policy 选定，并使用独立版本化 attempt/result contract，只签发第 4.4 节登记的低至中风险消费者凭据。OAuth callback 的 DPoP 分支只完成绑定 attempt，不创建会话 JWE、不写 primary/embed Cookie；Scripts 只校验并打开精确 `mode=dpop&attemptId=...` start URL，不接收 token、proof 或 poll secret。
 
@@ -828,7 +828,7 @@ DPoP consumer fallback 不把 access token 字段追加进 external result v1；
 - 额度 Redis key 使用共享 `APPLAUSE_IP_HMAC_SECRET` 对 Discord ID 做版本化 HMAC；来源限流也使用该密钥，但只对归一化 IP 计算。
 - 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。`characterId` 只作为当日角色子额度的非身份维度进入 Redis 临时聚合、当前会话的已触达角色缓存和同源 quota hint。
 - 唯一例外是 [`workshop-production-access-gate.md`](./workshop-production-access-gate.md) 定义的临时 Preview/Production 准入：原始 Discord ID 只允许进入 Vercel Flags 或 Cloudflare Flagship 的 server-side targeting 配置与单次 evaluation context；仍不得进入客户端、应用日志、Analytics、数据库、Redis/KV、URL、测试 fixture 或仓库 target 配置。
-- `APPLAUSE_IP_HMAC_SECRET` 同时保护账户额度 identifier 与 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
+- `APPLAUSE_IP_HMAC_SECRET` 同时保护账户额度 identifier 与 HMAC IP 来源滑动限流。JA4 仅在边缘 provider 支持并经评审启用时参与 WAF（Cloudflare 需要 Bot Management/JA4 entitlement；历史 Vercel 线默认使用），不再构成应用账户额度身份。
 - OAuth `state`、相对 return URL、消息 origin/source、session schema 与 Discord User DTO 必须严格校验；异常 fail closed。
 - 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、characterId、grant 或完整 URL。
 
@@ -847,7 +847,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 ```
 
 - Production 使用独立 Discord Application，callback 自动由 `DAOYUAN_AUTH_ORIGIN` 补全为 `https://daoyuan.mayuworld.com/api/auth/discord/callback`。
-- Preview 与 Development 共用另一个非生产 Discord Application。两者的 callback 都由各自的 `DAOYUAN_AUTH_ORIGIN` 补全且不带查询参数；Preview 测试者必须先通过 Deployment Protection。Vercel automation bypass token 不得进入浏览器可见的 OAuth URL。
+- Preview 与 Development 共用另一个非生产 Discord Application。两者的 callback 都由各自的 `DAOYUAN_AUTH_ORIGIN` 补全且不带查询参数；Cloudflare 线 Preview 不配置 Vercel Deployment Protection，任何自动化 bypass token 不得进入浏览器可见的 OAuth URL。
 - 认证运行时不读取 `VERCEL_AUTOMATION_BYPASS_SECRET`；Preview 环境不得保留该历史配置。
 - `DAOYUAN_AUTH_ORIGIN` 是 callback、消息 target origin 与 DPoP 资源证明 `htu` 的唯一公开 origin 权威值。不得从不可信 Host、forwarded header 或代理后的内部请求 URL 拼接这些安全边界 URL。
 - 环境缺失或密钥非法时，仅认证、额度与点赞写入 fail closed；公开页面与榜单继续可读。
@@ -910,7 +910,8 @@ KV_REST_API_TOKEN=<Redis REST token>
   `credentials: "omit" + no-referrer` 且无 Cookie/Auth/DPoP headers，未知或
   未来 Envelope、identity 不匹配、已过期能力都失败关闭。
 - Cookie/DPoP transport 混用和 `GET`/`HEAD` 切换不能绕过同一 Workshop policy
-  subject `120/60s`；独立 edge `IP+JA4 50/10s` 不改变 subject、grant 或业务
+  subject `120/60s`；独立 edge `50/10s` 使用 provider-specific network
+  characteristics，不改变 subject、grant 或业务
   计数。两条默认关闭的 environment-specific emergency stop 只覆盖精确
   artifact path，启停和 readback 不得联动另一环境或改动其它 Firewall 规则。
 - Workshop 管理页面 header test 覆盖 `/workshop/admin` 与嵌套路径的成功、登录提示、无权限、未找到和错误 document，断言单一有效 CSP 含 `frame-ancestors 'none'` 且 `X-Frame-Options` 精确为 `DENY`；管理 API 仍覆盖 Cookie、RBAC 与来源拒绝，不能把页面响应头当作 API 鉴权。

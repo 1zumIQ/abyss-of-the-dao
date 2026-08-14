@@ -9,6 +9,18 @@
 > 取代：[`2026-07-15-modular-monolith.md`](./2026-07-15-modular-monolith.md) 中的“保持单 package”决策
 >
 > 测试框架决策被取代：[`2026-07-19-vitest-and-workflow-testing.md`](./2026-07-19-vitest-and-workflow-testing.md) 仅取代第 13 节中“测试框架保持 Jest”的决策
+>
+> 平台修订（2026-08-14）：本文描述的 `dev`→Vercel Preview / `main`→Vercel
+> Production 分支规则、WDK 普适应用与共享 session secret 配置属于历史 Vercel
+> 线；当前部署线为 Cloudflare Workers + vinext（`dev-cf`→Preview、
+> `main-cf`→Production）。截至 2026-08-14，Preview Workers Builds projects 已连接，
+> Production Workers Builds projects 与 `main-cf` triggers 尚未配置；Vercel Production 不再承接
+> 正式域名流量。修订依据：
+> [`2026-07-29-wiki-vinext-cloudflare.md`](./2026-07-29-wiki-vinext-cloudflare.md)、
+> [`2026-07-30-workshop-vinext-cloudflare.md`](./2026-07-30-workshop-vinext-cloudflare.md)、
+> [`2026-08-01-cloudflare-workers-builds-github.md`](./2026-08-01-cloudflare-workers-builds-github.md)、
+> [`2026-08-04-check-ip-vinext-cloudflare.md`](./2026-08-04-check-ip-vinext-cloudflare.md)
+> 与稳定规范 [`../architecture/project-structure.md`](../architecture/project-structure.md)（2026-08-10 版）。
 
 ## Context
 

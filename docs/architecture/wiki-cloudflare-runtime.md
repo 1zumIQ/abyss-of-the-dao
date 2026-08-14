@@ -1,10 +1,10 @@
 # Wiki Cloudflare 目标运行时架构
 
-> 状态：Production 已切换；Workers Builds 目标已接受，远端尚未连接
+> 状态：Production 已切换；Workers Builds Preview project 已连接，Production project 与 `main-cf` trigger 尚未配置
 >
 > 创建日期：2026-07-29
 >
-> 最近更新：2026-08-03
+> 最近更新：2026-08-14
 >
 > ADR：[`2026-07-29-wiki-vinext-cloudflare.md`](../decisions/2026-07-29-wiki-vinext-cloudflare.md)
 >
@@ -518,7 +518,7 @@ Workshop 404 边界不变。
 | 2026-07-29 | Vercel Cache/Analytics/env/deploy 迁出；Upstash 迁出是长期目标 | Accepted |
 | 2026-07-29 | Neon 保持现有 provider 与数据 authority | Accepted |
 | 2026-07-29 | 临时双轨仅新增 Cloudflare；`dev-cf` 不部署或修改线上 Vercel | Accepted |
-| 2026-08-01 | Workers Builds 连接 GitHub；`dev-cf` 自动 Preview，`main-cf` 自动 Production | Accepted；远端待实施 |
+| 2026-08-01 | Workers Builds 连接 GitHub；`dev-cf` 自动 Preview，`main-cf` 自动 Production | Accepted；Preview project 已连接，Production project 与 trigger 待配置 |
 | 2026-07-29 | V1 继续使用 Upstash Redis REST，Cloudflare-native state 后置 | Accepted |
 | 2026-07-29 | Cloudflare 与保持不变的 Vercel 按环境共用现有 Upstash authority | Accepted |
 | 2026-07-29 | Rankings 使用 Upstash materialization + Cloudflare CDN 短缓存 | Superseded |

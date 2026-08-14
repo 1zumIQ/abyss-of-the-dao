@@ -1,7 +1,8 @@
 # ADR：Workshop 采用 vinext、R2 与 Cloudflare Workflows
 
-> 状态：Accepted（本地实现与双 Provider 部署编排已落地；远端执行与 Preview
-> 验收待授权）
+> 状态：Accepted；远端执行与 Preview/Production 验收已完成（2026-08-02/03，
+> 见 [`../architecture/workshop-cloudflare-runtime.md`](../architecture/workshop-cloudflare-runtime.md)
+> §15/§16）
 >
 > 日期：2026-07-30
 >
@@ -19,6 +20,10 @@
 > targeting、默认拒绝与 fail-closed 语义见
 > [`workshop-cloudflare-flagship-access`](../compose/spec/workshop-cloudflare-flagship-access.md)。
 > 下文 KV access 内容保留为历史背景，不再是当前实现要求。
+
+> 2026-08-14 修订：§5“migration lineage 全部冻结、不生成 migration”的数据库
+> 基线已被 [`2026-08-13-workshop-database-consolidation-rebaseline.md`](./2026-08-13-workshop-database-consolidation-rebaseline.md)
+> 取代（consolidation 决策；远端 cutover 前仍保持冻结）。
 
 ## Context
 
@@ -225,8 +230,9 @@ Vercel/Cloudflare adapters；Cloudflare artifact 必须消除 Vercel runtime 依
 - 保留现有手动 maintenance route/公开命令，但改用每环境独立的应用 secret，并只
   允许命令显式调用对应环境；
 - artifact exact route/method、50 次/10 秒 rate limit 与默认关闭的 emergency stop
-  使用 Cloudflare WAF Rulesets；可用时采用 IP+JA4，否则使用 IP，应用内 subject
-  limiter 仍是权威防线；
+  使用 Cloudflare WAF Rulesets；当前 characteristics 固定为
+  `cf.colo.id + ip.src`，只有账号具备 Bot Management/JA4 entitlement 并经独立评审后
+  才加入 JA4，应用内 subject limiter 仍是权威防线；
 - `Cloudflare-CDN-Cache-Control`、`Cache-Tag`、经过校验的 `CF-Ray` 和
   `DAOYUAN_ENVIRONMENT` 分别取代 Vercel cache headers、request ID 与环境判断；
 - Workers Logs、现有 structured monitoring 与 Better Stack 继续分层负责 runtime、

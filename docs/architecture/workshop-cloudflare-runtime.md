@@ -22,7 +22,7 @@ ownership 与 dependency direction。Production 已部署在 `daoyuan.mayuworld.
 production build 已落地。Cloudflare Preview 与 Production Workers、Flagship binding、各自 R2
 bindings、Images、Assets、Cron 与两条 Workflow triggers 已部署；Workflow/Images
 真实业务 E2E 已通过，Production Registry/R2 已从空状态重建并通过 readiness。WAF
-免费套餐不能承载的规则仍是显式阻碍，正式域名切换仍待独立迁移窗口。
+免费套餐不能承载的规则仍是显式阻碍；正式域名切换已于 2026-08-03 完成（见 §16）。
 
 ## 1. 目标拓扑
 
@@ -425,9 +425,10 @@ principal 或 revision 污染。
   不通过 HTTP self-fetch，也不跨环境 relay。
 - 现有精确 maintenance routes 与公开命令保留，改用环境独立的应用 secret。命令必须
   显式选择 Preview/Production；删除 Vercel Protection bypass。
-- artifact route/method、IP+JA4 rate limit 与 emergency stop 迁移到 Cloudflare
-  WAF Rulesets，并继续由 Workshop-owned tooling dry-run/apply/readback。账号可用
-  JA4 field 时用 IP+JA4，否则用 IP；现有 Upstash subject limiter 保持最终应用防线。
+- artifact route/method、`50/10s` network rate limit 与 emergency stop 迁移到 Cloudflare
+  WAF Rulesets，并继续由 Workshop-owned tooling dry-run/apply/readback。当前
+  characteristics 固定为 `cf.colo.id + ip.src`；只有账号具备 Bot Management/JA4
+  entitlement 并经独立评审后才加入 JA4。现有 Upstash subject limiter 保持最终应用防线。
 - R2 public custom domain 的 WAF/cache rules 与 Workshop Worker WAF 分开管理，但必须
   进入同一迁移验收。
 

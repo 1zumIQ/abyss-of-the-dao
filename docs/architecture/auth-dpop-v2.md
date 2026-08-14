@@ -80,7 +80,7 @@ audience、scope、route、限流与资源服务完全隔离。目标登记固�
 consumer limiter 与 current Registry 可安装性；因此它不是匿名元数据旁路，也
 消耗同一 policy 的 request limit。成功时只返回 `200` 空响应、现有公开 artifact
 identity headers、`Cache-Control: private, no-store`、
-`Vercel-CDN-Cache-Control: no-store` 与
+`Cloudflare-CDN-Cache-Control: no-store`（历史 Vercel 线为 `Vercel-CDN-Cache-Control`）与
 `Referrer-Policy: no-referrer`。它不得返回 `Location`、presigned URL、
 `validUntil`、private pathname 或 Store metadata，不得调用 Blob signer、下载
 计数 authority，也不得产生 `artifact_url_issued`。其 request shape、认证、
@@ -98,8 +98,10 @@ redirect 永远不会收到 DaoYuan Cookie/access token/proof。
 
 该 policy 的 `120/60s` 是 Workshop 应用层按稳定 subject 计算的唯一身份限流，
 Cookie 与 DPoP 共用、`GET` 与 `HEAD` 合计，并与 applause 使用独立 keyspace。
-Workshop Project 还在认证前叠加 exact-route `GET/HEAD` method rule 与
-`IP+JA4 50/10s` fixed-window edge limit，并为 Preview、Production 各保留一条
+Workshop edge provider 还在认证前叠加 exact-route `GET/HEAD` method rule 与
+provider-specific network characteristics 的 `50/10s` fixed-window edge limit；
+Cloudflare 当前使用 `cf.colo.id + ip.src`，具备 entitlement 并经评审后才加入 JA4，
+历史 Vercel Project Firewall 使用 IP + JA4。Preview、Production 各保留一条
 默认关闭的 exact-route emergency stop。边缘层不是 consumer policy
 authority；其 deny 或 `429` 不得清除 grant、触发 `reauth-required` 或改变
 应用限流状态。emergency stop 只阻断新签发，不能撤销已经签发且仍在 300 秒
@@ -538,8 +540,8 @@ artifact policy 必须分阶段启用：
 
 1. 先部署 Wiki server，使 grant 签发、attempt relay、
    `POST /api/auth/dpop/token`、`wiki.applause.v1` 与稳定错误 Envelope 同时可用；
-2. 在目标 Workshop Project 先 dry-run 并经独立远端授权装配 exact method、
-   `IP+JA4 50/10s` 与两条环境隔离 emergency stop，回读并确认其它规则、draft
+2. 在目标 Workshop edge provider 先 dry-run 并经独立远端授权装配 exact method、
+   provider-specific `50/10s` network limit 与两条环境隔离 emergency stop，回读并确认其它规则、draft
    与优先级未漂移；再部署包含共享 verifier 与 artifact route composition 的
    Workshop，但在 Wiki grant registry 和客户端 policy 中保持
    `workshop.artifact-download.v1` 不可达；Cookie 下载路径可独立验收；
@@ -602,7 +604,8 @@ v2 不增加 v1 fallback、客户端/服务端协议协商、双 writer 或覆�
   current Registry，但不调用 signer/计数、不返回 `Location`，也不产生
   `artifact_url_issued`；只有 `GET` 签发和计数。
 - 同一稳定 subject 以 Cookie/DPoP 混用或在 `GET`/`HEAD` 间切换时仍合计受
-  Workshop policy `120/60s` 限制；edge `IP+JA4 50/10s` 独立生效，不能成为
+  Workshop policy `120/60s` 限制；edge `50/10s` 以 provider-specific network
+  characteristics 独立生效，不能成为
   subject/quota authority。Preview/Production emergency stop 默认为关闭，
   显式启停只影响目标环境且不会使客户端销毁持久 grant。
 - 旧 grant 缺少 Workshop policy 时只要求一次明确重登录；新 transaction 成功

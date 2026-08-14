@@ -3,7 +3,7 @@ feature: workshop-vinext-auth-artifact-preview
 status: delivered
 updated: 2026-08-11
 branch: dev-cf
-commits: pending
+commits: a1f2fa282
 ---
 
 # Workshop vinext Auth Artifact Preview

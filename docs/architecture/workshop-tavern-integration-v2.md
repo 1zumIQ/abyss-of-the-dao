@@ -674,7 +674,8 @@ controller 是**本地执行器的最终输入校验方**。下载授权的详�
    读取 Blob。`HEAD` 只做已鉴权预检，不调用 signer/计数，也不返回
    `Location`。
    Workshop 应用按稳定 Cookie/DPoP subject 对 `GET + HEAD` 合计执行独立
-   `120/60s`；Workshop Project 另叠加 exact-method、`IP+JA4 50/10s` edge
+   `120/60s`；Workshop edge provider 另叠加 exact-method、provider-specific
+   network characteristics 的 `50/10s` edge
    limit 和 Preview/Production 两条默认关闭 emergency stop。这些边缘规则
    不进入 Auth/controller 协议，也不能撤销已经签发的 URL。
 2. iframe 只通过有界、一次性的 transferable buffer 传递原始 bytes 与所选
