@@ -17,13 +17,16 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
-  normalizeWorkshopCatalogForPrelaunchParity,
+  createWorkshopCatalogManifest,
   readWorkshopCatalog,
   summarizeWorkshopCatalog,
 } from '../../../../tooling/testing/database-catalog';
 import {
-  workshopPrelaunchCatalogReference,
-} from '../../../../tooling/testing/database-catalog-reference';
+  readWorkshopConsolidationReference,
+} from '../../../../tooling/testing/database-consolidation-reference';
+import {
+  verifyWorkshopCatalogPolicy,
+} from '../../../../tooling/database/current-lineage-verifier';
 
 const sourceMigrationsFolder = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -77,7 +80,8 @@ async function createInitialRebaselineFolder(): Promise<Readonly<{
 }
 
 describe('Workshop rebaseline catalog', () => {
-  it('reproduces the pre-launch catalog and remains idempotent', async () => {
+  it('reproduces the reviewed consolidation target and remains idempotent', async () => {
+    const reference = await readWorkshopConsolidationReference();
     const initialRebaseline = await createInitialRebaselineFolder();
     const database = new PGlite();
     const drizzleDatabase = drizzle(database);
@@ -108,17 +112,32 @@ describe('Workshop rebaseline catalog', () => {
           and p.proname like 'workshop_%'
       `);
       expect(functionSecurity.rows).toEqual([{
-        total: 77,
-        invoker: 77,
-        hardened: 77,
+        total: reference.target.catalogSummary.functions.count,
+        invoker: reference.target.catalogSummary.functions.count,
+        hardened: reference.target.catalogSummary.functions.count,
       }]);
 
-      const catalog = normalizeWorkshopCatalogForPrelaunchParity(
-        await readWorkshopCatalog(database),
-      );
+      const catalog = await readWorkshopCatalog(database);
       expect(
         summarizeWorkshopCatalog(catalog),
-      ).toEqual(workshopPrelaunchCatalogReference.summary);
+      ).toEqual(reference.target.catalogSummary);
+      const manifest = createWorkshopCatalogManifest(catalog);
+      expect(manifest.columns).toEqual(reference.target.columns);
+      expect(manifest.triggers).toEqual(
+        reference.target.retainedTriggers.map(({ key, sha256 }) => ({
+          key,
+          sha256,
+        })),
+      );
+      expect(verifyWorkshopCatalogPolicy(catalog)).toEqual({
+        functionCount: reference.target.catalogSummary.functions.count,
+        hardenedInvokerFunctionCount:
+          reference.target.catalogSummary.functions.count,
+        validatedConstraintCount:
+          reference.target.catalogSummary.constraints.count,
+        validReadyIndexCount: reference.target.catalogSummary.indexes.count,
+        enabledTriggerCount: reference.target.catalogSummary.triggers.count,
+      });
 
       await migrate(drizzleDatabase, migrationOptions);
       const appliedMigrations = await database.query<{ count: number }>(`

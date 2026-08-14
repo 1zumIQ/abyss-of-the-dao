@@ -5,7 +5,8 @@ import { reportWorkshopFailure } from '@/platform/observability/server/reporter'
 export type WorkshopMaintenanceTarget =
   | 'assets'
   | 'publication-cleanup'
-  | 'registry';
+  | 'registry'
+  | 'workflow-dispatch';
 
 export type WorkshopMaintenanceFailureReporter = (
   request: Request,
@@ -20,7 +21,11 @@ export function createWorkshopMaintenanceFailureReporter(
     try {
       report(error, {
         boundary: 'maintenance',
-        subsystem: target === 'registry' ? 'registry' : 'publication',
+        subsystem: target === 'registry'
+          ? 'registry'
+          : target === 'workflow-dispatch'
+            ? 'monitoring'
+            : 'publication',
         operation: `run_${target.replace('-', '_')}_maintenance`,
         httpStatus: 503,
         httpCode: 'SERVICE_UNAVAILABLE',

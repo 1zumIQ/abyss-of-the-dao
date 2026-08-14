@@ -135,19 +135,33 @@ export async function lockPackageWithdrawalReservation(
   const releasePublicationIds = [...new Set(discoveredRequests.flatMap((request) => (
     request.releasePublicationId === null ? [] : [request.releasePublicationId]
   )))].sort(compareBinaryText);
-  const publications = releasePublicationIds.length === 0
+  const lockedPublicationIds = releasePublicationIds.length === 0
     ? []
     : await transaction.select({
       releasePublicationId: workshopReleasePublications.releasePublicationId,
-      packageRecordId: workshopReleasePublications.packageRecordId,
-      packageId: workshopReleasePublications.packageId,
-      version: workshopReleasePublications.version,
-      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
-      status: workshopReleasePublications.status,
     }).from(workshopReleasePublications).where(inArray(
       workshopReleasePublications.releasePublicationId,
       releasePublicationIds,
     )).orderBy(asc(workshopReleasePublications.releasePublicationId)).for('update');
+  const publications = lockedPublicationIds.length === 0
+    ? []
+    : await transaction.select({
+        releasePublicationId: workshopReleasePublications.releasePublicationId,
+        packageRecordId: workshopReleasePublications.packageRecordId,
+        packageId: workshopPackages.packageId,
+        version: workshopReleasePublications.version,
+        plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+        status: workshopReleasePublications.status,
+      }).from(workshopReleasePublications).innerJoin(
+        workshopPackages,
+        eq(
+          workshopPackages.packageRecordId,
+          workshopReleasePublications.packageRecordId,
+        ),
+      ).where(inArray(
+        workshopReleasePublications.releasePublicationId,
+        lockedPublicationIds.map(({ releasePublicationId }) => releasePublicationId),
+      ));
   const publicationById = new Map(publications.map((publication) => [
     publication.releasePublicationId,
     publication,
@@ -248,7 +262,7 @@ export async function lockPackageWithdrawalReservation(
     if (
       request.status === 'succeeded'
       && publication.status === 'succeeded'
-      && (snapshotStatus === 'current' || snapshotStatus === 'superseded')
+      && snapshotStatus === 'published'
     ) continue;
     if (
       request.status === 'failed'

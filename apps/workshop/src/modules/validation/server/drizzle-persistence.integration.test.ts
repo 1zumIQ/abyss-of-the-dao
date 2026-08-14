@@ -453,20 +453,12 @@ describe('Drizzle Workshop validation persistence', () => {
     try {
       await testDatabase.database.query(`
         insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, package_record_id, work_item_id,
-          draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, created_by_profile_id
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+        ) values ($1, $2, $3, $4)
       `, [
         '01890d57-02d8-7cc1-98a1-123456789b20',
         activeSnapshot.snapshotId,
-        validationTestIds.packageRecordId,
-        validationTestIds.workItemId,
-        validationTestIds.draftId,
-        activeSnapshot.revision,
-        activeSnapshot.snapshotHash,
         activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-        activeWorkshopValidationRuleset.descriptor.manifestHash,
         profileId,
       ]);
     } finally {
@@ -706,7 +698,6 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(databaseState.draft.frozenAt).not.toBeNull();
     expect(databaseState.workflow.status).toBe('awaiting_review');
     expect(databaseState.usage.mutableDraftBytes).toBe(0);
-    expect(databaseState.submission.contentEnvelope).toEqual(candidate.envelope);
     expect(databaseState.submission.reviewQueueSummaryEnvelope).toEqual({
       schemaVersion: 1,
       data: {

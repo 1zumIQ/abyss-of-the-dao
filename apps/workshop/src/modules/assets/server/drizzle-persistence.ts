@@ -29,7 +29,7 @@ import {
   workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPackageVersionWorkflows,
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -73,7 +73,6 @@ import type {
 import {
   WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
   WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
-  WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
 } from './retention-policy';
 
 type PackageType = 'dlc' | 'mod';
@@ -696,7 +695,6 @@ export function createDrizzleWorkshopImageAssetPersistence(
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
         purpose: record.purpose,
-        retentionPolicyVersion: WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -1813,18 +1811,18 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
 
       const [releaseAsset] = await transaction.select({
-        pathname: workshopPackageReleaseAssets.pathname,
-        blobId: workshopPackageReleaseAssets.blobId,
-        sha256: workshopPackageReleaseAssets.sha256,
-        mimeType: workshopPackageReleaseAssets.mimeType,
-        width: workshopPackageReleaseAssets.width,
-        height: workshopPackageReleaseAssets.height,
-        byteLength: workshopPackageReleaseAssets.byteLength,
-        etag: workshopPackageReleaseAssets.etag,
-      }).from(workshopPackageReleaseAssets).where(and(
-        eq(workshopPackageReleaseAssets.releaseId, draftAsset.source.releaseId),
-        eq(workshopPackageReleaseAssets.packageRecordId, draftRow.packageRecordId),
-        eq(workshopPackageReleaseAssets.assetId, assetRecordId),
+        pathname: workshopPackageReleaseAssetLineage.pathname,
+        blobId: workshopPackageReleaseAssetLineage.blobId,
+        sha256: workshopPackageReleaseAssetLineage.sha256,
+        mimeType: workshopPackageReleaseAssetLineage.mimeType,
+        width: workshopPackageReleaseAssetLineage.width,
+        height: workshopPackageReleaseAssetLineage.height,
+        byteLength: workshopPackageReleaseAssetLineage.byteLength,
+        etag: workshopPackageReleaseAssetLineage.etag,
+      }).from(workshopPackageReleaseAssetLineage).where(and(
+        eq(workshopPackageReleaseAssetLineage.releaseId, draftAsset.source.releaseId),
+        eq(workshopPackageReleaseAssetLineage.packageRecordId, draftRow.packageRecordId),
+        eq(workshopPackageReleaseAssetLineage.assetId, assetRecordId),
       )).limit(1);
       if (
         !releaseAsset

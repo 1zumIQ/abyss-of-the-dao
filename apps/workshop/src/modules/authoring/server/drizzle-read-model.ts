@@ -56,7 +56,8 @@ import {
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAuthoringSnapshots,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleases,
   workshopPackages,
   workshopPackageVersionWorkflows,
@@ -66,8 +67,9 @@ import {
   workshopReleasePublications,
   workshopReviewDecisions,
   workshopSubmissionPrivateImageReferences,
+  workshopSubmissionLineage,
   workshopSubmissions,
-  workshopValidationRuns,
+  workshopValidationRunLineage,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
 import {
@@ -346,29 +348,29 @@ function latestWorkflowSubquery(transaction: WorkshopDatabaseTransaction) {
 
 function latestValidationSubquery(transaction: WorkshopDatabaseTransaction) {
   return transaction.select({
-    validationRunId: workshopValidationRuns.validationRunId,
-    snapshotId: workshopValidationRuns.snapshotId,
-    draftId: workshopValidationRuns.draftId,
-    revision: workshopValidationRuns.revision,
-    rulesetVersion: workshopValidationRuns.rulesetVersion,
-    rulesetManifestHash: workshopValidationRuns.rulesetManifestHash,
-    snapshotHash: workshopValidationRuns.snapshotHash,
-    status: workshopValidationRuns.status,
-    reportEnvelope: workshopValidationRuns.reportEnvelope,
-    reportHash: workshopValidationRuns.reportHash,
-    errorCount: workshopValidationRuns.errorCount,
-    warningCount: workshopValidationRuns.warningCount,
-    infoCount: workshopValidationRuns.infoCount,
-    createdAt: workshopValidationRuns.createdAt,
-    startedAt: workshopValidationRuns.startedAt,
-    completedAt: workshopValidationRuns.completedAt,
-    updatedAt: workshopValidationRuns.updatedAt,
+    validationRunId: workshopValidationRunLineage.validationRunId,
+    snapshotId: workshopValidationRunLineage.snapshotId,
+    draftId: workshopValidationRunLineage.draftId,
+    revision: workshopValidationRunLineage.revision,
+    rulesetVersion: workshopValidationRunLineage.rulesetVersion,
+    rulesetManifestHash: workshopValidationRunLineage.rulesetManifestHash,
+    snapshotHash: workshopValidationRunLineage.snapshotHash,
+    status: workshopValidationRunLineage.status,
+    reportEnvelope: workshopValidationRunLineage.reportEnvelope,
+    reportHash: workshopValidationRunLineage.reportHash,
+    errorCount: workshopValidationRunLineage.errorCount,
+    warningCount: workshopValidationRunLineage.warningCount,
+    infoCount: workshopValidationRunLineage.infoCount,
+    createdAt: workshopValidationRunLineage.createdAt,
+    startedAt: workshopValidationRunLineage.startedAt,
+    completedAt: workshopValidationRunLineage.completedAt,
+    updatedAt: workshopValidationRunLineage.updatedAt,
     selectionRank: sql<number>`row_number() over (
-      partition by ${workshopValidationRuns.draftId}
-      order by ${workshopValidationRuns.createdAt} desc,
-        ${workshopValidationRuns.validationRunId} desc
+      partition by ${workshopValidationRunLineage.draftId}
+      order by ${workshopValidationRunLineage.createdAt} desc,
+        ${workshopValidationRunLineage.validationRunId} desc
     )`.as('validation_selection_rank'),
-  }).from(workshopValidationRuns).as('authoring_latest_validation_runs');
+  }).from(workshopValidationRunLineage).as('authoring_latest_validation_runs');
 }
 
 function latestReleaseSubquery(transaction: WorkshopDatabaseTransaction) {
@@ -385,6 +387,26 @@ function latestReleaseSubquery(transaction: WorkshopDatabaseTransaction) {
         split_part(${workshopPackageReleases.version}, '.', 3)::numeric desc
     )`.as('semver_rank'),
   }).from(workshopPackageReleases).as('authoring_latest_releases');
+}
+
+function workItemReleaseSubquery(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+    packageRecordId: workshopPackageReleases.packageRecordId,
+    workItemId: workshopSubmissions.workItemId,
+  }).from(workshopPackageReleases).innerJoin(
+    workshopPackageReleaseAuthoringSnapshots,
+    eq(
+      workshopPackageReleaseAuthoringSnapshots.releaseId,
+      workshopPackageReleases.releaseId,
+    ),
+  ).innerJoin(
+    workshopSubmissions,
+    eq(
+      workshopSubmissions.submissionId,
+      workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
+    ),
+  ).as('authoring_work_item_releases');
 }
 
 function latestAttemptSubquery(transaction: WorkshopDatabaseTransaction) {
@@ -823,7 +845,7 @@ async function loadDraftContext(
     'authoring_active_workflow',
   );
   const baseRelease = alias(workshopPackageReleases, 'authoring_base_release');
-  const workItemRelease = alias(workshopPackageReleases, 'authoring_work_item_release');
+  const workItemRelease = workItemReleaseSubquery(transaction);
   const latestRelease = latestReleaseSubquery(transaction);
 
   const [row] = await transaction.select({
@@ -855,17 +877,17 @@ async function loadDraftContext(
     latestReleaseVersion: latestRelease.version,
     latestReleasePublishedAt: latestRelease.publishedAt,
     workItemReleaseId: workItemRelease.releaseId,
-    submissionId: workshopSubmissions.submissionId,
-    submissionDraftId: workshopSubmissions.draftId,
-    submissionRevision: workshopSubmissions.revision,
-    submissionSnapshotId: workshopSubmissions.snapshotId,
-    submissionSnapshotHash: workshopSubmissions.snapshotHash,
-    submissionValidationRunId: workshopSubmissions.validationRunId,
-    submissionRulesetVersion: workshopSubmissions.rulesetVersion,
-    submissionRulesetManifestHash: workshopSubmissions.rulesetManifestHash,
-    submissionReportHash: workshopSubmissions.reportHash,
-    submissionVersion: workshopSubmissions.version,
-    submittedAt: workshopSubmissions.submittedAt,
+    submissionId: workshopSubmissionLineage.submissionId,
+    submissionDraftId: workshopSubmissionLineage.draftId,
+    submissionRevision: workshopSubmissionLineage.revision,
+    submissionSnapshotId: workshopSubmissionLineage.snapshotId,
+    submissionSnapshotHash: workshopSubmissionLineage.snapshotHash,
+    submissionValidationRunId: workshopSubmissionLineage.validationRunId,
+    submissionRulesetVersion: workshopSubmissionLineage.rulesetVersion,
+    submissionRulesetManifestHash: workshopSubmissionLineage.rulesetManifestHash,
+    submissionReportHash: workshopSubmissionLineage.reportHash,
+    submissionVersion: workshopSubmissionLineage.version,
+    submittedAt: workshopSubmissionLineage.submittedAt,
   }).from(workshopAuthoringDrafts).innerJoin(
     workshopPackageVersionWorkflows,
     eq(
@@ -903,8 +925,8 @@ async function loadDraftContext(
       eq(workItemRelease.workItemId, workshopPackageVersionWorkflows.workItemId),
     ),
   ).leftJoin(
-    workshopSubmissions,
-    eq(workshopSubmissions.workItemId, workshopPackageVersionWorkflows.workItemId),
+    workshopSubmissionLineage,
+    eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
   ).where(and(
     eq(workshopAuthoringDrafts.draftId, draftId),
     packageAccessCondition(actor),
@@ -953,7 +975,7 @@ async function loadEditorEvidence(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedDraftContext,
 ): Promise<EditorEvidenceRow> {
-  const revisedSubmission = alias(workshopSubmissions, 'authoring_revised_submission');
+  const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
   const revisedDecision = alias(workshopReviewDecisions, 'authoring_revised_decision');
   const latestValidation = latestValidationSubquery(transaction);
   const latestAttempt = latestAttemptSubquery(transaction);
@@ -1015,11 +1037,11 @@ async function loadEditorEvidence(
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, latestValidation.snapshotId),
   ).leftJoin(
-    workshopSubmissions,
-    eq(workshopSubmissions.workItemId, workshopPackageVersionWorkflows.workItemId),
+    workshopSubmissionLineage,
+    eq(workshopSubmissionLineage.workItemId, workshopPackageVersionWorkflows.workItemId),
   ).leftJoin(
     workshopReviewDecisions,
-    eq(workshopReviewDecisions.submissionId, workshopSubmissions.submissionId),
+    eq(workshopReviewDecisions.submissionId, workshopSubmissionLineage.submissionId),
   ).leftJoin(
     revisedSubmission,
     eq(
@@ -1031,7 +1053,7 @@ async function loadEditorEvidence(
     eq(revisedDecision.submissionId, revisedSubmission.submissionId),
   ).leftJoin(
     workshopReleasePublications,
-    eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+    eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
   ).leftJoin(
     latestAttempt,
     and(
@@ -1293,10 +1315,7 @@ async function readDashboard(
   const selectedWorkflow = latestWorkflowSubquery(transaction);
   const latestValidation = latestValidationSubquery(transaction);
   const latestRelease = latestReleaseSubquery(transaction);
-  const workItemRelease = alias(
-    workshopPackageReleases,
-    'authoring_dashboard_work_item_release',
-  );
+  const workItemRelease = workItemReleaseSubquery(transaction);
 
   const [[usage], rows] = await Promise.all([
     transaction.select({
@@ -1338,9 +1357,9 @@ async function readDashboard(
       validationStartedAt: latestValidation.startedAt,
       validationCompletedAt: latestValidation.completedAt,
       validationUpdatedAt: latestValidation.updatedAt,
-      submissionId: workshopSubmissions.submissionId,
-      submissionVersion: workshopSubmissions.version,
-      submittedAt: workshopSubmissions.submittedAt,
+      submissionId: workshopSubmissionLineage.submissionId,
+      submissionVersion: workshopSubmissionLineage.version,
+      submittedAt: workshopSubmissionLineage.submittedAt,
       decisionId: workshopReviewDecisions.decisionId,
       decisionOutcome: workshopReviewDecisions.outcome,
       decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
@@ -1368,14 +1387,14 @@ async function readDashboard(
         eq(latestValidation.selectionRank, 1),
       ),
     ).leftJoin(
-      workshopSubmissions,
-      eq(workshopSubmissions.workItemId, selectedWorkflow.workItemId),
+      workshopSubmissionLineage,
+      eq(workshopSubmissionLineage.workItemId, selectedWorkflow.workItemId),
     ).leftJoin(
       workshopReviewDecisions,
-      eq(workshopReviewDecisions.submissionId, workshopSubmissions.submissionId),
+      eq(workshopReviewDecisions.submissionId, workshopSubmissionLineage.submissionId),
     ).leftJoin(
       workshopReleasePublications,
-      eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+      eq(workshopReleasePublications.submissionId, workshopSubmissionLineage.submissionId),
     ).leftJoin(
       workItemRelease,
       and(
@@ -1720,19 +1739,19 @@ async function loadAssetDescriptors(
   ).where(inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds));
 
   const releaseRows = releaseIds.size === 0 ? [] : await transaction.select({
-    releaseId: workshopPackageReleaseAssets.releaseId,
-    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
-    assetId: workshopPackageReleaseAssets.assetId,
-    label: workshopPackageReleaseAssets.label,
-    virtualPath: workshopPackageReleaseAssets.virtualPath,
-    blobId: workshopPackageReleaseAssets.blobId,
-    mimeType: workshopPackageReleaseAssets.mimeType,
-    width: workshopPackageReleaseAssets.width,
-    height: workshopPackageReleaseAssets.height,
-    byteLength: workshopPackageReleaseAssets.byteLength,
-  }).from(workshopPackageReleaseAssets).where(and(
-    inArray(workshopPackageReleaseAssets.releaseId, [...releaseIds]),
-    inArray(workshopPackageReleaseAssets.assetId, assetUuids),
+    releaseId: workshopPackageReleaseAssetLineage.releaseId,
+    packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
+    assetId: workshopPackageReleaseAssetLineage.assetId,
+    label: workshopPackageReleaseAssetLineage.label,
+    virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+  }).from(workshopPackageReleaseAssetLineage).where(and(
+    inArray(workshopPackageReleaseAssetLineage.releaseId, [...releaseIds]),
+    inArray(workshopPackageReleaseAssetLineage.assetId, assetUuids),
   ));
 
   const privateById = new Map(privateRows.map((candidate) => [

@@ -22,3 +22,4 @@ export type WorkshopMaintenanceExecutionEnvironment = z.infer<
 export type {
   WorkshopMaintenanceTargetExecution,
 } from './target-port';
+export * from './workflow-dispatch-policy';

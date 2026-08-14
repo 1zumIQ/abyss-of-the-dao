@@ -94,6 +94,10 @@
       "cloudflare": "./src/platform/providers/cloudflare/workflow-machine-route.ts",
       "default": "./src/platform/providers/vercel/workflow-machine-route.ts"
     },
+    "#workshop/provider/workflow-dispatch-provider": {
+      "cloudflare": "./src/platform/providers/cloudflare/workflow-dispatch-provider.ts",
+      "default": "./src/platform/providers/vercel/workflow-dispatch-provider.ts"
+    },
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
   },

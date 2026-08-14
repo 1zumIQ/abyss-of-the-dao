@@ -15,10 +15,11 @@ import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
   workshopBlobCleanupSources,
+  workshopPackages,
+  workshopReleasePublications,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
-  workshopReleasePublications,
 } from '@/platform/database/schema';
 
 const cleanupRecordIdSchema = z.uuidv7();
@@ -151,7 +152,7 @@ export async function lockRegistryCleanupHandoff(
     workshopRegistrySnapshots.requestId,
     requestIds,
   )).orderBy(asc(workshopRegistrySnapshots.snapshotId)).for('update');
-  if (snapshots.some(({ status }) => status === 'current' || status === 'superseded')) {
+  if (snapshots.some(({ status }) => status === 'published')) {
     return Object.freeze({ disposition: 'published' });
   }
   if (snapshots.some(({ status }) => status === 'ready')) {
@@ -181,7 +182,7 @@ export async function lockRegistryCleanupHandoff(
     url: workshopRegistryObjects.url,
     etag: workshopRegistryObjects.etag,
     packageRecordId: workshopReleasePublications.packageRecordId,
-    packageId: workshopReleasePublications.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopReleasePublications.version,
     publicationInputEnvelope: workshopReleasePublications.inputEnvelope,
     publicationInputHash: workshopReleasePublications.inputHash,
@@ -192,7 +193,16 @@ export async function lockRegistryCleanupHandoff(
         workshopReleasePublications.releasePublicationId,
         workshopRegistryObjects.releasePublicationId,
       ),
-      eq(workshopReleasePublications.plannedReleaseId, workshopRegistryObjects.plannedReleaseId),
+      eq(
+        workshopReleasePublications.plannedReleaseId,
+        workshopRegistryObjects.plannedReleaseId,
+      ),
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopReleasePublications.packageRecordId,
     ),
   ).where(and(
     eq(workshopRegistryObjects.kind, 'release_document'),

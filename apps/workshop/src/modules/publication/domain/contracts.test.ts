@@ -19,14 +19,12 @@ import {
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-  publicationBuildPlanReadCodec,
   publicationExecutionLeaseCodec,
   publicationFailureCodec,
   publicationObjectLedgerCodec,
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
-  requireExecutablePublicationBuildPlan,
   type FrozenPublicationPlanV2,
   type PackageReleasePrivateDataV3,
   type PublicationAttemptDataV1,
@@ -452,20 +450,15 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
 }
 
 describe('publication build plan V2', () => {
-  it('migrates M10 lineage-only rows into a fail-closed read model', () => {
+  it('fails closed for M10 lineage-only rows after the rebaseline', () => {
     const legacyLineage: Record<string, unknown> = { ...sourceLineage };
     delete legacyLineage.baseReleaseId;
-    const migrated = publicationBuildPlanReadCodec.decode({
+    const legacy = {
       schemaVersion: 1,
       data: { ...legacyLineage, addedDataField: 'ignored' },
       addedRootField: 'ignored',
-    });
-    expect(migrated.data.configuration).toBe('legacy_unconfigured');
-    expect(migrated.data.sourceLineage).toEqual(legacyLineage);
-    expect(() => requireExecutablePublicationBuildPlan(migrated.data)).toThrow(
-      'not executable',
-    );
-    expect(publicationBuildPlanCodec.currentSchema.safeParse(migrated).success).toBe(false);
+    };
+    expect(publicationBuildPlanCodec.safeDecode(legacy).success).toBe(false);
   });
 
   it('roundtrips only complete V2 plans and rejects environment drift', () => {

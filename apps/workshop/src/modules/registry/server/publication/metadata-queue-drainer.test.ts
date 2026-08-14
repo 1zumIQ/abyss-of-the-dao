@@ -206,7 +206,7 @@ async function createHarness(options: Readonly<{
     createdAt: NOW,
     updatedAt: NOW,
   };
-  let previousSnapshot: RegistryPublicationSnapshotRead = {
+  const previousSnapshot: RegistryPublicationSnapshotRead = {
     snapshotId: IDS.previousSnapshot,
     requestId: IDS.previousRequest,
     previousSnapshotId: null,
@@ -218,7 +218,7 @@ async function createHarness(options: Readonly<{
     indexPathname: previousDescriptor.descriptor.indexPath,
     indexSha256: previousDescriptor.descriptor.indexSha256,
     indexByteLength: previousDescriptor.descriptor.indexByteLength,
-    status: 'current',
+    status: 'published',
     descriptor: previousDescriptor.descriptor,
     descriptorHash: previousDescriptor.identity.sha256,
     signatureAlgorithm: 'Ed25519',
@@ -227,11 +227,9 @@ async function createHarness(options: Readonly<{
     descriptorExpiresAt: previousDescriptor.descriptor.expiresAt,
     expectedCurrentEtag: null,
     expectedHeadRevision: null,
-    currentEtag: 'pointer-1',
+    publishedPointerEtag: 'pointer-1',
     objectsVerifiedAt: NOW,
-    pointerSwitchedAt: NOW,
     publishedAt: NOW,
-    supersededAt: null,
     failedAt: null,
     failure: null,
     recordedAt: NOW,
@@ -246,7 +244,7 @@ async function createHarness(options: Readonly<{
     indexPathname: previousSnapshot.indexPathname,
     indexSha256: previousSnapshot.indexSha256,
     descriptorHash: previousSnapshot.descriptorHash!,
-    currentEtag: previousSnapshot.currentEtag!,
+    currentEtag: previousSnapshot.publishedPointerEtag!,
     revision: 0,
     updatedAt: NOW,
   };
@@ -379,7 +377,7 @@ async function createHarness(options: Readonly<{
         verifiedAt: null,
       };
       objects.set(indexObject.objectId, indexObject);
-      snapshot = {
+      const plannedSnapshot: RegistryPublicationSnapshotRead = {
         ...previousSnapshot,
         snapshotId: input.snapshotId,
         requestId: request.requestId,
@@ -399,15 +397,14 @@ async function createHarness(options: Readonly<{
         descriptorExpiresAt: null,
         expectedCurrentEtag: head.currentEtag,
         expectedHeadRevision: head.revision,
-        currentEtag: null,
+        publishedPointerEtag: null,
         objectsVerifiedAt: null,
-        pointerSwitchedAt: null,
         publishedAt: null,
-        supersededAt: null,
         failedAt: null,
         failure: null,
       };
-      return { changed: true, request, head, indexObject, snapshot };
+      snapshot = plannedSnapshot;
+      return { changed: true, request, head, indexObject, snapshot: plannedSnapshot };
     },
     recordObjectWritten: async (_transaction, input) => {
       const object = objects.get(input.objectId);
@@ -477,14 +474,13 @@ async function createHarness(options: Readonly<{
       if (snapshot === null || request.claimToken !== input.fence.claimToken) {
         throw new Error('fence_lost');
       }
-      previousSnapshot = { ...previousSnapshot, status: 'superseded' };
-      snapshot = {
+      const publishedSnapshot: RegistryPublicationSnapshotRead = {
         ...snapshot,
-        status: 'current',
-        currentEtag: input.currentEtag,
-        pointerSwitchedAt: NOW,
+        status: 'published',
+        publishedPointerEtag: input.currentEtag,
         publishedAt: NOW,
       };
+      snapshot = publishedSnapshot;
       request = {
         ...request,
         status: 'succeeded',
@@ -495,15 +491,15 @@ async function createHarness(options: Readonly<{
       };
       head = {
         ...head,
-        snapshotId: snapshot.snapshotId,
-        generation: snapshot.generation,
-        indexPathname: snapshot.indexPathname,
-        indexSha256: snapshot.indexSha256,
-        descriptorHash: snapshot.descriptorHash!,
+        snapshotId: publishedSnapshot.snapshotId,
+        generation: publishedSnapshot.generation,
+        indexPathname: publishedSnapshot.indexPathname,
+        indexSha256: publishedSnapshot.indexSha256,
+        descriptorHash: publishedSnapshot.descriptorHash!,
         currentEtag: input.currentEtag,
         revision: head.revision + 1,
       };
-      return { changed: true, generation: snapshot.generation };
+      return { changed: true, generation: publishedSnapshot.generation };
     },
   } satisfies RegistryPublicationPersistence<Transaction>;
 
@@ -638,8 +634,8 @@ describe('Workshop Registry metadata queue drainer', () => {
     });
 
     expect(harness.getRequest().status).toBe('succeeded');
-    expect(harness.getSnapshot()?.status).toBe('current');
-    expect(harness.getPreviousSnapshot().status).toBe('superseded');
+    expect(harness.getSnapshot()?.status).toBe('published');
+    expect(harness.getPreviousSnapshot().status).toBe('published');
     expect(harness.put).toHaveBeenCalledTimes(1);
   });
 

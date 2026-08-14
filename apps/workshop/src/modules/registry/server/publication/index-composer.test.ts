@@ -10,15 +10,12 @@ import {
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,
   registrySnapshotPublicationSourceCodec,
-  registrySnapshotPublicationSourceEnvelopeSchemaV1,
   verifyRegistryIndexCanonicalBytes,
   migrateRegistryAvailablePackageReleaseV1ToCurrent,
   type RegistryAvailablePackageV1,
   type RegistryAvailablePackageV3,
-  type RegistrySnapshotPublicationSourceDataV1,
 } from '@/modules/registry/domain';
 import {
-  RegistryIndexCompositionError,
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
   type RegistryIndexCompositionBaseV1,
@@ -208,31 +205,6 @@ function releasePublishedSource(
   });
 }
 
-function legacyReleasePublishedSource(
-  version: string,
-  options: Readonly<{
-    recordId?: string;
-    publisherDisplayName?: string;
-  }> = {},
-) {
-  const recordId = options.recordId ?? packageRecordId;
-  return registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
-    schemaVersion: 1,
-    data: {
-      kind: 'release_published',
-      releasePublicationId,
-      plannedReleaseId,
-      package: {
-        packageRecordId: recordId,
-        packageId,
-        type: 'mod',
-        publisher: publisher(publisherId, options.publisherDisplayName),
-      },
-      release: release(version, { recordId }),
-    },
-  });
-}
-
 function expectedReleaseExecution(
   version: string,
   recordId = packageRecordId,
@@ -287,22 +259,6 @@ async function composeRelease(
   });
 }
 
-async function composeLegacyRelease(
-  base: RegistryIndexCompositionBaseV1,
-  version: string,
-  options: Readonly<{
-    recordId?: string;
-    publisherDisplayName?: string;
-  }> = {},
-) {
-  const recordId = options.recordId ?? packageRecordId;
-  return composeRegistryIndexPublicationV1({
-    base,
-    sourceEnvelope: legacyReleasePublishedSource(version, options),
-    expectedReleaseExecutionIdentity: expectedReleaseExecution(version, recordId),
-  });
-}
-
 async function composeMutation(
   base: RegistryIndexCompositionBaseV1,
   source: Parameters<typeof registrySnapshotPublicationSourceCodec.encode>[0],
@@ -310,20 +266,6 @@ async function composeMutation(
   return composeRegistryIndexPublicationV1({
     base,
     sourceEnvelope: registrySnapshotPublicationSourceCodec.encode(source),
-    expectedReleaseExecutionIdentity: null,
-  });
-}
-
-async function composeLegacyMutation(
-  base: RegistryIndexCompositionBaseV1,
-  source: RegistrySnapshotPublicationSourceDataV1,
-) {
-  return composeRegistryIndexPublicationV1({
-    base,
-    sourceEnvelope: registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
-      schemaVersion: 1,
-      data: source,
-    }),
     expectedReleaseExecutionIdentity: null,
   });
 }
@@ -500,44 +442,6 @@ describe('Registry Index publication composer v1', () => {
         publisher: { currentDisplayName: 'Current publisher' },
       },
     ]);
-  });
-
-  it('preserves strict V1 release assertions without regressing newer profiles', async () => {
-    const historical = await composeLegacyRelease(
-      await previousBase([modPackage({ versions: ['3.0.0', '1.0.0'] })]),
-      '4.0.0',
-    );
-    expect(historical.verifiedIndex.current.packages[0].releases.map(({ version }) => version))
-      .toEqual(['4.0.0', '3.0.0', '1.0.0']);
-
-    await expect(composeLegacyRelease(
-      await previousBase([modPackage({ publisherDisplayName: 'Current publisher' })]),
-      '2.0.0',
-      { publisherDisplayName: 'Stale publisher' },
-    )).rejects.toMatchObject({ reason: 'release-package-identity-mismatch' });
-  });
-
-  it('keeps V1 withdrawn/record failures privacy-safe', async () => {
-    await expect(composeLegacyRelease(
-      await previousBase([withdrawnPackage()]),
-      '2.0.0',
-    )).rejects.toMatchObject({ reason: 'release-package-withdrawn' });
-    await expect(composeLegacyRelease(
-      await previousBase([modPackage({})]),
-      '2.0.0',
-      { recordId: secondRecordId },
-    )).rejects.toMatchObject({ reason: 'release-package-record-mismatch' });
-
-    try {
-      await composeLegacyRelease(await previousBase([modPackage({})]), '1.0.0');
-      throw new TypeError('Expected composition failure');
-    } catch (error) {
-      expect(error).toBeInstanceOf(RegistryIndexCompositionError);
-      if (!(error instanceof RegistryIndexCompositionError)) throw error;
-      expect(error.message).not.toContain(packageId);
-      expect(error.message).not.toContain('1.0.0');
-      expect(error.message).not.toContain(publisherId);
-    }
   });
 
   it('replaces the full CardManifest set deterministically and rejects global name conflicts', async () => {
@@ -731,23 +635,6 @@ describe('Registry Index publication composer v1', () => {
       },
     )).rejects.toMatchObject({ reason: 'restored-package-history-mismatch' });
 
-    const legacyWithdrawn = await composeLegacyMutation(base, {
-      kind: 'package_withdrawn',
-      packageRecordId,
-      packageId,
-    });
-    await expect(composeLegacyMutation(base, {
-      kind: 'package_restored',
-      packageRecordId,
-      package: original,
-    })).rejects.toMatchObject({ reason: 'package-availability-transition-invalid' });
-    const legacyRestored = await composeLegacyMutation(
-      { kind: 'previous', verifiedIndex: legacyWithdrawn.verifiedIndex },
-      { kind: 'package_restored', packageRecordId, package: original },
-    );
-    expect(legacyRestored.verifiedIndex.current.packages[0]).toEqual(
-      indexV2Package(original),
-    );
   });
 
   it('updates every current package for one publisher and converges an empty target', async () => {

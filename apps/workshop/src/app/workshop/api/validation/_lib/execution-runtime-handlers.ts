@@ -4,8 +4,8 @@ import {
   createWorkshopValidationRuntime,
 } from '@/modules/validation/server/runtime';
 import {
-  workshopValidationExecutionDispatcher,
-} from '#workshop/provider/validation-workflow';
+  getWorkshopWorkflowDispatchService,
+} from '@/platform/providers/workflow-dispatch-runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -18,10 +18,16 @@ import { createWorkshopValidationHttpHandlers } from './handlers';
 let requestService: WorkshopValidationRequestService | undefined;
 
 function getWorkshopValidationRequestService(): WorkshopValidationRequestService {
+  const dispatch = getWorkshopWorkflowDispatchService();
   requestService ??= createWorkshopValidationRuntime(
     createWorkshopRegistryBackedRequestIdentity(),
     process.env,
-    workshopValidationExecutionDispatcher,
+    Object.freeze({
+      async enqueueValidationRun(validationRunId: string) {
+        await dispatch.dispatch({ kind: 'validation', validationRunId });
+        return Object.freeze({});
+      },
+    }),
   );
   return requestService;
 }

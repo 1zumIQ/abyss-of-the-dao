@@ -27,6 +27,7 @@ import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildPlanCodec,
 } from '@/modules/publication/domain';
+import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
@@ -81,7 +82,6 @@ const registryRequestId = '01890d57-02d8-7cc1-98a1-123456789ae2';
 const registryObjectId = '01890d57-02d8-7cc1-98a1-123456789ae3';
 const registrySnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae4';
 const registryIndexObjectId = '01890d57-02d8-7cc1-98a1-123456789ae5';
-const configurationId = '01890d57-02d8-7cc1-98a1-123456789ae6';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -478,28 +478,17 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     await database.query(`
       insert into workshop_release_publications (
         release_publication_id, approval_decision_id, submission_id, package_record_id,
-        work_item_id, snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_hash, package_id, version, status,
-        planned_release_id, execution_schema_version, input_envelope, input_hash,
+        version, status, planned_release_id, input_envelope, input_hash,
         object_plan_count, object_plan_hash, object_plan_sealed_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, 'rules-v1', $9, $10, $11, $12,
-        '1.0.0', 'failed', $13, 2, $14::jsonb, $15, $16, $17,
-        case when $18::boolean then statement_timestamp() else null end
+        $1, $2, $3, $4, '1.0.0', 'failed', $5, $6::jsonb, $7, $8, $9,
+        case when $10::boolean then statement_timestamp() else null end
       )
     `, [
       releasePublicationId,
       approvalDecisionId,
       submissionId,
       packageRecordId,
-      workItemId,
-      snapshotId,
-      snapshotHash,
-      validationRunId,
-      rulesetManifestHash,
-      reportHash,
-      contentHash,
-      packageId,
       plannedReleaseId,
       JSON.stringify(publicationInput),
       buildPlanHash,
@@ -510,10 +499,14 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     await database.query(`
       insert into workshop_publication_attempts (
         attempt_id, release_publication_id, reason, initiated_by_profile_id, status,
-        workflow_run_id, generation, lease_acquired_at, lease_renewed_at,
+        workflow_run_id, dispatch_acknowledged_at, next_dispatch_at,
+        dispatch_updated_at, generation,
+        lease_acquired_at, lease_renewed_at,
         lease_expires_at, failure_envelope, failure_hash, started_at, finished_at
       ) values (
-        $1, $2, 'initial', $3, 'failed', $4, 1, statement_timestamp(),
+        $1, $2, 'initial', $3, 'failed', $4, statement_timestamp(), null,
+        statement_timestamp(), 1,
+        statement_timestamp(),
         statement_timestamp(), statement_timestamp() + interval '5 minutes',
         '{"schemaVersion":1,"data":{"code":"BUILD_FAILED"}}'::jsonb, $5,
         statement_timestamp(), statement_timestamp()
@@ -534,23 +527,23 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
       await testDatabase.database.query(`
         insert into workshop_release_publication_objects (
           object_id, release_publication_id, ordinal, build_plan_hash,
-          object_inventory_hash, package_record_id, package_id, version, kind, asset_id,
+          object_inventory_hash, package_record_id, version, kind, asset_id,
           environment, store_identity, public_origin, pathname, blob_id, sha256,
           byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at,
           updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
         ) values (
-          $1, $2, 0, $3, $4, $5, $6, '1.0.0', 'asset', $7, 'preview',
-          'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
+          $1, $2, 0, $3, $4, $5, '1.0.0', 'asset', $6, 'preview',
+          'workshop-preview-blob-public', 'https://public.example', $7, $8, $9,
           12345, 'sharp-static-webp-v1', 'image/webp', 640, 960,
           'data:image/webp;base64,AAAA',
-          $11::workshop_publication_object_status,
-          case when $11 = 'written' then $12 else null end,
-          case when $11 = 'written' then $13 else null end,
-          case when $11 = 'written' then 'asset-etag' else null end,
-          case when $11 = 'written' then 'image/webp' else null end,
-          case when $11 = 'written' then statement_timestamp() else null end,
-          $14, 1, $15
+          $10::workshop_publication_object_status,
+          case when $10 = 'written' then $11 else null end,
+          case when $10 = 'written' then $12 else null end,
+          case when $10 = 'written' then 'asset-etag' else null end,
+          case when $10 = 'written' then 'image/webp' else null end,
+          case when $10 = 'written' then statement_timestamp() else null end,
+          $13, 1, $14
         )
       `, [
         publicationObjectId,
@@ -558,7 +551,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         buildPlanHash,
         objectInventoryHash,
         packageRecordId,
-        packageId,
         cleanupAssetId,
         pathname,
         cleanupAssetBlobId,
@@ -573,13 +565,13 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
       await database.query(`
         insert into workshop_release_publication_objects (
           object_id, release_publication_id, ordinal, build_plan_hash,
-          object_inventory_hash, package_record_id, package_id, version, kind,
+          object_inventory_hash, package_record_id, version, kind,
           environment, store_identity, public_origin, pathname, mime_type, status,
           updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
         ) values (
-          $1, $2, 0, $3, $4, $5, $6, '1.0.0', 'artifact', 'preview',
-          'workshop-preview-blob-public', 'https://public.example', $7,
-          'application/vnd.daoyuan.dymod+zip', 'planned', $8, 1, $9
+          $1, $2, 0, $3, $4, $5, '1.0.0', 'artifact', 'preview',
+          'workshop-preview-blob-public', 'https://public.example', $6,
+          'application/vnd.daoyuan.dymod+zip', 'planned', $7, 1, $8
         )
       `, [
         publicationObjectId,
@@ -587,7 +579,6 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
         buildPlanHash,
         objectInventoryHash,
         packageRecordId,
-        packageId,
         pathname,
         publicationAttemptId,
         workflowRunId,
@@ -651,30 +642,78 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
 
 type RegistryReservationFixture = Readonly<{
   requestStatus: 'pending' | 'running' | 'failed' | 'succeeded';
-  snapshotStatus?: 'building' | 'ready' | 'current' | 'superseded' | 'failed';
+  snapshotStatus?: 'building' | 'ready' | 'published' | 'failed';
   objectStatus?: 'planned' | 'written' | 'verified';
 }>;
 
 async function seedRegistryReservation(fixture: RegistryReservationFixture) {
   const publication = await seedPublicationCleanupSource('none');
   const packageId = publication.packageId;
-  const sourceEnvelope = {
-    schemaVersion: 1,
-    data: {
-      kind: 'release_published',
-      releasePublicationId,
-      plannedReleaseId,
-      package: { packageRecordId, packageId },
-      release: {
-        version: '1.0.0',
-        availability: 'available',
-        artifact: { sha256: 'c'.repeat(64) },
-      },
+  const publisher = {
+    publisherId,
+    currentDisplayName: 'Test Publisher',
+    currentAvatarUrl: null,
+  } as const;
+  const pathname = `packages/${packageRecordId}/releases/1.0.0/release-document.json`;
+  const release = {
+    version: '1.0.0',
+    availability: 'available' as const,
+    displayName: 'Snow',
+    summary: 'Authoring cleanup fixture.',
+    publishedAt: '2026-07-19T00:00:00.000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 1,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    thumbnail: null,
+    releaseDocument: {
+      pathname,
+      sha256: 'd'.repeat(64),
+      byteLength: 128,
+      mediaType: 'application/json' as const,
+    },
+    artifact: {
+      sha256: 'c'.repeat(64),
+      byteLength: 1,
+      mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
     },
   };
+  const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
+    kind: 'release_published',
+    releasePublicationId,
+    plannedReleaseId,
+    package: {
+      packageRecordId,
+      packageId,
+      type: 'mod',
+      publisher,
+    },
+    release,
+    targetPackage: {
+      packageId,
+      type: 'mod',
+      availability: 'available',
+      publisher,
+      releases: [release],
+    },
+    publisherAuthority: {
+      type: 'mod',
+      publisher: {
+        publisherId,
+        publicProjectionRevision: 0,
+        publicProjectionChangedAt: release.publishedAt,
+      },
+    },
+  });
   const sourceHash = canonicalHash(sourceEnvelope);
   const objectStatus = fixture.objectStatus ?? 'planned';
-  const pathname = `packages/${packageRecordId}/releases/1.0.0/release-document.json`;
   const objectUrl = `https://public.example/${pathname}`;
   const requestFailure = fixture.requestStatus === 'failed'
     ? { schemaVersion: 1, data: { code: 'REGISTRY_FAILED' } }
@@ -748,7 +787,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     if (fixture.snapshotStatus !== undefined) {
       const descriptorCreatedAt = '2026-07-20T00:00:00.000Z';
       const descriptorExpiresAt = '2026-07-27T00:00:00.000Z';
-      const descriptor = ['ready', 'current', 'superseded'].includes(
+      const descriptor = ['ready', 'published'].includes(
         fixture.snapshotStatus,
       ) ? {
           schemaVersion: 1,
@@ -770,8 +809,8 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
           snapshot_id, request_id, environment, trust_domain, generation, source_hash,
           index_object_id, index_pathname, index_sha256, index_byte_length, status,
           descriptor_envelope, descriptor_hash, signature_algorithm, signing_key_id,
-          descriptor_created_at, descriptor_expires_at, current_etag,
-          objects_verified_at, pointer_switched_at, published_at, superseded_at,
+          descriptor_created_at, descriptor_expires_at, published_pointer_etag,
+          objects_verified_at, published_at,
           failed_at, failure_envelope, failure_hash
         ) values (
           $1, $2, 'preview', 'preview', 1, $3, $4,
@@ -782,11 +821,9 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
           case when $7::jsonb is null then null else 'preview-key' end,
           case when $7::jsonb is null then null else $9::timestamptz end,
           case when $7::jsonb is null then null else $10::timestamptz end,
-          case when $6 in ('current', 'superseded') then 'current-etag' else null end,
-          case when $6 in ('ready', 'current', 'superseded') then statement_timestamp() else null end,
-          case when $6 in ('current', 'superseded') then statement_timestamp() else null end,
-          case when $6 in ('current', 'superseded') then statement_timestamp() else null end,
-          case when $6 = 'superseded' then statement_timestamp() else null end,
+          case when $6 = 'published' then 'current-etag' else null end,
+          case when $6 in ('ready', 'published') then statement_timestamp() else null end,
+          case when $6 = 'published' then statement_timestamp() else null end,
           case when $6 = 'failed' then statement_timestamp() else null end,
           $11::jsonb, case when $6 = 'failed' then $12 else null end
         )
@@ -804,6 +841,12 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
         snapshotFailure === null ? null : JSON.stringify(snapshotFailure),
         snapshotFailure === null ? null : canonicalHash(snapshotFailure),
       ]);
+      if (fixture.snapshotStatus === 'published') {
+        await database.query(`
+          insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
+          values ('preview', $1, 0)
+        `, [registrySnapshotId]);
+      }
     }
   } finally {
     await database.exec('set session_replication_role = origin');
@@ -1926,25 +1969,6 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('hard-deletes an unpublished aggregate, reclaims quota and releases the slug', async () => {
     await createInitialDraft();
-    await database.query(`
-      insert into workshop_configurations (
-        configuration_id, owner_profile_id, core_version, card_manifest_hash,
-        root_intent_envelope, root_intent_hash, root_intent_bytes,
-        last_valid_closure_envelope, closure_hash, closure_bytes, catalog_hash,
-        enabled_component_count, active_package_count
-      ) values (
-        $1, $2, '1.0.0', $3, $4::jsonb, $5, 32, $6::jsonb, $7, 32, $8, 0, 0
-      )
-    `, [
-      configurationId,
-      profileId,
-      `sha256:${'1'.repeat(64)}`,
-      JSON.stringify({ schemaVersion: 1, data: {} }),
-      '2'.repeat(64),
-      JSON.stringify({ schemaVersion: 1, data: { status: 'resolved' } }),
-      '3'.repeat(64),
-      '4'.repeat(64),
-    ]);
     const before = await readDraft();
     await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
       actor,
@@ -1965,12 +1989,6 @@ describe('Drizzle Workshop authoring persistence', () => {
       { rowMode: 'object' },
     );
     expect(Number(usage.rows[0]?.mutable_draft_bytes)).toBe(0);
-    await expect(database.query(
-      'select configuration_id from workshop_configurations where configuration_id = $1',
-      [configurationId],
-      { rowMode: 'object' },
-    )).resolves.toMatchObject({ rows: [{ configuration_id: configurationId }] });
-
     const replacementIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
     const replacement = createWorkshopAuthoringService(
       createDrizzleAuthoringPersistence(),
@@ -2185,11 +2203,11 @@ describe('Drizzle Workshop authoring persistence', () => {
     },
   );
 
-  it('preserves succeeded/current Registry history after pointer CAS', async () => {
+  it('preserves succeeded/published Registry history after pointer CAS', async () => {
     await createInitialDraft();
     await seedRegistryReservation({
       requestStatus: 'succeeded',
-      snapshotStatus: 'current',
+      snapshotStatus: 'published',
       objectStatus: 'verified',
     });
 
@@ -2209,7 +2227,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     `, [registryRequestId], { rowMode: 'object' })).resolves.toMatchObject({
       rows: [{
         request_status: 'succeeded',
-        snapshot_status: 'current',
+        snapshot_status: 'published',
         object_status: 'verified',
       }],
     });

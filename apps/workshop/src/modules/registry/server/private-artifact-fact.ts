@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import {
   workshopPackageReleases,
+  workshopPackages,
   workshopReleasePublicationObjects,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
@@ -63,16 +64,16 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
 ) => {
   const [row] = await transaction.select({
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     environment: workshopPackageReleases.environment,
-    artifactStore: workshopPackageReleases.artifactStore,
-    artifactStoreIdentity: workshopPackageReleases.artifactStoreIdentity,
-    artifactPathname: workshopPackageReleases.artifactPathname,
-    artifactEtag: workshopPackageReleases.artifactEtag,
-    artifactSha256: workshopPackageReleases.artifactSha256,
-    artifactByteLength: workshopPackageReleases.artifactByteLength,
-    artifactContentType: workshopPackageReleases.artifactContentType,
+    artifactStore: workshopReleasePublicationObjects.store,
+    artifactStoreIdentity: workshopReleasePublicationObjects.storeIdentity,
+    artifactPathname: workshopReleasePublicationObjects.pathname,
+    artifactEtag: workshopReleasePublicationObjects.etag,
+    artifactSha256: workshopReleasePublicationObjects.sha256,
+    artifactByteLength: workshopReleasePublicationObjects.byteLength,
+    artifactContentType: workshopReleasePublicationObjects.contentType,
     signingKeyId: workshopPackageReleases.signingKeyId,
     ledgerStore: workshopReleasePublicationObjects.store,
     ledgerStoreIdentity: workshopReleasePublicationObjects.storeIdentity,
@@ -84,6 +85,12 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     ledgerStatus: workshopReleasePublicationObjects.status,
     ledgerKind: workshopReleasePublicationObjects.kind,
   }).from(workshopPackageReleases).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopPackageReleases.packageRecordId,
+    ),
+  ).innerJoin(
     workshopReleasePublicationObjects,
     and(
       eq(
@@ -96,7 +103,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
       ),
     ),
   ).where(and(
-    eq(workshopPackageReleases.packageId, input.packageId),
+    eq(workshopPackages.packageId, input.packageId),
     eq(workshopPackageReleases.version, input.version),
     eq(workshopPackageReleases.environment, input.environment),
   )).limit(1);
@@ -109,6 +116,11 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     `packages/${row.packageRecordId}/releases/${row.version}/artifact.dymod`,
   );
   if (
+    row.artifactSha256 === null
+    || row.artifactByteLength === null
+    || row.artifactContentType === null
+    || row.artifactEtag === null
+    ||
     row.artifactStore !== 'private'
     || row.artifactStoreIdentity !== expectedStoreIdentity
     || row.artifactPathname !== expectedPathname

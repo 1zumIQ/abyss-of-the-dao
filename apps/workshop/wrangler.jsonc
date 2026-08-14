@@ -119,7 +119,7 @@
         }
       ],
       "triggers": {
-        "crons": ["10 */2 * * *"]
+        "crons": ["* * * * *", "10 */2 * * *"]
       },
       "vars": {
         "DAOYUAN_ENVIRONMENT": "production",
@@ -179,7 +179,7 @@
         }
       ],
       "triggers": {
-        "crons": ["10 */2 * * *"]
+        "crons": ["* * * * *", "10 */2 * * *"]
       },
       "vars": {
         "DAOYUAN_ENVIRONMENT": "preview",

@@ -39,7 +39,6 @@ import {
   type RegistryCardManifestV1,
   type RegistryIndexBudgetUsageV1,
   type RegistryIndex,
-  type RegistryPackageRestoredMutationV1,
   type RegistryPackageRestoredMutationV3,
   type RegistryPackageWithdrawnMutationV2,
   type RegistryPackageV3,
@@ -48,8 +47,6 @@ import {
   type RegistryPublisherProfileChangedMutationV2,
   type RegistryReleasePublishedMutationV1,
   type RegistryReleasePublishedMutationV3,
-  type RegistryReleaseRestoredMutationV1,
-  type RegistryReleaseYankedMutationV1,
   type RegistrySnapshotPublicationSourceReadData,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -484,90 +481,6 @@ function overlayCardManifests(
   };
 }
 
-function findAvailablePackage(
-  previous: RegistryIndex,
-  packageId: string,
-): Readonly<{ packageIndex: number; pkg: RegistryAvailablePackageV3 }> {
-  const packageIndex = previous.packages.findIndex((pkg) => pkg.packageId === packageId);
-  if (packageIndex < 0) fail('package-not-found');
-  const pkg = previous.packages[packageIndex];
-  if (pkg.availability !== 'available') fail('package-availability-transition-invalid');
-  return { packageIndex, pkg };
-}
-
-function overlayReleaseAvailability(
-  previous: RegistryIndex,
-  mutation: RegistryReleaseYankedMutationV1 | RegistryReleaseRestoredMutationV1,
-): RegistryIndex {
-  const existingPackage = previous.packages.find(
-    (pkg) => pkg.packageId === mutation.packageId,
-  );
-  if (existingPackage === undefined) fail('package-not-found');
-  if (existingPackage.availability === 'withdrawn') {
-    const tombstone = existingPackage.releases.find(
-      ({ version }) => version === mutation.version,
-    );
-    if (tombstone === undefined) fail('release-not-found');
-    if (mutation.kind === 'release_restored') {
-      const artifact = parseRegistryReleaseLocatorPathnameV1(
-        mutation.artifactPathname,
-      );
-      if (artifact?.version !== mutation.version) {
-        fail('restored-artifact-identity-mismatch');
-      }
-    }
-    return previous;
-  }
-  const { packageIndex, pkg } = findAvailablePackage(previous, mutation.packageId);
-  const releaseIndex = pkg.releases.findIndex(({ version }) => version === mutation.version);
-  if (releaseIndex < 0) fail('release-not-found');
-  const release = pkg.releases[releaseIndex];
-  let replacement: RegistryAvailablePackageV3['releases'][number];
-
-  if (mutation.kind === 'release_yanked') {
-    if (release.availability !== 'available') {
-      fail('release-availability-transition-invalid');
-    }
-    replacement = {
-      ...release,
-      availability: 'yanked',
-      artifact: {
-        sha256: release.artifact.sha256,
-        byteLength: release.artifact.byteLength,
-        mediaType: release.artifact.mediaType,
-      },
-    };
-  } else {
-    if (release.availability !== 'yanked') {
-      fail('release-availability-transition-invalid');
-    }
-    const document = parseRegistryReleaseLocatorPathnameV1(
-      release.releaseDocument.pathname,
-    );
-    const artifact = parseRegistryReleaseLocatorPathnameV1(mutation.artifactPathname);
-    if (
-      artifact?.packageRecordId !== document?.packageRecordId
-      || artifact?.version !== release.version
-    ) {
-      fail('restored-artifact-identity-mismatch');
-    }
-    replacement = {
-      ...release,
-      availability: 'available',
-      artifact: release.artifact,
-    };
-  }
-
-  const packages = [...previous.packages];
-  packages[packageIndex] = {
-    ...pkg,
-    releases: pkg.releases.map((candidate, index) => (
-      index === releaseIndex ? replacement : candidate
-    )),
-  };
-  return { ...previous, packages };
-}
-
 function overlayCurrentReleaseAvailability(
   previous: RegistryIndex,
   mutation: Extract<RegistrySnapshotPublicationSourceReadData, {
@@ -641,27 +554,6 @@ function overlayCurrentReleaseAvailability(
           }
         : candidate
     )),
-  };
-  return { ...previous, packages };
-}
-
-function overlayPackageWithdrawn(
-  previous: RegistryIndex,
-  packageId: string,
-  packageRecordId: string,
-): RegistryIndex {
-  const { packageIndex, pkg } = findAvailablePackage(previous, packageId);
-  assertPackageRecord(pkg, packageRecordId);
-  const packages = [...previous.packages];
-  packages[packageIndex] = {
-    packageId: pkg.packageId,
-    availability: 'withdrawn',
-    releases: pkg.releases.map((release) => ({
-      version: release.version,
-      artifact: { sha256: release.artifact.sha256 },
-      dependencies: release.dependencies,
-      conflicts: release.conflicts,
-    })),
   };
   return { ...previous, packages };
 }
@@ -742,52 +634,6 @@ function overlayPackageTargetState(
   return { ...previous, packages };
 }
 
-function restoredHistoryMatches(
-  withdrawn: Extract<RegistryPackageV3, { availability: 'withdrawn' }>,
-  restored: RegistryAvailablePackageV3,
-): boolean {
-  return withdrawn.packageId === restored.packageId
-    && withdrawn.releases.length === restored.releases.length
-    && withdrawn.releases.every((release, index) => {
-      const restoredRelease = restored.releases[index];
-      return release.version === restoredRelease.version
-        && release.artifact.sha256 === restoredRelease.artifact.sha256
-        && requireCanonicalJson(release.dependencies)
-          === requireCanonicalJson(restoredRelease.dependencies)
-        && requireCanonicalJson(release.conflicts)
-          === requireCanonicalJson(restoredRelease.conflicts);
-    });
-}
-
-function overlayPackageRestored(
-  previous: RegistryIndex,
-  mutation: RegistryPackageRestoredMutationV1,
-): RegistryIndex {
-  const restoredPackage = migrateAvailablePackageProjectionToIndexV3(
-    mutation.package,
-  );
-  const packageIndex = previous.packages.findIndex(
-    (pkg) => pkg.packageId === restoredPackage.packageId,
-  );
-  if (packageIndex < 0) fail('package-not-found');
-  const existing = previous.packages[packageIndex];
-  if (existing.availability !== 'withdrawn') {
-    fail('package-availability-transition-invalid');
-  }
-  if (!restoredHistoryMatches(existing, restoredPackage)) {
-    fail('restored-package-history-mismatch');
-  }
-  assertPackageRecordNotOwnedByAnotherPackage(
-    previous,
-    mutation.packageRecordId,
-    restoredPackage.packageId,
-  );
-  assertPackageRecord(restoredPackage, mutation.packageRecordId);
-  const packages = [...previous.packages];
-  packages[packageIndex] = restoredPackage;
-  return { ...previous, packages };
-}
-
 function overlayPublisherProfile(
   previous: RegistryIndex,
   mutation: RegistryPublisherProfileChangedMutationV1
@@ -842,24 +688,10 @@ function overlayMutation(
       return overlayCardManifests(previous, source.cardManifests);
     case 'release_yanked':
     case 'release_restored':
-      if (!('sourceSchemaVersion' in source)) {
-        return overlayCurrentReleaseAvailability(previous, source);
-      }
-      return overlayReleaseAvailability(previous, source);
+      return overlayCurrentReleaseAvailability(previous, source);
     case 'package_withdrawn':
-      if (!('sourceSchemaVersion' in source)) {
-        return overlayPackageTargetState(previous, source);
-      }
-      return overlayPackageWithdrawn(
-        previous,
-        source.packageId,
-        source.packageRecordId,
-      );
     case 'package_restored':
-      if (!('sourceSchemaVersion' in source)) {
-        return overlayPackageTargetState(previous, source);
-      }
-      return overlayPackageRestored(previous, source);
+      return overlayPackageTargetState(previous, source);
     case 'publisher_profile_changed':
       return overlayPublisherProfile(previous, source);
   }

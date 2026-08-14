@@ -47,45 +47,26 @@ async function seedRelease(input: Readonly<{
     : publishedAt;
   await database.query(`
     insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, approval_decision_id,
-      submission_id, package_record_id, work_item_id, snapshot_id,
-      snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-      report_hash, content_hash, package_id, version, display_name, summary,
-      environment, build_plan_envelope, build_plan_hash, build_envelope,
-      build_hash, build_profile_hash, authoring_snapshot_hash,
+      release_id, release_publication_id, build_id, package_record_id,
+      content_hash, version, display_name, summary, environment,
       manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      artifact_store_identity, artifact_pathname, artifact_url,
-      artifact_download_url, artifact_etag, artifact_sha256,
-      artifact_byte_length, artifact_content_type, published_at, yanked_at,
+      published_at, yanked_at,
       yanked_by_profile_id, availability_revision, availability_updated_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-      'rules-v1', $9, $9, $9, $11, $12, 'Snow', 'Snow package', 'preview',
-      '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-      $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+      $1, $2, $3, $4, $5, $6, 'Snow', 'Snow package', 'preview',
       '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-      $9, 1, 'Ed25519', 'preview-key', 'preview', $13,
-      'workshop-preview-blob-public', $14,
-      'https://public.example/artifact',
-      'https://public.example/artifact?download=1', 'artifact-etag',
-      $9, 1, 'application/vnd.daoyuan.dymod+zip', $15, $16, $17, $18, $19
+      $5, 1, 'Ed25519', 'preview-key', 'preview', $7,
+      $8, $9, $10, $11, $12
     )
   `, [
     input.releaseId,
     baseId,
     baseId.replace('9e', '9f'),
-    baseId.replace('9e', 'a0'),
-    baseId.replace('9e', 'a1'),
     ids.withdrawnPackage,
-    baseId.replace('9e', 'a2'),
-    baseId.replace('9e', 'a3'),
     hash,
-    baseId.replace('9e', 'a4'),
-    packageId,
     input.version,
     baseId.replace('9e', 'a5'),
-    `packages/${ids.withdrawnPackage}/releases/${input.version}/artifact.dymod`,
     publishedAt,
     input.yanked ? availabilityUpdatedAt : null,
     input.yanked ? ids.owner : null,

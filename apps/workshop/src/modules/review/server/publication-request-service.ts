@@ -58,15 +58,6 @@ const manualRetryRegistrationSchema = z.strictObject({
   preparation: publicationDispatchPreparationSchema,
 });
 
-const legacyRetryConfigurationResultSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('not_legacy') }),
-  z.strictObject({
-    status: z.literal('handled'),
-    changed: z.boolean(),
-    preparation: publicationDispatchPreparationSchema,
-  }),
-]);
-
 type ManualRetryRegistration = z.infer<typeof manualRetryRegistrationSchema>;
 
 export type WorkshopPublicationRequestService = Readonly<{
@@ -99,20 +90,10 @@ export type WorkshopPublicationAttemptDispatcher = Readonly<{
   dispatchRegisteredAttempt: (releasePublicationId: string) => Promise<void>;
 }>;
 
-export type WorkshopLegacyPublicationRetryConfigurationPort<Transaction> = Readonly<{
-  configureForRetry: (record: Readonly<{
-    actor: WorkshopActor;
-    transaction: Transaction;
-    releasePublicationId: string;
-    clientRequestId: string;
-  }>) => Promise<unknown>;
-}>;
-
 export type CreateWorkshopPublicationRequestServiceOptions<Transaction> = Readonly<{
   identity: WorkshopRequestIdentity<Transaction>;
   administration: WorkshopPublicationAdministrationPort;
   administrationMutation: WorkshopPublicationAdministrationMutationPort<Transaction>;
-  legacyConfiguration: WorkshopLegacyPublicationRetryConfigurationPort<Transaction>;
   dispatcher: WorkshopPublicationAttemptDispatcher;
 }>;
 
@@ -142,9 +123,7 @@ function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatus
     packageId: status.packageId,
     version: status.version,
     status: status.status,
-    // A lineage-only legacy pending publication is not directly executable,
-    // but this reviewer endpoint can configure it exactly once before dispatch.
-    canRetry: status.status === 'pending' || status.executable,
+    canRetry: status.executable,
     releaseId: status.releaseId,
     attemptCount: status.attemptCount,
     attempts: status.attempts.map((attempt) => ({
@@ -198,27 +177,14 @@ export function createWorkshopPublicationRequestService<Transaction>(
         request,
         async (actor, transaction) => {
           requireWorkshopCapability(actor, 'review_mod');
-          const legacy = legacyRetryConfigurationResultSchema.parse(
-            await options.legacyConfiguration.configureForRetry({
-              actor,
-              transaction,
-              releasePublicationId: input.releasePublicationId,
-              clientRequestId: input.clientRequestId,
-            }),
-          );
           return commitWorkshopProfileMutation(
             manualRetryRegistrationSchema.parse(
-              legacy.status === 'handled'
-                ? {
-                    changed: legacy.changed,
-                    preparation: legacy.preparation,
-                  }
-                : await options.administrationMutation.registerManualRetry({
-                    actor,
-                    transaction,
-                    releasePublicationId: input.releasePublicationId,
-                    clientRequestId: input.clientRequestId,
-                  }),
+              await options.administrationMutation.registerManualRetry({
+                actor,
+                transaction,
+                releasePublicationId: input.releasePublicationId,
+                clientRequestId: input.clientRequestId,
+              }),
             ),
           );
         },

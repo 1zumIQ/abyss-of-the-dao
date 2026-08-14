@@ -200,90 +200,93 @@ function createRelease(
 async function seedRelease(release: SeededRelease, includeAsset: boolean): Promise<void> {
   const suffix = release.releaseId.slice(-2);
   const hash = (character: string) => character.repeat(64);
+  const releasePublicationId = `019b1022-8a8e-7a86-96e8-3d458ac381${suffix}`;
+  const buildId = `019b1022-8a8e-7a86-96e8-3d458ac382${suffix}`;
+  const artifactObjectId = `019b1022-8a8e-7a86-96e8-3d458ac387${suffix}`;
+  const publishedAt = release.version === '10.0.0'
+    ? '2026-07-19T00:00:00Z'
+    : '2026-07-20T00:00:00Z';
   await database.query(`
     insert into workshop_package_releases (
-      release_id, release_publication_id, build_id, approval_decision_id, submission_id,
-      package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
-      ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-      display_name, summary, environment, build_plan_envelope, build_plan_hash,
-      build_envelope, build_hash,
-      build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
-      manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
-      artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
-      artifact_download_url, artifact_etag, artifact_sha256, artifact_byte_length,
-      artifact_content_type, published_at
+      release_id, release_publication_id, build_id, package_record_id,
+      content_hash, version, display_name, summary, environment,
+      manifest_envelope, manifest_hash, manifest_byte_length,
+      signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+      published_at
     ) values (
-      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-      'rules-v1', $11, $12, $13, $14, $15,
-      'Snow Workshop', 'Release ' || $15, 'preview',
-      '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-      $16, '{"schemaVersion":1,"data":{}}'::jsonb, $17, $18, $19,
-      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $20, 1,
-      'Ed25519', 'preview-key', 'preview', $21, 'workshop-preview-blob-public',
-      $22, 'https://public.example/artifact', 'https://public.example/artifact?download=1',
-      'artifact-etag', $23, 1, 'application/vnd.daoyuan.dymod+zip', $24
+      $1, $2, $3, $4, $5, $6, 'Snow Workshop', 'Release ' || $6, 'preview',
+      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $7, 1,
+      'Ed25519', 'preview-key', 'preview', $8, $9
     )
   `, [
     release.releaseId,
-    `019b1022-8a8e-7a86-96e8-3d458ac381${suffix}`,
-    `019b1022-8a8e-7a86-96e8-3d458ac382${suffix}`,
-    `019b1022-8a8e-7a86-96e8-3d458ac383${suffix}`,
-    release.submissionId,
+    releasePublicationId,
+    buildId,
     ids.packageRecord,
-    `019b1022-8a8e-7a86-96e8-3d458ac384${suffix}`,
-    `019b1022-8a8e-7a86-96e8-3d458ac385${suffix}`,
-    hash('1'),
-    `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
-    hash('2'),
-    hash('3'),
     release.sourceContentHash,
-    packageId,
     release.version,
-    hash('4'),
-    hash('5'),
-    hash('6'),
-    release.snapshotHash,
     hash('7'),
-    `019b1022-8a8e-7a86-96e8-3d458ac387${suffix}`,
-    `packages/${ids.packageRecord}/releases/${release.version}/artifact.dymod`,
-    hash('8'),
-    release.version === '10.0.0' ? '2026-07-19T00:00:00Z' : '2026-07-20T00:00:00Z',
+    artifactObjectId,
+    publishedAt,
   ]);
   await database.query(`
     insert into workshop_package_release_authoring_snapshots (
-      release_id, package_record_id, source_submission_id, source_content_hash,
+      release_id, source_submission_id, source_content_hash,
       snapshot_envelope, snapshot_hash
-    ) values ($1, $2, $3, $4, $5::jsonb, $6)
+    ) values ($1, $2, $3, $4::jsonb, $5)
   `, [
     release.releaseId,
-    ids.packageRecord,
     release.submissionId,
     release.sourceContentHash,
     JSON.stringify(release.snapshotEnvelope),
     release.snapshotHash,
   ]);
   if (includeAsset) {
+    const objectId = '019b1022-8a8e-7a86-96e8-3d458ac38805';
+    const pathname =
+      `packages/${ids.packageRecord}/releases/${release.version}/assets/${assetSha256}.webp`;
+    await database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, asset_id,
+        environment, store, store_identity, public_origin, pathname, blob_id,
+        sha256, byte_length, normalizer_version, mime_type, width, height,
+        blur_data_url, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        created_at, written_at, verified_at, updated_at
+      ) values (
+        $1, $2, 1, $3, $4, $5, $6, 'asset', $7, 'preview', 'public',
+        'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
+        12345, 'sharp-static-webp-v1', 'image/webp', 640, 960,
+        'data:image/webp;base64,AAAA', 'verified',
+        'https://public.example/snow.webp',
+        'https://public.example/snow.webp?download=1', 'snow-etag', 'image/webp',
+        $11, 1, $12, $13, $13, $13, $13
+      )
+    `, [
+      objectId,
+      releasePublicationId,
+      hash('4'),
+      hash('5'),
+      ids.packageRecord,
+      release.version,
+      ids.asset,
+      pathname,
+      assetBlobId,
+      assetSha256,
+      `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
+      `next-version-fixture:${release.releaseId}`,
+      publishedAt,
+    ]);
     await database.query(`
       insert into workshop_package_release_assets (
-        release_id, package_record_id, asset_id, object_id, label, virtual_path,
-        blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        blur_data_url, store_identity, pathname, url, download_url, etag
-      ) values (
-        $1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp', $5, $6,
-        'sharp-static-webp-v1', 'image/webp', 640, 960, 12345,
-        'data:image/webp;base64,AAAA',
-        'workshop-preview-blob-public', $7,
-        'https://public.example/snow.webp',
-        'https://public.example/snow.webp?download=1', 'snow-etag'
-      )
+        release_id, package_record_id, asset_id, object_id, label, virtual_path
+      ) values ($1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp')
     `, [
       release.releaseId,
       ids.packageRecord,
       ids.asset,
-      '019b1022-8a8e-7a86-96e8-3d458ac38805',
-      assetBlobId,
-      assetSha256,
-      `packages/${ids.packageRecord}/releases/${release.version}/assets/${assetSha256}.webp`,
+      objectId,
     ]);
   }
 }
@@ -296,10 +299,10 @@ async function seedPublishedPackage(): Promise<void> {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name, public_display_name
       ) values
-        ($1, $2, $3, 'owner', 'Owner'),
-        ($4, $5, $6, 'other', 'Other')
+        ($1, $2, $3, 'owner', 'Owner', 'Owner'),
+        ($4, $5, $6, 'other', 'Other', 'Other')
     `, [
       ids.owner,
       `dsk_v1_${'a'.repeat(64)}`,
@@ -623,14 +626,15 @@ describe('Workshop next-version Draft persistence', () => {
           as inherited_release_id,
         snapshot.content_envelope #>> '{data,assetSources,${assetId},assetId}'
           as inherited_asset_id,
-        submission.content_envelope #>> '{data,assets,${assetId},path}'
+        submission.submission_candidate_envelope #>> '{data,assets,${assetId},path}'
           as submitted_asset_path,
         (select count(*)::int from workshop_validation_snapshot_private_image_sources)
           as private_snapshot_sources,
         (select count(*)::int from workshop_submission_private_image_references)
           as private_submission_sources
       from workshop_validation_snapshots snapshot
-      join workshop_submissions submission on submission.snapshot_id = snapshot.snapshot_id
+      join workshop_submission_lineage submission
+        on submission.snapshot_id = snapshot.snapshot_id
       where snapshot.snapshot_id = $1
     `, [ids.validationSnapshot], { rowMode: 'object' });
     expect(state.rows).toEqual([{
@@ -736,8 +740,10 @@ describe('Workshop next-version Draft persistence', () => {
           as private_snapshot_sources,
         (select count(*)::int from workshop_submission_private_image_references)
           as private_submission_sources
-      from workshop_submissions submission,
-        lateral jsonb_each(submission.content_envelope #> '{data,assets}') asset
+      from workshop_submission_lineage submission,
+        lateral jsonb_each(
+          submission.submission_candidate_envelope #> '{data,assets}'
+        ) asset
       where submission.submission_id = $1
     `, [ids.nextSubmission], { rowMode: 'object' });
     expect(state.rows).toEqual([{
@@ -788,9 +794,13 @@ describe('Workshop next-version Draft persistence', () => {
           `, [ids.olderRelease, ids.workItem]);
         } else {
           await database.query(`
-            update workshop_package_release_assets
+            update workshop_release_publication_objects
             set byte_length = byte_length + 1
-            where release_id = $1 and asset_id = $2
+            where object_id = (
+              select object_id
+              from workshop_package_release_assets
+              where release_id = $1 and asset_id = $2
+            )
           `, [ids.latestRelease, ids.asset]);
         }
       } finally {
@@ -854,9 +864,16 @@ describe('Workshop next-version Draft persistence', () => {
         if (tampering === 'blob_identity') {
           const poisonedSha256 = 'a'.repeat(64);
           await database.query(`
-            update workshop_package_release_assets
-            set sha256 = $1, blob_id = $2
-            where release_id = $3 and asset_id = $4
+            update workshop_release_publication_objects
+            set sha256 = $1,
+                blob_id = $2,
+                pathname = 'packages/' || package_record_id::text
+                  || '/releases/' || version || '/assets/' || $1 || '.webp'
+            where object_id = (
+              select object_id
+              from workshop_package_release_assets
+              where release_id = $3 and asset_id = $4
+            )
           `, [
             poisonedSha256,
             `sha256:${poisonedSha256}`,
@@ -865,9 +882,13 @@ describe('Workshop next-version Draft persistence', () => {
           ]);
         } else {
           await database.query(`
-            update workshop_package_release_assets
+            update workshop_release_publication_objects
             set width = width + 1
-            where release_id = $1 and asset_id = $2
+            where object_id = (
+              select object_id
+              from workshop_package_release_assets
+              where release_id = $1 and asset_id = $2
+            )
           `, [ids.latestRelease, ids.asset]);
         }
       } finally {
@@ -945,11 +966,10 @@ describe('Workshop next-version Draft persistence', () => {
     try {
       await database.query(`
         update workshop_package_releases
-        set content_hash = $1, authoring_snapshot_hash = $2
-        where release_id = $3
+        set content_hash = $1
+        where release_id = $2
       `, [
         hostileRelease.sourceContentHash,
-        hostileRelease.snapshotHash,
         ids.latestRelease,
       ]);
       await database.query(`
