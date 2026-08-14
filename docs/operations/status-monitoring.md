@@ -37,7 +37,8 @@ Better Stack MCP 当前不提供 Monitor 的更新、暂停或删除操作。因
 - `readyz` 不返回依赖名称、配置、异常或 JSON，只用 HTTP 状态和稳定响应头表达结果。
 - Flags 不进入 `readyz`，应由带测试账号的合成检查覆盖。
 - Workflow、Cron 与 Runtime Cache 不进入 `readyz`。
-- 本次不创建或接入 Workshop 三条 Cron 的 Monitor/Heartbeat。
+- 本次不为 Workshop 每环境单条组合式 Cron Trigger 创建或接入
+  Monitor/Heartbeat。
 
 ## 2. Production readiness Secret
 
@@ -48,15 +49,16 @@ node --input-type=module -e \
   "import { randomBytes } from 'node:crypto'; console.log(randomBytes(32).toString('base64url'))"
 ```
 
-在 Vercel 中：
+在 Cloudflare Workers 中（历史 Vercel 线为 Vercel Environment Variable）：
 
-1. 新建 `DAOYUAN_PRODUCTION_READINESS_SECRET`。
-2. 只勾选 Production。
-3. 使用普通 Environment Variable，关闭 Sensitive。
-4. 将同一个变量和值同时连接到 Wiki 与 Workshop Project。
-5. 重新部署两个 Production Project 后再启用 Better Stack Monitor。
+1. 为 Wiki 与 Workshop 两个 Worker 注入同名 `DAOYUAN_PRODUCTION_READINESS_SECRET`。
+2. 只配置 Production 环境。
+3. 按 Workers 的 Dashboard 可见 plaintext Text/JSON `vars` 管理，不使用 Worker
+   Secret（历史 Vercel 线使用普通 Environment Variable，关闭 Sensitive）。
+4. 将同一个变量和值同时配置到 Wiki 与 Workshop Worker。
+5. 重新部署两个 Production Worker 后再启用 Better Stack Monitor。
 
-虽然 Vercel 变量类型按要求不是 Sensitive，它在安全语义上仍然是 Bearer
+虽然该变量按上述方式不是 Secret 类型，它在安全语义上仍然是 Bearer
 凭据。不得放入 URL、query、状态页说明、日志或客户端代码。
 
 在 Better Stack 的 `readyz` Monitor 中统一添加请求头：
@@ -80,7 +82,7 @@ Better Stack 的 HTTP Monitor 默认使用 `GET`，也支持自定义请求头�
 
 ```text
 Cache-Control: no-store
-Vercel-CDN-Cache-Control: no-store
+Cloudflare-CDN-Cache-Control: no-store（历史 Vercel 线为 Vercel-CDN-Cache-Control）
 X-Content-Type-Options: nosniff
 X-Daoyuan-Monitor-Component: <内部组件 ID>
 X-Daoyuan-Zone: wiki | workshop
@@ -105,7 +107,7 @@ Wiki Multi-Zone rewrite 与 Workshop upstream；不要改成直接 Workshop orig
 | `[Production] 网站与图鉴` | `https://daoyuan.mayuworld.com/` | `200` | 无 | 网站与图鉴 | 道渊主站、页面路由与公开图鉴内容。 |
 | `[Production] 账户与登录` | `https://daoyuan.mayuworld.com/api/auth/session` | `200` | 无 | 账户与登录 | 匿名会话读取、Session 配置与登录基础能力；不代表 Discord OAuth 全流程。 |
 | `[Production] 点赞与分享` | `https://daoyuan.mayuworld.com/api/readyz/community` | `204` | readiness Bearer | 点赞与分享 | 检查 Applause 配置与 Wiki Upstash Redis；不把 Runtime Cache 当作可用性依赖。 |
-| `[Production] Workshop 浏览` | `https://daoyuan.mayuworld.com/workshop/api/registry/packages?limit=1` | `200` | 无 | Workshop 浏览 | 请求真实公开 Registry API，覆盖 Multi-Zone rewrite、Workshop Function、private current pointer、public immutable Index、正常 verified snapshot cache 与版本化响应编码；不访问 Neon。 |
+| `[Production] Workshop 浏览` | `https://daoyuan.mayuworld.com/workshop/api/registry/packages?limit=1` | `200` | 无 | Workshop 浏览 | 请求真实公开 Registry API，覆盖 Multi-Zone rewrite、Workshop Worker、private current pointer、public immutable Index、正常 verified snapshot cache 与版本化响应编码；不访问 Neon。 |
 | `[Production] Workshop 创作` | `https://daoyuan.mayuworld.com/workshop/api/readyz/authoring` | `204` | readiness Bearer | Workshop 创作 | 并行执行 Neon `SELECT 1` 与 private current pointer `HEAD`；`HEAD` 只检查 private Blob 可达性，不承担内容完整性证明。 |
 | `[Production] Workshop 下载` | `https://daoyuan.mayuworld.com/workshop/api/readyz/downloads` | `204` | readiness Bearer | Workshop 下载 | 检查正常 materialized Registry reader、代表性 private artifact fact、下载用 Upstash Redis，以及 Auth、HMAC、DPoP 和 private Blob signer 配置；不签发真实下载能力。 |
 | `[Production] 小组件 CDN` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/manifest.json` | `200` | 无 | 小组件 CDN | Production Widget release 的可变 manifest 指针；正式发布流程继续负责逐文件字节与缓存策略验证。 |
@@ -136,8 +138,10 @@ Wiki Multi-Zone rewrite 与 Workshop upstream；不要改成直接 Workshop orig
 检查拆成三个唤醒窗口。Neon Free 在 5 分钟无活动后休眠；忽略真实用户流量、
 确认重试与探针执行时间时，30 分钟检查周期的理论上限是每轮约 5 分钟 active、
 25 分钟 suspended，即最多约 83.3% 的墙钟时间处于休眠。三分钟的 Workshop
-浏览与 `healthz` 不访问 Neon，不计入该预算。Workshop 三条 Vercel maintenance
-Cron 目标为 `10 */2 * * *`，即每个偶数小时的 `:10` UTC 执行，尽力与 Monitor
+浏览与 `healthz` 不访问 Neon，不计入该预算。Workshop 的 Cloudflare Preview 与
+Production 每环境各有一条 maintenance Cron Trigger，目标均为 `10 */2 * * *`；单次
+触发并发、有界地组合 assets、publication cleanup 与 Registry 三项 maintenance
+service。它在每个偶数小时的 `:10` UTC 执行，尽力与 Monitor
 检查簇共用唤醒窗口；同相只优化成本，不参与正确性。
 
 Status Page 可以把一个 Monitor 作为资源，并单独设置公开名称、说明和历史
@@ -161,10 +165,10 @@ Flags、Workflow、Cron 或 Runtime Cache。
 
 Registry Integrity 使用两次 authenticated、`useCache: false` 的 Blob GET：
 Neon durable state 与 pointer GET 并行，descriptor 验真后再 GET 它指定的
-immutable Index。Vercel Blob
-[`get()`](https://vercel.com/docs/vercel-blob/using-blob-sdk#get-a-blob)
-同时返回 ETag、size、content type 和正文，不再为同一对象额外执行 HEAD；
-`uploadedAt` 不参与 readiness。
+immutable Index。当前 Cloudflare provider 的 R2 对象读取同时返回 ETag、size、
+content type 和正文，不再为同一对象额外执行 HEAD；`uploadedAt` 不参与
+readiness（历史 Vercel 线为 Vercel Blob
+[`get()`](https://vercel.com/docs/vercel-blob/using-blob-sdk#get-a-blob)）。
 
 该探针总预算为 12 秒，必须先于 Better Stack 的 15 秒 timeout 主动结束。本次
 不增加分阶段耗时日志或固定次数性能采样。不得记录 URL、token、请求头、签名、
@@ -185,7 +189,7 @@ Integrity。存在可下载 release 时，确定性选择首个 release，并从
 | Public Index 无效 | 不可用 | 保持可用 | 不可用 | 阻断 |
 | DB 与 Blob generation 不一致 | 已签名快照有效时仍可浏览 | 按自身依赖判断 | 按代表性下载链路判断 | 阻断 |
 | Redis 不可用 | 可用 | 可用 | 不可用 | 不受影响 |
-| Workshop Function 不可达 | 全部不可用 | 全部不可用 | 全部不可用 | 阻断 |
+| Workshop Worker 不可达 | 全部不可用 | 全部不可用 | 全部不可用 | 阻断 |
 
 现有 Registry 发布流程在 pointer CAS 前验证新对象、descriptor 与签名，CAS
 后读取 pointer 确认目标 descriptor，再完成 durable finalization。发布流程不
@@ -197,8 +201,8 @@ Integrity。存在可下载 release 时，确定性选择首个 release，并从
 
 迁移按以下顺序执行：
 
-1. 先完成 ADR 对应实现和本地验证，包括把三条 Vercel Cron 统一为
-   `10 */2 * * *`。
+1. 先完成 ADR 对应实现和本地验证，包括把 Cloudflare Preview/Production 每环境的
+   单条 Cron Trigger 统一为 `10 */2 * * *`，并确认它组合三项 maintenance service。
 2. 经明确授权部署 Preview，只验证公开 L1 与构建结果；Production-only
    `readyz` 在 Preview 按契约返回 `404`。
 3. 经明确授权部署 Production，但暂不修改 Monitor 或 Status Page。
@@ -235,9 +239,10 @@ Flags 是 user/subject 相关准入判断，不能由匿名 `readyz` 正确判�
 
 | 项目 | 本次处理 |
 | --- | --- |
-| Workshop Registry maintenance Cron | 不创建 Monitor/Heartbeat |
-| Workshop asset cleanup Cron | 不创建 Monitor/Heartbeat |
-| Workshop publication cleanup Cron | 不创建 Monitor/Heartbeat |
+| Workshop 每环境单条 maintenance Cron Trigger | 不创建 Monitor/Heartbeat；一次触发组合以下三项 service |
+| Registry maintenance service | 不单独创建 Monitor/Heartbeat |
+| Asset cleanup maintenance service | 不单独创建 Monitor/Heartbeat |
+| Publication cleanup maintenance service | 不单独创建 Monitor/Heartbeat |
 | Workflow | 不进入 `readyz`；未来检查最后成功心跳、队列积压与最老非终态任务年龄 |
 | Runtime Cache | 不监控为 readiness；它只影响性能 |
 | Flags | 不进入 `readyz`；由测试账号合成检查覆盖 |

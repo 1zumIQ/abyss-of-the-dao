@@ -15,7 +15,7 @@
 以下数据一律视为 `unknown`，必须经过 Zod decoder 后才能进入领域或应用层：
 
 - Route Handler 请求体与客户端消费的 HTTP 响应。
-- Redis、Vercel Runtime Cache 与其它跨请求持久化值。
+- Redis、Runtime Cache（历史 Vercel 线为 Vercel Runtime Cache）与其它跨请求持久化值。
 - JWE/JWT 的自定义 claims；标准 `iss`、`aud`、`iat`、`exp` 仍由 JOSE 校验。
 - `localStorage`、`sessionStorage`、BroadcastChannel、`postMessage` 数据。
 - Widget、CDN、公开 registry、term index、manifest 与第三方 API JSON。

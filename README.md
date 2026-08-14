@@ -3,8 +3,9 @@
 本仓库是单 lockfile 的 pnpm monorepo，由 Turborepo 编排：
 
 - `apps/wiki`：当前 DaoYuan Wiki 与默认 zone。
-- `apps/workshop`：`/workshop/**` 第二个 Next.js zone。
+- `apps/workshop`：`/workshop/**` 第二个 zone（Cloudflare 线由 vinext 构建，历史 Vercel 线为 Next.js）。
 - `apps/scripts`：`/scripts/**` 测试 zone、Widget runtime 与 CDN 发布工具。
+- `apps/check-ip`：独立诊断服务（`check-ip.mayuworld.com`，不参与 Multi-Zone rewrite）。
 - `packages/catalog`：跨部署单元共享的 Catalog domain、routes 与 protocol。
 - `packages/catalog-data`：Catalog 输入、生成器、已提交生成物与 server loader。
 - `packages/ui`、`packages/config`：共享 UI primitives 与工程配置。
@@ -64,20 +65,28 @@ Scripts    https://preview.scripts.daoyuan.mayuworld.com
 Workshop 与 Scripts 默认关闭，只有对应 enable flag 严格等于 `true` 时才开放业务路径。Wiki 还要求配置有效的 zone origin 才注册 rewrite。
 
 三个 app 的 `.env.example` 都是本地模板；复制到对应 app 的 `.env.local`。仓库根
-`.env.example` 只登记根级构建输入与非部署 tooling，例如 Vercel Wiki 的公开资产
-origin 和术语摘要生成。部署运行时变量仍应配置在对应 Project，不从根文件隐式继承。
+`.env.example` 只登记根级构建输入与非部署 tooling，例如历史 Vercel Wiki 构建的公开资产
+origin 和术语摘要生成。部署运行时变量仍应配置在 owning delivery unit 的部署环境：
+当前 Wiki/Workshop 使用 Cloudflare Workers，Scripts 保持 Vercel-only，历史
+Wiki/Workshop Vercel 线使用各自 Project；这些变量都不从根文件隐式继承。
 
-Vercel 环境使用以下 origin 契约：
+公开 origin 与 provider-specific upstream 使用以下契约：
 
 | 配置用途 | Preview | Production |
 | :--- | :--- | :--- |
 | Wiki public/auth/canonical | `https://preview.daoyuan.mayuworld.com` | `https://daoyuan.mayuworld.com` |
 | Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.daoyuan.mayuworld.com` | `https://daoyuan.mayuworld.com` |
-| Wiki `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.daoyuan.mayuworld.com` | `https://workshop.daoyuan.mayuworld.com` |
+| 历史 Vercel Wiki `WORKSHOP_ZONE_ORIGIN` | `https://preview.workshop.daoyuan.mayuworld.com` | `https://workshop.daoyuan.mayuworld.com` |
 | Scripts app/canonical origin | `https://preview.daoyuan.mayuworld.com` | `https://daoyuan.mayuworld.com` |
 | Wiki/Scripts asset upstream | `https://preview.scripts.daoyuan.mayuworld.com` | `https://scripts.daoyuan.mayuworld.com` |
 
-Workshop 与 Scripts 自身部署时把各自 enable flag 设为 `true`；Wiki 只有需要接入对应 zone 时才同时启用 flag 并配置 upstream。所有 secret 只进入 Vercel Environment Variables 或未跟踪的 `.env.local`。
+Cloudflare Production ingress 直接把 `/workshop*` 分流到 Workshop Worker；Wiki Worker
+不配置 `WORKSHOP_ZONE_ORIGIN`，该变量只属于本地 loopback 组合与历史 Vercel
+Multi-Zone。Scripts 仍由 Vercel 部署；Cloudflare Wiki 只有需要代理 Scripts zone
+时才同时启用 flag 并配置 `SCRIPTS_ZONE_ORIGIN`。Workshop 与 Scripts 自身部署时仍把
+各自 enable flag 设为 `true`。Secret 进入 owning provider 的环境配置（当前
+Wiki/Workshop 为 Cloudflare Workers，Scripts 与历史 Vercel 线为 Vercel Environment
+Variables）或未跟踪的 `.env.local`。
 
 ## Build、配置与验证
 
@@ -92,12 +101,12 @@ Workshop 与 Scripts 自身部署时把各自 enable flag 设为 `true`；Wiki �
 pnpm validate:runtime-env
 ```
 
-该命令使用 Production build 的加载顺序，不读取 `.env.development.local`。本地 `vercel dev`/Next.js development 可以使用 `.env.development.local`；部署前校验应依赖 Vercel 注入的变量、当前进程变量、`.env.local` 或 `.env.production.local`。
+该命令使用 Production build 的加载顺序，不读取 `.env.development.local`。本地 `pnpm dev`（Cloudflare 运行时）/`vercel dev`（Vercel 运行时）可以使用 `.env.development.local`；部署前校验应依赖部署平台注入的变量（Cloudflare 注入 `DAOYUAN_ENVIRONMENT`，历史 Vercel 线注入 `VERCEL_ENV`）、当前进程变量、`.env.local` 或 `.env.production.local`。
 
-该命令校验以下运行时配置，只报告变量名和类别，不回显值：
+该命令校验以下运行时配置，只报告变量名和类别，不回显值（Cloudflare 线读取 `DAOYUAN_ENVIRONMENT`，历史 Vercel 线读取 `VERCEL_ENV`）：
 
 ```text
-VERCEL_ENV=development | preview | production
+DAOYUAN_ENVIRONMENT=development | preview | production
 DAOYUAN_AUTH_SESSION_SECRET=<标准 Base64，解码后恰好 32 字节>
 DAOYUAN_AUTH_ORIGIN=<当前环境精确 origin>
 DAOYUAN_DISCORD_CLIENT_ID=<Discord application client id>
@@ -196,7 +205,7 @@ pnpm peers check
    `https://cdn.daoyuan.mayuworld.com/**` source 会先验证公网引用闭包；默认使用
    `HEAD`，`--verify-content` 才下载 source、主图和 OG 并核对完整 SHA-256。真实
    `--all` 和后续 `sync:image:clean --apply` 是两次独立外部操作，均不得由普通
-   build、CI 或 Vercel deployment 自动执行。
+   build、CI 或任何部署构建自动执行。
 
 5. 生成并 review 术语摘要。
 
@@ -242,7 +251,9 @@ pnpm peers check
    pnpm release:script:prod
    ```
 
-   `dev` 分支继续自动生成 Vercel Preview。质量整改期间，Wiki、Workshop 与
-   Scripts 都在各自 `vercel.json` 中禁止 `main` 自动部署 Production；现有
-   Production deployment 不会因此停止。恢复任一项目的自动 Production 前，
-   必须完成对应门禁并取得显式上线授权。
+   当前 Cloudflare 分支归属为 `dev-cf`→Preview、`main-cf`→Production；目前只有
+   Wiki/Workshop Preview Workers Builds projects 已连接 `dev-cf`，Production
+   Workers Builds projects 与 `main-cf` triggers 尚未配置。历史 Vercel 线只保留
+   `dev` 分支自动生成 Vercel Preview；
+   Wiki、Workshop 与 Scripts 的 `vercel.json` 均禁止 `main` 自动部署 Vercel
+   Production，现有 Vercel Production deployment 不会因此停止。

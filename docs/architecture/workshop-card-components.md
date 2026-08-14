@@ -1,8 +1,10 @@
 # Workshop CardComponent 划分设计
 
-> 状态：V1 组件语义与本地识别/投影已实施；候选版本搜索等待 Accepted ADR
+> 状态：V1 组件语义与本地识别/投影已实施；候选版本搜索已按 Accepted Route A 实施（WASM resolver）
 >
 > 日期：2026-07-20
+>
+> 最近更新：2026-08-14
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -660,17 +662,17 @@ type BuiltinEntryConfig = {
 - 已发布 release 和提交快照不可变；可变草稿才按 lazy migration 规则在成功写操作中升级持久化格式。
 - 图片和 `.dymod` 二进制保存在 Blob，Neon 只保存引用和元数据。
 
-### D38：Workshop Blob 与现有 R2 发布管线隔离
+### D38：Workshop 对象存储与现有 R2 发布管线隔离
 
 - 状态：已确认
-- Workshop 图片上传和 `.dymod` artifact 使用 Vercel Blob。
+- Workshop 图片上传和 `.dymod` artifact 使用 Workshop 独立对象存储（Cloudflare 线为 R2 buckets，历史 Vercel 线为 Vercel Blob）。
 - 现有角色卡图片与 Scripts 使用的 R2/CDN 继续只由显式 release 流程拥有；Workshop 运行时不写入或复用该发布管线。
 - 正式 Workshop 对象采用不可覆盖路径，Neon 保存引用、哈希与媒体元数据。
 
 ### D39：草稿 Blob 与正式 public Blob 分区
 
 - 状态：已确认
-- 草稿和冻结 submission 图片保存在 private Vercel Blob，只能通过 Workshop 鉴权接口预览。
+- 草稿和冻结 submission 图片保存在 private bucket/Store，只能通过 Workshop 鉴权接口预览。
 - 审核批准后，发布构建器重新验证最终字节并写入 public 内容寻址路径；签名 manifest 只引用该 public 对象。
 - 驳回或孤立的 private Blob 可以按回收策略清理，已发布 public Blob 不进入草稿清理流程。
 

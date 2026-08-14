@@ -5,7 +5,7 @@
 ## 1. 运行时配置
 
 ```text
-VERCEL_ENV=development | preview | production
+DAOYUAN_ENVIRONMENT=development | preview | production（历史 Vercel 线使用 VERCEL_ENV）
 KV_REST_API_URL=<Redis REST URL>
 KV_REST_API_TOKEN=<Redis REST Token>
 APPLAUSE_IP_HMAC_SECRET=<标准 Base64，解码后至少 32 字节；账户额度与来源限流共用>
@@ -20,7 +20,7 @@ APPLAUSE_CRON_TOKEN=<任意随机串；周界 cron 内部失效路由的共享�
 - `APPLAUSE_CRON_TOKEN` 是 Cloudflare Wiki Worker 周界 cron（每周日 16:05 UTC = 北京时间周一 00:05）的内部请求凭证：`scheduled()` 把它作为 `x-applause-cron-token` header 派发到 `POST /api/cron/applause-revalidate`，route 校验后才执行 `revalidatePath` 失效所有 Gallery 版本页与排行榜 layout。未配置该变量时 cron 与 route 都 fail closed（跳过并记录日志，返回 403），不影响公开页面；Vercel 线不配置 cron，只依赖页面级 `revalidate = 604800` 兜底。
 - Production 使用独立 Discord Application。Preview 与 Development 使用另一个非生产 Application。
 - Production、Preview 和 Development 的 callback 都由 `DAOYUAN_AUTH_ORIGIN` 补全，且不带查询参数。
-- Preview Discord Application 注册裸 callback。测试者必须先通过 Deployment Protection 进入 Preview；禁止将 Vercel automation bypass token 放入 OAuth URL。自动化需要绕过保护时，只能在受控请求的服务端 header 中使用 token。
+- Preview Discord Application 注册裸 callback。测试者经 Preview 域名（`preview.daoyuan.mayuworld.com`）进入；Cloudflare 线不配置 Vercel Deployment Protection，禁止把任何自动化 bypass token 放入 OAuth URL。
 - 从 Vercel Preview 环境删除历史遗留的 `VERCEL_AUTOMATION_BYPASS_SECRET`；认证运行时不读取该变量。
 - `DAOYUAN_AUTH_ORIGIN` 必须与当前部署的 callback 和 DPoP 资源公开 origin 一致，不得使用 Deployment 请求的 Host、forwarded header 或代理后的内部请求 URL 动态拼接。
 - `.env*.local` 保持未跟踪。不得在命令、日志、截图、测试产物或文档中回显 Secret、Token、Cookie、OAuth code/state 或 Discord ID。
@@ -34,7 +34,7 @@ APPLAUSE_CRON_TOKEN=<任意随机串；周界 cron 内部失效路由的共享�
 1. redirect URI 与本节列出的 exact callback 完全一致，包括 scheme、host、port 与 path。
 2. 不配置 wildcard redirect。
 3. OAuth scope 只由应用请求 `identify guilds`；本版本不调用 guilds API。
-4. Client Secret 只存在于 Vercel Secret 或本地未跟踪环境文件。
+4. Client Secret 只存在于 Cloudflare Workers 环境配置（历史 Vercel 线为 Vercel Secret）或本地未跟踪环境文件。
 5. 修改 redirect 或 secret 后，分别验证目标环境，不能拿 Preview 的成功代替 Production。
 
 ## 3. 本地开发
@@ -42,7 +42,7 @@ APPLAUSE_CRON_TOKEN=<任意随机串；周界 cron 内部失效路由的共享�
 先确认端口 `3000` 是否已由本项目提供服务；可复用时不要另起实例。否则执行：
 
 ```bash
-vercel dev --listen 127.0.0.1:3000
+pnpm dev:wiki
 ```
 
 本地 OAuth 使用 `http://127.0.0.1:3000`，不要在同一次流程中混用 `localhost`，否则 Cookie、origin、state 与 callback 不属于同一站点上下文。
@@ -103,7 +103,7 @@ RateLimit: "applause-day";r=<0..200>;t=<1..86400>
 RateLimit: "applause-day";r=<0..200>;t=<1..86400>, "applause-character-day";id=<characterId>;r=<0..80>;t=<1..86400>
 ```
 
-- 部署后平台会剥离 `Vercel-CDN-Cache-Control`，浏览器不应期待看到它。
+- 部署后平台会剥离 `Cloudflare-CDN-Cache-Control`（历史 Vercel 线为 `Vercel-CDN-Cache-Control`），浏览器不应期待看到它。
 - quota 不应命中 CDN 或 Runtime Cache。
 - `Date + t` 与下一个北京时间零点误差最多 `1s`。
 - GET 与 HEAD 都不得创建、续期或迁移 account-day key。
@@ -226,21 +226,57 @@ daoyuan:auth:development:embed-grant:v1:*
 
 ## 8. 排行榜缓存与纠错
 
-人工修正 counts 后，同时处理目标环境 Runtime Cache/CDN tag：
+正常链路不主动 purge；Cloudflare 每次直读 Upstash，并只在 CDN 使用短缓存。人工修正
+counts 后，若允许最多 `15s` 的旧值传播，只需等待窗口结束并显式刷新 weekly/full。
+错误值绝不能继续返回时，才对目标环境执行前台 purge。
+
+Cloudflare 的 `Cache-Tag` 是字面精确匹配，不支持 glob。当前两个合法 tag 为：
+
+```text
+applause-rankings:v2:preview
+applause-rankings:v2:production
+```
+
+取得目标环境的独立外部写入授权，并确认 `CLOUDFLARE_API_TOKEN` 只具备目标 zone 的
+Cache Purge 权限后，只运行对应环境的一条命令；不得把 `*` 作为 tag 发送：
+
+```bash
+curl --silent --show-error --fail-with-body \
+  --request POST \
+  "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
+  --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  --header "Content-Type: application/json" \
+  --data '{"tags":["applause-rankings:v2:preview"]}'
+
+curl --silent --show-error --fail-with-body \
+  --request POST \
+  "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
+  --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  --header "Content-Type: application/json" \
+  --data '{"tags":["applause-rankings:v2:production"]}'
+```
+
+响应必须解码并确认顶层 `success = true`；随后分别回读 weekly 与 full，确认新请求不再
+返回旧 authority 数据。tag 是显式运维 purge 的唯一入口，缓存分层见
+[`wiki-cloudflare-runtime.md`](../architecture/wiki-cloudflare-runtime.md)。
+
+历史 Vercel 线的普通失效保留：
 
 ```bash
 vercel cache invalidate --tag applause-rankings:v2:preview
 vercel cache invalidate --tag applause-rankings:v2:production
 ```
 
-每次只运行目标环境对应的一条。普通失效允许最多 `15s` 的旧值传播；错误值绝不能再返回时才使用高风险前台删除：
+错误值绝不能再返回时，历史 Vercel 线使用：
 
 ```bash
 vercel cache dangerously-delete --tag applause-rankings:v2:preview --yes
 vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
 ```
 
-前台删除可能造成 cache stampede，只用于人工迁移或紧急纠错。修复后分别回读 weekly 与 full；本地 development 等待最多 `15s` 或重启 `vercel dev`，不能用远端 development tag no-op 代替。
+每组都只运行目标环境对应的一条。Cloudflare purge 与 Vercel 前台删除都可能造成 cache
+stampede，只用于人工迁移或紧急纠错。本地 development 等待最多 `15s` 或重启本地 dev
+（`pnpm dev:wiki`），不能用远端 development tag no-op 代替。
 
 这里的 `15s` 只约束服务端 Runtime Cache/CDN。正常客户端不会在等待窗口结束后自动 revalidate；人工纠错验收必须显式刷新页面、重新启用热度排序或重新打开热度统计来发起新读取。
 
@@ -248,20 +284,14 @@ vercel cache dangerously-delete --tag applause-rankings:v2:production --yes
 
 WAF 继续保护：
 
-- applause POST 的方法与 IP + JA4 rate limit。
+- applause POST 的方法与边缘 rate limit：Cloudflare 当前使用强制 colo identity + 来源 IP，只有具备 Bot Management/JA4 entitlement 并经独立评审后才加入 JA4；历史 Vercel 线使用 IP + JA4。
 - quota、weekly、full GET/HEAD 的方法与读取 rate limit。
 - Preview 和 Production 的 applause API 紧急停用规则。
 - Discord auth start/callback/session/avatar/bootstrap/logout 的异常速率与 DDoS 由平台现有能力保护；新增规则必须先独立审查，不能挤占或无意扩大 applause 五条托管规则。
 
-仓库 applause WAF 清单按构建 Provider 单选。Vercel 使用 Project Firewall：
-
-```bash
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
-DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
-```
-
-Cloudflare 使用同一份 provider-neutral 清单翻译为 Rulesets API 的 custom 与 ratelimit
-phase；`CLOUDFLARE_ZONE_ID` 也可改为 `--zone-id <id>`：
+仓库 applause WAF 清单按构建 Provider 单选。当前生产平台为 Cloudflare WAF：清单翻译为
+Rulesets API 的 custom 与 ratelimit phase；`CLOUDFLARE_ZONE_ID` 也可改为
+`--zone-id <id>`：
 
 ```bash
 DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
@@ -270,16 +300,23 @@ DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ZONE_ID=<zone-id> \
   pnpm sync:applause:waf --apply
 ```
 
+历史 Vercel 线使用 Project Firewall：
+
+```bash
+DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf
+DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:applause:waf --apply
+```
+
 每组第一条是只读 plan，第二条才写入远端。Cloudflare 规则以稳定 `ref` 管理并在 apply
 后回读；默认 rate-limit characteristics 是强制的 colo identity 加来源 IP，只有账号
-具备 Bot Management/JA4 entitlement 时才另行评审加入 JA4。Vercel 的
+具备 Bot Management/JA4 entitlement 时才另行评审加入 JA4。历史 Vercel 线的
 draft/publish/discard 保护保持不变。所有命令都需要用户对当前远端阶段的明确授权；
 apply 后必须确认托管规则身份、状态、路径与其他 Firewall/WAF 配置未变化，再次
 dry-run 必须零 drift。
 
 ## 10. 发布顺序
 
-Vercel Wiki 的 Preview/Production Project 必须各自配置非空
+历史 Vercel Wiki 构建的 Preview/Production Project 必须各自配置非空
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`；它是公开构建输入但保持 fail-closed，不能借用
 Cloudflare 的 `DAOYUAN_ASSET_ORIGIN` 或在代码中设置 fallback。
 
@@ -288,9 +325,9 @@ Cloudflare 的 `DAOYUAN_ASSET_ORIGIN` 或在代码中设置 fallback。
 3. 确认目标环境没有依赖升级前二进制的回滚计划；首次成功写入 v2 后，旧二进制对该账户只会 fail closed 为 `503`。
 4. 取得 WAF dry-run 授权并回读 current active config。
 5. 如有变更，另取 WAF apply 授权并验证零 drift。
-6. 只有用户另行授权，才推送 `dev` 并部署 Preview。
+6. 只有用户另行授权，才推送 `dev-cf` 并部署 Cloudflare Preview。
 7. Preview 验证 OAuth callback、Cookie、Redis namespace、真实 SillyTavern embed、v1 Lazy Migration 与 WAF。
-8. 只有独立 Production 授权，才推送 `main`。
+8. 只有独立 Production 授权，才推送 `main-cf`。
 
 不得先暴露新 endpoint 再补 WAF，不得把本地通过描述为线上已部署，也不得用 Preview 成功代替 Production 验证。
 

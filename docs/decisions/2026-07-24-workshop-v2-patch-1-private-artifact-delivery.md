@@ -7,6 +7,13 @@
 > 详细规格：[`../architecture/workshop-v2-patch-1-private-artifact-delivery.md`](../architecture/workshop-v2-patch-1-private-artifact-delivery.md)
 >
 > 上位 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](./2026-07-23-workshop-tavern-integration-v2.md)
+>
+> 平台修订（2026-08-14）：本文的 Vercel Blob SDK 私有访问机制与 Workshop
+> Vercel Project 边缘配置是历史 Vercel 线实现；Cloudflare 线以每环境独立 R2
+> buckets + exact-object presigned capability 交付，private `.dymod` 交付已在
+> Cloudflare 线实施完成（见
+> [`2026-07-30-workshop-vinext-cloudflare.md`](./2026-07-30-workshop-vinext-cloudflare.md)
+> 与 [`../architecture/workshop-cloudflare-runtime.md`](../architecture/workshop-cloudflare-runtime.md) §5.4/§16）。
 
 ## Context
 
@@ -256,6 +263,8 @@ URL。本 ADR 不授权执行 Blob 复制、删除、Registry 发布或部署。
 
 ## Implementation status
 
-本 ADR 与配套规格的 P1-D001 至 P1-D015 已全部确认，目前只记录目标边界。
-代码、Index v2、数据迁移、Preview 验收和 Production 发布均尚未由本文完成
-或授权。
+本 ADR 与配套规格的 P1-D001 至 P1-D015 已全部确认，本文记录目标边界。
+2026-08-14 修订：private `.dymod` 交付已在 Cloudflare 线实施完成（能力
+Envelope 首跳 + cookie-less exact-object presigned R2 GET，见
+[`../architecture/workshop-cloudflare-runtime.md`](../architecture/workshop-cloudflare-runtime.md)
+§5.4/§16 与 2026-08-03 Production 部署事实），历史 Vercel 线保持可构建参考。

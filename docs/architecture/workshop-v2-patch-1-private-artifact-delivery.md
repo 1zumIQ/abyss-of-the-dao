@@ -1,10 +1,10 @@
 # Workshop V2 Patch 1：登录保护的私有 `.dymod` 交付规格
 
-> 状态：P1-D001 至 P1-D015 已确认（尚未实现）
+> 状态：P1-D001 至 P1-D015 已确认；private `.dymod` 交付已在 Cloudflare 线实施（能力 Envelope + exact-object presigned R2 GET，见 [`workshop-cloudflare-runtime.md`](./workshop-cloudflare-runtime.md)）
 >
 > 日期：2026-07-24
 >
-> 最近更新：2026-07-24
+> 最近更新：2026-08-14
 >
 > 配套 ADR：[`2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md`](../decisions/2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md)
 >
@@ -227,7 +227,7 @@ artifact 入口直接复用 applause consumer limiter 的实现与参数，但�
 该 limiter 只保护签发入口和下游 provider，不定义下载排行。排行榜必须使用
 独立、持久的聚合事实，不能读取临时 rate-limit bucket 冒充业务计数。
 
-Workshop Vercel Project 还必须为该唯一 canonical route 配置独立的边缘
+Workshop 的 Cloudflare WAF（历史 Vercel 线为 Workshop Project Firewall）还必须为该唯一 canonical route 配置独立的边缘
 Firewall。精确 path regex 固定为：
 
 ```text
@@ -239,7 +239,7 @@ Firewall。精确 path regex 固定为：
 | 规则 | 环境 | 条件 | 动作 | 默认状态 |
 | --- | --- | --- | --- | --- |
 | Workshop artifact unsupported method deny | Preview + Production | 精确 path 且 method 不在 `GET, HEAD` | deny | 开启 |
-| Workshop artifact GET HEAD rate limit | Preview + Production | 精确 path 且 method 在 `GET, HEAD` | `fixed_window`，10 秒 50 次，keys 为 `ip + ja4`，超限 deny | 开启 |
+| Workshop artifact GET HEAD rate limit | Preview + Production | 精确 path 且 method 在 `GET, HEAD` | `fixed_window`，10 秒 50 次；Cloudflare 当前 characteristics 为 `cf.colo.id + ip.src`，具备 entitlement 并经评审后才加入 JA4；历史 Vercel 为 `ip + ja4`；超限 deny | 开启 |
 | Workshop artifact Preview emergency stop | Preview | 精确 path，所有 method | deny | 关闭 |
 | Workshop artifact Production emergency stop | Production | 精确 path，所有 method | deny | 关闭 |
 
@@ -251,7 +251,7 @@ Cookie/grant，不把 Firewall deny 猜成 `reauth-required`。Workshop runtime
 仍必须独立拒绝非 `GET`/`HEAD`、非 canonical path、任意 query/body 和所有
 不匹配 policy 的请求，不能把 WAF 当成鉴权。
 
-四条规则和同步工具都属于 `apps/workshop` 及 Workshop Vercel Project，不放入
+四条规则和同步工具都属于 `apps/workshop` 及 Workshop 的 Cloudflare WAF tooling（历史 Vercel 线为 Workshop Project），不放入
 Wiki、共享 Auth package 或 `vercel.json`。本地 manifest/sync 必须从远端
 `unknown` 解码，默认 dry-run，保留不归它拥有的规则、字段与优先级；若远端
 已有未发布 draft，必须失败并原样保留，不能自动合并或丢弃。只有获得目标
@@ -279,7 +279,7 @@ quarantine、authoring asset、写操作或任何 Workshop profile/RBAC 权限�
 - 不信任旧 Registry generation、resolver 结果、客户端计划、页面展示状态或
   先前签发结果中的 `available` / `installable` 值；
 - 返回 `Cache-Control: private, no-store`、
-  `Vercel-CDN-Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；
+  `Cloudflare-CDN-Cache-Control: no-store`（历史 Vercel 线为 `Vercel-CDN-Cache-Control`）与 `Referrer-Policy: no-referrer`；
 - 对未登录返回 `401`；release 能否下载完全沿用既有 Workshop 上架、下架与
   当前 Registry 投影规则，当前规则判定不可安装时返回不带 locator 的稳定
   失败；
@@ -473,7 +473,7 @@ asOf + pn + ps + totalItems
 
 缓存边界直接参考 applause rankings：
 
-1. durable aggregate 是唯一 authority；Next.js/Vercel Runtime Cache 与 CDN
+1. durable aggregate 是唯一 authority；Runtime Cache（历史 Vercel 线为 Next.js/Vercel Runtime Cache）与 CDN
    都只是公开读优化，缓存故障必须回源，不能改变计数或 API 可用性。
 2. Runtime Cache 保存一份已解码再编码的当前版本规范排行快照，不按 `pn/ps`
    为每页重复读取 durable store；分页 API 从同一快照稳定排序后切片，单
@@ -489,8 +489,9 @@ asOf + pn + ps + totalItems
    前台传输。排行是历史累计总量，没有自然 period 换代或 period cache key。
 6. 成功响应使用
    `Cache-Control: public, max-age=0, must-revalidate`、
-   `Vercel-CDN-Cache-Control: public, s-maxage={0..11}`、环境隔离的
-   `Vercel-Cache-Tag` 与 authority-age metadata。`s-maxage=0` 时使用
+   `Cloudflare-CDN-Cache-Control: public, s-maxage={0..11}`（历史 Vercel 线为
+   `Vercel-CDN-Cache-Control`）、环境隔离的 `Cache-Tag`（历史 Vercel 线为
+   `Vercel-Cache-Tag`）与 authority-age metadata。`s-maxage=0` 时使用
    `no-store`，不能发送已经过传播预算的 snapshot。
 7. CDN 按 canonical path/query 缓存最终分页或单 package HTTP 响应；Runtime
    Cache namespace、tag 与 key 使用 Workshop download 专属前缀，不与
@@ -524,7 +525,7 @@ private `.dymod` 获取的路径都必须经过本规格的登录入口。
 
 - public Registry、ReleaseDocument 与图片继续使用既有 public immutable
   cache policy。
-- private `.dymod` 可以由 Vercel Blob 在有效签名 URL 下提供 CDN 读取，但
+- private `.dymod` 可以由 R2 exact-object presigned GET 提供读取（历史 Vercel 线为 Vercel Blob 签名 URL），但
   private object 本身不能因缓存变成匿名 public。
 - Workshop API、HTML/RSC、Service Worker、Cache Storage、`localStorage`、
   IndexedDB 和应用日志不得持久化仍有效的签名 URL。
@@ -641,8 +642,8 @@ controller 不构成启用依赖，只需保持现有原始 bytes 验证回归�
   package 只允许单包计数读取、不进入排行；恢复后沿用原累计值；
 - public Registry、README、ReleaseDocument 和图片仍可匿名读取；
 - Production/Preview credential 与对象严格隔离；
-- Workshop Project 的精确 method rule 拒绝 artifact route 上除 `GET`/`HEAD`
-  外的方法；边缘 `IP+JA4` 固定窗口把两种方法合计限制为 `50/10s`，应用层再
+- Workshop edge provider 的精确 method rule 拒绝 artifact route 上除 `GET`/`HEAD`
+  外的方法；边缘使用 provider-specific network characteristics 的固定窗口把两种方法合计限制为 `50/10s`，应用层再
   按同一稳定 Cookie/DPoP subject 合计限制为独立 policy 的 `120/60s`；
 - Preview 与 Production 各有一条只覆盖精确 artifact route、仓库默认关闭的
   emergency stop；普通 WAF 同步不改变其线上激活值，显式启停和 apply 均完成
@@ -684,7 +685,7 @@ controller 不构成启用依赖，只需保持现有原始 bytes 验证回归�
 | P1-D012 | 计数 authority 故障时是否签发 | 已确认 | fail closed：返回 `503` 且不交付签名 URL；Runtime Cache/CDN 故障仍回源 |
 | P1-D013 | artifact `HEAD` 是否签发和计数 | 已确认 | `HEAD` 只做已鉴权预检并返回公开 identity headers；不调用 signer/计数、不返回 `Location`、不产生 `artifact_url_issued`；只有 `GET` 签发和计数 |
 | P1-D014 | `GET` 如何把短期下载能力交给浏览器 | 已确认 | `200` 专用版本化 JSON Envelope；浏览器以 `credentials: "omit"`、`no-referrer`、无 Cookie/Auth/DPoP headers 的独立请求读取 Blob；不沿用跨源 `307` 自动跳转，也不偷换现有 canonical API `downloadUrl` 语义 |
-| P1-D015 | Workshop artifact 双层限流与紧急停止 | 已确认 | Workshop Project 精确允许 `GET/HEAD`；边缘 `IP+JA4 50/10s` 与应用 subject `120/60s` 独立叠加；Preview/Production 各一条默认关闭、独立显式启停的 exact-route emergency stop |
+| P1-D015 | Workshop artifact 双层限流与紧急停止 | 已确认 | Workshop edge provider 精确允许 `GET/HEAD`；provider-specific network `50/10s` 与应用 subject `120/60s` 独立叠加；Cloudflare 当前使用 `cf.colo.id + ip.src`，JA4 只在 entitlement 可用并经评审后加入；Preview/Production 各一条默认关闭、独立显式启停的 exact-route emergency stop |
 
 其余 HTTP adapter、Zod codec、provider 调用和测试夹具等能由现有仓库能力推导
 的实现细节，不升级成额外产品决策；若后续扩大产品或安全边界，再追加新的

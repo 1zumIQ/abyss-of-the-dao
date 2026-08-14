@@ -1,10 +1,10 @@
 # Workshop 本地配置预览与依赖检查规格
 
-> 状态：V1 已实施并通过本地验证；尚未部署 Production
+> 状态：V1 已实施并通过本地验证；Production 已部署（2026-08-03，Cloudflare 线）
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-07-21
+> 最近更新：2026-08-14
 >
 > 决策记录：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
@@ -22,7 +22,7 @@
 
 ### 1.1 V1：浏览器文件输入与临时预览
 
-V1 文件适配器用于本地开发、自动化测试和 Vercel Preview 验证；当前没有 Production 发布计划。这是阶段状态，不增加一套与现有 Workshop zone 开关平行的 Production runtime 协议。
+V1 文件适配器用于本地开发、自动化测试和 Cloudflare Preview/Production；已随 Workshop Cloudflare Production 于 2026-08-03 部署。该能力沿用现有 Workshop access gate 与 runtime，不增加一套平行的 Production zone 开关协议。
 
 V1 的完整流程是：
 
@@ -276,18 +276,19 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 - `schemaVersion`：只选择解释和迁移规则。
 - `ETag`：只用于 HTTP 表示重新验证，不是领域身份或安全身份。
 
-每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Production Deployment 上的 Vercel Cron 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。2 小时周期在最坏相位下提供约 11 次有效续签机会；在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Cloudflare Production 与 Preview 各自的 Cron Trigger 以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 调用同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。2 小时周期在最坏相位下提供约 11 次有效续签机会；在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
 
 #### 发布触发与显式运维
 
 正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue。维护入口每次最多完成四个 mutation，并在 V2 summary 中返回精确 `hasMore`，不会用 queue-limit 异常表示成功的满批；无积压、无持续故障时，Registry metadata 的额外调度延迟不超过约 2 小时。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理；只有 descriptor 进入续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
 
-Production 的维护请求并行处理 Production，并通过固定内部 relay 处理稳定 Preview；Vercel Cron 只从 Production Deployment 发起。当前 Workshop 仍禁止 `main` 自动部署，因此在获得上线授权并恢复 Production Deployment 前，不应把自动 Cron 视为已经生效。需要显式初始化或维护时使用根命令：
+Cloudflare Production 与 Preview 各自独立承担本环境维护，不存在跨环境 relay。需要显式初始化或维护时使用根命令：
 
 | 命令 | 作用域 | 本地凭据来源 |
 | --- | --- | --- |
 | `pnpm workshop:registry:publish:cloudflare:preview` | 只调用 Cloudflare Preview；本地 `development` 与 Preview 共用同一 Neon/R2，所以不再提供 `dev` 命令 | `.env.cloudflare.preview` 中的 `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET` |
-| `pnpm workshop:registry:publish:vercel:production` | 调用 Vercel Production；Production 服务端同时 relay 稳定 Preview | `apps/workshop/.env.local` 中的 `CRON_SECRET` |
+| `pnpm workshop:registry:publish:cloudflare:production` | 只调用 Cloudflare Production；本环境维护独立执行，不 relay Preview | `.env.cloudflare.production` 中的 `CRON_SECRET` |
+| `pnpm workshop:registry:publish:vercel:production`（历史） | 调用 Vercel Production；Production 服务端同时 relay 稳定 Preview | `apps/workshop/.env.local` 中的 `CRON_SECRET` |
 
 两个命令都调用固定 HTTPS maintenance endpoint，并用版本化 Zod codec 解码当前 V2、显式迁移受支持的 V1 response；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
 
@@ -452,7 +453,7 @@ Daoyuan V1 只有“一个 package 选择一个 version”、硬合取 SemVer de
 
 - TypeScript 以 strict Zod 和 `semver` 校验固定 Index，把 exact releases、依赖、冲突、pin/exclusion 与稳定候选偏好预编译为有界离散 IDs；WASM 不读取 Registry wire、SemVer 字符串或本地正文。
 - `apps/workshop/solver` 固定 Rust `1.92.0`、`pubgrub = 0.4.0`、`wasm-bindgen = 0.2.126` 和完整 `Cargo.lock`。上游 MPL-2.0 源码不被 vendor 或修改；版本升级必须重新完成 ADR 审计和全部 conformance gates。
-- `apps/workshop/generated/resolver` 保存已提交的 browser artifact，普通 Next/Vercel build 不安装 Rust。显式 `build:resolver-wasm` 负责再生，`verify:resolver-wasm` 负责格式、Clippy、Rust tests、locked release rebuild 与 artifact drift 检查。
+- `apps/workshop/generated/resolver` 保存已提交的 browser artifact，普通 build（Cloudflare/Vercel）不安装 Rust。显式 `build:resolver-wasm` 负责再生，`verify:resolver-wasm` 负责格式、Clippy、Rust tests、locked release rebuild 与 artifact drift 检查。
 - WASM 只在 module Worker 首次真正求解时惰性加载。synthetic conflict nodes 只存在于 bridge 内部，失败通过版本化领域 reason schema 返回，不暴露 panic、任意内部 model 或 derivation 实现细节。
 
 固定 Registry snapshot 被接受后，adapter 只编译一次静态 package/component catalog；每次操作只叠加 request overlay，并把从当前 roots 可达的依赖/冲突闭包编码到求解 wire，不能为每次点击重复遍历或复制完整 Index。内层 resolver Worker 在连续求解间复用已加载 WASM；初始化 Promise 失败后必须按 identity 清除，使下一次操作可以重新初始化。Worker 被终止或会话销毁时，其 WASM memory 也随 realm 一并回收。

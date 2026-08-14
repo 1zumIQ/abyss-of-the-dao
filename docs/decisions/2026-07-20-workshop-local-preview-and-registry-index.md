@@ -11,12 +11,25 @@
 > 求解器决策：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](./2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 影响规范：[`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)、[`../architecture/workshop-card-components.md`](../architecture/workshop-card-components.md)、[`../architecture/workshop-dymod-format.md`](../architecture/workshop-dymod-format.md)
+>
+> 维护调度修订（2026-08-14）：本文的“Vercel Cron 每 15 分钟 + Production
+> relay Preview”维护模型已被取代：周期先由
+> [`2026-07-28-workshop-neon-scale-to-zero-maintenance-cadence.md`](./2026-07-28-workshop-neon-scale-to-zero-maintenance-cadence.md)
+> 改为 8 小时、再由
+> [`2026-08-13-workshop-database-consolidation-rebaseline.md`](./2026-08-13-workshop-database-consolidation-rebaseline.md)
+> 确认为 `10 */2 * * *`；Cloudflare 线每环境独立 Cron Trigger、无 relay
+> （见 [`2026-07-30-workshop-vinext-cloudflare.md`](./2026-07-30-workshop-vinext-cloudflare.md)）。
+>
+> 部署状态修订（2026-08-14）：下文“仅用于 Vercel Preview、无 Production
+> 计划”描述的是本 ADR 决策时的阶段状态。V1 文件适配器已随 Workshop
+> Cloudflare Preview / Production 上线，Production 自 2026-08-03 起沿用同一
+> 访问门禁和实现，不存在第二套运行时。
 
 ## Context
 
 现有 Workshop 配置实现只接收角色卡 `data.name`，由服务端选择 `CardManifest` 默认值、运行 resolver，再创建带 UUIDv7、revision/CAS、配额和升级计划的 Neon 用户配置。该模型无法读取用户真实修改后的 Worldbook/Regex 内容，却把推导出的期望状态描述成实际 SillyTavern 配置；它也让配置页必须登录并引入用户配置存储生命周期。
 
-新的产品要求是全量读取真实角色卡 JSON，在当前设备匹配 `CardManifest`、通过严格名称协议恢复已安装的精确 PackageRelease、对照官方默认、调整 DLC/MOD，并检查依赖、冲突和真实内容差异。角色卡、世界书和 Regex 可能包含私有内容；V1 不需要跨设备恢复、云端保存、导出或实际安装。V1 文件适配器用于本地、自动化测试和 Vercel Preview 验证，当前没有 Production 发布计划。
+新的产品要求是全量读取真实角色卡 JSON，在当前设备匹配 `CardManifest`、通过严格名称协议恢复已安装的精确 PackageRelease、对照官方默认、调整 DLC/MOD，并检查依赖、冲突和真实内容差异。角色卡、世界书和 Regex 可能包含私有内容；V1 不需要跨设备恢复、云端保存、导出或实际安装。本 ADR 决策时，V1 文件适配器只用于本地、自动化测试和 Vercel Preview 验证，尚无 Production 发布计划；当前部署状态以顶部 2026-08-14 修订为准。
 
 依赖求解所需的 CardManifest、PackageRelease 版本、依赖、冲突和发布物身份都是公开目录事实。服务端在用户交互时没有额外秘密或求解权威。另一方面，PackageRelease 会持续由用户上传和审核发布，因此“完整索引”在逻辑上会变化，但每一个公开代次可以而且应当是预先生成、签名、不可变、可由 CDN 缓存的静态快照。
 
