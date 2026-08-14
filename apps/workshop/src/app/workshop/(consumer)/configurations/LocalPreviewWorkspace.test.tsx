@@ -211,7 +211,16 @@ describe('LocalPreviewWorkspace', () => {
     rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('选择 JSON 文件')).toBeEnabled();
-    expect(screen.getByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+    expect(screen.queryByText('选择角色卡，查看已安装内容和可以进行的调整。'))
+      .not.toBeInTheDocument();
+    expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看本地配置预览说明' }));
+    expect(await screen.findByText('选择角色卡，查看已安装内容和可以进行的调整。'))
+      .toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看本地配置预览说明' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看JSON 文件说明' }));
+    expect(await screen.findByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .toBeInTheDocument();
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: '暂无内容' }))

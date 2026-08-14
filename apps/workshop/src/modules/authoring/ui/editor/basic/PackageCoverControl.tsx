@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 import { ThumbnailImage } from '#workshop/image-components';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import {
   WorkshopModal,
   WorkshopModalContent,
@@ -102,9 +103,12 @@ export function PackageCoverControl({
   return (
     <section className="c-basic-cover" aria-labelledby="basic-cover-title">
       <div className="c-basic-cover__head">
-        <div>
+        <div className="c-basic-cover__title">
           <h3 id="basic-cover-title">公开封面</h3>
-          <p>用于公开目录卡片，固定为 16:9 居中裁切展示。</p>
+          <WorkshopHelpHint label="公开封面">
+            <p>用于公开目录卡片，固定为 16:9 居中裁切展示，路径为 <code>{WORKSHOP_COVER_ASSET_PATH}</code>。</p>
+            <p>未设置时回退到稳定排序的第一张图片；完全无图时使用标题。</p>
+          </WorkshopHelpHint>
         </div>
         <div className="c-basic-cover__actions">
           <Button
@@ -146,16 +150,14 @@ export function PackageCoverControl({
             <span>未设置显式封面</span>
           )}
         </div>
-        <div className="c-basic-cover__metadata">
-          <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
-          {cover ? (
+        {cover ? (
+          <div className="c-basic-cover__metadata">
+            <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
             <span>
               {cover.width} × {cover.height} · {formatBytes(cover.byteLength)}
             </span>
-          ) : (
-            <span>发布时回退到稳定排序的第一张图片；完全无图时使用标题。</span>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
       {message || controller.snapshot.message ? (
         <p className="c-basic-cover__message" role="status">
