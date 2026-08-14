@@ -3,7 +3,7 @@ feature: navigation-scroll-reset
 status: delivered
 updated: 2026-08-15
 branch: dev-cf
-commits: 738e4b4eb..4f18ea895
+commits: 738e4b4eb..4f18ea895 (fix: <head>)
 ---
 
 # Navigation Scroll Reset
@@ -16,16 +16,18 @@ commits: 738e4b4eb..4f18ea895
 
 **Verification** —
 
-- 组件测试 6 用例通过（vitest，wiki 全量 229 文件 / 1551 用例通过）。
-- `packages/ui` / wiki / workshop 的 typecheck 与 lint（`--max-warnings=0`）通过；`pnpm build:cloudflare` 通过（5/5 tasks）。
-- 真实浏览器矩阵（Playwright + dev server，移动端 390×844 与桌面端 1280×800）：gallery/lore/fortunes → changelog、gallery → fortunes/lore 全部滚回顶部（修复前全部 INHERITED）；back 恢复离开时位置（900）正确；forward 恢复正确；回退 ≥2 级后 push 滚顶。back-then-push 1 级截断残留如实记录。
+- 组件测试 7 用例通过（vitest，wiki 全量 229 文件 / 1552 用例通过）。
+- `packages/ui` / wiki 的 typecheck 与 lint（`--max-warnings=0`）通过。
+- 真实浏览器矩阵（Playwright + dev server，移动端 390×844 与桌面端 1280×800）：gallery/lore/fortunes → changelog、gallery → fortunes/lore 全部滚回顶部（修复前全部 INHERITED）；back 恢复离开时位置（900）正确；回退 ≥2 级后 push 滚顶。back-then-push 1 级截断残留如实记录。
+- 路由 modal 矩阵（真实原生点击，无 scrollIntoView 污染）：gallery/changelog 打开角色 modal 背景滚动保持且无中间跳动（scroll 事件序列无低于锁定值的帧）；modal 关闭（back）恢复原位。修复前（无 `skipWhenSelector`）组件在 modal 打开时误滚顶，帧内被 `modal-page-scroll-lock` 的 capture 监听拉回，产生用户可见闪烁。
 - 独立审查：Major 1（back 后 push 的 length 持平误判，已复现）——按建议做 `!==` 判定硬化（≥2 级截断）并文档化 1 级残留；Minor 2（hash 锚点基线漂移）经 `hashchange` 同步修复；Minor 3（replace 用例名不副实）与 Minor 4（内联数组引用）已修正。
 
 **Journey log** —
 
 - 根因排查先误判为"changelog 的 `html:has(.c-changelog-page)` smooth CSS 与 virtualizer 竞争"——实测证明 wiki 的 `data-scroll-behavior` 属性让 Next.js 在路由过渡期间临时禁用 smooth，真正根因是 Next 16 segment-cache 对 cache 命中页面不创建 ScrollRef（gallery `revalidate=604800` 正常、fortunes/lore/changelog `revalidate=false` 全继承，页面配置与行为完全吻合）。
 - 区分 push 与回退的方案两度失败：popstate 事件实测派发晚于 React passive effect（可在 setTimeout(0) 之后数百毫秒）；patch `history.pushState` 因 vinext/Next 在模块加载时缓存函数引用而从不被调用。`history.length` 是唯一同步可读、无时序依赖的信号。
-- 拦截路由打开 modal 时 `usePathname` 保持背景路径不变，组件天然不干预 modal 打开；modal 打开/关闭时背景滚动清零经对照组证实为既有行为，非本次改动引入。
+- **测试伪影教训**：Playwright `locator.click()` 会自动 scrollIntoView，把滚动位置移到目标元素——用自动化点击测"modal 打开背景滚动"时，prime 捕获被污染（读到 0），得出"背景清零是既有行为"的错误结论；改用原生 `element.click()`（不 scrollIntoView）后，真实行为是背景滚动保持。早期"无组件对照也清零"的结论全部作废。
+- 拦截路由打开 modal 时 `usePathname` **会变**（`/v53` → `/v53/characters/…`），组件误判为普通 push 导航而滚顶；帧内被 scroll-lock 的 capture 滚动监听拉回锁定位置——rAF 采样看不到帧内跳动，需以 scroll 事件序列判断。最终以"路径变化后 DOM 是否存在 `role="dialog"` 浮层"（loading 壳与 resolved 壳均带 `aria-modal="true"`）区分 modal 打开与普通导航。
 
 ## [S1] Problem
 
@@ -47,8 +49,9 @@ changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` �
 - 位置：`packages/ui/src/components/scroll-to-top-on-navigation.tsx`，经 `packages/ui/package.json` exports 以 `@daoyuan/ui/scroll-to-top-on-navigation` 导出。
 - Props：
   - `skipPathnamePrefixes?: readonly string[]` — 新旧 pathname 任意一端命中前缀的导航不滚动（用于 wiki 的 `/modal/*` 等显式 `scroll: false` 的导航）。用可序列化数组而非函数 prop，保证 root layout（Server Component）可以直接传值。
+  - `skipWhenSelector?: string` — 路径变化后 DOM 中存在匹配元素时不滚动。用于路由 modal（拦截路由）打开的场景：拦截路由打开 modal 时 URL 与 `history.length` 都会变化（`usePathname` 从 `/v53` 变为 `/v53/characters/…`），组件无法与普通 push 导航区分，但页面会立即挂载 `role="dialog"` 浮层（loading 壳与 resolved 壳都带 `aria-modal="true"`）——以浮层存在与否区分"新页面导航"与"背景之上打开浮层"。wiki 传 `[role="dialog"][aria-modal="true"]`；普通 UI 弹窗（设置等）不改变 pathname，组件不触发，不受影响。
 - 行为（`usePathname()` 驱动的 `useEffect`）：
-  - pathname 变化（非首次渲染）且 `history.length` 与上次记录不同（push 或截断型 push）且未命中 `skipPathnamePrefixes` → `window.scrollTo({ top: 0, behavior: 'instant' })`。
+  - pathname 变化（非首次渲染）且 `history.length` 与上次记录不同（push 或截断型 push）且未命中 `skipPathnamePrefixes` 且 `skipWhenSelector` 无匹配 → `window.scrollTo({ top: 0, behavior: 'instant' })`。
   - `behavior: 'instant'` 显式覆盖 CSS `scroll-behavior: smooth`，保证同步归零，不与 virtualizer / App Router 的滚动处理竞争。
   - 回退/前进/`replace` 导航（`history.length` 不变）时跳过：滚动位置恢复由 Next.js / 浏览器处理，组件不干预。`history.length` 是同步可读的可靠信号——push 使长度变化，而 `popstate` 事件的派发晚于 React passive effect（实测可在数百毫秒后），事件时序方案不可靠；patch `history.pushState` 亦不可行（Next/vinext 在模块加载时缓存了引用，hydration 后的 patch 从不被调用）。
   - hash 锚点导航（pathname 不变但 `history.length` +1）与历史遍历后经 `hashchange`/`popstate` 事件同步基线，避免基线漂移导致后续回退被误判为 push。
@@ -57,8 +60,8 @@ changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` �
 
 ### 挂载
 
-- wiki：`apps/wiki/src/app/layout.tsx` 挂载，传 `skipPathnamePrefixes={['/modal/']}`。wiki 的 modal 导航（打开/切换/关闭）全部显式 `scroll: false`（`MODAL_ROUTE_NAVIGATION_OPTIONS`），背景滚动位置必须保持；拦截路由打开 modal 时 `usePathname` 保持背景路径不变（组件天然不触发），前缀命中兜底 `/modal/*` 完整页面渲染参与导航的场景。
-- workshop：`apps/workshop/src/app/layout.tsx` 挂载，无 `skipPathnamePrefixes`（workshop 无同类 modal 路由）。
+- wiki：`apps/wiki/src/app/layout.tsx` 挂载，传 `skipPathnamePrefixes={['/modal/']}` 与 `skipWhenSelector={[role="dialog"][aria-modal="true"]}`。wiki 的 modal 导航（打开/切换/关闭）全部显式 `scroll: false`（`MODAL_ROUTE_NAVIGATION_OPTIONS`），背景滚动位置必须保持；拦截路由打开 modal 时 `usePathname` 变化（触发组件），由 `skipWhenSelector` 命中 dialog 浮层跳过；`/modal/*` 前缀兜底完整页面渲染参与导航的场景。
+- workshop：`apps/workshop/src/app/layout.tsx` 挂载，无 `skipPathnamePrefixes`/`skipWhenSelector`（workshop 无同类 modal 路由）。
 
 ### 与现有机制的关系
 
@@ -75,6 +78,6 @@ changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` �
 ## Tasks
 
 - [x] T1: 新增 `ScrollToTopOnNavigation` 组件并注册 `@daoyuan/ui/scroll-to-top-on-navigation` 导出 — acceptance: 组件在 pathname 变化且 `history.length` 变化时以 `behavior: 'instant'` 滚顶；首次渲染、回退/前进/replace、命中 `skipPathnamePrefixes` 时不滚动；组件测试覆盖这些分支 (covers: S2)
-- [x] T2: wiki root layout 挂载组件并传 modal 跳过前缀 — acceptance: 浏览器验证 gallery/lore/fortunes → changelog 后 `scrollY=0`（桌面与移动端）；拦截路由打开 modal 时 `usePathname` 不变、组件不干预背景滚动 (covers: S2; depends: T1)
+- [x] T2: wiki root layout 挂载组件并传 modal 跳过前缀与浮层选择器 — acceptance: 浏览器验证 gallery/lore/fortunes → changelog 后 `scrollY=0`（桌面与移动端）；拦截路由打开 modal 时背景滚动保持且无帧内跳动、关闭后恢复原位 (covers: S2; depends: T1)
 - [x] T3: workshop root layout 挂载组件 — acceptance: workshop 静态页导航后窗口回到顶部；typecheck/lint 通过 (covers: S2; depends: T1)
 - [x] T4: 全量验证 — acceptance: typecheck / lint / `pnpm build:cloudflare` 通过；Playwright 滚动矩阵（双向导航、回退/前进恢复、back-then-push 序列）验证通过；独立审查发现的 Major/Minor 项已处理 (covers: S1)
