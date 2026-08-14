@@ -33,9 +33,9 @@
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
-    /* One typed length drives the frame, media, and vertical controls. The
-       outer frame still changes naturally, but no descendant jumps ahead of
-       the shared aspect-ratio interpolation. */
+    /* Keep one discrete target for every mobile geometry consumer. Each
+       owning element interpolates its native dimensions, avoiding inherited
+       custom-property animation across the full modal subtree. */
     height: var(--modal-mobile-expanded-frame-height);
     max-height: 94dvh;
     min-height: 0;
