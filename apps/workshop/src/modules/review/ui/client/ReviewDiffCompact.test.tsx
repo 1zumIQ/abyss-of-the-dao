@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from './ReviewDiffCompact';
@@ -96,6 +96,16 @@ function baseDiff(overrides?: Partial<ReviewDiffCompactProps['diff']>): ReviewDi
 }
 
 describe('ReviewDiffCompact', () => {
+  beforeAll(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+  });
+
+  afterAll(() => vi.unstubAllGlobals());
+
   it('renders a tablist with per-section totals from the summary', () => {
     const markup = renderToStaticMarkup(<ReviewDiffCompact diff={baseDiff()} />);
 
@@ -181,7 +191,39 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('+2');
     expect(markup).toContain('−1');
     expect(markup).toContain('4 → 5 行 · 40 → 52 B');
-    expect(markup).toContain('Markdown/CSS 正文不会进入 React tree');
+    expect(markup).toContain('查看文本差异说明');
+  });
+
+  it('explains the text diff scope on demand instead of in the flow', async () => {
+    const diff = baseDiff({
+      packageChanges: [],
+      relationChanges: [],
+      entryChanges: [],
+      assetChanges: [],
+      summary: {
+        packageFieldChanges: 0,
+        relationChanges: 0,
+        entryChanges: 0,
+        assetChanges: 0,
+        textFileChanges: 1,
+      },
+      sections: {
+        packageChanges: visibility(0, 0),
+        relationChanges: visibility(0, 0),
+        entryChanges: visibility(0, 0),
+        entryFieldChanges: visibility(0, 0),
+        valueChanges: visibility(0, 0),
+        assetChanges: visibility(0, 0),
+        styleChanges: visibility(0, 0),
+      },
+    });
+    render(<ReviewDiffCompact diff={diff} />);
+
+    expect(screen.queryByText(/Markdown\/CSS 正文不会进入 React tree/u))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看文本差异说明' }));
+    expect(await screen.findByRole('dialog', { name: '文本差异说明' }))
+      .toHaveTextContent(/Markdown\/CSS 正文不会进入 React tree/u);
   });
 
   it('shows the empty state when a release has no changes at all', () => {

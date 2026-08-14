@@ -88,6 +88,12 @@ function requireWriteSize(input: PutWorkshopBlobInput): void {
   ) {
     throw new WorkshopBlobProtocolError('request');
   }
+  if (
+    input.expectedSha256 !== undefined
+    && !/^[0-9a-f]{64}$/u.test(input.expectedSha256)
+  ) {
+    throw new WorkshopBlobProtocolError('request');
+  }
 }
 
 function cacheControl(access: WorkshopBlobAccess, seconds: number): string {
@@ -142,6 +148,7 @@ function mapMetadata<Access extends WorkshopBlobAccess>(
 
 function mapWrite<Access extends WorkshopBlobAccess>(
   metadata: WorkshopBlobMetadata<Access>,
+  verifiedSha256?: string,
 ): WorkshopBlobWriteResult<Access> {
   const common = Object.freeze({
     pathname: metadata.pathname,
@@ -149,6 +156,7 @@ function mapWrite<Access extends WorkshopBlobAccess>(
     contentType: metadata.contentType,
     contentDisposition: metadata.contentDisposition,
     etag: metadata.etag,
+    ...(verifiedSha256 === undefined ? {} : { verifiedSha256 }),
   });
   return (metadata.downloadUrl === undefined
     ? common
@@ -156,6 +164,20 @@ function mapWrite<Access extends WorkshopBlobAccess>(
         ...common,
         downloadUrl: metadata.downloadUrl,
       })) as WorkshopBlobWriteResult<Access>;
+}
+
+function requireVerifiedSha256(object: R2Object, expectedSha256: string): string {
+  const value = (object.checksums as Readonly<{ sha256?: unknown }>).sha256;
+  if (!(value instanceof ArrayBuffer) || value.byteLength !== 32) {
+    throw new WorkshopBlobProtocolError('provider');
+  }
+  const actual = Array.from(new Uint8Array(value), (byte) => (
+    byte.toString(16).padStart(2, '0')
+  )).join('');
+  if (actual !== expectedSha256) {
+    throw new WorkshopBlobProtocolError('provider');
+  }
+  return actual;
 }
 
 function monitorBody(
@@ -254,6 +276,9 @@ function createStore<Access extends WorkshopBlobAccess>(
         input.body,
         {
           onlyIf: { etagDoesNotMatch: '*' },
+          ...(input.expectedSha256 === undefined
+            ? {}
+            : { sha256: input.expectedSha256 }),
           httpMetadata: {
             contentType: input.contentType,
             contentDisposition: 'inline',
@@ -262,7 +287,13 @@ function createStore<Access extends WorkshopBlobAccess>(
         },
       ));
       if (object === null) throw new WorkshopBlobPreconditionFailedError();
-      return mapWrite(mapMetadata(object, access, config, input.pathname));
+      const verifiedSha256 = input.expectedSha256 === undefined
+        ? undefined
+        : requireVerifiedSha256(object, input.expectedSha256);
+      return mapWrite(
+        mapMetadata(object, access, config, input.pathname),
+        verifiedSha256,
+      );
     },
     async delete(pathname, options) {
       if (options?.ifMatch !== undefined) {
@@ -347,6 +378,38 @@ export function createWorkshopR2BlobPlatform(
   const privateStore: WorkshopPrivateBlobStorePort = Object.freeze({
     ...privateBase,
     access: 'private',
+    async issueUploadGrant(input) {
+      const result = await handleUpload({
+        request: input.request,
+        body: {
+          type: 'blob.generate-client-token',
+          payload: {
+            pathname: input.uploadPolicy.pathname,
+            clientPayload: input.uploadPolicy.tokenPayload,
+            multipart: false,
+            contentType: input.contentType,
+          },
+        },
+        async authorize(pathname, clientPayload, multipart) {
+          if (
+            multipart
+            || pathname !== input.uploadPolicy.pathname
+            || clientPayload !== input.uploadPolicy.tokenPayload
+          ) {
+            throw new WorkshopBlobProtocolError('request');
+          }
+          return input.uploadPolicy;
+        },
+        async completed() {
+          throw new WorkshopBlobProtocolError('request');
+        },
+        signal: input.signal,
+      });
+      if (result.type !== 'blob.generate-client-token') {
+        throw new WorkshopBlobProtocolError('provider');
+      }
+      return result;
+    },
     handleUpload,
   });
   return Object.freeze({

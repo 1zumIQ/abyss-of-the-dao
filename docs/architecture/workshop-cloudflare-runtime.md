@@ -5,7 +5,7 @@
 >
 > 创建日期：2026-07-30
 >
-> 最近更新：2026-08-10
+> 最近更新：2026-08-13
 >
 > ADR：
 > [`../decisions/2026-07-30-workshop-vinext-cloudflare.md`](../decisions/2026-07-30-workshop-vinext-cloudflare.md)
@@ -214,27 +214,43 @@ pointer bucket 暴露为 public origin。该响应的 strong ETag 是 canonical 
 
 ```text
 Browser
-  │ 1. authenticated begin/grant
+  │ 1. authenticated begin request (clientRequestId + source metadata)
   ▼
-Workshop API ── validates principal, draft, revision, purpose, path, type, size
+Workshop API ── prepares and validates the exact provider grant in memory
   │
-  │ 2. short-lived exact upload capability
+  │ 2. one DB transaction validates principal/draft/quota and reserves bytes
+  │ 3. committed response carries the short-lived exact upload capability
   ▼
 exact-key R2 S3 presigned PUT
   │
-  │ 3. bytes stored
+  │ 4. bytes stored
   ▼
 Workshop completion API / event
   │
   └── verifies exact object metadata and performs idempotent DB transition
 ```
 
+当前客户端只调用 begin endpoint 取得 opaque grant；grant 的 HMAC、presign 和响应
+Schema 校验全部发生在 reservation transaction 之前，因此这些本地失败不会留下上传预留。
+相同 `clientRequestId` 的重试复用既有 intent，并在事务提交后为既有 exact policy 重新签发
+grant，不重复扣减配额。旧客户端或旧 begin response 缺少 grant 时，仍可使用兼容
+`/workshop/api/assets/uploads` token route；两条路径复用同一个 provider issuer。
+
 上传 capability 不等于业务完成。重放、lost response 与 callback duplicate 继续由
 server-chosen write-once pathname、database revision 与 idempotent completion 防护。
 Provider capability 由 `aws4fetch` 签发，固定 method、pathname、signed
 `Content-Type`、signed `If-None-Match: *` 与短 TTL；实际 bytes/type/ETag 由
-authenticated completion path 通过 private binding `HEAD` 校验。CORS 只允许
-canonical Workshop origins、`PUT` 与所需 headers。
+authenticated completion path 通过 private binding `HEAD` 校验。private bucket CORS
+只允许 canonical Workshop origins、private download 所需的 `GET`、upload 所需的 `PUT` 与
+signed headers，并只暴露 completion protocol 读取的 `ETag`。
+
+浏览器在取得 grant 后、normalize 成功前失败时，会以短 deadline best-effort 请求 owner-only
+cancel。取消把 `reserved`/`uploaded` intent 关闭为 `expired` 并立即释放 8 MiB
+normalization peak headroom；已经签发的 bearer capability 无法撤销，因此 declared raw bytes
+继续占用 reservation。maintenance 在 token TTL 加三分钟静默期后开始 delete/reconcile，并在
+数据库不可变的原始 reconcile horizon 到达且 authoritative reconciliation 完成后释放剩余配额。
+响应丢失、页面关闭和取消请求丢失仍由有界 expiry maintenance 兜底；PostgreSQL、HTTP、浏览器
+和 Blob provider 不被描述为一个原子事务。
 
 ### 5.4 Private download
 
@@ -532,6 +548,11 @@ deployment；`workshop:deploy:publish:*` 与 `workshop:deploy:<provider>:<target
 migration、不改 schema/table、不写 R2 业务对象，也不隐式执行停机切流、WAF 或 DNS
 变更。
 
+R2 CORS 是独立于应用 deployment 的资源策略。仓库为 public/private bucket 提供 target-explicit
+的 `workshop:sync:{public,private}-cors:{preview,production}` 命令，共用 Wrangler 调用、严格输出
+解码、凭据隔离和 exact readback core；命令默认只读报告 `CURRENT|DRIFT`，只有调用方另行追加
+`--apply` 且已取得对应环境远程写入授权时才更新 policy。普通 build/dev/check/deploy 不隐式调用。
+
 Workshop 使用 custom Worker module 作为 Wrangler `main`。它导出：
 
 - `fetch`：委托 `vinext/server/fetch-handler`；
@@ -575,6 +596,9 @@ Preview pooled URL 作为 local direct connection。它不进入 `.dev.vars`、a
 `127.0.0.1:3000` OAuth authority 和 Multi-Zone 入口，将 `/workshop/**` 与
 `/workshop-static/**` rewrite 到 artifact upstream。该模式一次构建且没有 HMR，端口
 占用时失败而不自动漂移；浏览器不得直接用 Workshop upstream origin 验证主会话。
+由于该模式会把 normalized bytes 写入远程 Preview R2，根开发配置同时把 `IMAGES`
+声明为 remote binding，确保 `/normalize` 使用与线上相同的 high-fidelity Images
+实现；低保真本地 Images 只允许用于不持久化输出的隔离测试。
 
 ## 12. Offline replacement
 
@@ -640,6 +664,7 @@ idempotency、fencing、retry、recovery 与失败关闭。
 | 2026-07-30 | 不复制历史 Blob；R2 从空存储启动并按权威输入重建 | Accepted |
 | 2026-08-08 | Cloudflare PostgreSQL 改用 request-scoped `pg.Client` + cache-disabled Hyperdrive + Neon unpooled endpoint | Accepted |
 | 2026-08-10 | Preview/Production access KV 由共享 Cloudflare Flagship app/binding 取代 | Accepted |
+| 2026-08-14 | rebaseline 以持久化数据库 fence、精确 R2 purge、兼容 Worker checkpoint 和可恢复 state machine 执行 | Accepted |
 
 ## 15. Preview 部署事实（2026-08-02）
 
@@ -688,3 +713,30 @@ idempotency、fencing、retry、recovery 与失败关闭。
   `outcome` 为 `ok`、无 exception，并记录 `workshop-maintenance completed`；空库下 assets
   expiry、GC 与 publication cleanup 均领取 `0` 项。旧部署的连续 Cron 错误来自 shell/env
   链路截断 JSON/keyring 后，scheduled composition 无法加载 Registry 签名配置。
+
+## 17. Preview rebaseline 与兼容部署事实（2026-08-14）
+
+- 固定 Preview operator 对 Neon project `polished-frog-76125629`、Worker
+  `daoyuan-workshop-preview`、Hyperdrive `6b1b4100c5ed44729f85372639074d42`、两条 Preview
+  Workflow 和两只 Preview R2 bucket 做 provider readback，并核对 Production counterpart
+  不碰撞。执行前 active Workflow、non-idle database client、open transaction 和非终态 work
+  全部为 `0`。
+- operation `938019e5-bcd4-4eb3-894e-f58f7d77671c` 先完整分页固定并清空 public/private R2，
+  回读为空后才 reset 旧 15-entry/46-table database lineage、应用 2-entry/42-table target。
+  database default read-only、fresh-connection probe、版本化 control record 和 advisory lock 共同
+  形成跨进程恢复 fence；首次运行在 Worker compatibility checkpoint 安全停止。
+- 部署 `e8b20381-5598-457c-8f65-a7125da1077f` 的 version
+  `d48f354c-e6d1-4abf-8b6a-aa59470e48aa` 接管 100% traffic，并带精确
+  `workshop-db-01da66d04d6e157207cb21e39d67ba2a` tag。operator 随后从 checkpoint 恢复，
+  没有重复 purge/reset/migration；受限 Registry write window 复用唯一 publisher 重建合法空
+  Registry。
+- 完成态 public R2 只有一个 641890-byte Index，private R2 只有一个 593-byte
+  `current.json`；Neon head/snapshot/descriptor/index object/publication request 各 1，状态分别
+  满足 current/published/verified/succeeded 契约，不存在 missing ledger 或 unledgered object。
+- health 为 `204`、Preview readiness 按匿名契约为 `404`、公开 Registry pointer 与 packages API
+  均为 `200`。绑定到该 Worker version 的实时 tail 捕获上述公开请求，全部
+  `outcome=ok`、无 exception/log error。用户明确把本轮验收收敛为正常验收，因此不执行需要
+  Discord 身份的 create/upload/publish 集成烟测。
+- 完成后的只读 operator 结果是 `complete/idempotent-verify-only`、无 blocker；control schema、
+  临时 guard 和 database default read-only 均已恢复。Production Worker、database、Hyperdrive
+  与 R2 未执行 rebaseline 或 deployment。

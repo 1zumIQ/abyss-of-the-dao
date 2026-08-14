@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { Input } from '@daoyuan/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { Check, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -189,27 +189,29 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
       ) : (
         <section className="c-dashboard-workspace" aria-label="作品列表">
           <div className="c-toolbar c-dashboard-toolbar">
-            <Input
-              className="c-dashboard-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-              placeholder="搜索名称或 ID"
-              aria-label="搜索作品"
-            />
-            <div className="c-toolbar__spacer" />
-            <DashboardFilterMenu
-              onClearFilters={() => {
-                setStageFilter('all');
-                setTypeFilter('all');
-              }}
-              onSortChange={setSort}
-              onStageChange={setStageFilter}
-              onTypeChange={setTypeFilter}
-              sort={sort}
-              stage={stageFilter}
-              type={typeFilter}
-            />
+            <InputGroup className="c-dashboard-search">
+              <InputGroupInput
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="搜索名称或 ID"
+                aria-label="搜索作品"
+              />
+              <InputGroupAddon align="inline-end">
+                <DashboardFilterMenu
+                  onClearFilters={() => {
+                    setStageFilter('all');
+                    setTypeFilter('all');
+                  }}
+                  onSortChange={setSort}
+                  onStageChange={setStageFilter}
+                  onTypeChange={setTypeFilter}
+                  sort={sort}
+                  stage={stageFilter}
+                  type={typeFilter}
+                />
+              </InputGroupAddon>
+            </InputGroup>
           </div>
           {visiblePackages.length === 0 ? (
             <div className="c-empty">

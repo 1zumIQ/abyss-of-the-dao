@@ -14,6 +14,11 @@ import {
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
 } from './migration-plumbing';
+import { withNeonPoolClient } from './neon-pool-session';
+import {
+  formatWorkshopRebaselineFailure,
+  projectWorkshopRebaselineError,
+} from './rebaseline-errors';
 
 export type WorkshopRemoteDatabaseTarget = 'preview' | 'production';
 
@@ -227,6 +232,7 @@ export async function readWorkshopRemoteDatabasePreflight(
     target: WorkshopRemoteDatabaseTarget;
     expectedDatabaseName: string;
     providerProjectId: string;
+    requiredAccess?: 'read-only' | 'read-write';
   }>,
 ): Promise<WorkshopRemoteDatabasePreflightEvidence> {
   const expectedDatabaseName = databaseIdentifierSchema.parse(
@@ -237,9 +243,15 @@ export async function readWorkshopRemoteDatabasePreflight(
   const state = parseSingleRow(stateRowSchema, await session.query(stateSql));
 
   try {
-    assertWorkshopMigrationTargetSafe(identity, expectedDatabaseName);
-  } catch {
-    throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH');
+    assertWorkshopMigrationTargetSafe(
+      identity,
+      expectedDatabaseName,
+      input.requiredAccess,
+    );
+  } catch (error) {
+    throw new Error('WORKSHOP_REMOTE_PREFLIGHT_TARGET_MISMATCH', {
+      cause: error,
+    });
   }
 
   const journalRows = state.journalExists
@@ -367,32 +379,43 @@ async function main(): Promise<void> {
     idle_in_transaction_session_timeout: 30_000,
     application_name: `daoyuan-workshop-preflight-${target}`,
   });
-  let client: PoolClient | undefined;
-  let failed = false;
   try {
-    client = await pool.connect();
-    const evidence = await readWorkshopRemoteDatabasePreflight(
-      adaptPoolClient(client),
-      {
+    const evidence = await withNeonPoolClient<PoolClient>(
+      pool,
+      (client) => readWorkshopRemoteDatabasePreflight(
+        adaptPoolClient(client),
+        {
         target,
         expectedDatabaseName: connection.databaseName,
         providerProjectId,
-      },
+        },
+      ),
     );
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-  } catch {
-    failed = true;
-    process.stderr.write('Workshop remote database preflight failed.\n');
+  } catch (error) {
+    const failure = projectWorkshopRebaselineError(error, {
+      fallbackCode: 'REMOTE_PREFLIGHT_FAILED',
+      schemaCode: 'REMOTE_PREFLIGHT_RESULT_INVALID',
+    });
+    process.stderr.write(
+      `Workshop remote database preflight failed: ${
+        formatWorkshopRebaselineFailure(failure)
+      }.\n`,
+    );
     process.exitCode = 1;
-  } finally {
-    client?.release(failed);
-    await pool.end();
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch(() => {
-    process.stderr.write('Workshop remote database preflight cleanup failed.\n');
+  await main().catch((error: unknown) => {
+    const failure = projectWorkshopRebaselineError(error, {
+      fallbackCode: 'REMOTE_PREFLIGHT_CLEANUP_FAILED',
+    });
+    process.stderr.write(
+      `Workshop remote database preflight cleanup failed: ${
+        formatWorkshopRebaselineFailure(failure)
+      }.\n`,
+    );
     process.exitCode = 1;
   });
 }

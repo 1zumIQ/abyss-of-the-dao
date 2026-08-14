@@ -1126,6 +1126,7 @@ function CharacterModalShellContent({
     'c-character-modal--fg',
     'c-character-modal--route',
     isCollapsed && 'is-collapsed',
+    (isCollapsing || isExpanding) && 'is-media-resizing',
     isExpanding && 'is-expanding',
     animState !== 'is-resetting'
       && animState !== 'is-exit-left-swipe'

@@ -3,9 +3,10 @@ import 'server-only';
 import type { DraftAssetV1 } from '@/modules/content/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
+  workshopPackages,
 } from '@/platform/database/schema';
 import { and, asc, eq } from 'drizzle-orm';
 
@@ -30,31 +31,28 @@ export async function loadInheritedReleaseValidationProjection(
 ): Promise<InheritedReleaseValidationProjection | null> {
   const [base] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
-    submissionId: workshopPackageReleases.submissionId,
+    submissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
     packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
+    packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
     environment: workshopPackageReleases.environment,
     contentHash: workshopPackageReleases.contentHash,
-    authoringSnapshotHash: workshopPackageReleases.authoringSnapshotHash,
+    authoringSnapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
     snapshotReleaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
-    snapshotPackageRecordId: workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+    snapshotPackageRecordId: workshopPackageReleases.packageRecordId,
     sourceSubmissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
     sourceContentHash: workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
     snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
     snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
   }).from(workshopPackageReleases).innerJoin(
     workshopPackageReleaseAuthoringSnapshots,
-    and(
-      eq(
-        workshopPackageReleaseAuthoringSnapshots.releaseId,
-        workshopPackageReleases.releaseId,
-      ),
-      eq(
-        workshopPackageReleaseAuthoringSnapshots.packageRecordId,
-        workshopPackageReleases.packageRecordId,
-      ),
+    eq(
+      workshopPackageReleaseAuthoringSnapshots.releaseId,
+      workshopPackageReleases.releaseId,
     ),
+  ).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
   ).where(and(
     eq(workshopPackageReleases.releaseId, input.baseReleaseId),
     eq(workshopPackageReleases.packageRecordId, input.packageRecordId),
@@ -62,20 +60,20 @@ export async function loadInheritedReleaseValidationProjection(
   if (!base) return null;
 
   const releaseAssets = await transaction.select({
-    assetId: workshopPackageReleaseAssets.assetId,
-    label: workshopPackageReleaseAssets.label,
-    virtualPath: workshopPackageReleaseAssets.virtualPath,
-    blobId: workshopPackageReleaseAssets.blobId,
-    sha256: workshopPackageReleaseAssets.sha256,
-    normalizerVersion: workshopPackageReleaseAssets.normalizerVersion,
-    mimeType: workshopPackageReleaseAssets.mimeType,
-    width: workshopPackageReleaseAssets.width,
-    height: workshopPackageReleaseAssets.height,
-    byteLength: workshopPackageReleaseAssets.byteLength,
-  }).from(workshopPackageReleaseAssets).where(and(
-    eq(workshopPackageReleaseAssets.releaseId, input.baseReleaseId),
-    eq(workshopPackageReleaseAssets.packageRecordId, input.packageRecordId),
-  )).orderBy(asc(workshopPackageReleaseAssets.assetId)).for('share');
+    assetId: workshopPackageReleaseAssetLineage.assetId,
+    label: workshopPackageReleaseAssetLineage.label,
+    virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    sha256: workshopPackageReleaseAssetLineage.sha256,
+    normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+  }).from(workshopPackageReleaseAssetLineage).where(and(
+    eq(workshopPackageReleaseAssetLineage.releaseId, input.baseReleaseId),
+    eq(workshopPackageReleaseAssetLineage.packageRecordId, input.packageRecordId),
+  )).orderBy(asc(workshopPackageReleaseAssetLineage.assetId)).for('share');
 
   return projectInheritedReleaseValidationSources({
     packageRecordId: input.packageRecordId,

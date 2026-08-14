@@ -1,332 +1,280 @@
-import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  copyFile,
-  mkdir,
   mkdtemp,
-  readFile,
-  readdir,
   rm,
-  writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { z } from 'zod';
 
-import { parseCliOptions } from '@daoyuan/cli/parse';
-
-import {
-  compareWorkshopCatalogManifests,
-  createWorkshopCatalogManifest,
-  normalizeWorkshopCatalogForPrelaunchParity,
-  readWorkshopCatalog,
-  summarizeWorkshopCatalog,
-  workshopFunctionSearchPathConfiguration,
-} from '../testing/database-catalog';
 import {
   assertCatalogReaderProvenance,
   assertCatalogRuntimeProvenance,
   assertEmbeddedPostgresVersion,
-  normalizeEmbeddedPostgresVersion,
   readCatalogRuntimeProvenance,
-  refreshCatalogRuntimeReference,
-  type CatalogRuntimeReference,
 } from '../testing/catalog-runtime-provenance';
-import { workshopPrelaunchCatalogReference } from '../testing/database-catalog-reference';
+import {
+  compareWorkshopCatalogManifests,
+  createWorkshopCatalogManifest,
+  readWorkshopCatalog,
+  summarizeWorkshopCatalog,
+  type WorkshopCatalog,
+  type WorkshopCatalogManifest,
+} from '../testing/database-catalog';
+import {
+  readWorkshopConsolidationReference,
+  type WorkshopConsolidationReference,
+} from '../testing/database-consolidation-reference';
+import {
+  freezeWorkshopMigrationLineage,
+  verifyPGliteCurrentLineage,
+  verifyWorkshopCatalogPolicy,
+} from './current-lineage-verifier';
+import {
+  materializePinnedWorkshopConsolidationSource,
+} from './pinned-consolidation-source';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '../../../..');
-const candidateMigrationsFolder = resolve(scriptDirectory, '../../drizzle');
-const execFileAsync = promisify(execFile);
-
-const journalSchema = z.object({
-  version: z.string(),
-  dialect: z.literal('postgresql'),
-  entries: z.array(z.object({
-    idx: z.number().int().nonnegative(),
-    version: z.string(),
-    when: z.number().int().positive(),
-    tag: z.string(),
-    breakpoints: z.boolean(),
-  })),
-});
-const functionConfigurationSchema = z.object({
-  configuration: z.string().nullable(),
-  security_definer: z.boolean(),
-});
+const countRowSchema = z.object({ count: z.number().int().nonnegative() });
+const triggerRowSchema = z.object({
+  table_name: z.string().min(1),
+  trigger_name: z.string().min(1),
+  definition: z.string().min(1),
+}).passthrough();
 const serverVersionRowSchema = z.object({ server_version: z.string() });
 
-function sha256(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
+function sha256(value: string | Uint8Array): string {
+  return createHash('sha256').update(value).digest('hex');
 }
 
-function waitForProcess(
-  process: ReturnType<typeof spawn>,
-  label: string,
-): Promise<void> {
-  return new Promise((resolveProcess, rejectProcess) => {
-    process.once('error', rejectProcess);
-    process.once('exit', (code, signal) => {
-      if (code === 0) {
-        resolveProcess();
-        return;
-      }
-      rejectProcess(new Error(
-        `${label} failed with ${signal === null ? `exit ${code}` : signal}`,
-      ));
-    });
-  });
-}
-
-async function extractReferenceLineage(destination: string): Promise<void> {
-  const archive = spawn('git', [
-    'archive',
-    '--format=tar',
-    workshopPrelaunchCatalogReference.source.commit,
-    'apps/workshop/drizzle',
-  ], {
-    cwd: repositoryRoot,
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  const extract = spawn('tar', ['-xf', '-', '-C', destination], {
-    stdio: ['pipe', 'inherit', 'inherit'],
-  });
-  if (!archive.stdout || !extract.stdin) {
-    throw new Error('Unable to connect the Git archive to the temporary extractor');
+function assertJsonEqual(
+  actual: unknown,
+  expected: unknown,
+  message: string,
+): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(message);
   }
-  archive.stdout.pipe(extract.stdin);
-  await Promise.all([
-    waitForProcess(archive, 'git archive'),
-    waitForProcess(extract, 'tar extraction'),
-  ]);
 }
 
-async function createCatalog(
+async function applyPGliteLineage(
   migrationsFolder: string,
   expectedEmbeddedPostgres: string,
-  verifyEmbedded: boolean,
 ): Promise<Readonly<{
-  catalog: Awaited<ReturnType<typeof readWorkshopCatalog>>;
-  embeddedPostgresVersion: string;
+  catalog: WorkshopCatalog;
+  firstApplyCount: number;
+  secondApplyCount: number;
 }>> {
   const database = new PGlite();
+  const migrationOptions = {
+    migrationsFolder,
+    migrationsSchema: 'drizzle',
+    migrationsTable: '__workshop_migrations',
+  } as const;
   try {
-    await migrate(drizzle(database), {
-      migrationsFolder,
-      migrationsSchema: 'drizzle',
-      migrationsTable: '__workshop_migrations',
-    });
-    const rows = await database.query('SHOW server_version');
-    const embeddedPostgresVersion = serverVersionRowSchema.parse(
-      rows.rows[0],
-    ).server_version;
-    if (verifyEmbedded) {
-      assertEmbeddedPostgresVersion(
-        embeddedPostgresVersion,
-        expectedEmbeddedPostgres,
-      );
+    await migrate(drizzle(database), migrationOptions);
+    const firstCount = countRowSchema.parse((await database.query(`
+      select count(*)::int as count from drizzle.__workshop_migrations
+    `)).rows[0]).count;
+    await migrate(drizzle(database), migrationOptions);
+    const secondCount = countRowSchema.parse((await database.query(`
+      select count(*)::int as count from drizzle.__workshop_migrations
+    `)).rows[0]).count;
+    if (secondCount !== firstCount) {
+      throw new Error('Pinned source second migration apply was not a no-op');
     }
+    const serverVersion = serverVersionRowSchema.parse(
+      (await database.query('SHOW server_version')).rows[0],
+    ).server_version;
+    assertEmbeddedPostgresVersion(serverVersion, expectedEmbeddedPostgres);
     return {
       catalog: await readWorkshopCatalog(database),
-      embeddedPostgresVersion,
+      firstApplyCount: firstCount,
+      secondApplyCount: secondCount - firstCount,
     };
   } finally {
     await database.close();
   }
 }
 
-async function createInitialCandidateLineage(destination: string): Promise<void> {
-  const candidateJournal = journalSchema.parse(JSON.parse(
-    await readFile(
-      resolve(candidateMigrationsFolder, 'meta/_journal.json'),
-      'utf8',
-    ),
-  ) as unknown);
-  const initialEntries = candidateJournal.entries.slice(0, 2);
-  if (
-    initialEntries[0]?.tag.endsWith('_workshop_database_baseline') !== true
-    || initialEntries[1]?.tag.endsWith('_workshop_database_integrity') !== true
-  ) {
-    throw new Error('Candidate initial rebaseline pair is missing or reordered');
-  }
+function verifyTargetColumnsAndTriggers(
+  catalog: WorkshopCatalog,
+  manifest: WorkshopCatalogManifest,
+  reference: WorkshopConsolidationReference,
+): void {
+  assertJsonEqual(
+    manifest.columns,
+    reference.target.columns,
+    'Target column-level catalog manifest differs from its reference',
+  );
 
-  await mkdir(resolve(destination, 'meta'), { recursive: true });
-  await Promise.all(initialEntries.map(({ tag }) =>
-    copyFile(
-      resolve(candidateMigrationsFolder, `${tag}.sql`),
-      resolve(destination, `${tag}.sql`),
-    )));
-  await writeFile(
-    resolve(destination, 'meta/_journal.json'),
-    `${JSON.stringify({
-      ...candidateJournal,
-      entries: initialEntries,
-    }, null, 2)}\n`,
+  const triggerManifest = new Map(
+    manifest.triggers.map((entry) => [entry.key, entry.sha256]),
+  );
+  const functionNames = new Set(manifest.functions.map(({ key }) => {
+    const parsed = z.tuple([z.string(), z.string()]).parse(
+      JSON.parse(key) as unknown,
+    );
+    return parsed[0];
+  }));
+  const actualCalls = catalog.triggers.map((canonicalRow) => {
+    const row = triggerRowSchema.parse(JSON.parse(canonicalRow) as unknown);
+    const key = JSON.stringify([row.table_name, row.trigger_name]);
+    const callsFunction = /EXECUTE FUNCTION ([^(]+)\(\)$/u
+      .exec(row.definition)?.[1];
+    if (!callsFunction || !functionNames.has(callsFunction)) {
+      throw new Error(`Target trigger has an invalid call relation: ${key}`);
+    }
+    const triggerSha256 = triggerManifest.get(key);
+    if (!triggerSha256) {
+      throw new Error(`Target trigger is absent from its manifest: ${key}`);
+    }
+    return {
+      key,
+      sha256: triggerSha256,
+      tableName: row.table_name,
+      triggerName: row.trigger_name,
+      callsFunction,
+    };
+  });
+  const expectedCalls = reference.target.retainedTriggers.map((trigger) => ({
+    key: trigger.key,
+    sha256: trigger.sha256,
+    tableName: trigger.tableName,
+    triggerName: trigger.triggerName,
+    callsFunction: trigger.callsFunction,
+  }));
+  assertJsonEqual(
+    actualCalls,
+    expectedCalls,
+    'Retained trigger manifest or call relation differs from its reference',
   );
 }
 
 async function main(): Promise<void> {
-  const options = parseCliOptions({
-    name: 'db:verify-rebaseline',
-    args: process.argv.slice(2),
-    options: ['--refresh'],
-    unknownError: 'Usage: pnpm db:verify-rebaseline [--refresh]',
-  });
-  const refresh = options.refresh === true;
+  if (process.argv.length !== 2) {
+    throw new Error('Usage: pnpm db:verify-rebaseline');
+  }
+  const reference = await readWorkshopConsolidationReference();
+  await assertCatalogReaderProvenance(
+    resolve(repositoryRoot, reference.generator.sourcePath),
+    reference.generator.sourceSha256,
+  );
+  assertCatalogRuntimeProvenance(
+    await readCatalogRuntimeProvenance(),
+    reference.runtime,
+  );
+
   const temporaryDirectory = await mkdtemp(
-    join(tmpdir(), 'daoyuan-workshop-catalog-reference-'),
+    join(tmpdir(), 'daoyuan-workshop-consolidation-'),
   );
   try {
-    const reference = workshopPrelaunchCatalogReference;
-    const referenceFilePath = resolve(
-      scriptDirectory,
-      '../testing/database-catalog-reference.ts',
+    const pinnedSource = await materializePinnedWorkshopConsolidationSource(
+      temporaryDirectory,
+      reference,
     );
-    const treeResult = await execFileAsync(
-      'git',
-      ['rev-parse', `${reference.source.commit}:apps/workshop/drizzle`],
-      { cwd: repositoryRoot },
+    const source = await applyPGliteLineage(
+      pinnedSource.migrationsFolder,
+      reference.runtime.embeddedPostgres,
     );
-    if (treeResult.stdout.trim() !== reference.source.migrationsTreeOid) {
-      throw new Error('Pinned reference migration tree does not match its fixture');
+    if (source.firstApplyCount !== reference.source.journal.entryCount) {
+      throw new Error('Pinned source apply count differs from its reference');
     }
 
-    await assertCatalogReaderProvenance(
-      resolve(repositoryRoot, reference.generator.sourcePath),
-      reference.generator.sourceSha256,
-    );
-    const runtimeProvenance = await readCatalogRuntimeProvenance();
-    if (!refresh) {
-      assertCatalogRuntimeProvenance(runtimeProvenance, reference.runtime);
-    }
-
-    await extractReferenceLineage(temporaryDirectory);
-    const referenceMigrationsFolder = resolve(
+    const targetLineage = await freezeWorkshopMigrationLineage(resolve(
       temporaryDirectory,
-      'apps/workshop/drizzle',
-    );
-    const candidateInitialMigrationsFolder = resolve(
-      temporaryDirectory,
-      'candidate-initial-rebaseline',
-    );
-    await createInitialCandidateLineage(candidateInitialMigrationsFolder);
-    const referenceSqlFiles = (await readdir(referenceMigrationsFolder))
-      .filter((name) => name.endsWith('.sql'));
-    if (referenceSqlFiles.length !== reference.source.sqlFileCount) {
-      throw new Error('Pinned reference SQL count does not match its fixture');
-    }
-
-    const journalBytes = await readFile(resolve(
-      temporaryDirectory,
-      reference.source.journal.path,
+      'target-lineage',
     ));
-    if (sha256(journalBytes) !== reference.source.journal.sha256) {
-      throw new Error('Pinned reference journal hash does not match its fixture');
+    if (targetLineage.journalSha256 !== reference.target.journalSha256) {
+      throw new Error('Target migration journal differs from its reference');
     }
-    const journal = journalSchema.parse(
-      JSON.parse(journalBytes.toString('utf8')) as unknown,
+    const targetPlan = targetLineage.plan.map(({ tag, hash }) => ({
+      tag,
+      sha256: hash,
+    }));
+    assertJsonEqual(
+      targetPlan,
+      reference.target.migrations,
+      'Target migration pair differs from its reference',
     );
-    if (journal.entries.length !== reference.source.journal.entryCount) {
-      throw new Error('Pinned reference journal count does not match its fixture');
-    }
+    const target = await verifyPGliteCurrentLineage(targetLineage);
 
-    const waterlineBytes = await readFile(resolve(
-      temporaryDirectory,
-      reference.source.waterline.path,
-    ));
-    const waterlineSha256 = sha256(waterlineBytes);
-    if (waterlineSha256 !== reference.source.waterline.sha256) {
-      throw new Error('Pinned reference migration hash does not match its fixture');
+    const sourceManifest = createWorkshopCatalogManifest(source.catalog);
+    const targetManifest = createWorkshopCatalogManifest(target.catalog);
+    const sourceSummary = summarizeWorkshopCatalog(source.catalog);
+    const targetSummary = summarizeWorkshopCatalog(target.catalog);
+    assertJsonEqual(
+      sourceSummary,
+      reference.source.catalogSummary,
+      'Pinned source catalog summary differs from its reference',
+    );
+    if (sha256(JSON.stringify(sourceManifest))
+        !== reference.source.catalogManifestSha256) {
+      throw new Error('Pinned source catalog manifest differs from its reference');
     }
+    assertJsonEqual(
+      targetSummary,
+      reference.target.catalogSummary,
+      'Target catalog summary differs from its reference',
+    );
+    if (targetSummary.tables.count !== 42) {
+      throw new Error(`Target catalog has ${targetSummary.tables.count} tables; expected 42`);
+    }
+    if (sha256(JSON.stringify(targetManifest))
+        !== reference.target.catalogManifestSha256) {
+      throw new Error('Target catalog manifest differs from its reference');
+    }
+    verifyTargetColumnsAndTriggers(
+      target.catalog,
+      targetManifest,
+      reference,
+    );
 
-    const [rawReferenceCatalog, rawCandidateCatalog] = await Promise.all([
-      createCatalog(
-        referenceMigrationsFolder,
-        reference.runtime.embeddedPostgres,
-        !refresh,
-      ),
-      createCatalog(
-        candidateInitialMigrationsFolder,
-        reference.runtime.embeddedPostgres,
-        !refresh,
-      ),
-    ]);
-    const embeddedPostgresVersion =
-      rawReferenceCatalog.embeddedPostgresVersion;
-    const unhardenedFunctions = rawCandidateCatalog.catalog.functions.filter(
-      (canonicalRow) => {
-        const functionConfiguration = functionConfigurationSchema.parse(
-          JSON.parse(canonicalRow) as unknown,
-        );
-        return functionConfiguration.configuration
-            !== workshopFunctionSearchPathConfiguration
-          || functionConfiguration.security_definer;
-      },
-    );
-    if (unhardenedFunctions.length > 0) {
-      throw new Error(
-        `${unhardenedFunctions.length} candidate functions violate invoker/search_path policy`,
-      );
-    }
-    const referenceCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-      rawReferenceCatalog.catalog,
-    );
-    const candidateCatalog = normalizeWorkshopCatalogForPrelaunchParity(
-      rawCandidateCatalog.catalog,
-    );
-    const referenceSummary = summarizeWorkshopCatalog(referenceCatalog);
-    const candidateSummary = summarizeWorkshopCatalog(candidateCatalog);
-    if (
-      JSON.stringify(referenceSummary)
-      !== JSON.stringify(reference.summary)
-    ) {
-      throw new Error('Pinned reference catalog does not match its fixture');
-    }
-    const referenceManifest = createWorkshopCatalogManifest(referenceCatalog);
-    const candidateManifest = createWorkshopCatalogManifest(candidateCatalog);
     const differences = compareWorkshopCatalogManifests(
-      referenceManifest,
-      candidateManifest,
+      sourceManifest,
+      targetManifest,
     );
-    if (differences.length > 0) {
-      throw new Error(
-        `Candidate catalog has ${differences.length} object differences:\n${
-          JSON.stringify(differences.slice(0, 20), null, 2)
-        }`,
-      );
+    if (differences.length !== reference.reviewedDifferences.count) {
+      throw new Error('Consolidation difference count differs from its review');
     }
-
-    let runtimeEvidence: CatalogRuntimeReference = reference.runtime;
-    if (refresh) {
-      runtimeEvidence = {
-        ...runtimeProvenance,
-        embeddedPostgres: normalizeEmbeddedPostgresVersion(
-          embeddedPostgresVersion,
-        ),
-      };
-      await refreshCatalogRuntimeReference(
-        referenceFilePath,
-        reference,
-        runtimeEvidence,
-      );
+    if (sha256(JSON.stringify(differences))
+        !== reference.reviewedDifferences.sha256) {
+      throw new Error('Consolidation difference manifest hash differs from its review');
     }
+    assertJsonEqual(
+      differences,
+      reference.reviewedDifferences.entries,
+      'Consolidation has an unreviewed source-to-target catalog difference',
+    );
 
+    const policy = verifyWorkshopCatalogPolicy(target.catalog);
     process.stdout.write(`${JSON.stringify({
-      source: reference.source,
-      generator: reference.generator,
-      runtime: runtimeEvidence,
-      waterlineSha256,
-      referenceSummary,
-      candidateSummary,
-      catalogDifferenceCount: differences.length,
-      hardenedFunctionCount: rawCandidateCatalog.catalog.functions.length,
-      equivalent: true,
+      contractVersion: reference.contractVersion,
+      source: {
+        ...reference.source,
+        firstApplyCount: source.firstApplyCount,
+        secondApplyCount: source.secondApplyCount,
+      },
+      target: {
+        migrations: reference.target.migrations,
+        firstApplyCount: target.evidence.firstApplyCount,
+        secondApplyCount: target.evidence.secondApplyCount,
+        catalogSummary: targetSummary,
+        catalogManifestSha256: reference.target.catalogManifestSha256,
+        columnManifestCount: reference.target.columns.length,
+        retainedTriggerCount: reference.target.retainedTriggers.length,
+        policy,
+      },
+      reviewedDifferenceCount: differences.length,
+      reviewedDifferenceManifestSha256: reference.reviewedDifferences.sha256,
+      ownershipAclAndDefaultPrivilegesCovered: true,
+      equivalentToReviewedConsolidationTarget: true,
     }, null, 2)}\n`);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -335,6 +283,6 @@ async function main(): Promise<void> {
 
 void main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`Workshop catalog verification failed: ${message}\n`);
+  process.stderr.write(`Workshop consolidation verification failed: ${message}\n`);
   process.exitCode = 1;
 });

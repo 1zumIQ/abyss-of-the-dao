@@ -425,7 +425,16 @@ insert into workshop_registry_publication_requests (
   'snapshot_renewal',
   'pg17:concurrent-renewal',
   statement_timestamp(),
-  '{"schemaVersion":1,"data":{"kind":"snapshot_renewal"}}'::jsonb,
+  jsonb_build_object(
+    'schemaVersion', 3,
+    'data', jsonb_build_object(
+      'kind', 'snapshot_renewal',
+      'indexIdentity', jsonb_build_object(
+        'sha256', ${sqlLiteral('d'.repeat(64))},
+        'byteLength', 4096
+      )
+    )
+  ),
   ${sqlLiteral('d'.repeat(64))}
 );
 `,

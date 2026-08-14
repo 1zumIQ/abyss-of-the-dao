@@ -21,6 +21,7 @@ type FakeTarget = {
   serverVersionNum: string;
   currentSchema: string | null;
   currentDatabase: string;
+  currentRole: string;
   inRecovery: boolean;
   transactionReadOnly: 'on' | 'off';
   hasPublicUsage: boolean;
@@ -60,6 +61,7 @@ class FakeMigrationSession implements WorkshopMigrationSession {
     serverVersionNum: '170010',
     currentSchema: 'public',
     currentDatabase: 'workshop_preview',
+    currentRole: 'workshop_owner',
     inRecovery: false,
     transactionReadOnly: 'off',
     hasPublicUsage: true,

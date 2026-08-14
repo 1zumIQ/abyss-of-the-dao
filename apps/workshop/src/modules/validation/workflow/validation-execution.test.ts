@@ -10,6 +10,7 @@ const input = validationExecutionWorkflowInputCodec.encode({ validationRunId });
 
 const {
   executeValidationRunStep,
+  reportValidationWorkflowTerminalFailureStep,
   settleValidationRunStep,
 } = vi.hoisted(() => ({
   executeValidationRunStep: vi.fn<
@@ -18,6 +19,9 @@ const {
   settleValidationRunStep: vi.fn<
     (...arguments_: unknown[]) => Promise<unknown>
   >(),
+  reportValidationWorkflowTerminalFailureStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<boolean> => true,
+  ),
 }));
 
 vi.mock('workflow', () => ({
@@ -26,6 +30,7 @@ vi.mock('workflow', () => ({
 
 vi.mock('./steps', () => ({
   executeValidationRunStep,
+  reportValidationWorkflowTerminalFailureStep,
   settleValidationRunStep,
 }));
 
@@ -40,6 +45,8 @@ beforeAll(async () => {
 beforeEach(() => {
   executeValidationRunStep.mockReset();
   settleValidationRunStep.mockReset();
+  reportValidationWorkflowTerminalFailureStep.mockReset();
+  reportValidationWorkflowTerminalFailureStep.mockResolvedValue(true);
 });
 
 describe('validation durable Workflow orchestration', () => {
@@ -74,5 +81,7 @@ describe('validation durable Workflow orchestration', () => {
     })).rejects.toThrow('durable boundary is invalid');
     expect(executeValidationRunStep).not.toHaveBeenCalled();
     expect(settleValidationRunStep).not.toHaveBeenCalled();
+    expect(reportValidationWorkflowTerminalFailureStep)
+      .toHaveBeenCalledExactlyOnceWith({ kind: 'UnknownFailure' });
   });
 });

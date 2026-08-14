@@ -17,7 +17,8 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPublicationAttempts,
-  workshopReleasePublicationObjects,
+  workshopReleasePublicationLineage,
+  workshopReleasePublicationObjectLineage,
   workshopReleasePublications,
 } from '@/platform/database/schema';
 
@@ -70,14 +71,11 @@ export async function readStatementTimestamp(
   return z.coerce.date().parse(row?.timestamp).toISOString();
 }
 
-export type PublicationRow = typeof workshopReleasePublications.$inferSelect;
+export type PublicationRow = typeof workshopReleasePublicationLineage.$inferSelect;
 export type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
-export type ObjectRow = typeof workshopReleasePublicationObjects.$inferSelect;
+export type ObjectRow = typeof workshopReleasePublicationObjectLineage.$inferSelect;
 
 export function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead['buildPlan'] {
-  if (row.executionSchemaVersion !== 2) {
-    throw new TypeError('Publication build plan relational identity is invalid');
-  }
   const plan = requireExecutablePublicationBuildPlan(
     decodePersistedPublicationBuildPlan(row.inputEnvelope, row.inputHash).data,
   );
@@ -238,10 +236,19 @@ export async function lockPublication(
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
 ): Promise<PublicationRow | null> {
-  const [row] = await transaction.select().from(workshopReleasePublications).where(eq(
+  const [locked] = await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+  }).from(workshopReleasePublications).where(eq(
     workshopReleasePublications.releasePublicationId,
     releasePublicationId,
   )).for('update');
+  if (!locked) return null;
+  const [row] = await transaction.select().from(
+    workshopReleasePublicationLineage,
+  ).where(eq(
+    workshopReleasePublicationLineage.releasePublicationId,
+    releasePublicationId,
+  ));
   return row ?? null;
 }
 

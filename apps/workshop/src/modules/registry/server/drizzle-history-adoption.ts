@@ -15,6 +15,7 @@ import {
   workshopPackageVersionWorkflows,
   workshopPublicationAttempts,
   workshopRegistryHeads,
+  workshopRegistryHeadProjection,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
@@ -67,7 +68,7 @@ type AdoptionRows = Readonly<{
   )[];
   objects: readonly (typeof workshopRegistryObjects.$inferSelect)[];
   snapshots: readonly (typeof workshopRegistrySnapshots.$inferSelect)[];
-  heads: readonly (typeof workshopRegistryHeads.$inferSelect)[];
+  heads: readonly (typeof workshopRegistryHeadProjection.$inferSelect)[];
   releaseStates: readonly (
     typeof workshopPackageReleaseRegistryStates.$inferSelect
   )[];
@@ -113,7 +114,7 @@ async function readAdoptionRows(
     transaction.select().from(workshopRegistryPublicationRequests).limit(2),
     transaction.select().from(workshopRegistryObjects).limit(2),
     transaction.select().from(workshopRegistrySnapshots).limit(2),
-    transaction.select().from(workshopRegistryHeads).limit(2),
+    transaction.select().from(workshopRegistryHeadProjection).limit(2),
     transaction.select().from(workshopPackageReleaseRegistryStates).limit(1),
   ]);
   return Object.freeze({
@@ -298,7 +299,7 @@ function isExactAdoption(
     && snapshot.indexPathname === candidate.index.pathname
     && snapshot.indexSha256 === candidate.index.sha256
     && snapshot.indexByteLength === candidate.index.byteLength
-    && snapshot.status === 'current'
+    && snapshot.status === 'published'
     && canonicalEqual(snapshot.descriptorEnvelope, candidate.descriptor)
     && snapshot.descriptorHash === candidate.descriptorHash
     && snapshot.signatureAlgorithm === 'Ed25519'
@@ -307,11 +308,9 @@ function isExactAdoption(
     && sameInstant(snapshot.descriptorExpiresAt, descriptorExpiresAt)
     && snapshot.expectedCurrentEtag === null
     && snapshot.expectedHeadRevision === null
-    && snapshot.currentEtag === candidate.currentEtag
+    && snapshot.publishedPointerEtag === candidate.currentEtag
     && sameInstant(snapshot.objectsVerifiedAt, candidate.index.uploadedAt)
-    && sameInstant(snapshot.pointerSwitchedAt, candidate.currentUploadedAt)
     && sameInstant(snapshot.publishedAt, candidate.currentUploadedAt)
-    && snapshot.supersededAt === null
     && snapshot.failedAt === null
     && snapshot.failureEnvelope === null
     && snapshot.failureHash === null
@@ -494,9 +493,8 @@ async function insertAdoption(
   const [currentSnapshot] = await transaction.update(
     workshopRegistrySnapshots,
   ).set({
-    status: 'current',
-    currentEtag: candidate.currentEtag,
-    pointerSwitchedAt: completedAt,
+    status: 'published',
+    publishedPointerEtag: candidate.currentEtag,
     publishedAt: completedAt,
     updatedAt: transitionAt(4),
   }).where(eq(
@@ -508,13 +506,7 @@ async function insertAdoption(
   }
   await transaction.insert(workshopRegistryHeads).values({
     trustDomain: candidate.trustDomain,
-    environment: candidate.environment,
     snapshotId,
-    generation,
-    indexPathname: candidate.index.pathname,
-    indexSha256: candidate.index.sha256,
-    descriptorHash: candidate.descriptorHash,
-    currentEtag: candidate.currentEtag,
     revision: 0,
     updatedAt: transitionAt(5),
   });

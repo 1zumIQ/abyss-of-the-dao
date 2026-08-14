@@ -16,9 +16,9 @@ import {
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
+  workshopPackageReleaseLineage,
   workshopPackageReleases,
   workshopPackages,
-  workshopRegistryHeads,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
@@ -36,6 +36,7 @@ import {
   canonicalEqual,
   claimInputSchema,
   decodeObjectRow,
+  decodeHeadRow,
   decodeRequestRow,
   ensureExactEnvironment,
   fenceSchema,
@@ -46,6 +47,7 @@ import {
   persistenceError,
   prepareInputSchema,
   readRequestByIdempotencyKeyRow,
+  readHeadRow,
   readRequestRow,
   releasePackageRelationIds,
   renewInputSchema,
@@ -479,11 +481,14 @@ export async function prepareRequest(
           : 'Registry maintenance requires an empty serialized publication queue',
       );
     }
-    const [maintenanceHead] = await transaction.select()
-      .from(workshopRegistryHeads)
-      .where(eq(workshopRegistryHeads.environment, input.environment))
-      .limit(1)
-      .for('update');
+    const maintenanceHeadRow = await readHeadRow(
+      transaction,
+      input.environment,
+      true,
+    );
+    const maintenanceHead = maintenanceHeadRow === null
+      ? undefined
+      : decodeHeadRow(maintenanceHeadRow);
     if (
       input.expectedHeadDescriptorHash === null
         ? maintenanceHead !== undefined
@@ -506,7 +511,7 @@ export async function prepareRequest(
         eq(workshopRegistrySnapshots.snapshotId, maintenanceHead.snapshotId),
       ).limit(1).for('share');
       if (
-        maintenanceSnapshot?.status !== 'current'
+        maintenanceSnapshot?.status !== 'published'
         || maintenanceSnapshot.indexSha256 !== normalized.source.indexIdentity.sha256
         || maintenanceSnapshot.indexByteLength
           !== normalized.source.indexIdentity.byteLength
@@ -523,18 +528,18 @@ export async function prepareRequest(
     normalized.source.kind === 'release_yanked'
     || normalized.source.kind === 'release_restored'
   ) {
-    const [release] = await transaction.select({
-      packageRecordId: workshopPackageReleases.packageRecordId,
-      packageId: workshopPackageReleases.packageId,
-      version: workshopPackageReleases.version,
-      yankedAt: workshopPackageReleases.yankedAt,
-      availabilityRevision: workshopPackageReleases.availabilityRevision,
-      availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
-      artifactPathname: workshopPackageReleases.artifactPathname,
+    const [lockedRelease] = await transaction.select({
+      releaseId: workshopPackageReleases.releaseId,
     }).from(workshopPackageReleases).where(and(
       eq(workshopPackageReleases.releaseId, normalized.source.releaseId),
       eq(workshopPackageReleases.packageRecordId, lineage.packageRecordId!),
     )).limit(1).for('share');
+    const [release] = lockedRelease
+      ? await transaction.select().from(workshopPackageReleaseLineage).where(eq(
+          workshopPackageReleaseLineage.releaseId,
+          lockedRelease.releaseId,
+        ))
+      : [];
     if (
       release === undefined
       || release.packageId !== normalized.source.packageId

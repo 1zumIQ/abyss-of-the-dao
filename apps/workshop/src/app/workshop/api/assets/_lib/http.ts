@@ -1,17 +1,33 @@
 import 'server-only';
 
 import {
-  WorkshopImageError,
+  isAuthenticWorkshopImageError,
   workshopImageErrorCodeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
 import {
-  WorkshopImageRequestProtocolError,
+  isAuthenticWorkshopImageRequestProtocolError,
 } from '@/modules/assets/server/request-service';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
-  WorkshopBlobProtocolError,
+  isAuthenticWorkshopImageAssetRuntimeConfigurationError,
+} from '@/modules/assets/server/runtime';
+import {
+  isAuthenticWorkshopIdentityError,
+  workshopIdentityErrorCodeSchema,
+} from '@/modules/identity/domain';
+import {
+  isAuthenticWorkshopBlobProviderConfigurationError,
+  isAuthenticWorkshopBlobProtocolError,
 } from '@/platform/blob/server/errors';
+import {
+  isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
+} from '#workshop/provider/blob';
+import {
+  isAuthenticWorkshopDatabaseConfigurationError,
+} from '@/platform/database/contract';
+import {
+  isAuthenticWorkshopIdentityKeyConfigurationError,
+} from '@/modules/identity/server/config';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
@@ -22,6 +38,11 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import {
+  sanitizedWorkshopErrorSchema,
+  type SanitizedWorkshopError,
+  type WorkshopHttpFailureOutcome,
+} from '@/platform/observability';
 
 export const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_ASSET_JSON_MAX_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
@@ -109,6 +130,181 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   DRAFT_REVISION_CONFLICT: 409,
 });
 
+const protocolBoundarySchema = z.enum(['request', 'policy', 'provider']);
+const deploymentEnvironmentSchema = z.enum(['preview', 'production']);
+const assetConfigurationVariableSchema = z.enum([
+  'PUBLIC_SITE_ORIGIN',
+  'DAOYUAN_ENVIRONMENT',
+  'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+  'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
+  'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
+  'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
+  'DAOYUAN_WORKSHOP_UPLOAD_CALLBACK_HMAC_KEY',
+  'VERCEL_ENV',
+  'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+  'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+  'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+  'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+  'STORAGE_PREVIEW_DATABASE_URL',
+  'STORAGE_PROD_DATABASE_URL',
+  'WORKSHOP_DATABASE',
+]);
+const identityConfigurationVariableSchema = z.enum([
+  'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+  'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+]);
+const unknownAssetFailure = Object.freeze({
+  kind: 'UnknownFailure',
+} satisfies SanitizedWorkshopError);
+
+type ProjectedAssetFailure = Readonly<{
+  code: WorkshopAssetHttpErrorCode;
+  status: number;
+  error: SanitizedWorkshopError;
+}>;
+
+function parseAssetProjection(value: unknown): SanitizedWorkshopError {
+  const parsed = sanitizedWorkshopErrorSchema.safeParse(value);
+  return parsed.success ? Object.freeze(parsed.data) : unknownAssetFailure;
+}
+
+function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure {
+  try {
+    if (isAuthenticWorkshopImageError(error)) {
+      const parsedCode = workshopImageErrorCodeSchema.safeParse(error.code);
+      if (!parsedCode.success) throw new Error('Invalid image error projection');
+      return Object.freeze({
+        code: parsedCode.data,
+        status: imageErrorStatuses[parsedCode.data],
+        error: parseAssetProjection({
+          kind: 'WorkshopImageError',
+          code: parsedCode.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopIdentityError(error)) {
+      const parsedCode = workshopIdentityErrorCodeSchema.safeParse(error.code);
+      if (!parsedCode.success) throw new Error('Invalid identity error projection');
+      const response = parsedCode.data === 'AUTHENTICATION_REQUIRED'
+        ? { code: 'AUTHENTICATION_REQUIRED' as const, status: 401 }
+        : parsedCode.data === 'PROFILE_BANNED' || parsedCode.data === 'FORBIDDEN'
+          ? { code: 'FORBIDDEN' as const, status: 403 }
+          : { code: 'SERVICE_UNAVAILABLE' as const, status: 503 };
+      return Object.freeze({
+        ...response,
+        error: parseAssetProjection({
+          kind: 'WorkshopIdentityError',
+          code: parsedCode.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopImageRequestProtocolError(error)) {
+      const boundary = protocolBoundarySchema.safeParse(error.boundary);
+      if (!boundary.success || boundary.data === 'provider') {
+        throw new Error('Invalid image protocol projection');
+      }
+      return Object.freeze({
+        code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
+        status: boundary.data === 'request' ? 400 : 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopImageRequestProtocolError',
+          code: 'WORKSHOP_IMAGE_REQUEST_PROTOCOL_INVALID',
+          classification: boundary.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopBlobProtocolError(error)) {
+      const boundary = protocolBoundarySchema.safeParse(error.boundary);
+      if (!boundary.success) throw new Error('Invalid Blob protocol projection');
+      return Object.freeze({
+        code: boundary.data === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
+        status: boundary.data === 'request' ? 400 : 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopBlobProtocolError',
+          code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+          classification: boundary.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopImageAssetRuntimeConfigurationError(error)) {
+      const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
+      if (!variable.success) throw new Error('Invalid image configuration projection');
+      return Object.freeze({
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopImageAssetRuntimeConfigurationError',
+          code: 'WORKSHOP_IMAGE_ASSET_RUNTIME_CONFIGURATION_INVALID',
+          variableName: variable.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopBlobProviderRuntimeConfigurationError(error)) {
+      const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
+      const environment = deploymentEnvironmentSchema.safeParse(error.environment);
+      if (!variable.success) throw new Error('Invalid Blob configuration projection');
+      return Object.freeze({
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopBlobProviderConfigurationError',
+          code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
+          variableName: variable.data,
+          ...(environment.success ? { environment: environment.data } : {}),
+        }),
+      });
+    }
+    if (isAuthenticWorkshopDatabaseConfigurationError(error)) {
+      const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
+      const environment = deploymentEnvironmentSchema.safeParse(error.environment);
+      if (!variable.success || !environment.success) {
+        throw new Error('Invalid database configuration projection');
+      }
+      return Object.freeze({
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopDatabaseConfigurationError',
+          code: 'WORKSHOP_DATABASE_CONFIGURATION_INVALID',
+          variableName: variable.data,
+          environment: environment.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopIdentityKeyConfigurationError(error)) {
+      const variables = z.array(identityConfigurationVariableSchema).max(16)
+        .safeParse(error.invalidVariables);
+      if (!variables.success) throw new Error('Invalid identity configuration projection');
+      return Object.freeze({
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopIdentityKeyConfigurationError',
+          code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
+          invalidVariables: variables.data,
+        }),
+      });
+    }
+    if (isAuthenticWorkshopBlobProviderConfigurationError(error)) {
+      return Object.freeze({
+        code: 'SERVICE_UNAVAILABLE',
+        status: 503,
+        error: parseAssetProjection({
+          kind: 'WorkshopBlobProviderConfigurationError',
+          code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
+        }),
+      });
+    }
+  } catch {
+    // Unknown, hostile, or stale provider errors fail to the generic safe outcome.
+  }
+  return Object.freeze({
+    code: 'SERVICE_UNAVAILABLE',
+    status: 503,
+    error: unknownAssetFailure,
+  });
+}
+
 const transportMessages: Readonly<Record<
   z.infer<typeof transportErrorCodeSchema>,
   string
@@ -143,31 +339,20 @@ export function workshopAssetError(
   });
 }
 
+export function projectWorkshopAssetError(
+  error: unknown,
+): WorkshopHttpFailureOutcome {
+  const projected = projectKnownWorkshopAssetFailure(error);
+  return Object.freeze({
+    response: workshopAssetError(projected.code, projected.status),
+    code: projected.code,
+    status: projected.status,
+    errorProjection: projected.error,
+  });
+}
+
 export function mapWorkshopAssetError(error: unknown): Response {
-  if (error instanceof WorkshopImageError) {
-    return workshopAssetError(error.code, imageErrorStatuses[error.code]);
-  }
-  if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopAssetError('AUTHENTICATION_REQUIRED', 401);
-    }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopAssetError('FORBIDDEN', 403);
-    }
-  }
-  if (error instanceof WorkshopImageRequestProtocolError) {
-    return workshopAssetError(
-      error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-      error.boundary === 'request' ? 400 : 503,
-    );
-  }
-  if (error instanceof WorkshopBlobProtocolError) {
-    return workshopAssetError(
-      error.boundary === 'request' ? 'INVALID_REQUEST' : 'SERVICE_UNAVAILABLE',
-      error.boundary === 'request' ? 400 : 503,
-    );
-  }
-  return workshopAssetError('SERVICE_UNAVAILABLE', 503);
+  return projectWorkshopAssetError(error).response;
 }
 
 export type ParsedWorkshopAssetJson<Value> = ParsedWorkshopJson<Value>;

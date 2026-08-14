@@ -149,11 +149,13 @@ describe('PackageCoverControl', () => {
     mockedApi.deleteCover.mockResolvedValue({ revision: 8 });
   });
 
-  it('shows the accepted fallback copy and creates only the reserved cover path', async () => {
+  it('reveals the accepted fallback copy on demand and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
     expect(screen.getByText('未设置显式封面')).toBeTruthy();
-    expect(screen.getByText(/稳定排序的第一张图片/u)).toBeTruthy();
+    expect(screen.queryByText(/稳定排序的第一张图片/u)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查看公开封面说明' }));
+    expect(await screen.findByText(/稳定排序的第一张图片/u)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '上传' }));
     fireEvent.click(screen.getByRole('button', { name: '执行封面上传' }));
 

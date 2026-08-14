@@ -199,58 +199,58 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       packageRestoredAt,
     ]);
     await testDatabase.database.query(`
+      insert into workshop_release_publication_objects (
+        object_id, release_publication_id, ordinal, build_plan_hash,
+        object_inventory_hash, package_record_id, version, kind, environment,
+        store, store_identity, public_origin, pathname, sha256, byte_length,
+        mime_type, status, url, download_url, etag, content_type,
+        updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id,
+        written_at, verified_at
+      ) values (
+        $1, $2, 0, $3, $4, $5, $6, 'artifact', 'preview', 'public',
+        'workshop-preview-blob-public', 'https://preview.example', $7, $8, 1024,
+        'application/vnd.daoyuan.dymod+zip', 'verified', $9, $10,
+        'artifact-etag', 'application/vnd.daoyuan.dymod+zip', $11, 1,
+        'authority-fixture-workflow', statement_timestamp(), statement_timestamp()
+      )
+    `, [
+      ids.artifactObject,
+      ids.publication,
+      '5'.repeat(64),
+      '6'.repeat(64),
+      ids.packageRecord,
+      version,
+      artifactPathname,
+      artifactSha256,
+      `https://preview.example/${artifactPathname}`,
+      `https://preview.example/${artifactPathname}?download=1`,
+      ids.approval,
+    ]);
+    await testDatabase.database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version,
-        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        display_name, summary, environment, build_plan_envelope,
-        build_plan_hash, build_envelope, build_hash, build_profile_hash,
-        authoring_snapshot_hash, manifest_envelope, manifest_hash,
-        manifest_byte_length, signature_algorithm, signing_key_id,
-        trust_domain, artifact_object_id, artifact_store_identity,
-        artifact_pathname, artifact_url, artifact_download_url,
-        artifact_etag, artifact_sha256, artifact_byte_length,
-        artifact_content_type, published_at, yanked_at, yanked_by_profile_id,
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at, yanked_at, yanked_by_profile_id,
         availability_revision, availability_updated_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, 'workshop-v1', $11, $12, $13, $14, $15,
-        $16, $17, 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $18, '{"schemaVersion":1,"data":{}}'::jsonb, $19, $20, $21,
+        $1, $2, $3, $4, $5, $6, $7, $8, 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $22, 1, 'Ed25519', 'preview-key', 'preview', $23,
-        'workshop-preview-blob-public', $24, $25, $25, 'artifact-etag',
-        $26, 1024, 'application/vnd.daoyuan.dymod+zip', $27, $28, $29, 1, $28
+        $9, 1, 'Ed25519', 'preview-key', 'preview', $10,
+        $11, $12, $13, 1, $12
       )
     `, [
       ids.release,
       ids.publication,
       ids.build,
-      ids.approval,
-      ids.submission,
       ids.packageRecord,
-      ids.workItem,
-      ids.authoringSnapshot,
-      '1'.repeat(64),
-      ids.validationRun,
-      '2'.repeat(64),
-      '3'.repeat(64),
       '4'.repeat(64),
-      packageId,
       version,
       frozenRelease.displayName,
       frozenRelease.summary,
-      '5'.repeat(64),
-      '6'.repeat(64),
-      '7'.repeat(64),
-      '8'.repeat(64),
       '9'.repeat(64),
       ids.artifactObject,
-      artifactPathname,
-      `https://preview.example/${artifactPathname}`,
-      artifactSha256,
       publishedAt,
       yankedAt,
       ids.profile,
@@ -303,12 +303,12 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
         source_hash, index_object_id, index_pathname, index_sha256,
         index_byte_length, status, descriptor_envelope, descriptor_hash,
         signature_algorithm, signing_key_id, descriptor_created_at,
-        descriptor_expires_at, current_etag, objects_verified_at,
-        pointer_switched_at, published_at, recorded_at, updated_at
+        descriptor_expires_at, published_pointer_etag, objects_verified_at,
+        published_at, recorded_at, updated_at
       ) values (
         $1, $2, 'preview', 'preview', 1, $3, $4, $5, $6, 512,
-        'current', $7::jsonb, $8, 'Ed25519', 'preview-key', $9, $10,
-        'current-etag', $9, $9, $9, $11, $9
+        'published', $7::jsonb, $8, 'Ed25519', 'preview-key', $9, $10,
+        'current-etag', $9, $9, $11, $9
       )
     `, [
       ids.snapshot,
@@ -323,6 +323,10 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       descriptorEnvelope.expiresAt,
       '2026-07-20T01:10:00.000Z',
     ]);
+    await testDatabase.database.query(`
+      insert into workshop_registry_heads (trust_domain, snapshot_id, revision)
+      values ('preview', $1, 0)
+    `, [ids.snapshot]);
     await testDatabase.database.query(`
       insert into workshop_package_release_registry_states (
         release_id, package_record_id, release_document_object_id,
@@ -457,11 +461,6 @@ describe('Drizzle Registry availability authority', () => {
         set type = 'dlc', owner_profile_id = null, publisher_id = null
         where package_record_id = $1
       `, [ids.packageRecord]);
-      await testDatabase.database.query(`
-        update workshop_package_releases
-        set package_id = $2
-        where package_record_id = $1
-      `, [ids.packageRecord, dlcPackageId]);
     });
 
     await expect(inTransaction((transaction) => (

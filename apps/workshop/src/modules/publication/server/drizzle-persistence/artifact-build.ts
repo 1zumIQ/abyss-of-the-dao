@@ -9,6 +9,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPublicationBuilds,
+  workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
 } from '@/platform/database/schema';
 
@@ -65,10 +66,12 @@ export async function readArtifactBuild(
   if (!publication.ok) return publication;
   const planning = await readPlanning(transaction, fence);
   if (!planning.ok) return planning;
-  const rows = await transaction.select().from(workshopReleasePublicationObjects).where(eq(
-    workshopReleasePublicationObjects.releasePublicationId,
+  const rows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
     fence.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   const [buildRow] = await transaction.select().from(workshopPublicationBuilds).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     fence.releasePublicationId,
@@ -211,7 +214,10 @@ export async function freezeBuild(
     });
     return success(Object.freeze({
       build: record.build,
-      artifact: mapObject(frozenArtifactRow) as FrozenPublicationBuildResult['artifact'],
+      artifact: mapObject({
+        ...frozenArtifactRow,
+        packageId: artifactRow.packageId,
+      }) as FrozenPublicationBuildResult['artifact'],
     }));
   } catch (error) {
     if (error instanceof TypeError) return failure('data_integrity');

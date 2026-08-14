@@ -67,6 +67,8 @@ export const WORKSHOP_REQUIRED_FUNCTION_ROUTES: Readonly<
   'workshop/api/review/submissions/[submissionId]/decisions/route':
     'orchestration',
   'workshop/api/review/submissions/[submissionId]/route': 'orchestration',
+  'workshop/api/review/validations/[validationRunId]/attempts/route':
+    'orchestration',
   'workshop/api/validation-runs/[runId]/route': 'orchestration',
 };
 
@@ -84,6 +86,7 @@ export const WORKSHOP_WORKFLOW_TRACE_OWNER_ROUTES = Object.freeze([
   'workshop/api/internal/maintenance/publication-cleanup/route',
   'workshop/api/review/publications/[releasePublicationId]/attempts/route',
   'workshop/api/review/submissions/[submissionId]/decisions/route',
+  'workshop/api/review/validations/[validationRunId]/attempts/route',
 ] as const);
 
 export type ClientChunkMeasurement = Readonly<{

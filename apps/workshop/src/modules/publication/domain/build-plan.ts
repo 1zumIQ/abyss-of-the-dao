@@ -21,7 +21,6 @@ import {
 
 import {
   releasePublicationInputDataSchemaV1,
-  releasePublicationInputEnvelopeSchemaV1,
 } from './release-publication-input';
 import {
   packageReleaseIdSchema,
@@ -85,43 +84,22 @@ export const frozenPublicationPlanDataSchemaV2 = z.object({
   }
 });
 
-/** M10 V1 rows remain readable but are deliberately non-executable. */
-export const legacyUnconfiguredPublicationPlanDataSchemaV2 = z.object({
-  configuration: z.literal('legacy_unconfigured'),
-  sourceLineage: releasePublicationInputDataSchemaV1,
-});
-
-export const publicationBuildPlanReadDataSchemaV2 = z.discriminatedUnion(
-  'configuration',
-  [
-    frozenPublicationPlanDataSchemaV2,
-    legacyUnconfiguredPublicationPlanDataSchemaV2,
-  ],
-);
+export const publicationBuildPlanReadDataSchemaV2 =
+  frozenPublicationPlanDataSchemaV2;
 
 export const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(
   PublicationBuildPlanSchemaVersion,
   frozenPublicationPlanDataSchemaV2,
 );
 
-export const publicationBuildPlanPersistedSchema = z.discriminatedUnion(
-  'schemaVersion',
-  [
-    releasePublicationInputEnvelopeSchemaV1,
-    publicationBuildPlanEnvelopeSchemaV2,
-  ],
-);
+export const publicationBuildPlanPersistedSchema =
+  publicationBuildPlanEnvelopeSchemaV2;
 
 export const publicationBuildPlanReadCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildPlanSchemaVersion,
   dataSchema: publicationBuildPlanReadDataSchemaV2,
   persistedSchema: publicationBuildPlanPersistedSchema,
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        configuration: 'legacy_unconfigured' as const,
-        sourceLineage: persisted.data,
-      }
-    : persisted.data,
+  migrate: (persisted) => persisted.data,
 });
 
 const publicationBuildPlanWriterCodec = createVersionedEnvelopeCodec({
@@ -132,9 +110,8 @@ const publicationBuildPlanWriterCodec = createVersionedEnvelopeCodec({
 });
 
 /**
- * Reads both supported persisted versions while all writer methods accept only
- * a configured V2 plan. This prevents structural typing from executing M10
- * lineage-only data after it has been decoded for inspection.
+ * The rebuilt database only contains configured V2 plans. Unknown or historical
+ * database rows fail closed instead of retaining a lineage-only reader.
  */
 export const publicationBuildPlanCodec = Object.freeze({
   ...publicationBuildPlanReadCodec,
@@ -143,21 +120,9 @@ export const publicationBuildPlanCodec = Object.freeze({
   encodeJson: publicationBuildPlanWriterCodec.encodeJson,
 });
 
-export class LegacyPublicationPlanNotConfiguredError extends Error {
-  readonly code = 'PUBLICATION_PLAN_NOT_CONFIGURED';
-
-  constructor() {
-    super('Legacy release publication input is not executable until configured');
-    this.name = 'LegacyPublicationPlanNotConfiguredError';
-  }
-}
-
 export function requireExecutablePublicationBuildPlan(
   plan: PublicationBuildPlanReadDataV2,
 ): FrozenPublicationPlanV2 {
-  if (plan.configuration !== 'configured') {
-    throw new LegacyPublicationPlanNotConfiguredError();
-  }
   return frozenPublicationPlanDataSchemaV2.parse(plan);
 }
 
@@ -169,9 +134,6 @@ export type PublicationSourceLineageV2 = z.infer<
 >;
 export type FrozenPublicationPlanV2 = z.infer<
   typeof frozenPublicationPlanDataSchemaV2
->;
-export type LegacyUnconfiguredPublicationPlanV2 = z.infer<
-  typeof legacyUnconfiguredPublicationPlanDataSchemaV2
 >;
 export type PublicationBuildPlanReadDataV2 = z.infer<
   typeof publicationBuildPlanReadDataSchemaV2

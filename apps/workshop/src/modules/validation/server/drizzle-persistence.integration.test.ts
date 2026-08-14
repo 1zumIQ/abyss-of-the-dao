@@ -30,6 +30,9 @@ import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
 import { createStaticWorkshopValidationCatalogPort } from './catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
+import {
+  createDrizzleWorkshopValidationManualRestartPersistence,
+} from './manual-restart-persistence';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidTrustedCatalog,
@@ -300,6 +303,93 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop validation persistence', () => {
+  it('retires queued work and creates one audited manual successor', async () => {
+    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac4';
+    const successorValidationRunId =
+      '01890d57-02d8-7cc1-98a1-123456789ac5';
+    await testDatabase.database.exec(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ac6',
+        '${profileId}', 'moderator', 'operator'
+      );
+    `);
+    await expect(prepareOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: {
+        validationRunId: validationTestIds.validationRunId,
+        created: true,
+      },
+    });
+
+    const manual = createDrizzleWorkshopValidationManualRestartPersistence();
+    const moderator = Object.freeze({
+      ...actor,
+      roles: ['moderator' as const],
+    });
+    const record = {
+      actor: moderator,
+      sourceValidationRunId: validationTestIds.validationRunId,
+      clientRequestId,
+      successorValidationRunId,
+    };
+    await expect(inTransaction(
+      (transaction) => manual.registerManualRestart(transaction, record),
+    )).resolves.toEqual({
+      value: {
+        sourceValidationRunId: validationTestIds.validationRunId,
+        validationRunId: successorValidationRunId,
+        action: 'successor_created',
+      },
+      changed: true,
+      dispatch: true,
+    });
+    await expect(inTransaction(
+      (transaction) => manual.registerManualRestart(transaction, record),
+    )).resolves.toMatchObject({ changed: false, dispatch: false });
+
+    const rows = await testDatabase.database.query<{
+      validation_run_id: string;
+      status: string;
+      workflow_run_id: string | null;
+      report_code: string | null;
+    }>(`
+      select validation_run_id, status, workflow_run_id,
+        report_envelope #>> '{data,failure,code}' as report_code
+      from workshop_validation_runs
+      order by created_at, validation_run_id
+    `);
+    expect(rows.rows).toEqual([
+      {
+        validation_run_id: validationTestIds.validationRunId,
+        status: 'failed',
+        workflow_run_id: `manual-reset:${clientRequestId}`,
+        report_code: 'rule_execution_timed_out',
+      },
+      {
+        validation_run_id: successorValidationRunId,
+        status: 'queued',
+        workflow_run_id: null,
+        report_code: null,
+      },
+    ]);
+    const audits = await testDatabase.database.query<{
+      count: number;
+      target: string;
+    }>(`
+      select count(*)::int as count,
+        max(details_envelope #>> '{data,targetValidationRunId}') as target
+      from workshop_package_audit_events
+      where event_id = $1
+        and event_type = 'validation_manual_restart'
+    `, [clientRequestId]);
+    expect(audits.rows).toEqual([{
+      count: 1,
+      target: successorValidationRunId,
+    }]);
+  });
+
   it('consumes rate admission only when a new run is created', async () => {
     await expect(inTransaction((transaction) => (
       admitOwnerPreparation(transaction)
@@ -453,20 +543,12 @@ describe('Drizzle Workshop validation persistence', () => {
     try {
       await testDatabase.database.query(`
         insert into workshop_validation_runs (
-          validation_run_id, snapshot_id, package_record_id, work_item_id,
-          draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, created_by_profile_id
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          validation_run_id, snapshot_id, ruleset_version, created_by_profile_id
+        ) values ($1, $2, $3, $4)
       `, [
         '01890d57-02d8-7cc1-98a1-123456789b20',
         activeSnapshot.snapshotId,
-        validationTestIds.packageRecordId,
-        validationTestIds.workItemId,
-        validationTestIds.draftId,
-        activeSnapshot.revision,
-        activeSnapshot.snapshotHash,
         activeWorkshopValidationRuleset.descriptor.rulesetVersion,
-        activeWorkshopValidationRuleset.descriptor.manifestHash,
         profileId,
       ]);
     } finally {
@@ -706,7 +788,6 @@ describe('Drizzle Workshop validation persistence', () => {
     expect(databaseState.draft.frozenAt).not.toBeNull();
     expect(databaseState.workflow.status).toBe('awaiting_review');
     expect(databaseState.usage.mutableDraftBytes).toBe(0);
-    expect(databaseState.submission.contentEnvelope).toEqual(candidate.envelope);
     expect(databaseState.submission.reviewQueueSummaryEnvelope).toEqual({
       schemaVersion: 1,
       data: {

@@ -335,8 +335,7 @@ async function main(): Promise<void> {
       try {
         await stopLocalPostgres17(containerId);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes('No such container')) cleanupFailures.push(error);
+        cleanupFailures.push(error);
       }
     }
     try {

@@ -30,9 +30,6 @@ export function getWorkshopPublicationStatusRequestService(
     administrationMutation: Object.freeze({
       registerManualRetry: async () => retryRuntimeRequired(),
     }),
-    legacyConfiguration: Object.freeze({
-      configureForRetry: async () => retryRuntimeRequired(),
-    }),
     dispatcher: Object.freeze({
       dispatchRegisteredAttempt: async () => retryRuntimeRequired(),
     }),

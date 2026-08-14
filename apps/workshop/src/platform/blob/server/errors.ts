@@ -1,7 +1,23 @@
 import 'server-only';
 
+const workshopBlobProviderConfigurationErrorIdentities = new WeakSet<object>();
+const workshopBlobProtocolErrorIdentities = new WeakSet<object>();
+
 export class WorkshopBlobProviderConfigurationError extends Error {
   readonly code = 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID';
+
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    workshopBlobProviderConfigurationErrorIdentities.add(this);
+  }
+}
+
+export function isAuthenticWorkshopBlobProviderConfigurationError(
+  error: unknown,
+): error is WorkshopBlobProviderConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopBlobProviderConfigurationErrorIdentities.has(error);
 }
 
 export class WorkshopBlobProtocolError extends Error {
@@ -10,7 +26,16 @@ export class WorkshopBlobProtocolError extends Error {
   constructor(readonly boundary: 'request' | 'policy' | 'provider') {
     super(`Workshop Blob ${boundary} is invalid`);
     this.name = 'WorkshopBlobProtocolError';
+    workshopBlobProtocolErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopBlobProtocolError(
+  error: unknown,
+): error is WorkshopBlobProtocolError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopBlobProtocolErrorIdentities.has(error);
 }
 
 export class WorkshopBlobOperationTimeoutError extends Error {

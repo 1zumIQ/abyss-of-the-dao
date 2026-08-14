@@ -1,5 +1,5 @@
 import { NonRetryableError } from 'cloudflare:workflows';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import {
   publicationWorkflowInputCodec,
@@ -86,6 +86,7 @@ it('executes the publication step sequence', async () => {
 });
 
 it('maps a boundary failure to a non-retryable step error', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { service } = installPublicationWorkflowTestContext();
   const harness = createRecordingWorkflowStep();
 
@@ -100,9 +101,17 @@ it('maps a boundary failure to a non-retryable step error', async () => {
   expect(registerCall?.attempts).toBe(1);
   expect(registerCall?.delays).toEqual([]);
   expect(service.registerAndClaimAttempt).not.toHaveBeenCalled();
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    event: 'workshop.failure',
+    level: 'error',
+    boundary: 'workflow',
+    subsystem: 'publication',
+    operation: 'run_publication_workflow',
+  });
 });
 
 it('retries a retryable step failure with the classified delay', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const transientError = new Error('temporary planning failure');
   const { service, order } = installPublicationWorkflowTestContext();
   service.classifyFailure.mockReturnValue({
@@ -136,9 +145,18 @@ it('retries a retryable step failure with the classified delay', async () => {
   );
   expect(order.filter((phase) => phase === 'plan_objects')).toHaveLength(2);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+    event: 'workshop.failure',
+    level: 'warning',
+    subsystem: 'publication',
+    operation: 'retry_plan_objects',
+    retryable: true,
+  });
 });
 
 it('bounds retries at three and records the classified failure', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const transientError = new Error('persistent planning failure');
   const { service, order } = installPublicationWorkflowTestContext();
   service.planObjects.mockImplementation(async () => {
@@ -172,4 +190,23 @@ it('bounds retries at three and records the classified failure', async () => {
     'record_execution_failure',
   ]);
   expect(service.recordExecutionFailure).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+    event: 'workshop.failure',
+    level: 'warning',
+    subsystem: 'publication',
+    operation: 'retry_plan_objects',
+  });
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    event: 'workshop.failure',
+    level: 'error',
+    subsystem: 'publication',
+    operation: 'run_publication_workflow',
+    error: {
+      kind: 'PublicationWorkflowTerminalError',
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      classification: 'infrastructure',
+      phase: 'plan_objects',
+      retryable: true,
+    },
+  });
 });

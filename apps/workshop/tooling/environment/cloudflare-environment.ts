@@ -36,6 +36,16 @@ export const cloudflareRuntimeVariableNames = Object.freeze({
   ]),
 } as const);
 
+export const cloudflareOptionalRuntimeVariableNames = Object.freeze([
+  'DAOYUAN_WORKSHOP_SENTRY_ENABLED',
+  'SENTRY_DSN',
+] as const);
+
+export const cloudflareOptionalBrowserBuildVariableNames = Object.freeze([
+  'NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED',
+  'NEXT_PUBLIC_SENTRY_DSN',
+] as const);
+
 export const WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE =
   'CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE' as const;
 
@@ -48,6 +58,7 @@ export type CloudflareDeploymentInput = Readonly<{
   accountId: string;
   apiToken: string | null;
   runtimeVariables: Readonly<Record<string, string>>;
+  browserBuildVariables: Readonly<Record<string, string>>;
 }>;
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
@@ -126,6 +137,8 @@ const workersBuildInputSchema = z.strictObject({
   DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: nonEmptyValueSchema,
   DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: canonicalHttpsOriginSchema,
   PUBLIC_SITE_ORIGIN: canonicalHttpsOriginSchema,
+  NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED: z.string().optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
 });
 
 export type CloudflareWorkersBuildInput = z.infer<
@@ -138,6 +151,9 @@ const cloudflareVariablePrefixes = Object.freeze([
   'CLOUDFLARE_',
   'DAOYUAN_',
   'KV_',
+  'NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_',
+  'NEXT_PUBLIC_SENTRY_',
+  'SENTRY_',
   'STORAGE_',
   'VERCEL_',
   'WORKSHOP_',
@@ -162,6 +178,18 @@ function parseRequiredValue(
   return parsed.data;
 }
 
+function selectOptionalValues(
+  values: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+): Readonly<Record<string, string>> {
+  return Object.freeze(Object.fromEntries(names.flatMap((name) => {
+    const parsed = nonEmptyValueSchema.safeParse(values[name]);
+    return parsed.success
+      ? [[name, parsed.data]]
+      : [];
+  })));
+}
+
 export function parseCloudflareDeploymentInput(
   target: WorkshopDeploymentTarget,
   values: Readonly<Record<string, string | undefined>>,
@@ -171,12 +199,19 @@ export function parseCloudflareDeploymentInput(
   if (!accountId.success) invalidVariables.push('CLOUDFLARE_ACCOUNT_ID');
   const exactAccountId = accountId.success ? accountId.data : '';
 
-  const runtimeVariables = Object.fromEntries(
-    cloudflareRuntimeVariableNames[target].map((name) => [
-      name,
-      parseRequiredValue(values, name, invalidVariables),
-    ]),
-  ) as Record<CloudflareRuntimeVariableName, string>;
+  const runtimeVariables = Object.freeze({
+    ...Object.fromEntries(
+      cloudflareRuntimeVariableNames[target].map((name) => [
+        name,
+        parseRequiredValue(values, name, invalidVariables),
+      ]),
+    ) as Record<CloudflareRuntimeVariableName, string>,
+    ...selectOptionalValues(values, cloudflareOptionalRuntimeVariableNames),
+  });
+  const browserBuildVariables = selectOptionalValues(
+    values,
+    cloudflareOptionalBrowserBuildVariableNames,
+  );
 
   const runtimeEnvironment = values.DAOYUAN_ENVIRONMENT;
   if (
@@ -214,7 +249,8 @@ export function parseCloudflareDeploymentInput(
     apiToken: typeof apiToken === 'string' && apiToken.length > 0
       ? apiToken
       : null,
-    runtimeVariables: Object.freeze(runtimeVariables),
+    runtimeVariables,
+    browserBuildVariables,
   });
 }
 
@@ -348,12 +384,17 @@ export async function isolatedCloudflareBuildEnvironment(
 ): Promise<NodeJS.ProcessEnv> {
   const environment = await cleanCloudflareEnvironment(projectRoot, source);
   const selectedValues = input?.runtimeVariables ?? Object.fromEntries(
-    cloudflareRuntimeVariableNames[target].flatMap((name) => {
+    [
+      ...cloudflareRuntimeVariableNames[target],
+      ...cloudflareOptionalRuntimeVariableNames,
+    ].flatMap((name) => {
       const value = source[name];
       return typeof value === 'string' ? [[name, value]] : [];
     }),
   );
-  Object.assign(environment, selectedValues, {
+  const browserBuildValues = input?.browserBuildVariables
+    ?? selectOptionalValues(source, cloudflareOptionalBrowserBuildVariableNames);
+  Object.assign(environment, selectedValues, browserBuildValues, {
     DAOYUAN_ENVIRONMENT: target,
     DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET: target,
     DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
@@ -405,8 +446,9 @@ export async function cloudflareDevelopmentEnvironment(
   }
   return Object.assign(await cleanCloudflareEnvironment(projectRoot, source),
     input.runtimeVariables,
-    developmentOrigins,
+    input.browserBuildVariables,
     {
+      ...developmentOrigins,
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -425,7 +467,13 @@ export async function cloudflareDevelopmentEnvironment(
 export function formatCloudflareDevelopmentVariables(
   environment: Readonly<Record<string, string | undefined>>,
 ): string {
-  return `${cloudflareRuntimeVariableNames.preview.map((name) => {
+  const names = [
+    ...cloudflareRuntimeVariableNames.preview,
+    ...cloudflareOptionalRuntimeVariableNames.filter(
+      name => typeof environment[name] === 'string' && environment[name] !== '',
+    ),
+  ];
+  return `${names.map((name) => {
     const value = nonEmptyValueSchema.parse(environment[name]);
     if (value.includes('\r') || value.includes('\n')) {
       throw new Error(`Cloudflare development variable is not dotenv-safe: ${name}`);

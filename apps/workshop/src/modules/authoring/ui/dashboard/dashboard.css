@@ -178,7 +178,9 @@
 .c-dashboard-overview__usage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
+  /* 两个 meter 高度随内容不同(带明细时更高),顶部对齐保证头部与进度条对齐,
+     明细只在各自 meter 内向下延伸,不挤压兄弟组件。 */
+  align-items: start;
   gap: var(--space-5);
   padding: var(--space-3) var(--space-4);
   border-inline-start: 0.0625rem solid var(--line);
@@ -211,6 +213,11 @@
   height: 0.25rem;
 }
 
+.c-dashboard-overview__usage .c-meter__breakdown {
+  gap: 0.125rem var(--space-2);
+  font-size: 0.625rem;
+}
+
 /* ---- 单一作品工作区 ---- */
 .c-dashboard-workspace {
   overflow: hidden;
@@ -230,7 +237,9 @@
   border-radius: 0;
 }
 
-.c-dashboard-search {
+/* 搜索框尺寸规则提升特异性:InputGroup 的 h-8/w-full 工具类编译在全局样式表中,
+   dashboard.css 作为嵌套布局样式注入在先,同特异性规则会被后者覆盖。 */
+.c-toolbar .c-dashboard-search {
   height: 2.5rem;
   flex: 1 1 20rem;
   max-width: 32rem;
@@ -437,25 +446,18 @@
   gap: var(--space-2);
 }
 
-/* ---- 视图配置器:搜索保持常驻,低频筛选与排序收进同一紧凑弹层。 ---- */
+/* ---- 视图配置器:筛选入口收进搜索栏内的幽灵图标按钮,低频筛选与排序收进同一紧凑弹层。 ---- */
 .c-dashboard-filter-trigger {
+  position: relative;
   display: inline-flex;
-  height: 2.5rem;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding-inline: var(--space-3);
-  border: 0.0625rem solid var(--button-border);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  background: color-mix(in srgb, var(--panel-raised) 58%, transparent);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: transparent;
   cursor: pointer;
   transition:
     transform 120ms ease,
-    border-color 140ms ease,
     color 140ms ease,
     background 140ms ease,
     box-shadow 140ms ease;
@@ -463,41 +465,32 @@
 
 .c-dashboard-filter-trigger:hover,
 .c-dashboard-filter-trigger[data-state="open"] {
-  border-color: var(--line-gold);
   color: var(--gold-bright);
   background: var(--gold-softer);
 }
 
 .c-dashboard-filter-trigger:focus-visible {
-  border-color: var(--ring);
   outline: none;
   box-shadow: 0 0 0 0.1875rem var(--gold-softer);
 }
 
 .c-dashboard-filter-trigger:active {
-  transform: scale(0.98);
-}
-
-.c-dashboard-filter-trigger__summary {
-  max-width: 20rem;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  transform: scale(0.96);
 }
 
 .c-dashboard-filter-trigger__count {
-  display: inline-grid;
-  min-width: 1.25rem;
-  min-height: 1.25rem;
+  position: absolute;
+  inset-block-start: -0.25rem;
+  inset-inline-end: -0.25rem;
+  display: grid;
+  min-width: 1rem;
+  min-height: 1rem;
   place-items: center;
-  padding-inline: 0.25rem;
+  padding-inline: 0.1875rem;
   border-radius: var(--radius-full);
   color: var(--primary-foreground);
   background: var(--gold);
-  font-size: 0.625rem;
+  font-size: 0.5625rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -960,8 +953,9 @@
     gap: var(--space-4);
   }
 
-  /* 创作入口已迁入顶栏 Plus action,页头整体由顶栏替代 */
-  .c-dashboard__page-head {
+  /* 创作入口已迁入顶栏 Plus action,页头整体由顶栏替代。
+     用元素+类提升特异性,避免被全局样式表中后注入的同名基础规则(如 .c-page-head)覆盖。 */
+  header.c-dashboard__page-head {
     display: none;
   }
 
@@ -1020,7 +1014,7 @@
   }
 
   /* 搜索/筛选迁移到移动端顶栏搜索按钮与折叠菜单 */
-  .c-dashboard-toolbar {
+  div.c-dashboard-toolbar {
     display: none;
   }
 }

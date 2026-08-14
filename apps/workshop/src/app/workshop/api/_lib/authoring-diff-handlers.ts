@@ -10,9 +10,11 @@ import {
   type WorkshopAuthoringDraftDiffRequestService,
 } from '@/modules/authoring/server/draft-diff';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   workshopAuthoringDataResponse,
+  workshopAuthoringHttpFailure,
   workshopAuthoringHttpError,
 } from './authoring-http';
 import { hasNoQueryParameters, hasNoRequestBody } from './http';
@@ -45,8 +47,14 @@ export function createWorkshopAuthoringDiffHttpHandlers(
     let rawParameters: DynamicParameters;
     try {
       rawParameters = await params;
-    } catch {
-      return workshopAuthoringHttpError('NOT_FOUND', 404);
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'read_draft_diff_parameters',
+        () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+        request,
+      );
     }
     const parsed = parametersSchema.safeParse(rawParameters);
     if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
@@ -64,12 +72,20 @@ export function createWorkshopAuthoringDiffHttpHandlers(
             projectWorkshopAuthoringDraftDiffTransport(result),
           );
     } catch (error) {
-      if (error instanceof WorkshopAuthoringDraftDiffError) {
-        return error.code === 'DRAFT_DIFF_CURRENT_INVALID'
-          ? workshopAuthoringHttpError('DRAFT_DIFF_UNAVAILABLE', 422)
-          : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
-      }
-      return workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'get_draft_diff',
+        (caught) => {
+          if (caught instanceof WorkshopAuthoringDraftDiffError) {
+            return caught.code === 'DRAFT_DIFF_CURRENT_INVALID'
+              ? workshopAuthoringHttpFailure('DRAFT_DIFF_UNAVAILABLE', 422)
+              : workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
+          }
+          return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
+        },
+        request,
+      );
     }
   }
 

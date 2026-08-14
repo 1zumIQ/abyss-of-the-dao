@@ -16,6 +16,7 @@ import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 export type WorkshopSessionHandlerDependencies = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
@@ -68,14 +69,20 @@ export function createWorkshopSessionHandler(
         authSessionResponseCodec.encode(session),
         { headers: WORKSHOP_API_NO_STORE_HEADERS },
       );
-    } catch {
-      return new Response(null, {
-        status: 503,
-        headers: {
-          ...WORKSHOP_API_NO_STORE_HEADERS,
-          'Content-Length': '0',
-        },
-      });
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'session',
+        'inspect_session',
+        () => new Response(null, {
+          status: 503,
+          headers: {
+            ...WORKSHOP_API_NO_STORE_HEADERS,
+            'Content-Length': '0',
+          },
+        }),
+        request,
+      );
     }
   };
 }

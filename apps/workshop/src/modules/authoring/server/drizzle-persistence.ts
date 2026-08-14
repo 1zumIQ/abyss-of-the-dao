@@ -45,7 +45,7 @@ import type {
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
   workshopPackages,
@@ -351,14 +351,20 @@ export function createDrizzleAuthoringPersistence(
         const releaseRows = await savepoint
           .select({
             releaseId: workshopPackageReleases.releaseId,
-            submissionId: workshopPackageReleases.submissionId,
-            packageId: workshopPackageReleases.packageId,
+            submissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
             version: workshopPackageReleases.version,
             environment: workshopPackageReleases.environment,
             contentHash: workshopPackageReleases.contentHash,
-            authoringSnapshotHash: workshopPackageReleases.authoringSnapshotHash,
+            authoringSnapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
           })
           .from(workshopPackageReleases)
+          .innerJoin(
+            workshopPackageReleaseAuthoringSnapshots,
+            eq(
+              workshopPackageReleaseAuthoringSnapshots.releaseId,
+              workshopPackageReleases.releaseId,
+            ),
+          )
           .where(eq(workshopPackageReleases.packageRecordId, record.packageRecordId));
         if (releaseRows.length === 0) return failure('PACKAGE_RELEASE_NOT_FOUND');
         if (releaseRows.some(({ version }) => !packageVersionSchema.safeParse(version).success)) {
@@ -367,22 +373,27 @@ export function createDrizzleAuthoringPersistence(
         const release = [...releaseRows].sort((left, right) => (
           semver.rcompare(left.version, right.version)
         ))[0];
-        if (!release || release.packageId !== lockedPackage.packageId) {
-          return failure('PACKAGE_RELEASE_DATA_INVALID');
-        }
+        if (!release) return failure('PACKAGE_RELEASE_DATA_INVALID');
 
         const [snapshot] = await savepoint
           .select({
             releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
-            packageRecordId: workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+            packageRecordId: workshopPackageReleases.packageRecordId,
             sourceSubmissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
             sourceContentHash: workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
             snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
             snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
           })
           .from(workshopPackageReleaseAuthoringSnapshots)
+          .innerJoin(
+            workshopPackageReleases,
+            eq(
+              workshopPackageReleases.releaseId,
+              workshopPackageReleaseAuthoringSnapshots.releaseId,
+            ),
+          )
           .where(and(
-            eq(workshopPackageReleaseAuthoringSnapshots.packageRecordId, record.packageRecordId),
+            eq(workshopPackageReleases.packageRecordId, record.packageRecordId),
             eq(workshopPackageReleaseAuthoringSnapshots.releaseId, release.releaseId),
           ))
           .limit(1);
@@ -390,27 +401,27 @@ export function createDrizzleAuthoringPersistence(
 
         const releaseAssets = await savepoint
           .select({
-            assetId: workshopPackageReleaseAssets.assetId,
-            label: workshopPackageReleaseAssets.label,
-            virtualPath: workshopPackageReleaseAssets.virtualPath,
-            blobId: workshopPackageReleaseAssets.blobId,
-            sha256: workshopPackageReleaseAssets.sha256,
-            normalizerVersion: workshopPackageReleaseAssets.normalizerVersion,
-            mimeType: workshopPackageReleaseAssets.mimeType,
-            width: workshopPackageReleaseAssets.width,
-            height: workshopPackageReleaseAssets.height,
-            byteLength: workshopPackageReleaseAssets.byteLength,
+            assetId: workshopPackageReleaseAssetLineage.assetId,
+            label: workshopPackageReleaseAssetLineage.label,
+            virtualPath: workshopPackageReleaseAssetLineage.virtualPath,
+            blobId: workshopPackageReleaseAssetLineage.blobId,
+            sha256: workshopPackageReleaseAssetLineage.sha256,
+            normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
+            mimeType: workshopPackageReleaseAssetLineage.mimeType,
+            width: workshopPackageReleaseAssetLineage.width,
+            height: workshopPackageReleaseAssetLineage.height,
+            byteLength: workshopPackageReleaseAssetLineage.byteLength,
           })
-          .from(workshopPackageReleaseAssets)
+          .from(workshopPackageReleaseAssetLineage)
           .where(and(
-            eq(workshopPackageReleaseAssets.packageRecordId, record.packageRecordId),
-            eq(workshopPackageReleaseAssets.releaseId, release.releaseId),
+            eq(workshopPackageReleaseAssetLineage.packageRecordId, record.packageRecordId),
+            eq(workshopPackageReleaseAssetLineage.releaseId, release.releaseId),
           ));
         const projectedDraft = projectPackageReleaseSnapshotToDraft({
           packageRecordId: record.packageRecordId,
           packageId: lockedPackage.packageId,
           packageType: lockedPackage.packageType,
-          release,
+          release: { ...release, packageId: lockedPackage.packageId },
           snapshot,
           assets: releaseAssets,
         });

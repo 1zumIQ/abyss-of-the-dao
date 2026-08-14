@@ -34,6 +34,14 @@ import {
 import {
   reconcileWorkshopMigrationJournal,
 } from './migration-contract';
+import { withNeonPoolClient } from './neon-pool-session';
+import {
+  formatWorkshopRebaselineFailure,
+  projectWorkshopRebaselineError,
+  throwWorkshopRebaselineOperationError,
+  WorkshopRebaselineError,
+  wrapWorkshopRebaselineError,
+} from './rebaseline-errors';
 
 type RemoteCatalogTarget = 'preview' | 'production';
 
@@ -259,19 +267,6 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function databaseErrorCode(error: unknown): string {
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'code' in error
-    && typeof error.code === 'string'
-    && /^[A-Z0-9_]+$/u.test(error.code)
-  ) {
-    return error.code;
-  }
-  return 'UNKNOWN';
-}
-
 async function queryRemoteCatalog(
   session: RemoteCatalogSession,
   stage: string,
@@ -280,11 +275,12 @@ async function queryRemoteCatalog(
   try {
     return await session.query(sql);
   } catch (error) {
-    throw new Error(
-      `WORKSHOP_REMOTE_CATALOG_QUERY_FAILED:${stage}:${
-        databaseErrorCode(error)
-      }`,
-    );
+    throw wrapWorkshopRebaselineError(error, {
+      code: 'WORKSHOP_REMOTE_CATALOG_QUERY_FAILED',
+      stage: `WORKSHOP_REMOTE_CATALOG_${
+        stage.toUpperCase().replaceAll('-', '_')
+      }_QUERY_FAILED`,
+    });
   }
 }
 
@@ -300,6 +296,30 @@ function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
       );
       return Object.freeze({ rows: result.rows as readonly Row[] });
     },
+  });
+}
+
+export async function readWorkshopRemoteCatalogSnapshot(
+  session: RemoteCatalogSession,
+) {
+  const [catalog, ownershipPolicy] = await Promise.all([
+    readWorkshopCatalog(catalogPort(session)),
+    queryRemoteCatalog(
+      session,
+      'ownership-policy',
+      ownershipPolicySql,
+    ).then((result) => parseSingle(ownershipPolicySchema, result.rows)),
+  ]);
+  const manifest = createWorkshopCatalogManifest(
+    normalizeWorkshopCatalogRuntimeOwnership(catalog),
+  );
+  return Object.freeze({
+    catalog,
+    manifest,
+    summary: summarizeWorkshopCatalog(catalog),
+    manifestSha256: sha256(JSON.stringify(manifest)),
+    ownershipPolicy: Object.freeze(ownershipPolicy),
+    ownershipPolicySafe: isWorkshopRemoteOwnershipPolicySafe(ownershipPolicy),
   });
 }
 
@@ -320,15 +340,22 @@ export async function verifyWorkshopRemoteCatalog(
   );
   try {
     assertWorkshopMigrationTargetSafe(identity, input.expectedDatabaseName);
-  } catch {
-    throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_MISMATCH');
+  } catch (error) {
+    throw new WorkshopRebaselineError({
+      code: 'WORKSHOP_REMOTE_CATALOG_TARGET_MISMATCH',
+      stage: 'WORKSHOP_REMOTE_CATALOG_TARGET_MISMATCH',
+      cause: error,
+    });
   }
   const journalState = parseSingle(
     journalStateSchema,
     (await queryRemoteCatalog(session, 'journal-state', journalStateSql)).rows,
   );
   if (!journalState.exists) {
-    throw new Error('WORKSHOP_REMOTE_CATALOG_JOURNAL_MISSING');
+    throw new WorkshopRebaselineError({
+      code: 'WORKSHOP_REMOTE_CATALOG_JOURNAL_MISSING',
+      stage: 'WORKSHOP_REMOTE_CATALOG_JOURNAL_MISSING',
+    });
   }
   const journalRows = (
     await queryRemoteCatalog(session, 'journal', journalSql)
@@ -341,41 +368,38 @@ export async function verifyWorkshopRemoteCatalog(
     true,
   );
   if (reconciliation.appliedCount !== input.plan.length) {
-    throw new Error('WORKSHOP_REMOTE_CATALOG_JOURNAL_MISMATCH');
+    throw new WorkshopRebaselineError({
+      code: 'WORKSHOP_REMOTE_CATALOG_JOURNAL_MISMATCH',
+      stage: 'WORKSHOP_REMOTE_CATALOG_JOURNAL_MISMATCH',
+    });
   }
 
-  const remoteCatalog = await readWorkshopCatalog(catalogPort(session));
+  const remoteSnapshot = await readWorkshopRemoteCatalogSnapshot(session);
+  const remoteCatalog = remoteSnapshot.catalog;
   const remotePolicy = verifyWorkshopCatalogPolicy(remoteCatalog);
-  const ownershipPolicy = parseSingle(
-    ownershipPolicySchema,
-    (
-      await queryRemoteCatalog(session, 'ownership-policy', ownershipPolicySql)
-    ).rows,
-  );
-  if (!isWorkshopRemoteOwnershipPolicySafe(ownershipPolicy)) {
-    throw new Error(
-      `WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED:${
-        JSON.stringify(ownershipPolicy)
-      }`,
-    );
+  const ownershipPolicy = remoteSnapshot.ownershipPolicy;
+  if (!remoteSnapshot.ownershipPolicySafe) {
+    throw new WorkshopRebaselineError({
+      code: 'WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED',
+      stage: 'WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED',
+      cause: new Error(JSON.stringify(ownershipPolicy)),
+    });
   }
 
   const referenceManifest = createWorkshopCatalogManifest(
     normalizeWorkshopCatalogRuntimeOwnership(input.referenceCatalog.catalog),
   );
-  const remoteManifest = createWorkshopCatalogManifest(
-    normalizeWorkshopCatalogRuntimeOwnership(remoteCatalog),
-  );
+  const remoteManifest = remoteSnapshot.manifest;
   const differences = compareWorkshopCatalogManifests(
     referenceManifest,
     remoteManifest,
   );
   if (differences.length > 0) {
-    throw new Error(
-      `WORKSHOP_REMOTE_CATALOG_PARITY_FAILED:${JSON.stringify(
-        differences.slice(0, 20),
-      )}`,
-    );
+    throw new WorkshopRebaselineError({
+      code: 'WORKSHOP_REMOTE_CATALOG_PARITY_FAILED',
+      stage: 'WORKSHOP_REMOTE_CATALOG_PARITY_FAILED',
+      cause: new Error(JSON.stringify(differences.slice(0, 20))),
+    });
   }
 
   return Object.freeze({
@@ -386,8 +410,8 @@ export async function verifyWorkshopRemoteCatalog(
       databaseName: identity.databaseName,
       serverVersionNum: identity.serverVersionNum,
       migrationCount: reconciliation.appliedCount,
-      catalogSummary: summarizeWorkshopCatalog(remoteCatalog),
-      manifestSha256: sha256(JSON.stringify(remoteManifest)),
+      catalogSummary: remoteSnapshot.summary,
+      manifestSha256: remoteSnapshot.manifestSha256,
       differenceCount: differences.length,
       policy: Object.freeze({
         ...remotePolicy,
@@ -400,32 +424,6 @@ export async function verifyWorkshopRemoteCatalog(
 function parseTarget(value: string | undefined): RemoteCatalogTarget {
   if (value === 'preview' || value === 'production') return value;
   throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_INVALID');
-}
-
-function formatRemoteCatalogFailure(error: unknown): string {
-  if (
-    error instanceof Error
-    && error.message.startsWith('WORKSHOP_REMOTE_CATALOG_')
-  ) {
-    return error.message;
-  }
-  if (error instanceof z.ZodError) {
-    return `WORKSHOP_REMOTE_CATALOG_INVALID_RESULT:${
-      error.issues
-        .map(({ code, path }) => `${path.join('.') || '<root>'}:${code}`)
-        .join(',')
-    }`;
-  }
-  if (
-    typeof error === 'object'
-    && error !== null
-    && 'code' in error
-    && typeof error.code === 'string'
-    && /^[A-Z0-9_]+$/u.test(error.code)
-  ) {
-    return `WORKSHOP_REMOTE_CATALOG_DATABASE_ERROR:${error.code}`;
-  }
-  return 'WORKSHOP_REMOTE_CATALOG_UNCLASSIFIED_ERROR';
 }
 
 function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
@@ -467,39 +465,51 @@ async function main(): Promise<void> {
     idle_in_transaction_session_timeout: 30_000,
     application_name: `daoyuan-workshop-catalog-${target}`,
   });
-  let client: PoolClient | undefined;
-  let failed = false;
+  let operationError: unknown;
   try {
-    client = await pool.connect();
-    const evidence = await verifyWorkshopRemoteCatalog(
-      adaptPoolClient(client),
-      {
+    const evidence = await withNeonPoolClient<PoolClient>(
+      pool,
+      (client) => verifyWorkshopRemoteCatalog(adaptPoolClient(client), {
         target,
         providerProjectId,
         expectedDatabaseName: connection.databaseName,
         referenceCatalog,
         plan: lineage.plan,
-      },
+      }),
     );
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
   } catch (error) {
-    failed = true;
-    process.stderr.write(
-      `Workshop remote catalog verification failed: ${
-        formatRemoteCatalogFailure(error)
-      }.\n`,
-    );
-    process.exitCode = 1;
-  } finally {
-    client?.release(failed);
-    await pool.end();
+    operationError = error;
+  }
+  const cleanupErrors: unknown[] = [];
+  try {
     await rm(temporaryDirectory, { recursive: true, force: true });
+  } catch (error) {
+    cleanupErrors.push(error);
+  }
+  if (cleanupErrors.length > 0) {
+    throwWorkshopRebaselineOperationError(operationError, cleanupErrors, {
+      code: 'REMOTE_CATALOG_CLEANUP_FAILED',
+    });
+  }
+  if (operationError !== undefined) {
+    throw wrapWorkshopRebaselineError(operationError, {
+      code: 'REMOTE_CATALOG_VERIFICATION_FAILED',
+    });
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main().catch(() => {
-    process.stderr.write('Workshop remote catalog verification cleanup failed.\n');
+  await main().catch((error: unknown) => {
+    const failure = projectWorkshopRebaselineError(error, {
+      fallbackCode: 'REMOTE_CATALOG_VERIFICATION_FAILED',
+      schemaCode: 'REMOTE_CATALOG_RESULT_INVALID',
+    });
+    process.stderr.write(
+      `Workshop remote catalog verification failed: ${
+        formatWorkshopRebaselineFailure(failure)
+      }.\n`,
+    );
     process.exitCode = 1;
   });
 }

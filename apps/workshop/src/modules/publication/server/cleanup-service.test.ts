@@ -334,6 +334,7 @@ function privateBlobPlatform() {
       get,
       delete: deleteObject,
       put: vi.fn(),
+      issueUploadGrant: vi.fn(),
       handleUpload: vi.fn(),
     },
   } as unknown as WorkshopBlobPlatformPort;

@@ -7,7 +7,7 @@ import {
   DashboardStatIcon,
   type DashboardStatIconName,
 } from './DashboardIcons';
-import { formatBytes, QuotaMeter } from './QuotaMeter';
+import { QuotaMeter } from './QuotaMeter';
 
 export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
 
@@ -25,14 +25,14 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
 }>> = [
   {
     key: 'owned',
-    label: '自有 MOD',
+    label: 'MOD',
     icon: 'layers',
     count: (dashboard) => dashboard.counts.ownedModCount,
     matches: (item) => item.packageType === 'mod',
   },
   {
     key: 'dlc',
-    label: '可管理 DLC',
+    label: 'DLC',
     icon: 'puzzle',
     count: (dashboard) => dashboard.counts.manageableDlcCount,
     matches: (item) => item.packageType === 'dlc',
@@ -112,7 +112,10 @@ export function DashboardOverview({
           label="图片空间"
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
-          detail={`草稿引用的图片总大小，含正在上传的 ${formatBytes(dashboard.usage.privateBlobReservedBytes)}。`}
+          breakdown={[
+            { label: '实际存储', bytes: dashboard.usage.privateBlobBytes },
+            { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
+          ]}
         />
       </div>
     </section>

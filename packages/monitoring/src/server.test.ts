@@ -138,7 +138,8 @@ describe('Production readiness handler', () => {
       probe,
     });
 
-    const response = await handler(readinessRequest());
+    const request = readinessRequest();
+    const response = await handler(request);
     expect(response.status).toBe(404);
     expect(probe).not.toHaveBeenCalled();
 
@@ -158,18 +159,25 @@ describe('Production readiness handler', () => {
   });
 
   it('maps probe failures to a private 503 without leaking details', async () => {
+    const failure = new Error(`provider leaked ${secret}`);
+    const onProbeFailure = vi.fn(() => {
+      throw new Error('diagnostic reporter failed');
+    });
     const handler = createProductionReadinessHandler({
       component: 'workshop-downloads',
       zone: 'workshop',
       environment: productionEnvironment,
       probe: async () => {
-        throw new Error(`provider leaked ${secret}`);
+        throw failure;
       },
+      onProbeFailure,
     });
 
-    const response = await handler(readinessRequest());
+    const request = readinessRequest();
+    const response = await handler(request);
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).toBe('5');
     await expect(response.text()).resolves.toBe('');
+    expect(onProbeFailure).toHaveBeenCalledWith(failure, request);
   });
 });

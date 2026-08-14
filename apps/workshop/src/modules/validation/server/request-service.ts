@@ -37,7 +37,7 @@ export type WorkshopValidationRequestService = Readonly<{
 export type WorkshopValidationExecutionDispatcher = Readonly<{
   enqueueValidationRun(
     validationRunId: string,
-  ): Promise<Readonly<{ workflowRunId: string }>>;
+  ): Promise<Readonly<{ workflowRunId?: string }>>;
 }>;
 
 export function createWorkshopValidationRequestService<Transaction>(
@@ -57,9 +57,15 @@ export function createWorkshopValidationRequestService<Transaction>(
       ),
       environment,
     );
-    if (prepared.result.run.status === 'queued') {
+    if (prepared.result.created && prepared.result.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
-      await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
+      try {
+        await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
+      } catch {
+        // The queued row is the durable work item. A provider outage cannot
+        // roll back this committed command; an authorized reviewer must
+        // explicitly reset and restart it.
+      }
     }
     return prepared.result.run;
   }

@@ -41,7 +41,6 @@ const ids = {
   artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac39b08',
 } as const;
 const publisherId = `pub_v1_${'e'.repeat(32)}`;
-const packageId = 'dlc:daoyuan.snow';
 const hash = 'a'.repeat(64);
 const moderator: WorkshopActor = {
   profileId: ids.moderator,
@@ -181,46 +180,26 @@ beforeEach(async () => {
     `, [ids.packageRecord, ids.moderator]);
     await database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-        report_hash, content_hash, package_id, version, display_name, summary,
-        environment, build_plan_envelope, build_plan_hash, build_envelope,
-        build_hash, build_profile_hash, authoring_snapshot_hash,
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
         manifest_envelope, manifest_hash, manifest_byte_length,
         signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-        artifact_store_identity, artifact_pathname, artifact_url,
-        artifact_download_url, artifact_etag, artifact_sha256,
-        artifact_byte_length, artifact_content_type, published_at,
+        published_at,
         availability_revision, availability_updated_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-        'rules-v1', $9, $9, $9, $11, '1.0.0', 'Snow', 'Snow release',
-        'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+        $1, $2, $3, $4, $5, '1.0.0', 'Snow', 'Snow release', 'preview',
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'preview-key', 'preview', $12,
-        'workshop-preview-blob-public', $13,
-        'https://public.example/artifact',
-        'https://public.example/artifact?download=1', 'etag', $9, 1,
-        'application/vnd.daoyuan.dymod+zip', '2026-07-19T01:00:00Z',
+        $5, 1, 'Ed25519', 'preview-key', 'preview', $6,
+        '2026-07-19T01:00:00Z',
         0, '2026-07-19T01:00:00Z'
       )
     `, [
       ids.release,
       ids.publication,
       ids.build,
-      ids.decision,
-      ids.submission,
       ids.packageRecord,
-      ids.workItem,
-      ids.snapshot,
       hash,
-      ids.validationRun,
-      packageId,
       ids.artifactObject,
-      `packages/${ids.packageRecord}/releases/1.0.0/artifact.dymod`,
     ]);
   } finally {
     await database.exec('set session_replication_role = origin');

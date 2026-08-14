@@ -5,6 +5,10 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RegistryClientProfileLimitExceededError,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type RegistryAvailablePackageV3,
+} from '@/modules/registry/domain';
+import {
   consumerReleaseEntryIdSchemaV1,
   consumerReleaseStylePathSchemaV1,
   projectConsumerReleaseAssetPage,
@@ -14,10 +18,8 @@ import {
   projectConsumerReleaseReadmePage,
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type ConsumerReleaseContentV1,
-  type RegistryAvailablePackageV3,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/release-document-presentation';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,

@@ -186,7 +186,7 @@ function serviceWith(
 }
 
 describe('Workshop validation request service submit outcomes', () => {
-  it('surfaces Workflow enqueue failure after the queued run transaction commits', async () => {
+  it('returns committed queued work when the dispatch fast path is unavailable', async () => {
     const prepareValidationRun = vi.fn<
       WorkshopValidationService<typeof transaction>['prepareValidationRun']
     >(async () => ({
@@ -204,9 +204,30 @@ describe('Workshop validation request service submit outcomes', () => {
     );
 
     await expect(service.validateDraft(request, command, environment))
-      .rejects.toThrow('Workflow dispatcher unavailable');
+      .resolves.toEqual(queuedRun);
     expect(prepareValidationRun).toHaveBeenCalledOnce();
     expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
+  });
+
+  it('does not turn an idempotent queued replay into implicit recovery', async () => {
+    const enqueueValidationRun = vi.fn(async () => ({
+      workflowRunId: `validation:${validationRunId}`,
+    }));
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({
+        prepareValidationRun: async () => ({
+          validationRunId,
+          created: false,
+          run: queuedRun,
+        }),
+      }),
+      { enqueueValidationRun },
+    );
+
+    await expect(service.validateDraft(request, command, environment))
+      .resolves.toEqual(queuedRun);
+    expect(enqueueValidationRun).not.toHaveBeenCalled();
   });
 
   it.each([

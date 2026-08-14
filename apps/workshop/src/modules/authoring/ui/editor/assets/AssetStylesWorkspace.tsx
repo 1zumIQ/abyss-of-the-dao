@@ -28,6 +28,7 @@ import {
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   createStyle,
@@ -157,7 +158,12 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         ← 返回样式列表
       </Button>
       <div className="c-assets-style-editor__head">
-        <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
+        <div className="c-assets-style-editor__heading">
+          <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
+          <WorkshopHelpHint label="CSS 引用规则">
+            CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
+          </WorkshopHelpHint>
+        </div>
         <span className="c-assets-bytes" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
           {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
         </span>
@@ -198,7 +204,6 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         </ul>
       ) : null}
       <div className="c-assets-style-editor__footer">
-        <p className="c-assets-hint">CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。</p>
         <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? '正在删除…' : '删除样式'}</Button>
       </div>
       <ConfirmDialog
@@ -566,17 +571,25 @@ export function AssetStylesWorkspace({
   return (
     <section className="c-assets" aria-labelledby="assets-title">
       <header className="c-assets__head">
-        <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
-        <p className="c-assets__description">上传图片供条目与 README 引用；CSS 控制最终展示样式。</p>
+        <div className="c-assets__title-row">
+          <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
+          <WorkshopHelpHint label="图片与样式">
+            上传图片供条目与 README 引用；CSS 控制最终展示样式。
+          </WorkshopHelpHint>
+        </div>
       </header>
       {workspaceMessage ? <p className="c-assets-message c-assets-message--error" role="alert">{workspaceMessage}</p> : null}
 
       <section className="c-panel" aria-labelledby="asset-upload-title">
         <div className="c-panel__head">
-          <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
+          <div className="c-assets__title-row">
+            <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
+            <WorkshopHelpHint label="上传图片">
+              支持 JPEG、PNG 和静态 WebP，一次上传一张。上传后会自动调整尺寸并移除图片中的隐私信息。
+            </WorkshopHelpHint>
+          </div>
         </div>
         <div className="c-panel__body c-assets-upload" onPaste={handlePaste}>
-          <p className="c-assets-hint">支持 JPEG、PNG 和静态 WebP。上传后会自动调整尺寸并移除图片中的隐私信息。</p>
           <div className="c-assets-upload__row">
             <div className="c-assets-upload__field c-assets-upload__field--narrow">
               <span className="c-assets-upload__label" id="asset-upload-mode-label">上传方式</span>
@@ -640,7 +653,6 @@ export function AssetStylesWorkspace({
             ) : (
               <p className="c-assets-drop__hint">拖拽图片到这里，点击选择，或直接粘贴。</p>
             )}
-            <p className="c-assets-drop__formats">JPEG / PNG / WebP(静态)· 一次上传一张</p>
           </div>
           {progress !== null && file ? (
             <div className="c-assets-progress" role="status">
@@ -717,11 +729,11 @@ export function AssetStylesWorkspace({
                   </div>
                   <div className="c-assets-card__actions">
                     {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
-                      <span className="c-assets-hint">在“基本信息”中管理封面</span>
+                      <span className="c-assets-hint c-assets-card__hint">在“基本信息”中管理封面</span>
                     ) : (
                       <>
-                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
-                        <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
+                        <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
                       </>
                     )}
                   </div>

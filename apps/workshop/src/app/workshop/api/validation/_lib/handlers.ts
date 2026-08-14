@@ -16,12 +16,13 @@ import {
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
   WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  mapWorkshopValidationHttpError,
+  projectWorkshopValidationHttpError,
   parseWorkshopValidationJson,
   workshopSubmitDraftHttpResponse,
   workshopValidationHttpError,
@@ -145,7 +146,13 @@ export function createWorkshopValidationHttpHandlers(
         },
       });
     } catch (error) {
-      return mapWorkshopValidationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'validation',
+        'validate_draft',
+        projectWorkshopValidationHttpError,
+        request,
+      );
     }
   }
 
@@ -179,7 +186,13 @@ export function createWorkshopValidationHttpHandlers(
         headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopValidationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'validation',
+        'get_validation_run',
+        projectWorkshopValidationHttpError,
+        request,
+      );
     }
   }
 
@@ -215,7 +228,13 @@ export function createWorkshopValidationHttpHandlers(
       );
       return workshopSubmitDraftHttpResponse(outcome);
     } catch (error) {
-      return mapWorkshopValidationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'validation',
+        'submit_draft',
+        projectWorkshopValidationHttpError,
+        request,
+      );
     }
   }
 

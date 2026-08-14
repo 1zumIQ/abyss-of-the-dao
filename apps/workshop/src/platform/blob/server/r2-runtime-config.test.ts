@@ -50,4 +50,17 @@ describe('Workshop R2 runtime configuration', () => {
       DAOYUAN_ENVIRONMENT: 'staging',
     })).toThrow(WorkshopR2ConfigurationError);
   });
+
+  it('classifies a malformed public origin without leaking URL parser errors', () => {
+    const resolve = () => resolveWorkshopR2RuntimeConfig({
+      ...baseEnvironment,
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: 'invalid',
+    });
+
+    expect(resolve).toThrow(WorkshopR2ConfigurationError);
+    expect(resolve).toThrow(expect.objectContaining({
+      variableName: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+    }));
+  });
 });

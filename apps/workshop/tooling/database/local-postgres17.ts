@@ -215,6 +215,7 @@ export function createPostgres17Database(
 async function waitForPostgres17(
   containerId: string,
 ): Promise<Postgres17ReadinessEvidence> {
+  let lastReadinessError: unknown;
   for (let attempt = 0; attempt < 120; attempt += 1) {
     try {
       const pidOne = await docker(
@@ -249,7 +250,8 @@ async function waitForPostgres17(
         pidOneCommand: 'postgres',
         sqlProbe: 1,
       };
-    } catch {
+    } catch (error) {
+      lastReadinessError = error;
       await new Promise<void>((resolveDelay) => {
         setTimeout(resolveDelay, 250);
       });
@@ -257,19 +259,30 @@ async function waitForPostgres17(
   }
 
   let logs = '';
+  let logReadError: unknown;
   try {
     logs = (await docker(
       ['logs', containerId],
       'PostgreSQL container logs',
     )).stdout;
-  } catch {
-    // The readiness failure below remains the actionable error.
+  } catch (error) {
+    logReadError = error;
   }
-  throw new Error(
+  const readinessError = new Error(
     `PostgreSQL 17 did not become ready${
       logs.trim().length > 0 ? `:\n${logs.trim().slice(-8_000)}` : ''
     }`,
+    lastReadinessError === undefined
+      ? undefined
+      : { cause: lastReadinessError },
   );
+  if (logReadError !== undefined) {
+    throw new AggregateError(
+      [readinessError, logReadError],
+      'PostgreSQL 17 readiness and log collection failed',
+    );
+  }
+  throw readinessError;
 }
 
 export async function stopLocalPostgres17(

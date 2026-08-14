@@ -32,10 +32,11 @@ import {
 } from '@/modules/dymod/domain';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  mapWorkshopAuthoringHttpError,
+  projectWorkshopAuthoringHttpError,
   workshopAuthoringHttpError,
   workshopCreatedDraftEntryHttpResponseSchemaV1,
   workshopCreatedNextVersionDraftHttpResponseSchemaV1,
@@ -159,7 +160,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        type === 'mod' ? 'create_mod' : 'create_dlc',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -189,7 +196,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'create_next_version',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -219,7 +232,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'delete_unpublished_package',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -230,6 +249,7 @@ export function createWorkshopAuthoringHttpHandlers(
       method: 'POST' | 'PUT';
       schema: z.ZodType<Command>;
       maxBytes?: number;
+      operation: string;
       invoke: (
         service: WorkshopAuthoringRequestService,
         command: Command,
@@ -255,7 +275,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        options.operation,
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -278,6 +304,7 @@ export function createWorkshopAuthoringHttpHandlers(
     method: 'PUT',
     schema,
     maxBytes,
+    operation,
     invoke: (service, command) => service[operation](
       request,
       command,
@@ -307,7 +334,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'create_entry',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -349,7 +382,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        options.operation,
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -378,7 +417,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'create_portrait_variant',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -408,7 +453,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        'delete_portrait_variant',
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -449,7 +500,13 @@ export function createWorkshopAuthoringHttpHandlers(
         data: result,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopAuthoringHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'authoring',
+        options.operation,
+        projectWorkshopAuthoringHttpError,
+        request,
+      );
     }
   }
 
@@ -482,6 +539,7 @@ export function createWorkshopAuthoringHttpHandlers(
       params,
       {
         method: 'POST',
+        operation: 'createStyle',
         schema: createDraftStyleCommandSchemaV1,
         maxBytes: WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES,
         invoke: (service, command) => service.createStyle(

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   hasNoQueryParameters,
@@ -21,7 +22,7 @@ import {
 } from './contracts';
 import {
   WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
-  mapWorkshopPublicationHttpError,
+  projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
 
@@ -106,7 +107,13 @@ export function createWorkshopPublicationHttpHandlers(
         data: status,
       }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
     } catch (error) {
-      return mapWorkshopPublicationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'publication',
+        'get_publication_status',
+        projectWorkshopPublicationHttpError,
+        request,
+      );
     }
   }
 
@@ -148,7 +155,13 @@ export function createWorkshopPublicationHttpHandlers(
         headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopPublicationHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'publication',
+        'retry_publication',
+        projectWorkshopPublicationHttpError,
+        request,
+      );
     }
   }
 

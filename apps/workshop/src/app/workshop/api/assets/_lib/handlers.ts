@@ -8,6 +8,8 @@ import {
   attachedNormalizedImageSchemaV2,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV2,
+  cancelImageUploadCommandSchemaV1,
+  cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandCodec,
@@ -22,12 +24,14 @@ import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { hasNoRequestBody } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
+import type { WorkshopHttpFailureReporter } from '@/platform/observability';
+import { reportWorkshopHttpFailure } from '@/platform/observability';
 
 import {
   WORKSHOP_ASSET_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  mapWorkshopAssetError,
   parseWorkshopAssetJson,
+  projectWorkshopAssetError,
   workshopAssetError,
 } from './http';
 
@@ -128,7 +132,24 @@ type DynamicParameter = Readonly<Record<string, string>>;
 export type WorkshopAssetHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopImageAssetRequestService;
   environment: Readonly<Record<string, string | undefined>>;
+  reportFailure?: WorkshopHttpFailureReporter;
 }>;
+
+function reportAssetFailure(
+  dependencies: WorkshopAssetHandlerDependencies,
+  request: Request,
+  error: unknown,
+  operation: string,
+): Response {
+  return reportWorkshopHttpFailure(
+    dependencies.reportFailure ?? (() => undefined),
+    error,
+    'assets',
+    operation,
+    projectWorkshopAssetError(error),
+    request,
+  );
+}
 
 function isWorkshopEnabled(
   environment: Readonly<Record<string, string | undefined>>,
@@ -196,7 +217,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'begin_upload');
     }
   }
 
@@ -221,7 +242,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'generate_upload_token');
     }
   }
 
@@ -242,7 +263,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'complete_upload');
     }
   }
 
@@ -278,7 +299,7 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'normalize_upload');
     }
   }
 
@@ -314,7 +335,36 @@ export function createWorkshopAssetHttpHandlers(
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'attach_image');
+    }
+  }
+
+  async function cancelUpload(
+    request: Request,
+    params: Promise<DynamicParameter>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request);
+    if (denied) return denied;
+    const parameters = await readParameters(params, uploadIntentParametersSchema);
+    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+    const parsed = await readCommand(request, cancelImageUploadCommandSchemaV1);
+    if (!parsed.ok) return parsed.response;
+    if (parsed.command.data.uploadIntentId !== parameters.uploadIntentId) {
+      return workshopAssetError('INVALID_REQUEST', 400);
+    }
+    try {
+      const result = await dependencies.getRequestService().cancelUpload(
+        request,
+        parsed.command,
+        dependencies.environment,
+      );
+      return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {
+        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return reportAssetFailure(dependencies, request, error, 'cancel_upload');
     }
   }
 
@@ -361,7 +411,7 @@ export function createWorkshopAssetHttpHandlers(
         },
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'get_private_preview');
     }
   }
 
@@ -408,7 +458,7 @@ export function createWorkshopAssetHttpHandlers(
         },
       });
     } catch (error) {
-      return mapWorkshopAssetError(error);
+      return reportAssetFailure(dependencies, request, error, 'get_draft_asset_preview');
     }
   }
 
@@ -417,6 +467,7 @@ export function createWorkshopAssetHttpHandlers(
     generateUploadToken,
     completeUpload,
     normalizeUpload,
+    cancelUpload,
     attachImage,
     getDraftAssetPreview,
     getPrivatePreview,

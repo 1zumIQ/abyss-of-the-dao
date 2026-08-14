@@ -37,27 +37,35 @@ export type WorkshopR2ConfigurationVariable =
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const credentialSchema = z.string().min(16).max(4_096).regex(/^\S+$/u);
 const hmacKeySchema = z.string().min(32).max(4_096);
-const originSchema = z.url().max(2_048).superRefine((value, context) => {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:'
-    || url.origin !== value
-    || url.username !== ''
-    || url.password !== ''
-  ) {
-    context.addIssue({
-      code: 'custom',
-      message: 'Expected one canonical HTTPS origin',
-    });
+const originSchema = z.string().max(2_048).refine((value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && url.origin === value
+      && url.username === ''
+      && url.password === '';
+  } catch {
+    return false;
   }
-});
+}, 'Expected one canonical HTTPS origin');
+
+const workshopR2ConfigurationErrorIdentities = new WeakSet<object>();
 
 export class WorkshopR2ConfigurationError
   extends WorkshopBlobProviderConfigurationError {
   constructor(readonly variableName: WorkshopR2ConfigurationVariable) {
     super('Workshop R2 configuration is invalid');
     this.name = 'WorkshopR2ConfigurationError';
+    workshopR2ConfigurationErrorIdentities.add(this);
   }
+}
+
+export function isAuthenticWorkshopR2ConfigurationError(
+  error: unknown,
+): error is WorkshopR2ConfigurationError {
+  return typeof error === 'object'
+    && error !== null
+    && workshopR2ConfigurationErrorIdentities.has(error);
 }
 
 function required<Value>(

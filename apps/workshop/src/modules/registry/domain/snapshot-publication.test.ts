@@ -142,21 +142,11 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
 
-  it('reads historical V1 release publications with explicit provenance', () => {
-    expect(registrySnapshotPublicationSourceCodec.decode({
+  it('fails closed for historical V1 release publication rows', () => {
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({
       schemaVersion: 1,
       data: legacyReleasePublished,
-    })).toEqual({
-      schemaVersion: 3,
-      data: {
-        sourceSchemaVersion: 1,
-        ...legacyReleasePublished,
-      },
-    });
-    expect(() => encodeInvalidSource({
-      sourceSchemaVersion: 1,
-      ...legacyReleasePublished,
-    })).toThrow();
+    }).success).toBe(false);
   });
 
   it('encodes every current one-mutation source projection', () => {
@@ -359,44 +349,19 @@ describe('RegistrySnapshot publication source envelope', () => {
     })).toThrow();
   });
 
-  it('reads historical V1 package transitions without inventing target facts', () => {
-    expect(registrySnapshotPublicationSourceCodec.decode({
+  it('fails closed for historical V1 package transition rows', () => {
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({
       schemaVersion: 1,
       data: { kind: 'package_withdrawn', packageRecordId, packageId },
-    })).toEqual({
-      schemaVersion: 3,
-      data: {
-        sourceSchemaVersion: 1,
-        kind: 'package_withdrawn',
-        packageRecordId,
-        packageId,
-        availabilityRevision: null,
-        availabilityUpdatedAt: null,
-      },
-    });
+    }).success).toBe(false);
 
-    expect(registrySnapshotPublicationSourceCodec.decode({
+    expect(registrySnapshotPublicationSourceCodec.safeDecode({
       schemaVersion: 1,
       data: {
         kind: 'package_restored',
         packageRecordId,
         package: legacyAvailablePackage,
       },
-    })).toMatchObject({
-      schemaVersion: 3,
-      data: {
-        sourceSchemaVersion: 1,
-        availabilityRevision: null,
-        availabilityUpdatedAt: null,
-      },
-    });
-    expect(() => encodeInvalidSource({
-      sourceSchemaVersion: 1,
-      kind: 'package_withdrawn',
-      packageRecordId,
-      packageId,
-      availabilityRevision: null,
-      availabilityUpdatedAt: null,
-    })).toThrow();
+    }).success).toBe(false);
   });
 });

@@ -25,6 +25,7 @@ import {
   workshopPackagePagePath,
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   getRelationsSection,
@@ -485,7 +486,12 @@ export function RelationsEditor({
   const addForm = addingKind === null ? null : (
     <div className="c-relations-add" id={`relation-add-${addingKind}`}>
       <Field className="c-relations-add__search">
-        <FieldLabel htmlFor="relation-search">搜索正式内容</FieldLabel>
+        <div className="c-relations__label-row">
+          <FieldLabel htmlFor="relation-search">搜索正式内容</FieldLabel>
+          <WorkshopHelpHint label="搜索正式内容">
+            至少输入两个字符；草稿与待审内容不会出现在结果里。
+          </WorkshopHelpHint>
+        </div>
         <div
           className="c-relations-add__search-control"
           onBlur={(event) => {
@@ -547,9 +553,7 @@ export function RelationsEditor({
             </div>
           ) : null}
         </div>
-        <FieldDescription>
-          {searching ? '正在搜索…' : '至少输入两个字符；草稿与待审内容不会出现在结果里。'}
-        </FieldDescription>
+        {searching ? <FieldDescription role="status">正在搜索…</FieldDescription> : null}
       </Field>
       {selected ? (
         <div className="c-relations-add__selection">
@@ -560,7 +564,12 @@ export function RelationsEditor({
           <RegistryTargetCoreDependencyPath target={selected} />
           {mode !== 'custom' ? (
             <Field>
-              <FieldLabel htmlFor="relation-version">正式版本</FieldLabel>
+              <div className="c-relations__label-row">
+                <FieldLabel htmlFor="relation-version">正式版本</FieldLabel>
+                <WorkshopHelpHint label="正式版本">
+                  {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
+                </WorkshopHelpHint>
+              </div>
               <NativeSelect
                 disabled={!editable}
                 id="relation-version"
@@ -571,12 +580,11 @@ export function RelationsEditor({
                   <NativeSelectOption key={version} value={version}>{version}</NativeSelectOption>
                 ))}
               </NativeSelect>
-              <FieldDescription>
-                {mode === 'fixed' ? '固定到这一版本。' : '生成兼容这一主版本的范围。'}
-                {selected.availableVersionsTruncated
-                  ? ' 此处只列出最新一页正式版本；更早版本可用自定义范围声明。'
-                  : ''}
-              </FieldDescription>
+              {selected.availableVersionsTruncated ? (
+                <FieldDescription>
+                  此处只列出最新一页正式版本；更早版本可用自定义范围声明。
+                </FieldDescription>
+              ) : null}
               {selected.kind === 'package' ? (
                 <p className="c-relations-add__all-versions">
                   <Link href={workshopPackagePagePath(selected.targetId) as Route}>
@@ -634,8 +642,12 @@ export function RelationsEditor({
   return (
     <div className="c-relations">
       <header className="c-relations__head">
-        <h2 id="relations-title">依赖与冲突</h2>
-        <p>声明本作品依赖或冲突的其他作品与版本范围。</p>
+        <div className="c-relations__title-row">
+          <h2 id="relations-title">依赖与冲突</h2>
+          <WorkshopHelpHint label="依赖与冲突">
+            声明本作品依赖或冲突的其他作品与版本范围。
+          </WorkshopHelpHint>
+        </div>
       </header>
 
       <div className="c-relations__layout">

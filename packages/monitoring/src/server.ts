@@ -25,6 +25,7 @@ export type MonitoringRouteOptions = Readonly<{
 
 export type ProductionReadinessRouteOptions = MonitoringRouteOptions & Readonly<{
   probe: (environment: MonitoringEnvironment) => Promise<void>;
+  onProbeFailure?: (error: unknown, request: Request) => void;
 }>;
 
 const componentSchema = z.string()
@@ -185,7 +186,12 @@ export function createProductionReadinessHandler(
     try {
       await rawOptions.probe(environment);
       return emptyResponse(204, options);
-    } catch {
+    } catch (error) {
+      try {
+        rawOptions.onProbeFailure?.(error, request);
+      } catch {
+        // A diagnostic callback must not change readiness semantics.
+      }
       const response = emptyResponse(503, options);
       response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
       return response;

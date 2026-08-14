@@ -29,7 +29,7 @@ import {
   workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPackageVersionWorkflows,
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -52,6 +52,7 @@ import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
+  CancelImageUploadRecord,
   ClaimExpiredUploadsRecord,
   DraftAssetPreviewDescriptor,
   ExpiredUploadCleanup,
@@ -72,7 +73,6 @@ import type {
 import {
   WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
   WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
-  WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
 } from './retention-policy';
 
 type PackageType = 'dlc' | 'mod';
@@ -695,7 +695,6 @@ export function createDrizzleWorkshopImageAssetPersistence(
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
         purpose: record.purpose,
-        retentionPolicyVersion: WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -772,6 +771,82 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
       const mapped = mapIntent(intent);
       return mapped ? success(mapped) : failure('DRAFT_NOT_EDITABLE');
+    },
+
+    async cancelUpload(transaction, record: CancelImageUploadRecord) {
+      const [preliminaryIntent] = await transaction
+        .select()
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ));
+      if (!preliminaryIntent) return failure('UPLOAD_INTENT_NOT_FOUND');
+      const ledgers = await lockMaintenanceLedgers(
+        transaction,
+        preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
+        [preliminaryIntent.ownerProfileId],
+      );
+      const [intent] = await transaction
+        .select()
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ))
+        .for('update');
+      if (!intent) return failure('UPLOAD_INTENT_NOT_FOUND');
+      if (intent.state === 'expired') {
+        if (intent.reservedBytes !== 0 && intent.reservedBytes !== intent.declaredByteLength) {
+          return failure('UPLOAD_INTENT_EXPIRED');
+        }
+        return success(Object.freeze({
+          uploadIntentId: intent.uploadIntentId,
+          reservationReleaseAfter: intent.rawReconcileUntilAt,
+        }));
+      }
+      if (intent.state !== 'reserved' && intent.state !== 'uploaded') {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
+      if (
+        intent.reservedBytes
+          !== intent.declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+      ) {
+        throw new Error('Workshop upload reservation ledger is inconsistent');
+      }
+      const usage = ledgers.get(intent.ownerProfileId);
+      if (
+        !usage
+        || usage.privateBlobReservedBytes < WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+      ) {
+        throw new Error('Workshop private image usage ledger is inconsistent');
+      }
+      const cleanupStartsAt = new Date(Math.max(
+        record.cancelledAt.getTime(),
+        intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+      ));
+      const nextPrivateBlobReservedBytes = usage.privateBlobReservedBytes
+        - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+      await transaction.update(workshopProfileUsage).set({
+        privateBlobReservedBytes: nextPrivateBlobReservedBytes,
+        updatedAt: record.cancelledAt,
+      }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
+      await transaction.update(workshopImageUploadIntents).set({
+        state: 'expired',
+        reservedBytes: intent.declaredByteLength,
+        expiredAt: record.cancelledAt,
+        cleanupNextAttemptAt: cleanupStartsAt,
+        updatedAt: record.cancelledAt,
+      }).where(and(
+        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+        inArray(workshopImageUploadIntents.state, ['reserved', 'uploaded']),
+      ));
+      return success(Object.freeze({
+        uploadIntentId: intent.uploadIntentId,
+        reservationReleaseAfter: intent.rawReconcileUntilAt,
+      }));
     },
 
     async getUploadCallbackDescriptor(transaction, environment, uploadIntentId) {
@@ -1736,18 +1811,18 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
 
       const [releaseAsset] = await transaction.select({
-        pathname: workshopPackageReleaseAssets.pathname,
-        blobId: workshopPackageReleaseAssets.blobId,
-        sha256: workshopPackageReleaseAssets.sha256,
-        mimeType: workshopPackageReleaseAssets.mimeType,
-        width: workshopPackageReleaseAssets.width,
-        height: workshopPackageReleaseAssets.height,
-        byteLength: workshopPackageReleaseAssets.byteLength,
-        etag: workshopPackageReleaseAssets.etag,
-      }).from(workshopPackageReleaseAssets).where(and(
-        eq(workshopPackageReleaseAssets.releaseId, draftAsset.source.releaseId),
-        eq(workshopPackageReleaseAssets.packageRecordId, draftRow.packageRecordId),
-        eq(workshopPackageReleaseAssets.assetId, assetRecordId),
+        pathname: workshopPackageReleaseAssetLineage.pathname,
+        blobId: workshopPackageReleaseAssetLineage.blobId,
+        sha256: workshopPackageReleaseAssetLineage.sha256,
+        mimeType: workshopPackageReleaseAssetLineage.mimeType,
+        width: workshopPackageReleaseAssetLineage.width,
+        height: workshopPackageReleaseAssetLineage.height,
+        byteLength: workshopPackageReleaseAssetLineage.byteLength,
+        etag: workshopPackageReleaseAssetLineage.etag,
+      }).from(workshopPackageReleaseAssetLineage).where(and(
+        eq(workshopPackageReleaseAssetLineage.releaseId, draftAsset.source.releaseId),
+        eq(workshopPackageReleaseAssetLineage.packageRecordId, draftRow.packageRecordId),
+        eq(workshopPackageReleaseAssetLineage.assetId, assetRecordId),
       )).limit(1);
       if (
         !releaseAsset

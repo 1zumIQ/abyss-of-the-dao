@@ -1,0 +1,141 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  WorkshopWorkflowDispatchProvider,
+} from './contract';
+import type {
+  WorkshopWorkflowDispatchClaim,
+  WorkshopWorkflowDispatchPersistence,
+} from './persistence';
+import { createWorkshopWorkflowDispatchService } from './service';
+
+type TestTransaction = Readonly<{ active: true }>;
+
+const transaction = Object.freeze({ active: true as const });
+const validationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
+  work: Object.freeze({
+    kind: 'validation' as const,
+    validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+  }),
+  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37111',
+  deadlineAt: new Date('2030-01-01T00:03:00.000Z'),
+});
+
+function createPersistence(
+  overrides: Partial<WorkshopWorkflowDispatchPersistence<TestTransaction>> = {},
+): WorkshopWorkflowDispatchPersistence<TestTransaction> {
+  return {
+    claimValidation: vi.fn(async () => validationClaim),
+    claimPublication: vi.fn(async () => null),
+    acknowledge: vi.fn(async () => ({ status: 'acknowledged' as const })),
+    recordFailure: vi.fn(async () => true),
+    failPublication: vi.fn(async () => true),
+    ...overrides,
+  };
+}
+
+function createService(
+  persistence: WorkshopWorkflowDispatchPersistence<TestTransaction>,
+  provider: WorkshopWorkflowDispatchProvider,
+) {
+  return createWorkshopWorkflowDispatchService({
+    persistence,
+    provider,
+    runTransaction: async (operation) => operation(transaction),
+    now: () => new Date('2030-01-01T00:00:00.000Z'),
+  });
+}
+
+describe('Workshop explicit Workflow dispatch', () => {
+  it('starts and acknowledges exactly the requested committed validation run', async () => {
+    const persistence = createPersistence();
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => ({ workflowRunId: 'workflow:validation:1' })),
+    };
+    const service = createService(persistence, provider);
+
+    await expect(service.dispatch({
+      kind: 'validation',
+      validationRunId: validationClaim.work.kind === 'validation'
+        ? validationClaim.work.validationRunId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: true });
+
+    expect(provider.start).toHaveBeenCalledWith(validationClaim.work);
+    expect(persistence.acknowledge).toHaveBeenCalledWith(
+      transaction,
+      validationClaim,
+      'workflow:validation:1',
+    );
+  });
+
+  it('persists a redacted failure and does not retry a provider start', async () => {
+    const persistence = createPersistence();
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => {
+        throw new Error('secret provider response');
+      }),
+    };
+    const service = createService(persistence, provider);
+
+    await expect(service.dispatch({
+      kind: 'validation',
+      validationRunId: validationClaim.work.kind === 'validation'
+        ? validationClaim.work.validationRunId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(provider.start).toHaveBeenCalledOnce();
+    expect(persistence.recordFailure).toHaveBeenCalledWith(
+      transaction,
+      validationClaim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    );
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('fails an invalid provider identity without acknowledging it', async () => {
+    const persistence = createPersistence();
+    const service = createService(persistence, {
+      start: async () => ({ workflowRunId: ' invalid ' }),
+    });
+
+    await expect(service.dispatch({
+      kind: 'validation',
+      validationRunId: validationClaim.work.kind === 'validation'
+        ? validationClaim.work.validationRunId
+        : '',
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(persistence.recordFailure).toHaveBeenCalledWith(
+      transaction,
+      validationClaim,
+      {
+        code: 'provider_contract_invalid',
+        classification: 'terminal_contract',
+        retryable: false,
+      },
+    );
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('does not call a provider when the explicit target lost the database claim', async () => {
+    const persistence = createPersistence({
+      claimValidation: async () => null,
+    });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => ({ workflowRunId: 'workflow:validation:1' })),
+    };
+    const service = createService(persistence, provider);
+
+    await expect(service.dispatch({
+      kind: 'validation',
+      validationRunId: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+    })).resolves.toEqual({ claimed: false, acknowledged: false });
+    expect(provider.start).not.toHaveBeenCalled();
+  });
+});

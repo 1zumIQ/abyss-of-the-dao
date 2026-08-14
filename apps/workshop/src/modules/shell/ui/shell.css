@@ -3,6 +3,9 @@
 
   display: flex;
   min-height: 100dvh;
+  min-width: 0;
+  max-width: 100vw;
+  overflow-x: clip;
   flex-direction: column;
 }
 
@@ -264,6 +267,8 @@
 /* ---- 主区 ---- */
 .c-workshop-main {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   flex: 1;
 }
 
@@ -281,9 +286,11 @@
 
   /* 主内容避让固定顶栏与浮动标签栏 */
   .c-workshop-main {
-    padding-block-start: calc(
-      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+    --workshop-mobile-shell-top-offset: calc(
+      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem)
     );
+
+    padding-block-start: calc(var(--workshop-mobile-shell-top-offset) + 0.5rem);
     padding-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1rem
     );

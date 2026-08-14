@@ -771,6 +771,9 @@
 
   .diagnosticOverlay__toggle {
     justify-self: end;
+    /* 检查面板的主交互控件,不受紧凑按钮触控豁免影响;与
+       primitives 的移动端触控规则保持同一尺寸。 */
+    min-block-size: 2.75rem;
   }
 
   .unifiedDiffItem__facts {

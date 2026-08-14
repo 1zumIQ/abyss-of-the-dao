@@ -6,10 +6,14 @@ import {
   type WorkflowStep,
 } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
+import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
 import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
+import {
+  projectPublicationWorkflowTerminalError,
+} from '@/modules/publication/workflow/terminal-error';
 import {
   buildPublicationArtifactOperation,
   listUnverifiedPublicationAssetsOperation,
@@ -24,6 +28,11 @@ import {
   registerPublicationAttemptOperation,
   type PublicationWorkflowOperationContext,
 } from '@/modules/publication/workflow/operations';
+import {
+  registerWorkshopObservability,
+  workshopCloudflareWorkflowSentryOptions,
+} from '@/platform/providers/cloudflare/observability';
+import { reportWorkshopFailure } from '@/platform/observability/server';
 
 type PublicationOperationResult =
   | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>
@@ -72,7 +81,7 @@ function runStep(
   });
 }
 
-export class WorkshopReleasePublicationWorkflow extends WorkflowEntrypoint<
+class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
   CloudflareEnv,
   unknown
 > {
@@ -80,56 +89,76 @@ export class WorkshopReleasePublicationWorkflow extends WorkflowEntrypoint<
     event: Readonly<WorkflowEvent<unknown>>,
     step: WorkflowStep,
   ) {
+    registerWorkshopObservability();
     const run = (
       name: string,
       input: unknown,
       operation: PublicationOperation,
     ) => runStep(step, name, input, event.instanceId, operation);
 
-    return runReleasePublicationWorkflow(event.payload, {
-      fatal(message): never {
-        throw new NonRetryableError(message);
-      },
-      registerAttempt: (input) => run(
-        'register publication attempt',
-        input,
-        registerPublicationAttemptOperation,
-      ),
-      planObjects: (input) => run(
-        'plan publication objects',
-        input,
-        planPublicationObjectsOperation,
-      ),
-      listAssets: (input) => run(
-        'list publication assets',
-        input,
-        listUnverifiedPublicationAssetsOperation,
-      ),
-      publishAsset: (input, objectId) => run(
-        `publish asset ${objectId}`,
-        input,
-        publishPublicationAssetOperation,
-      ),
-      buildArtifact: (input) => run(
-        'build publication artifact',
-        input,
-        buildPublicationArtifactOperation,
-      ),
-      prepareRegistry: (input) => run(
-        'prepare registry publication',
-        input,
-        prepareRegistryPublicationOperation,
-      ),
-      publishRegistry: (input) => run(
-        'publish registry snapshot',
-        input,
-        publishRegistrySnapshotOperation,
-      ),
-      recordFailure: (input) => run(
-        'record publication failure',
-        input,
-        recordPublicationExecutionFailureOperation,
-      ),
-    });
+    try {
+      return await runReleasePublicationWorkflow(event.payload, {
+        fatal(message): never {
+          throw new NonRetryableError(message);
+        },
+        registerAttempt: (input) => run(
+          'register publication attempt',
+          input,
+          registerPublicationAttemptOperation,
+        ),
+        planObjects: (input) => run(
+          'plan publication objects',
+          input,
+          planPublicationObjectsOperation,
+        ),
+        listAssets: (input) => run(
+          'list publication assets',
+          input,
+          listUnverifiedPublicationAssetsOperation,
+        ),
+        publishAsset: (input, objectId) => run(
+          `publish asset ${objectId}`,
+          input,
+          publishPublicationAssetOperation,
+        ),
+        buildArtifact: (input) => run(
+          'build publication artifact',
+          input,
+          buildPublicationArtifactOperation,
+        ),
+        prepareRegistry: (input) => run(
+          'prepare registry publication',
+          input,
+          prepareRegistryPublicationOperation,
+        ),
+        publishRegistry: (input) => run(
+          'publish registry snapshot',
+          input,
+          publishRegistrySnapshotOperation,
+        ),
+        recordFailure: (input) => run(
+          'record publication failure',
+          input,
+          recordPublicationExecutionFailureOperation,
+        ),
+      });
+    } catch (error) {
+      reportWorkshopFailure(error, {
+        boundary: 'workflow',
+        subsystem: 'publication',
+        operation: 'run_publication_workflow',
+        errorProjection: projectPublicationWorkflowTerminalError(error),
+      });
+      throw error;
+    }
   }
 }
+
+const InstrumentedWorkshopReleasePublicationWorkflow =
+  instrumentWorkflowWithSentry(
+    workshopCloudflareWorkflowSentryOptions,
+    WorkshopReleasePublicationWorkflowBase,
+  );
+
+export class WorkshopReleasePublicationWorkflow
+  extends InstrumentedWorkshopReleasePublicationWorkflow {}

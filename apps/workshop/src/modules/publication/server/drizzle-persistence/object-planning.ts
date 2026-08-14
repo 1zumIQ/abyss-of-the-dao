@@ -32,12 +32,13 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { decodeValidationSnapshot } from '@/modules/validation/server';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {
-  workshopPackageReleaseAssets,
+  workshopPackageReleaseAssetLineage,
   workshopPackageReleases,
   workshopPrivateImageObjects,
+  workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
-  workshopSubmissions,
+  workshopSubmissionLineage,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
 
@@ -184,41 +185,59 @@ async function resolveFrozenAssetSource(
   }
 
   const [row] = await transaction.select({
-    releaseId: workshopPackageReleaseAssets.releaseId,
-    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
-    assetRecordId: workshopPackageReleaseAssets.assetId,
-    pathname: workshopPackageReleaseAssets.pathname,
-    etag: workshopPackageReleaseAssets.etag,
-    normalizerVersion: workshopPackageReleaseAssets.normalizerVersion,
-    blobId: workshopPackageReleaseAssets.blobId,
-    sha256: workshopPackageReleaseAssets.sha256,
-    mimeType: workshopPackageReleaseAssets.mimeType,
-    width: workshopPackageReleaseAssets.width,
-    height: workshopPackageReleaseAssets.height,
-    byteLength: workshopPackageReleaseAssets.byteLength,
-    blurDataUrl: workshopPackageReleaseAssets.blurDataUrl,
+    releaseId: workshopPackageReleaseAssetLineage.releaseId,
+    packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
+    assetRecordId: workshopPackageReleaseAssetLineage.assetId,
+    pathname: workshopPackageReleaseAssetLineage.pathname,
+    etag: workshopPackageReleaseAssetLineage.etag,
+    normalizerVersion: workshopPackageReleaseAssetLineage.normalizerVersion,
+    blobId: workshopPackageReleaseAssetLineage.blobId,
+    sha256: workshopPackageReleaseAssetLineage.sha256,
+    mimeType: workshopPackageReleaseAssetLineage.mimeType,
+    width: workshopPackageReleaseAssetLineage.width,
+    height: workshopPackageReleaseAssetLineage.height,
+    byteLength: workshopPackageReleaseAssetLineage.byteLength,
+    blurDataUrl: workshopPackageReleaseAssetLineage.blurDataUrl,
     environment: workshopPackageReleases.environment,
-  }).from(workshopPackageReleaseAssets).innerJoin(
+  }).from(workshopPackageReleaseAssetLineage).innerJoin(
     workshopPackageReleases,
     and(
-      eq(workshopPackageReleases.releaseId, workshopPackageReleaseAssets.releaseId),
+      eq(workshopPackageReleases.releaseId, workshopPackageReleaseAssetLineage.releaseId),
       eq(
         workshopPackageReleases.packageRecordId,
-        workshopPackageReleaseAssets.packageRecordId,
+        workshopPackageReleaseAssetLineage.packageRecordId,
       ),
     ),
   ).where(and(
-    eq(workshopPackageReleaseAssets.releaseId, frozen.releaseId),
-    eq(workshopPackageReleaseAssets.packageRecordId, packageRecordId),
-    eq(workshopPackageReleaseAssets.assetId, assetId.slice('asset_'.length)),
+    eq(workshopPackageReleaseAssetLineage.releaseId, frozen.releaseId),
+    eq(workshopPackageReleaseAssetLineage.packageRecordId, packageRecordId),
+    eq(workshopPackageReleaseAssetLineage.assetId, assetId.slice('asset_'.length)),
   ));
   if (
     !row
     || row.releaseId !== frozen.releaseId
     || `asset_${row.assetRecordId}` !== frozen.assetId
     || row.environment !== frozen.environment
-    || !sameMetadata(metadata, row)
+    || row.etag === null
+    || row.normalizerVersion === null
+    || row.blobId === null
+    || row.sha256 === null
+    || row.width === null
+    || row.height === null
+    || row.byteLength === null
+    || row.blurDataUrl === null
   ) return null;
+  const current = {
+    normalizerVersion: row.normalizerVersion,
+    blobId: row.blobId,
+    sha256: row.sha256,
+    mimeType: row.mimeType,
+    width: row.width,
+    height: row.height,
+    byteLength: row.byteLength,
+    blurDataUrl: row.blurDataUrl,
+  };
+  if (!sameMetadata(metadata, current)) return null;
   return Object.freeze({
     assetId,
     sourceKind: 'inherited_release',
@@ -226,7 +245,7 @@ async function resolveFrozenAssetSource(
     access: 'public',
     pathname: row.pathname as ServerOwnedBlobPathname,
     etag: row.etag,
-    metadata: currentMetadata(row),
+    metadata: currentMetadata(current),
   });
 }
 
@@ -242,8 +261,8 @@ export async function readPlanning(
   try {
     const buildPlan = decodePlanEnvelope(publication);
     const [[submission], [snapshot]] = await Promise.all([
-      transaction.select().from(workshopSubmissions).where(eq(
-        workshopSubmissions.submissionId,
+      transaction.select().from(workshopSubmissionLineage).where(eq(
+        workshopSubmissionLineage.submissionId,
         publication.submissionId,
       )),
       transaction.select().from(workshopValidationSnapshots).where(eq(
@@ -254,6 +273,8 @@ export async function readPlanning(
     if (
       !submission
       || !snapshot
+      || submission.contentEnvelope === null
+      || submission.payloadBytes === null
       || submission.contentHash !== publication.contentHash
       || snapshot.snapshotHash !== publication.snapshotHash
     ) return failure('data_integrity');
@@ -351,12 +372,20 @@ export async function planObjects(
     return failure('data_integrity');
   }
 
-  const existingRows = await transaction.select().from(
+  await transaction.select({
+    objectId: workshopReleasePublicationObjects.objectId,
+  }).from(
     workshopReleasePublicationObjects,
   ).where(eq(
     workshopReleasePublicationObjects.releasePublicationId,
     publication.releasePublicationId,
   )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
+  const existingRows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
+    publication.releasePublicationId,
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   if (publication.objectPlanSealedAt !== null) {
     try {
       const objects = Object.freeze(existingRows.map(mapObject));
@@ -387,7 +416,6 @@ export async function planObjects(
       buildPlanHash: publication.inputHash,
       objectInventoryHash: record.objectInventoryHash,
       packageRecordId: publication.packageRecordId,
-      packageId: publication.packageId,
       version: publication.version,
       kind: descriptor.kind,
       assetId: descriptor.kind === 'asset'
@@ -432,10 +460,12 @@ export async function planObjects(
     isNull(workshopReleasePublications.objectPlanSealedAt),
   )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
   if (!sealed) return failure('fence_lost');
-  const rows = await transaction.select().from(workshopReleasePublicationObjects).where(eq(
-    workshopReleasePublicationObjects.releasePublicationId,
+  const rows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(
+    workshopReleasePublicationObjectLineage.releasePublicationId,
     publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   try {
     return success(Object.freeze({
       objectInventoryHash: record.objectInventoryHash,
@@ -454,14 +484,16 @@ export async function listAssetTasks(
   const publication = await requireSealedLivePublication(transaction, fence);
   if (!publication.ok) return publication;
   if (objectIds?.length === 0) return success(Object.freeze([]));
-  const rows = await transaction.select().from(workshopReleasePublicationObjects).where(and(
-    eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
-    eq(workshopReleasePublicationObjects.kind, 'asset'),
-    inArray(workshopReleasePublicationObjects.status, ['planned', 'written']),
+  const rows = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(and(
+    eq(workshopReleasePublicationObjectLineage.releasePublicationId, fence.releasePublicationId),
+    eq(workshopReleasePublicationObjectLineage.kind, 'asset'),
+    inArray(workshopReleasePublicationObjectLineage.status, ['planned', 'written']),
     ...(objectIds === undefined
       ? []
-      : [inArray(workshopReleasePublicationObjects.objectId, objectIds)]),
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal));
+      : [inArray(workshopReleasePublicationObjectLineage.objectId, objectIds)]),
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
   try {
     const tasks: PublicationAssetTask[] = [];
     for (const row of rows) {
@@ -530,12 +562,18 @@ export async function lockObject(
   fence: PublicationFence,
   objectId: string,
 ): Promise<ObjectRow | null> {
-  const [row] = await transaction.select().from(
+  const [locked] = await transaction.select({
+    objectId: workshopReleasePublicationObjects.objectId,
+  }).from(
     workshopReleasePublicationObjects,
   ).where(and(
     eq(workshopReleasePublicationObjects.releasePublicationId, fence.releasePublicationId),
     eq(workshopReleasePublicationObjects.objectId, objectId),
   )).for('update');
+  if (!locked) return null;
+  const [row] = await transaction.select().from(
+    workshopReleasePublicationObjectLineage,
+  ).where(eq(workshopReleasePublicationObjectLineage.objectId, objectId));
   return row ?? null;
 }
 
@@ -638,7 +676,7 @@ export async function recordObjectWritten(
   )).returning();
   if (!updated) return failure('fence_lost');
   try {
-    return success(mapObject(updated));
+    return success(mapObject({ ...updated, packageId: row.packageId }));
   } catch {
     return failure('data_integrity');
   }
@@ -679,7 +717,7 @@ export async function recordObjectVerified(
   )).returning();
   if (!updated) return failure('fence_lost');
   try {
-    return success(mapObject(updated));
+    return success(mapObject({ ...updated, packageId: row.packageId }));
   } catch {
     return failure('data_integrity');
   }

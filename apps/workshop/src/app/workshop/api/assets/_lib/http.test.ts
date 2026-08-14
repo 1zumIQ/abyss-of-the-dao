@@ -3,11 +3,13 @@ import { z } from 'zod';
 
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import { WorkshopImageError } from '@/modules/assets/domain';
+import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
 
 import {
   WORKSHOP_ASSET_JSON_MAX_BYTES,
   mapWorkshopAssetError,
   parseWorkshopAssetJson,
+  projectWorkshopAssetError,
   workshopAssetHttpErrorSchemaV1,
 } from './http';
 
@@ -64,5 +66,27 @@ describe('Workshop asset HTTP compatibility', () => {
         message: 'Image normalization is busy; retry shortly',
       },
     });
+  });
+
+  it('returns the generic 503 outcome for prototype-spoofing errors', async () => {
+    const hostileErrors = [
+      new Proxy({ boundary: 'request' }, {
+        getPrototypeOf: () => WorkshopBlobProtocolError.prototype,
+      }),
+      new Proxy({}, {
+        getPrototypeOf: () => {
+          throw new Error('private prototype detail');
+        },
+      }),
+    ];
+
+    for (const hostile of hostileErrors) {
+      const outcome = projectWorkshopAssetError(hostile);
+      expect(outcome.status).toBe(503);
+      expect(outcome.errorProjection).toEqual({ kind: 'UnknownFailure' });
+      await expect(outcome.response.json()).resolves.toMatchObject({
+        data: { code: 'SERVICE_UNAVAILABLE' },
+      });
+    }
   });
 });

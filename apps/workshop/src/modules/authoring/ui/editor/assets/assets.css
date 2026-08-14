@@ -13,7 +13,13 @@
 .c-assets__head {
   display: grid;
   max-width: 46rem;
-  gap: var(--space-1);
+}
+
+.c-assets__title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .c-assets__title {
@@ -21,13 +27,6 @@
   font-size: var(--text-xl);
   font-weight: 650;
   letter-spacing: -0.01em;
-}
-
-.c-assets__description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
 }
 
 .c-assets-hint {
@@ -133,12 +132,6 @@
   line-height: 1.7;
 }
 
-.c-assets-drop__formats {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
 .c-assets-drop__file {
   margin: 0;
   color: var(--text);
@@ -238,8 +231,22 @@
 
 .c-assets-card__actions {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-3) var(--space-3);
+}
+
+/* 封面提示与 xs 操作按钮等高,卡片操作行严格对齐,不挤压其他行。 */
+.c-assets-card__hint {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+/* ghost 按钮悬停默认冲淡文字色,删除操作保持红色语义。 */
+.c-assets-card__action--destructive,
+.c-assets-card__action--destructive:hover {
+  color: var(--destructive);
 }
 
 .c-assets-issues {
@@ -414,6 +421,13 @@
   gap: var(--space-3);
 }
 
+.c-assets-style-editor__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .c-assets-style-editor__path {
   margin: 0;
   font-family: var(--font-mono);
@@ -463,7 +477,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-3);
 }
 

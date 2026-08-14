@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
   WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
@@ -14,7 +15,7 @@ import {
 } from './contracts';
 import {
   WORKSHOP_REGISTRY_NO_STORE_HEADERS,
-  mapWorkshopRegistryHttpError,
+  projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
 
@@ -130,7 +131,13 @@ export function createWorkshopRegistryArtifactHttpHandler(
         headers: artifactRedirectHeaders(redirect),
       });
     } catch (error) {
-      return mapWorkshopRegistryHttpError(error);
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'registry',
+        'get_artifact',
+        projectWorkshopRegistryHttpError,
+        request,
+      );
     }
   };
 }

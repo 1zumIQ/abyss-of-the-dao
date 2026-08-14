@@ -28,7 +28,6 @@ const secondMutationId = '0198a111-2222-7333-8444-555555555552';
 const thirdMutationId = '0198a111-2222-7333-8444-555555555553';
 const fourthMutationId = '0198a111-2222-7333-8444-555555555554';
 const releaseHistoryPackageRecordId = '0198a111-2222-7333-8444-555555555560';
-const releaseHistoryPackageId = `mod:${targetPublisherId}.release_history`;
 
 const adminActor: WorkshopActor = {
   profileId: adminProfileId,
@@ -147,45 +146,25 @@ async function seedReleaseHistoryRelease(
   try {
     await database.query(`
       insert into workshop_package_releases (
-        release_id, release_publication_id, build_id, approval_decision_id,
-        submission_id, package_record_id, work_item_id, snapshot_id,
-        snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
-        report_hash, content_hash, package_id, version, display_name, summary,
-        environment, build_plan_envelope, build_plan_hash, build_envelope,
-        build_hash, build_profile_hash, authoring_snapshot_hash, manifest_envelope,
-        manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
-        trust_domain, artifact_object_id, artifact_store_identity,
-        artifact_pathname, artifact_url, artifact_download_url, artifact_etag,
-        artifact_sha256, artifact_byte_length, artifact_content_type, published_at
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, 'rules-v1', $9, $9, $9, $11, $12, 'Release history',
+        $1, $2, $3, $4, $5, $6, 'Release history',
         'Release history package', 'preview',
-        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
-        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
-        $9, 1, 'Ed25519', 'preview-key', 'preview', $13,
-        'workshop-preview-blob-public', $14, $15, $16, $17, $9, 1,
-        'application/vnd.daoyuan.dymod+zip', $18
+        $5, 1, 'Ed25519', 'preview-key', 'preview', $7, $8
       )
     `, [
       releaseHistoryId(input.idBase),
       releaseHistoryId(input.idBase + 1),
       releaseHistoryId(input.idBase + 2),
-      releaseHistoryId(input.idBase + 3),
-      releaseHistoryId(input.idBase + 4),
       releaseHistoryPackageRecordId,
-      releaseHistoryId(input.idBase + 5),
-      releaseHistoryId(input.idBase + 6),
       hash,
-      releaseHistoryId(input.idBase + 7),
-      releaseHistoryPackageId,
       input.version,
       releaseHistoryId(input.idBase + 8),
-      `packages/${releaseHistoryPackageRecordId}/releases/${input.version}/artifact.dymod`,
-      `https://public.example/packages/${releaseHistoryPackageRecordId}/${input.version}`,
-      `https://public.example/packages/${releaseHistoryPackageRecordId}/${input.version}?download=1`,
-      `etag-${input.version}`,
       input.publishedAt,
     ]);
   } finally {

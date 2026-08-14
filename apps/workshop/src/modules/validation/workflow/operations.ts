@@ -7,6 +7,7 @@ import {
   type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
 import { getWorkshopValidationWorkflowStepService } from './step-service';
+import { reportWorkshopFailure } from '@/platform/observability/server';
 
 export class ValidationWorkflowBoundaryError extends Error {
   readonly code = 'VALIDATION_WORKFLOW_BOUNDARY_INVALID';
@@ -42,9 +43,20 @@ function requireSettled(
       'executeValidationAttempt'
     ]
   >>,
+  operation: 'execute_validation' | 'settle_validation',
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
-    throw new ValidationWorkflowRetryError(result.retryAfterSeconds * 1_000);
+    const error = new ValidationWorkflowRetryError(
+      result.retryAfterSeconds * 1_000,
+    );
+    reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'workflow',
+      subsystem: 'validation',
+      operation: `retry_${operation}`,
+      retryable: true,
+    });
+    throw error;
   }
   return terminalResult(result.run.validationRunId, result.run.status);
 }
@@ -71,6 +83,7 @@ export async function executeValidationRunOperation(
       input.validationRunId,
       runId(rawWorkflowRunId),
     ),
+    'execute_validation',
   );
 }
 
@@ -84,5 +97,6 @@ export async function settleValidationRunOperation(
       input.validationRunId,
       runId(rawWorkflowRunId),
     ),
+    'settle_validation',
   );
 }

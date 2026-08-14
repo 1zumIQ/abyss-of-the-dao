@@ -16,7 +16,7 @@ const pathname = (
   'images/quarantine/018f0000-0000-7000-8000-000000000001/source.webp'
 ) as ServerOwnedBlobPathname;
 const callbackUrl =
-  'https://workshop.daoyuan.example/workshop/api/internal/blob/upload-completed';
+  'http://127.0.0.1:3000/workshop/api/internal/blob/upload-completed';
 const config = Object.freeze({
   environment: 'preview',
   publicOrigin: 'https://workshop-objects.daoyuan.example',
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe('Workshop R2 browser upload adapter', () => {
-  it('issues one exact immutable PUT and verifies the authenticated completion', async () => {
+  it('issues one exact immutable PUT with a trusted loopback callback', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
     const completed = vi.fn(async () => undefined);

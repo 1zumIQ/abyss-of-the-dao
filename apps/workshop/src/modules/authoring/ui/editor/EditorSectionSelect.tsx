@@ -3,13 +3,12 @@
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { usePathname, useRouter } from 'next/navigation';
 
-import { EDITOR_SECTION_GROUPS, draftEditorPath, type DraftEditorSection } from '../routes';
-
-function currentSection(pathname: string): DraftEditorSection {
-  return EDITOR_SECTION_GROUPS
-    .flatMap((group) => group.sections)
-    .find(({ id }) => pathname.includes(`/${id}`))?.id ?? 'basic';
-}
+import {
+  EDITOR_SECTION_GROUPS,
+  draftEditorPath,
+  editorSectionFromPathname,
+  type DraftEditorSection,
+} from '../routes';
 
 export interface EditorSectionSelectProps {
   draftId: string;
@@ -19,7 +18,7 @@ export interface EditorSectionSelectProps {
 export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const selected = currentSection(pathname);
+  const selected = editorSectionFromPathname(pathname).id;
 
   return (
     <NativeSelect

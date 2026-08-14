@@ -10,6 +10,7 @@ import {
   type WorkshopAuthoringAssetDescriptorV1,
   type WorkshopAuthoringReadmeReadModelV1,
 } from '@/modules/authoring/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   getReadmeSection,
@@ -123,8 +124,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   return (
     <section className="c-readme" aria-labelledby="readme-title">
       <header className="c-readme__head">
-        <h2 className="c-readme__title" id="readme-title">README</h2>
-        <p className="c-readme__description">展示在公开页的作品说明，支持 Markdown。</p>
+        <div className="c-readme__title-row">
+          <h2 className="c-readme__title" id="readme-title">README</h2>
+          <WorkshopHelpHint label="README">
+            展示在公开页的作品说明，支持 Markdown。
+          </WorkshopHelpHint>
+        </div>
       </header>
       <div className="c-readme__toolbar">
         <div className="c-segmented" role="group" aria-label="README 视图">
