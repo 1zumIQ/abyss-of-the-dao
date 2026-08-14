@@ -158,7 +158,12 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         ← 返回样式列表
       </Button>
       <div className="c-assets-style-editor__head">
-        <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
+        <div className="c-assets-style-editor__heading">
+          <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
+          <WorkshopHelpHint label="CSS 引用规则">
+            CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
+          </WorkshopHelpHint>
+        </div>
         <span className="c-assets-bytes" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
           {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
         </span>
@@ -199,9 +204,6 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         </ul>
       ) : null}
       <div className="c-assets-style-editor__footer">
-        <WorkshopHelpHint label="CSS 引用规则">
-          CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
-        </WorkshopHelpHint>
         <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? '正在删除…' : '删除样式'}</Button>
       </div>
       <ConfirmDialog
@@ -583,7 +585,7 @@ export function AssetStylesWorkspace({
           <div className="c-assets__title-row">
             <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
             <WorkshopHelpHint label="上传图片">
-              支持 JPEG、PNG 和静态 WebP。上传后会自动调整尺寸并移除图片中的隐私信息。
+              支持 JPEG、PNG 和静态 WebP，一次上传一张。上传后会自动调整尺寸并移除图片中的隐私信息。
             </WorkshopHelpHint>
           </div>
         </div>
