@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -17,6 +18,9 @@ import './globals.css';
 
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 export { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+
+// Modal 导航显式 scroll:false(背景滚动必须保持),跳过 /modal/* 两个方向
+const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;
 
 const notoSans = Noto_Sans_SC({
   display: 'swap',
@@ -81,6 +85,7 @@ export default function RootLayout({
         </ThemeProvider>
         <WikiPlatformAnalytics />
         <WikiScrollbarCompatibility />
+        <ScrollToTopOnNavigation skipPathnamePrefixes={MODAL_ROUTE_PREFIXES} />
       </body>
     </html>
   );
