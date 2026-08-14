@@ -9,9 +9,6 @@ import {
 import {
   getWorkshopRegistryMaintenanceService,
 } from '@/modules/publication/server/registry-publication-runtime';
-import {
-  getWorkshopWorkflowDispatchService,
-} from '@/platform/providers/workflow-dispatch-runtime';
 
 const ASSET_BATCH_SIZE = 4;
 const PUBLICATION_CLEANUP_BATCH_SIZE = 4;
@@ -32,14 +29,7 @@ export type WorkshopScheduledMaintenanceResult = Readonly<{
   registry: Awaited<ReturnType<
     ReturnType<typeof getWorkshopRegistryMaintenanceService>['runMaintenance']
   >>;
-  workflowDispatch: Awaited<ReturnType<
-    ReturnType<typeof getWorkshopWorkflowDispatchService>['runMaintenance']
-  >>;
 }>;
-
-export function runWorkshopWorkflowDispatchMaintenance() {
-  return getWorkshopWorkflowDispatchService().runMaintenance();
-}
 
 /**
  * One fair bounded pass per trigger. Each maintenance service owns its leases,
@@ -51,18 +41,15 @@ export async function runWorkshopScheduledMaintenance(
   const assets = getWorkshopImageAssetMaintenanceService();
   const cleanup = getWorkshopPublicationCleanupService();
   const registry = getWorkshopRegistryMaintenanceService();
-  const workflowDispatch = getWorkshopWorkflowDispatchService();
   const deadlineAt = Math.max(Date.now(), scheduledAt) + SCHEDULED_WORK_WINDOW_MS;
 
-  const [assetResult, publicationCleanup, registryResult, dispatchResult] =
-    await Promise.all([
+  const [assetResult, publicationCleanup, registryResult] = await Promise.all([
     Promise.all([
       assets.runExpiryBatch(ASSET_BATCH_SIZE),
       assets.runGcBatch(ASSET_BATCH_SIZE),
     ]),
     cleanup.runCleanupBatch(PUBLICATION_CLEANUP_BATCH_SIZE, { deadlineAt }),
     registry.runMaintenance(),
-    workflowDispatch.runMaintenance(),
   ]);
 
   return Object.freeze({
@@ -72,6 +59,5 @@ export async function runWorkshopScheduledMaintenance(
     }),
     publicationCleanup,
     registry: registryResult,
-    workflowDispatch: dispatchResult,
   });
 }

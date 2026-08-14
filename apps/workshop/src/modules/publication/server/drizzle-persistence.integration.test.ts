@@ -1261,24 +1261,21 @@ describe('Drizzle Workshop publication runtime', () => {
   it('takes over an expired dispatch lease and fences duplicate provider runs', async () => {
     const dispatch = createDrizzleWorkshopWorkflowDispatchPersistence();
     const competingClaims = await Promise.all([
-      inTransaction((transaction) => dispatch.claimPublication(transaction, {
-        releasePublicationId: ids.publication,
-        limit: 1,
-      })),
-      inTransaction((transaction) => dispatch.claimPublication(transaction, {
-        releasePublicationId: ids.publication,
-        limit: 1,
-      })),
+      inTransaction(
+        (transaction) => dispatch.claimPublication(transaction, ids.publication),
+      ),
+      inTransaction(
+        (transaction) => dispatch.claimPublication(transaction, ids.publication),
+      ),
     ]);
-    const [firstClaim] = competingClaims.flat();
-    expect(competingClaims.flat()).toHaveLength(1);
+    const [firstClaim] = competingClaims.filter((claim) => claim !== null);
+    expect(competingClaims.filter((claim) => claim !== null)).toHaveLength(1);
     expect(firstClaim).toMatchObject({
       work: {
         kind: 'publication',
         releasePublicationId: ids.publication,
         attemptId: ids.initialAttempt,
       },
-      dispatchAttemptCount: 1,
     });
     if (!firstClaim) throw new TypeError('Expected one dispatch lease winner');
 
@@ -1295,15 +1292,20 @@ describe('Drizzle Workshop publication runtime', () => {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
 
-    const [takeover] = await inTransaction((transaction) => (
-      dispatch.claimPublication(transaction, {
-        releasePublicationId: ids.publication,
-        limit: 1,
-      })
-    ));
-    expect(takeover).toMatchObject({ dispatchAttemptCount: 2 });
+    const takeover = await inTransaction(
+      (transaction) => dispatch.claimPublication(transaction, ids.publication),
+    );
     expect(takeover?.leaseToken).not.toBe(firstClaim.leaseToken);
     if (!takeover) throw new TypeError('Expected an expired dispatch lease takeover');
+    await expect(testDatabase.database.query<{
+      dispatch_attempt_count: number;
+    }>(`
+      select dispatch_attempt_count
+      from workshop_publication_attempts
+      where attempt_id = $1
+    `, [ids.initialAttempt])).resolves.toMatchObject({
+      rows: [{ dispatch_attempt_count: 2 }],
+    });
 
     await expect(inTransaction((transaction) => dispatch.acknowledge(
       transaction,

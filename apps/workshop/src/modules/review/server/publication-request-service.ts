@@ -192,12 +192,12 @@ export function createWorkshopPublicationRequestService<Transaction>(
       );
       const registration: ManualRetryRegistration = mutation.result;
       /* The identity/profile transaction has committed before any Workflow start. */
-      if (registration.preparation.status === 'ready') {
+      if (registration.changed && registration.preparation.status === 'ready') {
         try {
           await options.dispatcher.dispatchRegisteredAttempt(input.releasePublicationId);
         } catch {
           // Registration is committed. The dispatcher owns safe start failure
-          // persistence, and the same idempotency key can resume it.
+          // persistence; another authorized manual retry is required.
         }
       }
       const status = projectPublicationStatus(

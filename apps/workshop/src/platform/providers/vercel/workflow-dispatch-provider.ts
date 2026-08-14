@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { getRun, start } from 'workflow/api';
+import { start } from 'workflow/api';
 
 import {
   publicationWorkflowInputCodec,
@@ -35,9 +35,5 @@ WorkshopWorkflowDispatchProvider = Object.freeze({
       publicationWorkflowInputCodec.encode(input),
     ]);
     return Object.freeze({ workflowRunId: run.runId });
-  },
-
-  async readStatus(_work: WorkshopWorkflowDispatchWork, workflowRunId: string) {
-    return getRun(workflowRunId).status;
   },
 });

@@ -12,5 +12,3 @@ export const createWorkshopPublicationCleanupPreviewRelay =
   unsupportedPreviewRelay;
 export const createWorkshopPreviewRegistryMaintenanceRelay =
   unsupportedPreviewRelay;
-export const createWorkshopPreviewWorkflowDispatchMaintenanceRelay =
-  unsupportedPreviewRelay;

@@ -8,6 +8,11 @@ import { z } from 'zod';
 
 export const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
 
+/**
+ * Reconciliation values remain decodable because Preview may already contain
+ * V1 failure envelopes written before automatic recovery was removed. New
+ * writes use only provider_temporarily_unavailable and provider_contract_invalid.
+ */
 export const workshopWorkflowDispatchFailureCodeSchema = z.enum([
   'provider_temporarily_unavailable',
   'provider_status_unavailable',
@@ -57,53 +62,8 @@ export type WorkshopWorkflowDispatchWork =
       attemptId: string;
     }>;
 
-export type WorkshopWorkflowProviderStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'unknown';
-
 export interface WorkshopWorkflowDispatchProvider {
   start(work: WorkshopWorkflowDispatchWork): Promise<Readonly<{
     workflowRunId: string;
   }>>;
-  readStatus(
-    work: WorkshopWorkflowDispatchWork,
-    workflowRunId: string,
-  ): Promise<WorkshopWorkflowProviderStatus>;
 }
-
-const maintenanceCountersSchema = z.strictObject({
-  claimed: z.number().int().nonnegative().safe(),
-  dispatched: z.number().int().nonnegative().safe(),
-  reconciled: z.number().int().nonnegative().safe(),
-  retried: z.number().int().nonnegative().safe(),
-  failed: z.number().int().nonnegative().safe(),
-  hasMore: z.boolean(),
-  oldestDueAgeSeconds: z.number().nonnegative().finite(),
-  oldestAcknowledgedUnclaimedAgeSeconds: z.number().nonnegative().finite(),
-});
-
-export const workshopWorkflowDispatchMaintenanceExecutionSchemaV1 =
-  maintenanceCountersSchema;
-
-export const workshopWorkflowDispatchMaintenanceSummarySchemaV1 =
-  createEnvelopeSchema(1, z.strictObject({
-    environment: z.enum(['preview', 'production']),
-    local: maintenanceCountersSchema,
-    relayedPreview: maintenanceCountersSchema.nullable(),
-  }));
-
-export const workshopWorkflowDispatchMaintenanceSummaryCodec =
-  createVersionedEnvelopeCodec({
-    schemaVersion: 1,
-    dataSchema: workshopWorkflowDispatchMaintenanceSummarySchemaV1.shape.data,
-    persistedSchema: workshopWorkflowDispatchMaintenanceSummarySchemaV1,
-    migrate: (persisted) => persisted.data,
-  });
-
-export type WorkshopWorkflowDispatchMaintenanceExecution = z.infer<
-  typeof workshopWorkflowDispatchMaintenanceExecutionSchemaV1
->;
