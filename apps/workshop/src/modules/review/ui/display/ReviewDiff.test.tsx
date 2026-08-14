@@ -181,7 +181,7 @@ describe('ReviewDiff metadata visibility', () => {
     );
     expect(removedEntryMarkup).toContain('移除');
     expect(removedEntryMarkup).not.toContain('打开提交后正文');
-    expect(markup).toContain('Markdown/CSS 正文不会进入 React tree');
+    expect(markup).toContain('查看README 与样式差异说明');
     for (const privateSentinel of [
       'BODY_SENTINEL_ASSET',
       'BODY_SENTINEL_ENTRY',

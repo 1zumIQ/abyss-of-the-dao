@@ -16,6 +16,7 @@ import type {
   DiffSectionVisibility,
   ReviewDiffDisplayData,
 } from '@/modules/review/ui/display/ReviewDiff';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import './ReviewDiffCompact.css';
@@ -420,9 +421,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
 
           {active === 'text' ? (
             <>
-              <p className="c-review-compact__notice">
-                差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。
-              </p>
+              <div className="c-review-compact__panel-hint">
+                <WorkshopHelpHint label="文本差异">
+                  <p>差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。</p>
+                </WorkshopHelpHint>
+              </div>
               {textChanges.length === 0 ? (
                 <p className="c-review-empty">没有文本变更。</p>
               ) : (
