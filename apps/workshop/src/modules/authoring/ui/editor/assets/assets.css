@@ -13,7 +13,13 @@
 .c-assets__head {
   display: grid;
   max-width: 46rem;
-  gap: var(--space-1);
+}
+
+.c-assets__title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .c-assets__title {
@@ -21,13 +27,6 @@
   font-size: var(--text-xl);
   font-weight: 650;
   letter-spacing: -0.01em;
-}
-
-.c-assets__description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
 }
 
 .c-assets-hint {
@@ -131,12 +130,6 @@
   margin: 0;
   font-size: var(--text-sm);
   line-height: 1.7;
-}
-
-.c-assets-drop__formats {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
 }
 
 .c-assets-drop__file {

@@ -4,6 +4,7 @@ import { Button } from '@daoyuan/ui/button';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import type { EphemeralWorkshopPreviewFileSelection } from './useEphemeralWorkshopPreviewFile';
 import styles from './workshop-preview-panel.module.css';
@@ -74,6 +75,9 @@ export function WorkshopPreviewFilePicker({
         ref={inputRef}
         type="file"
       />
+      <WorkshopHelpHint label="JSON 文件">
+        SillyTavern 角色卡 JSON，最大 16 MiB
+      </WorkshopHelpHint>
     </>
   );
 
@@ -84,14 +88,11 @@ export function WorkshopPreviewFilePicker({
           ? `已读取：${selectedFileName}`
           : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
       </span>
-      <span
-        className={styles.fileHint}
-        data-tone={hasCard ? 'warning' : undefined}
-      >
-        {hasCard
-          ? '更换文件后，当前调整会重置。'
-          : 'SillyTavern 角色卡 JSON，最大 16 MiB'}
-      </span>
+      {hasCard ? (
+        <span className={styles.fileHint} data-tone="warning">
+          更换文件后，当前调整会重置。
+        </span>
+      ) : null}
     </p>
   );
 

@@ -28,6 +28,7 @@ import {
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   createStyle,
@@ -198,7 +199,9 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         </ul>
       ) : null}
       <div className="c-assets-style-editor__footer">
-        <p className="c-assets-hint">CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。</p>
+        <WorkshopHelpHint label="CSS 引用规则">
+          CSS 只能引用本草稿内的图片；不能使用 @import、外部链接和 data: 地址。
+        </WorkshopHelpHint>
         <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? '正在删除…' : '删除样式'}</Button>
       </div>
       <ConfirmDialog
@@ -566,17 +569,25 @@ export function AssetStylesWorkspace({
   return (
     <section className="c-assets" aria-labelledby="assets-title">
       <header className="c-assets__head">
-        <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
-        <p className="c-assets__description">上传图片供条目与 README 引用；CSS 控制最终展示样式。</p>
+        <div className="c-assets__title-row">
+          <h2 className="c-assets__title" id="assets-title">图片与样式</h2>
+          <WorkshopHelpHint label="图片与样式">
+            上传图片供条目与 README 引用；CSS 控制最终展示样式。
+          </WorkshopHelpHint>
+        </div>
       </header>
       {workspaceMessage ? <p className="c-assets-message c-assets-message--error" role="alert">{workspaceMessage}</p> : null}
 
       <section className="c-panel" aria-labelledby="asset-upload-title">
         <div className="c-panel__head">
-          <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
+          <div className="c-assets__title-row">
+            <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
+            <WorkshopHelpHint label="上传图片">
+              支持 JPEG、PNG 和静态 WebP。上传后会自动调整尺寸并移除图片中的隐私信息。
+            </WorkshopHelpHint>
+          </div>
         </div>
         <div className="c-panel__body c-assets-upload" onPaste={handlePaste}>
-          <p className="c-assets-hint">支持 JPEG、PNG 和静态 WebP。上传后会自动调整尺寸并移除图片中的隐私信息。</p>
           <div className="c-assets-upload__row">
             <div className="c-assets-upload__field c-assets-upload__field--narrow">
               <span className="c-assets-upload__label" id="asset-upload-mode-label">上传方式</span>
@@ -640,7 +651,6 @@ export function AssetStylesWorkspace({
             ) : (
               <p className="c-assets-drop__hint">拖拽图片到这里，点击选择，或直接粘贴。</p>
             )}
-            <p className="c-assets-drop__formats">JPEG / PNG / WebP(静态)· 一次上传一张</p>
           </div>
           {progress !== null && file ? (
             <div className="c-assets-progress" role="status">

@@ -1,6 +1,6 @@
 'use client';
 
-import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,6 +17,7 @@ import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { useAutosave, useDraftSection } from '../../state';
@@ -110,8 +111,12 @@ export function BasicInformationForm({
   return (
     <section className="c-basic" aria-labelledby="basic-title">
       <header className="c-basic-head">
-        <h2 id="basic-title">基本信息</h2>
-        <p>版本号、标题与简介会展示在公开目录。</p>
+        <div className="c-basic-head__title">
+          <h2 id="basic-title">基本信息</h2>
+          <WorkshopHelpHint label="基本信息">
+            版本号、标题与简介会展示在公开目录。
+          </WorkshopHelpHint>
+        </div>
       </header>
       <div className="c-panel c-basic__panel">
         <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
@@ -133,7 +138,12 @@ export function BasicInformationForm({
         </div>
         <div className="c-basic__grid">
           <Field data-invalid={versionError !== null}>
-            <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
+            <div className="c-basic__label-group">
+              <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
+              <WorkshopHelpHint label="版本号">
+                格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。
+              </WorkshopHelpHint>
+            </div>
             <Input
               id="draft-version"
               value={value.version}
@@ -142,17 +152,21 @@ export function BasicInformationForm({
               inputMode="text"
               autoCapitalize="none"
               spellCheck={false}
-              aria-describedby={`draft-version-description${versionError ? ' draft-version-error' : ''}`}
+              aria-describedby={versionError ? 'draft-version-error' : undefined}
               aria-invalid={versionError !== null}
               onChange={(event) => change('version', event.currentTarget.value)}
               onBlur={() => blur('version')}
             />
-            <FieldDescription id="draft-version-description">格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。</FieldDescription>
             {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
           </Field>
           <Field data-invalid={displayNameError !== null}>
             <div className="c-basic__label-row">
-              <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
+              <div className="c-basic__label-group">
+                <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
+                <WorkshopHelpHint label="显示名称">
+                  可以随版本调整的公开标题。
+                </WorkshopHelpHint>
+              </div>
               <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
             </div>
             <Input
@@ -160,17 +174,21 @@ export function BasicInformationForm({
               value={value.displayName}
               disabled={!editable}
               maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
-              aria-describedby={`draft-display-name-description${displayNameError ? ' draft-display-name-error' : ''}`}
+              aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
               aria-invalid={displayNameError !== null}
               onChange={(event) => change('displayName', event.currentTarget.value)}
               onBlur={() => blur('displayName')}
             />
-            <FieldDescription id="draft-display-name-description">可以随版本调整的公开标题。</FieldDescription>
             {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
           </Field>
           <Field data-invalid={summaryError !== null} className="c-basic__field--full">
             <div className="c-basic__label-row">
-              <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
+              <div className="c-basic__label-group">
+                <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
+                <WorkshopHelpHint label="短简介">
+                  用于目录卡片；README 可以承载更完整的说明。
+                </WorkshopHelpHint>
+              </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>
             <Textarea
@@ -179,12 +197,11 @@ export function BasicInformationForm({
               value={value.summary}
               disabled={!editable}
               maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
-              aria-describedby={`draft-summary-description${summaryError ? ' draft-summary-error' : ''}`}
+              aria-describedby={summaryError ? 'draft-summary-error' : undefined}
               aria-invalid={summaryError !== null}
               onChange={(event) => change('summary', event.currentTarget.value)}
               onBlur={() => blur('summary')}
             />
-            <FieldDescription id="draft-summary-description">用于目录卡片；README 可以承载更完整的说明。</FieldDescription>
             {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
           </Field>
         </div>

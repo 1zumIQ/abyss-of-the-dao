@@ -24,6 +24,7 @@ import {
 import {
   useWorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
@@ -38,17 +39,19 @@ function LocalPreviewPageHeader({
     <header className={`c-page-head ${styles.pageHead}`}>
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageTitleRow}>
-          <h1
-            className={`c-page-head__title ${styles.pageTitle}`}
-            id="local-preview-page-title"
-          >
-            本地配置预览
-          </h1>
+          <div className={styles.pageHeading}>
+            <h1
+              className={`c-page-head__title ${styles.pageTitle}`}
+              id="local-preview-page-title"
+            >
+              本地配置预览
+            </h1>
+            <WorkshopHelpHint label="本地配置预览">
+              选择角色卡，查看已安装内容和可以进行的调整。
+            </WorkshopHelpHint>
+          </div>
           {action ? <div className={styles.pageTitleAction}>{action}</div> : null}
         </div>
-        <p className="c-page-head__description">
-          选择角色卡，查看已安装内容和可以进行的调整。
-        </p>
       </div>
     </header>
   );

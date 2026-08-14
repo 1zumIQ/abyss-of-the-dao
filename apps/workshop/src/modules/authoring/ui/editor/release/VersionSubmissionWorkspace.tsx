@@ -13,6 +13,7 @@ import type {
 import {
   WorkshopNavigationLink,
 } from '@/modules/shell/ui';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
@@ -376,9 +377,13 @@ export function VersionSubmissionWorkspace({
   return (
     <div className="c-release">
       <header className="c-release__head">
-        <h2 id="release-title">版本与提交</h2>
+        <div className="c-release__head-title">
+          <h2 id="release-title">版本与提交</h2>
+          <WorkshopHelpHint label="版本与提交">
+            校验、提交审核，并跟踪发布进度。
+          </WorkshopHelpHint>
+        </div>
         <div className="c-release__head-meta">
-          <p>校验、提交审核，并跟踪发布进度。</p>
           <p className="c-release__head-note" role="note">{releaseDescription(editor)}</p>
         </div>
       </header>

@@ -1,7 +1,7 @@
 'use client';
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
@@ -15,6 +15,7 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { EditorTextPosition } from '@/modules/authoring/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
@@ -26,7 +27,6 @@ import {
   TextCodeEditor,
   type TextCodeEditorHandle,
 } from '../../components/text-code-editor/TextCodeEditor';
-import { HelpHint } from '../../components/help-hint';
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
@@ -54,10 +54,10 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
     <div className="c-entries-advanced-field__copy">
       <div className="c-entries-field-label-row">
         <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-        <HelpHint label={label}>
+        <WorkshopHelpHint label={label}>
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
-        </HelpHint>
+        </WorkshopHelpHint>
       </div>
     </div>
   );
@@ -151,10 +151,9 @@ export function draftNumberInputError(
  * Draft data and may be empty, partial, or invalid while editing. Only touched
  * and derived error state stay local to the control.
  */
-function NumberField({ advancedField, className, description, disabled, label, max, min, name, onChange, onClear, value }: Readonly<{
+function NumberField({ advancedField, className, disabled, label, max, min, name, onChange, onClear, value }: Readonly<{
   advancedField?: WorldbookAdvancedFieldKey;
   className?: string;
-  description?: string;
   disabled: boolean;
   label: string;
   max?: number;
@@ -164,9 +163,7 @@ function NumberField({ advancedField, className, description, disabled, label, m
   onClear?: () => void;
   value: number | string | null;
 }>) {
-  const baseDescriptionId = advancedField
-    ? advancedFieldDescribedBy(name)
-    : description ? `${name}-description` : undefined;
+  const baseDescriptionId = advancedField ? advancedFieldDescribedBy(name) : undefined;
   const errorId = `${name}-error`;
   const [touched, setTouched] = useState(false);
   const error = touched ? draftNumberInputError(value, { min, max }) : null;
@@ -211,7 +208,6 @@ function NumberField({ advancedField, className, description, disabled, label, m
     <Field className={className} data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       {input}
-      {description ? <FieldDescription id={baseDescriptionId}>{description}</FieldDescription> : null}
       {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </Field>
   );
@@ -538,7 +534,7 @@ export function WorldbookFields({
         <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
-            <HelpHint label="主要关键词">命中任一主要关键词时激活。</HelpHint>
+            <WorkshopHelpHint label="主要关键词">命中任一主要关键词时激活。</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-keys`}
@@ -550,7 +546,7 @@ export function WorldbookFields({
         <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
-            <HelpHint label="次要关键词">“选择性”开启时参与组合判断。</HelpHint>
+            <WorkshopHelpHint label="次要关键词">“选择性”开启时参与组合判断。</WorkshopHelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}
@@ -586,7 +582,7 @@ export function WorldbookFields({
         <Field className="c-entries-fields__position">
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
-            <HelpHint label="插入位置">选择这段内容在对话上下文中的插入位置。</HelpHint>
+            <WorkshopHelpHint label="插入位置">选择这段内容在对话上下文中的插入位置。</WorkshopHelpHint>
           </div>
           <Select
             value={String(extension.position)}

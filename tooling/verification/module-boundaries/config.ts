@@ -2458,6 +2458,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopHelpHint.tsx',
+        importPath: '@/modules/shell/ui/WorkshopHelpHint',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/shell/ui/roving-focus.ts',
         importPath: '@/modules/shell/ui/roving-focus',
       },
@@ -3580,7 +3585,6 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.input' },
   { from: 'workshop.authoring.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.authoring.ui', to: 'ui.native-select' },
-  { from: 'workshop.authoring.ui', to: 'ui.popover' },
   { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
@@ -3867,6 +3871,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.shell.ui', to: 'ui.dialog' },
   { from: 'workshop.shell.ui', to: 'ui.intent-prefetch-link' },
   { from: 'workshop.shell.ui', to: 'ui.mobile-shell' },
+  { from: 'workshop.shell.ui', to: 'ui.popover' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
   { from: 'workshop.shell.ui', to: 'ui.theme' },
   { from: 'workshop.shell.ui', to: 'workshop.client-data' },
