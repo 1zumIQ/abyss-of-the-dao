@@ -40,6 +40,12 @@ export function draftEditorPath(draftId: string, section: DraftEditorSection): R
   return workshopDraftEditorPath(draftId, section) as Route;
 }
 
+/** Resolve the editor section owned by a draft pathname for every navigation surface. */
+export function editorSectionFromPathname(pathname: string): DraftEditorSectionDescriptor {
+  const routeSection = pathname.split('/').filter(Boolean).at(-1);
+  return EDITOR_SECTIONS.find(({ id }) => id === routeSection) ?? EDITOR_SECTIONS[0]!;
+}
+
 function pointerSegments(pointer: string | undefined): readonly string[] {
   if (!pointer) return [];
   return pointer.slice(1).split('/').map((segment) => (

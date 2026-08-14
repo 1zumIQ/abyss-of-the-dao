@@ -44,8 +44,6 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const openAdministrationInNewWindow = embedMode === 'embed';
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const themeMenuItem = useMobileShellThemeMenuItem();
-  // 草稿编辑器自带移动顶条,不叠加全局 chrome
-  const hideChrome = pathname.startsWith('/workshop/drafts/');
   const isDirectorySection =
     pathname === '/workshop' ||
     pathname.startsWith('/workshop/packages') ||
@@ -127,7 +125,6 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       menuFooterItems={menuFooterItems}
       menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
-      hideChrome={hideChrome}
       navigationLabel="Workshop 标签导航"
     >
       {children}

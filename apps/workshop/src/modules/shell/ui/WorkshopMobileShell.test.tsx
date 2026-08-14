@@ -191,12 +191,15 @@ describe('WorkshopMobileShell', () => {
     expect(administrationLink).not.toHaveAttribute('data-next-link');
   });
 
-  it('hides the mobile chrome on draft editor routes', () => {
-    mockUsePathname.mockReturnValue('/workshop/drafts/draft-1');
+  it('keeps the shared mobile chrome on draft editor routes', () => {
+    mockUsePathname.mockReturnValue('/workshop/drafts/draft-1/basic');
     render(<WorkshopMobileShell />);
 
-    expect(screen.queryByRole('navigation', { name: 'Workshop 标签导航' })).not.toBeInTheDocument();
-    expect(document.querySelector('.c-mobile-topbar')).toBeNull();
+    expect(within(getTabBar()).getByRole('link', { name: '创作' }))
+      .toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('.c-mobile-topbar')).not.toBeNull();
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
+      .toBe('道渊工坊创作中心');
   });
 
   it('opens the account settings from the collapse menu footer', () => {
