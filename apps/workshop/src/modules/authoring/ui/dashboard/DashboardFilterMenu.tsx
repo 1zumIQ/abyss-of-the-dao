@@ -1,6 +1,8 @@
 'use client';
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { InputGroupButton } from '@daoyuan/ui/input-group';
+import { SlidersHorizontal } from 'lucide-react';
 
 import type { WorkshopAuthoringDashboardStageV1 } from '@/modules/authoring/domain';
 
@@ -56,19 +58,20 @@ export function DashboardFilterMenu({
 
   return (
     <DropdownMenuPrimitive.Root>
-      <DropdownMenuPrimitive.Trigger
-        aria-label={`筛选与排序，${summary}`}
-        className="c-dashboard-filter-trigger"
-      >
-        <span>视图</span>
-        <span className="c-dashboard-filter-trigger__summary" aria-hidden="true">
-          {summary}
-        </span>
-        {activeFilterCount > 0 ? (
-          <span className="c-dashboard-filter-trigger__count" aria-hidden="true">
-            {activeFilterCount}
-          </span>
-        ) : null}
+      <DropdownMenuPrimitive.Trigger asChild>
+        <InputGroupButton
+          aria-label={`筛选与排序，${summary}`}
+          className="c-dashboard-filter-trigger"
+          size="icon-sm"
+          title={`筛选与排序，${summary}`}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          {activeFilterCount > 0 ? (
+            <span className="c-dashboard-filter-trigger__count" aria-hidden="true">
+              {activeFilterCount}
+            </span>
+          ) : null}
+        </InputGroupButton>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
