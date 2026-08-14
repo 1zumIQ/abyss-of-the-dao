@@ -209,6 +209,27 @@ describe('Workshop validation request service submit outcomes', () => {
     expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
   });
 
+  it('does not turn an idempotent queued replay into implicit recovery', async () => {
+    const enqueueValidationRun = vi.fn(async () => ({
+      workflowRunId: `validation:${validationRunId}`,
+    }));
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({
+        prepareValidationRun: async () => ({
+          validationRunId,
+          created: false,
+          run: queuedRun,
+        }),
+      }),
+      { enqueueValidationRun },
+    );
+
+    await expect(service.validateDraft(request, command, environment))
+      .resolves.toEqual(queuedRun);
+    expect(enqueueValidationRun).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['blocked', blockedRun, 'validation_blocked'],
     ['failed', failedRun, 'validation_failed'],

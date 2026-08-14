@@ -2539,6 +2539,18 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/validation/server/manual-restart-persistence.ts',
+        importPath:
+          '@/modules/validation/server/manual-restart-persistence',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/validation/server/manual-restart-request-service.ts',
+        importPath:
+          '@/modules/validation/server/manual-restart-request-service',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/validation/server/published-catalog.ts',
         importPath: '@/modules/validation/server/published-catalog',
       },
@@ -3508,6 +3520,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.identity.server' },
   { from: 'workshop.validation.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.validation.server', to: 'workshop.validation.domain' },
+  { from: 'workshop.validation.server', to: 'workshop.workflow-dispatch' },
   { from: 'workshop.validation.workflow', to: 'workshop.validation.domain' },
   { from: 'workshop.validation.workflow', to: 'workshop.validation.server' },
   { from: 'workshop.assets.domain', to: 'workshop.content.domain' },

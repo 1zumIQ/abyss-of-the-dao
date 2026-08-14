@@ -296,7 +296,7 @@ describe('Workshop publication request service', () => {
     expect(identity.readActor).not.toHaveBeenCalled();
   });
 
-  it('returns an idempotent replay when its post-commit dispatch fast path fails', async () => {
+  it('does not turn an idempotent retry replay into implicit recovery', async () => {
     const administrationMutation = createAdministrationMutation(async () => ({
         changed: false,
         preparation: { status: 'ready' },
@@ -315,6 +315,6 @@ describe('Workshop publication request service', () => {
       releasePublicationId: ids.publication,
       clientRequestId: ids.clientRequest,
     }, {})).resolves.toMatchObject({ changed: false });
-    expect(dispatcher).toHaveBeenCalledTimes(1);
+    expect(dispatcher).not.toHaveBeenCalled();
   });
 });

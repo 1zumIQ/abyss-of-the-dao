@@ -30,6 +30,9 @@ import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
 import { createStaticWorkshopValidationCatalogPort } from './catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
+import {
+  createDrizzleWorkshopValidationManualRestartPersistence,
+} from './manual-restart-persistence';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
   createValidTrustedCatalog,
@@ -300,6 +303,93 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop validation persistence', () => {
+  it('retires queued work and creates one audited manual successor', async () => {
+    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac4';
+    const successorValidationRunId =
+      '01890d57-02d8-7cc1-98a1-123456789ac5';
+    await testDatabase.database.exec(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ac6',
+        '${profileId}', 'moderator', 'operator'
+      );
+    `);
+    await expect(prepareOwnerRun()).resolves.toMatchObject({
+      ok: true,
+      value: {
+        validationRunId: validationTestIds.validationRunId,
+        created: true,
+      },
+    });
+
+    const manual = createDrizzleWorkshopValidationManualRestartPersistence();
+    const moderator = Object.freeze({
+      ...actor,
+      roles: ['moderator' as const],
+    });
+    const record = {
+      actor: moderator,
+      sourceValidationRunId: validationTestIds.validationRunId,
+      clientRequestId,
+      successorValidationRunId,
+    };
+    await expect(inTransaction(
+      (transaction) => manual.registerManualRestart(transaction, record),
+    )).resolves.toEqual({
+      value: {
+        sourceValidationRunId: validationTestIds.validationRunId,
+        validationRunId: successorValidationRunId,
+        action: 'successor_created',
+      },
+      changed: true,
+      dispatch: true,
+    });
+    await expect(inTransaction(
+      (transaction) => manual.registerManualRestart(transaction, record),
+    )).resolves.toMatchObject({ changed: false, dispatch: false });
+
+    const rows = await testDatabase.database.query<{
+      validation_run_id: string;
+      status: string;
+      workflow_run_id: string | null;
+      report_code: string | null;
+    }>(`
+      select validation_run_id, status, workflow_run_id,
+        report_envelope #>> '{data,failure,code}' as report_code
+      from workshop_validation_runs
+      order by created_at, validation_run_id
+    `);
+    expect(rows.rows).toEqual([
+      {
+        validation_run_id: validationTestIds.validationRunId,
+        status: 'failed',
+        workflow_run_id: `manual-reset:${clientRequestId}`,
+        report_code: 'rule_execution_timed_out',
+      },
+      {
+        validation_run_id: successorValidationRunId,
+        status: 'queued',
+        workflow_run_id: null,
+        report_code: null,
+      },
+    ]);
+    const audits = await testDatabase.database.query<{
+      count: number;
+      target: string;
+    }>(`
+      select count(*)::int as count,
+        max(details_envelope #>> '{data,targetValidationRunId}') as target
+      from workshop_package_audit_events
+      where event_id = $1
+        and event_type = 'validation_manual_restart'
+    `, [clientRequestId]);
+    expect(audits.rows).toEqual([{
+      count: 1,
+      target: successorValidationRunId,
+    }]);
+  });
+
   it('consumes rate admission only when a new run is created', async () => {
     await expect(inTransaction((transaction) => (
       admitOwnerPreparation(transaction)

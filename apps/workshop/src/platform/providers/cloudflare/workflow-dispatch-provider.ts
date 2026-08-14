@@ -5,32 +5,17 @@ import { env } from 'cloudflare:workers';
 import {
   publicationWorkflowInputCodec,
   publicationWorkflowInputDataSchemaV1,
-  publicationWorkflowRunIdSchema,
 } from '@/modules/publication/domain';
 import {
   validationExecutionWorkflowInputCodec,
   validationRunIdSchema,
-  validationWorkflowRunIdSchema,
 } from '@/modules/validation/domain';
 import type {
   WorkshopWorkflowDispatchProvider,
   WorkshopWorkflowDispatchWork,
-  WorkshopWorkflowProviderStatus,
 } from '@/platform/workflow-dispatch';
 
 import { cloudflareWorkflowInstanceId } from './workflow-instance-id';
-
-const STATUS_MAP = Object.freeze({
-  queued: 'pending',
-  waiting: 'pending',
-  running: 'running',
-  paused: 'running',
-  waitingForPause: 'running',
-  complete: 'completed',
-  errored: 'failed',
-  terminated: 'cancelled',
-  unknown: 'unknown',
-} satisfies Readonly<Record<string, WorkshopWorkflowProviderStatus>>);
 
 async function resolveExisting(
   binding: Workflow,
@@ -100,17 +85,5 @@ WorkshopWorkflowDispatchProvider = Object.freeze({
       if (existing) return existing;
       throw error;
     }
-  },
-
-  async readStatus(work: WorkshopWorkflowDispatchWork, rawWorkflowRunId: string) {
-    const workflowRunId = work.kind === 'validation'
-      ? validationWorkflowRunIdSchema.parse(rawWorkflowRunId)
-      : publicationWorkflowRunIdSchema.parse(rawWorkflowRunId);
-    const binding = work.kind === 'validation'
-      ? env.WORKSHOP_VALIDATION_WORKFLOW
-      : env.WORKSHOP_PUBLICATION_WORKFLOW;
-    const instance = await binding.get(workflowRunId);
-    const status = await instance.status();
-    return STATUS_MAP[status.status];
   },
 });
