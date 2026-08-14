@@ -187,5 +187,6 @@
   .c-basic-cover__preview {
     width: 100%;
     max-width: 18rem;
+    align-self: center;
   }
 }
