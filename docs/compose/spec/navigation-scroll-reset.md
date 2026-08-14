@@ -1,0 +1,80 @@
+---
+feature: navigation-scroll-reset
+status: delivered
+updated: 2026-08-15
+branch: dev-cf
+commits: 738e4b4eb..b5dab4c79
+---
+
+# Navigation Scroll Reset
+
+## Report
+
+**What was built** — 新增通用组件 `ScrollToTopOnNavigation`（`@daoyuan/ui/scroll-to-top-on-navigation`），在 wiki 与 workshop 的 root layout 各挂载一次，补上 Next.js 16 在导航进入已预取的永久静态页面（`revalidate=false`，如 wiki 的 changelog / fortunes / lore）时缺失的"滚动到顶部"行为：pathname 变化且 `history.length` 与上次记录不同（push 或截断型 push）时，以 `window.scrollTo({ top: 0, behavior: 'instant' })` 同步归零，显式覆盖 changelog 页的 CSS `scroll-behavior: smooth`；回退/前进/`replace`（长度不变）不干预，滚动恢复交由 Next.js。`history.length` 经 `hashchange`/`popstate` 事件同步基线，避免 hash 锚点导航漂移基线。
+
+已知残留（与回退/前进信息论不可区分）：回退一次后对同一目标再次 push（截断 forward 链恰 1 条）时长度持平，组件保持不滚动；回退 ≥2 级后的 push（长度减少）已覆盖。
+
+**Verification** —
+
+- 组件测试 6 用例通过（vitest，wiki 全量 229 文件 / 1551 用例通过）。
+- `packages/ui` / wiki / workshop 的 typecheck 与 lint（`--max-warnings=0`）通过；`pnpm build:cloudflare` 通过（5/5 tasks）。
+- 真实浏览器矩阵（Playwright + dev server，移动端 390×844 与桌面端 1280×800）：gallery/lore/fortunes → changelog、gallery → fortunes/lore 全部滚回顶部（修复前全部 INHERITED）；back 恢复离开时位置（900）正确；forward 恢复正确；回退 ≥2 级后 push 滚顶。back-then-push 1 级截断残留如实记录。
+- 独立审查：Major 1（back 后 push 的 length 持平误判，已复现）——按建议做 `!==` 判定硬化（≥2 级截断）并文档化 1 级残留；Minor 2（hash 锚点基线漂移）经 `hashchange` 同步修复；Minor 3（replace 用例名不副实）与 Minor 4（内联数组引用）已修正。
+
+**Journey log** —
+
+- 根因排查先误判为"changelog 的 `html:has(.c-changelog-page)` smooth CSS 与 virtualizer 竞争"——实测证明 wiki 的 `data-scroll-behavior` 属性让 Next.js 在路由过渡期间临时禁用 smooth，真正根因是 Next 16 segment-cache 对 cache 命中页面不创建 ScrollRef（gallery `revalidate=604800` 正常、fortunes/lore/changelog `revalidate=false` 全继承，页面配置与行为完全吻合）。
+- 区分 push 与回退的方案两度失败：popstate 事件实测派发晚于 React passive effect（可在 setTimeout(0) 之后数百毫秒）；patch `history.pushState` 因 vinext/Next 在模块加载时缓存函数引用而从不被调用。`history.length` 是唯一同步可读、无时序依赖的信号。
+- 拦截路由打开 modal 时 `usePathname` 保持背景路径不变，组件天然不干预 modal 打开；modal 打开/关闭时背景滚动清零经对照组证实为既有行为，非本次改动引入。
+
+## [S1] Problem
+
+在 wiki 中从 gallery / lore / fortunes 页面滚动后切换到 changelog，新页面会**继承旧页面的滚动位置**（停在旧滚动高度，而不是从顶部开始）。移动端与桌面端均复现；fortunes、lore 作为目标页时同样受影响。workshop 的 `configurations` 页（`force-static` + `revalidate=false`）存在相同模式。
+
+根因（两层）：
+
+1. **Next.js 16 segment-cache 滚动生命周期**：App Router 只在导航创建了"新 segment"（freshness 非 reused）时才建立 ScrollRef 并滚动到顶部。进入已被预取的**永久静态页面**（`revalidate=false`，如 changelog / fortunes / lore）时 cache 命中（freshness=reused），**不创建 ScrollRef，scroll-to-top 不执行**，旧页面的窗口滚动位置原样保留。gallery 页（`revalidate=604800`）导航时需要重新验证，会建立新 segment，因此以 gallery 为目标页的导航正常。
+2. **`useWikiWindowVirtualizer` 的挂载校正**（放大项）：gallery / fortunes / changelog 共用的 window virtualizer 在 `enabled` 变 `true` 时（`navigationScrollSettled` 微任务后）读取 `window.scrollY` 作为内部 offset，随后 `_willUpdate` 立即 `scrollToFn` 把窗口"校正"回读到的值。若此刻窗口还停留在旧页面位置，virtualizer 会把滚动拉回旧位置并打断 App Router 的滚动处理。
+
+changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` 与 `data-scroll-behavior="smooth"` 属性不是本次故障的根因：Next.js 16 会因该 data 属性在路由过渡期间临时禁用 smooth，且修复使用显式 `behavior: 'instant'` 不受其影响，因此保留现有 CSS。
+
+## [S2] Design
+
+在 `@daoyuan/ui` 新增通用组件 `ScrollToTopOnNavigation`，由 wiki 与 workshop 两个 delivery unit 在各自 root layout 挂载，补上 Next.js 16 在缓存命中导航中缺失的"滚动到顶部"行为。
+
+### 组件契约
+
+- 位置：`packages/ui/src/components/scroll-to-top-on-navigation.tsx`，经 `packages/ui/package.json` exports 以 `@daoyuan/ui/scroll-to-top-on-navigation` 导出。
+- Props：
+  - `skipPathnamePrefixes?: readonly string[]` — 新旧 pathname 任意一端命中前缀的导航不滚动（用于 wiki 的 `/modal/*` 等显式 `scroll: false` 的导航）。用可序列化数组而非函数 prop，保证 root layout（Server Component）可以直接传值。
+- 行为（`usePathname()` 驱动的 `useEffect`）：
+  - pathname 变化（非首次渲染）且 `history.length` 与上次记录不同（push 或截断型 push）且未命中 `skipPathnamePrefixes` → `window.scrollTo({ top: 0, behavior: 'instant' })`。
+  - `behavior: 'instant'` 显式覆盖 CSS `scroll-behavior: smooth`，保证同步归零，不与 virtualizer / App Router 的滚动处理竞争。
+  - 回退/前进/`replace` 导航（`history.length` 不变）时跳过：滚动位置恢复由 Next.js / 浏览器处理，组件不干预。`history.length` 是同步可读的可靠信号——push 使长度变化，而 `popstate` 事件的派发晚于 React passive effect（实测可在数百毫秒后），事件时序方案不可靠；patch `history.pushState` 亦不可行（Next/vinext 在模块加载时缓存了引用，hydration 后的 patch 从不被调用）。
+  - hash 锚点导航（pathname 不变但 `history.length` +1）与历史遍历后经 `hashchange`/`popstate` 事件同步基线，避免基线漂移导致后续回退被误判为 push。
+  - 首次渲染不滚动：硬导航/刷新后的浏览器滚动恢复不受影响。
+- **已知残留**：回退一次后对同一目标再次 push，浏览器截断 forward 链恰 1 条时 `history.length` 持平——与前进在信息论上不可区分（URL 序列与长度变化完全相同），组件保持不滚动、交由 Next.js 处理。回退 ≥2 级后的 push（长度减少）已覆盖。该残留不影响回退/前进的滚动恢复。
+
+### 挂载
+
+- wiki：`apps/wiki/src/app/layout.tsx` 挂载，传 `skipPathnamePrefixes={['/modal/']}`。wiki 的 modal 导航（打开/切换/关闭）全部显式 `scroll: false`（`MODAL_ROUTE_NAVIGATION_OPTIONS`），背景滚动位置必须保持；拦截路由打开 modal 时 `usePathname` 保持背景路径不变（组件天然不触发），前缀命中兜底 `/modal/*` 完整页面渲染参与导航的场景。
+- workshop：`apps/workshop/src/app/layout.tsx` 挂载，无 `skipPathnamePrefixes`（workshop 无同类 modal 路由）。
+
+### 与现有机制的关系
+
+- `useWikiWindowVirtualizer` 不改动：组件滚动后产生的 scroll 事件会经 `observeWindowOffset` 把 virtualizer 内部 offset 同步到 0，`_willUpdate` 不再拉回；组件 effect（passive）与 virtualizer attach（`enabled` 微任务后）无论先后均收敛到顶部。
+- changelog 的 `html:has(.c-changelog-page)` smooth CSS、`data-scroll-behavior="smooth"` 属性、mobile shell 的返回顶部行为均保留。
+
+## [S3] Out of Scope
+
+- 不修改 `useWikiWindowVirtualizer`、Next.js 配置或 changelog 的 smooth CSS。
+- 不处理页面内 hash 导航（changelog 版本目录链接）的滚动行为——现有 CSS smooth + `scroll-padding-top` 已满足。
+- 不修改 modal 的滚动锁定/恢复逻辑（`modal-page-scroll-lock`）。
+- workshop 的 `scroll-behavior: smooth` 全局样式不在本次范围（组件用 `behavior: 'instant'` 不受影响）。
+
+## Tasks
+
+- [x] T1: 新增 `ScrollToTopOnNavigation` 组件并注册 `@daoyuan/ui/scroll-to-top-on-navigation` 导出 — acceptance: 组件在 pathname 变化且 `history.length` 变化时以 `behavior: 'instant'` 滚顶；首次渲染、回退/前进/replace、命中 `skipPathnamePrefixes` 时不滚动；组件测试覆盖这些分支 (covers: S2)
+- [x] T2: wiki root layout 挂载组件并传 modal 跳过前缀 — acceptance: 浏览器验证 gallery/lore/fortunes → changelog 后 `scrollY=0`（桌面与移动端）；拦截路由打开 modal 时 `usePathname` 不变、组件不干预背景滚动 (covers: S2; depends: T1)
+- [x] T3: workshop root layout 挂载组件 — acceptance: workshop 静态页导航后窗口回到顶部；typecheck/lint 通过 (covers: S2; depends: T1)
+- [x] T4: 全量验证 — acceptance: typecheck / lint / `pnpm build:cloudflare` 通过；Playwright 滚动矩阵（双向导航、回退/前进恢复、back-then-push 序列）验证通过；独立审查发现的 Major/Minor 项已处理 (covers: S1)
