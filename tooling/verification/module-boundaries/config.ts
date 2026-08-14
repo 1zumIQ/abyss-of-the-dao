@@ -3583,6 +3583,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.checkbox' },
   { from: 'workshop.authoring.ui', to: 'ui.field' },
   { from: 'workshop.authoring.ui', to: 'ui.input' },
+  { from: 'workshop.authoring.ui', to: 'ui.input-group' },
   { from: 'workshop.authoring.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.authoring.ui', to: 'ui.native-select' },
   { from: 'workshop.authoring.ui', to: 'ui.select' },

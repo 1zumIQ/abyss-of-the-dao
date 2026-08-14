@@ -3,6 +3,9 @@
 
   display: flex;
   min-height: 100dvh;
+  min-width: 0;
+  max-width: 100vw;
+  overflow-x: clip;
   flex-direction: column;
 }
 
@@ -264,6 +267,8 @@
 /* ---- 主区 ---- */
 .c-workshop-main {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   flex: 1;
 }
 

@@ -25,14 +25,14 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
 }>> = [
   {
     key: 'owned',
-    label: '自有 MOD',
+    label: 'MOD',
     icon: 'layers',
     count: (dashboard) => dashboard.counts.ownedModCount,
     matches: (item) => item.packageType === 'mod',
   },
   {
     key: 'dlc',
-    label: '可管理 DLC',
+    label: 'DLC',
     icon: 'puzzle',
     count: (dashboard) => dashboard.counts.manageableDlcCount,
     matches: (item) => item.packageType === 'dlc',
