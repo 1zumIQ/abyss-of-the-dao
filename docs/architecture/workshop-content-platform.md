@@ -1004,6 +1004,7 @@ db:generate
 db:check
 db:verify-rebaseline
 db:verify-rebaseline:pg17
+db:rebaseline:preview
 db:migrate:preview
 db:migrate:production
 ```
@@ -1016,6 +1017,30 @@ history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目�
 `drizzle-kit push` 修改 Production，也禁止在 `next build`、Vercel Build
 Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行
 migration。
+
+Cloudflare Preview consolidation cutover 的唯一根入口是
+`pnpm workshop:db:rebaseline:preview [--apply]`。workspace operator 归
+`apps/workshop/tooling/database` 所有；根脚本只通过隔离的 Preview environment 精确转发，
+不在根 workspace 复制 provider、catalog 或对象账本逻辑。命令默认只读，并把 Neon、
+PostgreSQL、journal/catalog、连接/事务、逐表行数、Cloudflare Worker/Hyperdrive/Workflow/
+deployment、两个 Preview R2 bucket 的完整分页 inventory，以及 Registry 与数据库外部对象
+ledger 组合成一次 go/no-go 证据。它没有 Production counterpart，也不能由 build、deploy、
+应用启动或 migration runner 隐式调用。
+
+operator 内部的证据采集、门禁判断和步骤编排由环境无关的 rebaseline 模块实现；
+`rebaseline-preview.ts` 只是固定 Preview Neon、Cloudflare 和旧 lineage/catalog 身份的薄入口。
+这只是代码复用，不是可在命令行动态选择环境的通用清理器。未来只有在 Preview 完成验收、
+Production 资源和 source fingerprint 重新只读核验且该环境操作获得单独授权后，才可增加固定
+Production 身份的独立 root/workspace 命令和薄入口并复用同一执行器；不得复制第二套流程，
+也不得让 Preview 命令、`--target` 或环境变量切换到 Production。
+
+Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 bucket 分别配置。
+维护时由操作者保持 Preview 停机；operator 在破坏性边界前紧邻确认 active Workflow、
+non-idle connection、open transaction 和数据库非终态工作均为 0，并完整分页枚举两个固定的
+Preview bucket。对象先于数据库删除的顺序、partial failure 与不可逆边界由
+[`2026-08-13-workshop-database-consolidation-rebaseline.md`](../decisions/2026-08-13-workshop-database-consolidation-rebaseline.md)
+的 Cloudflare Preview operator runbook 定义。不得把命令改成可接受 Production target 的通用
+清理器，也不得使用模糊 prefix、glob 或未展开变量决定删除范围。
 
 迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
 

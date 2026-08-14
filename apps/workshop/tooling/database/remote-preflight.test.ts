@@ -23,6 +23,7 @@ function session(
             serverVersion: '17.10',
             serverVersionNum: overrides.serverVersionNum ?? '170010',
             currentDatabase: overrides.database ?? 'workshop_preview',
+            currentRole: 'workshop_owner',
             currentSchema: 'public',
             inRecovery: false,
             transactionReadOnly: 'off',
