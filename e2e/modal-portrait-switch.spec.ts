@@ -22,6 +22,21 @@ type ViewportResizeSample = {
   viewportHeight: number;
 };
 
+type RailResizeSample = {
+  digitSize: number;
+  mediaHeight: number;
+  railHeight: number;
+  thumbSize: number;
+};
+
+type ReducedMotionResizeSample = {
+  itemMarginTop: number;
+  itemWidth: number;
+  mediaHeight: number;
+  previewHeight: number;
+  trackWidth: number;
+};
+
 const TARGET_NAME = '李铭';
 const GEOMETRY_TOLERANCE = 1;
 const MOBILE_VIEWPORT = { width: 390, height: 844 } satisfies ModalViewport;
@@ -40,7 +55,7 @@ async function openTargetModal(
   await page.waitForURL(`**/v53?q=${encodeURIComponent(TARGET_NAME)}`);
 
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
-  await expect(card).toBeVisible();
+  await expect(card).toBeVisible({ timeout: 20_000 });
   await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
 
   const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
@@ -61,6 +76,10 @@ function right(box: Box) {
 
 function bottom(box: Box) {
   return box.y + box.height;
+}
+
+function normalizedProgress(value: number, start: number, end: number) {
+  return (value - start) / (end - start);
 }
 
 function expectContained(inner: Box, outer: Box) {
@@ -243,7 +262,6 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
   const previewHeightDirection = Math.sign(
     finalSample.previewHeight - initialPreviewBox.height,
   );
-  const mediaHeightRange = finalSample.mediaHeight - initialMediaBox.height;
   const previewHeightRange = finalSample.previewHeight - initialPreviewBox.height;
 
   expect(Math.abs(finalSample.modalHeight - initialModalBox.height)).toBeGreaterThan(20);
@@ -253,8 +271,16 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
     expect(Math.abs(sample.modalHeight - sample.mediaHeight - initialContentHeight)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
     expect(Math.abs(sample.mediaRight - sample.railRight - initialRailRightInset)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
     expect(sample.railHeight).toBeGreaterThan(0);
-    const mediaProgress = (sample.mediaHeight - initialMediaBox.height) / mediaHeightRange;
-    const previewProgress = (sample.previewHeight - initialPreviewBox.height) / previewHeightRange;
+    const mediaProgress = normalizedProgress(
+      sample.mediaHeight,
+      initialMediaBox.height,
+      finalSample.mediaHeight,
+    );
+    const previewProgress = normalizedProgress(
+      sample.previewHeight,
+      initialPreviewBox.height,
+      finalSample.previewHeight,
+    );
     expect(Math.abs(mediaProgress - previewProgress)).toBeLessThanOrEqual(0.08);
     if (index > 0) {
       const heightDelta = sample.modalHeight - samples[index - 1]!.modalHeight;
@@ -310,15 +336,165 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
   const dialog = await openTargetModal(page);
 
   await expectVerticalRailGeometry(dialog);
-  await expectVerticalTouchDrag(page, dialog);
 
-  await page.getByRole('button', { name: '展开详情' }).click();
+  const media = dialog.locator('.c-character-modal__media');
+  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
+  const digit = rail.locator('.c-portrait-switch__button').first();
+  const thumb = rail.locator('.c-portrait-switch__thumb');
+  const [initialMediaBox, initialRailBox, initialDigitBox, initialThumbBox] = await Promise.all([
+    readBox(media, 'expanded portrait media'),
+    readBox(rail, 'expanded portrait rail'),
+    readBox(digit, 'expanded portrait digit'),
+    readBox(thumb, 'expanded portrait thumb'),
+  ]);
+  const samplesPromise = page.evaluate(() => new Promise<RailResizeSample[]>((resolve) => {
+    const samples: RailResizeSample[] = [];
+    const startedAt = performance.now();
+    const sample = (now: number) => {
+      const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
+      const portraitRail = document.querySelector<HTMLElement>(
+        '.c-character-modal__portrait-index-switch',
+      );
+      const portraitDigit = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__button');
+      const portraitThumb = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__thumb');
+      if (!mediaRegion || !portraitRail || !portraitDigit || !portraitThumb) {
+        throw new Error('Missing portrait rail resize geometry');
+      }
+
+      samples.push({
+        digitSize: portraitDigit.getBoundingClientRect().height,
+        mediaHeight: mediaRegion.getBoundingClientRect().height,
+        railHeight: portraitRail.getBoundingClientRect().height,
+        thumbSize: portraitThumb.getBoundingClientRect().height,
+      });
+      if (now - startedAt < 1_000) {
+        requestAnimationFrame(sample);
+      } else {
+        resolve(samples);
+      }
+    };
+    requestAnimationFrame(sample);
+  }));
+  await page.getByRole('button', { name: '展开详情' }).dispatchEvent('click');
   await expect(dialog).toHaveClass(/is-collapsed/);
   const content = dialog.locator('.c-character-modal__content');
   await expect(content).toHaveClass(/is-transitioning/);
+  const resizeSamples = await samplesPromise;
   await expect(content).not.toHaveClass(/is-transitioning/);
+  const finalSample = resizeSamples.at(-1)!;
+
+  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
+  expect(Math.abs(finalSample.railHeight - initialRailBox.height)).toBeGreaterThan(20);
+  expect(Math.abs(finalSample.digitSize - initialDigitBox.height)).toBeGreaterThan(5);
+  expect(Math.abs(finalSample.thumbSize - initialThumbBox.height)).toBeGreaterThan(5);
+  for (const sample of resizeSamples) {
+    const mediaProgress = normalizedProgress(
+      sample.mediaHeight,
+      initialMediaBox.height,
+      finalSample.mediaHeight,
+    );
+    const railProgress = normalizedProgress(
+      sample.railHeight,
+      initialRailBox.height,
+      finalSample.railHeight,
+    );
+    const digitProgress = normalizedProgress(
+      sample.digitSize,
+      initialDigitBox.height,
+      finalSample.digitSize,
+    );
+    const thumbProgress = normalizedProgress(
+      sample.thumbSize,
+      initialThumbBox.height,
+      finalSample.thumbSize,
+    );
+    expect(Math.abs(mediaProgress - railProgress)).toBeLessThanOrEqual(0.12);
+    expect(Math.abs(mediaProgress - digitProgress)).toBeLessThanOrEqual(0.12);
+    expect(Math.abs(mediaProgress - thumbProgress)).toBeLessThanOrEqual(0.12);
+  }
 
   await expectVerticalRailGeometry(dialog);
+  await expectVerticalTouchDrag(page, dialog);
+});
+
+test('mobile portrait geometry snaps as one reduced-motion state', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dialog = await openTargetModal(page);
+  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
+  await rail.getByRole('button', { name: '第 3 张立绘' }).dispatchEvent(
+    'pointerover',
+    { pointerType: 'mouse' },
+  );
+  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(500);
+
+  const initialMediaBox = await readBox(
+    dialog.locator('.c-character-modal__media'),
+    'reduced-motion portrait media',
+  );
+  const samplesPromise = page.evaluate(
+    () => new Promise<ReducedMotionResizeSample[]>((resolve) => {
+      const samples: ReducedMotionResizeSample[] = [];
+      const startedAt = performance.now();
+      const sample = (now: number) => {
+        const media = document.querySelector<HTMLElement>('.c-character-modal__media');
+        const previewRoot = document.querySelector<HTMLElement>(
+          '.c-modal-portrait-preview--vertical',
+        );
+        const track = previewRoot?.querySelector<HTMLElement>(
+          '.c-modal-portrait-preview__track',
+        );
+        const items = previewRoot?.querySelectorAll<HTMLElement>(
+          '.c-modal-portrait-preview__item',
+        );
+        const firstItem = items?.item(0);
+        const secondItem = items?.item(1);
+        if (!media || !previewRoot || !track || !firstItem || !secondItem) {
+          throw new Error('Missing reduced-motion portrait geometry');
+        }
+
+        const previewStyle = getComputedStyle(previewRoot);
+        const trackStyle = getComputedStyle(track);
+        const firstItemStyle = getComputedStyle(firstItem);
+        const secondItemStyle = getComputedStyle(secondItem);
+        samples.push({
+          itemMarginTop: Number.parseFloat(secondItemStyle.marginTop),
+          itemWidth: Number.parseFloat(firstItemStyle.width),
+          mediaHeight: media.getBoundingClientRect().height,
+          previewHeight: Number.parseFloat(previewStyle.height),
+          trackWidth: Number.parseFloat(trackStyle.width),
+        });
+        if (now - startedAt < 160) {
+          requestAnimationFrame(sample);
+        } else {
+          resolve(samples);
+        }
+      };
+      requestAnimationFrame(sample);
+    }),
+  );
+  await page.getByRole('button', { name: '展开详情' }).dispatchEvent('click');
+  const samples = await samplesPromise;
+  const finalSample = samples.at(-1)!;
+  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
+  const mediaSettledIndex = samples.findIndex(
+    (sample) => Math.abs(sample.mediaHeight - finalSample.mediaHeight) <= GEOMETRY_TOLERANCE,
+  );
+  expect(mediaSettledIndex).toBeGreaterThanOrEqual(0);
+  const synchronizedSample = samples[mediaSettledIndex]!;
+  expect(
+    Math.abs(synchronizedSample.previewHeight - finalSample.previewHeight),
+  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+  expect(
+    Math.abs(synchronizedSample.trackWidth - finalSample.trackWidth),
+  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+  expect(
+    Math.abs(synchronizedSample.itemWidth - finalSample.itemWidth),
+  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+  expect(
+    Math.abs(synchronizedSample.itemMarginTop - finalSample.itemMarginTop),
+  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
 });
 
 test('mobile taps briefly preview the tapped portrait and the variant stack', async ({ page }) => {

@@ -542,7 +542,8 @@
     animation-duration: 1ms;
   }
 
-  .c-modal-portrait-preview__item {
+  .c-modal-portrait-preview__item,
+  .c-modal-portrait-preview--vertical .c-modal-portrait-preview__item {
     transition: none;
   }
 
