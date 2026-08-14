@@ -66,6 +66,13 @@
   margin: 0;
 }
 
+/* 页头文件选择组:桌面端文件选择按钮 + 辅助说明提示。 */
+.filePickerDesktopGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* 页头文件选择按钮:与 Tavern「读取当前角色」同组件同 variant(label
    无原生 :disabled,禁用态与 pointer 光标在此补充)。 */
 .filePickerButton {
@@ -193,6 +200,10 @@
 
 @media (max-width: 40rem) {
   .dock {
+    display: none;
+  }
+
+  .filePickerDesktopGroup {
     display: none;
   }
 
