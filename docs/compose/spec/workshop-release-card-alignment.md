@@ -1,14 +1,32 @@
 ---
 feature: workshop-release-card-alignment
-status: in-progress
+status: delivered
 updated: 2026-08-15
 branch: preview-cf
-commits: 
+commits: fda16f6ed72503a4d99125af26eb5575ca31fb83..116527c0ee498baf291f0a23fe5deafb5d52e524
 ---
 
 # Workshop Release Card Alignment
 
 ## Report
+
+**What was built** — 重构了 Workshop 编辑器发布页（`VersionSubmissionWorkspace`）的完整校验卡片（`c-release-validation`），使其结构、格式与视觉风格与相邻的危险操作卡片（`c-release-danger`）及版本差异卡片（`c-release-diff`）完全对齐：
+
+1. **标准卡片头部规范**：移除 `.c-release-validation__head` 中拥挤的网格布局，头部仅保留卡片标题（`h3.c-panel__title`：“完整校验”）与右侧状态徽标（`Badge`，展示当前校验状态）。
+2. **标准操作行与消息槽**：将说明文案与操作按钮组下移至主体标准操作行（`.c-release-validation__row`），在 ≥30rem 容器下自适应单行对齐；预留并规范操作结果提示槽（`role="alert"`，支持 `error` 与 `success` 色调）。
+3. **条件渲染与高度对齐**：当没有可展示的校验问题（如校验通过或初始状态）且无过期/轮询警告时，不再渲染多余的 body 容器与空白文案，使得在桌面端与右侧“危险操作”卡片在格式风格与高度上自然对齐；仅在有 findings 列表、载入错误或过期/轮询警告时渲染上边框分隔的次级信息区。
+4. **统一按钮规格**：统一危险操作卡片的操作按钮尺寸为 `size="sm"`，保证两侧操作行视觉韵律一致。
+
+**Verification** —
+- `pnpm typecheck`：15 个 package 全部通过。
+- `pnpm lint`：15 个 package 全部通过，0 warning。
+- `pnpm --filter @daoyuan/workshop exec vitest run src/modules/authoring/ui/editor/release/`：2 个测试文件 / 18 个用例全部通过。
+- `pnpm check`：全量 43 项检查全部通过（含 3504 个单元测试、8 个 workflow 测试、12 个 Cloudflare worker 测试）。
+- 独立代码审查：Spec compliance、Correctness、Codebase consistency 全部通过。
+
+**Journey log** —
+- 根因定位：之前尝试将操作消息通知槽放进头部，导致头部采用四行复杂网格并挤入全部按钮和文案；而校验通过后的空文案又单独占用 body，造成左右卡片高度完全失衡。
+- 规范对齐：将卡片操作统一为“标准头部 + 操作行 + 条件式次级内容”三层结构，既保持了各卡片视觉与交互的一致性，又保证了无问题时的极致简洁与完美对齐。
 
 ## [S1] Problem
 
@@ -51,7 +69,7 @@ Workshop 编辑器发布页（`VersionSubmissionWorkspace`）的完整校验卡�
 - 不影响流水线横带（`c-release-pipeline`）与版本差异（`c-release-diff`）卡片的业务数据展示。
 
 ## Tasks
-- [ ] T1: 重构 `VersionSubmissionWorkspace.tsx` 中的 `c-release-validation` DOM 结构与头部/操作行规范（covers: S2）
-- [ ] T2: 重构 `release.css` 中 `c-release-validation` 的样式规则，与 `c-release-danger` 视觉与网格对齐（covers: S2; depends: T1）
-- [ ] T3: 更新回归测试用例 `VersionSubmissionWorkspace.controls.test.tsx` 验证对齐与状态展示（covers: S2; depends: T1, T2）
-- [ ] T4: 全量测试验证、Typecheck、Lint 与独立审查（covers: S2; depends: T3）
+- [x] T1: 重构 `VersionSubmissionWorkspace.tsx` 中的 `c-release-validation` DOM 结构与头部/操作行规范（covers: S2）
+- [x] T2: 重构 `release.css` 中 `c-release-validation` 的样式规则，与 `c-release-danger` 视觉与网格对齐（covers: S2; depends: T1）
+- [x] T3: 更新回归测试用例 `VersionSubmissionWorkspace.controls.test.tsx` 验证对齐与状态展示（covers: S2; depends: T1, T2）
+- [x] T4: 全量测试验证、Typecheck、Lint 与独立审查（covers: S2; depends: T3）
