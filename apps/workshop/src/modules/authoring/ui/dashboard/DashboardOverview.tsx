@@ -7,7 +7,7 @@ import {
   DashboardStatIcon,
   type DashboardStatIconName,
 } from './DashboardIcons';
-import { formatBytes, QuotaMeter } from './QuotaMeter';
+import { QuotaMeter } from './QuotaMeter';
 
 export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'published';
 
@@ -116,7 +116,6 @@ export function DashboardOverview({
             { label: '实际存储', bytes: dashboard.usage.privateBlobBytes },
             { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
-          detail={`实际存储 ${formatBytes(dashboard.usage.privateBlobBytes)}，上传预留 ${formatBytes(dashboard.usage.privateBlobReservedBytes)}。`}
         />
       </div>
     </section>
