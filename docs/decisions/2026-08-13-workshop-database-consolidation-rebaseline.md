@@ -1,6 +1,7 @@
-# ADR：Workshop 数据库去重、血缘归一化与可恢复 rebaseline
+# ADR：Workshop 数据库去重、血缘归一化与 rebaseline
 
-> 状态：Accepted（2026-08-13 完成设计审查；同日按审查意见补强七处，尚未实施）
+> 状态：Implemented locally with pending amendment（2026-08-14；数据库 consolidation
+> 已完成本地 artifact；人工恢复 amendment 已接受但尚未实施；未执行远端 cutover）
 >
 > 日期：2026-08-13
 >
@@ -31,8 +32,8 @@ Workshop 当前 Drizzle schema 有 46 张表、672 列。现行 15 条 migration
    ReleasePublication → PublicationBuild → PackageRelease` 逐层复制；
 2. 同一 payload 同时保存在 JSON envelope、扁平列和子表，再用复合
    FK、巨型 CHECK、读时互验和 deferred trigger 证明副本相等；
-3. Neon 事务与 Workflow/Blob/R2 外部副作用之间采用请求内 best-effort dispatch，
-   部分 committed work 缺少自动恢复入口。
+3. Neon 事务与 Workflow/Blob/R2 外部副作用之间采用请求内 best-effort dispatch；
+   启动失败后的 queued/pending work 会保留在数据库，等待有权限的管理员或审核员人工重置。
 
 问题不等于“表越多越差”。严格 1:1、字段相似或只有两列，都不能单独证明应该合表。
 本 ADR 的目标是减少重复事实、伪多态和不必要的一致性证明，同时保留对并发、不可变事实、
@@ -53,7 +54,7 @@ Workshop 当前 Drizzle schema 有 46 张表、672 列。现行 15 条 migration
 - 关系模型优先直接父级 FK 和第三范式，不保存可由稳定不可变父行推导的整条血缘。
 - 保留真正表达 cardinality、类型、所有权、租约、fence 和提交闭包的约束。
 - 同一 PostgreSQL 内的业务变更必须原子提交；跨 PostgreSQL/Workflow/Blob 的流程必须
-  可幂等重放和自动恢复，不能伪装成一个分布式 ACID 事务。
+  保留可诊断、可人工重置的状态，不能伪装成一个分布式 ACID 事务。
 - JSON 边界由 Zod codec、当前版本 writer、canonical hash 和 fail-closed reader
   负责；数据库不重复实现整份 JSON Schema。
 - 表数量、函数数量和 trigger 数量是结果指标，不是设计目标。
@@ -67,7 +68,8 @@ Workshop 当前 Drizzle schema 有 46 张表、672 列。现行 15 条 migration
 - 归一化审核、校验、发布与 release 血缘；
 - 为 publication plan、build result 和 package release 划定唯一事实源；
 - 收缩仅服务于历史数据库行的兼容分支；
-- 修复 Validation/Publication 从数据库提交到 Workflow 启动之间的 durable dispatch；
+- 固定 Validation/Publication 在数据库提交后的即时 Workflow dispatch，以及启动失败后
+  保留状态、由管理员或审核员人工重置的运维语义；
 - 建立新的 baseline/integrity pair 和适用于“目标结构主动变化”的验证契约。
 
 本次不包含：
@@ -151,20 +153,21 @@ Validation run 是 validated candidate 的 canonical owner；release publication
 一个新的“全血缘 hub”，而是每层只引用直接父级；只有参与真实唯一性、索引、类型约束或
 稳定公共路径的字段才允许作为关系投影保留。
 
-### F5：两个 committed work 存在自动恢复缺口
+### F5：两个 committed work 需要明确的失败处置
 
-- Validation：`validation_runs` 先以 `queued` 提交，随后请求线程启动 Workflow。
-  进程在两步之间退出时，数据库保留 queued row，但现有 scheduled maintenance 不会重启它。
+- Validation：`validation_runs` 先以 `queued` 提交，随后请求线程启动 Workflow；启动失败或
+  进程在两步之间退出时，数据库保留 queued row。
 - Publication：批准事务提交 decision、publication 和 initial attempt 后，请求线程才启动
-  Workflow；失败被收敛为人工 retry，现有 maintenance 同样不扫描未启动 attempt。
+  Workflow；启动失败时，数据库保留 pending attempt 和失败信息。
 
-这不是 Neon 内部少用了 transaction，而是典型 transaction-to-message gap。Blob/R2 与
-数据库之间已有 ledger、CAS、lease 和 reconciliation 的方向应保留，不能用长事务包住
-网络 I/O。
+这不是 Neon 内部少用了 transaction，而是不可用长事务包住网络 I/O 的正常
+transaction-to-message gap。2026-08-14 的修订决策接受这类启动失败不自动恢复：状态和
+失败证据留在原 work row，由有权限的管理员或审核员人工重置。Validation 的 3 分钟
+aggregate deadline 继续约束单次执行预算，不再作为自动恢复 SLA。
 
-现有 Cloudflare/Vercel maintenance schedule 是 `10 */2 * * *`，而 Validation aggregate
-deadline 是 3 分钟。因此“把 dispatch scan 塞进现有两小时 maintenance”在时间上必然
-无法恢复 Validation；它只能作为额外扫尾，不能承担唯一 liveness wakeup。
+因此不新增 Workflow dispatch Cron，也不把 dispatch scan 塞入现有
+`10 */2 * * *` 两小时 heavy maintenance。Better Stack 的数据库探测保持 30 分钟周期，
+只负责监控，不承担业务 Workflow 启动。
 
 ## Decision
 
@@ -361,95 +364,48 @@ ReleaseDocument、`.dymod` 和保留在 R2/Blob 中的对象格式不在本次�
 - command idempotency unique、状态重读、CAS update 和对应 audit insert 在同一事务中完成；
 - transaction retry 只重放无外部副作用的数据库闭包。
 
-### 9. 用现有 work row 实现 transactional outbox 语义
+### 9. 请求提交后即时 dispatch，失败由人工重置
 
-不增加通用 `outbox_events` 表。`validation_runs` 的 queued row 和
-`publication_attempts` 的 pending row 已经是领域 work item，应直接拥有 dispatch 状态：
-
-- `dispatchAttemptCount`；
-- `nextDispatchAt`；
-- `dispatchLeaseToken/dispatchLeaseExpiresAt`；
-- 有界、脱敏的 `dispatchFailureEnvelope/dispatchFailureHash`；
-- `dispatchAcknowledgedAt`；
-- `dispatchUpdatedAt`。
-
-这些列只描述“把已提交 work 交给 Workflow provider”，不得复用 validation execution 的
-`attemptCount/claimGeneration`，也不得复用 publication execution 的
-`failureEnvelope/generation`。provider 已确认或 Workflow 首步已经认领后，清空 lease、
-`nextDispatchAt` 和 transient failure；历史 dispatch 次数保留用于诊断。
-
-Validation 的 queued shape 必须允许“provider 已确认 `workflowRunId`、但首步尚未 claim”
-这一中间状态；running 仍要求同一 run ID 与 execution claim/generation/lease 一起闭合。
-`dispatchAcknowledgedAt` 记录第一次成功交付时间，并在后续 reconciliation 中保持不变，
-不能只复用会不断变化的 `updatedAt` 计算 acknowledged-unclaimed age。
-
-两张 work table 都具备 `workflowRunId IS NOT NULL` 的 partial unique
-（attempts 保留现有，runs 新增），并各增加两类
-partial index：一类按 `nextDispatchAt/createdAt/businessId` 支撑未确认 work 的 bounded
-claim（同时覆盖 lease expiry 判断），另一类按
-`dispatchAcknowledgedAt/businessId` 支撑已确认但未认领的 reconciliation。不得让分钟级
-worker 对完整历史 run/attempt 做顺序扫描。
+不增加通用 `outbox_events` 表，也不运行定时 Workflow dispatch consumer。
+`validation_runs` 的 queued row 和 `publication_attempts` 的 pending row 就是领域 work
+记录；它们保存 Workflow 启动结果、稳定且脱敏的失败信息以及人工重置所需的 fence，
+而不是等待后台自动重放的消息。
 
 语义固定为：
 
-1. 业务事务将 queued/pending work 与 `nextDispatchAt = statement_timestamp()` 一起提交。
-   请求线程可以立即调用同一 dispatcher，但它不是唯一唤醒者；post-commit dispatch
-   失败时返回已经提交的 queued/pending resource，而不是把无法回滚的数据库成功伪装成
-   整个 command 失败。URL 与 response schema 不变，这是一项明确的错误语义修正。
-2. dispatcher 先在短事务中以 `FOR UPDATE SKIP LOCKED`、固定
-   `(nextDispatchAt, createdAt, businessId)` 顺序领取到期 row，写入随机 lease token 和
-   有界 expiry 后提交；随后才调用 provider。provider 返回后以 lease token 条件更新，
-   绝不跨网络持有数据库锁。request fast path 与 maintenance 复用该 claim/settle primitive。
-3. 新增独立、bounded 的 workflow-dispatch maintenance surface。启用 Workshop 的运行环境
-   必须至少每 60 秒唤醒一次；Cloudflare scheduled handler 按 cron identity 区分分钟级
-   dispatch 与现有两小时 heavy maintenance，Vercel 若作为可写运行环境也必须配置等价的
-   独立 internal route/cron。两小时 pass 可以额外调用它，但不能是唯一唤醒者。该 pass
-   只处理仍为 queued/pending、没有已确认 `workflowRunId`、未被 Workflow 首步认领且
-   dispatch lease 可领取的 row。过期 lease 可被下一 worker 接管；两个 worker 不能同时
-   拥有同一有效 lease。
-4. Cloudflare adapter 用 `validationRunId` 或 `attemptId` 派生 provider instance ID；
-   `create` 结果不确定时通过同一 ID `get/status` 恢复，外部创建成功但数据库尚未补记的
-   crash window 不会生成第二个 provider instance。
-5. Vercel WDK 的 `start()` 返回 provider 分配的 run ID，不能假设支持 caller-owned
-   idempotency key。结果不确定后的 at-least-once retry 可能启动多个 provider run，但它们
-   必须携带同一个 validationRunId/attemptId；首个数据库 conditional claim 获得
-   workflowRunId/generation fence，其余 run 在任何 Blob/R2/Registry 副作用前返回 terminal。
-   这允许重复 provider execution，不允许重复业务 attempt 或重复副作用。
-6. dispatcher 成功拿到 run ID 后尝试补记；若 Workflow 首步已先注册另一个 winner，
-   以数据库 fence 为准并将本次 run 视为无害 loser，不能把已启动 execution 反记为
-   start failure。已补记但迟迟未首步认领的 run 走 provider status reconciliation，不能
-   直接再创建一个业务 attempt。
-7. 网络、provider 暂时故障只更新 dispatch metadata，并使用集中定义、有上限且带 jitter
-   的退避继续保留 queued/pending；不得把批准改成驳回，也不得要求作者重新提交。
-   Validation 只重试到既有 aggregate `deadlineAt`，到期由现有安全失败路径结算；
-   Publication 对 retryable provider 故障持续以最大间隔恢复，直到成功或被确定为
-   不可重试。
-8. 只有 envelope 损坏、不支持的未来 schema、identity/fence 不一致或确定的 provider
-   配置错误等不可重试原因才进入 terminal failure；人工 retry 只处理真正 terminal 的
-   execution，不负责弥补消息丢失。持久化 failure 只能包含稳定 code/classification，
-   禁止保存 token、完整 provider response 或任意原始 exception 文本。
-9. Maintenance 暴露 claimed/dispatched/reconciled/retried/failed/hasMore、
-   oldest-due-age 和 oldest-acknowledged-unclaimed-age。已补记 run 的 bounded provider
-   status reconciliation 与未 dispatch row 扫描是两个明确阶段，不能因存在
-   `workflowRunId` 就永久退出维护面。operational readiness 在任一 age 超过测试固定的
-   `WORKSHOP_WORKFLOW_DISPATCH_STALE_SECONDS` 时返回 non-ready；普通用户请求不因
-   backlog gate 直接返回 503。
+1. 业务事务只提交 queued/pending work，不在数据库事务内调用 Workflow provider。
+   事务提交后，请求线程立即针对该业务 ID 调用 dispatcher；成功时补记
+   `workflowRunId` 和 acknowledgement，失败时保留已经提交的资源及失败信息。URL 与
+   response schema 不变，也不把无法回滚的数据库成功伪装成整个 command 回滚。
+2. dispatcher 只处理请求或人工操作明确指定的单个 Validation run / Publication
+   attempt。短事务领取、网络外调用、lease 条件补记和 execution fence 继续分离，绝不
+   跨 provider 网络调用持有数据库锁；并发请求只能有一个数据库 winner。
+3. 不配置 workflow-dispatch Cron，不让现有 `10 */2 * * *` 两小时 heavy maintenance
+   调用 dispatcher，也不使用 Better Stack Monitor 启动业务 work。Better Stack 的
+   Neon-touching Monitor 保持 30 分钟周期，三个独立 heavy maintenance Cron 保持两小时。
+4. 启动失败、请求在线程提交后退出、provider 返回不确定或 Workflow 未认领 work 时，
+   系统不自动重试、reconcile 或改变业务结论。queued/pending/failed 状态、已有
+   `workflowRunId`、attempt 数和脱敏 failure 继续保留，等待拥有相应管理或审核权限的
+   操作者显式重置并重新启动。
+5. 人工重置复用同一个按业务 ID 定位的 dispatcher 和既有数据库 fence；它不得改写已完成
+   的 Validation 报告、批准决定或已成功发布的 release。Validation 的 3 分钟 aggregate
+   deadline 只约束一次实际执行；过期或失败后再次执行属于新的人工操作，不构成恢复 SLA。
+6. Cloudflare 继续使用由业务 ID 派生的 deterministic instance ID。Vercel 允许 provider
+   层出现重复 run，但 Validation claim、Publication generation/attempt fence 仍只允许
+   一个业务 winner 在任何 Blob/R2/Registry 副作用前继续执行。
+7. 持久化 failure 只能包含稳定 code/classification，禁止保存 token、完整 provider
+   response 或任意原始 exception 文本。故意等待人工处理的 queued/pending work 不纳入
+   readiness stale gate，否则运维策略本身会被误报为服务不可用。
 
-分钟级 wakeup、dispatch lease、最大退避和 provider call timeout 由一个共享 policy
-模块拥有，并满足：Validation deadline 内除 request fast path 外，仍至少有两次独立恢复
-机会。配置/测试必须证明该时间预算；不得分别在 route、maintenance 和 provider adapter
-中散落互相矛盾的 magic number。
+必须有行为测试覆盖：
 
-必须有 crash-window 测试覆盖：
-
-- DB commit 后、请求内 dispatch 前退出；
-- provider create 成功后、DB 记录 started 前退出；
-- 两个 maintenance worker 同时扫描；
-- dispatch lease owner 在 provider call 中退出，lease 到期后被接管；
-- Vercel 两个 provider run 竞争同一 work identity，只有一个通过首步 fence；
-- provider 已确认 run、但首步长期未认领时进入 status reconciliation/readiness；
-- transient provider failure 后自动恢复；
-- stale Workflow 通过 generation/attempt fence 无法写入。
+- 正常请求在数据库提交后立即启动 Workflow；
+- 即时启动失败保留 queued/pending work 和脱敏失败信息；
+- 管理员或审核员人工重置后可以重新启动；
+- 两个并发人工操作只有一个数据库 winner；
+- provider 结果不确定或重复 run 不能产生重复业务副作用；
+- stale Workflow 不能越过 generation/attempt fence；
+- scheduled maintenance、Better Stack Monitor 和 readiness 不会自动启动遗留 work。
 
 ### 10. Trigger 与约束采用最小充分原则
 
@@ -513,8 +469,8 @@ diff”在逻辑上不可能成立。验证拆成四层：
    catalog；Drizzle snapshot、TS schema、baseline 与 integrity ownership一致，second
    apply 为 0。
 4. **Behavior parity**：URL/API/Auth、领域结果、并发 winner/fence、事务 rollback、
-   Workflow crash recovery 和 Registry adoption 通过行为测试。明确被本 ADR 改变的内部
-   schema 不要求与旧实现行为相同。
+   Workflow 启动失败留存与人工重置、Registry adoption 通过行为测试。明确被本 ADR
+   改变的内部 schema 不要求与旧实现行为相同。
 
 `workshopPrelaunchCatalogReference` 是 2026-07-27 ADR 的历史证据，不覆盖、不改写。
 本次新增独立的 consolidation source reference 和 target reference；refresh 只能在
@@ -547,9 +503,10 @@ pnpm build:vercel
   `SECURITY DEFINER` 或未固定 search_path 的函数；对象 owner、ACL 与 default
   privileges 按现状盘点核验，不得因 integrity 重导出静默改变函数 EXECUTE 授权面；
 - narrowed lineage 的所有公开 read model 与 HTTP contract 不变；
-- dispatch schedule/lease/backoff/provider timeout 的最坏情况预算满足 3 分钟 Validation
-  deadline，并至少保留两次独立 recovery wakeup；
-- durable dispatch crash-window suite 全绿。
+- Validation/Publication 正常请求只在事务提交后即时启动 Workflow，启动失败保留状态；
+- 管理员/审核员人工重置、并发 winner 和 stale Workflow fence 行为通过；
+- 不存在 Workflow dispatch Cron、heavy maintenance 附带 dispatch 或 dispatch backlog
+  readiness gate。
 
 ## External cutover
 
@@ -561,9 +518,9 @@ pnpm build:vercel
   session search path、旧 journal identity 和逐表行数；
 - 所有可能写库的 deployment、Cron、maintenance、validation/publication/image/
   registry Workflow 均已冻结，且不存在仍可写旧数据库的 active instance；
-- 目标平台的分钟级 dispatch 调度能力已验证（Cloudflare cron 支持每分钟；Vercel
-  须确认 plan 支持分钟级 cron，否则不得作为可写运行环境），且新 artifact 的
-  dispatch schedule 配置已包含在 cutover artifact 中；
+- 新 artifact 不包含 Workflow dispatch Cron，现有三个 heavy maintenance Cron 仍为
+  `10 */2 * * *`；Better Stack 的 Neon-touching Monitor 已确认保持 30 分钟周期；
+- Validation 与 Publication 的管理员/审核员人工重置入口、权限和审计已在目标环境验证；
 - 当前 Registry pointer、descriptor、Index 和被引用 object 的 ETag/hash/length
   已从公开存储重新验签、验 hash，并可被 history adoption 重建到新数据库；
 - private/quarantine/publication-in-flight object 的数据库引用清单及处置结果；
@@ -600,10 +557,10 @@ ledger 和后续 generation 所需的全部关系事实。若 fresh preflight �
 4. 应用新 2-entry journal，验证 target catalog 和 second apply 0；
 5. 对保留的 Registry pointer/object 执行验签后的 history adoption；
 6. 在入口仍冻结时部署匹配的新应用 artifact；
-7. 验证 health/readiness、authoring、validation dispatch、review、
-   publication dispatch、registry、private artifact/download 等关键路径；
-8. 运行至少一次 bounded maintenance，确认没有 stale queued/pending work；
-9. 恢复入口并观察 backlog/error 指标。
+7. 验证 health/readiness、authoring、Validation/Publication 请求内即时启动、人工重置、
+   review、registry、private artifact/download 等关键路径；
+8. 运行三个两小时 maintenance 的 bounded dry-run，确认它们不 dispatch Workflow；
+9. 恢复入口并观察失败记录和人工处置入口。
 
 Preview 全部完成并留下独立证据后，Production 才可开始；不得把两个环境描述为一个不可
 停止的“原子窗口”。
@@ -630,12 +587,12 @@ Preview 全部完成并留下独立证据后，Production 才可开始；不得�
    - 所有 writer 只写 canonical facts；
    - 重复 lineage read 统一为 JOIN/query projection；
    - HTTP/domain read model 保持不变。
-3. **Durable workflow dispatch**
-   - 两类 work row 加 dispatch lease、retry、failure 与 acknowledgement metadata；
-   - request best-effort 与 scheduled maintenance 复用同一个 dispatcher；
-   - 新增分钟级 dispatch schedule，现有两小时 heavy maintenance 只作补充；
-   - Cloudflare deterministic instance 与 Vercel first-step winner 使用不同 provider adapter；
-   - 完成 crash/retry/reconciliation/concurrency tests。
+3. **Post-commit Workflow start and manual reset**
+   - 两类 work row 保留启动、failure、acknowledgement 与并发 fence metadata；
+   - request fast path 在业务事务提交后只 dispatch 当前 work；
+   - 删除 Workflow dispatch Cron、maintenance 自动扫描和 backlog readiness gate；
+   - 保留 Cloudflare deterministic instance 与 Vercel first-step winner；
+   - 提供管理员/审核员人工重置，并完成失败留存、人工重启和并发 winner 测试。
 4. **Baseline/integrity**
    - 生成新 pair；
    - 从最终目标重导出最小 integrity，而不是机械复制旧 SQL；
@@ -658,7 +615,7 @@ Preview 全部完成并留下独立证据后，Production 才可开始；不得�
 - feedback、ruleset、validated candidate、publication plan、build result、physical
   publication object 和 release 各有唯一 owner；
 - Registry current pointer 只有 head 一个事实源，published snapshot 成为真正不可变历史；
-- 同库事务语义不降级，跨系统消息丢失由自动、幂等 maintenance 恢复；
+- 同库事务语义不降级，跨系统启动失败保留为可诊断、可人工重置的明确状态；
 - trigger 从“证明副本相等”回归 transaction closure、immutability 和 fencing；
 - rebaseline verifier 能区分预期结构变化与意外 catalog drift。
 
@@ -666,9 +623,8 @@ Preview 全部完成并留下独立证据后，Production 才可开始；不得�
 
 - 这是跨 review/validation/publication/registry/identity/assets/monitoring 的大范围重构；
 - JOIN 增加，需要以真实 query plan 验证关键列表和管理读路径；只有测量后才添加投影索引；
-- 新 durable dispatcher 增加 maintenance backlog 与退避状态，需要观测和并发测试；
-- 启用写入的运行环境新增分钟级轻量 wakeup；必须保持 bounded，不能每分钟运行 Blob/Registry
-  heavy maintenance；
+- Validation/Publication 启动失败不会自动恢复，处置时延取决于管理员或审核员；
+- 人工重置必须继续服从既有 identity、attempt/generation fence 和审计边界；
 - integrity SQL 必须逐个重新归属，不能复用旧计数代替审查；
 - Preview/Production cutover 有停机，且 writer 恢复后不存在无损回滚；
 - 如果 fresh preflight 发现仍有外部对象或运行中 Workflow，本计划会阻止重建，直到处置
@@ -688,8 +644,15 @@ Preview 全部完成并留下独立证据后，Production 才可开始；不得�
 
 ### 增加通用 outbox 表
 
-拒绝。Validation run 和 publication attempt 已经是 durable work identity。再复制一张
-outbox 会重新引入双写与对账；dispatch metadata 应由 work row 自身拥有。
+拒绝。Validation run 和 publication attempt 已经是 durable work identity，且本决策不运行
+后台自动 consumer。再复制一张 outbox 只会引入双写与对账；启动与失败状态应由 work row
+自身拥有。
+
+### 定时自动恢复 Workflow 启动失败
+
+拒绝。用户接受 Validation 与 Publication 启动失败后保留状态，由管理员或审核员人工重置。
+分钟级或 30 分钟 Workflow dispatch Cron 会持续唤醒 Neon，却不再满足必要的产品语义；
+Better Stack 30 分钟 Monitor 只负责监控，三个两小时 heavy maintenance Cron 不承担 dispatch。
 
 ### 只依赖应用校验，删除数据库完整性
 
@@ -713,26 +676,110 @@ expand/backfill/contract 会增加一次性代码和锁风险。重建之后恢�
 | D-006 | 血缘策略 | 直接父级窄 FK + 必要关系投影 + 非物化读 projection |
 | D-007 | build 事实源 | plan 属于 release_publications，result 属于 publication_builds，release 属于 package_releases |
 | D-008 | candidate 与 physical object 事实源 | candidate 属于 validation_runs；physical descriptor 属于 release_publication_objects；submission/release/assets 只保留窄引用与自身字段 |
-| D-009 | Workflow 提交后恢复 | 现有 work row 承担 transactional outbox 语义，由 scheduled maintenance at-least-once dispatch |
+| D-009 | Workflow 提交后处置 | 事务提交后请求内即时 dispatch；失败保留在现有 work row，由管理员/审核员人工重置，不自动恢复 |
 | D-010 | rebaseline catalog 验证 | source→target reviewed diff；target 跨引擎 parity 0 diff |
 | D-011 | Registry current pointer | head 为唯一 CAS owner，snapshot 只保存 immutable published history |
 | D-012 | provider dispatch 幂等 | Cloudflare 用 deterministic instance；Vercel 允许重复 run，但只有首步 fenced winner 可产生副作用 |
 | D-013 | 非空 Registry 的重建 | 当前方案 no-go；现有 empty-history adoption 不是非空业务数据备份 |
-| D-014 | dispatch recovery cadence | 独立分钟级 bounded wakeup；现有两小时 maintenance 仅作补充 |
+| D-014 | dispatch recovery cadence | 不配置 Workflow dispatch Cron；Better Stack Monitor 保持 30 分钟，三个 heavy maintenance Cron 保持两小时且不 dispatch Workflow |
+| D-015 | Validation deadline | 3 分钟只约束单次执行预算，不是自动恢复 SLA；失败后等待人工重置 |
 
 ## Completion evidence
 
-尚未实施。实施后只在此处登记：
+### Local artifact identity
 
-- 精确 base/head commit 与 migration hashes；
-- target catalog counts/hashes；
-- source→target reviewed diff manifest；
-- 本地验证命令和结果；
-- Preview/Production fresh preflight、cutover、Registry adoption、readiness 和
-  rollback-boundary 证据。
+- 完成日期：2026-08-14。
+- 本地分支：`preview-cf`；实施开始与验收时的 Git `HEAD` 均为
+  `342b3e9d5be3746c4af81412e81fb39fb58c1ab2`。本次权限明确禁止 stage/commit，
+  因此实现保留为该 commit 之上的未暂存本地 working-tree artifact，不存在虚构的
+  implementation commit。
+- 固定 source provenance：migration tree OID
+  `b3f75dc87705e07ddcd6ed1f80bedeb02d1df9fd`；旧 15-entry journal SHA-256
+  `b45c17e00aebf3b1979ceea3854c98a833fa9822e8a0f7e2f7879d06471995c5`；
+  waterline `20260727123247_contract_authoring_draft_slices.sql` SHA-256
+  `7251e29c6d4df1fc03914e5a2a9cd8c6c663644148a36a397662b987365affdb`。
+- 新 journal 只有 baseline/integrity 两条；journal SHA-256
+  `7019988bf6cad58264c2f3647f82a3f7193d6f0f34847a3a656e339e7c831753`：
+  - `20260813170247_workshop_database_baseline.sql`：
+    `0418f8a8ef76bb94c6f36ae6e49eb70f70776209a2b59178d018e67eeaf83bae`；
+  - `20260813170249_workshop_database_integrity.sql`：
+    `ed30e901b4439a1726a24dfb6031586e454890e54c97b6efacba92481698d781`。
+- 旧 lineage 被 migration contract 明确拒绝为
+  `legacy-lineage-rebuild-required`，未实现原地升级。
 
-不得在实施完成前填入推测性“已通过”结果；全部本地交付完成后状态改为
-`Implemented locally`，远端执行只有在实际完成并留下 fresh evidence 后才单独登记。
+### Target catalog and reviewed consolidation
+
+PGlite 与 PostgreSQL 17.10 实测 target catalog 完全一致；总 manifest SHA-256 为
+`01da66d04d6e157207cb21e39d67ba2ad36707b80881b603f395a1b83c49194c`：
+
+| Catalog section | Count | SHA-256 |
+|---|---:|---|
+| namespace | 1 | `5bfa6b69933831c3d1ae692dceaf55b1e5adaf5906cc6b5ca810a960093c7b0f` |
+| enums | 100 | `9fd041f63d72dca0e59892929738aa0e8456b4431a787d5de1713819e905e8bd` |
+| sequences | 2 | `6c159aff17d194d7cac698c5eefa5811f9c25c49f1440283dbdf178e7fea7862` |
+| tables | 42 | `da29320c0716f9d7c44e259be8f4175198df4f8b3a2d5f1a92eee5bdb6d7a3f6` |
+| columns | 563 | `b0345af0127433a2cf3f041b8244f5df0dd2de8efcb6d2276caad67faee65b63` |
+| constraints | 455 | `94d5b7e656c7c56a824067857d15f137502e28adc7027397de6b8bbfd86a02d7` |
+| indexes | 198 | `e96c0ee2d29868898d064973e7cc33be8d2547d744e240cb33ddd4b3678c6d2c` |
+| functions | 87 | `5a8768acee77629c95d7691fad76179e5a87f2407d25f9aef825e177325df71a` |
+| triggers | 89 | `7bf7849896991dfd269fdc533bcdce051d9933fe0aec559095c30df6173a03e5` |
+| default privileges | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+- 固定 source catalog manifest SHA-256：
+  `e85429dd33137e8a095a6d2fa233a58416abb6b46752cb3f35203d7d8a9a2d1d`。
+- reviewed source→target diff 共 613 个对象；manifest SHA-256：
+  `7dc5b8f4f449e779b13a1c77b69d0ad101c6ab4837c6039bed28dd976c3cca3f`。
+- 版本控制内的 consolidation reference 文件 SHA-256：
+  `73abfd3a501623f59f238250ec6b72ad5b9450e2a3f68968bd5412191d3ca880`；
+  其中固定 563 个 target column 和 89 个 retained trigger 的逐对象 manifest、
+  function 调用关系与 owning invariant。
+- fresh apply 为 2 条、second apply 为 0；PGlite、PG17 current、PG17 replica
+  三者 catalog diff 均为 0。87 个函数全部为 invoker 且固定精确 `search_path`，
+  455 个约束全部 validated，198 个索引全部 valid/ready，89 个 trigger 全部 enabled；
+  owner、ACL 与 default privileges 已纳入 catalog 核验。
+
+### Superseded dispatch evidence and amendment status
+
+- 2026-08-14 首次本地 artifact 实现了 Validation/Publication 自动恢复：request fast path
+  与 60 秒 maintenance 共用 dispatcher，并具有 lease、退避、reconciliation 和 backlog
+  readiness。其 crash-window、并发 winner 与 provider fence 测试当时通过。
+- 同日后续决策已撤销定时自动恢复，改为请求内即时启动、失败留存和管理员/审核员人工重置。
+  现有 60 秒 Cron、heavy maintenance 附带 dispatch、自动 retry/reconciliation 与 backlog
+  readiness evidence 因此只作为被取代实现的历史记录，不再满足当前 ADR。
+- Cloudflare deterministic instance、Vercel first-step winner、Validation claim 和
+  Publication generation/attempt fence 仍属于当前决策，继续防止人工重置或不确定 provider
+  结果产生重复业务副作用。
+- 本 amendment 当前只完成 ADR/spec 更新，尚未修改或重新验证本地代码、migration、测试和
+  build。实现后必须完整重跑本 ADR 的本地门禁；若 schema/catalog 随之变化，还必须重新生成
+  受影响的 target catalog evidence，之后才能恢复无保留的 `Implemented locally` 状态或用于
+  远端 cutover。
+
+### Local verification
+
+以下命令均在 amendment 前的未提交 working tree 上通过；它们证明数据库 consolidation
+artifact，当 dispatch amendment 落地后必须重新运行，不能视为新行为已经通过：
+
+- `pnpm --filter @daoyuan/workshop db:check`：2-entry migration contract 通过；
+- `pnpm --filter @daoyuan/workshop db:verify-rebaseline`：固定 source provenance、613 项
+  reviewed diff、target manifest、fresh/second apply 通过；
+- `pnpm --filter @daoyuan/workshop db:verify-current-lineage`：PGlite current lineage 通过；
+- `pnpm --filter @daoyuan/workshop db:verify:pg17`：官方 PostgreSQL 17.10、PGlite/PG17
+  parity、replica second apply、security policy、WAL 与并发 suite 全部通过；
+- `pnpm --filter @daoyuan/workshop test`：447 个 unit test files / 3448 tests、8 个
+  Workflow files / 8 tests、5 个 Worker files / 12 tests，以及 7 个 Rust resolver tests
+  全部通过；
+- `pnpm check`：43/43 workspace tasks 通过，包括 3352 个 production source 的 module
+  boundary validation；
+- `pnpm build:cloudflare`：5/5 build tasks 通过；
+- `pnpm build:vercel`：5/5 build tasks 通过；
+- `git diff --check`：通过。
+
+### External execution status
+
+未执行 Preview/Production fresh preflight、drop/recreate、migration、Registry adoption、
+readiness/cutover、deployment、release、push、PR、stage 或 commit；未修改任何远端
+Database、Blob/R2、Redis、Registry 或 Workflow。远端 cutover 与 rollback-boundary 证据
+仍必须在另行明确授权并实际执行后追加，不能由本地证据替代。
 
 ## Key files
 
