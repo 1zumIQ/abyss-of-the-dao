@@ -238,8 +238,21 @@
 
 .c-assets-card__actions {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-3) var(--space-3);
+}
+
+/* 封面提示与 xs 操作按钮等高,卡片操作行严格对齐,不挤压其他行。 */
+.c-assets-card__actions .c-assets-hint {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+/* ghost 按钮悬停默认冲淡文字色,删除操作保持红色语义。 */
+.c-assets-card__actions .text-destructive:hover {
+  color: var(--destructive);
 }
 
 .c-assets-issues {
