@@ -972,7 +972,7 @@
   .c-entries-detail__bar {
     position: sticky;
     z-index: 10;
-    top: var(--workshop-header-block-size);
+    top: var(--workshop-mobile-shell-top-offset);
     display: flex;
     padding-block: var(--space-2);
     border-bottom: 0.0625rem solid var(--line);

@@ -242,6 +242,10 @@
 
 /* ---- 移动端(<40rem):工具条控件保持紧凑 ---- */
 @media (max-width: 40rem) {
+  .c-readme__toolbar {
+    top: calc(var(--workshop-mobile-shell-top-offset) + var(--space-2));
+  }
+
   .c-readme__toolbar .c-segmented__item,
   .c-readme__insert > summary {
     min-height: 2.25rem;

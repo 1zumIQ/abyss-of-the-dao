@@ -16,6 +16,7 @@ import {
   EDITOR_SECTION_GROUPS,
   editorSectionFromPathname,
 } from '../routes';
+import { useDraftProtectedNavigation } from '../state';
 
 export interface DraftEditorMobileChromeProps {
   draftId: string;
@@ -29,12 +30,17 @@ export function DraftEditorMobileChrome({
 }: DraftEditorMobileChromeProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selectedSection = editorSectionFromPathname(pathname).id;
 
   const menuItems = useMemo<readonly MobileShellMenuItem[]>(() => {
     const navigate = (href: Route) => {
       router.prefetch(href);
       router.push(href);
+    };
+    const leaveEditor = async () => {
+      if (!await prepareProtectedNavigation()) return;
+      navigate(authoringDashboardPath);
     };
 
     return [
@@ -43,7 +49,7 @@ export function DraftEditorMobileChrome({
         key: 'authoring-dashboard',
         label: '返回创作中心',
         icon: ArrowLeft,
-        onSelect: () => navigate(authoringDashboardPath),
+        onSelect: () => void leaveEditor(),
       },
       { kind: 'separator', key: 'editor-navigation' },
       ...EDITOR_SECTION_GROUPS.flatMap((group) => [
@@ -54,13 +60,14 @@ export function DraftEditorMobileChrome({
             kind: 'action' as const,
             key: id,
             label,
+            ariaLabel: selectedSection === id ? `${label}，当前分区` : undefined,
             trailing: selectedSection === id ? <Check aria-hidden="true" /> : undefined,
             onSelect: () => navigate(href),
           };
         }),
       ]),
     ];
-  }, [draftId, router, selectedSection]);
+  }, [draftId, prepareProtectedNavigation, router, selectedSection]);
 
   return (
     <MobileShellChrome
