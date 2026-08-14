@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
 type PortraitTransitionSample = {
+  elapsed: number;
   modalHeight: number;
   modalY: number;
   mediaHeight: number;
@@ -10,6 +11,7 @@ type PortraitTransitionSample = {
   previewHeight: number;
   railHeight: number;
   railRight: number;
+  thumbTop: number;
 };
 
 type ModalViewport = {
@@ -27,6 +29,7 @@ type RailResizeSample = {
   mediaHeight: number;
   railHeight: number;
   thumbSize: number;
+  thumbTop: number;
 };
 
 type ReducedMotionResizeSample = {
@@ -157,11 +160,20 @@ async function expectVerticalRailGeometry(dialog: Locator) {
   await expect(preview).toHaveCount(0);
 }
 
-async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
+async function expectVerticalTouchDrag(
+  page: Page,
+  dialog: Locator,
+  startIndex = 0,
+  targetIndex?: number,
+) {
   const rail = dialog.locator('.c-character-modal__portrait-index-switch');
   const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
-  const startBox = await readBox(digits.first(), 'first portrait index');
-  const targetBox = await readBox(digits.nth(3), 'fourth portrait index');
+  const resolvedTargetIndex = targetIndex ?? (await digits.count()) - 1;
+  const startBox = await readBox(digits.nth(startIndex), 'drag start portrait index');
+  const targetBox = await readBox(
+    digits.nth(resolvedTargetIndex),
+    'drag target portrait index',
+  );
   const preview = dialog.locator('.c-modal-portrait-preview--vertical');
   const thumb = rail.locator('.c-portrait-switch__thumb');
   const initialThumbBox = await readBox(thumb, 'portrait index thumb');
@@ -201,7 +213,7 @@ async function expectVerticalTouchDrag(page: Page, dialog: Locator) {
   }
 
   await expect(preview).toHaveCount(0, { timeout: 1_000 });
-  await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(digits.nth(resolvedTargetIndex)).toHaveAttribute('aria-pressed', 'true');
 }
 
 test('mobile modal follows portrait media through stable normal flow', async ({ page }) => {
@@ -217,8 +229,13 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
   const initialMediaBox = await readBox(media, 'initial portrait media');
   const initialPreviewBox = await readBox(preview, 'initial vertical portrait preview');
   const initialRailBox = await readBox(rail, 'initial portrait rail');
+  const initialThumbBox = await readBox(
+    rail.locator('.c-portrait-switch__thumb'),
+    'initial portrait thumb',
+  );
   const initialContentHeight = initialModalBox.height - initialMediaBox.height;
   const initialRailRightInset = right(initialMediaBox) - right(initialRailBox);
+  const initialThumbTop = initialThumbBox.y - initialRailBox.y;
 
   const samplesPromise = page.evaluate(() => new Promise<PortraitTransitionSample[]>((resolve) => {
     const samples: PortraitTransitionSample[] = [];
@@ -228,7 +245,8 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
       const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
       const portraitPreview = document.querySelector<HTMLElement>('.c-modal-portrait-preview--vertical');
       const portraitRail = document.querySelector<HTMLElement>('.c-character-modal__portrait-index-switch');
-      if (!modal || !mediaRegion || !portraitPreview || !portraitRail) {
+      const portraitThumb = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__thumb');
+      if (!modal || !mediaRegion || !portraitPreview || !portraitRail || !portraitThumb) {
         throw new Error('Missing portrait transition geometry');
       }
 
@@ -236,7 +254,9 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
       const mediaBox = mediaRegion.getBoundingClientRect();
       const previewBox = portraitPreview.getBoundingClientRect();
       const railBox = portraitRail.getBoundingClientRect();
+      const thumbBox = portraitThumb.getBoundingClientRect();
       samples.push({
+        elapsed: now - startedAt,
         modalHeight: modalBox.height,
         modalY: modalBox.y,
         mediaHeight: mediaBox.height,
@@ -244,6 +264,7 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
         previewHeight: previewBox.height,
         railHeight: railBox.height,
         railRight: railBox.right,
+        thumbTop: thumbBox.top - railBox.top,
       });
 
       if (now - startedAt < 600) {
@@ -263,10 +284,12 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
     finalSample.previewHeight - initialPreviewBox.height,
   );
   const previewHeightRange = finalSample.previewHeight - initialPreviewBox.height;
+  const thumbTravel = finalSample.thumbTop - initialThumbTop;
 
   expect(Math.abs(finalSample.modalHeight - initialModalBox.height)).toBeGreaterThan(20);
   expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
   expect(Math.abs(previewHeightRange)).toBeGreaterThan(20);
+  expect(Math.abs(thumbTravel)).toBeGreaterThan(5);
   for (const [index, sample] of samples.entries()) {
     expect(Math.abs(sample.modalHeight - sample.mediaHeight - initialContentHeight)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
     expect(Math.abs(sample.mediaRight - sample.railRight - initialRailRightInset)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
@@ -291,6 +314,10 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
       expect(previewHeightDelta * previewHeightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
     }
   }
+
+  const settledThumbSample = samples.find((sample) => sample.elapsed >= 310);
+  expect(settledThumbSample).toBeDefined();
+  expect(Math.abs(settledThumbSample!.thumbTop - finalSample.thumbTop)).toBeLessThanOrEqual(0.25);
 
   await expect(rail).toBeVisible();
 });
@@ -341,6 +368,12 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
   const rail = dialog.locator('.c-character-modal__portrait-index-switch');
   const digit = rail.locator('.c-portrait-switch__button').first();
   const thumb = rail.locator('.c-portrait-switch__thumb');
+  const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
+  await thirdPortrait.click();
+  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('.c-modal-portrait-preview--vertical')).toHaveCount(0, {
+    timeout: 2_000,
+  });
   const [initialMediaBox, initialRailBox, initialDigitBox, initialThumbBox] = await Promise.all([
     readBox(media, 'expanded portrait media'),
     readBox(rail, 'expanded portrait rail'),
@@ -366,6 +399,8 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
         mediaHeight: mediaRegion.getBoundingClientRect().height,
         railHeight: portraitRail.getBoundingClientRect().height,
         thumbSize: portraitThumb.getBoundingClientRect().height,
+        thumbTop: portraitThumb.getBoundingClientRect().top
+          - portraitRail.getBoundingClientRect().top,
       });
       if (now - startedAt < 1_000) {
         requestAnimationFrame(sample);
@@ -387,6 +422,8 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
   expect(Math.abs(finalSample.railHeight - initialRailBox.height)).toBeGreaterThan(20);
   expect(Math.abs(finalSample.digitSize - initialDigitBox.height)).toBeGreaterThan(5);
   expect(Math.abs(finalSample.thumbSize - initialThumbBox.height)).toBeGreaterThan(5);
+  const initialThumbTop = initialThumbBox.y - initialRailBox.y;
+  expect(Math.abs(finalSample.thumbTop - initialThumbTop)).toBeGreaterThan(5);
   for (const sample of resizeSamples) {
     const mediaProgress = normalizedProgress(
       sample.mediaHeight,
@@ -408,13 +445,19 @@ test('mobile portrait rail stays vertical at the media edge in both modal states
       initialThumbBox.height,
       finalSample.thumbSize,
     );
+    const thumbTopProgress = normalizedProgress(
+      sample.thumbTop,
+      initialThumbTop,
+      finalSample.thumbTop,
+    );
     expect(Math.abs(mediaProgress - railProgress)).toBeLessThanOrEqual(0.12);
     expect(Math.abs(mediaProgress - digitProgress)).toBeLessThanOrEqual(0.12);
     expect(Math.abs(mediaProgress - thumbProgress)).toBeLessThanOrEqual(0.12);
+    expect(Math.abs(mediaProgress - thumbTopProgress)).toBeLessThanOrEqual(0.12);
   }
 
   await expectVerticalRailGeometry(dialog);
-  await expectVerticalTouchDrag(page, dialog);
+  await expectVerticalTouchDrag(page, dialog, 2);
 });
 
 test('mobile portrait geometry snaps as one reduced-motion state', async ({ page }) => {
