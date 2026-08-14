@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-07-23
+> 最近更新：2026-08-14
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、本地配置预览、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
@@ -585,7 +585,7 @@ V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产�
 
 ApprovalDecision 与 ReleasePublication 分开持久化。批准事务固定绑定 `submissionId + snapshotHash + packageId + version` 并创建待执行发布记录；Blob、归档、签名或数据库最终确认的技术失败只把 ReleasePublication 标记为 `failed`，不得撤销批准、伪装成驳回或要求作者重新提交。MOD 的 moderator/admin、DLC 的 admin 可以基于同一不可变 submission 幂等重试。
 
-ReleasePublication 的执行引擎固定为 [Vercel Workflows](https://vercel.com/docs/workflows)。批准事务提交后，审核请求仅以 `releasePublicationId` 启动 Workflow 并立即返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending`，可由已有权限入口重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
+ReleasePublication 的执行引擎固定为 [Vercel Workflows](https://vercel.com/docs/workflows)。批准事务提交后，审核请求仅以 `releasePublicationId` 立即启动 Workflow 并返回，再把 `workflowRunId` 记录到该次发布尝试；启动失败时记录仍停留在 `pending` 并保存脱敏失败信息，不由 Cron 自动恢复。拥有对应审核权限的 moderator/admin 通过既有入口人工重置并重新启动。V1 不把发布链路塞进审核请求，也不另写 worker、队列消费或通用重试框架。
 
 Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权，随后把资源复制与验证、README/CSS 编译、归档签名、最终对象验证和 PackageRelease 事务确认拆成可重试的幂等步骤。自动步骤重试属于同一运行，人工重试创建新的运行记录但仍复用同一 ReleasePublication 与冻结输入。不可重试的身份、哈希或目标对象不一致必须停止运行，不能被自动重试解释为可覆盖冲突。
 
@@ -619,11 +619,17 @@ V1 必须实现完整的校验框架和端到端工作流；“第一版规则�
 运行规则如下：
 
 1. 只有作者明确执行“完整校验”或“提交审核”时，服务端才用 `expectedRevision` 冻结当前草稿并创建/复用 ValidationRun；自动保存绝不运行完整 ruleset。浏览器不能上传自称可信的 snapshot hash。
-2. 相同 `draftId + revision + snapshotHash + rulesetVersion` 的成功结果可以复用；基础设施失败可以安全重试，不能把系统异常伪装成内容问题。
-3. V1 允许在请求内同步执行规则，但仍持久化 run、snapshot 和报告。状态模型不得假设规则永远同步，未来接入队列或 worker 时无需改变报告、提交或审核接口。
+2. 相同 `draftId + revision + snapshotHash + rulesetVersion` 的成功结果可以复用；基础设施失败保留为失败状态，不能把系统异常伪装成内容问题，也不由后台自动重试。
+3. 请求先持久化 run 和 snapshot，事务提交后立即启动 Validation Workflow；规则不在数据库事务内执行。启动失败保留 queued/failed 状态和脱敏失败信息，由拥有对应管理或审核权限的操作者人工重置并重新启动。
 4. 草稿 revision 或 active ruleset 改变后，旧 run 本身保持不可变，界面通过版本比较把它显示为过期；旧报告不得用于提交。
 5. 校验器只能读快照并返回报告，不能自动修复字段、改变依赖、重排条目、替换资源或创建 submission。
 6. 只有当前 draft revision 在当前 ruleset 下完成校验且没有 `error` 时，服务端才把完全相同的 ValidationSnapshot 原子提升为 submission；不能重新读取一份可能已经变化的草稿来冻结。
+
+Validation 与 Publication 不配置定时 Workflow dispatch Cron，三个独立 heavy maintenance
+Cron 继续使用 `10 */2 * * *` 且不得附带 dispatch。Better Stack 中会访问 Neon 的 Monitor
+保持 30 分钟周期，只承担可用性监控，不启动业务 Workflow。Validation 的 3 分钟 aggregate
+deadline 只约束一次实际执行预算，不是自动恢复 SLA；启动或执行失败保留原状态，等待
+管理员或审核员人工重置。
 
 编辑过程可以基于共享字段 Schema 和 locator 显示即时表单提示，并持续展示依赖图预解析，但这些临时提示不是持久化 run，也不能解锁提交。这样避免每次键入或自动保存都制造马上过期的快照和报告，同时保证完整门禁只有一套服务端事实。
 
