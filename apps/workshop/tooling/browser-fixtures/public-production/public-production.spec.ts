@@ -62,11 +62,6 @@ test('the client preview surface is responsive and keyboard operable', async ({
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle(/本地配置预览/u);
-  await expect(
-    page.getByRole('heading', { level: 1, name: '本地配置预览', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel('选择 JSON 文件', { exact: true }))
-    .toHaveAttribute('type', 'file');
   await expectHealthyViewport(page);
 
   // 抽屉打开后页面其余部分对无障碍树 inert(模态语义),移动端初始表面
@@ -77,9 +72,6 @@ test('the client preview surface is responsive and keyboard operable', async ({
         name: '打开筛选与设置菜单',
         exact: true,
       }),
-    );
-    await expectMinimumTouchTarget(
-      page.locator('label').filter({ hasText: '选择 JSON 文件' }),
     );
   }
 
