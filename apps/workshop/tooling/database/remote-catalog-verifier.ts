@@ -303,6 +303,21 @@ function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
   });
 }
 
+export async function readWorkshopRemoteCatalogSnapshot(
+  session: RemoteCatalogSession,
+) {
+  const catalog = await readWorkshopCatalog(catalogPort(session));
+  const manifest = createWorkshopCatalogManifest(
+    normalizeWorkshopCatalogRuntimeOwnership(catalog),
+  );
+  return Object.freeze({
+    catalog,
+    manifest,
+    summary: summarizeWorkshopCatalog(catalog),
+    manifestSha256: sha256(JSON.stringify(manifest)),
+  });
+}
+
 export async function verifyWorkshopRemoteCatalog(
   session: RemoteCatalogSession,
   input: Readonly<{
@@ -344,7 +359,8 @@ export async function verifyWorkshopRemoteCatalog(
     throw new Error('WORKSHOP_REMOTE_CATALOG_JOURNAL_MISMATCH');
   }
 
-  const remoteCatalog = await readWorkshopCatalog(catalogPort(session));
+  const remoteSnapshot = await readWorkshopRemoteCatalogSnapshot(session);
+  const remoteCatalog = remoteSnapshot.catalog;
   const remotePolicy = verifyWorkshopCatalogPolicy(remoteCatalog);
   const ownershipPolicy = parseSingle(
     ownershipPolicySchema,
@@ -363,9 +379,7 @@ export async function verifyWorkshopRemoteCatalog(
   const referenceManifest = createWorkshopCatalogManifest(
     normalizeWorkshopCatalogRuntimeOwnership(input.referenceCatalog.catalog),
   );
-  const remoteManifest = createWorkshopCatalogManifest(
-    normalizeWorkshopCatalogRuntimeOwnership(remoteCatalog),
-  );
+  const remoteManifest = remoteSnapshot.manifest;
   const differences = compareWorkshopCatalogManifests(
     referenceManifest,
     remoteManifest,
@@ -386,8 +400,8 @@ export async function verifyWorkshopRemoteCatalog(
       databaseName: identity.databaseName,
       serverVersionNum: identity.serverVersionNum,
       migrationCount: reconciliation.appliedCount,
-      catalogSummary: summarizeWorkshopCatalog(remoteCatalog),
-      manifestSha256: sha256(JSON.stringify(remoteManifest)),
+      catalogSummary: remoteSnapshot.summary,
+      manifestSha256: remoteSnapshot.manifestSha256,
       differenceCount: differences.length,
       policy: Object.freeze({
         ...remotePolicy,

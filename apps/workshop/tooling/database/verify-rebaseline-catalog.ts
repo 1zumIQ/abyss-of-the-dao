@@ -1,15 +1,11 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   mkdtemp,
-  readFile,
-  readdir,
   rm,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -39,17 +35,12 @@ import {
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
 } from './current-lineage-verifier';
+import {
+  materializePinnedWorkshopConsolidationSource,
+} from './pinned-consolidation-source';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '../../../..');
-const execFileAsync = promisify(execFile);
-
-const journalSchema = z.object({
-  entries: z.array(z.object({
-    idx: z.number().int().nonnegative(),
-    tag: z.string().min(1),
-  }).passthrough()),
-}).passthrough();
 const countRowSchema = z.object({ count: z.number().int().nonnegative() });
 const triggerRowSchema = z.object({
   table_name: z.string().min(1),
@@ -70,73 +61,6 @@ function assertJsonEqual(
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(message);
   }
-}
-
-async function extractPinnedSource(
-  temporaryDirectory: string,
-  reference: WorkshopConsolidationReference,
-): Promise<string> {
-  const tree = await execFileAsync(
-    'git',
-    ['rev-parse', `${reference.source.commit}:apps/workshop/drizzle`],
-    { cwd: repositoryRoot },
-  );
-  if (tree.stdout.trim() !== reference.source.migrationsTreeOid) {
-    throw new Error('Pinned consolidation source tree differs from its reference');
-  }
-
-  const archivePath = resolve(temporaryDirectory, 'source-lineage.tar');
-  await execFileAsync('git', [
-    'archive',
-    '--format=tar',
-    `--output=${archivePath}`,
-    reference.source.commit,
-    'apps/workshop/drizzle',
-  ], { cwd: repositoryRoot });
-  await execFileAsync('tar', ['-xf', archivePath, '-C', temporaryDirectory]);
-
-  const migrationsFolder = resolve(
-    temporaryDirectory,
-    'apps/workshop/drizzle',
-  );
-  const sqlFileCount = (await readdir(migrationsFolder)).filter(
-    (name) => name.endsWith('.sql'),
-  ).length;
-  if (sqlFileCount !== reference.source.sqlFileCount) {
-    throw new Error(
-      `Pinned consolidation source has ${sqlFileCount} SQL files; expected ${
-        reference.source.sqlFileCount
-      }`,
-    );
-  }
-
-  const journalBytes = await readFile(resolve(
-    temporaryDirectory,
-    reference.source.journal.path,
-  ));
-  if (sha256(journalBytes) !== reference.source.journal.sha256) {
-    throw new Error('Pinned consolidation source journal hash differs');
-  }
-  const journal = journalSchema.parse(
-    JSON.parse(journalBytes.toString('utf8')) as unknown,
-  );
-  if (journal.entries.length !== reference.source.journal.entryCount) {
-    throw new Error('Pinned consolidation source journal count differs');
-  }
-  journal.entries.forEach((entry, index) => {
-    if (entry.idx !== index) {
-      throw new Error(`Pinned source journal index differs at ${entry.tag}`);
-    }
-  });
-
-  const waterlineBytes = await readFile(resolve(
-    temporaryDirectory,
-    reference.source.waterline.path,
-  ));
-  if (sha256(waterlineBytes) !== reference.source.waterline.sha256) {
-    throw new Error('Pinned consolidation source waterline hash differs');
-  }
-  return migrationsFolder;
 }
 
 async function applyPGliteLineage(
@@ -251,12 +175,12 @@ async function main(): Promise<void> {
     join(tmpdir(), 'daoyuan-workshop-consolidation-'),
   );
   try {
-    const sourceFolder = await extractPinnedSource(
+    const pinnedSource = await materializePinnedWorkshopConsolidationSource(
       temporaryDirectory,
       reference,
     );
     const source = await applyPGliteLineage(
-      sourceFolder,
+      pinnedSource.migrationsFolder,
       reference.runtime.embeddedPostgres,
     );
     if (source.firstApplyCount !== reference.source.journal.entryCount) {

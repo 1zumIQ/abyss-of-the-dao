@@ -793,6 +793,95 @@ deployment、release、push 或 PR。Preview 只读 pre-flight、Cloudflare Prev
 已单独授权的 app deployment 必须在该 commit 之后执行，其实时 identity 和结果属于操作交付
 证据，不能由本地验证或本 ADR 预先代替，也不构成数据库 cutover 授权。
 
+### Cloudflare Preview operator rehearsal（2026-08-14）
+
+Cloudflare Preview 的 rebaseline 由仓库根命令统一编排：
+
+```sh
+# 默认且当前唯一可完成的模式：只读采证和 go/no-go
+pnpm workshop:db:rebaseline:preview
+
+# 仅表达操作者明确请求；任一 gate 不满足即以非零状态停止
+pnpm workshop:db:rebaseline:preview --apply
+```
+
+根命令只精确转发到 `apps/workshop` 的 operator，并通过隔离的 Vercel Preview
+environment 注入该环境的 unpooled Neon 配置；它没有 Production 变体，也不接受
+`--force`、模糊 target、bucket glob 或任意资源名。默认 dry-run 不写 Neon、R2、Worker、
+Workflow 或 deployment；输出中不得包含数据库 URL、口令、API token、签名密钥或完整对象
+pathname 清单。
+
+实现上，`rebaseline-preview.ts` 只固定 Preview 的 Neon project/database、Worker、R2、
+Hyperdrive、Workflow 和 source catalog 身份；证据采集、门禁和步骤编排复用环境无关的内部
+模块。内部复用不增加通用 destructive CLI，当前仍不存在 Production 命令。Preview 完整验收
+后，Production 只能在重新只读固定其真实资源身份、source fingerprint 和单独操作授权后，
+增加独立的 root/workspace 命令及固定 Production 配置的薄入口来复用同一执行器；禁止复制
+第二套流程，也禁止用 `--target`、Preview 命令或环境变量动态切换到 Production。
+
+每次 dry-run 都重新读取并交叉核对以下证据，而不是复用本文快照：
+
+- 隔离 Preview environment 中固定的 Neon project `polished-frog-76125629`、unpooled
+  connection 的 endpoint/database/role、数据库会话 `current_database()`/`current_user`，以及
+  Cloudflare Preview Hyperdrive 回读的同一组连接身份；不额外要求 Neon 管理 API key；
+- 远端完整 migration journal、按 `id/hash/createdAt` 的 SHA-256、entry count 与 waterline，
+  并与固定旧 commit 的 15-entry source 或当前 2-entry target 做逐行匹配；未知、future 或
+  混合 lineage 一律关闭；
+- 远端完整规范化 catalog manifest、Workshop table/object 数量，以及仓库 target commit、
+  migration tree OID、2-entry journal SHA 和 42-table manifest；旧 source 由精确 15-entry
+  journal、46-table/419-object 数量和已固定的 Preview source catalog fingerprint 共同识别，
+  current target 仍要求精确 target manifest，已是 current target 时只做 idempotent verify；
+- non-idle connection、open transaction，各类 Validation、
+  Publication、Registry、image、cleanup 与 package Workflow 的非终态行，以及 Cloudflare
+  两个 Workflow 的 active instance 汇总；任一不为零即 no-go；
+- 每张 Workshop 表行数和每个 `pathname`/`*_pathname` 外部对象账本的行数、已知字节、
+  environment/store identity、去重 pathname count 与 fingerprint；Production ledger 或同一
+  pathname 被分到两个 bucket 时失败；账本用于操作证据和删除前留存，不把 Preview 专用
+  bucket 中缺少账本的对象误判成 Production；
+- Cloudflare account、Worker `daoyuan-workshop-preview`、Hyperdrive、两个 Workflow、cron、
+  最新 deployment 和 live binding readback；Preview 与 Production 的 Worker、Hyperdrive、
+  Workflow 和 bucket identity 必须完全分离；
+- 对 `daoyuan-workshop-preview-public` 与 `daoyuan-workshop-preview-private` 使用 cursor 逐页
+  完整枚举，分别记录对象数、总字节和 inventory fingerprint；quarantine 是 private bucket
+  中精确的 `quarantine/` logical namespace，不是假设存在第三个物理 bucket；
+- Registry 固定 private pointer
+  `workshop-static/registry/v1/current.json`、public Index prefix
+  `workshop-static/registry/v1/indexes/`、durable head/descriptor/snapshot/release-state/object
+  ledger 与状态。两个 bucket 是环境隔离后的 Workshop Cloudflare Preview 专用资源，因此
+  完整分页得到的 bucket inventory 本身就是精确 purge scope；禁止改成 Production 名称、
+  模糊前缀或 glob。
+
+Preview 与 Production 的 database、Worker、Hyperdrive、Workflow 和 R2 bucket 已分别配置，
+本次维护允许显式停机，不需要另建持久化 maintenance/fence 系统。操作者负责在整个窗口保持
+Preview 停止；operator 在破坏性边界前紧邻检查 active Workflow、non-idle connection、open
+transaction 和数据库非终态工作均为 0。当前 `--apply` 仍只表达明确请求并重跑证据，本阶段
+不包含删除、DDL、migration、Registry rebuild 或 deployment 实现。
+
+当且仅当固定 Preview 身份、lineage、quiescence、完整 bucket inventory 和空 Registry
+rebuild gate 同时通过时，未来 apply 顺序固定如下，不能跳步或重排：
+
+1. 动作紧邻地重跑只读 preflight；
+2. 确认独立的 Preview 服务仍处于停机状态；
+3. 再次确认 Workflow、non-idle connection 与事务归零；
+4. 完整分页生成两个固定 Preview bucket 的精确对象清单，并保留数据库账本证据；
+5. 先删除精确 Preview 外部对象；
+6. 回读确认对应 Preview namespace 已空；
+7. 才允许执行 Preview database 的 destructive rebaseline；
+8. fresh apply baseline/integrity 并验证安全策略；
+9. 验证 journal、second apply 0 与 target catalog；
+10. 重建经过认证的空 Registry；
+11. 再验数据库、Registry pointer/descriptor/Index 与 R2；
+12. 对当前 commit 做 Cloudflare Preview deployment dry-run；
+13. 部署同一 commit 到 Cloudflare Preview；
+14. 执行 health/readiness/Registry/log smoke；
+15. smoke 通过后恢复 Preview。
+
+第 5 步必须先于第 7 步，以便在对象清理完成前保留数据库 ledger 作为核对和故障定位证据。
+对象 purge 中途失败时数据库保持不动；database rebaseline、catalog、Registry rebuild 或
+deployment 在首个破坏性动作后失败时保持 Preview 停机，并禁止借用 Production 或其它数据库
+补救。对象删除和
+database rebaseline 在没有单独验证的备份时视为不可逆；恢复只允许使用明确验证的同一
+Preview 备份。任何 apply、部署、push、PR、release 或 Production 操作仍需新的明确授权。
+
 ## Key files
 
 - Schema：`apps/workshop/src/platform/database/schema/{authoring,audit,blobs,configurations,
@@ -817,5 +906,6 @@ deployment、release、push 或 PR。Preview 只读 pre-flight、Cloudflare Prev
   `apps/workshop/tooling/registry/adopt-current-history.ts`、
   `apps/workshop/src/modules/registry/server/drizzle-history-adoption.ts`
 - Migration tooling：
+  `apps/workshop/tooling/database/{rebaseline*.ts,pinned-consolidation-source.ts}`、
   `apps/workshop/tooling/database/*`、
   `apps/workshop/tooling/testing/database-catalog-reference.ts`

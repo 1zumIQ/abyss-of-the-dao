@@ -158,6 +158,7 @@
     "db:preflight:production": "tsx tooling/database/remote-preflight.ts production",
     "db:verify-remote:preview": "tsx tooling/database/remote-catalog-verifier.ts preview",
     "db:verify-remote:production": "tsx tooling/database/remote-catalog-verifier.ts production",
+    "db:rebaseline:preview": "tsx tooling/database/rebaseline-preview.ts",
     "db:migrate:preview": "tsx tooling/database/run-migrations.ts preview",
     "db:migrate:production": "tsx tooling/database/run-migrations.ts production",
     "db:bootstrap-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts",

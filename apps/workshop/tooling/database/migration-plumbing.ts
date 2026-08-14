@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { z } from 'zod';
 
 import {
@@ -31,6 +33,7 @@ SELECT
   current_setting('server_version') AS "serverVersion",
   current_setting('server_version_num') AS "serverVersionNum",
   current_database() AS "currentDatabase",
+  current_user AS "currentRole",
   current_schema() AS "currentSchema",
   pg_is_in_recovery() AS "inRecovery",
   current_setting('transaction_read_only') AS "transactionReadOnly",
@@ -60,6 +63,7 @@ export const workshopTargetIdentitySchema = z.object({
   serverVersion: z.string().min(1).max(255),
   serverVersionNum: z.string().regex(/^[0-9]+$/u),
   currentDatabase: databaseIdentifierSchema,
+  currentRole: databaseIdentifierSchema,
   currentSchema: z.string().nullable(),
   inRecovery: z.boolean(),
   transactionReadOnly: z.enum(['on', 'off']),
@@ -128,6 +132,26 @@ export type RecordedMigrationJournalRow = Readonly<{
   hash: string;
   createdAt: string;
 }>;
+
+export type FullRecordedMigrationJournalRow = RecordedMigrationJournalRow & Readonly<{
+  id: string;
+}>;
+
+/**
+ * Stable fingerprint for the complete database journal. Callers validate the
+ * rows before reaching this function; the serialization is ordered compact
+ * JSON over id, hash, and createdAt, encoded as UTF-8 and hashed with SHA-256.
+ */
+export function fingerprintRecordedMigrationJournal(
+  rows: readonly FullRecordedMigrationJournalRow[],
+): string {
+  const serialized = JSON.stringify(rows.map(({ id, hash, createdAt }) => ({
+    id,
+    hash,
+    createdAt,
+  })));
+  return createHash('sha256').update(serialized, 'utf8').digest('hex');
+}
 
 export function assertRecordedMigrationJournalExactMatch(
   actual: readonly RecordedMigrationJournalRow[],
