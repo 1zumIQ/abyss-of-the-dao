@@ -7,18 +7,36 @@ type PortraitTransitionSample = {
   modalY: number;
   mediaHeight: number;
   mediaRight: number;
+  previewHeight: number;
   railHeight: number;
   railRight: number;
 };
 
+type ModalViewport = {
+  width: number;
+  height: number;
+};
+
+type ViewportResizeSample = {
+  modalBottom: number;
+  viewportHeight: number;
+};
+
 const TARGET_NAME = '李铭';
 const GEOMETRY_TOLERANCE = 1;
+const MOBILE_VIEWPORT = { width: 390, height: 844 } satisfies ModalViewport;
 
-async function openTargetModal(page: Page): Promise<Locator> {
-  await page.setViewportSize({ width: 390, height: 844 });
+async function openTargetModal(
+  page: Page,
+  viewport: ModalViewport = MOBILE_VIEWPORT,
+): Promise<Locator> {
+  await page.setViewportSize(viewport);
   await page.goto('/v53');
-  await page.getByRole('button', { name: '搜索人物' }).click();
-  await page.getByRole('searchbox', { name: '搜索人物' }).fill(TARGET_NAME);
+  const searchButton = page.getByRole('button', { name: '搜索人物' });
+  const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
+  await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
+  if (await searchButton.isVisible()) await searchButton.click();
+  await searchbox.fill(TARGET_NAME);
   await page.waitForURL(`**/v53?q=${encodeURIComponent(TARGET_NAME)}`);
 
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
@@ -172,8 +190,13 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
   const media = dialog.locator('.c-character-modal__media');
   const rail = dialog.locator('.c-character-modal__portrait-index-switch');
   const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
+  await thirdPortrait.dispatchEvent('pointerover', { pointerType: 'mouse' });
+  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(200);
   const initialModalBox = await readBox(dialog, 'initial modal frame');
   const initialMediaBox = await readBox(media, 'initial portrait media');
+  const initialPreviewBox = await readBox(preview, 'initial vertical portrait preview');
   const initialRailBox = await readBox(rail, 'initial portrait rail');
   const initialContentHeight = initialModalBox.height - initialMediaBox.height;
   const initialRailRightInset = right(initialMediaBox) - right(initialRailBox);
@@ -184,17 +207,22 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
     const sample = (now: number) => {
       const modal = document.querySelector<HTMLElement>('.c-character-modal');
       const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
+      const portraitPreview = document.querySelector<HTMLElement>('.c-modal-portrait-preview--vertical');
       const portraitRail = document.querySelector<HTMLElement>('.c-character-modal__portrait-index-switch');
-      if (!modal || !mediaRegion || !portraitRail) throw new Error('Missing portrait transition geometry');
+      if (!modal || !mediaRegion || !portraitPreview || !portraitRail) {
+        throw new Error('Missing portrait transition geometry');
+      }
 
       const modalBox = modal.getBoundingClientRect();
       const mediaBox = mediaRegion.getBoundingClientRect();
+      const previewBox = portraitPreview.getBoundingClientRect();
       const railBox = portraitRail.getBoundingClientRect();
       samples.push({
         modalHeight: modalBox.height,
         modalY: modalBox.y,
         mediaHeight: mediaBox.height,
         mediaRight: mediaBox.right,
+        previewHeight: previewBox.height,
         railHeight: railBox.height,
         railRight: railBox.right,
       });
@@ -212,22 +240,70 @@ test('mobile modal follows portrait media through stable normal flow', async ({ 
   const samples = await samplesPromise;
   const finalSample = samples.at(-1)!;
   const heightDirection = Math.sign(finalSample.modalHeight - initialModalBox.height);
+  const previewHeightDirection = Math.sign(
+    finalSample.previewHeight - initialPreviewBox.height,
+  );
+  const mediaHeightRange = finalSample.mediaHeight - initialMediaBox.height;
+  const previewHeightRange = finalSample.previewHeight - initialPreviewBox.height;
 
   expect(Math.abs(finalSample.modalHeight - initialModalBox.height)).toBeGreaterThan(20);
   expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
+  expect(Math.abs(previewHeightRange)).toBeGreaterThan(20);
   for (const [index, sample] of samples.entries()) {
     expect(Math.abs(sample.modalHeight - sample.mediaHeight - initialContentHeight)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
     expect(Math.abs(sample.mediaRight - sample.railRight - initialRailRightInset)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
     expect(sample.railHeight).toBeGreaterThan(0);
+    const mediaProgress = (sample.mediaHeight - initialMediaBox.height) / mediaHeightRange;
+    const previewProgress = (sample.previewHeight - initialPreviewBox.height) / previewHeightRange;
+    expect(Math.abs(mediaProgress - previewProgress)).toBeLessThanOrEqual(0.08);
     if (index > 0) {
       const heightDelta = sample.modalHeight - samples[index - 1]!.modalHeight;
       const positionDelta = sample.modalY - samples[index - 1]!.modalY;
+      const previewHeightDelta = sample.previewHeight - samples[index - 1]!.previewHeight;
       expect(heightDelta * heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
       expect(positionDelta * -heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
+      expect(previewHeightDelta * previewHeightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
     }
   }
 
   await expect(rail).toBeVisible();
+});
+
+test('wide modal stays inside the viewport while browser height shrinks', async ({ page }) => {
+  const dialog = await openTargetModal(page, { width: 1200, height: 800 });
+  const initialBox = await readBox(dialog, 'initial wide modal frame');
+  expect(bottom(initialBox)).toBeLessThanOrEqual(800 + GEOMETRY_TOLERANCE);
+
+  const samplesPromise = page.evaluate(() => new Promise<ViewportResizeSample[]>((resolve) => {
+    const samples: ViewportResizeSample[] = [];
+    const startedAt = performance.now();
+    const sample = (now: number) => {
+      const modal = document.querySelector<HTMLElement>('.c-character-modal');
+      if (!modal) throw new Error('Missing wide modal geometry');
+      samples.push({
+        modalBottom: modal.getBoundingClientRect().bottom,
+        viewportHeight: window.innerHeight,
+      });
+
+      if (now - startedAt < 500) {
+        requestAnimationFrame(sample);
+      } else {
+        resolve(samples);
+      }
+    };
+    requestAnimationFrame(sample);
+  }));
+  await page.setViewportSize({ width: 1200, height: 600 });
+  const resizedSamples = (await samplesPromise).filter(
+    (sample) => sample.viewportHeight === 600,
+  );
+
+  expect(resizedSamples.length).toBeGreaterThan(0);
+  for (const sample of resizedSamples) {
+    expect(sample.modalBottom).toBeLessThanOrEqual(
+      sample.viewportHeight + GEOMETRY_TOLERANCE,
+    );
+  }
 });
 
 test('mobile portrait rail stays vertical at the media edge in both modal states', async ({ page }) => {

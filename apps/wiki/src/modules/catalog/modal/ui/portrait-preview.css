@@ -400,6 +400,7 @@
     transform: translateY(-50%);
     transform-origin: right center;
     animation-name: modal-portrait-preview-vertical-enter;
+    transition: height var(--modal-media-motion);
   }
 
   .c-modal-portrait-preview--vertical[data-state='exiting'] {
@@ -411,6 +412,7 @@
     width: calc(var(--modal-portrait-preview-item-width) + 6rem);
     height: 100%;
     padding: 0.25rem 0.625rem;
+    transition: width var(--modal-media-motion);
   }
 
   .c-modal-portrait-preview--vertical
@@ -464,6 +466,8 @@
        shadow never sweeps the clipped fade edge while re-centering; scale,
        opacity, border, and filter animate for a smooth activation instead. */
     transition:
+      width var(--modal-media-motion),
+      margin-top var(--modal-media-motion),
       opacity 180ms ease,
       transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
       border-color 220ms ease,
@@ -539,6 +543,11 @@
   }
 
   .c-modal-portrait-preview__item {
+    transition: none;
+  }
+
+  .c-modal-portrait-preview--vertical,
+  .c-modal-portrait-preview--vertical .c-modal-portrait-preview__track {
     transition: none;
   }
 
