@@ -295,12 +295,20 @@
   max-width: 100%;
 }
 
-/* ---- 完整校验(容器查询:窄面板两行,≥30rem 文案|按钮单行) ---- */
-.c-release-validation {
+/* ---- 发布操作卡片与通用操作行 ---- */
+.c-release-card {
   container-type: inline-size;
 }
 
-.c-release-validation__row {
+.c-release-card--danger {
+  border-color: color-mix(in srgb, var(--error) 45%, transparent);
+}
+
+.c-release-card__list {
+  display: grid;
+}
+
+.c-release-card__row {
   display: grid;
   align-items: center;
   grid-template-areas:
@@ -310,21 +318,30 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.c-release-validation__copy {
+.c-release-card__row + .c-release-card__row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-release-card__copy {
   grid-area: copy;
   display: grid;
   min-width: 0;
   gap: 0.125rem;
 }
 
-.c-release-validation__hint {
+.c-release-card__copy > strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-release-card__copy > p {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.6;
 }
 
-.c-release-validation__actions {
+.c-release-card__actions {
   grid-area: action;
   display: flex;
   flex-wrap: wrap;
@@ -332,12 +349,12 @@
   gap: var(--space-2);
 }
 
-.c-release-validation__actions [data-slot="button"] {
+.c-release-card__actions [data-slot="button"] {
   flex: 1 1 auto;
 }
 
 /* 操作结果通知消息槽 */
-.c-release-validation__message {
+.c-release-card__message {
   min-width: 0;
   margin: 0;
   font-size: var(--text-xs);
@@ -345,35 +362,36 @@
   overflow-wrap: anywhere;
 }
 
-.c-release-validation__message:empty {
+.c-release-card__message:empty {
   display: none;
 }
 
-.c-release-validation__message[data-tone="error"] {
+.c-release-card__message[data-tone="error"] {
   color: var(--error);
 }
 
-.c-release-validation__message[data-tone="success"] {
+.c-release-card__message[data-tone="success"] {
   color: var(--success);
 }
 
 @container (min-width: 30rem) {
-  .c-release-validation__row {
+  .c-release-card__row {
     grid-template-areas: "copy action";
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-3) var(--space-4);
     padding: var(--space-2) var(--space-4);
   }
 
-  .c-release-validation__actions {
+  .c-release-card__actions {
     justify-self: end;
   }
 
-  .c-release-validation__actions [data-slot="button"] {
+  .c-release-card__actions [data-slot="button"] {
     flex: 0 0 auto;
   }
 }
 
+/* ---- 完整校验专属次级信息 ---- */
 .c-release-validation__body {
   display: grid;
   gap: var(--space-3);
@@ -441,66 +459,6 @@
     align-items: center;
     gap: var(--space-2) var(--space-3);
   }
-}
-
-/* ---- 危险操作(容器查询:窄面板两行,≥30rem 文案|按钮单行) ---- */
-.c-release-danger {
-  container-type: inline-size;
-  border-color: color-mix(in srgb, var(--error) 45%, transparent);
-}
-
-.c-release-danger__list {
-  display: grid;
-}
-
-.c-release-danger__row {
-  display: grid;
-  align-items: center;
-  grid-template-areas:
-    "copy"
-    "action";
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-}
-
-.c-release-danger__row + .c-release-danger__row {
-  border-top: 0.0625rem solid var(--line);
-}
-
-.c-release-danger__copy {
-  grid-area: copy;
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.c-release-danger__row > [data-slot="button"] {
-  grid-area: action;
-  justify-self: stretch;
-}
-
-@container (min-width: 30rem) {
-  .c-release-danger__row {
-    grid-template-areas: "copy action";
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3) var(--space-4);
-    padding: var(--space-2) var(--space-4);
-  }
-
-  .c-release-danger__row > [data-slot="button"] {
-    justify-self: end;
-  }
-}
-
-.c-release-danger__copy > strong {
-  font-size: var(--text-sm);
-}
-
-.c-release-danger__copy > p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
 }
 
 /* ---- 行内错误 ---- */
