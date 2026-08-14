@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import { RotateCcw } from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -31,6 +32,7 @@ type PreparedState = Readonly<{
 export interface WorkshopTavernSnapshotPickerRenderProps {
   action: ReactNode;
   details: ReactNode;
+  mobileAction: ReactNode;
 }
 
 export function WorkshopTavernSnapshotPicker({
@@ -127,21 +129,24 @@ export function WorkshopTavernSnapshotPicker({
   }
 
   const hasCard = preview.state.card !== null;
+  const tavernActionLabel = capturing
+    ? '正在读取'
+    : hasCard ? '重新加载' : '读取当前角色';
+  const actionDisabled = capturing
+    || preparing
+    || applying
+    || preview.state.readOnly;
+
   const action = state.status === 'ready' ? (
     <Button
-      disabled={
-        capturing
-        || preparing
-        || applying
-        || preview.state.readOnly
-      }
+      disabled={actionDisabled}
       onClick={() => {
         void capture();
       }}
       type="button"
       variant={hasCard ? 'outline' : 'default'}
     >
-      {capturing ? '正在读取' : hasCard ? '重新加载' : '读取当前角色'}
+      {tavernActionLabel}
     </Button>
   ) : state.status === 'connecting' ? (
     <Button disabled type="button" variant="outline">
@@ -151,6 +156,21 @@ export function WorkshopTavernSnapshotPicker({
     <Button disabled type="button" variant="destructive">
       会话已失效
     </Button>
+  ) : null;
+
+  const mobileAction = state.status === 'ready' ? (
+    <button
+      aria-label={tavernActionLabel}
+      className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+      disabled={actionDisabled}
+      onClick={() => {
+        void capture();
+      }}
+      title={tavernActionLabel}
+      type="button"
+    >
+      <RotateCcw aria-hidden="true" />
+    </button>
   ) : null;
 
   const canPrepare = state.status === 'ready'
@@ -220,5 +240,5 @@ export function WorkshopTavernSnapshotPicker({
     </>
   ) : null;
 
-  return children({ action, details });
+  return children({ action, details, mobileAction });
 }
