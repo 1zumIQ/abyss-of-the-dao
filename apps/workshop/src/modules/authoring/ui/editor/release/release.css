@@ -295,51 +295,40 @@
   max-width: 100%;
 }
 
-/* ---- 完整校验(容器查询:窄面板头部分四行,≥30rem 压缩为三行) ---- */
+/* ---- 完整校验(容器查询:窄面板两行,≥30rem 文案|按钮单行) ---- */
 .c-release-validation {
   container-type: inline-size;
 }
 
-.c-release-validation__head {
+.c-release-validation__row {
   display: grid;
   align-items: center;
   grid-template-areas:
-    "title status"
-    "meta meta"
-    "message message"
-    "actions actions";
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--space-2);
-  row-gap: var(--space-2);
+    "copy"
+    "action";
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
 }
 
-.c-release-validation__heading,
-.c-release-validation__controls {
-  display: contents;
-}
-
-.c-release-validation__heading > .c-panel__title {
-  grid-area: title;
+.c-release-validation__copy {
+  grid-area: copy;
+  display: grid;
   min-width: 0;
+  gap: 0.125rem;
 }
 
-.c-release-validation__heading > .c-panel__meta {
-  grid-area: meta;
-  min-width: 0;
+.c-release-validation__hint {
   margin: 0;
-}
-
-.c-release-validation__controls > [data-slot="badge"] {
-  grid-area: status;
-  justify-self: end;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
 }
 
 .c-release-validation__actions {
-  grid-area: actions;
+  grid-area: action;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-2);
 }
 
@@ -347,16 +336,17 @@
   flex: 1 1 auto;
 }
 
-/* 预留消息槽:恒定占一行,操作结果出现/消失不改变其余布局。 */
+/* 操作结果通知消息槽 */
 .c-release-validation__message {
-  grid-area: message;
   min-width: 0;
-  min-height: 1.6em;
   margin: 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-  line-height: 1.6;
+  font-size: var(--text-xs);
+  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.c-release-validation__message:empty {
+  display: none;
 }
 
 .c-release-validation__message[data-tone="error"] {
@@ -368,28 +358,26 @@
 }
 
 @container (min-width: 30rem) {
-  .c-release-validation__head {
-    grid-template-areas:
-      "message message message"
-      "title status actions"
-      "meta meta meta";
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    row-gap: var(--space-1);
+  .c-release-validation__row {
+    grid-template-areas: "copy action";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .c-release-validation__actions {
+    justify-self: end;
   }
 
   .c-release-validation__actions [data-slot="button"] {
     flex: 0 0 auto;
-  }
-
-  /* 消息右对齐,正好落在两个按钮上方。 */
-  .c-release-validation__message {
-    justify-self: end;
   }
 }
 
 .c-release-validation__body {
   display: grid;
   gap: var(--space-3);
+  border-top: 0.0625rem solid var(--line);
 }
 
 .c-release-validation__poll {
@@ -453,12 +441,6 @@
     align-items: center;
     gap: var(--space-2) var(--space-3);
   }
-}
-
-.c-release-validation__empty {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-sm);
 }
 
 /* ---- 危险操作(容器查询:窄面板两行,≥30rem 文案|按钮单行) ---- */

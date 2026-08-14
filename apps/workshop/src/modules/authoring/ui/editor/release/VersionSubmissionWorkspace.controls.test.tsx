@@ -327,7 +327,7 @@ describe('VersionSubmissionWorkspace release controls', () => {
     const { container } = renderWorkspace();
 
     expect(container.querySelector('.c-release-validation__findings')).toBeNull();
-    expect(screen.queryByText('没有可展示的问题。')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
     expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
@@ -338,22 +338,23 @@ describe('VersionSubmissionWorkspace release controls', () => {
 
     expect(screen.getByText('已排队')).toBeInTheDocument();
     expect(container.querySelector('.c-release-validation__findings')).toBeNull();
-    expect(screen.queryByText('没有可展示的问题。')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
   });
 
-  it('shows the empty findings state only when a completed report has no issues', async () => {
+  it('renders no findings section when a completed report has no issues', async () => {
     api.getValidationFindings.mockResolvedValue(findingsPage([]));
-    renderWorkspace(editorModel({ validation: readModelRun() }));
+    const { container } = renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    expect(await screen.findByText('没有可展示的问题。')).toBeInTheDocument();
+    expect(await screen.findByText('校验通过')).toBeInTheDocument();
+    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
+    expect(container.querySelector('.c-release-validation__body')).toBeNull();
   });
 
-  it('shows the findings error instead of the empty state when loading fails', async () => {
+  it('shows the findings error when loading fails', async () => {
     api.getValidationFindings.mockRejectedValue(new Error('network down'));
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
     expect(await screen.findByText('无法载入校验问题')).toBeInTheDocument();
-    expect(screen.queryByText('没有可展示的问题。')).not.toBeInTheDocument();
   });
 
   it('lists findings from a completed report', async () => {
