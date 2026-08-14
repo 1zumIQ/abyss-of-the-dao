@@ -11,6 +11,7 @@ import {
   counterpartEnvironment,
   type WorkshopRebaselineEnvironment,
 } from './rebaseline-contract';
+import { wrapWorkshopRebaselineError } from './rebaseline-errors';
 
 export type WorkshopRebaselineDatabaseSession = Readonly<{
   query(
@@ -252,8 +253,12 @@ async function databaseEvidenceStage<T>(
 ): Promise<T> {
   try {
     return await action();
-  } catch {
-    throw new Error(`WORKSHOP_${environment.toUpperCase()}_DATABASE_${code}`);
+  } catch (error) {
+    const failureCode = `WORKSHOP_${environment.toUpperCase()}_DATABASE_${code}`;
+    throw wrapWorkshopRebaselineError(error, {
+      code: failureCode,
+      stage: failureCode,
+    });
   }
 }
 
@@ -346,18 +351,54 @@ export async function readWorkshopRebaselineDatabaseEvidence(
     'JOURNAL_STATE_FAILED',
     async () => (await session.query(journalStateSql)).rows,
   );
-  if (
-    journalStateRows.length !== 1
-    || !journalStateSchema.parse(journalStateRows[0]).exists
-  ) {
+  if (journalStateRows.length !== 1) {
+    throw new Error('Workshop rebaseline migration journal state is invalid');
+  }
+  const journalExists = journalStateSchema.parse(journalStateRows[0]).exists;
+  if (!journalExists && knownTables.size !== 0) {
     throw new Error('Workshop rebaseline migration journal is missing');
   }
-  const journalRows = await readStage(
-    'JOURNAL_ROWS_FAILED',
-    async () => Object.freeze((
-      await session.query(workshopMigrationJournalSql)
-    ).rows.map((row) => Object.freeze(journalRowSchema.parse(row)))),
-  );
+  const journalRows = journalExists
+    ? await readStage(
+        'JOURNAL_ROWS_FAILED',
+        async () => Object.freeze((
+          await session.query(workshopMigrationJournalSql)
+        ).rows.map((row) => Object.freeze(journalRowSchema.parse(row)))),
+      )
+    : Object.freeze([]);
+
+  // The reset transaction deliberately leaves no public Workshop object and
+  // no journal before the two target migrations run. This exact empty state
+  // is a recoverable checkpoint; any partially missing non-empty schema still
+  // fails closed below.
+  if (knownTables.size === 0) {
+    const emptyFingerprint = sha256([]);
+    return Object.freeze({
+      journalRows,
+      journalFingerprintSha256: fingerprintRecordedMigrationJournal(
+        journalRows,
+      ),
+      nonTerminal: Object.freeze([]),
+      nonTerminalWorkCount: 0,
+      externalObjectLedgers: Object.freeze([]),
+      externalObjectLedgerRowCount: 0,
+      distinctExternalObjectCount: 0,
+      externalObjectFingerprintSha256: emptyFingerprint,
+      counterpartLedgerRowCount: 0,
+      registry: Object.freeze({
+        headCount: 0,
+        snapshotCount: 0,
+        descriptorCount: 0,
+        indexObjectCount: 0,
+        releaseStateCount: 0,
+        publicationRequestCount: 0,
+      }),
+      authorizedObjects: Object.freeze({
+        public: Object.freeze([]),
+        private: Object.freeze([]),
+      }),
+    });
+  }
 
   const nonTerminal: WorkshopRebaselineNonTerminalEvidence[] = [];
   let nonTerminalWorkCount = 0;
@@ -367,7 +408,7 @@ export async function readWorkshopRebaselineDatabaseEvidence(
     }
     const statusColumn = 'column' in rule ? rule.column : 'status';
     const rows = await readStage(
-      `NONTERMINAL_FAILED:${rule.table}`,
+      'NONTERMINAL_READ_FAILED',
       async () => (await session.query(`
 SELECT ${quoteIdentifier(statusColumn)}::text AS "status", count(*)::text AS "count"
 FROM public.${quoteIdentifier(rule.table)}
@@ -456,7 +497,7 @@ ORDER BY ${quoteIdentifier(statusColumn)}
         : `${quoteIdentifier(sizeColumn)}::text AS "byteLength"`,
     ];
     const rows = await readStage(
-      `EXTERNAL_LEDGER_FAILED:${tableName}.${columnName}`,
+      'EXTERNAL_LEDGER_READ_FAILED',
       async () => (await session.query(`
 SELECT ${select.join(', ')}
 FROM public.${quoteIdentifier(tableName)}

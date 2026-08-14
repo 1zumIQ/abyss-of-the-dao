@@ -9,6 +9,13 @@ import {
   counterpartEnvironment,
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
+import {
+  workshopCloudflareDatabaseCompatibilityTag,
+} from './deployment-compatibility';
+import {
+  WorkshopRebaselineError,
+  wrapWorkshopRebaselineError,
+} from './rebaseline-errors';
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 const apiTokenSchema = z.string().min(1).max(65_536).refine(
@@ -28,6 +35,19 @@ const r2ObjectListSchema = z.looseObject({
     cursor: z.string().min(1).max(16_384).optional(),
     is_truncated: z.boolean().optional(),
   }).optional(),
+});
+const r2ObjectDeleteSchema = z.looseObject({
+  success: z.literal(true),
+  result: z.looseObject({
+    key: z.string().min(1).max(1_024).optional(),
+  }),
+});
+const r2ObjectUploadSchema = z.looseObject({
+  success: z.literal(true),
+  result: z.looseObject({
+    key: z.string().min(1).max(1_024).optional(),
+    size: z.string().regex(/^(0|[1-9][0-9]*)$/u).optional(),
+  }),
 });
 const accountSchema = z.looseObject({
   success: z.literal(true),
@@ -57,6 +77,15 @@ const deploymentListSchema = z.looseObject({
   success: z.literal(true),
   result: z.looseObject({
     deployments: z.array(deploymentSchema).min(1),
+  }),
+});
+const workerVersionSchema = z.looseObject({
+  success: z.literal(true),
+  result: z.looseObject({
+    id: uuidSchema,
+    annotations: z.looseObject({
+      'workers/tag': z.string().min(1).max(128).optional(),
+    }).optional(),
   }),
 });
 const workerSettingsSchema = z.looseObject({
@@ -156,6 +185,7 @@ export type WorkshopRebaselineCloudflareContract = Readonly<{
   hyperdriveId: string;
   validationWorkflowName: string;
   publicationWorkflowName: string;
+  deploymentCompatibilityTag: string;
   crons: readonly string[];
   counterpart: Readonly<{
     environment: 'preview' | 'production';
@@ -207,7 +237,12 @@ export type WorkshopRebaselineCloudflareEvidence = Readonly<{
     createdOn: string;
     source: string;
     strategy: 'percentage';
-    versions: readonly Readonly<{ percentage: number; versionId: string }>[];
+    compatible: boolean;
+    versions: readonly Readonly<{
+      percentage: number;
+      versionId: string;
+      compatibilityTag: string | null;
+    }>[];
   }>;
   schedules: readonly string[];
   providerReadbackExact: boolean;
@@ -287,6 +322,8 @@ export async function readWorkshopRebaselineCloudflareContract(
     hyperdriveId: hyperdrive.id,
     validationWorkflowName: validation.name,
     publicationWorkflowName: publication.name,
+    deploymentCompatibilityTag:
+      workshopCloudflareDatabaseCompatibilityTag,
     crons: Object.freeze([...selected.triggers.crons].sort()),
     counterpart: Object.freeze({
       environment: counterpartName,
@@ -303,29 +340,185 @@ async function cloudflareJson(
   accountId: string,
   apiToken: string,
   fetchImplementation: FetchImplementation,
+  method: 'DELETE' | 'GET' | 'PUT' = 'GET',
+  body?: BodyInit,
 ): Promise<unknown> {
   const endpoint = new URL(
     `/client/v4/accounts/${accountId}${path === '' ? '' : `/${path}`}`,
     'https://api.cloudflare.com',
   );
-  const response = await fetchImplementation(endpoint, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${apiToken}`,
-    },
-    redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
-  });
+  let response: Response;
+  try {
+    response = await fetchImplementation(endpoint, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiToken}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
+      },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    throw wrapWorkshopRebaselineError(error, {
+      code: 'CLOUDFLARE_REQUEST_FAILED',
+      stage: 'CLOUDFLARE_PROVIDER_REQUEST_FAILED',
+    });
+  }
+  const httpCode = `CLOUDFLARE_HTTP_${response.status}`;
   let payload: unknown;
   try {
     payload = await response.json();
-  } catch {
-    throw new Error(`Workshop Cloudflare readback failed with HTTP ${response.status}`);
+  } catch (error) {
+    throw new WorkshopRebaselineError({
+      code: 'CLOUDFLARE_RESPONSE_JSON_INVALID',
+      stage: 'CLOUDFLARE_PROVIDER_REQUEST_FAILED',
+      causeCodes: [httpCode],
+      cause: error,
+    });
   }
   if (!response.ok || response.redirected) {
-    throw new Error(`Workshop Cloudflare readback failed with HTTP ${response.status}`);
+    throw new WorkshopRebaselineError({
+      code: 'CLOUDFLARE_PROVIDER_HTTP_FAILED',
+      stage: 'CLOUDFLARE_PROVIDER_REQUEST_FAILED',
+      causeCodes: [httpCode],
+    });
   }
   return payload;
+}
+
+function encodeR2ObjectKey(key: string): string {
+  if (
+    key.startsWith('/')
+    || key.includes('\0')
+    || key.split('/').some((part) => part === '' || part === '.' || part === '..')
+  ) {
+    throw new Error('Workshop Cloudflare R2 object key is unsafe');
+  }
+  // Cloudflare requires slash separators to remain literal for this REST API.
+  return key.split('/').map((part) => encodeURIComponent(part)).join('/');
+}
+
+export async function deleteWorkshopRebaselineCloudflareBucketObjects(
+  input: Readonly<{
+    accountId: string;
+    apiToken: string;
+    inventory: WorkshopRebaselineCloudflareBucketInventory;
+  }>,
+  fetchImplementation: FetchImplementation = fetch,
+): Promise<Readonly<{ deletedObjectCount: number }>> {
+  const accountId = accountIdSchema.parse(input.accountId);
+  const apiToken = apiTokenSchema.parse(input.apiToken);
+  const bucketName = input.inventory.name;
+  let deletedObjectCount = 0;
+  for (const object of input.inventory.objects) {
+    const payload = r2ObjectDeleteSchema.parse(await cloudflareJson(
+      `r2/buckets/${encodeURIComponent(bucketName)}/objects/${
+        encodeR2ObjectKey(object.key)
+      }`,
+      accountId,
+      apiToken,
+      fetchImplementation,
+      'DELETE',
+    ));
+    if (payload.result.key !== undefined && payload.result.key !== object.key) {
+      throw new Error('Workshop Cloudflare R2 deletion target differed');
+    }
+    deletedObjectCount += 1;
+  }
+  return Object.freeze({ deletedObjectCount });
+}
+
+export async function probeWorkshopRebaselineCloudflareBucketWrite(
+  input: Readonly<{
+    accountId: string;
+    apiToken: string;
+    bucketName: string;
+    objectKey: string;
+    byteLength: number;
+  }>,
+  fetchImplementation: FetchImplementation = fetch,
+): Promise<void> {
+  const accountId = accountIdSchema.parse(input.accountId);
+  const apiToken = apiTokenSchema.parse(input.apiToken);
+  const byteLength = nonnegativeIntegerSchema.positive().max(4_096).parse(
+    input.byteLength,
+  );
+  const encodedKey = encodeR2ObjectKey(input.objectKey);
+  const endpointPath = `r2/buckets/${encodeURIComponent(
+    input.bucketName,
+  )}/objects/${encodedKey}`;
+  const before = await readWorkshopRebaselineCloudflareBucketInventory(
+    accountId,
+    apiToken,
+    input.bucketName,
+    fetchImplementation,
+  );
+  const existing = before.objects.filter(({ key }) => key === input.objectKey);
+  if (existing.length > 1 || (existing[0] !== undefined
+    && existing[0].size !== byteLength)) {
+    throw new Error('Workshop Cloudflare R2 write probe key is unsafe');
+  }
+  if (existing.length === 1) {
+    await deleteWorkshopRebaselineCloudflareBucketObjects({
+      accountId,
+      apiToken,
+      inventory: Object.freeze({
+        name: input.bucketName,
+        objectCount: 1,
+        totalBytes: byteLength,
+        inventorySha256: inventoryFingerprint(existing),
+        objects: Object.freeze(existing),
+      }),
+    }, fetchImplementation);
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  const upload = r2ObjectUploadSchema.parse(await cloudflareJson(
+    endpointPath,
+    accountId,
+    apiToken,
+    fetchImplementation,
+    'PUT',
+    new Blob([bytes]),
+  ));
+  if (
+    upload.result.key !== undefined && upload.result.key !== input.objectKey
+    || upload.result.size !== undefined && Number(upload.result.size) !== byteLength
+  ) {
+    throw new Error('Workshop Cloudflare R2 write probe upload differed');
+  }
+  const uploaded = await readWorkshopRebaselineCloudflareBucketInventory(
+    accountId,
+    apiToken,
+    input.bucketName,
+    fetchImplementation,
+  );
+  const probe = uploaded.objects.filter(({ key }) => key === input.objectKey);
+  if (probe.length !== 1 || probe[0]?.size !== byteLength) {
+    throw new Error('Workshop Cloudflare R2 write probe was not visible');
+  }
+  await deleteWorkshopRebaselineCloudflareBucketObjects({
+    accountId,
+    apiToken,
+    inventory: Object.freeze({
+      name: input.bucketName,
+      objectCount: 1,
+      totalBytes: byteLength,
+      inventorySha256: inventoryFingerprint(probe),
+      objects: Object.freeze(probe),
+    }),
+  }, fetchImplementation);
+  const after = await readWorkshopRebaselineCloudflareBucketInventory(
+    accountId,
+    apiToken,
+    input.bucketName,
+    fetchImplementation,
+  );
+  if (after.objects.some(({ key }) => key === input.objectKey)) {
+    throw new Error('Workshop Cloudflare R2 write probe cleanup failed');
+  }
 }
 
 function inventoryFingerprint(
@@ -513,6 +706,36 @@ export async function readWorkshopRebaselineCloudflareEvidence(
   });
   const deployment = deploymentListSchema.parse(deploymentPayload)
     .result.deployments[0]!;
+  const versionDetails = await Promise.all(deployment.versions.map(
+    async ({ version_id: versionId }) => workerVersionSchema.parse(
+      await cloudflareJson(
+        `workers/scripts/${encodeURIComponent(
+          contract.workerName
+        )}/versions/${versionId}`,
+        accountId,
+        apiToken,
+        fetchImplementation,
+      ),
+    ).result,
+  ));
+  const versionDetailsById = new Map(versionDetails.map(
+    (version) => [version.id, version] as const,
+  ));
+  const deploymentVersions = deployment.versions.map((version) => {
+    const details = versionDetailsById.get(version.version_id);
+    if (details === undefined) {
+      throw new Error('Workshop Cloudflare deployment version is incomplete');
+    }
+    return Object.freeze({
+      percentage: version.percentage,
+      versionId: version.version_id,
+      compatibilityTag: details.annotations?.['workers/tag'] ?? null,
+    });
+  });
+  const deploymentCompatible = deploymentVersions.length === 1
+    && deploymentVersions[0]?.percentage === 100
+    && deploymentVersions[0]?.compatibilityTag
+      === contract.deploymentCompatibilityTag;
   const schedules = schedulesSchema.parse(schedulesPayload).result.schedules
     .map(({ cron }) => cron)
     .sort();
@@ -546,7 +769,13 @@ export async function readWorkshopRebaselineCloudflareEvidence(
     && bindingsMatchContract
     && JSON.stringify(workflowNames) === JSON.stringify(expectedWorkflowNames)
     && workflows.every(({ scriptName }) => scriptName === contract.workerName)
-    && JSON.stringify(schedules) === JSON.stringify(contract.crons);
+    && JSON.stringify(schedules) === JSON.stringify(contract.crons)
+    && new Set(deploymentVersions.map(({ versionId }) => versionId)).size
+      === deploymentVersions.length
+    && deploymentVersions.reduce(
+      (total, { percentage }) => total + percentage,
+      0,
+    ) === 100;
   return Object.freeze({
     account: Object.freeze({
       id: account.id,
@@ -574,10 +803,8 @@ export async function readWorkshopRebaselineCloudflareEvidence(
       createdOn: deployment.created_on,
       source: deployment.source,
       strategy: deployment.strategy,
-      versions: Object.freeze(deployment.versions.map((version) => Object.freeze({
-        percentage: version.percentage,
-        versionId: version.version_id,
-      }))),
+      compatible: deploymentCompatible,
+      versions: Object.freeze(deploymentVersions),
     }),
     schedules: Object.freeze(schedules),
     providerReadbackExact,

@@ -166,4 +166,36 @@ describe('Workshop isolated Vercel environment runner', () => {
       '/tmp/isolated-workshop-link',
     );
   });
+
+  it('preserves both command and cleanup failures', () => {
+    const operationError = new Error('provider CLI unavailable');
+    const cleanupError = new Error('isolated directory cleanup failed');
+
+    let failure: unknown;
+    try {
+      runWorkshopVercelEnvironmentCommand(
+        parseWorkshopVercelEnvironmentCommand([
+          'preview',
+          'db:preflight:preview',
+        ]),
+        {
+          createTemporaryDirectory: () => '/tmp/isolated-workshop-link',
+          createDirectory: vi.fn(),
+          copyFile: vi.fn(),
+          removeDirectory: () => {
+            throw cleanupError;
+          },
+          run: () => ({ error: operationError, status: null }),
+        },
+      );
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(failure).toMatchObject({
+      message: 'WORKSHOP_VERCEL_ENVIRONMENT_COMMAND_AND_CLEANUP_FAILED',
+      errors: [operationError, cleanupError],
+    });
+  });
 });

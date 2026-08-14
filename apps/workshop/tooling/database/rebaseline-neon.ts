@@ -23,8 +23,11 @@ export function readWorkshopRebaselineNeonConnectionIdentity(
   let url: URL;
   try {
     url = new URL(connectionString);
-  } catch {
-    throw new Error('Workshop rebaseline Neon connection identity is invalid');
+  } catch (error) {
+    throw new Error(
+      'Workshop rebaseline Neon connection identity is invalid',
+      { cause: error },
+    );
   }
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol)
@@ -42,8 +45,11 @@ export function readWorkshopRebaselineNeonConnectionIdentity(
   try {
     databaseName = decodeURIComponent(url.pathname.slice(1));
     roleName = decodeURIComponent(url.username);
-  } catch {
-    throw new Error('Workshop rebaseline Neon connection identity is invalid');
+  } catch (error) {
+    throw new Error(
+      'Workshop rebaseline Neon connection identity is invalid',
+      { cause: error },
+    );
   }
   return Object.freeze({
     endpointId: endpointIdFromHost(url.hostname),

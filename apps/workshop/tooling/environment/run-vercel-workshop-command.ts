@@ -151,6 +151,8 @@ export function runWorkshopVercelEnvironmentCommand(
   const isolatedRoot = dependencies.createTemporaryDirectory(
     join(tmpdir(), 'daoyuan-workshop-vercel-env-'),
   );
+  let operationError: unknown;
+  let status: number | undefined;
   try {
     const isolatedLinkDirectory = join(isolatedRoot, '.vercel');
     dependencies.createDirectory(isolatedLinkDirectory);
@@ -168,10 +170,49 @@ export function runWorkshopVercelEnvironmentCommand(
       },
     );
     if (result.error) throw result.error;
-    return result.status ?? 1;
-  } finally {
-    dependencies.removeDirectory(isolatedRoot);
+    status = result.status ?? 1;
+  } catch (error) {
+    operationError = error;
   }
+  let cleanupError: unknown;
+  try {
+    dependencies.removeDirectory(isolatedRoot);
+  } catch (error) {
+    cleanupError = error;
+  }
+  if (operationError !== undefined && cleanupError !== undefined) {
+    throw new AggregateError(
+      [operationError, cleanupError],
+      'WORKSHOP_VERCEL_ENVIRONMENT_COMMAND_AND_CLEANUP_FAILED',
+    );
+  }
+  if (operationError !== undefined) {
+    if (operationError instanceof Error) throw operationError;
+    throw new Error('WORKSHOP_VERCEL_ENVIRONMENT_NON_ERROR_FAILURE', {
+      cause: operationError,
+    });
+  }
+  if (cleanupError !== undefined) {
+    throw new Error('WORKSHOP_VERCEL_ENVIRONMENT_CLEANUP_FAILED', {
+      cause: cleanupError,
+    });
+  }
+  return status ?? 1;
+}
+
+function safeFailureCode(error: unknown): string {
+  if (error instanceof Error) {
+    if (/^[A-Z0-9_]{2,96}$/u.test(error.message)) return error.message;
+    if (
+      'code' in error
+      && typeof error.code === 'string'
+      && /^[A-Z0-9_]{2,87}$/iu.test(error.code)
+    ) return `PROVIDER_${error.code.toUpperCase()}`;
+    if (error instanceof TypeError) {
+      return 'WORKSHOP_VERCEL_ENVIRONMENT_CONFIGURATION_INVALID';
+    }
+  }
+  return 'WORKSHOP_VERCEL_ENVIRONMENT_COMMAND_FAILED';
 }
 
 function isMainModule(): boolean {
@@ -185,8 +226,10 @@ if (isMainModule()) {
       process.argv.slice(2),
     );
     process.exitCode = runWorkshopVercelEnvironmentCommand(command);
-  } catch {
-    console.error('Workshop Vercel environment command failed');
+  } catch (error) {
+    console.error(
+      `Workshop Vercel environment command failed: ${safeFailureCode(error)}`,
+    );
     process.exitCode = 1;
   }
 }
