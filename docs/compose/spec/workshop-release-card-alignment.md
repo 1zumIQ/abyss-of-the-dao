@@ -3,7 +3,7 @@ feature: workshop-release-card-alignment
 status: delivered
 updated: 2026-08-15
 branch: preview-cf
-commits: fda16f6ed72503a4d99125af26eb5575ca31fb83..2a3fae6b0
+commits: fda16f6ed72503a4d99125af26eb5575ca31fb83..fcb5b2097
 ---
 
 # Workshop Release Card Alignment
@@ -15,12 +15,12 @@ commits: fda16f6ed72503a4d99125af26eb5575ca31fb83..2a3fae6b0
 1. **统一组件抽象 (`ReleaseCard` 与 `ReleaseActionRow`)**：
    - 提取了统一的 `ReleaseCard` 组件（封装 `.c-panel.c-release-card`、标准 `.c-panel__head`、标题 `h3.c-panel__title` 与状态 `badge`，支持 `danger` 变体），全页面 4 张卡片（发布流水线、完整校验、危险操作、版本差异）统一使用。
    - 提取了统一的 `ReleaseActionRow` 组件（封装 `.c-release-card__row`、`.c-release-card__copy`、`.c-release-card__actions`，以及按需渲染的 `role="alert"` 消息通知槽），用于完整校验与危险操作的所有操作条目。
-2. **统一样式抽象 (`.c-release-card*`)**：
-   - 在 `release.css` 中合并并消除了原先散落重复的 `.c-release-validation__*` 与 `.c-release-danger__*` 网格与容器查询规则；
-   - 统一由 `.c-release-card__row` 在 ≥30rem 容器宽度下实现单行自适应对齐，窄屏下自然折行；
+2. **统一样式与撑满全行抽象 (`.c-release-card*`)**：
+   - 操作卡片操作行采用统一的双层垂直布局：上方为文案与通知槽，下方为独立操作按钮行；
+   - 按钮组（`.c-release-card__actions`）宽度为 100%，子按钮（`[data-slot="button"]`）设置 `flex: 1 1 0%`，使多个操作按钮（如“开始校验”与“提交审核”）各占 50% 均匀平铺撑满整行，单个按钮（如“删除草稿与 package”）占 100% 撑满整行；
    - 危险卡片通过 `.c-release-card--danger` 语义化变体混入错误边框色。
 3. **条件渲染与高度自然对齐**：
-   - 完整校验卡片在无 findings 且无错误/过期提示时，不渲染次级 body，与右侧危险操作卡片在格式风格与桌面端高度上完美对齐。
+   - 完整校验卡片在无 findings 且无错误/过期提示时，不渲染次级 body，与右侧危险操作卡片在格式风格、按钮排版与桌面端高度上完美对齐。
 4. **统一按钮规格**：
    - 所有卡片操作按钮统一为 `size="sm"`，视觉韵律完全一致。
 
