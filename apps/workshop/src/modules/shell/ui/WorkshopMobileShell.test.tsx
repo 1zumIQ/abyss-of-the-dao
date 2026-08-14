@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -290,16 +290,39 @@ describe('WorkshopMobileShell', () => {
     },
   );
 
-  it('limits the shared scroll-to-top action to directory routes', async () => {
-    const { rerender } = render(<WorkshopMobileShell />);
+  it.each([
+    ['/workshop', '公开目录'],
+    ['/workshop/configurations', '本地配置预览'],
+    ['/workshop/dashboard', '创作中心'],
+    ['/workshop/admin/packages', '管理中心'],
+  ])('shows scroll-to-top and collapses brand context on scroll on %s', async (pathname, title) => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WorkshopMobileShell />);
+
+    const titleElement = document.querySelector('.c-mobile-shell-title');
+    expect(titleElement).not.toHaveAttribute('data-brand-collapsed', 'true');
+    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-shell-title__page')).toHaveTextContent(title);
 
     window.scrollY = 80;
     fireEvent.scroll(window);
-    expect(await screen.findByRole('button', { name: '返回顶部' })).toBeInTheDocument();
 
-    mockUsePathname.mockReturnValue('/workshop/configurations');
-    rerender(<WorkshopMobileShell />);
-    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    const scrollTopButton = await screen.findByRole('button', { name: '返回顶部' });
+    expect(scrollTopButton).toHaveClass('c-mobile-topbar__action', 'c-mobile-topbar__scroll-top');
+    expect(titleElement).toHaveAttribute('data-brand-collapsed', 'true');
+
+    fireEvent.click(scrollTopButton);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    window.scrollY = 0;
+    fireEvent.scroll(window);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+      expect(titleElement).not.toHaveAttribute('data-brand-collapsed', 'true');
+    });
+
+    scrollTo.mockRestore();
   });
 
   it('uses instant scrolling when reduced motion is requested', async () => {
