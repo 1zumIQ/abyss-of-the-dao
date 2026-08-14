@@ -456,12 +456,49 @@
     max-height: calc(var(--modal-mobile-active-media-height) - 0.25rem);
     overflow: hidden;
     transform: translateY(-50%);
+    transition: max-height var(--modal-media-motion);
   }
 
   .c-character-modal__portrait-controls
     .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
     .c-portrait-switch__button {
     font-size: min(0.8125rem, var(--portrait-switch-button-size));
+    transition:
+      width var(--modal-media-motion),
+      height var(--modal-media-motion),
+      font-size var(--modal-media-motion),
+      background 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      transform 180ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
+    .c-portrait-switch__thumb {
+    transition:
+      top var(--modal-media-motion),
+      width var(--modal-media-motion),
+      height var(--modal-media-motion);
+  }
+
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical.c-portrait-switch--dragging
+    .c-portrait-switch__thumb {
+    transition: none;
+  }
+}
+
+@media (max-width: 45rem) and (prefers-reduced-motion: reduce) {
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical,
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
+    .c-portrait-switch__button,
+  .c-character-modal__portrait-controls
+    .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
+    .c-portrait-switch__thumb {
+    transition: none;
   }
 }
 
