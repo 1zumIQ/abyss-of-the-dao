@@ -1,6 +1,6 @@
 ---
 feature: navigation-scroll-reset
-status: delivered
+status: in-progress
 updated: 2026-08-15
 branch: dev-cf
 commits: fda16f6ed..bbec9f8b7 (fix: <head>)
@@ -40,6 +40,10 @@ commits: fda16f6ed..bbec9f8b7 (fix: <head>)
 
 changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` 与 `data-scroll-behavior="smooth"` 属性不是本次故障的根因：Next.js 16 会因该 data 属性在路由过渡期间临时禁用 smooth，且修复使用显式 `behavior: 'instant'` 不受其影响，因此保留现有 CSS。
 
+### 残留缺陷（本次 amendment 修复）
+
+首版用 `history.length` 区分 push 与回退/前进，存在文档化残留：**回退恰 1 级后再次 push**（浏览器截断 forward 链 1 条再追加新条目）时长度持平，与前进信息论上不可区分，组件保持不滚动 → 新页面继承旧页面滚动位置。真实触发路径：gallery/lore/fortunes 滚动后打开路由 modal（push），关闭 modal（回退，forward 残留 1 条），再点击 changelog 等链接（push 截断该 forward 条目）→ 长度持平 → changelog 继承 wiki 的 scrollY。workshop 无 modal，但"浏览器回退后点击链接"同样触发该残留。
+
 ## [S2] Design
 
 在 `@daoyuan/ui` 新增通用组件 `ScrollToTopOnNavigation`，由 wiki 与 workshop 两个 delivery unit 在各自 root layout 挂载，补上 Next.js 16 在缓存命中导航中缺失的"滚动到顶部"行为。
@@ -51,12 +55,13 @@ changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` �
   - `skipPathnamePrefixes?: readonly string[]` — 新旧 pathname 任意一端命中前缀的导航不滚动（用于 wiki 的 `/modal/*` 等显式 `scroll: false` 的导航）。用可序列化数组而非函数 prop，保证 root layout（Server Component）可以直接传值。
   - `skipWhenSelector?: string` — 路径变化后 DOM 中存在匹配元素时不滚动。用于路由 modal（拦截路由）打开的场景：拦截路由打开 modal 时 URL 与 `history.length` 都会变化（`usePathname` 从 `/v53` 变为 `/v53/characters/…`），组件无法与普通 push 导航区分，但页面会立即挂载 `role="dialog"` 浮层（loading 壳与 resolved 壳都带 `aria-modal="true"`）——以浮层存在与否区分"新页面导航"与"背景之上打开浮层"。wiki 传 `[role="dialog"][aria-modal="true"]`；普通 UI 弹窗（设置等）不改变 pathname，组件不触发，不受影响。
 - 行为（`usePathname()` 驱动的 `useEffect`）：
-  - pathname 变化（非首次渲染）且 `history.length` 与上次记录不同（push 或截断型 push）且未命中 `skipPathnamePrefixes` 且 `skipWhenSelector` 无匹配 → `window.scrollTo({ top: 0, behavior: 'instant' })`。
+  - pathname 变化（非首次渲染）时先判定"是否新建历史条目（push）"并同步检测状态，未命中跳过条件 → `window.scrollTo({ top: 0, behavior: 'instant' })`。
+  - **push 判定（Navigation API 优先）**：支持 `window.navigation` 的浏览器（全部现代浏览器）以历史条目 `key` 的身份判定——push 创建新条目（key 从未见过），回退/前进回到既有条目（key 已见），replace 保持当前条目（key 不变）。组件维护"已见 key"集合：挂载时并入 `navigation.entries()` 的全部条目（覆盖刷新前创建的条目），每次判定时并入当前会话历史的全部条目（覆盖被跳过的导航与截断后的残留），随后以当前条目 key 是否已见判定 push。该信号同步可读、无事件时序依赖，彻底消除 `history.length` 的"回退恰 1 级后 push 长度持平"残留。
+  - **push 判定（回退）**：无 Navigation API 的环境（旧 Safari、jsdom 测试）回退到 `history.length` 启发式：长度变化即 push；回退/前进/replace 不改变长度。该启发式对"回退恰 1 级后 push"仍存在与前进不可区分的残留，保持不滚动、交由 Next.js 处理（仅在无 Navigation API 的环境生效）。
   - `behavior: 'instant'` 显式覆盖 CSS `scroll-behavior: smooth`，保证同步归零，不与 virtualizer / App Router 的滚动处理竞争。
-  - 回退/前进/`replace` 导航（`history.length` 不变）时跳过：滚动位置恢复由 Next.js / 浏览器处理，组件不干预。`history.length` 是同步可读的可靠信号——push 使长度变化，而 `popstate` 事件的派发晚于 React passive effect（实测可在数百毫秒后），事件时序方案不可靠；patch `history.pushState` 亦不可行（Next/vinext 在模块加载时缓存了引用，hydration 后的 patch 从不被调用）。
-  - hash 锚点导航（pathname 不变但 `history.length` +1）与历史遍历后经 `hashchange`/`popstate` 事件同步基线，避免基线漂移导致后续回退被误判为 push。
+  - 跳过条件的判定顺序在 push 判定之后，但已见集合的同步必须在跳过判断之前完成：被跳过的导航（如打开 modal）同样创建新条目，必须记录其 key，否则关闭 modal 后的回退会被误判为 push 而滚顶。
+  - hash 锚点导航（pathname 不变但 `history.length` +1）与历史遍历后经 `hashchange`/`popstate` 事件同步基线（仅回退路径需要），避免基线漂移导致后续回退被误判为 push。
   - 首次渲染不滚动：硬导航/刷新后的浏览器滚动恢复不受影响。
-- **已知残留**：回退一次后对同一目标再次 push，浏览器截断 forward 链恰 1 条时 `history.length` 持平——与前进在信息论上不可区分（URL 序列与长度变化完全相同），组件保持不滚动、交由 Next.js 处理。回退 ≥2 级后的 push（长度减少）已覆盖。该残留不影响回退/前进的滚动恢复。
 
 ### 挂载
 
@@ -81,3 +86,5 @@ changelog 页面的 `html:has(.c-changelog-page) { scroll-behavior: smooth }` �
 - [x] T2: wiki root layout 挂载组件并传 modal 跳过前缀与浮层选择器 — acceptance: 浏览器验证 gallery/lore/fortunes → changelog 后 `scrollY=0`（桌面与移动端）；拦截路由打开 modal 时背景滚动保持且无帧内跳动、关闭后恢复原位 (covers: S2; depends: T1)
 - [x] T3: workshop root layout 挂载组件 — acceptance: workshop 静态页导航后窗口回到顶部；typecheck/lint 通过 (covers: S2; depends: T1)
 - [x] T4: 全量验证 — acceptance: typecheck / lint / `pnpm build:cloudflare` 通过；Playwright 滚动矩阵（双向导航、回退/前进恢复、back-then-push 序列）验证通过；独立审查发现的 Major/Minor 项已处理 (covers: S1)
+- [ ] T5: 组件 push 判定改为 Navigation API 历史条目 key 优先、`history.length` 回退 — acceptance: 有 `window.navigation` 时"打开并关闭 modal 后再 push"与"回退恰 1 级后再次 push"都滚回顶部；无 Navigation API（jsdom）时既有 7 个用例行为不变；组件单测覆盖两条检测路径 (covers: S1; depends: T4)
+- [ ] T6: 真实浏览器回归验证 — acceptance: Playwright 验证 gallery 滚动后打开并关闭角色 modal、再切到 changelog，`scrollY` 归零且 500ms 后不回弹；typecheck/lint 通过 (covers: S1; depends: T5)
