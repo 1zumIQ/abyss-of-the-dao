@@ -175,6 +175,15 @@
   padding-inline: 0;
 }
 
+.c-ed-mobile-chrome__save .c-ed-save__action {
+  display: inline-flex;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-2);
+}
+
 .c-ed-mobile-chrome__issues {
   border-radius: var(--radius-full);
   color: var(--gold-bright);

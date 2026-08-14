@@ -74,6 +74,7 @@ type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
   shouldDiscardOnUnmount: () => boolean;
   discardAndReload: () => void;
+  prepareProtectedNavigation: () => Promise<boolean>;
 }>;
 
 const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
@@ -137,11 +138,41 @@ export function DraftEditorProvider({
     event.preventDefault();
     returnFocus.focus();
   }, []);
+  const prepareProtectedNavigation = useCallback(async (): Promise<boolean> => {
+    if (navigationPending.current) return false;
+    const reason = draftNavigationBlockReason(coordinator.getSnapshot());
+    if (!reason) return true;
+    if (reason === 'conflict') {
+      rememberConflictDialogReturnFocus();
+      setConflictDialogOpen(true);
+      return false;
+    }
+
+    navigationPending.current = true;
+    setFlushPendingNavigation(true);
+    try {
+      const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
+      for (const sectionId of sectionIds) await coordinator.flush(sectionId);
+      return draftNavigationBlockReason(coordinator.getSnapshot()) === null;
+    } catch {
+      // Failed saves retain their local values and visible recovery state.
+      return false;
+    } finally {
+      navigationPending.current = false;
+      setFlushPendingNavigation(false);
+    }
+  }, [coordinator, rememberConflictDialogReturnFocus]);
   const contextValue = useMemo(() => ({
     coordinator,
     shouldDiscardOnUnmount,
     discardAndReload,
-  }), [coordinator, discardAndReload, shouldDiscardOnUnmount]);
+    prepareProtectedNavigation,
+  }), [
+    coordinator,
+    discardAndReload,
+    prepareProtectedNavigation,
+    shouldDiscardOnUnmount,
+  ]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
@@ -384,20 +415,7 @@ export function DraftEditorProvider({
     };
 
     const saveThenReplay = async (anchor: HTMLAnchorElement) => {
-      navigationPending.current = true;
-      setFlushPendingNavigation(true);
-      try {
-        const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
-        for (const sectionId of sectionIds) await coordinator.flush(sectionId);
-        if (draftNavigationBlockReason(coordinator.getSnapshot()) !== null) return;
-        navigationPending.current = false;
-        replayNavigation(anchor);
-      } catch {
-        // The coordinator retains local values and owns the visible save/conflict message.
-      } finally {
-        navigationPending.current = false;
-        setFlushPendingNavigation(false);
-      }
+      if (await prepareProtectedNavigation()) replayNavigation(anchor);
     };
 
     const guardInternalNavigation = (event: MouseEvent) => {
@@ -440,18 +458,11 @@ export function DraftEditorProvider({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      if (reason !== 'conflict') {
-        void saveThenReplay(anchor);
-        return;
-      }
-      // Conflict stays blocking (see DraftMutationCoordinator.#block); the only
-      // way forward is discarding local input and reloading the latest draft.
-      rememberConflictDialogReturnFocus();
-      setConflictDialogOpen(true);
+      void saveThenReplay(anchor);
     };
     document.addEventListener('click', guardInternalNavigation, true);
     return () => document.removeEventListener('click', guardInternalNavigation, true);
-  }, [coordinator, rememberConflictDialogReturnFocus]);
+  }, [coordinator, prepareProtectedNavigation]);
 
   return (
     <DraftEditorContext.Provider value={contextValue}>
@@ -481,6 +492,15 @@ export function useDraftCoordinator(): DraftMutationCoordinator {
     throw new Error('useDraftCoordinator must be used within DraftEditorProvider');
   }
   return context.coordinator;
+}
+
+/** Flushes pending edits before a programmatic route leaves the draft editor. */
+export function useDraftProtectedNavigation(): () => Promise<boolean> {
+  const context = useContext(DraftEditorContext);
+  if (!context) {
+    throw new Error('useDraftProtectedNavigation must be used within DraftEditorProvider');
+  }
+  return context.prepareProtectedNavigation;
 }
 
 /** Discards local input and reloads the latest draft after a confirmed conflict. */
