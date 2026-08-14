@@ -3838,6 +3838,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui', to: 'workshop.content.domain' },
   { from: 'workshop.review.ui', to: 'workshop.publication.domain' },
   { from: 'workshop.review.ui', to: 'workshop.review.domain' },
+  { from: 'workshop.review.ui', to: 'workshop.shell.ui' },
   { from: 'workshop.review.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.review.ui', to: 'ui.mobile-shell' },
   { from: 'workshop.review.ui', to: 'workshop.administration.ui' },

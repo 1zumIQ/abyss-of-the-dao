@@ -242,6 +242,11 @@
   line-height: 1.6;
 }
 
+.c-review-compact__panel-hint {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .c-review-compact__diffstat {
   display: inline-flex;
   flex: 0 0 auto;

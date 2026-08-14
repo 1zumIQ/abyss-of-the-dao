@@ -228,6 +228,13 @@
   font-weight: 600;
 }
 
+.c-review-subsection__title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .c-review-separator {
   margin: 0;
   border: 0;

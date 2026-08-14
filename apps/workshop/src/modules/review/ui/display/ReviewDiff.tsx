@@ -3,6 +3,7 @@
 import type { Route } from 'next';
 
 import type { PackageIdentityV1 } from '@/modules/content/domain';
+import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 import { ReviewNavigationLink } from '../review-navigation-link';
 
 import { StructuredData } from './StructuredData';
@@ -637,14 +638,16 @@ export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
 
         <section className="c-review-subsection" aria-labelledby="diff-text-title">
           <div className="c-review-subsection__head">
-            <h3 id="diff-text-title">README 与样式差异</h3>
+            <div className="c-review-subsection__title">
+              <h3 id="diff-text-title">README 与样式差异</h3>
+              <WorkshopHelpHint label="README 与样式差异">
+                <p>差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。</p>
+              </WorkshopHelpHint>
+            </div>
             <Badge variant="outline">
               {textVisibility.visibleCount} / {textVisibility.totalCount}
             </Badge>
           </div>
-          <p className="c-review-note">
-            差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。
-          </p>
           <div className="c-review-subsection">
             {textChanges.map((change) => (
               <div id={`review-diff-file-${change.path}`} key={change.path}>
