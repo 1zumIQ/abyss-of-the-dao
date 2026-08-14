@@ -293,7 +293,7 @@
   gap: var(--space-3);
 }
 
-/* ---- 完整校验(容器查询:窄面板头部分三行,≥30rem 压缩为两行) ---- */
+/* ---- 完整校验(容器查询:窄面板头部分四行,≥30rem 压缩为三行) ---- */
 .c-release-validation {
   container-type: inline-size;
 }
@@ -304,6 +304,7 @@
   grid-template-areas:
     "title status"
     "meta meta"
+    "message message"
     "actions actions";
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-2);
@@ -344,9 +345,30 @@
   flex: 1 1 auto;
 }
 
+/* 预留消息槽:恒定占一行,操作结果出现/消失不改变其余布局。 */
+.c-release-validation__message {
+  grid-area: message;
+  min-width: 0;
+  min-height: 1.6em;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-release-validation__message[data-tone="error"] {
+  color: var(--error);
+}
+
+.c-release-validation__message[data-tone="success"] {
+  color: var(--success);
+}
+
 @container (min-width: 30rem) {
   .c-release-validation__head {
     grid-template-areas:
+      "message message message"
       "title status actions"
       "meta meta meta";
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -355,6 +377,11 @@
 
   .c-release-validation__actions [data-slot="button"] {
     flex: 0 0 auto;
+  }
+
+  /* 消息右对齐,正好落在两个按钮上方。 */
+  .c-release-validation__message {
+    justify-self: end;
   }
 }
 
