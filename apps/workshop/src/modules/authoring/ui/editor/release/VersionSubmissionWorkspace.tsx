@@ -377,14 +377,16 @@ export function VersionSubmissionWorkspace({
 
   const submitReady = canSubmitValidation(validationState.validation, currentRevision);
   const releaseLocked = editor.draft.frozen || pending !== null;
-  const reportComplete = validationState.validation?.status === 'completed';
+  const isValidationStale = isAuthoringValidationStale(validationState.validation, currentRevision);
   const hasFindings = validationState.findings.length > 0;
   const findingsError = validationState.loadError;
   const hasMoreFindings = validationState.nextOffset !== null;
   const showFindingsSection = hasFindings
     || findingsError !== null
-    || hasMoreFindings
-    || (reportComplete && !validationState.loadingMore);
+    || hasMoreFindings;
+  const showValidationDetails = isValidationStale
+    || Boolean(pollFailure)
+    || showFindingsSection;
   const showDangerOps = editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage;
   const steps = releasePipelineSteps({
     validation: validationState.validation,
@@ -520,15 +522,17 @@ export function VersionSubmissionWorkspace({
           ) : null}
 
           <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
-            <div className="c-panel__head c-release-validation__head">
-              <div className="c-release-validation__heading">
-                <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
-                <p className="c-panel__meta">保存草稿时不会自动运行；提交审核前需要通过一次完整检查。</p>
-              </div>
-              <div className="c-release-validation__controls">
-                <Badge variant={submitReady ? 'default' : 'outline'}>
-                  {validationStatus(validationState.validation, currentRevision)}
-                </Badge>
+            <div className="c-panel__head">
+              <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
+              <Badge variant={submitReady ? 'default' : 'outline'}>
+                {validationStatus(validationState.validation, currentRevision)}
+              </Badge>
+            </div>
+            <div className="c-release-validation__row">
+              <div className="c-release-validation__copy">
+                <p className="c-release-validation__hint">
+                  保存草稿时不会自动运行；提交审核前需要通过一次完整检查。
+                </p>
                 <p
                   className="c-release-validation__message"
                   data-tone={notice?.tone}
@@ -536,96 +540,96 @@ export function VersionSubmissionWorkspace({
                 >
                   {notice?.text}
                 </p>
-                <div className="c-release-validation__actions">
-                  <Button
-                    disabled={!editor.permissions.canValidate || releaseLocked}
-                    onClick={() => void validate()}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {pending === 'validation' ? '正在校验…' : '开始校验'}
-                  </Button>
-                  <Button
-                    disabled={!editor.permissions.canSubmit || releaseLocked}
-                    onClick={() => void submit()}
-                    size="sm"
-                    type="button"
-                  >
-                    {pending === 'submit' ? '正在提交…' : '提交审核'}
-                  </Button>
-                </div>
+              </div>
+              <div className="c-release-validation__actions">
+                <Button
+                  disabled={!editor.permissions.canValidate || releaseLocked}
+                  onClick={() => void validate()}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {pending === 'validation' ? '正在校验…' : '开始校验'}
+                </Button>
+                <Button
+                  disabled={!editor.permissions.canSubmit || releaseLocked}
+                  onClick={() => void submit()}
+                  size="sm"
+                  type="button"
+                >
+                  {pending === 'submit' ? '正在提交…' : '提交审核'}
+                </Button>
               </div>
             </div>
-            <div className="c-panel__body c-release-validation__body">
-              {isAuthoringValidationStale(validationState.validation, currentRevision) ? (
-                <p className="c-ed-note c-ed-note--warning">
-                  这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
-                </p>
-              ) : null}
-              {pollFailure ? (
-                <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
-                  <span>连续多次无法刷新校验状态：{pollFailure}</span>
-                  <button
-                    className="c-release-validation__retry"
-                    onClick={() => {
-                      validationPoll.retry();
-                    }}
-                    type="button"
-                  >
-                    重试
-                  </button>
-                </div>
-              ) : null}
-              {showFindingsSection ? (
-                <div className="c-release-validation__findings">
-                  {hasFindings ? (
-                    <ul className="c-ed-issues__list">
-                      {validationState.findings.map((finding, index) => (
-                        <li
-                          className="c-ed-issues__item"
-                          data-issue-code={`${finding.ruleId} · ${finding.code}`}
-                          key={`${finding.ruleId}:${finding.code}:${index}`}
-                        >
-                          <div className="c-ed-issues__meta">
-                            <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
-                              {SEVERITY_COPY[finding.severity]}
-                            </Badge>
-                          </div>
-                          <p className="c-ed-issues__message">
-                            {validationFindingMessage(finding)}
-                          </p>
-                          <WorkshopNavigationLink
-                            className="c-ed-issues__link"
-                            href={validationLocatorPath(editor.draft.draftId, finding.locator)}
-                          >
-                            前往{locatorLinkLabel(finding.locator)}
-                          </WorkshopNavigationLink>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : findingsError === null ? (
-                    <p className="c-release-validation__empty">没有可展示的问题。</p>
-                  ) : null}
-                  {findingsError ? (
-                    <p className="c-release-error" role="alert">{findingsError}</p>
-                  ) : null}
-                  {hasMoreFindings ? (
-                    <Button
-                      disabled={validationState.loadingMore}
-                      onClick={() => void validationState.loadMoreFindings()}
-                      size="sm"
+            {showValidationDetails ? (
+              <div className="c-panel__body c-release-validation__body">
+                {isValidationStale ? (
+                  <p className="c-ed-note c-ed-note--warning">
+                    这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
+                  </p>
+                ) : null}
+                {pollFailure ? (
+                  <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
+                    <span>连续多次无法刷新校验状态：{pollFailure}</span>
+                    <button
+                      className="c-release-validation__retry"
+                      onClick={() => {
+                        validationPoll.retry();
+                      }}
                       type="button"
-                      variant="ghost"
                     >
-                      {validationState.loadingMore
-                        ? '正在载入…'
-                        : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+                      重试
+                    </button>
+                  </div>
+                ) : null}
+                {showFindingsSection ? (
+                  <div className="c-release-validation__findings">
+                    {hasFindings ? (
+                      <ul className="c-ed-issues__list">
+                        {validationState.findings.map((finding, index) => (
+                          <li
+                            className="c-ed-issues__item"
+                            data-issue-code={`${finding.ruleId} · ${finding.code}`}
+                            key={`${finding.ruleId}:${finding.code}:${index}`}
+                          >
+                            <div className="c-ed-issues__meta">
+                              <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
+                                {SEVERITY_COPY[finding.severity]}
+                              </Badge>
+                            </div>
+                            <p className="c-ed-issues__message">
+                              {validationFindingMessage(finding)}
+                            </p>
+                            <WorkshopNavigationLink
+                              className="c-ed-issues__link"
+                              href={validationLocatorPath(editor.draft.draftId, finding.locator)}
+                            >
+                              前往{locatorLinkLabel(finding.locator)}
+                            </WorkshopNavigationLink>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {findingsError ? (
+                      <p className="c-release-error" role="alert">{findingsError}</p>
+                    ) : null}
+                    {hasMoreFindings ? (
+                      <Button
+                        disabled={validationState.loadingMore}
+                        onClick={() => void validationState.loadMoreFindings()}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        {validationState.loadingMore
+                          ? '正在载入…'
+                          : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         </div>
 
@@ -645,6 +649,7 @@ export function VersionSubmissionWorkspace({
                     <Button
                       disabled={pending !== null}
                       onClick={() => void nextVersion()}
+                      size="sm"
                       type="button"
                       variant="outline"
                     >
@@ -661,6 +666,7 @@ export function VersionSubmissionWorkspace({
                     <Button
                       disabled={pending !== null}
                       onClick={() => setDeleteDialogOpen(true)}
+                      size="sm"
                       type="button"
                       variant="destructive"
                     >
