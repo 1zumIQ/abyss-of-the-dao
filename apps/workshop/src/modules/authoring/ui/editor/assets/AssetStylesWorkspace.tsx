@@ -717,11 +717,11 @@ export function AssetStylesWorkspace({
                   </div>
                   <div className="c-assets-card__actions">
                     {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
-                      <span className="c-assets-hint">在“基本信息”中管理封面</span>
+                      <span className="c-assets-hint c-assets-card__hint">在“基本信息”中管理封面</span>
                     ) : (
                       <>
-                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
-                        <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="xs" variant="ghost" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
+                        <Button type="button" size="xs" variant="ghost" className="c-assets-card__action--destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
                       </>
                     )}
                   </div>
