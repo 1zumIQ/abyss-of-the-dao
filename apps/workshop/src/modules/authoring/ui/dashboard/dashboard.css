@@ -178,7 +178,9 @@
 .c-dashboard-overview__usage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
+  /* 两个 meter 高度随内容不同(带明细时更高),顶部对齐保证头部与进度条对齐,
+     明细只在各自 meter 内向下延伸,不挤压兄弟组件。 */
+  align-items: start;
   gap: var(--space-5);
   padding: var(--space-3) var(--space-4);
   border-inline-start: 0.0625rem solid var(--line);

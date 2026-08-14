@@ -2,7 +2,8 @@ export interface QuotaMeterProps {
   label: string;
   usedBytes: number;
   quotaBytes: number;
-  detail: string;
+  /** 非紧凑模式下展示在用量条下方;紧凑模式下仅供读屏。缺省时(如已有 breakdown)不渲染。 */
+  detail?: string;
   breakdown?: readonly Readonly<{ label: string; bytes: number }>[];
   compact?: boolean;
 }
@@ -59,7 +60,9 @@ export function QuotaMeter({
           ))}
         </dl>
       ) : null}
-      <p className={compact ? 'sr-only' : 'c-meter__detail'}>{detail}</p>
+      {detail ? (
+        <p className={compact ? 'sr-only' : 'c-meter__detail'}>{detail}</p>
+      ) : null}
     </div>
   );
 }
