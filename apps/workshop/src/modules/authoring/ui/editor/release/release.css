@@ -9,17 +9,22 @@
 .c-release {
   display: grid;
   gap: var(--space-5);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .c-release__head {
   display: grid;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .c-release__head-title {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
 .c-release__head-title h2 {
@@ -36,6 +41,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
+  min-width: 0;
 }
 
 .c-release__head-meta p {
@@ -55,12 +61,15 @@
   display: grid;
   align-items: start;
   gap: var(--space-4);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .c-release__main,
 .c-release__aside {
   display: grid;
   min-width: 0;
+  max-width: 100%;
   align-items: start;
   gap: var(--space-4);
 }
@@ -260,10 +269,17 @@
   text-underline-offset: 0.2em;
 }
 
-/* ---- 版本差异(整行;内嵌 ReviewDiffCompact 去掉重复框架) ---- */
+/* ---- 版本差异(整行;内嵌 ReviewDiffCompact) ---- */
+.c-release-diff {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .c-release-diff__body {
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .c-release-diff__note {
@@ -271,26 +287,12 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .c-release-diff__content {
   min-width: 0;
-}
-
-/* 紧凑差异组件自带 c-panel 外壳与标题头,嵌入本面板时剥掉,避免卡片套卡片。 */
-.c-release-diff .c-review-section {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.c-release-diff .c-review-section__head {
-  display: none;
-}
-
-.c-release .c-release-diff .c-review-section__body {
-  padding: 0;
-  gap: var(--space-3);
+  max-width: 100%;
 }
 
 /* ---- 完整校验(容器查询:窄面板头部分三行,≥30rem 压缩为两行) ---- */
