@@ -324,30 +324,26 @@ describe('VersionSubmissionWorkspace release controls', () => {
   });
 
   it('renders no findings section before a validation report exists', () => {
-    const { container } = renderWorkspace();
+    renderWorkspace();
 
-    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
-    expect(container.querySelector('.c-release-validation__body')).toBeNull();
     expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
   it('renders no findings section while a validation run is queued', () => {
-    const { container } = renderWorkspace(editorModel({
+    renderWorkspace(editorModel({
       validation: readModelRun({ status: 'queued', canSubmit: false }),
     }));
 
     expect(screen.getByText('已排队')).toBeInTheDocument();
-    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
-    expect(container.querySelector('.c-release-validation__body')).toBeNull();
+    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
   it('renders no findings section when a completed report has no issues', async () => {
     api.getValidationFindings.mockResolvedValue(findingsPage([]));
-    const { container } = renderWorkspace(editorModel({ validation: readModelRun() }));
+    renderWorkspace(editorModel({ validation: readModelRun() }));
 
     expect(await screen.findByText('校验通过')).toBeInTheDocument();
-    expect(container.querySelector('.c-release-validation__findings')).toBeNull();
-    expect(container.querySelector('.c-release-validation__body')).toBeNull();
+    expect(screen.queryByRole('button', { name: /载入更多问题/ })).not.toBeInTheDocument();
   });
 
   it('shows the findings error when loading fails', async () => {

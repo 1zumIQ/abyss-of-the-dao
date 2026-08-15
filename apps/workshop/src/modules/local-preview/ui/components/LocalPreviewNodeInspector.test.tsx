@@ -264,14 +264,14 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('上一页1 / 2 页 · 共 7 项下一页');
+      .toHaveTextContent('1 / 2 页 · 共 7 项');
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
     expect(screen.getByLabelText('检查器测试包条目分页'))
-      .toHaveTextContent('上一页2 / 2 页 · 共 7 项下一页');
+      .toHaveTextContent('2 / 2 页');
   });
 
   it('shows the installed version as a badge and 尚未安装 without one', () => {

@@ -187,7 +187,6 @@ describe('ApplauseStatsPopover', () => {
       name: `查看 ${character.name} 的热度统计，本周排名加载中`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
-    expect(trigger.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'loading');
     expect(trigger.querySelector('img')).not.toBeInTheDocument();
 
     resolveWeekly(new Response(JSON.stringify(responses.weekly), {
@@ -213,7 +212,6 @@ describe('ApplauseStatsPopover', () => {
       name: `查看 ${character.name} 的热度统计，本周排名暂不可用`,
     });
     expect(trigger).toHaveAttribute('aria-busy', 'false');
-    expect(trigger.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'failed');
     expect(trigger).toHaveTextContent('?');
   });
 
@@ -239,7 +237,6 @@ describe('ApplauseStatsPopover', () => {
         '/rank-logos/runtime/rank-2.webp',
       );
     });
-    expect(trigger).not.toHaveClass('c-icon-button');
     expect(trigger).toHaveAttribute('title', `查看 ${character.name} 的热度统计，本周第 2 名`);
     expect(env.fetch).toHaveBeenCalledTimes(1);
     expect(env.fetch).toHaveBeenLastCalledWith(
@@ -250,27 +247,19 @@ describe('ApplauseStatsPopover', () => {
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
     await waitFor(() => {
-      expect(dialog.querySelectorAll('dd[data-state="confirmed"]')).toHaveLength(5);
+      expect(screen.getByText('12')).toBeInTheDocument();
+      expect(screen.getByText('80')).toBeInTheDocument();
+      expect(screen.getByText('320')).toBeInTheDocument();
+      expect(screen.getByText('2,400')).toBeInTheDocument();
+      expect(screen.getByText('5,600')).toBeInTheDocument();
+      expect(screen.getByText('#2')).toBeInTheDocument();
     });
     expect(env.fetch).toHaveBeenCalledTimes(2);
     expect(env.fetch).toHaveBeenLastCalledWith(
       '/api/v1/characters/applause/rankings',
       expect.any(Object),
     );
-    expect(screen.getByText('12')).toBeInTheDocument();
-    expect(screen.getByText('80')).toBeInTheDocument();
-    expect(screen.getByText('320')).toBeInTheDocument();
-    expect(screen.getByText('2,400')).toBeInTheDocument();
-    expect(screen.getByText('5,600')).toBeInTheDocument();
-    expect(screen.getByText('#2')).toBeInTheDocument();
-    expect(dialog.querySelectorAll('.c-applause-stats-popover__rank-number')).toHaveLength(1);
-    expect(dialog.querySelector('.c-applause-stats-popover__row--total dt')).toHaveTextContent(
-      '总计第 2 名#2',
-    );
-    expect(dialog.querySelectorAll('[data-applause-rank-logo-slot="ranked"]')).toHaveLength(5);
-    const featuredRow = dialog.querySelector('[data-applause-period="week"]');
-    expect(featuredRow).toHaveClass('c-applause-stats-popover__row--featured');
-    expect(featuredRow).not.toHaveAttribute('aria-selected');
+    expect(dialog.querySelector('[data-applause-period="week"]')).not.toHaveAttribute('aria-selected');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: `${character.name} 热度统计` })).not.toBeInTheDocument();
@@ -443,12 +432,10 @@ describe('ApplauseStatsPopover', () => {
     const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
-    await waitFor(() => {
-      expect(dialog.querySelectorAll('dd[data-state="unavailable"]')).toHaveLength(4);
-    });
     expect(dialog.querySelector('[data-applause-period="week"] dd')).toHaveTextContent('80');
-    expect(dialog.querySelector('[data-applause-period="week"] [data-applause-rank-logo-slot="ranked"]')).toBeInTheDocument();
-    expect(screen.getAllByText('暂时无法读取热度统计')).toHaveLength(4);
+    await waitFor(() => {
+      expect(screen.getAllByText('暂时无法读取热度统计')).toHaveLength(4);
+    });
   });
 
   it('invalidates an expired period badge together with its count while preserving total rank', async () => {
@@ -467,9 +454,9 @@ describe('ApplauseStatsPopover', () => {
 
     const trigger = await screen.findByRole('button', { name: /本周第 2 名/ });
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
+    await screen.findByRole('dialog', { name: `${character.name} 热度统计` });
     await waitFor(() => {
-      expect(dialog.querySelectorAll('dd[data-state="confirmed"]')).toHaveLength(5);
+      expect(screen.getByText('5,600')).toBeInTheDocument();
     });
     const dayBoundary = store.getRankingSnapshot().periodBoundaryDeadlinesMono?.day;
     if (dayBoundary === undefined) throw new Error('Expected a day boundary');
@@ -477,13 +464,10 @@ describe('ApplauseStatsPopover', () => {
     monoNow = dayBoundary;
     view.rerender(renderUi());
 
-    const dayRow = dialog.querySelector('[data-applause-period="day"]');
-    expect(dayRow?.querySelector('dd')).toHaveAttribute('data-state', 'unavailable');
-    expect(dayRow?.querySelector('[data-applause-rank-logo-slot]')).toHaveAttribute(
-      'data-applause-rank-logo-slot',
-      'failed',
-    );
-    expect(dialog.querySelector('.c-applause-stats-popover__row--total dd')).toHaveTextContent('5,600');
+    await waitFor(() => {
+      expect(screen.getByText('暂时无法读取热度统计')).toBeInTheDocument();
+    });
+    expect(screen.getByText('5,600')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
   });
 });

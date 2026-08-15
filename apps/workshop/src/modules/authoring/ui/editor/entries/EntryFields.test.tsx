@@ -200,8 +200,6 @@ describe('WorldbookFields advanced metadata', () => {
     );
 
     expect(markup).toContain('data-language="text"');
-    expect(markup).toContain('c-entries-fields__long-text');
-    expect(markup).not.toContain('c-entries-fields__content');
   });
 });
 

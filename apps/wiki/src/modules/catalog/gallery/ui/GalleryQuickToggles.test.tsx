@@ -23,7 +23,6 @@ describe('GalleryQuickToggles', () => {
     );
 
     const button = screen.getByRole('button', { name: '只看收藏' });
-    expect(button).toHaveAttribute('id', 'favorites');
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).toHaveTextContent('');
 
@@ -45,7 +44,6 @@ describe('GalleryQuickToggles', () => {
     );
 
     const button = screen.getByRole('button', { name: '切换到女版立绘' });
-    expect(button).toHaveAttribute('id', 'portrait');
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveTextContent(/立绘|男版|女版/);
 

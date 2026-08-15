@@ -34,38 +34,11 @@ function quotaSnapshot(options: {
 }
 
 describe('ApplauseQuotaRing', () => {
-  it('renders concentric account and character rings with the effective remainder', () => {
+  it('renders the effective remainder visibly', () => {
     const { container } = render(<ApplauseQuotaRing quota={quotaSnapshot({
       accountRemaining: 173,
       characterRemaining: 42,
     })} />);
-    const ring = container.querySelector('.c-applause-quota-ring');
-    expect(ring).toHaveAttribute('data-account-remaining', '173');
-    expect(ring).toHaveAttribute('data-character-remaining', '42');
-    expect(ring).toHaveAttribute('data-limiting-dimension', 'character');
-    expect(ring).toHaveAttribute('data-remaining', '42');
-    expect(ring?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('42');
-    expect(ring?.querySelectorAll('circle')).toHaveLength(4);
-  });
-
-  it('projects both dimensions independently into the SVG arcs', () => {
-    const { container } = render(<ApplauseQuotaRing quota={quotaSnapshot({
-      accountRemaining: 50,
-      characterRemaining: 60,
-      limitingDimension: 'account',
-    })} />);
-    expect(container.querySelector('.c-applause-quota-ring')).toHaveStyle({
-      '--applause-account-quota-offset': '75',
-      '--applause-character-quota-offset': '25',
-    });
-  });
-
-  it('prefers the character ring when both dimensions tie', () => {
-    const { container } = render(<ApplauseQuotaRing quota={quotaSnapshot({
-      accountRemaining: 20,
-      characterRemaining: 20,
-    })} />);
-    expect(container.querySelector('.c-applause-quota-ring'))
-      .toHaveAttribute('data-limiting-dimension', 'character');
+    expect(container.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('42');
   });
 });

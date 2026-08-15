@@ -487,7 +487,6 @@ describe('ApplauseEmbedClient', () => {
 
     expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
     const overlay = document.querySelector('.c-dialog__overlay');
-    expect(overlay).not.toBeNull();
     fireEvent.pointerDown(overlay as Element);
 
     await waitFor(() => {

@@ -77,7 +77,6 @@ describe('DomainMigrationImport', () => {
     });
 
     const successBanner = screen.getByLabelText('迁移成功提示');
-    expect(successBanner).toHaveClass('c-domain-migration-banner');
     expect(successBanner).toHaveTextContent('已迁移 2 个收藏');
     expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('10 秒后进入');
     expect(window.location.hash).toBe('');
@@ -149,7 +148,6 @@ describe('DomainMigrationImport', () => {
     await user.click(screen.getByRole('button', { name: '导入迁移码' }));
 
     const successBanner = await screen.findByLabelText('迁移成功提示');
-    expect(successBanner).toHaveClass('c-domain-migration-banner');
     expect(successBanner).toHaveTextContent('已迁移 1 个收藏');
     expect(readStoredFavorites()).toEqual(['韩立']);
   });

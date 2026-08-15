@@ -81,28 +81,10 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const favoriteButton = screen.getByRole('button', { name: '收藏 林若悠' });
-    const applauseButton = screen.getByRole('button', { name: '为 林若悠 点赞' });
-
-    expect(favoriteButton).toHaveClass(
-      'c-icon-button',
-      'c-icon-button--compact',
-      'c-favorite-button--bookmark',
-      'c-character-card__favorite',
-    );
-    expect(applauseButton).toHaveClass(
-      'c-icon-button',
-      'c-icon-button--compact',
-      'c-applause-button',
-    );
-    const applausePill = applauseButton.closest('.c-character-card__applause-pill');
-    expect(applausePill).toHaveAttribute('data-state', 'loading');
-    expect(applausePill).toHaveAttribute('data-has-rank', 'false');
-    expect(applausePill?.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: '排名加载中' })).not.toBeInTheDocument();
   });
 
-  it('fills the gallery bookmark marker when the character is collected', () => {
+  it('switches the favorite action to cancel when the character is collected', () => {
     render(
       <CharacterCard
         character={character}
@@ -113,9 +95,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    const favoriteButton = screen.getByRole('button', { name: '取消收藏 林若悠' });
-    expect(favoriteButton).toHaveClass('c-favorite-button--bookmark', 'is-active');
-    expect(favoriteButton.querySelector('svg')).toHaveAttribute('data-bookmark-marker', 'true');
+    expect(screen.getByRole('button', { name: '取消收藏 林若悠' })).toBeInTheDocument();
   });
 
   it('marks male characters that support female portraits', () => {
@@ -151,7 +131,6 @@ describe('CharacterCard', () => {
     const symbol = screen.getByLabelText('性别：男，可切换女性画像');
     expect(symbol).toHaveTextContent('♂');
     expect(symbol).toHaveTextContent('♀');
-    expect(symbol).toHaveClass('c-character-gender-symbol--portrait-variant');
   });
 
   it('uses female portrait assets when the female preference is enabled', () => {
@@ -229,8 +208,6 @@ describe('CharacterCard', () => {
     );
 
     expectPortraitSource('林若悠', characterWithSpecialPortrait.specialPortrait.url);
-    expect(screen.getByRole('img', { name: '林若悠' }).getAttribute('sizes'))
-      .toContain('2.666667');
 
     rerender(
       <CharacterCard

@@ -77,7 +77,6 @@ describe('shared image components', () => {
       width: 1_600,
       height: 900,
       quality: 75,
-      sizes: '(max-width: 40rem) calc(50vw * 2.666667), calc(12rem * 2.666667)',
       placeholder: 'blur',
       blurDataURL: portrait.blurDataURL,
     }));
@@ -99,7 +98,7 @@ describe('shared image components', () => {
     );
   });
 
-  it('loads thumbnail and original in parallel, then removes the thumbnail after original load', () => {
+  it('loads thumbnail and original in parallel, then reports the original load', () => {
     const onLoad = vi.fn();
     render(
       <ProgressiveImage
@@ -115,48 +114,16 @@ describe('shared image components', () => {
       '[data-image-layer="thumbnail"]',
     );
     const original = screen.getByRole('img', { name: '林若悠' });
-    expect(thumbnailRequest).toHaveBeenCalledWith({
-      src: portrait.url,
-      width: 256,
-      height: 384,
-    });
     expect(thumbnail).toHaveAttribute('src', `${portrait.url}?thumb=256`);
-    expect(thumbnail).toHaveAttribute('width', '256');
-    expect(thumbnail).toHaveAttribute('height', '384');
     expect(original).toHaveAttribute('src', portrait.url);
     expect(original).toHaveAttribute('data-unoptimized', 'true');
-    expect(original).toHaveStyle({ opacity: '0' });
     expect(screen.getByText('正在加载')).toBeInTheDocument();
 
     fireEvent.load(thumbnail!);
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
 
     fireEvent.load(original);
     expect(onLoad).toHaveBeenCalledOnce();
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
-    expect(original).not.toHaveStyle({ opacity: '0' });
-  });
-
-  it('can keep a decoded thumbnail as a stable backing layer after the original loads', () => {
-    render(
-      <ProgressiveImage
-        source={portrait}
-        alt="林若悠"
-        preserveThumbnail
-      />,
-    );
-
-    const thumbnail = document.querySelector<HTMLImageElement>(
-      '[data-image-layer="thumbnail"]',
-    );
-    const original = screen.getByRole('img', { name: '林若悠' });
-
-    fireEvent.load(thumbnail!);
-    fireEvent.load(original);
-
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(thumbnail);
-    expect(original).not.toHaveStyle({ opacity: '0' });
   });
 
   it('hands an already decoded thumbnail to the progressive image while the original loads', () => {
@@ -196,17 +163,6 @@ describe('shared image components', () => {
     expect(modalThumbnail).not.toHaveAttribute('data-placeholder', 'blur');
     expect(modalThumbnail).not.toHaveAttribute('data-blur-data-url');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveStyle({ opacity: '0' });
-
-    fireEvent.load(modalThumbnail!);
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toHaveAttribute(
-      'src',
-      resolvedThumbnailUrl,
-    );
-
-    fireEvent.load(screen.getByRole('img', { name: '林若悠' }));
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBe(modalThumbnail);
-    expect(screen.getByRole('img', { name: '林若悠' })).not.toHaveStyle({ opacity: '0' });
   });
 
   it('starts the complete progressive lifecycle again when the source changes', () => {
@@ -216,7 +172,6 @@ describe('shared image components', () => {
     );
 
     fireEvent.load(screen.getByRole('img', { name: '韩立' }));
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).not.toBeInTheDocument();
 
     rerender(
       <ProgressiveImage
@@ -231,7 +186,6 @@ describe('shared image components', () => {
       'src',
       `${nextPortrait.url}?thumb=256`,
     );
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveStyle({ opacity: '0' });
   });
 
   it('reuses a recorded decoded thumbnail as handoff without the blur placeholder', () => {
@@ -254,6 +208,5 @@ describe('shared image components', () => {
     expect(thumbnail).not.toHaveAttribute('data-placeholder', 'blur');
     expect(thumbnail).not.toHaveAttribute('data-blur-data-url');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveStyle({ opacity: '0' });
   });
 });

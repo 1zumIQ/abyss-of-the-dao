@@ -45,18 +45,15 @@ describe('lore index route', () => {
     );
   });
 
-  it('streams the catalog skeleton while the index data is pending', async () => {
+  it('shows the catalog loading status while the index data is pending', async () => {
     loreIndexRouteContentMock.mockImplementation(() => {
       throw new Promise<never>(() => {});
     });
 
-    const { container } = render(await LorePage({
+    render(await LorePage({
       params: Promise.resolve({ version: 'v51' }),
     }));
 
-    expect(container.querySelector('.c-lore-page__shell')).toHaveClass(
-      'c-catalog-loading__shell',
-    );
     expect(screen.getByRole('status')).toHaveTextContent('正在展开设定集');
   });
 

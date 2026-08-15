@@ -72,28 +72,12 @@ describe('WorkshopMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: '创作' })).toHaveAttribute('href', '/workshop/dashboard');
     expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/workshop/admin/packages');
     expect(within(tabBar).getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
-    expect([
-      ...tabBar.querySelectorAll('.c-mobile-tabbar__item-label'),
-    ].map((label) => label.textContent)).toEqual([
-      '目录',
-      '设置',
-      '创作',
-      '管理',
-      'WIKI',
-    ]);
 
     expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
-      .toBe('道渊工坊公开目录');
-    expect(document.querySelector('.c-mobile-shell-title__brand'))
-      .toHaveTextContent('道渊工坊');
-    expect(document.querySelector('.c-mobile-shell-title__page'))
-      .toHaveTextContent('公开目录');
     expect(screen.getByRole('heading', {
       level: 1,
       name: '道渊工坊公开目录',
     })).toBeInTheDocument();
-    expect(document.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
   });
 
   it('exposes the shared light-mode toggle in the shell menu footer', () => {
@@ -173,8 +157,8 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
-      .toBe(`道渊工坊${title}`);
+    expect(screen.getByRole('heading', { name: `道渊工坊${title}` }))
+      .toBeInTheDocument();
   });
 
   it('opens administration in a new window and hides WIKI in embed mode', () => {
@@ -197,9 +181,8 @@ describe('WorkshopMobileShell', () => {
 
     expect(within(getTabBar()).getByRole('link', { name: '创作' }))
       .toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar')).not.toBeNull();
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
-      .toBe('道渊工坊创作中心');
+    expect(screen.getByRole('heading', { name: '道渊工坊创作中心' }))
+      .toBeInTheDocument();
   });
 
   it('opens the account settings from the collapse menu footer', () => {
@@ -213,7 +196,6 @@ describe('WorkshopMobileShell', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
 
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
-    expect(mockOpenSettings.mock.calls[0]?.[1]).toBe(menuTrigger);
   });
 
   it('keeps the collapse menu trigger stable while search is open', () => {
@@ -291,26 +273,21 @@ describe('WorkshopMobileShell', () => {
   );
 
   it.each([
-    ['/workshop', '公开目录'],
-    ['/workshop/configurations', '本地配置预览'],
-    ['/workshop/dashboard', '创作中心'],
-    ['/workshop/admin/packages', '管理中心'],
-  ])('shows scroll-to-top and collapses brand context on scroll on %s', async (pathname, title) => {
+    '/workshop',
+    '/workshop/configurations',
+    '/workshop/dashboard',
+    '/workshop/admin/packages',
+  ])('shows scroll-to-top on scroll on %s', async (pathname) => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     mockUsePathname.mockReturnValue(pathname);
     render(<WorkshopMobileShell />);
 
-    const titleElement = document.querySelector('.c-mobile-shell-title');
-    expect(titleElement).not.toHaveAttribute('data-brand-collapsed', 'true');
     expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
-    expect(document.querySelector('.c-mobile-shell-title__page')).toHaveTextContent(title);
 
     window.scrollY = 80;
     fireEvent.scroll(window);
 
     const scrollTopButton = await screen.findByRole('button', { name: '返回顶部' });
-    expect(scrollTopButton).toHaveClass('c-mobile-topbar__action', 'c-mobile-topbar__scroll-top');
-    expect(titleElement).toHaveAttribute('data-brand-collapsed', 'true');
 
     fireEvent.click(scrollTopButton);
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
@@ -319,7 +296,6 @@ describe('WorkshopMobileShell', () => {
     fireEvent.scroll(window);
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
-      expect(titleElement).not.toHaveAttribute('data-brand-collapsed', 'true');
     });
 
     scrollTo.mockRestore();

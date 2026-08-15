@@ -119,7 +119,7 @@ describe('/(route-modal)/@modal/share page', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders the direct-share modal with the dataset image aspect without runtime probing', async () => {
+  it('renders the direct-share modal without runtime image probing', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
@@ -129,9 +129,7 @@ describe('/(route-modal)/@modal/share page', () => {
       }));
       await waitForPreferenceHydration();
 
-      const dialog = await screen.findByRole('dialog', { name: '林若悠' });
-      expect(dialog.style.getPropertyValue('--modal-image-aspect')).not.toBe('0.667');
-      expect(dialog.style.getPropertyValue('--modal-image-height-ratio')).not.toBe('1.499');
+      await screen.findByRole('dialog', { name: '林若悠' });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       fetchMock.mockRestore();

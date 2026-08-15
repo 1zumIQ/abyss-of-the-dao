@@ -130,7 +130,5 @@ describe('StandaloneCharacterPage', () => {
 
     expect(stats.nextElementSibling).toBe(applause);
     expect(applause.nextElementSibling).toBe(share);
-    expect(stats).not.toHaveClass('c-icon-button');
-    expect(stats.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', 'loading');
   });
 });

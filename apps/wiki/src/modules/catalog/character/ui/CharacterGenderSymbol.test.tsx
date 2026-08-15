@@ -21,6 +21,5 @@ describe('CharacterGenderSymbol', () => {
     const symbol = screen.getByLabelText('性别：男，可切换女性画像');
     expect(symbol).toHaveTextContent('♂');
     expect(symbol).toHaveTextContent('♀');
-    expect(symbol).toHaveClass('c-character-gender-symbol--portrait-variant');
   });
 });

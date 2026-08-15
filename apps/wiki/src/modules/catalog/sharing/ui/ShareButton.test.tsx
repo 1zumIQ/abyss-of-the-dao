@@ -59,7 +59,6 @@ describe('ShareButton', () => {
     await user.click(screen.getByRole('button', { name: '分享到 Discord 并复制链接' }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('[苏媚 - 《道渊》WIKI](https://example.test/share/abc123xyz)'));
-    expect(screen.getByRole('status')).toHaveClass('c-toast');
     expect(screen.getByRole('status')).toHaveTextContent('已经复制链接到剪切板');
     expect(mockCreateShareAction).toHaveBeenCalledWith({
       name: '苏媚',

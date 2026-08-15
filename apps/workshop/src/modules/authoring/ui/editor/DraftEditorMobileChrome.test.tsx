@@ -98,8 +98,7 @@ describe('DraftEditorMobileChrome', () => {
     renderChrome();
 
     await flushPendingUpdates();
-    expect(document.querySelector('.c-mobile-shell-title__page'))
-      .toHaveTextContent('勇敢妞妞');
+    expect(screen.getByRole('heading', { name: /勇敢妞妞/ })).toBeInTheDocument();
 
     const menu = await openEditorMenu();
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent))
@@ -112,8 +111,8 @@ describe('DraftEditorMobileChrome', () => {
         '依赖与冲突',
         '版本与提交',
       ]);
-    expect(within(menu).getByRole('menuitem', { name: '基本信息，当前分区' })
-      .querySelector('.c-mobile-menu__trailing')).not.toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: '基本信息，当前分区' }))
+      .toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'README' }));
     await flushPendingUpdates();

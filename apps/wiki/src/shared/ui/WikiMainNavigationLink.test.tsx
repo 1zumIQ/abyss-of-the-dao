@@ -46,7 +46,7 @@ describe('WikiMainNavigationLink', () => {
     expect(link).toHaveAttribute('data-next-link', 'true');
     expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(link).toHaveAttribute('aria-current', 'page');
-    expect(link).toHaveClass('c-wiki-main-navigation-link', 'custom-link');
+    expect(link).toHaveClass('custom-link');
 
     fireEvent.mouseEnter(link);
 
@@ -72,6 +72,5 @@ describe('WikiMainNavigationLink', () => {
     expect(link).not.toHaveAttribute('aria-current');
     expect(link).toHaveAttribute('aria-busy', 'true');
     expect(marker).toHaveAttribute('aria-hidden', 'true');
-    expect(marker).toHaveAttribute('data-pending', 'true');
   });
 });

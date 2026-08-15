@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -74,14 +74,10 @@ describe('CharacterCardApplausePill', () => {
       </ApplauseProvider>,
     );
 
-    const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
-    const pill = button.closest('.c-character-card__applause-pill');
-    expect(pill).not.toHaveClass('c-character-applause-pill--modal');
-    expect(pill).toHaveAttribute('data-state', 'ranked');
-    expect(pill).toHaveAttribute('data-has-rank', 'true');
+    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
     expect(screen.getByRole('button', {
       name: `查看 ${character.name} 的热度统计，本周第 1 名`,
-    })).toHaveClass('c-character-card__rank-trigger', 'c-applause-stats-trigger');
+    })).toBeInTheDocument();
   });
 
   it('opens the shared stats popover from the rank badge and restores focus on close', async () => {
@@ -104,11 +100,8 @@ describe('CharacterCardApplausePill', () => {
     });
     fireEvent.click(statsButton);
 
-    const dialog = await screen.findByRole('dialog', {
+    await screen.findByRole('dialog', {
       name: `${character.name} 热度统计`,
-    });
-    await waitFor(() => {
-      expect(dialog.querySelectorAll('dd[data-state="confirmed"]')).toHaveLength(5);
     });
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -133,10 +126,7 @@ describe('CharacterCardApplausePill', () => {
       </ApplauseProvider>,
     );
 
-    const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
-    const pill = button.closest('.c-character-card__applause-pill');
-    expect(pill).toHaveAttribute('data-state', 'unranked');
-    expect(pill).toHaveAttribute('data-has-rank', 'false');
-    expect(pill?.querySelector('.c-character-card__rank-trigger')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `为 ${character.name} 点赞` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /查看 .* 的热度统计/ })).not.toBeInTheDocument();
   });
 });

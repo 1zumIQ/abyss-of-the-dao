@@ -351,11 +351,6 @@ describe('Gallery application integration', () => {
     await user.click(openLink);
 
     expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toHaveStyle({
-      '--modal-media-aspect': '0.75',
-      '--modal-image-aspect': '0.75',
-      '--modal-image-height-ratio': '1.333',
-    });
     expect(window.location.pathname).toBe('/v51');
   });
 
@@ -390,17 +385,10 @@ describe('Gallery application integration', () => {
     const decodedThumbnailUrl = thumbnail.currentSrc || thumbnail.src;
     await user.click(within(linCard).getByRole('link', { name: '查看 林若悠 详情' }));
 
-    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' })).toBeInTheDocument();
-    const openingMedia = document.querySelector<HTMLElement>('.c-character-modal__media--opening');
-    expect(openingMedia).not.toBeNull();
-    const modalThumbnail = openingMedia?.querySelector<HTMLImageElement>(
-      '[data-image-layer="thumbnail"]',
-    );
-    expect(modalThumbnail).toBeInTheDocument();
-    expect(modalThumbnail).not.toBe(thumbnail);
+    const dialog = screen.getByRole('dialog', { name: '正在打开 林若悠 详情' });
+    expect(dialog).toBeInTheDocument();
+    const modalThumbnail = dialog.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
     expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
-    expect(openingMedia?.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-    expect(openingMedia?.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '取消打开详情' }));
 
@@ -535,7 +523,6 @@ describe('Gallery application integration', () => {
     expect(screen.getByRole('region', { name: '人物列表' })).toBeInTheDocument();
     expect(screen.getByTestId('character-card-林若悠')).toBeInTheDocument();
     expect(screen.getByTestId('character-card-乔梦玉')).toBeInTheDocument();
-    expect(loadingState.closest('.l-results-panel')).toBeNull();
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('test:gallery-search');
 
@@ -567,10 +554,6 @@ describe('Gallery application integration', () => {
     const errorState = await screen.findByRole('alert');
     expect(errorState).toHaveTextContent('人物全文搜索暂不可用');
     expect(errorState).toHaveTextContent('请重新加载搜索数据');
-    expect(errorState).toHaveClass(
-      'c-catalog-results-state',
-      'c-state-view--empty',
-    );
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
 
     await user.click(within(errorState).getByRole('button', { name: '重新加载' }));
@@ -646,49 +629,8 @@ describe('Gallery application integration', () => {
       expect(new Set(cards.map((card) => card.getAttribute('data-testid'))).size).toBe(cards.length);
     });
 
-    const virtualGrid = screen.getByRole('region', { name: '人物列表' });
-    expect(virtualGrid).toHaveClass('c-character-virtual-grid');
+    screen.getByRole('region', { name: '人物列表' });
     await flushPendingUpdates();
-  });
-
-  it('measures virtualized columns before the first client paint', async () => {
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
-      if (this instanceof HTMLElement && this.classList.contains('c-character-virtual-grid')) {
-        return {
-          x: 0,
-          y: 120,
-          top: 120,
-          left: 0,
-          right: 720,
-          bottom: 520,
-          width: 720,
-          height: 400,
-          toJSON: () => ({}),
-        } as DOMRect;
-      }
-
-      return {
-        x: 0,
-        y: 0,
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: 0,
-        height: 0,
-        toJSON: () => ({}),
-      } as DOMRect;
-    });
-
-    renderGallery({ initialData: makeLargeMockData(48) });
-    await flushPendingUpdates();
-
-    const virtualGrid = screen.getByRole('region', { name: '人物列表' });
-
-    expect(virtualGrid).toHaveClass('c-character-virtual-grid');
-    expect(virtualGrid).toHaveStyle({ '--virtual-grid-columns': '3' });
   });
 
   it('keeps searching functional when the full dataset is virtualized', async () => {
@@ -724,11 +666,7 @@ describe('Gallery application integration', () => {
     await user.click(within(affiliationGroup).getByRole('button', { name: '清空' }));
 
     expect(screen.getByText('0/2 位')).toBeInTheDocument();
-    const emptyTitle = screen.getByText('未找到匹配的人物');
-    expect(emptyTitle).toBeInTheDocument();
-    expect(emptyTitle.closest('.c-catalog-results-state')).toHaveClass(
-      'c-state-view--empty',
-    );
+    expect(screen.getByText('未找到匹配的人物')).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
 

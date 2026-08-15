@@ -88,7 +88,6 @@ describe('DashboardCreateAction', () => {
     );
 
     const trigger = screen.getByRole('button', { name: '新建作品' });
-    expect(trigger).toHaveClass('c-mobile-topbar__action--highlight');
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     await flushPendingUpdates();
     expect(screen.getByRole('menu').textContent).toContain('创建 MOD');
@@ -104,18 +103,15 @@ describe('DashboardCreateAction', () => {
 
     const link = screen.getByRole('link', { name: '创建 MOD' });
     expect(link).toHaveAttribute('href', '/workshop/create');
-    expect(link).toHaveClass('c-mobile-topbar__action');
-    expect(link).toHaveClass('c-mobile-topbar__action--highlight');
   });
 
   it('renders no topbar action without any creation permission', () => {
-    const { container } = render(
+    render(
       <MobileShell tabs={[]} title="创作中心" linkComponent={TestLink}>
         <DashboardCreateTopbarAction canCreateDlc={false} canCreateMod={false} />
       </MobileShell>,
     );
-    const leadingActions = container.querySelector('.c-mobile-topbar__leading-actions');
-    expect(leadingActions).not.toBeNull();
-    expect(leadingActions?.innerHTML).toBe('');
+    expect(screen.queryByRole('button', { name: '新建作品' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '创建 MOD' })).not.toBeInTheDocument();
   });
 });

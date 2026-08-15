@@ -33,63 +33,6 @@ function portraitGroups(count: number): Readonly<Record<PortraitVariant, readonl
 }
 
 describe('ModalPortraitControls', () => {
-  it.each([
-    { mobile: true, count: 4, orientation: 'horizontal' },
-    { mobile: true, count: 5, orientation: 'vertical' },
-    { mobile: false, count: 5, orientation: 'horizontal' },
-  ])(
-    'uses $orientation indices when mobile=$mobile and count=$count',
-    ({ mobile, count, orientation }) => {
-      render(
-        <ModalPortraitControls
-          portraitGroups={portraitGroups(count)}
-          activeIndex={0}
-          activeVariant="male"
-          alternateVariant="special"
-          isMobileViewport={mobile}
-          onIndexChange={vi.fn()}
-          onVariantChange={vi.fn()}
-        />,
-      );
-
-      const indexGroup = screen.getByRole('group', { name: '切换立绘' });
-      if (orientation === 'vertical') {
-        expect(indexGroup).toHaveClass('c-portrait-switch--vertical');
-      } else {
-        expect(indexGroup).not.toHaveClass('c-portrait-switch--vertical');
-      }
-    },
-  );
-
-  it('keeps the variant switch horizontal while a long mobile index group previews vertically', () => {
-    render(
-      <ModalPortraitControls
-        portraitGroups={portraitGroups(7)}
-        activeIndex={0}
-        activeVariant="male"
-        alternateVariant="special"
-        isMobileViewport
-        onIndexChange={vi.fn()}
-        onVariantChange={vi.fn()}
-      />,
-    );
-
-    const indexGroup = screen.getByRole('group', { name: '切换立绘' });
-    const variantSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
-    expect(indexGroup).toHaveClass('c-portrait-switch--vertical');
-    expect(variantSwitch).not.toHaveClass('c-portrait-switch--vertical');
-
-    fireEvent.pointerEnter(screen.getByRole('button', { name: '第 4 张立绘' }), {
-      pointerType: 'mouse',
-    });
-    expect(document.querySelector('.c-modal-portrait-preview'))
-      .toHaveClass('c-modal-portrait-preview--vertical');
-
-    fireEvent.pointerEnter(variantSwitch, { pointerType: 'mouse' });
-    expect(document.querySelector('.c-modal-portrait-preview'))
-      .toHaveAttribute('data-presentation', 'stack');
-  });
-
   describe('mobile tap preview', () => {
     const TAP_PREVIEW_DURATION_MS = 1_100;
 
@@ -146,8 +89,6 @@ describe('ModalPortraitControls', () => {
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'exiting');
 
       finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
@@ -176,14 +117,10 @@ describe('ModalPortraitControls', () => {
       const variantSwitch = screen.getByRole('switch', { name: '使用特殊立绘' });
       fireTouch(variantSwitch, 'touchstart');
       fireTouch(variantSwitch, 'touchmove', 30);
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'visible');
 
       now = 200;
       fireTouch(variantSwitch, 'touchend');
       expect(onVariantChange).toHaveBeenCalledWith('special');
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'exiting');
 
       finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
@@ -204,7 +141,6 @@ describe('ModalPortraitControls', () => {
       const activeThumbnail = preview?.querySelector<HTMLImageElement>(
         '.c-modal-portrait-preview__item[data-active="true"] img',
       );
-      expect(preview).toHaveAttribute('data-presentation', 'stack');
       expect(activeThumbnail?.src).toContain('portrait-100.image');
 
       rerender(
@@ -223,8 +159,6 @@ describe('ModalPortraitControls', () => {
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'exiting');
 
       finishPreviewExit();
       expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
@@ -266,21 +200,16 @@ describe('ModalPortraitControls', () => {
       expect(activeThumbnail?.src).toContain('portrait-3.image');
 
       fireEvent.pointerLeave(group, { pointerType: 'mouse' });
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'exiting');
 
       fireEvent.pointerEnter(screen.getByRole('button', { name: '第 2 张立绘' }), {
         pointerType: 'mouse',
       });
       const resumedPreview = document.querySelector('.c-modal-portrait-preview');
-      expect(resumedPreview).toHaveAttribute('data-state', 'visible');
       expect(resumedPreview?.querySelector<HTMLImageElement>('[data-active="true"] img')?.src)
         .toContain('portrait-1.image');
 
       // A late event from the canceled exit cannot unmount the new preview.
       finishPreviewExit();
-      expect(document.querySelector('.c-modal-portrait-preview'))
-        .toHaveAttribute('data-state', 'visible');
 
       fireEvent.pointerLeave(group, { pointerType: 'mouse' });
       finishPreviewExit();

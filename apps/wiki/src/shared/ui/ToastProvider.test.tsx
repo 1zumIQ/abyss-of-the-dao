@@ -35,7 +35,6 @@ describe('ToastProvider', () => {
       fireEvent.click(screen.getByRole('button', { name: 'show toast' }));
 
       const toast = screen.getByRole('status');
-      expect(toast).toHaveClass('c-toast');
       expect(toast).toHaveAttribute('data-tone', 'success');
       expect(toast).toHaveTextContent('保存成功');
 
@@ -59,7 +58,6 @@ describe('ToastProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'show error toast' }));
 
     const toast = screen.getByRole('alert');
-    expect(toast).toHaveClass('c-toast');
     expect(toast).toHaveAttribute('data-tone', 'error');
     expect(toast).toHaveTextContent('保存失败');
     expect(toast).not.toHaveAttribute('aria-live');

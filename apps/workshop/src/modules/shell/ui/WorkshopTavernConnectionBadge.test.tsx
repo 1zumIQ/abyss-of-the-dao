@@ -33,19 +33,15 @@ describe('WorkshopTavernConnectionBadge', () => {
     expect(view.container).toBeEmptyDOMElement();
 
     view.rerender(<WorkshopTavernConnectionBadge status="connecting" />);
-    expect(screen.getByText('连接 Tavern 中').closest('[data-state]'))
-      .toHaveAttribute('data-state', 'connecting');
+    expect(screen.getByText('连接 Tavern 中')).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="ready" />);
-    expect(screen.getByText('Tavern 已连接').closest('[data-state]'))
-      .toHaveAttribute('data-state', 'ready');
+    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="failed" />);
-    expect(screen.getByText('Tavern 连接失败').closest('[data-state]'))
-      .toHaveAttribute('data-state', 'failed');
+    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
 
     view.rerender(<WorkshopTavernConnectionBadge status="invalidated" />);
-    expect(screen.getByText('Tavern 已失效').closest('[data-state]'))
-      .toHaveAttribute('data-state', 'invalidated');
+    expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
   });
 });

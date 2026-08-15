@@ -54,16 +54,13 @@ describe('fortune route page', () => {
 
   it('renders server-provided fortune data on the first render', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
-    const { container } = render(
+    render(
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
         {page}
       </MobileShell>,
     );
 
-    expect(screen.getByRole('main', { name: '气运库' })).toHaveClass('c-character-detail');
-    expect(container.querySelector('.c-fortune-page__shell')).toHaveClass('c-character-detail__shell');
-    expect(container.querySelector('.c-fortune-directory')).toBeInTheDocument();
-    expect(container.querySelector('.c-fortune-page__reader')).toHaveClass('c-character-detail__reader-panel');
+    expect(screen.getByRole('main', { name: '气运库' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '搜索气运' })).toBeInTheDocument();
     expect(screen.queryByText('正在整理气运库')).not.toBeInTheDocument();
 

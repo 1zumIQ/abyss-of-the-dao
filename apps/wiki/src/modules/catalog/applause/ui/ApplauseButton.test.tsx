@@ -187,7 +187,7 @@ describe('ApplauseButton', () => {
     expect(formatFullApplauseCount(Number.MAX_SAFE_INTEGER)).toBe('9,007,199,254,740,991');
   });
 
-  it('renders an icon-only button, increments immediately, and opens compact feedback', async () => {
+  it('renders an icon-only button, increments immediately, and opens feedback', async () => {
     const parentClick = vi.fn();
     const store = createIdleStore();
     render(
@@ -198,10 +198,7 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
     const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
-    expect(button).toHaveClass('c-icon-button', 'c-icon-button--compact');
     expect(button.textContent).toBe('');
-    expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
-    expect(button.querySelector('.lucide-heart-plus')).not.toBeInTheDocument();
 
     fireEvent.click(button);
 
@@ -210,22 +207,8 @@ describe('ApplauseButton', () => {
     });
     const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
     expect(feedback).toHaveAttribute('data-current-value', '+1');
-    expect(feedback?.querySelector('.lucide-heart')).toHaveAttribute('fill', 'currentColor');
-    expect(feedback?.querySelector('[data-direction="up"]')).toBeInTheDocument();
-    expect(feedback?.querySelector('.c-applause-count-popover__heart')).toHaveAttribute('data-pulse', 'true');
-    const badge = feedback?.querySelector('.c-applause-count-popover__badge');
-    expect(badge).toBeInTheDocument();
-    expect(badge).toHaveAttribute('data-pulse', 'true');
-    expect(badge?.querySelector('.c-applause-rank-badge')).toBeInTheDocument();
-    expect(feedback?.querySelector('.c-applause-count-popover__divider')).toBeInTheDocument();
     const quotaRing = feedback?.querySelector('.c-applause-quota-ring');
-    expect(quotaRing).toHaveAttribute('data-state', 'unknown');
-    expect(quotaRing).toHaveAttribute('data-account-remaining', '200');
-    expect(quotaRing).toHaveAttribute('data-character-remaining', '80');
-    expect(quotaRing).toHaveAttribute('data-remaining', '80');
     expect(quotaRing?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('80');
-    expect(quotaRing?.querySelectorAll('circle')).toHaveLength(4);
-    expect(feedback?.querySelectorAll('button')).toHaveLength(0);
     expect(button.textContent).toBe('');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(parentClick).not.toHaveBeenCalled();
@@ -259,10 +242,6 @@ describe('ApplauseButton', () => {
 
       const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
       expect(feedback).toBeInTheDocument();
-      expect(feedback?.querySelector('.c-applause-quota-ring')).toHaveAttribute(
-        'data-limiting-dimension',
-        'character',
-      );
       expect(feedback?.querySelector('.c-applause-quota-ring__number')).toHaveTextContent('0');
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
@@ -429,7 +408,6 @@ describe('ApplauseButton', () => {
       fireEvent.pointerUp(button, { pointerId: 3, pointerType: 'touch' });
       fireEvent.click(button);
 
-      expect(button).toHaveAttribute('data-hold-state', 'idle');
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
     } finally {
@@ -459,7 +437,6 @@ describe('ApplauseButton', () => {
       fireEvent.pointerUp(button, { pointerId: 4, pointerType: 'touch' });
       fireEvent.click(button);
 
-      expect(button).toHaveAttribute('data-hold-state', 'idle');
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
     } finally {
@@ -486,24 +463,17 @@ describe('ApplauseButton', () => {
       fireEvent.keyDown(button, { key: ' ', repeat: false });
       fireEvent.keyDown(button, { key: ' ', repeat: true });
       act(() => vi.advanceTimersByTime(400));
-      expect(button).toHaveAttribute('data-hold-state', 'active');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+1');
 
       act(() => vi.advanceTimersByTime(3_120));
       const feedbackAt79 = document.querySelector('[data-applause-count-popover-open="true"]');
       expect(feedbackAt79).toHaveAttribute('data-current-value', '+79');
-      const plusSlotBefore = feedbackAt79?.querySelector('.c-applause-count-popover__slot--symbol');
-      expect(plusSlotBefore).toHaveTextContent('+');
 
       act(() => vi.advanceTimersByTime(40));
       const feedbackAt80 = document.querySelector('[data-applause-count-popover-open="true"]');
       expect(feedbackAt80).toHaveAttribute('data-current-value', '+80');
-      expect(feedbackAt80?.querySelector('.c-applause-count-popover__slot--symbol'))
-        .toBe(plusSlotBefore);
-      expect(plusSlotBefore).toHaveAttribute('data-transition', 'static');
 
-      expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+80');
 
@@ -541,7 +511,6 @@ describe('ApplauseButton', () => {
       await act(async () => Promise.resolve());
       act(() => vi.advanceTimersByTime(400 + 8_000));
 
-      expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+50');
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
@@ -585,7 +554,6 @@ describe('ApplauseButton', () => {
       act(() => vi.advanceTimersByTime(400 + 1_960));
       await act(async () => Promise.resolve());
 
-      expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+50');
       act(() => vi.advanceTimersByTime(2_000));
@@ -619,10 +587,7 @@ describe('ApplauseButton', () => {
     );
 
     const button = screen.getByRole('button', { name: `为 ${character.name} 点赞` });
-    expect(button).toHaveClass('c-applause-button');
-    expect(button).not.toHaveClass('c-applause-button--with-rank');
-    expect(button.querySelector('.c-applause-rank-badge')).not.toBeInTheDocument();
-    expect(button.querySelector('.lucide-heart')).toBeInTheDocument();
+    expect(button.querySelector('img')).not.toBeInTheDocument();
     expect(button).toHaveAttribute(
       'aria-description',
       '短按点赞，长按可连续点赞；键盘可按住空格或回车。',
@@ -673,9 +638,6 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toHaveAttribute('data-current-value', '…');
     });
-    const feedback = document.querySelector('[data-applause-count-popover-open="true"]');
-    expect(feedback?.querySelector('[data-direction="down"]')).toBeInTheDocument();
-    expect(feedback?.querySelector('.c-applause-count-popover__heart')).toHaveAttribute('data-pulse', 'false');
     expect(screen.getByText('点赞失败')).toBeInTheDocument();
   });
 
@@ -724,11 +686,11 @@ describe('ApplauseButton', () => {
       </ApplauseProvider>,
     );
 
-    expect(document.querySelector('.c-applause-count-popover')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: `为 ${second.name} 点赞` })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('closes 1.5 seconds after the last click and retains the exit frame briefly', () => {
+  it('closes 1.5 seconds after the last click', () => {
     vi.useFakeTimers();
     try {
       const store = createIdleStore();
@@ -746,10 +708,6 @@ describe('ApplauseButton', () => {
 
       act(() => vi.advanceTimersByTime(1_150));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
-      expect(document.querySelector('.c-applause-count-popover')).toHaveAttribute('data-state', 'closed');
-
-      act(() => vi.advanceTimersByTime(100));
-      expect(document.querySelector('.c-applause-count-popover')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

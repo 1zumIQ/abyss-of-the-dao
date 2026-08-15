@@ -127,8 +127,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         generation: 1,
       });
     });
-    expect(screen.getByText('Tavern 已连接').closest('[data-state]'))
-      .toHaveAttribute('data-state', 'ready');
+    expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
 
     act(() => {
       fixture.publish({

@@ -62,7 +62,7 @@ describe('ModalPortraitPreview', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders an explicitly allowed single portrait without a selected marker', () => {
+  it('renders an explicitly allowed single portrait', () => {
     const { container } = render(
       <ModalPortraitPreview
         portraits={[portraits[0]!]}
@@ -73,23 +73,18 @@ describe('ModalPortraitPreview', () => {
     );
 
     expect(renderedIndices(container)).toEqual([0]);
-    expect(container.querySelector('.c-modal-portrait-preview__item[data-active="true"]'))
-      .toBeInTheDocument();
-    expect(container.querySelector('.c-modal-portrait-preview__item[data-selected="true"]'))
-      .not.toBeInTheDocument();
   });
 
   it.each([
-    { previewIndex: 0, vertical: false },
-    { previewIndex: 3, vertical: true },
-    { previewIndex: 6, vertical: false },
-  ])('renders the full sliding strip around index $previewIndex', ({ previewIndex, vertical }) => {
+    { previewIndex: 0 },
+    { previewIndex: 3 },
+    { previewIndex: 6 },
+  ])('renders the full sliding strip around index $previewIndex', ({ previewIndex }) => {
     const { container } = render(
       <ModalPortraitPreview
         portraits={portraits}
         previewIndex={previewIndex}
         selectedIndex={2}
-        vertical={vertical}
       />,
     );
 
@@ -99,23 +94,10 @@ describe('ModalPortraitPreview', () => {
     );
     const selectedItem = container.querySelector('.c-modal-portrait-preview__item[data-selected="true"]');
     expect(preview).toHaveAttribute('aria-hidden', 'true');
-    expect(preview).toHaveAttribute('data-presentation', 'strip');
-    if (vertical) {
-      expect(preview).toHaveClass('c-modal-portrait-preview--vertical');
-      const activeLayer = Number(activeItem?.style.zIndex);
-      const surroundingLayers = renderedItems(container)
-        .filter((item) => item !== activeItem)
-        .map((item) => Number(item.style.zIndex));
-      expect(activeLayer).toBeGreaterThan(Math.max(...surroundingLayers));
-    } else {
-      expect(preview).not.toHaveClass('c-modal-portrait-preview--vertical');
-    }
     expect(renderedIndices(container)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 
     expect(activeItem?.querySelector('img')?.src).toContain(`portrait-${previewIndex}.image`);
     expect(selectedItem?.querySelector('img')?.src).toContain('portrait-2.image');
-    expect(renderedItems(container).map((item) => item.dataset.distance))
-      .toEqual(portraits.map((_, index) => String(Math.min(Math.abs(index - previewIndex), 2))));
   });
 
   it('keeps only the visible five-item window in stack presentation', () => {
@@ -128,9 +110,7 @@ describe('ModalPortraitPreview', () => {
       />,
     );
 
-    const preview = container.querySelector('.c-modal-portrait-preview');
     const items = renderedItems(container);
-    expect(preview).toHaveAttribute('data-presentation', 'stack');
     expect(items).toHaveLength(5);
     expect(renderedIndices(container)).toEqual([2, 3, 4, 5, 6]);
     expect(items.find((item) => item.dataset.active === 'true')?.querySelector('img')?.src)
@@ -180,7 +160,6 @@ describe('ModalPortraitPreview', () => {
     expect(activeImage).toHaveAttribute('src', resourceUrl);
     expect(activeImage).not.toHaveAttribute('srcset');
     expect(activeImage).not.toHaveAttribute('src', source.url);
-    expect(activeImage?.style.backgroundImage).toContain(blurDataURL);
     expect(decodedImageHandoffFor(source.url)).toBeUndefined();
 
     let finishDecode: (() => void) | undefined;

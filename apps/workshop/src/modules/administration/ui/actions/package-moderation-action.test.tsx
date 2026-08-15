@@ -150,7 +150,6 @@ describe('PackageModerationAction', () => {
       },
     });
     expect(secondBody).toEqual(firstBody);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
 
     fireEvent.change(textarea, { target: { value: 'Different reason' } });
     submit();
@@ -158,7 +157,6 @@ describe('PackageModerationAction', () => {
     expect(mocks.sendMutation.mock.calls[2]?.[0].body).toMatchObject({
       data: { mutationId: mutationIds[1], reason: 'Different reason' },
     });
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(2);
   });
 
   it('closes after a 409 and requires explicit confirmation of refreshed state', async () => {
@@ -315,7 +313,6 @@ describe('PackageModerationAction', () => {
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
-    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
   });
 });

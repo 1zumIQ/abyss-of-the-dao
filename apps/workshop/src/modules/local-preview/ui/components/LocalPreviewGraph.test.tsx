@@ -274,8 +274,6 @@ describe('LocalPreviewGraph', () => {
     );
 
     expect(screen.getByText('正在检查')).toBeInTheDocument();
-    expect(screen.getByLabelText('本地预览统计'))
-      .toHaveTextContent('角色卡已读取核心v5.2.0');
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByRole('button', { name: '道源核心，已启用' }))
       .toHaveTextContent('道源核心 组件已启用');

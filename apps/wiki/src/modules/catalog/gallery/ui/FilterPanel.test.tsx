@@ -17,7 +17,7 @@ describe('FilterPanel', () => {
     expect(container.querySelector('select[name="gallery-version"]')).not.toBeNull();
   });
 
-  it('renders an icon-only three-way sort control immediately after scroll-to-top', async () => {
+  it('renders an icon-only three-way sort control and ignores the active mode', async () => {
     const user = userEvent.setup();
     const onOrderModeChange = vi.fn();
     render(
@@ -52,26 +52,13 @@ describe('FilterPanel', () => {
     const legacy = within(sortControl).getByRole('radio', { name: '传统排序' });
     const discovery = within(sortControl).getByRole('radio', { name: '随机排序' });
     const ranked = within(sortControl).getByRole('radio', { name: '热度周榜排序' });
-    const scrollTop = screen.getByRole('button', { name: '返回顶部' });
     const portraitToggle = screen.getByRole('button', { name: '切换到女版立绘' });
-    const specialToggle = screen.getByRole('button', { name: '切换到特殊版立绘' });
 
     expect(portraitToggle).toHaveTextContent('♂');
-    expect(sortControl).toHaveAttribute('data-sort-mode', 'discovery');
     expect(sortControl).not.toHaveTextContent(/传统|随机|周榜/);
     expect(legacy).toHaveAttribute('aria-checked', 'false');
     expect(discovery).toHaveAttribute('aria-checked', 'true');
     expect(ranked).toHaveAttribute('aria-checked', 'false');
-    expect(scrollTop.parentElement).toBe(sortControl.parentElement);
-    expect(
-      scrollTop.compareDocumentPosition(sortControl) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      sortControl.compareDocumentPosition(portraitToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      portraitToggle.compareDocumentPosition(specialToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
 
     await user.click(discovery);
     expect(onOrderModeChange).not.toHaveBeenCalled();

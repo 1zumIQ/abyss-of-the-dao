@@ -41,8 +41,6 @@ describe('GalleryFilterControls', () => {
     );
 
     const footer = screen.getByRole('button', { name: '完成' }).parentElement;
-    expect(footer).toHaveClass('c-filter-sheet__footer--gallery');
-    expect(footer?.previousElementSibling).toHaveClass('c-filter-sheet__body');
     expect(footer).toContainElement(screen.getByRole('button', { name: '重置条件' }));
     expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
 

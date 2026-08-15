@@ -21,12 +21,11 @@ describe('ApplauseRankBadge', () => {
     expect(resolveApplauseRankBadgeVisual(undefined, 'failed')).toEqual({ state: 'failed' });
   });
 
-  it('serves the 2x glyph set and a shadow level for hero placements', () => {
+  it('serves the 2x glyph set for hero placements', () => {
     const { container } = render(
       <ApplauseRankBadge
         visual={{ state: 'ranked', tier: 'rank-1', rank: 1 }}
         resolution="2x"
-        shadow="lg"
       />,
     );
 
@@ -34,7 +33,6 @@ describe('ApplauseRankBadge', () => {
       'src',
       '/rank-logos/runtime/2x/rank-1.webp',
     );
-    expect(container.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-shadow', 'lg');
   });
 
   it.each([
@@ -50,7 +48,6 @@ describe('ApplauseRankBadge', () => {
 
     const badge = container.querySelector('.c-applause-rank-badge');
     expect(badge).toHaveAttribute('aria-hidden', 'true');
-    expect(badge).toHaveAttribute('data-tier', tier);
     expect(container.querySelector('img')).toHaveAttribute('src', src);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
@@ -64,7 +61,6 @@ describe('ApplauseRankBadge', () => {
       <ApplauseRankBadge visual={{ state }} />,
     );
 
-    expect(container.querySelector('.c-applause-rank-badge')).toHaveAttribute('data-state', state);
     expect(container.querySelector('img')).not.toBeInTheDocument();
     expect(container.querySelector('.c-applause-rank-badge__neutral')).toHaveTextContent(text);
   });

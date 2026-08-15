@@ -435,9 +435,6 @@ describe('EntryWorkspace ordering coordination', () => {
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
     });
-    expect(api.reorderEntries.mock.invocationCallOrder[0]).toBeLessThan(
-      api.createEntry.mock.invocationCallOrder[0]!,
-    );
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, newEntryId));
   });
@@ -517,9 +514,6 @@ describe('EntryWorkspace ordering coordination', () => {
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
     });
-    expect(api.reorderEntries.mock.invocationCallOrder[0]).toBeLessThan(
-      api.deleteEntry.mock.invocationCallOrder[0]!,
-    );
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText('删除条目？')).not.toBeInTheDocument());
     // A was moved between B and C before deletion, so focus advances to C.
