@@ -64,6 +64,8 @@ export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> 
   handoff?: DecodedImageHandoff;
   /** Keeps the decoded thumbnail mounted as a compositor-safe backing layer. */
   preserveThumbnail?: boolean;
+  /** Presents the decoded backing resource before mounting the full-size image. */
+  deferOriginal?: boolean;
   fill?: boolean;
   fallback?: ReactNode;
   loadingFallback?: ReactNode;
@@ -229,6 +231,7 @@ export function createImageComponents(
       source,
       handoff,
       preserveThumbnail = false,
+      deferOriginal = false,
       fill = false,
       fallback = null,
       loadingFallback = null,
@@ -282,8 +285,8 @@ export function createImageComponents(
               {...(handoffResource ? {} : placeholderFor(source))}
               key={`thumbnail:${sourceUrl}:${handoffResource ?? deterministicThumbnailResource ?? 'optimized'}`}
               src={handoffResource ?? deterministicThumbnailResource ?? sourceUrl}
-              alt=""
-              aria-hidden="true"
+              alt={deferOriginal ? alt : ''}
+              aria-hidden={deferOriginal ? undefined : 'true'}
               className={className}
               style={style}
               sizes={thumbnailDimensions ? undefined : '16rem'}
@@ -307,29 +310,31 @@ export function createImageComponents(
             />
           ) : null}
           {!originalLoaded && !thumbnailLoaded ? loadingFallback : null}
-          <Image
-            {...imageProps}
-            {...sourceSizing(source, fill)}
-            ref={ref}
-            key={`original:${sourceUrl}`}
-            src={sourceUrl}
-            alt={alt}
-            className={className}
-            style={originalStyle}
-            unoptimized
-            loading="eager"
-            decoding="async"
-            fetchPriority="high"
-            data-image-layer="original"
-            onLoad={(event) => {
-              setLoadedOriginalSource(sourceUrl);
-              onLoad?.(event);
-            }}
-            onError={(event) => {
-              setFailedOriginalSource(sourceUrl);
-              onError?.(event);
-            }}
-          />
+          {!deferOriginal || thumbnailFailed ? (
+            <Image
+              {...imageProps}
+              {...sourceSizing(source, fill)}
+              ref={ref}
+              key={`original:${sourceUrl}`}
+              src={sourceUrl}
+              alt={alt}
+              className={className}
+              style={originalStyle}
+              unoptimized
+              loading="eager"
+              decoding="async"
+              fetchPriority="high"
+              data-image-layer="original"
+              onLoad={(event) => {
+                setLoadedOriginalSource(sourceUrl);
+                onLoad?.(event);
+              }}
+              onError={(event) => {
+                setFailedOriginalSource(sourceUrl);
+                onError?.(event);
+              }}
+            />
+          ) : null}
         </>
       );
     },

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { type CSSProperties, type MouseEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, type MouseEvent, type TouchEvent as ReactTouchEvent, type UIEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { ActionDrawer } from '@/shared/ui/ActionDrawer';
@@ -15,6 +15,7 @@ import {
   hasSpecialPortraitVariant,
   normalizePortraitVariant,
   type CharacterRecord,
+  type PortraitAsset,
   type PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
 import { characterPath } from '@daoyuan/catalog/character/routes';
@@ -48,12 +49,7 @@ import { ShareButton } from '@/modules/catalog/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { resolvePreferredPortraitVariant } from '@/modules/catalog/preferences/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
-import {
-  formatModalMediaAspect,
-  getInitialModalImageAspect,
-  getInitialModalMediaAspect,
-  type ModalMediaStyle,
-} from '@/modules/catalog/modal/client';
+import { getModalMediaStyle } from '@/modules/catalog/modal/client';
 import {
   cleanModalRoutePath,
 } from '@/modules/catalog/modal/routes';
@@ -268,12 +264,14 @@ function CharacterModalShellContent({
       fallbackShouldShare: fallbackPortraitShouldShare,
     })
   ));
-  const [portraitIndex, setPortraitIndex] = useState(0);
-  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, portraitIndex);
+  const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, 0);
   const sharePortraitVariant = portraitState.explicitVariant;
+  const startPortraitThumbnailPrefetch = useEffectEvent(() => (
+    prefetchCharacterPortraitThumbnails(character.portraits, portrait?.url)
+  ));
   useEffect(() => {
-    prefetchCharacterPortraitThumbnails(character.portraits, portrait?.url);
-  }, [character.portraits, portrait?.url]);
+    return startPortraitThumbnailPrefetch();
+  }, [character.portraits]);
   const characterRoutePath = useMemo(() => (
     characterPathWithPortrait(version, character.name, sharePortraitVariant)
   ), [character.name, sharePortraitVariant, version]);
@@ -291,9 +289,6 @@ function CharacterModalShellContent({
   ), [availableVersions]);
   const characterFrameStateKey = `${version}:${character.id}:${character.name}`;
   const [previousCharacterStateKey, setPreviousCharacterStateKey] = useState(characterFrameStateKey);
-  const portraitSize = portrait
-    ? { width: portrait.width, height: portrait.height }
-    : undefined;
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
   const [isCollapsing, setIsCollapsing] = useState(false);
@@ -304,6 +299,7 @@ function CharacterModalShellContent({
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [previewPortrait, setPreviewPortrait] = useState<PortraitAsset>();
   const [isPreviewClosing, setIsPreviewClosing] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -353,7 +349,6 @@ function CharacterModalShellContent({
 
   if (characterFrameStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterFrameStateKey);
-    setPortraitIndex(0);
     setIsCollapsed(false);
     setIsExpanding(false);
     setIsCollapsing(false);
@@ -364,6 +359,7 @@ function CharacterModalShellContent({
     setIsStatsOpen(false);
     setSharedMessageDismissSignal((signal) => signal + 1);
     setIsPreviewOpen(false);
+    setPreviewPortrait(undefined);
     setIsPreviewClosing(false);
     setIsZoomed(false);
     setPan({ x: 0, y: 0 });
@@ -441,12 +437,19 @@ function CharacterModalShellContent({
       currentUrlPortrait: variant,
       normalizedUrlPortrait: variant,
     });
-    setPortraitIndex(0);
     replacePortraitSearchParam(variant);
   }, []);
 
-  const changePortraitIndex = useCallback((index: number) => {
-    setPortraitIndex(index);
+  const changeActivePortrait = useCallback((nextPortrait: PortraitAsset) => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const style = getModalMediaStyle(nextPortrait);
+    dialog.style.setProperty('--modal-media-aspect', style['--modal-media-aspect']);
+    dialog.style.setProperty('--modal-image-aspect', style['--modal-image-aspect']);
+    dialog.style.setProperty(
+      '--modal-image-height-ratio',
+      style['--modal-image-height-ratio'],
+    );
   }, []);
 
   const replaceModalRouteAfterSwipe = useCallback((path: string, direction: 'next' | 'previous') => {
@@ -931,7 +934,7 @@ function CharacterModalShellContent({
     closePreview();
   }, [closePreview, dismissSharedMessagePopover, setIsActionDrawerOpen, setIsStatsOpen]);
 
-  const openImagePreview = useCallback(() => {
+  const openImagePreview = useCallback((selectedPortrait: PortraitAsset) => {
     setIsStatsOpen(false);
     setIsActionDrawerOpen(false);
     closeIncompatibleOverlays();
@@ -940,6 +943,7 @@ function CharacterModalShellContent({
       window.clearTimeout(previewCloseTimeoutRef.current);
       previewCloseTimeoutRef.current = null;
     }
+    setPreviewPortrait(selectedPortrait);
     setIsPreviewClosing(false);
     setIsPreviewOpen(true);
   }, [closeIncompatibleOverlays, setIsActionDrawerOpen, setIsPreviewOpen, setIsStatsOpen]);
@@ -1080,13 +1084,7 @@ function CharacterModalShellContent({
   const desktopNavigationHidden = isMobileViewport;
   const shareFragment = selectedShareFragment?.trim();
   const isFragmentShare = Boolean(shareFragment);
-  const mediaAspect = getInitialModalMediaAspect(portraitSize);
-  const imageAspect = getInitialModalImageAspect(portraitSize);
-  const mediaStyle: ModalMediaStyle = {
-    '--modal-media-aspect': formatModalMediaAspect(mediaAspect),
-    '--modal-image-aspect': formatModalMediaAspect(imageAspect),
-    '--modal-image-height-ratio': formatModalMediaAspect(1 / imageAspect),
-  };
+  const mediaStyle = getModalMediaStyle(portrait);
   const fgStyle: CSSProperties = isMobileViewport && (
     isDraggingCard
     || animState === 'is-resetting'
@@ -1278,8 +1276,7 @@ function CharacterModalShellContent({
             activePortraitVariant={portraitState.activeVariant}
             sharePortraitVariant={sharePortraitVariant}
             onPortraitVariantChange={changePortraitVariant}
-            activePortraitIndex={portraitIndex}
-            onPortraitIndexChange={changePortraitIndex}
+            onActivePortraitChange={changeActivePortrait}
           />
         </section>
         {surfacePolicy.supportsSequentialCharacterNavigation ? (
@@ -1330,7 +1327,7 @@ function CharacterModalShellContent({
           <ChevronUp aria-hidden="true" className="c-character-modal__mobile-scroll-arrow" />
         </button>
       ) : null}
-      {isPreviewOpen && portrait ? (
+      {isPreviewOpen && previewPortrait ? (
         <div
           ref={previewRef}
           className={isPreviewClosing ? 'c-image-preview-overlay is-closing' : 'c-image-preview-overlay'}
@@ -1366,8 +1363,8 @@ function CharacterModalShellContent({
             }}
           >
             <ProgressiveImage
-              key={portrait.url}
-              source={portrait}
+              key={previewPortrait.url}
+              source={previewPortrait}
               alt={character.name}
               className={`c-image-preview-overlay__img ${isZoomed ? 'is-zoomed' : ''} ${isDragging ? 'is-dragging' : ''}`}
               fallback={(

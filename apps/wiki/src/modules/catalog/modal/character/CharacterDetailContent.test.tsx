@@ -1,7 +1,12 @@
+import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type {
+  CharacterRecord,
+  PortraitAsset,
+  PortraitVariant,
+} from '@daoyuan/catalog/character/domain';
 import { SearchHighlightProvider } from '@/shared/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
@@ -78,7 +83,11 @@ const han = {
 } satisfies CharacterRecord;
 
 const suDefaultPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default.webp');
-const suSecondDefaultPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default-2.webp');
+const suSecondDefaultPortrait = {
+  ...portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-default-2.webp'),
+  width: 600,
+  height: 1_200,
+};
 const suSpecialPortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/su-special.webp');
 const su = {
   ...lin,
@@ -94,6 +103,27 @@ const su = {
     special: [suSpecialPortrait],
   },
 } satisfies CharacterRecord;
+
+function ActivePortraitHarness({ variant }: { variant: PortraitVariant }) {
+  const [activePortraitUrl, setActivePortraitUrl] = useState('');
+  const reportActivePortrait = useCallback((activePortrait: PortraitAsset) => {
+    setActivePortraitUrl(activePortrait.url);
+  }, []);
+
+  return (
+    <>
+      <output data-testid="active-portrait-url">{activePortraitUrl}</output>
+      <CharacterDetailContent
+        character={su}
+        version="v52"
+        navigationCharacters={[su]}
+        favorite={false}
+        activePortraitVariant={variant}
+        onActivePortraitChange={reportActivePortrait}
+      />
+    </>
+  );
+}
 
 describe('CharacterDetailContent', () => {
   afterEach(() => {
@@ -133,7 +163,9 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const thumbnail = document.querySelector<HTMLImageElement>('[data-image-layer="thumbnail"]');
+    const thumbnail = screen.getAllByRole('presentation', { hidden: true }).find((image) => (
+      image.getAttribute('src') === decodedThumbnailUrl
+    ));
     const original = screen.getByRole('img', { name: handoffCharacter.name });
     expect(thumbnail).toHaveAttribute('src', decodedThumbnailUrl);
     expect(original).toHaveAttribute('src', handoffPortrait.url);
@@ -469,6 +501,18 @@ describe('CharacterDetailContent', () => {
     );
 
     expect(screen.getByRole('img', { name: '苏千媚' })).toHaveAttribute('src', suSecondDefaultPortrait.url);
+  });
+
+  it('reports the reset portrait after switching variants from a non-first image', () => {
+    const { rerender } = render(<ActivePortraitHarness variant="male" />);
+    const activePortrait = screen.getByTestId('active-portrait-url');
+    expect(activePortrait).toHaveTextContent(suDefaultPortrait.url);
+
+    fireEvent.click(screen.getByRole('button', { name: '第 2 张立绘' }));
+    expect(activePortrait).toHaveTextContent(suSecondDefaultPortrait.url);
+
+    rerender(<ActivePortraitHarness variant="special" />);
+    expect(activePortrait).toHaveTextContent(suSpecialPortrait.url);
   });
 
   it('clears a hover preview when in-modal navigation switches the character', () => {

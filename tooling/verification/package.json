@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./android-modal/display-analysis": "./android-modal/display-analysis.ts",
     "./module-boundaries/config": "./module-boundaries/config.ts",
     "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
@@ -14,7 +15,7 @@
     "validate:module-boundaries": "tsx module-boundaries/cli.ts",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint module-boundaries tests vitest.config.ts --max-warnings=0"
+    "lint": "eslint android-modal module-boundaries tests vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

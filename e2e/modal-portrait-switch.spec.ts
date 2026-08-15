@@ -14,6 +14,7 @@ const MOBILE_VIEWPORT = { width: 390, height: 844 };
 async function openTargetModal(
   page: Page,
   viewport = MOBILE_VIEWPORT,
+  targetName = TARGET_NAME,
 ): Promise<Locator> {
   await page.setViewportSize(viewport);
   await page.goto('/v53');
@@ -21,14 +22,14 @@ async function openTargetModal(
   const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   if (await searchButton.isVisible()) await searchButton.click();
-  await searchbox.fill(TARGET_NAME);
-  await page.waitForURL(`**/v53?q=${encodeURIComponent(TARGET_NAME)}`);
+  await searchbox.fill(targetName);
+  await page.waitForURL(`**/v53?q=${encodeURIComponent(targetName)}`);
 
-  const card = page.getByTestId(`character-card-${TARGET_NAME}`);
+  const card = page.getByTestId(`character-card-${targetName}`);
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await card.getByRole('link', { name: `查看 ${TARGET_NAME} 详情` }).click();
+  await card.getByRole('link', { name: `查看 ${targetName} 详情` }).click();
 
-  const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
+  const dialog = page.getByRole('dialog', { name: targetName, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -339,18 +340,23 @@ test('reduced motion settles portrait layout by the next painted frame', async (
   expectInsideViewport(await readBox(dialog, 'reduced-motion dialog'), MOBILE_VIEWPORT);
 });
 
-test('mobile taps switch both portrait index and portrait variant', async ({ page }) => {
-  const dialog = await openTargetModal(page);
-  const image = dialog.getByRole('img', { name: TARGET_NAME });
+test('variant selection resets both portrait index and visible geometry', async ({ page }) => {
+  const geometryTargetName = '桃夭诺';
+  const dialog = await openTargetModal(page, MOBILE_VIEWPORT, geometryTargetName);
+  const image = dialog.getByRole('img', { name: geometryTargetName });
   const portraits = dialog
     .getByRole('group', { name: '切换立绘' })
     .getByRole('button', { name: /^第 \d+ 张立绘$/ });
-  const thirdPortrait = portraits.nth(2);
+  const secondPortrait = portraits.nth(1);
   const initialSource = await image.getAttribute('src');
+  const initialBox = await readBox(dialog, 'first portrait dialog');
 
-  await tap(page, thirdPortrait);
-  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  await tap(page, secondPortrait);
+  await expect(secondPortrait).toHaveAttribute('aria-pressed', 'true');
   await expectPortraitSourceChange(image, initialSource);
+  await page.waitForTimeout(400);
+  const nonFirstBox = await readBox(dialog, 'non-first portrait dialog');
+  expect(Math.abs(nonFirstBox.height - initialBox.height)).toBeGreaterThan(1);
 
   const variant = dialog.getByRole('switch', { name: /使用.+立绘/ });
   const portraitSource = await image.getAttribute('src');
@@ -358,4 +364,10 @@ test('mobile taps switch both portrait index and portrait variant', async ({ pag
   await tap(page, variant);
   await expect(variant).not.toHaveAttribute('aria-checked', initialVariant ?? 'false');
   await expectPortraitSourceChange(image, portraitSource);
+  await page.waitForTimeout(400);
+  const variantBox = await readBox(dialog, 'variant first portrait dialog');
+
+  expect(Math.abs(variantBox.height - nonFirstBox.height)).toBeGreaterThan(1);
+  expect(Math.abs(variantBox.height - initialBox.height))
+    .toBeLessThan(Math.abs(nonFirstBox.height - initialBox.height));
 });

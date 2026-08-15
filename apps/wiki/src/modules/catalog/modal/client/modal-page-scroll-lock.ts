@@ -11,6 +11,7 @@ export type DeferredModalCleanup = {
 type ModalPageScrollLockState = {
   cancelSettle?: () => void;
   count: number;
+  repinPageScroll: () => void;
   stopPinning: () => void;
   previousBodyOverflow: string;
   previousDocumentOverflow: string;
@@ -76,8 +77,8 @@ export function lockModalPageScroll(): () => void {
     //   scroll restores and re-pins never animate;
     // - `overflow: clip` suppresses scroll overflow without creating a new
     //   scroll container, preserving the page's sticky header and directory;
-    // - re-pinning on scroll events and on every frame absorbs any residual
-    //   movement before it can paint.
+    // - event-driven re-pinning absorbs residual movement without reserving a
+    //   main-thread callback for every modal animation frame.
     document.documentElement.style.scrollBehavior = 'auto';
     document.body.style.minHeight = `${Math.ceil(lockedScrollY + window.innerHeight)}px`;
 
@@ -86,18 +87,14 @@ export function lockModalPageScroll(): () => void {
         window.scrollTo({ top: lockedScrollY, left: lockedScrollX, behavior: 'instant' });
       }
     };
-    const keepPageScrollPinnedEveryFrame = () => {
-      keepPageScrollPinned();
-      pinFrameId = window.requestAnimationFrame(keepPageScrollPinnedEveryFrame);
-    };
-    let pinFrameId = window.requestAnimationFrame(keepPageScrollPinnedEveryFrame);
     window.addEventListener('scroll', keepPageScrollPinned, { capture: true, passive: true });
+    keepPageScrollPinned();
 
     modalPageScrollLockState = {
       cancelSettle: undefined,
       count: 0,
+      repinPageScroll: keepPageScrollPinned,
       stopPinning: () => {
-        window.cancelAnimationFrame(pinFrameId);
         window.removeEventListener('scroll', keepPageScrollPinned, true);
       },
       previousBodyOverflow: document.body.style.overflow,
@@ -129,10 +126,12 @@ export function lockModalPageScroll(): () => void {
     // phases exposes a one-pixel/page flash.
     lockState.cancelSettle = afterNextPaint(() => {
       if (modalPageScrollLockState !== lockState || lockState.count > 0) return;
+      lockState.repinPageScroll();
 
       lockState.cancelSettle = afterNextPaint(() => {
         if (modalPageScrollLockState !== lockState || lockState.count > 0) return;
 
+        lockState.repinPageScroll();
         lockState.stopPinning();
         document.documentElement.style.overflow = lockState.previousDocumentOverflow;
         document.body.style.overflow = lockState.previousBodyOverflow;

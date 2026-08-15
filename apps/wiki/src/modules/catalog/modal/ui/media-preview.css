@@ -315,12 +315,23 @@
 }
 
 @media (max-width: 45rem) {
-  /* Portrait changes resize only the mobile frame. Media and portrait
-   * controls consume the same motion token in their owning stylesheets. */
+  /* Portrait changes interpolate one typed length consumed by the frame and
+   * its direct media child; responsive.css stops inheritance at that edge. */
   .c-character-modal {
-    transition: height var(--modal-media-motion),
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
       max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
       width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.16s ease;
+  }
+
+  /* Collapse/expand also changes the viewport-capped outer frame. */
+  .c-character-modal:is(.is-collapsed, .is-expanding) {
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
+      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      height var(--modal-media-motion),
       transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
       opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
       border-color 0.16s ease;
