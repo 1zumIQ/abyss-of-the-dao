@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type ReactNode, type Ref, type UIEvent, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, type UIEvent, useCallback, useMemo, useState } from 'react';
 import {
   characterPortraitAssetsFor,
   characterPrimaryPortraitFor,
@@ -50,7 +50,6 @@ export interface CharacterDetailContentProps {
   showDesktopActions?: boolean;
   showVersionSelect?: boolean;
   linkCharacters?: boolean;
-  mediaStyle?: CSSProperties;
   openingImage?: ModalOpeningImage;
   imagePreviewButtonRef?: Ref<HTMLButtonElement>;
   onOpenImagePreview?: () => void;
@@ -94,7 +93,6 @@ export function CharacterDetailContent({
   showDesktopActions = true,
   showVersionSelect = true,
   linkCharacters = true,
-  mediaStyle,
   openingImage,
   imagePreviewButtonRef,
   onOpenImagePreview,
@@ -193,7 +191,7 @@ export function CharacterDetailContent({
         </div>
       ) : null}
 
-      <div className="c-character-modal__media" style={mediaStyle}>
+      <div className="c-character-modal__media">
         {portrait && onOpenImagePreview ? (
             <button
               ref={imagePreviewButtonRef}

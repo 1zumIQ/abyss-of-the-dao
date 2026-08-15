@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from 'react';
  * card swipe and collapse gestures, so this hook uses native element-level
  * listeners with `stopPropagation` (React-level handlers would run too late)
  * and prevents the default once a drag is recognized, which also suppresses
- * the trailing synthetic click.
+ * the trailing synthetic click. Move samples are published once per animation
+ * frame so high-frequency touch hardware cannot force a React render per event.
  */
 
 const SEGMENT_SELECTOR = '.c-portrait-switch__button';
@@ -79,6 +80,12 @@ type DragGesture = {
   previewIndex: number | null;
 };
 
+type PendingDragFrame = {
+  gesture: DragGesture;
+  offsetPx: number;
+  previewIndex: number;
+};
+
 type UsePortraitSwitchDragParams = {
   count: number;
   activeIndex: number;
@@ -100,6 +107,8 @@ export function usePortraitSwitchDrag({
     dragOffsetPx: 0,
   });
   const gestureRef = useRef<DragGesture | null>(null);
+  const pendingFrameRef = useRef<PendingDragFrame | null>(null);
+  const animationFrameRef = useRef<number | null>(null);
   const latestRef = useRef({
     count,
     activeIndex,
@@ -122,6 +131,47 @@ export function usePortraitSwitchDrag({
     const root = rootRef.current;
     if (!root) return;
 
+    const publishPendingFrame = () => {
+      const pendingFrame = pendingFrameRef.current;
+      pendingFrameRef.current = null;
+      if (!pendingFrame || gestureRef.current !== pendingFrame.gesture) return;
+
+      setDragState((previous) =>
+        previous.isDragging && previous.dragOffsetPx === pendingFrame.offsetPx
+          ? previous
+          : { isDragging: true, dragOffsetPx: pendingFrame.offsetPx },
+      );
+      if (pendingFrame.previewIndex !== pendingFrame.gesture.previewIndex) {
+        pendingFrame.gesture.previewIndex = pendingFrame.previewIndex;
+        latestRef.current.onPreviewIndexChange?.(pendingFrame.previewIndex);
+      }
+    };
+
+    const cancelPendingFrame = () => {
+      if (animationFrameRef.current !== null) {
+        window.cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      pendingFrameRef.current = null;
+    };
+
+    const flushPendingFrame = () => {
+      if (animationFrameRef.current !== null) {
+        window.cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      publishPendingFrame();
+    };
+
+    const schedulePendingFrame = (pendingFrame: PendingDragFrame) => {
+      pendingFrameRef.current = pendingFrame;
+      if (animationFrameRef.current !== null) return;
+      animationFrameRef.current = window.requestAnimationFrame(() => {
+        animationFrameRef.current = null;
+        publishPendingFrame();
+      });
+    };
+
     const resetDragState = () => {
       setDragState((previous) =>
         previous.isDragging || previous.dragOffsetPx !== 0
@@ -134,6 +184,7 @@ export function usePortraitSwitchDrag({
       // Keep the modal card swipe / collapse gestures out of the switch.
       event.stopPropagation();
       if (event.touches.length !== 1) {
+        cancelPendingFrame();
         gestureRef.current = null;
         resetDragState();
         latestRef.current.onPreviewIndexChange?.(null);
@@ -181,7 +232,6 @@ export function usePortraitSwitchDrag({
       } else if (offsetPx > maxOffset) {
         offsetPx = maxOffset + (offsetPx - maxOffset) * OVERDRAG_RESISTANCE;
       }
-      setDragState({ isDragging: true, dragOffsetPx: offsetPx });
 
       const previewIndex = resolvePortraitSwitchTarget({
         startIndex: gesture.startIndex,
@@ -189,22 +239,29 @@ export function usePortraitSwitchDrag({
         deltaPx,
         pitchPx: gesture.pitchPx,
       });
-      if (previewIndex !== gesture.previewIndex) {
-        gesture.previewIndex = previewIndex;
-        latestRef.current.onPreviewIndexChange?.(previewIndex);
-      }
+      schedulePendingFrame({ gesture, offsetPx, previewIndex });
     };
 
     const finishGesture = (commit: boolean) => (event: TouchEvent) => {
       event.stopPropagation();
       const gesture = gestureRef.current;
-      gestureRef.current = null;
       if (!gesture || !gesture.dragging) {
+        cancelPendingFrame();
+        gestureRef.current = null;
         resetDragState();
         return;
       }
       // Belt and suspenders: a canceled touchend also suppresses the click.
       if (event.cancelable) event.preventDefault();
+      if (commit) {
+        // Consume the final move before resetting so release never snaps using
+        // a stale visual/preview frame. The queued rAF is canceled by the flush.
+        flushPendingFrame();
+      } else {
+        // A canceled gesture must not publish work that never reached a frame.
+        cancelPendingFrame();
+      }
+      gestureRef.current = null;
       resetDragState();
       latestRef.current.onPreviewIndexChange?.(null);
       if (!commit) return;
@@ -234,6 +291,7 @@ export function usePortraitSwitchDrag({
       root.removeEventListener('touchmove', handleTouchMove);
       root.removeEventListener('touchend', handleTouchEnd);
       root.removeEventListener('touchcancel', handleTouchCancel);
+      cancelPendingFrame();
       // Clear either a drag preview or a desktop hover preview when the
       // control itself unmounts.
       latestRef.current.onPreviewIndexChange?.(null);

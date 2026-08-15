@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PortraitVariantToggle } from './index';
 
@@ -129,6 +129,12 @@ describe('PortraitVariantToggle', () => {
   describe('touch drag', () => {
     let now = 0;
 
+    const flushAnimationFrame = async () => {
+      await act(() => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      }));
+    };
+
     const fireTouch = (
       element: Element,
       type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
@@ -188,7 +194,7 @@ describe('PortraitVariantToggle', () => {
       expect(onTapVariantChange).not.toHaveBeenCalled();
     });
 
-    it('previews the nearest variant while dragging and clears before release commits', () => {
+    it('previews the nearest variant while dragging and clears before release commits', async () => {
       const events: string[] = [];
       const onChange = vi.fn((variant: string) => events.push(`change:${variant}`));
       const onPreviewVariantChange = vi.fn((variant: string | null) =>
@@ -205,7 +211,9 @@ describe('PortraitVariantToggle', () => {
       const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 12);
+      await flushAnimationFrame();
       fireTouch(switchControl, 'touchmove', 30);
+      await flushAnimationFrame();
 
       expect(onPreviewVariantChange).toHaveBeenNthCalledWith(1, 'male');
       expect(onPreviewVariantChange).toHaveBeenNthCalledWith(2, 'female');
@@ -222,7 +230,7 @@ describe('PortraitVariantToggle', () => {
       ]);
     });
 
-    it('clears a special-variant drag preview on touchcancel without committing', () => {
+    it('clears a special-variant drag preview on touchcancel without committing', async () => {
       const onChange = vi.fn();
       const onPreviewVariantChange = vi.fn();
       render(
@@ -237,6 +245,7 @@ describe('PortraitVariantToggle', () => {
       const switchControl = screen.getByRole('switch', { name: '使用特殊立绘' });
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 30);
+      await flushAnimationFrame();
       fireTouch(switchControl, 'touchcancel');
 
       expect(onPreviewVariantChange).toHaveBeenNthCalledWith(1, 'special');

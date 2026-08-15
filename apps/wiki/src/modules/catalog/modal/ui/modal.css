@@ -151,6 +151,7 @@
   );
   position: relative;
   isolation: isolate;
+  contain: paint;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -177,6 +178,7 @@
   position: absolute;
   inset: 0;
   z-index: var(--z-local-fg);
+  contain: layout paint;
   pointer-events: none;
 }
 
@@ -195,6 +197,7 @@
 .c-character-modal__media-image-layer--leaving {
   z-index: calc(var(--z-local-fg) + 1);
   animation: modal-portrait-leave var(--modal-media-fade-motion) forwards;
+  will-change: opacity;
 }
 
 @keyframes modal-portrait-leave {
