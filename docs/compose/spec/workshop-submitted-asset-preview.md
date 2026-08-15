@@ -1,14 +1,40 @@
 ---
 feature: workshop-submitted-asset-preview
-status: in-progress
+status: delivered
 updated: 2026-08-15
 branch: preview-cf
-commits: 7bc8e8a9b..7bc8e8a9b
+commits: 7bc8e8a9b..53360b98c
 ---
 
 # Workshop Submitted Asset Preview
 
 ## Report
+
+**What was built** — 作者编辑器继续使用原有 Draft asset preview URL；当 Draft 已冻结时，
+private 图片会在完成 Draft/package/actor 鉴权后，从同一 work item、同一 package 的不可变
+Submission 引用解析。查询同时绑定 `assetId`、`privateObjectId` 和冻结的 `blobId`，保留环境、
+对象状态、WebP 与 `etag` 约束，但不再错误要求已按设计释放的可变配额仍有效。
+
+可变 Draft、继承 release、额度账本、引用计数、GC、审核和发布路径保持原有语义。公共预览投影
+提取为共享 helper，并用一次真实 promotion 集成回归证明：Draft 引用删除且
+`quotaReleasedAt` 已写入后，原作者仍能打开同一规范图片，其他 actor 仍统一得到
+`ASSET_NOT_FOUND`。
+
+**Verification** — 修复前，新增 promotion 回归按预期失败：validation persistence 集成测试
+11 项中 1 项因 `ASSET_NOT_FOUND` 失败。修复后，定向 assets/validation/request-service/handler/
+routes 测试 5 个文件、60 项全部通过；Workshop unit suite 458 个文件、3509 项全部通过；
+`pnpm typecheck`、`pnpm lint`、`pnpm build:cloudflare` 和 `git diff --check` 全部通过。提交前 hook
+再次完成 affected 全套检查（42/42 tasks）及 3358 个生产源文件的模块边界校验。Cloudflare 构建
+仅保留既有 Vite chunk-size warning。独立 reviewer 对规格符合性、权限/IDOR、生命周期、对象与
+Blob identity、环境隔离、失败关闭、测试质量及代码库一致性均确认通过，没有生产 correctness
+finding；其唯一待办是按 compose-next 时序在审查后完成本交付记录。
+
+**Journey log** — 首个回归直接复现真实 promotion 后的数据库形态，并在修改生产代码前稳定得到
+404；这确认问题位于作者预览读取边界，而不是 R2 对象或提交快照丢失。`quotaReleasedAt` 是可变
+引用交接后的预期状态，因此不可变 Submission 引用而非可变额度成为存活依据。Submission 查询
+只在 Draft 资源级鉴权成功后执行，并以 `privateObjectId + blobId` 精确绑定快照，避免跨对象、旧
+Blob 或跨环境读取。独立审查后仅定稿本文档，已审查的生产实现范围保持为
+`7bc8e8a9b..53360b98c`。
 
 ## [S1] Problem
 
@@ -56,7 +82,7 @@ commits: 7bc8e8a9b..7bc8e8a9b
 
 ## Tasks
 
-- [ ] T1: 增加提交交接后的 private asset 预览回归 — acceptance: 冻结 Draft 在只保留精确 Submission 引用且可变配额已释放时，原作者可读取同一规范图片，其他 actor 仍得到 `ASSET_NOT_FOUND`（covers: S2）
-- [ ] T2: 实现生命周期感知的 private asset 描述符解析 — acceptance: 原 Draft preview URL 在可变与已提交阶段均解析正确，Submission 路径绑定同一 work item/package/asset/blob 并保持所有失败关闭条件（covers: S2; depends: T1）
-- [ ] T3: 验证既有 Draft、release 与 HTTP 契约无回归 — acceptance: 定向资产/路由测试、Workshop typecheck 与 lint 通过，必要的构建 gate 通过（covers: S2; depends: T2）
-- [ ] T4: 完成独立审查和交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性且无 critical finding，feature 文档记录最终验证范围（covers: S2; depends: T3）
+- [x] T1: 增加提交交接后的 private asset 预览回归 — acceptance: 冻结 Draft 在只保留精确 Submission 引用且可变配额已释放时，原作者可读取同一规范图片，其他 actor 仍得到 `ASSET_NOT_FOUND`（covers: S2）
+- [x] T2: 实现生命周期感知的 private asset 描述符解析 — acceptance: 原 Draft preview URL 在可变与已提交阶段均解析正确，Submission 路径绑定同一 work item/package/asset/blob 并保持所有失败关闭条件（covers: S2; depends: T1）
+- [x] T3: 验证既有 Draft、release 与 HTTP 契约无回归 — acceptance: 定向资产/路由测试、Workshop typecheck 与 lint 通过，必要的构建 gate 通过（covers: S2; depends: T2）
+- [x] T4: 完成独立审查和交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性且无 critical finding，feature 文档记录最终验证范围（covers: S2; depends: T3）
