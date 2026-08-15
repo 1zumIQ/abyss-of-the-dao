@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm dev:cloudflare",
-    "predev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
+    "predev:cloudflare": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare pnpm sync:catalog-public",
     "dev:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare CLOUDFLARE_ENV=preview CLOUDFLARE_INCLUDE_PROCESS_ENV=true node --env-file=.env.local node_modules/vinext/dist/cli.js dev --hostname 127.0.0.1 --port 3000",
     "predev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm sync:catalog-public",
     "dev:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm exec vercel dev --listen 127.0.0.1:3000",
@@ -17,7 +17,7 @@
     "sync:catalog-public": "pnpm --filter @daoyuan/catalog-data sync:wiki-public && NODE_OPTIONS=--conditions=react-server tsx tooling/catalog/sync-modal-assets.ts",
     "preview": "wrangler dev --config dist/server/wrangler.json --local --host 127.0.0.1 --port 3000",
     "preview:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel next start --hostname 127.0.0.1 --port 3000",
-    "check:vinext": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
+    "check:vinext": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext check",
     "cf:types": "wrangler types --env-file /dev/null --env-interface CloudflareEnv",
     "cf:build:preview": "tsx tooling/cloudflare/run-wrangler.ts preview build",
     "cf:build:production": "tsx tooling/cloudflare/run-wrangler.ts production build",
@@ -32,7 +32,7 @@
     "cloudflare-builds:upload": "tsx tooling/cloudflare/workers-builds.ts upload",
     "cf:rollback:preview": "tsx tooling/cloudflare/run-wrangler.ts preview rollback",
     "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
-    "typecheck": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
+    "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -45,6 +45,7 @@
     "validate:runtime-env": "tsx tooling/runtime/validate-runtime-env.ts",
     "validate:agent-friendly": "node tooling/publishing/validate-agent-friendly.mjs",
     "verify:route-runtime-boundaries": "tsx tooling/performance/verify-route-runtime-boundaries.ts",
+    "verify:vinext-patches": "tsx tooling/platform/verify-vinext-patches.ts",
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {

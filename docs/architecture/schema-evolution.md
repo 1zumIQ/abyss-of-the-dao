@@ -137,6 +137,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |
 | Changelog artifact | Envelope v3 | raw array v1 / Envelope v2 | `@daoyuan/catalog-data/artifacts` |
+| Wiki vinext patch capability manifest | Envelope v2 | 首版无历史版本；未知未来版本或缺失能力失败关闭 | `apps/wiki/tooling/platform/verify-vinext-patches.ts` / `patches/vinext@1.0.0-beta.5.patch` |
 | Wiki Gallery 角色搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本、身份或 ID 闭包不匹配失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Lore 搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |

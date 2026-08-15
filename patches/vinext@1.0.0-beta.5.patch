@@ -1,4 +1,5 @@
 diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtime.d.ts
+index acf1b67d37309861fe31935542d0a874711d14ed..51cdd8d31ac24c90a0f02670cc6ddb6d702e0771 100644
 --- a/dist/client/navigation-runtime.d.ts
 +++ b/dist/client/navigation-runtime.d.ts
 @@ -38,6 +38,7 @@ type NavigationRuntimeFunctions = {
@@ -10,23 +11,64 @@ diff --git a/dist/client/navigation-runtime.d.ts b/dist/client/navigation-runtim
    /**
     * Called at the start of every App Router navigation so the <Link> shim can
 diff --git a/dist/client/navigation-runtime.js b/dist/client/navigation-runtime.js
+index e35f40b4ce3144e4dc81b8a29ae282b6462ceaea..eae5f568fb5f62039d47990dbe5d697357c33bcc 100644
 --- a/dist/client/navigation-runtime.js
 +++ b/dist/client/navigation-runtime.js
-@@ -34 +34 @@ function isNavigationRuntimeFunctions(value) {
+@@ -31,7 +31,7 @@ function readRuntimeWindow() {
+ }
+ function isNavigationRuntimeFunctions(value) {
+ 	if (!isUnknownRecord(value)) return false;
 -	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse"));
 +	return isOptionalRuntimeFunction(Reflect.get(value, "clearNavigationCaches")) && isOptionalRuntimeFunction(Reflect.get(value, "commitHashNavigation")) && isOptionalRuntimeFunction(Reflect.get(value, "navigateExternal")) && isOptionalRuntimeFunction(Reflect.get(value, "navigate")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchInterceptionContext")) && isOptionalRuntimeFunction(Reflect.get(value, "getPrefetchRouterState")) && isOptionalRuntimeFunction(Reflect.get(value, "notifyLinkNavigationStart")) && isOptionalRuntimeFunction(Reflect.get(value, "pingVisibleLinks")) && isOptionalRuntimeFunction(Reflect.get(value, "preparePrefetchResponse"));
+ }
+ function isNavigationRuntimeRscChunk(value) {
+ 	if (typeof value === "string") return true;
+diff --git a/dist/daoyuan-patches.json b/dist/daoyuan-patches.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e90b782e95e958e738be12351501e49d35c7078
+--- /dev/null
++++ b/dist/daoyuan-patches.json
+@@ -0,0 +1,13 @@
++{
++  "schemaVersion": 2,
++  "data": {
++    "package": "vinext",
++    "packageVersion": "1.0.0-beta.5",
++    "capabilities": [
++      "app-rsc-static-cache-headers",
++      "intercepted-slot-persistence",
++      "mounted-slot-prefetch-compatibility",
++      "prefetch-interception-context"
++    ]
++  }
++}
+diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
+index 1647363ce4c842d897222d7560ce05729956e925..a5b2af74398bb3fefdadbe86e3c8e3d0214db902 100644
+--- a/dist/server/app-browser-entry.js
++++ b/dist/server/app-browser-entry.js
+@@ -847,6 +847,13 @@ function bootstrapHydration(rscStream, devErrorOverlay, initialRscBootstrap) {
+ 	registerNavigationRuntimeFunctions({
+ 		clearNavigationCaches: clearClientNavigationCaches,
+ 		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
++		getPrefetchInterceptionContext: (targetHref) => {
++			try {
++				return getRequestState("navigate", new URL(targetHref, window.location.origin).pathname).interceptionContext;
++			} catch {
++				return void 0;
++			}
++		},
+ 		getPrefetchRouterState: () => {
+ 			if (!browserNavigationController.hasBrowserRouterState()) {
+ 				if (initialPrefetchRouterState) return initialPrefetchRouterState;
 diff --git a/dist/server/app-page-cache-finalizer.js b/dist/server/app-page-cache-finalizer.js
 index a92289e738915ab0b7a5338d5d7c6cf72cdcf2ad..d6730b6f55f18bbece2cb402ca779ec53989f989 100644
 --- a/dist/server/app-page-cache-finalizer.js
 +++ b/dist/server/app-page-cache-finalizer.js
-@@ -108,4 +108,18 @@ function finalizeAppPageHtmlCacheResponse(response, options) {
--function finalizeAppPageRscCacheResponse(response, options) {
--	scheduleAppPageRscCacheWrite(options);
--	const isMountedSlotVariant = Boolean(options.mountedSlotsHeader);
+@@ -107,7 +107,21 @@ function finalizeAppPageHtmlCacheResponse(response, options) {
+ function finalizeAppPageRscCacheResponse(response, options) {
+ 	scheduleAppPageRscCacheWrite(options);
+ 	const isMountedSlotVariant = Boolean(options.mountedSlotsHeader);
 -	if (options.preserveClientResponseHeaders === true && !isMountedSlotVariant) return response;
-+function finalizeAppPageRscCacheResponse(response, options) {
-+	scheduleAppPageRscCacheWrite(options);
-+	const isMountedSlotVariant = Boolean(options.mountedSlotsHeader);
 +	if (options.preserveClientResponseHeaders === true && !isMountedSlotVariant) {
 +		const cacheControl = response.headers.get("Cache-Control") ?? "";
 +		if (!/(?:^|,)\s*s-maxage\s*=/i.test(cacheControl)) return response;
@@ -42,14 +84,17 @@ index a92289e738915ab0b7a5338d5d7c6cf72cdcf2ad..d6730b6f55f18bbece2cb402ca779ec5
 +			headers: staticHeaders
 +		});
 +	}
+ 	const clientHeaders = new Headers(response.headers);
+ 	if (isMountedSlotVariant) applyMountedSlotRscNoStoreHeaders(clientHeaders, { omitCacheState: options.omitPendingDynamicCacheState === true });
+ 	else applyPendingDynamicCdnHeaders(clientHeaders, options.getPageTags(), { omitCacheState: options.omitPendingDynamicCacheState === true });
 diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.js
+index a024a6304dbe9614e805eb87530ac2a2781a5de1..ec1605186a8007947c352b1f807a636d72ae5f86 100644
 --- a/dist/server/navigation-planner.js
 +++ b/dist/server/navigation-planner.js
-@@ -489,6 +489,44 @@
- 		seenSlotIds.add(binding.slotId);
+@@ -490,6 +490,44 @@ function resolveDefaultOrUnmatchedSlotPersistenceForLayouts(options) {
  	}
  	return preservedSlotIds.sort(compareAppElementsSlotIds);
-+}
+ }
 +/**
 +* Intercepted commit slot persistence law:
 +*
@@ -87,10 +132,11 @@ diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.
 +		}
 +	}
 +	return preservedSlotIds.filter((slotId) => slotId !== options.proofSlotId).sort(compareAppElementsSlotIds);
- }
++}
  function getVisibleInterceptionSourceIdentity(snapshot) {
  	if (snapshot.interception) return {
-@@ -610,11 +648,13 @@
+ 		matchedUrl: snapshot.interception.sourceMatchedUrl,
+@@ -610,11 +648,13 @@ function validateInterceptedPreservation(options) {
  	return {
  		kind: "approved",
  		preserveElementIds: preservedLayoutIds,
@@ -106,25 +152,11 @@ diff --git a/dist/server/navigation-planner.js b/dist/server/navigation-planner.
  	};
  }
  function planFlightResponseArrived(options) {
-diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
---- a/dist/server/app-browser-entry.js
-+++ b/dist/server/app-browser-entry.js
-@@ -849,2 +849,9 @@
--		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
--		getPrefetchRouterState: () => {
-+		commitHashNavigation: (href, historyUpdateMode, scroll) => historyController.commitHashOnlyNavigation(href, historyUpdateMode, scroll),
-+		getPrefetchInterceptionContext: (targetHref) => {
-+			try {
-+				return getRequestState("navigate", new URL(targetHref, window.location.origin).pathname).interceptionContext;
-+			} catch {
-+				return void 0;
-+			}
-+		},
-+		getPrefetchRouterState: () => {
 diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
+index e7951b7c6e953f045f1773f7d80636d4ea627039..8aedc4cf22d6e4e83a5a601d64af179de703607c 100644
 --- a/dist/shims/navigation.js
 +++ b/dist/shims/navigation.js
-@@ -3,7 +3,7 @@
+@@ -3,7 +3,7 @@ import { NEXT_ROUTER_PREFETCH_HEADER, NEXT_ROUTER_SEGMENT_PREFETCH_HEADER, NEXT_
  import { assertSafeNavigationUrl } from "./url-safety.js";
  import { isExternalUrl } from "../utils/external-url.js";
  import { AppElementsWire } from "../server/app-elements-wire.js";
@@ -133,20 +165,23 @@ diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
  import { markPprFallbackShellDynamicBoundary } from "./ppr-fallback-shell.js";
  import { AppRouterContext } from "./internal/app-router-context.js";
  import { resolveDirectHybridClientRouteOwner } from "./internal/hybrid-client-route-owner-direct.js";
-@@ -115,3 +115,5 @@
+@@ -114,6 +114,8 @@ function getCurrentInterceptionContext() {
+ }
  function getPrefetchInterceptionContext(targetHref) {
--	if (isServer) return null;
--	let targetUrl;
-+	if (isServer) return null;
+ 	if (isServer) return null;
 +	const runtimeInterceptionContext = getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref);
 +	if (runtimeInterceptionContext !== void 0) return runtimeInterceptionContext;
-+	let targetUrl;
-@@ -245,4 +245,6 @@
+ 	let targetUrl;
+ 	try {
+ 		targetUrl = new URL(targetHref, window.location.href);
+@@ -244,7 +246,9 @@ function parsePrefetchCacheKey(cacheKey) {
+ }
  function isPrefetchCacheEntryCompatibleWithMountedSlots(entry, mountedSlotsHeader) {
--	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
+ 	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
 -	return (entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader;
-+	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
 +	if ((entry.snapshot?.mountedSlotsHeader ?? null) === mountedSlotsHeader) return true;
 +	if (!entry.preparedElements) return false;
 +	return getMountedSlotIdsHeader(entry.preparedElements) === mountedSlotsHeader;
  }
+ function findPrefetchCacheEntryForNavigation(rscUrl, interceptionContext, mountedSlotsHeader, additionalRscUrls = []) {
+ 	const cache = getPrefetchCache();

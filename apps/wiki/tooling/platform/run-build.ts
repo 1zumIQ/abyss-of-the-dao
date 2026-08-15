@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
+import { verifyVinextPatches } from './verify-vinext-patches';
+
 const projectRoot = resolve(import.meta.dirname, '../..');
 
 async function runCommand(
@@ -36,6 +38,7 @@ export async function runWikiBuild(
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   const provider = resolvePlatformProvider(environment, 'DAOYUAN_WIKI_PLATFORM_PROVIDER');
+  if (provider === 'cloudflare') await verifyVinextPatches();
   await runCommand('pnpm', ['sync:catalog-public'], environment);
   await runCommand(
     resolve(projectRoot, `node_modules/.bin/${
