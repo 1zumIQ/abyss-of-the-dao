@@ -1,101 +1,83 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: designed
-updated: 2026-08-15
+status: delivered
+updated: 2026-08-16
 branch: dev-cf
-commits:
-base: 7bc8e8a9b34828bceeee6eeb6a7f1fde88a2ce5e
+commits: af74514198fb5abf7086c79a14790691ea4bbc95
 ---
 
 # 移动端画像切换弹窗合成稳定性
 
-> 2026-08-15 amendments：本 Report 与 S1–S3 保留历次修复证据；S4–S6
-> 取代其中“静态全屏 sibling surface 足以隔离闪烁”和“多个原生几何 transition
-> 可以低成本同步”的实现结论。S7–S9 修复首次 intercepted route modal 提交时的
-> background slot 生命周期与补丁安装完整性，并补齐三类用户录屏各自独立的行为门禁。
-> S10–S12 根据修复后的真机复测重新打开本 feature：S7 的首次打开清空已经修复，
-> 但 Android 真机的 Gallery tile 回滚和 Android WebView/Chrome 的画像切换停帧仍存在。
-> S10–S12 取代 S5 中“删除静态 dimmer surface 已解决真机合成问题”以及 S8 中“桌面门禁
-> 足以保护三类回归”的交付结论。UI、布局与交互边界不变。
+> 2026-08-15：本文已恢复到 8 月 13 日第二版（`3f2a88dc60c52ecf1fdfac963a250401dc02e24c`）的
+> S1–S3 与 T1–T6 基线。S4–S6 只重开本次真机拒收的两个问题，并取代后续 8 月 15 日对这两个问题的
+> “已修复”结论；已经修复的首次 route modal Gallery 清空不在本轮重开范围内。
 
 ## Report
 
-## Prior delivery report
+**实现结果** — 8 月 13 日成功版本中真正有效的共享几何时间线已经以更窄的边界恢复：注册的
+`--modal-mobile-active-media-height` 同时驱动移动 modal frame 与 direct media，只穿过一层结构性
+detail wrapper，并在内容、controls 与图片子树前重置。稳定态 UI、自然比例高度、viewport cap 与
+展开/收起编排不变；普通画像 resize 与交叉淡入收敛为同一条 `280ms` 时间线。
 
-**What was built** — 移动端 route modal 回到一个普通 fixed stacking context：backdrop
-自身同时绘制 dimmer 并承载 modal，删除独立的全屏半透明 sibling surface、恒等
-transform、`will-change` 和整屏 paint containment。modal 只保留局部 isolation，因此
-optimistic content handoff、画像 resize 与底层 Gallery 不再跨两张强制提升的 viewport
-surface 交接。
+最终 A/B 还定位到单靠共享高度与静态 dimmer 不足：resize 中的外层 modal 曾是内容区唯一的实色画布，
+WebView 丢失父层 tile 时，画像、文字和 Gallery underlay 会来自不同 presented surface。现在 media 保留
+既有 opaque `panel-soft`，content 自己持有 opaque `modal-canvas`，外层 modal 不再额外建立 `isolation`
+stacking context；
+静态 dimmer 仍是无动态子节点的 sibling。该调整不改变颜色、尺寸、文档流、覆盖状态下的用户可见
+层叠顺序或稳定像素，只让动态区域各自拥有可独立完成的实色 backing。
 
-画像交叉淡化抽成 `CrossfadingPortraitImage`。当前 keyed `ProgressiveImage` 在画像切换时
-原位复用为离场层，只动画局部 wrapper opacity 并在原 `320ms` 节奏结束后卸载；不再为
-离场动画重新创建、解码和上传一张原尺寸图片。incoming 的 thumbnail、handoff、URL、
-加载优先级与错误 fallback 契约保持不变。
+画像 index 状态进一步下沉到独立 `CharacterPortraitMedia` owner；点击只提交画像、控件与三项几何，
+长篇 detail 内容不再随 index 重渲染，variant 仍由 shell 持有 URL/share 契约。交叉淡入始终保留可用的
+`640px` backing，新层从 `0.58` 淡入到 `1`；已呈现原图与 strong decoded reference 由同一个三项 LRU
+约束，最近 URL 可直接复用，未呈现候选不能挤掉三个最近呈现项。原图预热只在当前 presentation 结束后
+串行、低优先级执行。装饰性 tap preview 同样等 presentation 完成再延后三个 paint；快速后续点击会先
+卸载旧 preview，避免旧装饰层覆盖最终画像。thumbnail 队列不随 index 重启，page scroll lock 也不再
+常驻运行 rAF。减少动态效果时同次提交直接呈现所选画像。
 
-普通画像比例切换只由 modal frame 持有 native height timeline；media 从 frame 的实时
-content box 推导高度，collapse/expand 才在明确的 `is-media-resizing` 生命周期内开启第二条
-media track。vertical controls 与 preview 改为消费 media size container 的 `cqh`，移除
-父级每帧 resize 时的 ResizeObserver read/write loop 和没有独立视觉价值的几何 transition。
-画像选择仍是 urgent update，装饰性 tap preview 延后两个 paint opportunity 并以 transition
-优先级提交；画像无关的详情区采用稳定 memo 边界。最终 frame、media、summary、controls、
-preview、桌面布局和交互视觉保持原样。此外，vinext navigation planner 在 canonical
-intercepted commit 时复用 preserved layout 下非 proof active slot 的 previous element，首次
-modal 提交不再把已揭示 Gallery 替换为 pending Flight element。补丁由原始 beta.5 重新生成，
-并携带版本化 capability manifest；Wiki Cloudflare dev/check/typecheck/build 在框架执行前验证
-安装态能力。当前 amendment 没有修改应用 UI、布局、静态 JSON 或画像交互契约。
+**回归门禁** — 桌面 Playwright 以实际 screencast pixels 识别 old/new/Gallery，而不是把 DOM `src`、
+`decode()` 或最终高度当成呈现成功；reference 必须等 tap preview 真正卸载。新增显式
+`pnpm test:e2e:android-modal` 以 Android 原生分辨率 `screenrecord` 的 PTS 和最终 display 像素为判据，
+覆盖受控 cold-original、warm 往返、从非首图直接切 variant、variant 返回和快速三连输入。Gallery
+分类器要求像素相对 old/new endpoint 更接近 dimmed Gallery，并对候选覆盖率失败关闭；另一分类器拒绝
+modal 稳定表面的空洞。合成正例、端点负例、稀疏噪声、空候选、画像 mask 与奇数 display 高度缩放均有
+纯分析测试。套件记录环境版本、display/page 映射与漂移、resize 幅度、cold 请求/解码证据，并只清理本轮
+拥有的 ADB forward/reverse 与录屏进程。
 
-**Verification** — 三段输入录屏已经逐帧量化：Android 真机存在 modal/Gallery tile
-回滚；桌面 Chrome mobile emulation 的 Gallery 进入约 `133.334ms` 统一灰面；TauriTavern
-WebView 四次切图的新主图延迟为 `181.167–342.322ms`、完全稳定为
-`576.611–787.856ms`，并各有 `115.011–131.089ms` 活跃动画停帧。这些证据形成 S4
-基线，而不是把视频内容当作实现指令。
+**最终 Android A/B** — Pixel 10 模拟器、Android 17 / SDK 37、`/v53`、人物“李铭”的 Chrome
+`151.0.7922.83` 产物为
+`/tmp/daoyuan-android-modal-e2e/2026-08-15T20-27-53.046Z`。设备以原生 `1080×2424` 录制，
+离线分析为 `360×808`；六个动作全部通过：首个目标特征 `47.812–99.878ms`，连续三帧稳定
+`134.745–385.789ms`，最大活跃帧间隔 `50.122–85.444ms`。Gallery match ratio 全部为 `0`，
+Gallery connected block 全部为 `0`，stable-surface hole block 为 `0–2`；Gallery 候选覆盖率
+`56.09–63.49%`，不会因空候选假通过。
 
-新增录屏进一步把首次打开回归量化为 0-based `f176–f185` 共 10 个连续灰面帧：最后可见
-Gallery 的 `f175` PTS 为 `3.316667s`，首个灰面 `f176` 为 `3.333333s`，`f186`
-在 `3.500000s` 与最终详情同帧恢复，可见灰面持续 `166.667ms`。Network 中静态资源与恢复
-时点相关，但 Gallery 与 Changelog 使用相同 JSON；真正差异是 canonical interception transport，
-因此静态 JSON 保持不变，只作为确定性的 pending 时序放大器。
+同一模拟器、全屏 WebView `150.0.7871.181` harness 的最终产物为
+`/tmp/daoyuan-android-modal-e2e/2026-08-15T21-09-17.895Z`，同样是原生 `1080×2424` 录制与
+`360×808` 离线分析。六个动作全部通过：首个目标特征 `0–18.255ms`，其中 `0ms` 只表示 marker 与
+目标特征出现在同一录制帧；连续三帧稳定 `133.145–199.389ms`，最大帧间隔
+`32.933–49.956ms`。Gallery match ratio 全部为 `0`，只有 `0–1` 个离散 candidate block，
+stable-surface hole block 为 `1–2`；Gallery 候选覆盖率 `56.42–58.57%`。两组 cold 动作都证明
+exact target 原图在输入前被阻断、对应 `640px` backing 已在输入前完成 `decode()`，且拦截无错误。
 
-compositor screencast 动态像素回归 2/2 PASS：首条从 target `_rsc` 释放前连续覆盖 links/
-character JSON pending 与 final handoff，modal 外 Gallery 不得语义隐藏或回退为异常灰面；
-第二条在画像切换期间拒绝 dialog 内重新出现 Gallery tile。移动画像 E2E 6/6 PASS，覆盖 6×
-CPU 响应、图片源/解码、viewport containment、桌面高度收缩、折叠后的 vertical touch drag、
-reduced motion，以及 index/variant 的真实 touch；合计定向 E2E 8/8 PASS，有头动态像素 2/2
-PASS，Changelog 非 canonical-interception 对照 2/2 PASS。补丁 manifest 单测 4/4 PASS；
-陈旧未补丁安装态按预期在启动前失败并给出根目录 `pnpm install` 提示。最终 Wiki Vitest 为
-230 files、1548 tests PASS；`pnpm check` 为 43/43 tasks PASS，pre-commit affected gate 为
-42/42 tasks PASS，3358 个 production sources 的 module boundaries 通过；
-`pnpm build:cloudflare` 为 5/5 tasks PASS，frozen install 与原始 beta.5 patch dry-run 均通过。
+这组结果相对输入 WebView 视频的 `181.167–342.322ms` 首个目标、`576.611–787.856ms` 稳定和
+`115.011–131.089ms` 最大帧间隔显著收敛，但运行环境不同，因此只作为应用侧 A/B，不跨设备计算改善
+百分比。模拟器无法证明用户真机 GPU/驱动组合已经通过。
 
-6× CPU、端点预热后的四次正式采样中，first visible frame 中位数由 `88.45ms` 降到
-`56.65ms`，改善约 `35.95%`；最大 rAF 间隔中位数由约 `68ms` 降到 `42.35ms`；原来
-每次 `65–77ms` 的 long task 降为 0。agent-browser 在 `390×844`、真实 `pnpm dev:wiki`
-入口下检查 modal 首开、第二张画像和关闭后的 Gallery 恢复，页面 error 为 0，console 只有
-开发环境连接信息；连同上一轮初始画像、vertical preview 与折叠详情检查，稳定布局与改动前
-基线一致。
+**验证** — 最终 presented-pixel Playwright `chromium-mobile` 9/9 通过；Android 分析器所在
+verification suite 9 files / 82 tests 通过；Wiki Vitest 231 files、1559 tests 通过，34 个 provider
+tests 按环境跳过。最终 `pnpm check` 43/43 tasks 通过，`pnpm build:cloudflare` 5/5 tasks 通过；
+实现提交的 affected pre-commit gate 42/42 tasks 与 3359 个 production sources module boundaries 通过。
+fresh reviewer 对最终实现、桌面/Android oracle、失败路径清理与两份最终产物完成独立复核，结论为
+Critical 0、Major 0、Minor 0。未执行部署、发布或推送。
 
-上一轮独立 reviewer 对 `a63f5aa173..90ce58078e` 完成画像合成与性能审查；本轮全新 reviewer
-对 `54e4156ee4..9972dcaed2` 分别完成 S7–S9 spec compliance、correctness 与 codebase
-consistency 审查。两轮均 PASS，Critical、Major、Minor finding 均为 0。当前没有连接 Android
-设备，真实 Android Chrome/Edge 与 TauriTavern WebView 的目标 GPU/驱动组合没有由桌面
-Chromium 代签，仍需在部署后按同一场景现场复测。
+**证据边界** — 本轮没有连接用户录屏所用 Android 真机，也没有在真实 TauriTavern app 中运行。
+因此当前结论是“实现、桌面 presented pixels、Android Chrome 151 模拟器和同 WebView runtime 的最小
+全屏 harness 通过”，而不是“目标真机已经验收”。问题 1 仍需原始失败真机运行同一 display suite；
+问题 2 仍需真实 TauriTavern WebView 运行同一 PTS 门禁后才能签署目标宿主结论。
 
-**Journey log** —
-- 历史“静态全屏 dimmer sibling + 多条 native geometry transition”在终态几何测试中可以
-  通过，却在用户录屏里分别表现为旧 Gallery tile 越层、约 133/167ms 灰面和 WebView 长停帧；
-  因此本轮先用相关录屏重新定义呈现帧与响应预算，再修改实现。
-- 静态 JSON 只放大 pending 窗口：Gallery 与 Changelog 消费相同资源，只有前者走 canonical
-  interception。首开灰面来自非 proof active slot 被 pending Flight element 替换，并叠加了
-  lock hash 正确但 virtual-store 实例未应用 patch 的安装漂移；修复因此落在 planner 与安装契约。
-- vertical geometry 改为从 live media container 声明式推导后，ResizeObserver 只保留横向
-  overflow 所需路径；tap preview 的 pending frame/timer 在 hover、drag、重复点击与卸载时
-  都有取消语义，避免性能优化引入旧预览覆盖新交互的竞态。
-- 回归保护从内部 class、`data-*` 与 CSS 算术转为用户可见像素序列、可访问语义、图片 decode、
-  rAF 和 long task；首开测试还修复了 gate 时机、录制起点与 CSS/device 像素混用，并用
-  capability manifest 独立拒绝“测试环境实际未安装补丁”的漂移。
-- 自动化证明桌面 Chromium 的像素连续性、布局与可重复主线程预算；部署后的真实设备录屏仍是
-  最终硬件合成结论，现场复测边界被保留而没有包装成已验证。
+**排除的方案** — 多个常驻全尺寸 DOM image layers 在 Android 上制造严重 mosaic；View Transition
+在目标路径增加 `166–238ms` snapshot 建立时间。两者均已完全撤销，最终实现没有固定 raster clipping、
+平台/UA 特判、全局 cache 清理或无界资源保留。
 
 ## [S1] Problem
 
@@ -123,161 +105,129 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 - 不针对地址栏状态、浏览器品牌或设备型号增加运行时平台特判。
 - 不把无法在桌面软件栈稳定复现的 GPU 瓦片错误伪装成几何或 CSS 声明级自动化测试。
 
-## [S4] 2026-08-15 Regression
+S2/S3 是恢复后的 8 月 13 日历史约束。本轮用户明确允许在 UI/layout 完全不变、效果近似的前提下优化
+性能，因此 S5 对普通画像 resize/crossfade 时长、blend 方向与 tap preview 挂载时序的明确设计取代
+S2/S3 中“绝对不改动这些细节”的旧约束；除此以外，S2/S3 继续有效。
 
-现有实现同时回归了合成正确性与 WebView 交互响应：
+## [S4] 2026-08-15 Rejection And Root Cause
 
-- Android 真机录屏第 65 帧（PTS `1.109811s`）中，modal 其余区域仍在，但右下方出现带人物卡片和固定底部导航的 Gallery 硬边矩形瓦片；相邻第 64、66 帧恢复正常。相同录屏第 60、68–69 帧也存在 modal 内容退场或底层瓦片回滚。这是跨 surface 的旧 tile 被错误合成到 modal 上方，不是透明背景或真实布局位移。
-- 桌面 Chrome 移动模拟录屏第 298–305 帧（PTS `6.033333–6.150000s`）中，optimistic modal 骨架持续存在，但原本可见的 dimmed Gallery 连续约 `133.334ms` 变成统一灰色；第 306 帧 Gallery 与详情内容同帧恢复。这是独立全屏 dimmer surface 与底层 Gallery surface 在路由内容交接时发生的重栅格/合成空窗。
-- Android TauriTavern WebView 录屏存在四次可定位的画像切换停顿。以“控件首次反馈 → 主图中目标特征可辨 → 旧图残影消失且后续至少 3 个解码帧稳定”为口径，四次分别为 `f97 3.027922s → f112 3.336689s → f120 3.799389s`、`f162 4.490489s → f171 4.754478s → f176 5.166444s`、`f213 5.775033s → f223 5.956200s → f230 6.351644s`、`f245 6.782822s → f260 7.125144s → f266 7.570678s`；首个新图延迟 `181.167–342.322ms`，完全稳定耗时 `576.611–787.856ms`，最长单次相邻解码帧间隔 `115.011–131.089ms`。其中既有两张画像的横向 index/stack preview，也有 variant 切换，说明卡顿不只属于五张以上画像的 vertical preview observer；共享热路径是同步 frame/media 几何、重建离场大图和挂载预览绘制层。
+本轮输入的两段视频都是原速录屏。`Android 真机.mp4` 为 `720×1582`、450 帧、
+`8.024022s`；`Android 真机-tauritavern-webview.mp4` 为 `720×1582`、368 帧、
+`9.600322s`。它们分别拒绝了当前实现的合成正确性和切图响应：
 
-回归链与代码相符：当前移动 backdrop 人工提升一个 `100dvh` 半透明 sibling；modal resize 则把同一高度目标扇出给 frame、media、vertical preview/track/item、rail/button/thumb 多条原生 transition。画像切换还会卸载已经解码并正在显示的 ProgressiveImage，再为离场动画新建一个原尺寸 `<img>`。这降低了继承样式重算，却增加了布局时间线、GPU 纹理/绘制层和跨 surface 交接；前两类视频说明合成边界仍不可靠，第三类视频说明 WebView 主线程与栅格成本仍不可接受。
+- Android 真机第 65 帧 PTS 为 `1.109811s`。该帧中主画像与顶部 sticky 标题仍在，modal 的普通
+  content/canvas、画像控件底板等瓦片缺失，Gallery 人物卡片与固定底部导航以硬矩形边界出现在 modal
+  区域；第 60、65、69 帧形成同一次 resize 期间的失败簇。这不是合法 z-index、透明色或真实布局位移，
+  而是 modal 不同绘制表面没有在同一 presented frame 就绪时，最终 display 复用了底层旧 tile。
+- 8 月 13 日生效的 `e4ef06540b1801e178db5142758514ce2930ed44` 同时具备两个条件：静态 dimmer
+  sibling，以及由一个注册的 `--modal-mobile-active-media-height` 驱动 frame/media/controls 的共享
+  时间线。8 月 14 日的 `fea00121f0` 首先以多个 native geometry transition 替换了该属性，随后问题 1
+  回归；当前 `73e80763b4` 只恢复了静态 dimmer，没有恢复共享时间线。历史差分因此把“共享几何时间线”
+  锁定为 8 月 13 日成功版本与当前失败版本之间最小的有效判别项；静态 dimmer 单独存在并不足够。
+- TauriTavern WebView 的四次切换分别为
+  `f97 3.027922s → f112 3.336689s → f120 3.799389s`、
+  `f162 4.490489s → f171 4.754478s → f176 5.166444s`、
+  `f213 5.775033s → f223 5.956200s → f230 6.351644s`、
+  `f245 6.782822s → f260 7.125144s → f266 7.570678s`。从控件首次反馈到目标特征可辨为
+  `181.167–342.322ms`，到旧图残影消失并连续稳定至少三帧为 `576.611–787.856ms`；活跃动画内
+  最大 presented-frame 间隔为 `115.011–131.089ms`。这些间隔来自原视频 PTS，不含慢放换算。
 
-本地 Chromium mobile `390×844`、6 倍 CPU、预热后的“李铭”画像 `1↔3` 六次基线中，选择语义在 `0.7–7.0ms` 内更新，但首个可见高度帧要 `81.7–91.9ms`；每次均出现约 `65–77ms` long task，最大 rAF 间隔中位数约 `68ms`。因此测试不能再只检查终态几何或 class：终态正确并不代表用户看到的帧序列正确，也不代表点击后及时出帧。
+Pixel 10 模拟器的 Chrome `151.0.7922.83` / WebView `150.0.7871.181` 在 `/v53` 可稳定放大
+问题 2，但不能复现问题 1 的目标 GPU tile 回滚。一次不带屏幕录制的冷切图 trace 中，主线程 click
+handler 为 `115.266ms`，其中 React click dispatch 为 `90.791ms`；诊断窗口累计 style update
+`100.865ms`、layout `44.368ms`、paint `24.494ms`，并出现一次 `185.319ms` 的原始 WebP decode。
+GPU task 共 `2042.329ms`、最大 `206.191ms`。CPU profile 还显示 modal 存续期间的 scroll lock
+无条件 `requestAnimationFrame` 轮询自身消耗约 `39.783ms`。这推翻了“可继承属性是 WebView
+卡顿的唯一根因”这一旧假设：继承范围确实可缩小，但原图解码/GPU 上传、点击提交中的重复工作和常驻
+逐帧轮询才是当前停顿的主要成本。
 
-## [S5] 2026-08-15 Design
+最终的 Android display A/B 又补齐了两个仅看 trace 无法看到的根因：
 
-- backdrop 回归单一、常规的 fixed stacking context：backdrop 自己绘制 dimmer 并承载 modal，不再插入或强制提升独立的全屏半透明 sibling，也不使用恒等 transform、`will-change` 或整屏 paint containment。modal 保持不透明 canvas 与局部 stacking isolation；路由 optimistic/reveal 只动画 modal wrapper，不改变 dimmer 的绘制所有权。
-- 已解码的当前画像由一个可复用的 crossfade layer 组件持有。画像变化时，同一个 keyed ProgressiveImage DOM/解码资源转为离场层，只在淡出结束后卸载；不得为了淡出重新创建原尺寸图片。incoming thumbnail/original 与 outgoing layer 共享一个局部 media stacking context，离场只动画 wrapper opacity，不改变图片 URL、加载优先级、handoff 或既有 `320ms` 视觉节奏。
-- 展开态画像比例变化只保留一个 native layout timeline：frame 是高度 transition owner，media 高度从 frame 当前实际 content box 推导，而不是对同一离散目标再运行第二条 height/max-height transition。collapse/expand 因 frame 与 media 目标并非同一差值，可保留显式 resize intent，但只在 `is-media-resizing` 生命周期内启用同步的 media transition；静止展开态和普通画像切换不得继承该额外时间线。
-- preview 与 portrait rail 的最终尺寸、位置、遮罩、滤镜、阴影和时长保持不变；依赖 media 高度的可用区优先从实际 containing block 推导，移除重复的 `max-height` 和无变化的几何 transition。vertical strip 仍可为横向溢出/视口变化做一次测量，但不得因父 media 的每一帧 resize 执行交错 DOM read/write；true control feedback（thumb position、hover/tap scale/opacity）继续动画。
-- 不以固定 modal 高度、删除交叉淡入、隐藏 Gallery、改成不透明整屏占位、降低图片质量、取消 preview 或平台/UA 特判换取性能。最终 frame/media/summary、portrait controls 和 preview 的稳定几何必须与修改前一致，桌面与 lore modal 不参与移动画像高度重构。
-- 视觉回归使用动态基线而非设计值或 DOM 内部：路由打开时通过 CDP screencast 观察 modal 外区域，稳定 dimmed Gallery 一旦出现就不得回退成统一灰面；画像切换时以同坐标 Gallery 截图识别大块旧页面 tile，不写死颜色、class、z-index 或 layer 数。交互/性能回归只通过 dialog、group、button、`aria-pressed`、目标图片可见与 rAF/long-task 结果验收。
-- 本地 6 倍 CPU 的同场景正式采样以多次切换中位数抵抗噪声：首个可见 frame 需比本次约 `87.5ms` 基线至少改善 `15%` 且不超过 `75ms`，最大 rAF 间隔与 long task 不得恶化。桌面 Chromium 只能证明可重复的视觉/主线程边界；Android Chrome 与 TauriTavern WebView 的最终现场结论必须明确标为部署后复测，不能由模拟器代签。
+- 8 月 15 日结构让 resize 中的外层 modal 成为 content 唯一的实色 backing；画像、文字/cards 与父层
+  canvas 因而可落入不同的 WebView presented tile。没有 content backing 的产物
+  `/tmp/daoyuan-android-modal-e2e/2026-08-15T20-16-43.977Z` 在 rapid 动作检测到 Gallery ratio
+  `0.3375` / 27 个 connected blocks；只删除外层 `isolation` 的
+  `/tmp/daoyuan-android-modal-e2e/2026-08-15T20-20-47.153Z` 仍为 `0.5581` / 72 blocks。
+  给 direct content 增加自己的 opaque canvas、同时保留 media 既有 opaque backing 后，最终 WebView 六个动作的 Gallery ratio
+  全为 `0`，最多只有 1 个离散 block。这说明独立内容画布是修复问题 1 的必要应用侧边界；删除无必要的
+  modal stacking context 是结构清理，不能单独解释修复。
+- index state 虽已离开 shell，却仍在 356 行 detail owner 顶层，画像点击会重跑整段标题/markdown/cards；
+  两次 rAF 后启动的 warmup 仍与 `280–320ms` 主动画重叠，旧 tap preview 在快速后续输入时也继续覆盖
+  主画像。将画像 owner 真正独立、把 warmup/preview 推迟到 presentation 完成，并在下一次 tap 时立即
+  释放旧 preview 后，最终 Chrome rapid 稳定时间从中间产物约 `498ms` 降到 `234.378ms`。
 
-## [S6] 2026-08-15 Out of Scope
+现有门禁有两处假阴性。画像性能测试预先点击并温热两端点，再把 dialog height 变化、DOM `src`、
+`complete` 或 decode 当作首个可见帧；这些信号都能在最终 display 仍停顿或仍显示 outgoing layer 时
+提前成功。Gallery tile 测试只分析桌面 CDP page surface；目标 Android compositor 可以在该 surface
+正确后仍把 stale underlay tile 送到最终 display。因此新门禁必须直接分析 presented pixels，并把桌面、
+模拟器与目标真机的结论分层。
 
-- 不更改 Gallery intercepted-route 保持挂载的架构，不通过 canonical navigation 或背景卸载规避 tile 问题。
-- 不更改画像资源、R2/Image provider、prefetch/handoff 公共契约、portrait URL/fragment、选择状态或自动消失窗口。
-- 不重做 modal 视觉、内容滚动、展开/收起手势、图片全屏预览、桌面布局或 lore modal。
-- 不在单元测试中断言 BEM class、内部 `data-*`、DOM 节点身份、CSS 声明/设计值或模拟合成器；真实 GPU 缺陷由可观察像素序列和现场录屏验收。
+## [S5] 2026-08-15 Revised Design
 
-## [S7] 2026-08-15 Intercepted Slot Persistence Regression
+- UI、稳定态 layout、自然高度、画像资源和既有 easing 保持不变。普通画像高度变化原为 `450ms`，
+  crossfade 原为 `320ms`；两者收敛到同一条 `280ms` 时间线，属于用户允许的近似动效优化。进入层位于
+  outgoing 上方并从 `0.58` 淡入到 `1`，使第一张 presented frame 已含目标特征；不改变稳定态像素、
+  资源质量或控件布局。展开/收起的 `780ms`/`840ms` 编排保持不变。保留 8 月 13 日已经证明有效的
+  静态 dimmer sibling：它不含动态子节点，backdrop parent 只负责 fixed stacking、事件和文档流；
+  静止 modal 不建立恒等 transform 或整屏 bitmap。
+- 恢复“一个类型化高度值、一条普通画像时间线”，但不恢复 8 月 13 日的全子树继承成本。运行时验证表明
+  Chromium 会把 `inherits: false` 注册属性在 media 上的显式 `inherit` 计算为初始值，因此采用只跨一层
+  的窄继承：modal frame 插值，值只穿过结构性 detail wrapper 到 media；其他 modal 直系子树、detail
+  content 和 media 子节点立即重置该属性。media 后代继续从既有 size container / containing block
+  声明式推导。普通画像切换不得再
+  并行运行 frame/media/preview/rail 的独立 geometry transition；collapse/expand 保留当前独立 frame
+  目标与视觉节奏，但同样不能把属性传播到整个内容子树。
+- media 与 content 分别拥有既有 `panel-soft` 和新增 `modal-canvas` 实心 backing；外层 modal 不再创建额外 `isolation`
+  stacking context。该职责边界不增加新的 fixed/GPU layer，也不通过提高透明度掩盖 Gallery；即使父层
+  resize tile 迟到，动态内容区域仍有自己的 opaque backing。
+- 画像选择仍是 urgent update，但 index state、media 与 controls 收敛在独立
+  `CharacterPortraitMedia` owner；同一提交先通过 layout effect 把 active portrait 的三个几何变量写入
+  shell modal，再只重渲染画像/控件局部。variant 因 URL/share 契约继续由 shell 持有；variant 或角色
+  切换必须从非首图直接恢复 index 0 的可见几何。全屏预览显式接收打开时的当前画像，不依赖 shell index。
+- crossfade owner 最多保留三个已加载/解码的原图 strong references，presented LRU 与 decode LRU 同步；
+  淘汰优先丢未呈现 warm candidate，并保护三个最近已呈现 URL。相邻 index 与一个候选 variant 只在当前
+  presentation 完成后串行、低优先级预热；角色/版本变化、下一次切换或卸载立即取消。首次选择在动画期间
+  先呈现输入前已解码的 `640px` backing，动画结束后才允许原图加入；最近已呈现且仍持有 decode reference
+  的 URL 可直接复用，但 backing 始终保留，因此 cache/browser 回收或原图错误不能留下 broken/空图。
+  不得保留多个全尺寸休眠 DOM layer：该实验在 Android 上造成严重 mosaic，已撤销。
+  同样撤销 View Transition 实验，因为其 snapshot 建立本身增加 `166–238ms`。不降低质量、不改 URL、
+  不并发预热全部原图，也不引入无界 GPU 内存。
+- thumbnail handoff 继续使用现有公共契约，但预取队列只在角色画像集合变化时启动，逐个 decode，并可取消
+  当前请求；portrait URL 变化不再重启队列。点击产生的装饰性 tap preview 只有在对应 URL 的新
+  presentation sequence 完成后才延迟三个 paint、以 transition 优先级挂载；任何后续 tap 立即卸载旧
+  preview。它仍显示 `1100ms` 并保留原退出视觉，但不得以 fallback timer 在主动画未完成时抢跑。减少
+  动态效果时同一次提交直接呈现所选画像，再以两个 paint 的非阻塞边界显示 feedback。
+- page scroll lock 保留 primed offset、`overflow: clip`、`min-height`、capture scroll 修正和释放前的
+  双 paint 保护，但删除 modal 生命周期内无条件运行的 rAF 轮询。获取锁、真实 scroll 事件和路由 settle
+  边界各自执行一次幂等 re-pin；页面不移动时不占用画像动画的每一帧预算。
+- 默认桌面 E2E 用动态 old/new/Gallery reference 识别实际截图像素，不把 DOM source、decode 或高度变化
+  当作成功。最终 reference 必须在 preview 卸载后建立；stable 同时要求 substantial final match、目标
+  特征支配 old endpoint 且连续三帧。可见 bounds 另外证明首图→不同比例非首图→直接 variant reset 的
+  实际高度关系，避免 stale geometry 让“错误终态 reference”自证通过。
+- 新增默认不进入 CI 的 Android display E2E。命令使用可配置的 ADB、serial、Chrome/WebView 调试 socket
+  与 base URL，固定进入 `/v53`，通过可访问语义驱动切换，同时以原生 display 分辨率的
+  `screenrecord`/设备截图而不是仅 page surface 取证；离线分析才下采样。预挂 marker surface 在真实
+  `click` 时只改色，rapid 的 marker 以最后一次输入为起点。index 首个目标特征上限 `100ms`、variant
+  上限 `120ms`，warm 连续三帧稳定上限 `400ms`，受控 cold-original 稳定上限 `1200ms`，任一活跃
+  presented-frame gap 上限 `100ms`。cold 动作必须在输入前证明 exact raw target 被阻断、对应 optimizer
+  backing 已完成 `decode()`；runner 不清除宿主全局 cache。
+- Android Gallery oracle 使用 modal 打开后、只隐藏 dialog section 所得到的 dimmed Gallery reference，
+  并在每个动作前后重算/校验 page-to-display mapping。Gallery 与 stable-surface 候选覆盖不足、非竖屏、
+  未命中 mobile breakpoint、画像数不超过 4、目标切换未产生至少 `5%` 高度变化或配置值非法时都失败关闭。
+  套件覆盖 Gallery tile/空洞、冷暖往返、variant 与快速连续输入；失败保存设备视频、原始 PTS/指标 JSON、
+  最坏帧和 mask。Pixel 10 模拟器用于应用侧 A/B；只有原始失败真机通过才能签署问题 1，只有真实
+  TauriTavern WebView 通过同一 PTS 门禁才能签署问题 2 的目标环境结论。
 
-修复交付后的新录屏仍能在 `pnpm dev:wiki` 下看到首次 route modal 打开时的 Gallery 清空。
-以解码帧为准，0-based `f175`（PTS `3.316667s`）仍是 Gallery 可见与 modal 骨架并存；
-`f176`（`3.333333s`）是人物卡片层首次变成平坦灰面的帧，`f176–f185` 连续清空；
-`f186`（`3.500000s`）中 Gallery 与最终人物详情同帧恢复。可见灰面持续 `166.667ms`，
-失败包络为 `183.333ms`。标题、顶部控件与移动底部导航一直存在，因此不是整页卸载或录屏停帧。
-录屏左右侧条与底部可见区的灰度标准差由可见态约 `43.6–49.0` 降到约 `2.6–6.3`，恢复帧
-回到原量级；这些是录屏像素证据，不作为 CSS 设计值。
+## [S6] 2026-08-15 Revised Out of Scope
 
-Network 面板显示人物静态 JSON 与灰面边界相关，但它只放大了时序，并不拥有 Gallery 状态。
-Gallery 与 Changelog 都消费相同的版本化 character/links JSON；区别是 Gallery 点击 canonical
-`/v53/characters/...` 并由 `(.)` interception proof 保持源页面，Changelog 先导航隐藏的
-`/modal/v53/characters/...` 再投影地址栏，不走同一 canonical interception commit。vinext 在
-canonical intercepted payload 提交时会为 preserved layout 下的非 proof active slot 放入新的
-pending Flight element；若不复用旧 slot，React 会隐藏已经揭示的 Gallery Suspense DOM 并短暂
-显示 fallback，静态 asset 完成后才随详情一起恢复。
-
-仓库已经声明过对应的 vinext active-slot persistence patch，但本次运行时的三个 peer variant
-均没有该逻辑，`apps/wiki/node_modules/vinext` 也没有补丁能力标记；lockfile 中的 patch hash 与
-patch 文件 hash 却一致。对原始 `vinext@1.0.0-beta.5` 执行 dry-run 时，旧 patch 在
-`dist/shims/navigation.js` 的 interception-context hunk 失败，而 `pnpm install --force` 因
-lockfile 未变化没有重建这个陈旧 virtual-store 实例。问题因此同时包含路由 slot 生命周期缺陷
-和“声明已补丁、实际未应用却仍可启动”的依赖完整性缺口。
-
-旧 `route modal paint` 测试也存在三处假阴性：网络 gate 在 Gallery 加载后才注册，Link 可能已
-预取 RSC；录制只从最终 asset release 开始，遗漏 `_rsc → JSON pending` 交接；`boundingBox()`
-的 CSS 像素直接与 2× CDP screencast 设备像素混用，实际分析了错误区域。旧测试在本次坏运行时
-仍为 PASS，因此不能再单独承担硬件合成回归结论。
-
-## [S8] 2026-08-15 Intercepted Slot Persistence Design
-
-- 修复必须位于 vinext navigation planner 的 intercepted commit 边界：对非 history restore 的
-  canonical interception，preserved layout 下已有内容的 active slots 复用 previous element；
-  interception proof slot 继续提交新 modal。不得通过 Gallery 自己复制状态、隐藏背景、改成
-  canonical hard navigation 或延长 skeleton 掩盖框架生命周期错误。
-- 以 `pnpm patch --ignore-existing` 从精确的原始 `vinext@1.0.0-beta.5` 重新生成完整 patch，
-  保留既有 static RSC cache headers、runtime interception context 与 mounted-slot prefetch
-  compatibility。patch 内新增 Envelope v2 capability manifest，明确 package version 和四项
-  必需能力；reader 从 `unknown` 经 Zod 解码，未知未来版本、缺失 manifest 或能力不全均失败关闭。
-- Wiki Cloudflare dev、vinext check、typecheck 与 Cloudflare build 必须在框架执行前验证已安装
-  manifest，并给出同步 lockfile 后从仓库根运行 `pnpm install` 的可执行提示。Vercel build 不消费
-  vinext runtime，不额外扩大该 provider 的启动边界。
-- 首开视觉测试在首次 Gallery 请求前注册 gate，分别控制 intercepted `_rsc`、links JSON 与
-  character JSON；从 `_rsc` release 前连续录制到 asset pending 稳定，再录制 final handoff。
-  modal 外与 dialog 内的 CSS bounds 必须按实际 viewport 映射到 screencast 设备像素；使用真实
-  link、可访问语义、未过滤 Gallery 与动态参考帧，不断言 BEM、私有 route phase、固定颜色或
-  录屏坐标。
-- 三类回归拥有互不替代的门禁：manifest/首开 screencast 拒绝 Gallery slot 清空；画像切换
-  screencast 拒绝 dialog 内出现 Gallery tile；6× CPU 画像切换拒绝首帧延迟、长帧与 long task
-  回归。有头桌面 Chromium 验证最终画面，无头测试验证 CI 行为；两者都不冒充 Android/Tauri
-  WebView 的目标 GPU，真实设备仍需部署后按同一场景复测。
-
-## [S9] 2026-08-15 Intercepted Slot Persistence Out of Scope
-
-- 不移除或合并 immutable JSON asset，不改变 asset codec、Envelope、revision、缓存键、URL、
-  prefetch 或错误/重试契约；JSON 是可见时序边界，不是本次状态修复点。
-- 不改造 coordinator、route-local loading dialog、Gallery/Changelog 虚拟化、modal history、
-  focus/scroll lock、lore modal、画像视觉或布局；这些现有 owner 不是新录屏差异的根因。
-- 不在应用源码或测试中读取 vinext 私有 slot 结构、函数名或源码文本；唯一显式框架集成契约是
-  patch 自带的版本化 capability manifest，最终行为仍由可观察路由与像素序列证明。
-
-## [S10] 2026-08-15 Physical-device Rejection And Test Gaps
-
-S7–S9 修复后，用户在目标环境重新验收三类问题，结果是首次打开 modal 时 Gallery 被清空的
-回归已经消失；其余两类仍未修复：
-
-- 原始 Android 真机录屏第 65 帧所示的 Gallery 人物卡片硬边瓦片仍会在 modal 上方出现。
-  Android Studio `Pixel_10` 模拟器的 Chrome 无法复现这类 tile 回滚，因此模拟器 PASS 不能作为
-  此问题的验收证据。该差异符合硬件合成路径特征：合法 CSS stacking 不允许 z=60 backdrop 下方
-  的 Gallery 越层，只有目标设备最终 display 的像素序列能够拒绝 stale underlay tile。
-- Android TauriTavern WebView 的画像切换仍有卡顿和延迟；同一现象也能在 Android 模拟器的
-  Chrome 中直接看到，因此模拟器可以作为这一问题的快速 A/B 门禁。当前 Pixel 10 / Android 17、
-  Chrome `151.0.7922.83`、WebView `150.0.7871.181` 的一次冷切图采样中，DOM 图片 source 与
-  `complete` 在约 `10.8ms` 内变化，dialog 高度在约 `27.5ms` 开始变化，但 rAF 序列随后出现
-  `50–83.3ms` 连续长帧与 `133.4ms` 最大停顿。由此可见 DOM source、decode 标志或首个高度帧
-  都不是“用户看到目标画像且动画流畅”的充分 oracle。
-
-当前自动化存在明确的保护空洞：route-modal 测试可以保护已经修复的首次 Gallery 连续性；桌面
-画像测试预热目标端点并以 dialog height/source/decode 作为成功，无法捕获冷解码、栅格、纹理上传
-或实际 presented pixels；桌面 CDP screencast 即使拒绝了 dialog 内 Gallery 参考像素，也无法覆盖
-仅在目标 Android GPU/驱动最终合成中出现的 tile。最终 E2E 必须把三类问题作为三个互不替代的
-门禁，并允许在不拖慢默认 CI 的前提下显式运行完整 Android 设备套件。
-
-## [S11] 2026-08-15 Physical-device And WebView Design
-
-- 恢复一个没有动态子节点的静态 mobile dimmer surface，作为 backdrop 内、modal wrapper 下方的
-  独立全 viewport 合成边界。backdrop parent 只负责 fixed stacking/事件与文档流，surface 只绘制
-  既有 dimmer；modal 动态高度、图片与 preview 不得进入该 surface。该边界可以使用局部、静态的
-  paint containment 与 compositor hint，但不得恢复可继承注册高度属性、把动态 modal 强制提升为
-  整屏 bitmap、增加第二条普通画像 height timeline，或改变任何颜色、尺寸、hit testing 与视觉节奏。
-- 保留当前“frame 是普通画像切换唯一 height transition owner、media/controls/preview 从 live frame
-  推导”的布局。切图热路径只做无视觉差异的降本：画像比例 custom properties 只在最近共同 owner
-  写入一次；离场 ProgressiveImage 继续复用已解码 DOM，并以浏览器实际 animation completion 为
-  正常清理信号、保守 timer 仅作丢失事件兜底；高频 transient drag 值使用 ref/rAF 批量写入；preview
-  测量不得在主画像切换提交后制造不必要的同步 read/write 或重复挂载成本。不得延迟、删除或简化
-  preview、crossfade、mask、filter、shadow、原始资源、thumbnail handoff、自然高度或交互反馈。
-- 性能验收必须基于用户可见呈现：从实际输入时刻开始，对画像区域建立动态 old/new reference，记录
-  首个目标特征像素、旧图残影消失且至少连续 3 帧稳定的时点、presented frame/设备录屏 PTS 最大
-  间隔、rAF 与可用的 long-task 指标。`img.complete`、`decode()`、`src`、React selection 或 modal
-  height 只能作为诊断附件，不能单独令测试通过。冷场景不得先用 `<img>` 解码并呈现目标图；warm
-  场景用于隔离网络噪声与确认纯布局/栅格预算。
-- 默认桌面 Playwright 保留三条独立门禁：首次 route modal 在 RSC/links/character asset/final handoff
-  全窗口内不清空 Gallery；画像 index/variant/快速连续切换期间 dialog 不得出现动态 Gallery reference
-  或空洞；冷/暖画像切换的实际目标像素、稳定时间与长帧不得回归。测试通过 role/name/aria 与动态像素
-  验收，不断言 BEM、私有 `data-*`、DOM layer、固定颜色、CSS 算术或精确设计时长。
-- 新增完整但默认不执行的 Android 设备 E2E。显式命令连接唯一设备或指定 serial，建立 host reverse，
-  通过目标 Chrome/WebView 的真实调试 socket 驱动语义交互，同时使用 Android `screenrecord`/最终
-  display screenshot 取证而不是只截页面 surface。套件必须依次覆盖上述首次打开、Gallery tile/空洞、
-  冷切图响应与快速连续切换，失败时保存设备视频、PTS/指标 JSON 与最坏帧；Chrome package、WebView
-  socket、ADB path、base URL 和 serial 可配置，不把某台本机路径写成运行时契约。
-- 环境结论必须诚实分层：桌面 Chromium 验证确定性的应用行为与像素分类器；Pixel 10 模拟器验证
-  当前可复现的切图停顿及 Android 驱动流程；原始失败真机运行同一 Android E2E 后才可签署 Gallery
-  tile 修复；TauriTavern WebView 或等价宿主运行同一像素/PTS 场景后才可签署目标 WebView 性能。
-  模拟器未复现 issue 1 是已知覆盖边界，不允许被汇总成“Android 全部通过”。
-
-## [S12] 2026-08-15 Physical-device Amendment Out of Scope
-
-- 不重新打开已经由 S7–S9 修复并通过独立首开像素门禁的 vinext slot lifecycle、静态 JSON schema、
-  asset codec/cache/prefetch、路由 URL、Gallery/Changelog 入口差异或补丁 manifest。
-- 不固定 modal/media 高度，不使用 scale/clip 伪造自然布局，不卸载/隐藏 Gallery，不取消交叉淡入或
-  preview，不降低图片质量，不改变动画时长、缓动、mask/filter/shadow、桌面布局与 lore modal。
-- 不用 UA、Android 版本、设备型号、GPU 品牌或 TauriTavern 名称做运行时特判；设备参数只属于测试
-  选择与证据元数据。
-- 不把 CDP LayerTree、CSS stacking 声明、模拟器 PASS、`img.decode()` 或 DOM 终态包装成真机最终
-  合成与 WebView 流畅度结论；目标环境缺席时必须保留未验证边界。
+- 不重新打开已经修复的首次 route modal Gallery 清空、vinext active-slot persistence、patch manifest、
+  静态 JSON schema、asset codec/cache 或 Gallery/Changelog 路由差异。
+- 不固定 modal/media 高度，不以 scale/clip 伪造自然布局，不卸载/隐藏 Gallery，不删除交叉淡入、preview、
+  mask、filter、shadow 或交互反馈；除 S5 明确记录的普通画像 `280ms` resize/crossfade、blend 方向和
+  preview 调度外，不改变展开/收起时长、缓动、图片 URL、分辨率、质量和 loading fallback。
+- 不重做桌面 modal、lore modal、内容滚动、展开/收起手势、图片全屏预览或公开组件/API 契约。
+- 不以 UA、Android 版本、设备型号、GPU 品牌或 TauriTavern 名称做运行时特判；这些只允许作为测试元数据。
+- 不把 CDP LayerTree、CSS stacking、DOM 终态、模拟器 PASS 或 `img.decode()` 包装成目标真机最终合成结论。
 
 ## Tasks
 
@@ -287,17 +237,9 @@ S7–S9 修复后，用户在目标环境重新验收三类问题，结果是首
 - [x] T4: 以两段新增真机录屏定位残余图层分裂 — acceptance: 规格记录 modal 普通瓦片与 switch 底板/数字消失而 thumb 保留的同帧证据 (covers: S2)
 - [x] T5: 分离静态遮罩、统一高度插值并稳定 vertical rail — acceptance: modal 保持自然高度与原有动效，动态 backdrop 容器不再被强制成整屏 bitmap，静态 dimmer 不参与 resize damage，vertical rail 的底板、数字和 thumb 共享局部表面 (covers: S2; depends: T4)
 - [x] T6: 验证画像切换与既有 modal 交互 — acceptance: 目标移动端 E2E、相关组件测试、浏览器层/视觉检查及仓库门禁通过，无桌面、横向、收起态、触摸与 preview 回归 (covers: S2; depends: T5)
-- [x] T7: 以三段回归录屏和当前实现建立新基线 — acceptance: 规格记录 Gallery 越层、约 133ms 灰面、四次 WebView 切图停顿及可重复的 6 倍 CPU 响应基线 (covers: S4)
-- [x] T8: 以动态像素与语义响应重写回归保护 — acceptance: screencast 能拒绝 Gallery tile/灰面回退，画像测试通过可访问语义和首帧响应预算验收，不再用内部 class/几何算术替代合成与性能结果 (covers: S5; depends: T7)
-- [x] T9: 收敛 backdrop、crossfade 与画像高度职责 — acceptance: 无强制全屏 sibling surface；离场图复用已解码层；普通画像切换只有 frame layout timeline，最终 UI/layout 与资源契约不变 (covers: S5; depends: T8)
-- [x] T10: 验证视觉、响应与非目标交互 — acceptance: 定向单元/E2E、6 倍 CPU 对比、移动/桌面浏览器视觉、typecheck/lint 与仓库门禁通过，并如实记录真机未覆盖边界 (covers: S5, S6; depends: T9)
-- [x] T11: 独立审查并交付 amendment — acceptance: reviewer 分别确认规格符合性、正确性/维护性与验证充分性，无未解决 finding；Report 回填证据并提交最终文档 (covers: S5, S6; depends: T10)
-- [x] T12: 以新录屏、安装态取证和连续资源交接建立回归边界 — acceptance: 规格记录 `f175–f186`、canonical interception 生命周期、旧像素测试三处假阴性，陈旧安装态由 capability verifier 稳定拒绝 (covers: S7)
-- [x] T13: 恢复 intercepted active slot persistence 并关闭补丁漂移 — acceptance: 基于原始 beta.5 重新生成 patch，installed manifest 经版本化 decoder 验证，Cloudflare dev/check/typecheck/build 在缺失能力时启动前失败 (covers: S8; depends: T12)
-- [x] T14: 验证三类独立回归与非目标入口 — acceptance: 首开 Gallery 连续性、dialog 内 Gallery tile 防护、6× CPU 画像响应分别通过；相关单元、路由、视觉、typecheck/lint 与仓库门禁通过并如实记录真机边界 (covers: S8, S9; depends: T13)
-- [x] T15: 独立审查并交付静态资源 amendment — acceptance: 新 reviewer 分别确认规格符合性、正确性/维护性与三类测试充分性，无未解决 finding；Report、commit range 与验证证据完成回填 (covers: S8, S9; depends: T14)
-- [ ] T16: 以修复后真机拒收与 Pixel 10 冷切图建立失败基线 — acceptance: 规格区分已修复的首次 Gallery 清空、模拟器不复现的真机 tile 与模拟器可复现的 `133.4ms` 切图停顿，并记录旧 oracle 的假阴性 (covers: S10)
-- [ ] T17: 恢复静态 dimmer 边界并收敛画像热路径 — acceptance: 静态 surface 不含动态 modal；单 height owner、自然布局、资源与视觉契约不变；切图提交、crossfade 生命周期与 preview/drag transient 工作不再产生可避免的同步负担 (covers: S11; depends: T16)
-- [ ] T18: 建立三类完整 E2E — acceptance: 默认桌面 suite 与显式 Android device suite 分别覆盖首次 Gallery 连续性、dialog Gallery tile/空洞、冷暖实际目标画像像素/稳定/长帧/快速连续输入；Android 失败产物包含最终 display 视频、PTS 指标与最坏帧 (covers: S11; depends: T16)
-- [ ] T19: 完成分层验证与目标设备边界 — acceptance: 定向单元/E2E、Pixel 10 前后 A/B、typecheck/lint/check/build 通过；在原始失败真机与目标 WebView 未执行时不得签署对应硬件结论 (covers: S11, S12; depends: T17, T18)
-- [ ] T20: 独立审查并交付 physical-device amendment — acceptance: 新 reviewer 审查规格符合性、正确性/维护性、三类 oracle 与证据边界；所有 finding 修复后回填 Report、commit range 与验证结果并提交文档 (covers: S11, S12; depends: T19)
+- [x] T7: 恢复 8 月 13 日第二版并建立拒收基线 — acceptance: 规格保留 S1–S3，记录两段原速视频 PTS、历史最小判别项、Pixel 10 trace/profile 与旧 oracle 假阴性 (covers: S4)
+- [x] T8: 先建立 presented-pixel 回归门禁 — acceptance: 默认桌面与显式 Android suite 分别拒绝 Gallery tile/空洞、冷暖切图延迟/长帧和快速连续输入，Android 失败产物可复盘 (covers: S5; depends: T7)
+- [x] T9: 恢复轻量共享高度时间线 — acceptance: 注册属性只沿 frame/detail wrapper/media 结构边界传播并在动态子树前重置，静态 dimmer、自然高度、collapse/expand、controls/preview 与稳定 UI/layout 不变 (covers: S5; depends: T8)
+- [x] T10: 收敛画像与滚动锁热路径 — acceptance: 有界画像复用/预热覆盖录屏往返，thumbnail/preview 不制造重复同步工作，scroll lock 无空转 rAF，资源与交互契约不变 (covers: S5; depends: T8)
+- [x] T11: 完成分层验证 — acceptance: 定向测试、Pixel 10 前后 A/B、相关 typecheck/lint、`pnpm check` 与 Cloudflare build 通过；目标真机/WebView 未执行时明确保留对应边界 (covers: S5, S6; depends: T9, T10)
+- [x] T12: 独立审查并交付 — acceptance: fresh reviewer 审查规格符合性、正确性/维护性、测试 oracle 与证据边界；修复全部 finding 后回填 Report、commit range 与验证结果并提交最终文档 (covers: S5, S6; depends: T11)
