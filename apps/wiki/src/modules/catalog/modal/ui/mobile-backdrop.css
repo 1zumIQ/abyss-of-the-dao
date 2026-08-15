@@ -1,9 +1,32 @@
+.l-modal-backdrop__surface {
+  display: none;
+}
+
 @media (max-width: 45rem) {
-  .l-modal-backdrop {
-    /* The fixed overlay owns its dimmer and modal in one ordinary stacking
-       context. Avoid manually promoting a translucent viewport sibling: that
-       split can expose stale Gallery tiles while either surface rerasterizes. */
+  .l-modal-backdrop--layered {
+    /* Keep the static dimmer independent from modal resize damage while the
+       backdrop continues to own the mobile document flow. */
     isolation: isolate;
+    background: transparent;
+  }
+
+  .l-modal-backdrop__surface {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-local-bg);
+    display: block;
+    contain: paint;
+    background: var(--modal-backdrop);
+    transform: translateZ(0);
+    will-change: transform;
+    pointer-events: none;
+  }
+
+  .l-modal-backdrop--layered > .l-modal-wrapper {
+    z-index: var(--z-local-fg);
+  }
+
+  .l-modal-backdrop {
     display: flex;
     flex-direction: column;
     align-items: center;

@@ -1,13 +1,18 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
 import { ProgressiveImage } from '@/platform/image/client';
 
-/* Mirrors --modal-media-fade-motion in modal.css. */
-const PORTRAIT_CROSSFADE_MS = 320;
+/* Covers animation:none/cancellation and unusually delayed WebView events. */
+const PORTRAIT_CROSSFADE_FALLBACK_MS = 1_000;
+
+type PortraitTransitionState = {
+  renderedSource?: PortraitAsset;
+  leavingSource?: PortraitAsset;
+};
 
 type CrossfadingPortraitImageProps = {
   source?: PortraitAsset;
@@ -31,26 +36,38 @@ export function CrossfadingPortraitImage({
   fallback,
   onError,
 }: CrossfadingPortraitImageProps) {
-  const [renderedSource, setRenderedSource] = useState(source);
-  const [leavingSource, setLeavingSource] = useState<PortraitAsset>();
+  const [{ renderedSource, leavingSource }, setTransition] = useState<PortraitTransitionState>(() => ({
+    renderedSource: source,
+  }));
 
   if (source?.url !== renderedSource?.url) {
-    setLeavingSource(renderedSource);
-    setRenderedSource(source);
+    setTransition({
+      renderedSource: source,
+      leavingSource: renderedSource,
+    });
   }
+
+  const clearLeavingSource = useCallback((leavingUrl: string) => {
+    setTransition((current) => current.leavingSource?.url === leavingUrl
+      ? { ...current, leavingSource: undefined }
+      : current);
+  }, []);
 
   useEffect(() => {
     if (!leavingSource) return;
     const leavingUrl = leavingSource.url;
-    const timeout = window.setTimeout(() => {
-      setLeavingSource((current) => current?.url === leavingUrl ? undefined : current);
-    }, PORTRAIT_CROSSFADE_MS);
+    const timeout = window.setTimeout(
+      () => clearLeavingSource(leavingUrl),
+      PORTRAIT_CROSSFADE_FALLBACK_MS,
+    );
     return () => window.clearTimeout(timeout);
-  }, [leavingSource]);
+  }, [clearLeavingSource, leavingSource]);
+
+  const currentSource = source?.url === renderedSource?.url ? source : renderedSource;
 
   const layers = [
     leavingSource ? { source: leavingSource, leaving: true } : undefined,
-    { source, leaving: false },
+    { source: currentSource, leaving: false },
   ].filter((layer): layer is {
     source: PortraitAsset | undefined;
     leaving: boolean;
@@ -64,6 +81,11 @@ export function CrossfadingPortraitImage({
         layer.leaving && 'c-character-modal__media-image-layer--leaving',
       ].filter(Boolean).join(' ')}
       aria-hidden={layer.leaving ? 'true' : undefined}
+      onAnimationEnd={layer.leaving ? (event) => {
+        if (event.target === event.currentTarget && layer.source) {
+          clearLeavingSource(layer.source.url);
+        }
+      } : undefined}
     >
       <ProgressiveImage
         source={layer.source}

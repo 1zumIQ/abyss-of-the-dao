@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PortraitIndexToggle } from './index';
 
@@ -88,6 +88,12 @@ describe('PortraitIndexToggle', () => {
   describe('touch drag', () => {
     let now = 0;
 
+    const flushAnimationFrame = async () => {
+      await act(() => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      }));
+    };
+
     const fireTouch = (
       element: Element,
       type: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel',
@@ -157,7 +163,7 @@ describe('PortraitIndexToggle', () => {
       expect(onTapIndexChange).not.toHaveBeenCalled();
     });
 
-    it('previews the nearest segment while dragging and clears before release commits', () => {
+    it('previews the nearest segment while dragging and clears before release commits', async () => {
       const events: string[] = [];
       const onChange = vi.fn((index: number) => events.push(`change:${index}`));
       const onPreviewIndexChange = vi.fn((index: number | null) =>
@@ -175,7 +181,9 @@ describe('PortraitIndexToggle', () => {
       const group = screen.getByRole('group', { name: '切换立绘' });
       fireTouch(group, 'touchstart', { clientX: 0 });
       fireTouch(group, 'touchmove', { clientX: 12 });
+      await flushAnimationFrame();
       fireTouch(group, 'touchmove', { clientX: 30 });
+      await flushAnimationFrame();
 
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);
@@ -187,7 +195,28 @@ describe('PortraitIndexToggle', () => {
       expect(events).toEqual(['preview:1', 'preview:2', 'preview:null', 'change:2']);
     });
 
-    it('clears a drag preview on touchcancel without committing', () => {
+    it('publishes only the latest drag preview in an animation frame', async () => {
+      const onPreviewIndexChange = vi.fn();
+      render(
+        <PortraitIndexToggle
+          count={3}
+          activeIndex={1}
+          onPreviewIndexChange={onPreviewIndexChange}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: '切换立绘' });
+      fireTouch(group, 'touchstart', { clientX: 0 });
+      fireTouch(group, 'touchmove', { clientX: 12 });
+      fireTouch(group, 'touchmove', { clientX: 30 });
+
+      expect(onPreviewIndexChange).not.toHaveBeenCalled();
+      await flushAnimationFrame();
+      expect(onPreviewIndexChange).toHaveBeenCalledOnce();
+      expect(onPreviewIndexChange).toHaveBeenCalledWith(2);
+    });
+
+    it('clears a drag preview on touchcancel without committing', async () => {
       const onChange = vi.fn();
       const onPreviewIndexChange = vi.fn();
       render(
@@ -202,6 +231,7 @@ describe('PortraitIndexToggle', () => {
       const group = screen.getByRole('group', { name: '切换立绘' });
       fireTouch(group, 'touchstart', { clientX: 0 });
       fireTouch(group, 'touchmove', { clientX: 30 });
+      await flushAnimationFrame();
       fireTouch(group, 'touchcancel');
 
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 2);
@@ -222,7 +252,7 @@ describe('PortraitIndexToggle', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('previews and commits higher indices from positive vertical movement', () => {
+    it('previews and commits higher indices from positive vertical movement', async () => {
       const events: string[] = [];
       const onChange = vi.fn((index: number) => events.push(`change:${index}`));
       const onPreviewIndexChange = vi.fn((index: number | null) =>
@@ -242,7 +272,9 @@ describe('PortraitIndexToggle', () => {
 
       fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 12 });
+      await flushAnimationFrame();
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 30 });
+      await flushAnimationFrame();
 
       expect(onChange).not.toHaveBeenCalled();
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
@@ -254,7 +286,7 @@ describe('PortraitIndexToggle', () => {
       expect(events).toEqual(['preview:1', 'preview:2', 'preview:null', 'change:2']);
     });
 
-    it('clears a vertical drag preview on touchcancel without committing', () => {
+    it('clears a vertical drag preview on touchcancel without committing', async () => {
       const onChange = vi.fn();
       const onPreviewIndexChange = vi.fn();
       render(
@@ -270,6 +302,7 @@ describe('PortraitIndexToggle', () => {
       const group = screen.getByRole('group', { name: '切换立绘' });
       fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: -30 });
+      await flushAnimationFrame();
       fireTouch(group, 'touchcancel');
 
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 0);

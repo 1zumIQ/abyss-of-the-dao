@@ -28,6 +28,11 @@ import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
 import { TextAvatar } from '@/modules/catalog/character/ui';
 import { ProgressiveImage } from '@/platform/image/client';
 import { CharacterDetailContent } from './CharacterDetailContent';
+import {
+  getModalViewportServerSnapshot,
+  isMobileModalViewport,
+  subscribeToModalViewportChanges,
+} from './mobile-modal-viewport';
 import { prefetchCharacterPortraitThumbnails } from './prefetch-character-portrait-thumbnails';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
@@ -64,7 +69,6 @@ import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface'
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
 
-const MOBILE_MODAL_MAX_WIDTH_REM = 45;
 const MOBILE_EXPAND_SCROLL_TOLERANCE = 2;
 const MOBILE_COLLAPSE_TRANSITION_MS = 840;
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
@@ -104,28 +108,6 @@ type MissingCharacterModalShellProps = {
 
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
-}
-
-function getMobileModalMaxWidthPx(): number {
-  if (typeof window === 'undefined') return MOBILE_MODAL_MAX_WIDTH_REM * 16;
-  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return MOBILE_MODAL_MAX_WIDTH_REM * rootFontSize;
-}
-
-function isMobileModalViewport(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth <= getMobileModalMaxWidthPx();
-}
-
-function subscribeToModalViewportChanges(onStoreChange: () => void): () => void {
-  if (typeof window === 'undefined') return () => {};
-  window.addEventListener('resize', onStoreChange);
-  return () => {
-    window.removeEventListener('resize', onStoreChange);
-  };
-}
-
-function getModalViewportServerSnapshot(): boolean {
-  return false;
 }
 
 export { cleanModalRoutePath };
@@ -1274,7 +1256,6 @@ function CharacterModalShellContent({
             isFragmentShareOpen={isShareDialogOpen}
             sharedMessageDismissSignal={sharedMessageDismissSignal}
             showDesktopActions={false}
-            mediaStyle={mediaStyle}
             openingImage={openingImage}
             imagePreviewButtonRef={previewTriggerRef}
             onOpenImagePreview={openImagePreview}

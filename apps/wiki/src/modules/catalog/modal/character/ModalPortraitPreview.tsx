@@ -1,6 +1,6 @@
 'use client';
 
-import { type AnimationEvent, type CSSProperties, useLayoutEffect, useRef } from 'react';
+import { type AnimationEvent, type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
@@ -30,32 +30,29 @@ export interface ModalPortraitPreviewProps {
 function syncPreviewRail(
   viewport: HTMLDivElement,
   rail: HTMLDivElement,
+  activeItem: HTMLElement,
   vertical: boolean,
 ) {
-  const activeItem = viewport.querySelector<HTMLElement>(
-    '.c-modal-portrait-preview__item[data-active="true"]',
-  );
-  if (!activeItem) return;
-
   const viewportStyle = getComputedStyle(viewport);
-  const viewportWidth = viewport.clientWidth
-    - Number.parseFloat(viewportStyle.paddingLeft)
-    - Number.parseFloat(viewportStyle.paddingRight);
-  const viewportHeight = viewport.clientHeight
-    - Number.parseFloat(viewportStyle.paddingTop)
-    - Number.parseFloat(viewportStyle.paddingBottom);
-  const centeredLeft = (viewportWidth - activeItem.offsetWidth) / 2
-    - activeItem.offsetLeft;
-  const centeredTop = (viewportHeight - activeItem.offsetHeight) / 2
-    - activeItem.offsetTop;
-  const left = Math.min(0, Math.max(viewportWidth - rail.scrollWidth, centeredLeft));
-  const top = Math.min(0, Math.max(viewportHeight - rail.scrollHeight, centeredTop));
-  const axisOffset = vertical ? top : left;
-  const viewportSize = vertical ? viewportHeight : viewportWidth;
+  const viewportSize = vertical
+    ? viewport.clientHeight
+      - Number.parseFloat(viewportStyle.paddingTop)
+      - Number.parseFloat(viewportStyle.paddingBottom)
+    : viewport.clientWidth
+      - Number.parseFloat(viewportStyle.paddingLeft)
+      - Number.parseFloat(viewportStyle.paddingRight);
+  const activeSize = vertical ? activeItem.offsetHeight : activeItem.offsetWidth;
+  const activeOffset = vertical ? activeItem.offsetTop : activeItem.offsetLeft;
   const railSize = vertical ? rail.scrollHeight : rail.scrollWidth;
+  const centeredOffset = (viewportSize - activeSize) / 2 - activeOffset;
+  const axisOffset = Math.min(0, Math.max(viewportSize - railSize, centeredOffset));
 
-  rail.style.setProperty('--modal-portrait-preview-offset-x', `${vertical ? 0 : left}px`);
-  rail.style.setProperty('--modal-portrait-preview-offset-y', `${vertical ? top : 0}px`);
+  // The vertical transform is computed declaratively from container-query
+  // units, so only the horizontal strip needs imperative offset variables.
+  if (!vertical) {
+    rail.style.setProperty('--modal-portrait-preview-offset-x', `${axisOffset}px`);
+    rail.style.setProperty('--modal-portrait-preview-offset-y', '0px');
+  }
   viewport.toggleAttribute('data-overflow-before', axisOffset < -0.5);
   viewport.toggleAttribute('data-overflow-after', axisOffset + railSize > viewportSize + 0.5);
 }
@@ -72,21 +69,38 @@ export function ModalPortraitPreview({
 }: ModalPortraitPreviewProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
+  const activeItemRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const rail = railRef.current;
-    if (!viewport || !rail || presentation !== 'strip') return;
+    const activeItem = activeItemRef.current;
+    if (!viewport || !rail || !activeItem || vertical || presentation !== 'strip') return;
 
-    const sync = () => syncPreviewRail(viewport, rail, vertical);
-    sync();
+    // Horizontal strips need an exact first-frame offset before paint.
+    syncPreviewRail(viewport, rail, activeItem, false);
+  }, [presentation, previewIndex, vertical]);
 
-    // Vertical geometry follows the media size declaratively. One initial
-    // measurement keeps its edge fades accurate without a read/write loop on
-    // every animated media frame.
-    if (vertical) return;
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const rail = railRef.current;
+    const activeItem = activeItemRef.current;
+    if (!viewport || !rail || !activeItem || presentation !== 'strip') return;
 
-    if (typeof ResizeObserver === 'undefined') return;
-    const resizeObserver = new ResizeObserver(sync);
+    if (typeof ResizeObserver === 'undefined') {
+      // Test/legacy fallback; modern browsers take the post-layout observer path.
+      if (vertical) syncPreviewRail(viewport, rail, activeItem, true);
+      return;
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      const activeItem = activeItemRef.current;
+      if (!activeItem) return;
+      syncPreviewRail(viewport, rail, activeItem, vertical);
+
+      // Vertical centering is declarative. One post-layout read supplies only
+      // its steady-state edge masks, without joining the media height timeline.
+      if (vertical) resizeObserver.disconnect();
+    });
     resizeObserver.observe(viewport);
     resizeObserver.observe(rail);
     return () => resizeObserver.disconnect();
@@ -154,6 +168,7 @@ export function ModalPortraitPreview({
               return (
                 <div
                   key={portrait.url}
+                  ref={portraitIndex === previewIndex ? activeItemRef : undefined}
                   className="c-modal-portrait-preview__item"
                   // Vertical rail cards overlap, so paint order falls off with
                   // distance from the active card; otherwise a later card would
