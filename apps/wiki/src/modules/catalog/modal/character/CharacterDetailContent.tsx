@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, type ReactNode, type Ref, type UIEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, type ReactNode, type Ref, type UIEvent, useCallback, useMemo, useState } from 'react';
 import {
   characterPortraitAssetsFor,
   characterPrimaryPortraitFor,
@@ -22,13 +22,11 @@ import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
-import { Image, ProgressiveImage } from '@/platform/image/client';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
+import { CrossfadingPortraitImage } from './CrossfadingPortraitImage';
 import { ModalPortraitControls } from './ModalPortraitControls';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
-/* Mirrors --modal-media-fade-motion in modal.css; timer removes the leaving layer after the fade. */
-const PORTRAIT_CROSSFADE_MS = 320;
 
 export interface CharacterDetailContentProps {
   character: CharacterRecord;
@@ -149,21 +147,6 @@ export function CharacterDetailContent({
   const portrait = characterPrimaryPortraitFor(character, effectivePortraitVariant, effectivePortraitIndex);
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
   const portraitFailed = portrait?.url === failedPortraitUrl;
-  // Crossfade: keep the outgoing portrait mounted briefly so it can fade out
-  // above the incoming image instead of vanishing in one frame.
-  const [previousPortrait, setPreviousPortrait] = useState(portrait);
-  const [leavingPortrait, setLeavingPortrait] = useState<typeof portrait>();
-  if (portrait?.url !== previousPortrait?.url) {
-    setPreviousPortrait(portrait);
-    if (previousPortrait && previousPortrait.url !== portrait?.url) {
-      setLeavingPortrait(previousPortrait);
-    }
-  }
-  useEffect(() => {
-    if (!leavingPortrait) return;
-    const timeout = window.setTimeout(() => setLeavingPortrait(undefined), PORTRAIT_CROSSFADE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [leavingPortrait]);
   const showFemalePortraitToggle = hasFemalePortraitVariant(character);
   const alternatePortraitVariant: 'female' | 'special' | undefined = showFemalePortraitToggle
     ? 'female'
@@ -178,10 +161,9 @@ export function CharacterDetailContent({
   const sharedFragment = activeShareLanding?.fragment?.trim();
   const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
   const modalImage = (
-    <ProgressiveImage
+    <CrossfadingPortraitImage
       source={portrait}
       handoff={openingImage?.handoff}
-      preserveThumbnail
       alt={character.name}
       className="c-character-modal__media-image"
       fallback={(
@@ -226,18 +208,6 @@ export function CharacterDetailContent({
         ) : (
           modalImage
         )}
-        {leavingPortrait ? (
-          <Image
-            key={leavingPortrait.url}
-            src={leavingPortrait.url}
-            width={leavingPortrait.width}
-            height={leavingPortrait.height}
-            unoptimized
-            alt=""
-            aria-hidden="true"
-            className="c-character-modal__media-image c-character-modal__media-image--leaving"
-          />
-        ) : null}
         {showPortraitControls ? (
           <ModalPortraitControls
             key={`${version}:${character.id}`}

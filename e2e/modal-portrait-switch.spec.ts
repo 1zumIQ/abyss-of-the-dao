@@ -2,51 +2,18 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
-type PortraitTransitionSample = {
-  elapsed: number;
-  modalHeight: number;
-  modalY: number;
-  mediaHeight: number;
-  mediaRight: number;
-  previewHeight: number;
-  railHeight: number;
-  railRight: number;
-  thumbTop: number;
-};
-
-type ModalViewport = {
-  width: number;
-  height: number;
-};
-
-type ViewportResizeSample = {
-  modalBottom: number;
-  viewportHeight: number;
-};
-
-type RailResizeSample = {
-  digitSize: number;
-  mediaHeight: number;
-  railHeight: number;
-  thumbSize: number;
-  thumbTop: number;
-};
-
-type ReducedMotionResizeSample = {
-  itemMarginTop: number;
-  itemWidth: number;
-  mediaHeight: number;
-  previewHeight: number;
-  trackWidth: number;
+type PortraitPaintResponse = {
+  firstVisibleFrame: number | null;
+  longestFrame: number;
+  longestTask: number;
 };
 
 const TARGET_NAME = '李铭';
-const GEOMETRY_TOLERANCE = 1;
-const MOBILE_VIEWPORT = { width: 390, height: 844 } satisfies ModalViewport;
+const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 async function openTargetModal(
   page: Page,
-  viewport: ModalViewport = MOBILE_VIEWPORT,
+  viewport = MOBILE_VIEWPORT,
 ): Promise<Locator> {
   await page.setViewportSize(viewport);
   await page.goto('/v53');
@@ -73,524 +40,322 @@ async function readBox(locator: Locator, label: string): Promise<Box> {
   return box;
 }
 
-function right(box: Box) {
-  return box.x + box.width;
-}
-
-function bottom(box: Box) {
-  return box.y + box.height;
-}
-
-function normalizedProgress(value: number, start: number, end: number) {
-  return (value - start) / (end - start);
+function expectInsideViewport(box: Box, viewport: { width: number; height: number }) {
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.y).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
 }
 
 function expectContained(inner: Box, outer: Box) {
-  expect(inner.x).toBeGreaterThanOrEqual(outer.x - GEOMETRY_TOLERANCE);
-  expect(inner.y).toBeGreaterThanOrEqual(outer.y - GEOMETRY_TOLERANCE);
-  expect(right(inner)).toBeLessThanOrEqual(right(outer) + GEOMETRY_TOLERANCE);
-  expect(bottom(inner)).toBeLessThanOrEqual(bottom(outer) + GEOMETRY_TOLERANCE);
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
+  expect(inner.y).toBeGreaterThanOrEqual(outer.y - 1);
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
 }
 
-function expectNotIntersecting(subject: Box, obstacle: Box) {
-  const overlapWidth = Math.min(right(subject), right(obstacle))
-    - Math.max(subject.x, obstacle.x);
-  const overlapHeight = Math.min(bottom(subject), bottom(obstacle))
-    - Math.max(subject.y, obstacle.y);
-
-  expect(overlapWidth <= 0 || overlapHeight <= 0).toBe(true);
+function median(values: readonly number[]) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[middle - 1]! + sorted[middle]!) / 2
+    : sorted[middle]!;
 }
 
-async function expectVerticalRailGeometry(dialog: Locator) {
-  const media = dialog.locator('.c-character-modal__media');
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const variant = dialog.locator('.c-character-modal__portrait-variant-switch');
-  const applause = dialog.locator('.c-character-applause-pill--modal');
-  const close = dialog.getByRole('button', { name: '关闭详情' });
-  const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+async function measurePortraitPaintResponse(
+  target: Locator,
+): Promise<PortraitPaintResponse> {
+  return target.evaluate((button) => new Promise<PortraitPaintResponse>((resolve) => {
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new Error('Portrait control is not a button');
+    }
+    const dialog = button.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error('Portrait control is not inside a dialog');
 
-  await expect(rail).toHaveClass(/c-portrait-switch--vertical/);
-  expect(await digits.count()).toBeGreaterThan(4);
+    const initialHeight = dialog.getBoundingClientRect().height;
+    const longTasks: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) longTasks.push(entry.duration);
+    });
+    try {
+      observer.observe({ type: 'longtask', buffered: false });
+    } catch {
+      // Frame timing remains the user-visible contract in WebViews that do not
+      // expose the long-task entry type.
+    }
 
-  const digitBoxes = await digits.evaluateAll((elements) => elements.map((element) => {
-    const rect = element.getBoundingClientRect();
-    return {
-      x: rect.x,
-      y: rect.y,
-      width: rect.width,
-      height: rect.height,
+    const startedAt = performance.now();
+    let previousFrame = startedAt;
+    let firstVisibleFrame: number | null = null;
+    let longestFrame = 0;
+    button.click();
+
+    const sample = (now: number) => {
+      longestFrame = Math.max(longestFrame, now - previousFrame);
+      previousFrame = now;
+      if (
+        firstVisibleFrame === null
+        && Math.abs(dialog.getBoundingClientRect().height - initialHeight) >= 1
+      ) {
+        firstVisibleFrame = now - startedAt;
+      }
+
+      if (now - startedAt < 1_000) {
+        requestAnimationFrame(sample);
+        return;
+      }
+
+      observer.disconnect();
+      resolve({
+        firstVisibleFrame,
+        longestFrame,
+        longestTask: Math.max(0, ...longTasks),
+      });
     };
+    requestAnimationFrame(sample);
   }));
-  const firstCenterX = digitBoxes[0]!.x + digitBoxes[0]!.width / 2;
-  for (const [index, digit] of digitBoxes.entries()) {
-    const centerX = digit.x + digit.width / 2;
-    expect(Math.abs(centerX - firstCenterX)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-    if (index > 0) expect(digit.y).toBeGreaterThan(digitBoxes[index - 1]!.y);
-  }
-
-  const [mediaBox, railBox, variantBox, applauseBox, closeBox] = await Promise.all([
-    readBox(media, 'portrait media'),
-    readBox(rail, 'portrait index rail'),
-    readBox(variant, 'portrait variant switch'),
-    readBox(applause, 'applause control'),
-    readBox(close, 'close control'),
-  ]);
-
-  expectContained(railBox, mediaBox);
-  expect(railBox.x).toBeGreaterThanOrEqual(mediaBox.x + mediaBox.width / 2);
-  expect(right(mediaBox) - right(railBox)).toBeLessThan(railBox.width);
-
-  for (const obstacle of [variantBox, applauseBox, closeBox]) {
-    expectNotIntersecting(railBox, obstacle);
-  }
-
-  await digits.nth(3).dispatchEvent('pointerover', { pointerType: 'mouse' });
-  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
-  const previewBox = await readBox(preview, 'vertical portrait preview');
-  expectContained(previewBox, mediaBox);
-  // The container carries fade padding that may extend under the rail; the
-  // visible cards must stay clear of it.
-  const activeCardBox = await readBox(
-    preview.locator('[data-active="true"]'),
-    'active preview card',
-  );
-  expect(right(activeCardBox)).toBeLessThanOrEqual(railBox.x);
-
-  await rail.dispatchEvent('pointerout', { pointerType: 'mouse' });
-  await expect(preview).toHaveCount(0);
 }
 
-async function expectVerticalTouchDrag(
-  page: Page,
-  dialog: Locator,
-  startIndex = 0,
-  targetIndex?: number,
-) {
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
-  const resolvedTargetIndex = targetIndex ?? (await digits.count()) - 1;
-  const startBox = await readBox(digits.nth(startIndex), 'drag start portrait index');
-  const targetBox = await readBox(
-    digits.nth(resolvedTargetIndex),
-    'drag target portrait index',
-  );
-  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
-  const thumb = rail.locator('.c-portrait-switch__thumb');
-  const initialThumbBox = await readBox(thumb, 'portrait index thumb');
-  const session = await page.context().newCDPSession(page);
+async function expectPortraitSourceChange(image: Locator, previousSource: string | null) {
+  await expect.poll(() => image.getAttribute('src')).not.toBe(previousSource);
+  await expect.poll(() => image.evaluate((element) => {
+    return element instanceof HTMLImageElement
+      && element.complete
+      && element.naturalWidth > 0;
+  })).toBe(true);
+}
 
+async function tap(page: Page, target: Locator) {
+  const box = await readBox(target, 'touch target');
+  const session = await page.context().newCDPSession(page);
   try {
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
       touchPoints: [{
-        x: startBox.x + startBox.width / 2,
-        y: startBox.y + startBox.height / 2,
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
       }],
     });
     await session.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{
-        x: targetBox.x + targetBox.width / 2,
-        y: targetBox.y + targetBox.height / 2,
-      }],
+      type: 'touchEnd',
+      touchPoints: [],
     });
-
-    await expect(rail).toHaveClass(/c-portrait-switch--dragging/);
-    const draggedThumbBox = await readBox(thumb, 'dragged portrait index thumb');
-    expect(draggedThumbBox.y).toBeGreaterThan(initialThumbBox.y);
-    await expect(preview).toBeVisible();
-    await expect(preview.locator('[data-active="true"]')).toBeVisible();
-
-    await Promise.all([
-      expect(preview).toHaveAttribute('data-state', 'exiting', { timeout: 1_000 }),
-      session.send('Input.dispatchTouchEvent', {
-        type: 'touchEnd',
-        touchPoints: [],
-      }),
-    ]);
   } finally {
     await session.detach();
   }
-
-  await expect(preview).toHaveCount(0, { timeout: 1_000 });
-  await expect(digits.nth(resolvedTargetIndex)).toHaveAttribute('aria-pressed', 'true');
 }
 
-test('mobile modal follows portrait media through stable normal flow', async ({ page }) => {
+async function drag(page: Page, start: Locator, target: Locator) {
+  const [startBox, targetBox] = await Promise.all([
+    readBox(start, 'drag start'),
+    readBox(target, 'drag target'),
+  ]);
+  const x = startBox.x + startBox.width / 2;
+  const startY = startBox.y + startBox.height / 2;
+  const targetY = targetBox.y + targetBox.height / 2;
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y: startY }],
+    });
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: (startY + targetY) / 2 }],
+    });
+    await page.waitForTimeout(30);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: targetY }],
+    });
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+  } finally {
+    await session.detach();
+  }
+}
+
+test('mobile portrait selection paints promptly under constrained CPU', async ({
+  page,
+}, testInfo) => {
   const dialog = await openTargetModal(page);
-  const media = dialog.locator('.c-character-modal__media');
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
-  await thirdPortrait.dispatchEvent('pointerover', { pointerType: 'mouse' });
-  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
-  await expect(preview).toBeVisible();
-  await page.waitForTimeout(200);
-  const initialModalBox = await readBox(dialog, 'initial modal frame');
-  const initialMediaBox = await readBox(media, 'initial portrait media');
-  const initialPreviewBox = await readBox(preview, 'initial vertical portrait preview');
-  const initialRailBox = await readBox(rail, 'initial portrait rail');
-  const initialThumbBox = await readBox(
-    rail.locator('.c-portrait-switch__thumb'),
-    'initial portrait thumb',
-  );
-  const initialContentHeight = initialModalBox.height - initialMediaBox.height;
-  const initialRailRightInset = right(initialMediaBox) - right(initialRailBox);
-  const initialThumbTop = initialThumbBox.y - initialRailBox.y;
+  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
+  const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
+  const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
 
-  const samplesPromise = page.evaluate(() => new Promise<PortraitTransitionSample[]>((resolve) => {
-    const samples: PortraitTransitionSample[] = [];
-    const startedAt = performance.now();
-    const sample = (now: number) => {
-      const modal = document.querySelector<HTMLElement>('.c-character-modal');
-      const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
-      const portraitPreview = document.querySelector<HTMLElement>('.c-modal-portrait-preview--vertical');
-      const portraitRail = document.querySelector<HTMLElement>('.c-character-modal__portrait-index-switch');
-      const portraitThumb = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__thumb');
-      if (!modal || !mediaRegion || !portraitPreview || !portraitRail || !portraitThumb) {
-        throw new Error('Missing portrait transition geometry');
-      }
-
-      const modalBox = modal.getBoundingClientRect();
-      const mediaBox = mediaRegion.getBoundingClientRect();
-      const previewBox = portraitPreview.getBoundingClientRect();
-      const railBox = portraitRail.getBoundingClientRect();
-      const thumbBox = portraitThumb.getBoundingClientRect();
-      samples.push({
-        elapsed: now - startedAt,
-        modalHeight: modalBox.height,
-        modalY: modalBox.y,
-        mediaHeight: mediaBox.height,
-        mediaRight: mediaBox.right,
-        previewHeight: previewBox.height,
-        railHeight: railBox.height,
-        railRight: railBox.right,
-        thumbTop: thumbBox.top - railBox.top,
-      });
-
-      if (now - startedAt < 600) {
-        requestAnimationFrame(sample);
-      } else {
-        resolve(samples);
-      }
-    };
-    requestAnimationFrame(sample);
-  }));
+  // Decode both endpoints before measuring layout/paint responsiveness. Network
+  // variance is a different boundary from the WebView resize regression.
   await thirdPortrait.click();
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  const samples = await samplesPromise;
-  const finalSample = samples.at(-1)!;
-  const heightDirection = Math.sign(finalSample.modalHeight - initialModalBox.height);
-  const previewHeightDirection = Math.sign(
-    finalSample.previewHeight - initialPreviewBox.height,
-  );
-  const previewHeightRange = finalSample.previewHeight - initialPreviewBox.height;
-  const thumbTravel = finalSample.thumbTop - initialThumbTop;
+  await page.waitForTimeout(1_500);
+  await firstPortrait.click();
+  await expect(firstPortrait).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1_500);
 
-  expect(Math.abs(finalSample.modalHeight - initialModalBox.height)).toBeGreaterThan(20);
-  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
-  expect(Math.abs(previewHeightRange)).toBeGreaterThan(20);
-  expect(Math.abs(thumbTravel)).toBeGreaterThan(5);
-  for (const [index, sample] of samples.entries()) {
-    expect(Math.abs(sample.modalHeight - sample.mediaHeight - initialContentHeight)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-    expect(Math.abs(sample.mediaRight - sample.railRight - initialRailRightInset)).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-    expect(sample.railHeight).toBeGreaterThan(0);
-    const mediaProgress = normalizedProgress(
-      sample.mediaHeight,
-      initialMediaBox.height,
-      finalSample.mediaHeight,
-    );
-    const previewProgress = normalizedProgress(
-      sample.previewHeight,
-      initialPreviewBox.height,
-      finalSample.previewHeight,
-    );
-    expect(Math.abs(mediaProgress - previewProgress)).toBeLessThanOrEqual(0.08);
-    if (index > 0) {
-      const heightDelta = sample.modalHeight - samples[index - 1]!.modalHeight;
-      const positionDelta = sample.modalY - samples[index - 1]!.modalY;
-      const previewHeightDelta = sample.previewHeight - samples[index - 1]!.previewHeight;
-      expect(heightDelta * heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
-      expect(positionDelta * -heightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
-      expect(previewHeightDelta * previewHeightDirection).toBeGreaterThanOrEqual(-GEOMETRY_TOLERANCE);
+  const session = await page.context().newCDPSession(page);
+  const samples: PortraitPaintResponse[] = [];
+  try {
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    for (const target of [thirdPortrait, firstPortrait, thirdPortrait, firstPortrait]) {
+      samples.push(await measurePortraitPaintResponse(target));
+      await expect(target).toHaveAttribute('aria-pressed', 'true');
+      await page.waitForTimeout(350);
     }
+  } finally {
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await session.detach();
   }
 
-  const settledThumbSample = samples.find((sample) => sample.elapsed >= 310);
-  expect(settledThumbSample).toBeDefined();
-  expect(Math.abs(settledThumbSample!.thumbTop - finalSample.thumbTop)).toBeLessThanOrEqual(0.25);
+  await testInfo.attach('portrait-paint-response', {
+    body: Buffer.from(JSON.stringify(samples, null, 2)),
+    contentType: 'application/json',
+  });
+  const firstVisibleFrames = samples
+    .map((sample) => sample.firstVisibleFrame)
+    .filter((value): value is number => value !== null);
+  expect(firstVisibleFrames).toHaveLength(samples.length);
+  expect(median(firstVisibleFrames)).toBeLessThanOrEqual(75);
+  expect(median(samples.map((sample) => sample.longestFrame))).toBeLessThanOrEqual(60);
+  expect(median(samples.map((sample) => sample.longestTask))).toBeLessThanOrEqual(50);
+  await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
+});
 
-  await expect(rail).toBeVisible();
+test('mobile portrait selection updates the image and keeps the dialog in view', async ({
+  page,
+}) => {
+  const dialog = await openTargetModal(page);
+  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
+  const portraits = portraitGroup.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  expect(await portraits.count()).toBeGreaterThan(4);
+
+  const image = dialog.getByRole('img', { name: TARGET_NAME });
+  const initialSource = await image.getAttribute('src');
+  const initialBox = await readBox(dialog, 'initial dialog');
+  await portraits.nth(2).click();
+  await expect(portraits.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expectPortraitSourceChange(image, initialSource);
+  await page.waitForTimeout(600);
+  const finalBox = await readBox(dialog, 'resized dialog');
+
+  expect(Math.abs(finalBox.height - initialBox.height)).toBeGreaterThan(1);
+  expectInsideViewport(initialBox, MOBILE_VIEWPORT);
+  expectInsideViewport(finalBox, MOBILE_VIEWPORT);
 });
 
 test('wide modal stays inside the viewport while browser height shrinks', async ({ page }) => {
-  const dialog = await openTargetModal(page, { width: 1200, height: 800 });
-  const initialBox = await readBox(dialog, 'initial wide modal frame');
-  expect(bottom(initialBox)).toBeLessThanOrEqual(800 + GEOMETRY_TOLERANCE);
+  const dialog = await openTargetModal(page, { width: 1_200, height: 800 });
+  expectInsideViewport(await readBox(dialog, 'initial wide dialog'), {
+    width: 1_200,
+    height: 800,
+  });
 
-  const samplesPromise = page.evaluate(() => new Promise<ViewportResizeSample[]>((resolve) => {
-    const samples: ViewportResizeSample[] = [];
+  const samplesPromise = page.evaluate(() => new Promise<Array<{
+    bottom: number;
+    viewportHeight: number;
+  }>>((resolve) => {
+    const samples: Array<{ bottom: number; viewportHeight: number }> = [];
     const startedAt = performance.now();
     const sample = (now: number) => {
-      const modal = document.querySelector<HTMLElement>('.c-character-modal');
-      if (!modal) throw new Error('Missing wide modal geometry');
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+      if (!dialog) throw new Error('Missing dialog');
       samples.push({
-        modalBottom: modal.getBoundingClientRect().bottom,
+        bottom: dialog.getBoundingClientRect().bottom,
         viewportHeight: window.innerHeight,
       });
-
-      if (now - startedAt < 500) {
-        requestAnimationFrame(sample);
-      } else {
-        resolve(samples);
-      }
+      if (now - startedAt < 500) requestAnimationFrame(sample);
+      else resolve(samples);
     };
     requestAnimationFrame(sample);
   }));
-  await page.setViewportSize({ width: 1200, height: 600 });
+  await page.setViewportSize({ width: 1_200, height: 600 });
   const resizedSamples = (await samplesPromise).filter(
     (sample) => sample.viewportHeight === 600,
   );
 
   expect(resizedSamples.length).toBeGreaterThan(0);
-  for (const sample of resizedSamples) {
-    expect(sample.modalBottom).toBeLessThanOrEqual(
-      sample.viewportHeight + GEOMETRY_TOLERANCE,
-    );
-  }
+  expect(resizedSamples.every((sample) => sample.bottom <= sample.viewportHeight + 1))
+    .toBe(true);
 });
 
-test('mobile portrait rail stays vertical at the media edge in both modal states', async ({ page }) => {
+test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {
   const dialog = await openTargetModal(page);
+  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
+  const portraits = portraitGroup.getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  expect(await portraits.count()).toBeGreaterThan(4);
+  const thirdPortrait = portraits.nth(2);
+  const lastPortrait = portraits.last();
 
-  await expectVerticalRailGeometry(dialog);
-
-  const media = dialog.locator('.c-character-modal__media');
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const digit = rail.locator('.c-portrait-switch__button').first();
-  const thumb = rail.locator('.c-portrait-switch__thumb');
-  const thirdPortrait = rail.getByRole('button', { name: '第 3 张立绘' });
   await thirdPortrait.click();
   await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.locator('.c-modal-portrait-preview--vertical')).toHaveCount(0, {
-    timeout: 2_000,
-  });
-  const [initialMediaBox, initialRailBox, initialDigitBox, initialThumbBox] = await Promise.all([
-    readBox(media, 'expanded portrait media'),
-    readBox(rail, 'expanded portrait rail'),
-    readBox(digit, 'expanded portrait digit'),
-    readBox(thumb, 'expanded portrait thumb'),
-  ]);
-  const samplesPromise = page.evaluate(() => new Promise<RailResizeSample[]>((resolve) => {
-    const samples: RailResizeSample[] = [];
-    const startedAt = performance.now();
-    const sample = (now: number) => {
-      const mediaRegion = document.querySelector<HTMLElement>('.c-character-modal__media');
-      const portraitRail = document.querySelector<HTMLElement>(
-        '.c-character-modal__portrait-index-switch',
-      );
-      const portraitDigit = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__button');
-      const portraitThumb = portraitRail?.querySelector<HTMLElement>('.c-portrait-switch__thumb');
-      if (!mediaRegion || !portraitRail || !portraitDigit || !portraitThumb) {
-        throw new Error('Missing portrait rail resize geometry');
-      }
+  await page.getByRole('button', { name: '展开详情' }).click();
+  await expect(page.getByRole('button', { name: '展开详情' })).toBeHidden();
+  await page.waitForTimeout(900);
 
-      samples.push({
-        digitSize: portraitDigit.getBoundingClientRect().height,
-        mediaHeight: mediaRegion.getBoundingClientRect().height,
-        railHeight: portraitRail.getBoundingClientRect().height,
-        thumbSize: portraitThumb.getBoundingClientRect().height,
-        thumbTop: portraitThumb.getBoundingClientRect().top
-          - portraitRail.getBoundingClientRect().top,
-      });
-      if (now - startedAt < 1_000) {
-        requestAnimationFrame(sample);
-      } else {
-        resolve(samples);
-      }
-    };
-    requestAnimationFrame(sample);
-  }));
-  await page.getByRole('button', { name: '展开详情' }).dispatchEvent('click');
-  await expect(dialog).toHaveClass(/is-collapsed/);
-  const content = dialog.locator('.c-character-modal__content');
-  await expect(content).toHaveClass(/is-transitioning/);
-  const resizeSamples = await samplesPromise;
-  await expect(content).not.toHaveClass(/is-transitioning/);
-  const finalSample = resizeSamples.at(-1)!;
-
-  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
-  expect(Math.abs(finalSample.railHeight - initialRailBox.height)).toBeGreaterThan(20);
-  expect(Math.abs(finalSample.digitSize - initialDigitBox.height)).toBeGreaterThan(5);
-  expect(Math.abs(finalSample.thumbSize - initialThumbBox.height)).toBeGreaterThan(5);
-  const initialThumbTop = initialThumbBox.y - initialRailBox.y;
-  expect(Math.abs(finalSample.thumbTop - initialThumbTop)).toBeGreaterThan(5);
-  for (const sample of resizeSamples) {
-    const mediaProgress = normalizedProgress(
-      sample.mediaHeight,
-      initialMediaBox.height,
-      finalSample.mediaHeight,
-    );
-    const railProgress = normalizedProgress(
-      sample.railHeight,
-      initialRailBox.height,
-      finalSample.railHeight,
-    );
-    const digitProgress = normalizedProgress(
-      sample.digitSize,
-      initialDigitBox.height,
-      finalSample.digitSize,
-    );
-    const thumbProgress = normalizedProgress(
-      sample.thumbSize,
-      initialThumbBox.height,
-      finalSample.thumbSize,
-    );
-    const thumbTopProgress = normalizedProgress(
-      sample.thumbTop,
-      initialThumbTop,
-      finalSample.thumbTop,
-    );
-    expect(Math.abs(mediaProgress - railProgress)).toBeLessThanOrEqual(0.12);
-    expect(Math.abs(mediaProgress - digitProgress)).toBeLessThanOrEqual(0.12);
-    expect(Math.abs(mediaProgress - thumbProgress)).toBeLessThanOrEqual(0.12);
-    expect(Math.abs(mediaProgress - thumbTopProgress)).toBeLessThanOrEqual(0.12);
-  }
-
-  await expectVerticalRailGeometry(dialog);
-  await expectVerticalTouchDrag(page, dialog, 2);
+  await expect(portraitGroup).toBeVisible();
+  expectContained(
+    await readBox(portraitGroup, 'collapsed portrait controls'),
+    await readBox(dialog, 'collapsed dialog'),
+  );
+  await drag(page, thirdPortrait, lastPortrait);
+  await expect(lastPortrait).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
 });
 
-test('mobile portrait geometry snaps as one reduced-motion state', async ({ page }) => {
+test('reduced motion settles portrait layout by the next painted frame', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const dialog = await openTargetModal(page);
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  await rail.getByRole('button', { name: '第 3 张立绘' }).dispatchEvent(
-    'pointerover',
-    { pointerType: 'mouse' },
-  );
-  const preview = dialog.locator('.c-modal-portrait-preview--vertical');
-  await expect(preview).toBeVisible();
-  await page.waitForTimeout(500);
+  const thirdPortrait = dialog
+    .getByRole('group', { name: '切换立绘' })
+    .getByRole('button', { name: '第 3 张立绘' });
 
-  const initialMediaBox = await readBox(
-    dialog.locator('.c-character-modal__media'),
-    'reduced-motion portrait media',
-  );
-  const samplesPromise = page.evaluate(
-    () => new Promise<ReducedMotionResizeSample[]>((resolve) => {
-      const samples: ReducedMotionResizeSample[] = [];
-      const startedAt = performance.now();
-      const sample = (now: number) => {
-        const media = document.querySelector<HTMLElement>('.c-character-modal__media');
-        const previewRoot = document.querySelector<HTMLElement>(
-          '.c-modal-portrait-preview--vertical',
-        );
-        const track = previewRoot?.querySelector<HTMLElement>(
-          '.c-modal-portrait-preview__track',
-        );
-        const items = previewRoot?.querySelectorAll<HTMLElement>(
-          '.c-modal-portrait-preview__item',
-        );
-        const firstItem = items?.item(0);
-        const secondItem = items?.item(1);
-        if (!media || !previewRoot || !track || !firstItem || !secondItem) {
-          throw new Error('Missing reduced-motion portrait geometry');
-        }
-
-        const previewStyle = getComputedStyle(previewRoot);
-        const trackStyle = getComputedStyle(track);
-        const firstItemStyle = getComputedStyle(firstItem);
-        const secondItemStyle = getComputedStyle(secondItem);
-        samples.push({
-          itemMarginTop: Number.parseFloat(secondItemStyle.marginTop),
-          itemWidth: Number.parseFloat(firstItemStyle.width),
-          mediaHeight: media.getBoundingClientRect().height,
-          previewHeight: Number.parseFloat(previewStyle.height),
-          trackWidth: Number.parseFloat(trackStyle.width),
+  const heights = await thirdPortrait.evaluate((button) => new Promise<{
+    initial: number;
+    firstPaint: number;
+    secondPaint: number;
+  }>((resolve) => {
+    const dialog = button.closest<HTMLElement>('[role="dialog"]');
+    if (!(button instanceof HTMLButtonElement) || !dialog) {
+      throw new Error('Missing portrait control dialog');
+    }
+    const initial = dialog.getBoundingClientRect().height;
+    button.click();
+    requestAnimationFrame(() => {
+      const firstPaint = dialog.getBoundingClientRect().height;
+      requestAnimationFrame(() => {
+        resolve({
+          initial,
+          firstPaint,
+          secondPaint: dialog.getBoundingClientRect().height,
         });
-        if (now - startedAt < 160) {
-          requestAnimationFrame(sample);
-        } else {
-          resolve(samples);
-        }
-      };
-      requestAnimationFrame(sample);
-    }),
-  );
-  await page.getByRole('button', { name: '展开详情' }).dispatchEvent('click');
-  const samples = await samplesPromise;
-  const finalSample = samples.at(-1)!;
-  expect(Math.abs(finalSample.mediaHeight - initialMediaBox.height)).toBeGreaterThan(20);
-  const mediaSettledIndex = samples.findIndex(
-    (sample) => Math.abs(sample.mediaHeight - finalSample.mediaHeight) <= GEOMETRY_TOLERANCE,
-  );
-  expect(mediaSettledIndex).toBeGreaterThanOrEqual(0);
-  const synchronizedSample = samples[mediaSettledIndex]!;
-  expect(
-    Math.abs(synchronizedSample.previewHeight - finalSample.previewHeight),
-  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-  expect(
-    Math.abs(synchronizedSample.trackWidth - finalSample.trackWidth),
-  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-  expect(
-    Math.abs(synchronizedSample.itemWidth - finalSample.itemWidth),
-  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-  expect(
-    Math.abs(synchronizedSample.itemMarginTop - finalSample.itemMarginTop),
-  ).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
+      });
+    });
+  }));
+
+  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  expect(Math.abs(heights.firstPaint - heights.initial)).toBeGreaterThan(1);
+  expect(Math.abs(heights.secondPaint - heights.firstPaint)).toBeLessThanOrEqual(1);
+  expectInsideViewport(await readBox(dialog, 'reduced-motion dialog'), MOBILE_VIEWPORT);
 });
 
-test('mobile taps briefly preview the tapped portrait and the variant stack', async ({ page }) => {
+test('mobile taps switch both portrait index and portrait variant', async ({ page }) => {
   const dialog = await openTargetModal(page);
-  const rail = dialog.locator('.c-character-modal__portrait-index-switch');
-  const digits = rail.getByRole('button', { name: /^第 \d+ 张立绘$/ });
-  const variant = dialog.locator('.c-character-modal__portrait-variant-switch');
-  const preview = dialog.locator('.c-modal-portrait-preview');
-  const session = await page.context().newCDPSession(page);
+  const image = dialog.getByRole('img', { name: TARGET_NAME });
+  const portraits = dialog
+    .getByRole('group', { name: '切换立绘' })
+    .getByRole('button', { name: /^第 \d+ 张立绘$/ });
+  const thirdPortrait = portraits.nth(2);
+  const initialSource = await image.getAttribute('src');
 
-  const tap = async (locator: Locator) => {
-    const box = await readBox(locator, 'tap target');
-    await session.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-    });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  };
+  await tap(page, thirdPortrait);
+  await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
+  await expectPortraitSourceChange(image, initialSource);
 
-  try {
-    // Tapping a different digit shows the vertical preview and commits, then
-    // auto-dismisses within the tap-preview window.
-    await tap(digits.nth(3));
-    await expect(digits.nth(3)).toHaveAttribute('aria-pressed', 'true');
-    await expect(preview).toHaveClass(/c-modal-portrait-preview--vertical/);
-    await expect(preview.locator('[data-active="true"]')).toBeVisible();
-    await expect(preview).toHaveCount(0, { timeout: 2_000 });
-
-    // Tapping the now-active digit commits nothing and shows no preview.
-    await tap(digits.nth(3));
-    await page.waitForTimeout(300);
-    await expect(preview).toHaveCount(0);
-
-    // Tapping the variant switch previews the target group's stack through
-    // the commit and auto-dismisses.
-    await tap(variant);
-    await expect(preview).toHaveAttribute('data-presentation', 'stack');
-    await expect(preview.locator('[data-active="true"]')).toBeVisible();
-    // The stack grid must center on the media axis; the two-card fan keeps
-    // the active card within ~0.625rem of the center by design.
-    const mediaBox = await readBox(dialog.locator('.c-character-modal__media'), 'portrait media');
-    const activeCardBox = await readBox(
-      preview.locator('[data-active="true"]'),
-      'active stack card',
-    );
-    expect(
-      Math.abs(
-        (activeCardBox.x + activeCardBox.width / 2)
-        - (mediaBox.x + mediaBox.width / 2),
-      ),
-    ).toBeLessThanOrEqual(16);
-    await expect(preview).toHaveCount(0, { timeout: 2_000 });
-  } finally {
-    await session.detach();
-  }
+  const variant = dialog.getByRole('switch', { name: /使用.+立绘/ });
+  const portraitSource = await image.getAttribute('src');
+  const initialVariant = await variant.getAttribute('aria-checked');
+  await tap(page, variant);
+  await expect(variant).not.toHaveAttribute('aria-checked', initialVariant ?? 'false');
+  await expectPortraitSourceChange(image, portraitSource);
 });

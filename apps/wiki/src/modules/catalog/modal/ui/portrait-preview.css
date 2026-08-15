@@ -367,7 +367,16 @@
   .c-modal-portrait-preview--vertical {
     --modal-portrait-preview-item-width: min(
       clamp(5.25rem, 31vw, 6.5rem),
-      calc(var(--modal-mobile-active-media-height) * 0.245 + 1.125rem)
+      calc(100cqh * 0.245 + 1.125rem)
+    );
+    --modal-portrait-preview-viewport-height: min(
+      calc(
+        100cqh
+        - var(--portrait-control-block-clearance)
+        - var(--portrait-control-block-clearance)
+        - 0.75rem
+      ),
+      23rem
     );
     --modal-portrait-preview-fade-direction: to bottom;
     --modal-portrait-preview-fade-reverse-direction: to top;
@@ -388,19 +397,10 @@
     left: auto;
     width: max-content;
     max-width: none;
-    height: min(
-      calc(
-        var(--modal-mobile-active-media-height)
-        - var(--portrait-control-block-clearance)
-        - var(--portrait-control-block-clearance)
-        - 0.75rem
-      ),
-      23rem
-    );
+    height: var(--modal-portrait-preview-viewport-height);
     transform: translateY(-50%);
     transform-origin: right center;
     animation-name: modal-portrait-preview-vertical-enter;
-    transition: height var(--modal-media-motion);
   }
 
   .c-modal-portrait-preview--vertical[data-state='exiting'] {
@@ -412,7 +412,6 @@
     width: calc(var(--modal-portrait-preview-item-width) + 6rem);
     height: 100%;
     padding: 0.25rem 0.625rem;
-    transition: width var(--modal-media-motion);
   }
 
   .c-modal-portrait-preview--vertical
@@ -448,14 +447,47 @@
 
   .c-modal-portrait-preview--vertical
     .c-modal-portrait-preview__rail {
+    --modal-portrait-preview-rail-height: calc(
+      3rem
+      + var(--modal-portrait-preview-item-width)
+      + var(--modal-portrait-preview-item-count, 1)
+        * var(--modal-portrait-preview-item-width)
+        / 2
+    );
+    --modal-portrait-preview-centered-offset: calc(
+      (
+        var(--modal-portrait-preview-viewport-height)
+        - var(--modal-portrait-preview-item-width) * 1.5
+      )
+      / 2
+      - 1.5rem
+      - var(--modal-portrait-preview-active-index, 0)
+        * var(--modal-portrait-preview-item-width)
+        / 2
+    );
     flex-direction: column;
     gap: 0;
     width: 100%;
     min-width: 0;
     min-height: max-content;
     padding: 1.5rem 1.25rem;
-    /* Overlapping cards must re-center atomically: interpolating the rail
-       briefly moves the new active shadow through the clipped fade edge. */
+    transform: translate3d(
+      0,
+      clamp(
+        min(
+          0rem,
+          calc(
+            var(--modal-portrait-preview-viewport-height)
+            - var(--modal-portrait-preview-rail-height)
+          )
+        ),
+        var(--modal-portrait-preview-centered-offset),
+        0rem
+      ),
+      0
+    );
+    /* Active-card centering follows the live media container without a
+       ResizeObserver loop or an additional native geometry timeline. */
     transition: none;
   }
 
@@ -466,8 +498,6 @@
        shadow never sweeps the clipped fade edge while re-centering; scale,
        opacity, border, and filter animate for a smooth activation instead. */
     transition:
-      width var(--modal-media-motion),
-      margin-top var(--modal-media-motion),
       opacity 180ms ease,
       transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
       border-color 220ms ease,

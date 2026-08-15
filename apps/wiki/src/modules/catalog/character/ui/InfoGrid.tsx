@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import {
   displayRealmLabel,
   type CharacterRecord,
@@ -7,7 +8,7 @@ import {
 import { CollapsibleText } from './CollapsibleText';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 
-export function InfoGrid({ character }: { character: CharacterRecord }) {
+export const InfoGrid = memo(function InfoGrid({ character }: { character: CharacterRecord }) {
   const aliases = character.aliases;
   const aliasText = aliases.join('、') || '未载';
 
@@ -35,4 +36,4 @@ export function InfoGrid({ character }: { character: CharacterRecord }) {
       ))}
     </dl>
   );
-}
+});

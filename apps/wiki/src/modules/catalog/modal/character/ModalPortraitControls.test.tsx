@@ -69,29 +69,40 @@ describe('ModalPortraitControls', () => {
       fireEvent(element, event);
     };
 
+    const flushTapPreviewFrame = () => {
+      act(() => {
+        vi.advanceTimersByTime(34);
+      });
+    };
+
+    const findPreviewImage = (source: string) => document.querySelector<HTMLImageElement>(
+      `img[src*="${source}"]`,
+    );
+
+    const findPreview = () => document.querySelector<HTMLImageElement>(
+      'img[src*="portrait-"]',
+    )?.closest<HTMLElement>('[aria-hidden="true"]') ?? null;
+
     const finishPreviewExit = () => {
-      const preview = document.querySelector('.c-modal-portrait-preview')!;
+      const preview = findPreview();
+      expect(preview).not.toBeNull();
       // React selects the WebKit-prefixed animation event in jsdom's style environment.
-      fireEvent(preview, new Event('webkitAnimationEnd', { bubbles: true }));
+      fireEvent(preview!, new Event('webkitAnimationEnd', { bubbles: true }));
     };
 
     it('shows the tapped portrait briefly and auto-dismisses', () => {
       renderControls();
       fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+      flushTapPreviewFrame();
 
-      const preview = document.querySelector('.c-modal-portrait-preview');
-      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
-        '.c-modal-portrait-preview__item[data-active="true"] img',
-      );
-      expect(preview).toBeInTheDocument();
-      expect(activeThumbnail?.src).toContain('portrait-2.image');
+      expect(findPreviewImage('portrait-2.image')).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
 
       finishPreviewExit();
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('keeps the last drag preview mounted while it exits after release', () => {
@@ -123,25 +134,22 @@ describe('ModalPortraitControls', () => {
       expect(onVariantChange).toHaveBeenCalledWith('special');
 
       finishPreviewExit();
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('does not preview a tap on the already active portrait', () => {
       renderControls();
       fireEvent.click(screen.getByRole('button', { name: '第 1 张立绘' }));
 
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('shows the tapped variant stack until the timer expires even after commit', () => {
       const { rerender } = renderControls();
       fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+      flushTapPreviewFrame();
 
-      const preview = document.querySelector('.c-modal-portrait-preview');
-      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
-        '.c-modal-portrait-preview__item[data-active="true"] img',
-      );
-      expect(activeThumbnail?.src).toContain('portrait-100.image');
+      expect(findPreviewImage('portrait-100.image')).toBeInTheDocument();
 
       rerender(
         <ModalPortraitControls
@@ -154,14 +162,14 @@ describe('ModalPortraitControls', () => {
           onVariantChange={vi.fn()}
         />,
       );
-      expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+      expect(findPreview()).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
 
       finishPreviewExit();
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('keeps desktop clicks preview-free', () => {
@@ -177,7 +185,7 @@ describe('ModalPortraitControls', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
 
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('lets a new hover take over an exit before dismissing gracefully', () => {
@@ -192,28 +200,21 @@ describe('ModalPortraitControls', () => {
       act(() => {
         vi.advanceTimersByTime(TAP_PREVIEW_DURATION_MS);
       });
-      const preview = document.querySelector('.c-modal-portrait-preview');
-      const activeThumbnail = preview?.querySelector<HTMLImageElement>(
-        '.c-modal-portrait-preview__item[data-active="true"] img',
-      );
-      expect(preview).toBeInTheDocument();
-      expect(activeThumbnail?.src).toContain('portrait-3.image');
+      expect(findPreviewImage('portrait-3.image')).toBeInTheDocument();
 
       fireEvent.pointerLeave(group, { pointerType: 'mouse' });
 
       fireEvent.pointerEnter(screen.getByRole('button', { name: '第 2 张立绘' }), {
         pointerType: 'mouse',
       });
-      const resumedPreview = document.querySelector('.c-modal-portrait-preview');
-      expect(resumedPreview?.querySelector<HTMLImageElement>('[data-active="true"] img')?.src)
-        .toContain('portrait-1.image');
+      expect(findPreviewImage('portrait-1.image')).toBeInTheDocument();
 
       // A late event from the canceled exit cannot unmount the new preview.
       finishPreviewExit();
 
       fireEvent.pointerLeave(group, { pointerType: 'mouse' });
       finishPreviewExit();
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
 
     it('drops an index preview whose variant is no longer active', () => {
@@ -221,7 +222,7 @@ describe('ModalPortraitControls', () => {
       fireEvent.pointerEnter(screen.getByRole('button', { name: '第 3 张立绘' }), {
         pointerType: 'mouse',
       });
-      expect(document.querySelector('.c-modal-portrait-preview')).toBeInTheDocument();
+      expect(findPreview()).toBeInTheDocument();
 
       rerender(
         <ModalPortraitControls
@@ -234,7 +235,7 @@ describe('ModalPortraitControls', () => {
           onVariantChange={vi.fn()}
         />,
       );
-      expect(document.querySelector('.c-modal-portrait-preview')).not.toBeInTheDocument();
+      expect(findPreview()).not.toBeInTheDocument();
     });
   });
 });

@@ -503,7 +503,7 @@ describe('CharacterDetailContent', () => {
   });
 
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
-    const { rerender } = render(
+    const { container, rerender } = render(
       <CharacterDetailContent
         character={su}
         version="v52"
@@ -525,9 +525,11 @@ describe('CharacterDetailContent', () => {
       />,
     );
 
-    const leaving = document.querySelector('.c-character-modal__media-image--leaving');
+    const leaving = container.querySelector<HTMLImageElement>(
+      `img[src="${suDefaultPortrait.url}"]`,
+    );
     expect(leaving).toHaveAttribute('src', suDefaultPortrait.url);
-    expect(leaving).toHaveAttribute('aria-hidden', 'true');
+    expect(leaving?.closest('[aria-hidden="true"]')).not.toBeNull();
     const incoming = screen.getByRole('img', { name: '苏千媚' });
     expect(incoming).toHaveAttribute('src', suSecondDefaultPortrait.url);
   });
