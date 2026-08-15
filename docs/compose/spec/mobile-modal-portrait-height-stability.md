@@ -1,10 +1,10 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: delivered
+status: designed
 updated: 2026-08-15
 branch: dev-cf
-commits: 54e4156ee457c472effb505c7b20786d2436d605..9972dcaed242b2d192d06b276b7385a2a609f666
-base: 54e4156ee457c472effb505c7b20786d2436d605
+commits:
+base: 7bc8e8a9b34828bceeee6eeb6a7f1fde88a2ce5e
 ---
 
 # 移动端画像切换弹窗合成稳定性
@@ -13,9 +13,14 @@ base: 54e4156ee457c472effb505c7b20786d2436d605
 > 取代其中“静态全屏 sibling surface 足以隔离闪烁”和“多个原生几何 transition
 > 可以低成本同步”的实现结论。S7–S9 修复首次 intercepted route modal 提交时的
 > background slot 生命周期与补丁安装完整性，并补齐三类用户录屏各自独立的行为门禁。
-> UI、布局与交互边界不变。
+> S10–S12 根据修复后的真机复测重新打开本 feature：S7 的首次打开清空已经修复，
+> 但 Android 真机的 Gallery tile 回滚和 Android WebView/Chrome 的画像切换停帧仍存在。
+> S10–S12 取代 S5 中“删除静态 dimmer surface 已解决真机合成问题”以及 S8 中“桌面门禁
+> 足以保护三类回归”的交付结论。UI、布局与交互边界不变。
 
 ## Report
+
+## Prior delivery report
 
 **What was built** — 移动端 route modal 回到一个普通 fixed stacking context：backdrop
 自身同时绘制 dimmer 并承载 modal，删除独立的全屏半透明 sibling surface、恒等
@@ -209,6 +214,71 @@ lockfile 未变化没有重建这个陈旧 virtual-store 实例。问题因此�
 - 不在应用源码或测试中读取 vinext 私有 slot 结构、函数名或源码文本；唯一显式框架集成契约是
   patch 自带的版本化 capability manifest，最终行为仍由可观察路由与像素序列证明。
 
+## [S10] 2026-08-15 Physical-device Rejection And Test Gaps
+
+S7–S9 修复后，用户在目标环境重新验收三类问题，结果是首次打开 modal 时 Gallery 被清空的
+回归已经消失；其余两类仍未修复：
+
+- 原始 Android 真机录屏第 65 帧所示的 Gallery 人物卡片硬边瓦片仍会在 modal 上方出现。
+  Android Studio `Pixel_10` 模拟器的 Chrome 无法复现这类 tile 回滚，因此模拟器 PASS 不能作为
+  此问题的验收证据。该差异符合硬件合成路径特征：合法 CSS stacking 不允许 z=60 backdrop 下方
+  的 Gallery 越层，只有目标设备最终 display 的像素序列能够拒绝 stale underlay tile。
+- Android TauriTavern WebView 的画像切换仍有卡顿和延迟；同一现象也能在 Android 模拟器的
+  Chrome 中直接看到，因此模拟器可以作为这一问题的快速 A/B 门禁。当前 Pixel 10 / Android 17、
+  Chrome `151.0.7922.83`、WebView `150.0.7871.181` 的一次冷切图采样中，DOM 图片 source 与
+  `complete` 在约 `10.8ms` 内变化，dialog 高度在约 `27.5ms` 开始变化，但 rAF 序列随后出现
+  `50–83.3ms` 连续长帧与 `133.4ms` 最大停顿。由此可见 DOM source、decode 标志或首个高度帧
+  都不是“用户看到目标画像且动画流畅”的充分 oracle。
+
+当前自动化存在明确的保护空洞：route-modal 测试可以保护已经修复的首次 Gallery 连续性；桌面
+画像测试预热目标端点并以 dialog height/source/decode 作为成功，无法捕获冷解码、栅格、纹理上传
+或实际 presented pixels；桌面 CDP screencast 即使拒绝了 dialog 内 Gallery 参考像素，也无法覆盖
+仅在目标 Android GPU/驱动最终合成中出现的 tile。最终 E2E 必须把三类问题作为三个互不替代的
+门禁，并允许在不拖慢默认 CI 的前提下显式运行完整 Android 设备套件。
+
+## [S11] 2026-08-15 Physical-device And WebView Design
+
+- 恢复一个没有动态子节点的静态 mobile dimmer surface，作为 backdrop 内、modal wrapper 下方的
+  独立全 viewport 合成边界。backdrop parent 只负责 fixed stacking/事件与文档流，surface 只绘制
+  既有 dimmer；modal 动态高度、图片与 preview 不得进入该 surface。该边界可以使用局部、静态的
+  paint containment 与 compositor hint，但不得恢复可继承注册高度属性、把动态 modal 强制提升为
+  整屏 bitmap、增加第二条普通画像 height timeline，或改变任何颜色、尺寸、hit testing 与视觉节奏。
+- 保留当前“frame 是普通画像切换唯一 height transition owner、media/controls/preview 从 live frame
+  推导”的布局。切图热路径只做无视觉差异的降本：画像比例 custom properties 只在最近共同 owner
+  写入一次；离场 ProgressiveImage 继续复用已解码 DOM，并以浏览器实际 animation completion 为
+  正常清理信号、保守 timer 仅作丢失事件兜底；高频 transient drag 值使用 ref/rAF 批量写入；preview
+  测量不得在主画像切换提交后制造不必要的同步 read/write 或重复挂载成本。不得延迟、删除或简化
+  preview、crossfade、mask、filter、shadow、原始资源、thumbnail handoff、自然高度或交互反馈。
+- 性能验收必须基于用户可见呈现：从实际输入时刻开始，对画像区域建立动态 old/new reference，记录
+  首个目标特征像素、旧图残影消失且至少连续 3 帧稳定的时点、presented frame/设备录屏 PTS 最大
+  间隔、rAF 与可用的 long-task 指标。`img.complete`、`decode()`、`src`、React selection 或 modal
+  height 只能作为诊断附件，不能单独令测试通过。冷场景不得先用 `<img>` 解码并呈现目标图；warm
+  场景用于隔离网络噪声与确认纯布局/栅格预算。
+- 默认桌面 Playwright 保留三条独立门禁：首次 route modal 在 RSC/links/character asset/final handoff
+  全窗口内不清空 Gallery；画像 index/variant/快速连续切换期间 dialog 不得出现动态 Gallery reference
+  或空洞；冷/暖画像切换的实际目标像素、稳定时间与长帧不得回归。测试通过 role/name/aria 与动态像素
+  验收，不断言 BEM、私有 `data-*`、DOM layer、固定颜色、CSS 算术或精确设计时长。
+- 新增完整但默认不执行的 Android 设备 E2E。显式命令连接唯一设备或指定 serial，建立 host reverse，
+  通过目标 Chrome/WebView 的真实调试 socket 驱动语义交互，同时使用 Android `screenrecord`/最终
+  display screenshot 取证而不是只截页面 surface。套件必须依次覆盖上述首次打开、Gallery tile/空洞、
+  冷切图响应与快速连续切换，失败时保存设备视频、PTS/指标 JSON 与最坏帧；Chrome package、WebView
+  socket、ADB path、base URL 和 serial 可配置，不把某台本机路径写成运行时契约。
+- 环境结论必须诚实分层：桌面 Chromium 验证确定性的应用行为与像素分类器；Pixel 10 模拟器验证
+  当前可复现的切图停顿及 Android 驱动流程；原始失败真机运行同一 Android E2E 后才可签署 Gallery
+  tile 修复；TauriTavern WebView 或等价宿主运行同一像素/PTS 场景后才可签署目标 WebView 性能。
+  模拟器未复现 issue 1 是已知覆盖边界，不允许被汇总成“Android 全部通过”。
+
+## [S12] 2026-08-15 Physical-device Amendment Out of Scope
+
+- 不重新打开已经由 S7–S9 修复并通过独立首开像素门禁的 vinext slot lifecycle、静态 JSON schema、
+  asset codec/cache/prefetch、路由 URL、Gallery/Changelog 入口差异或补丁 manifest。
+- 不固定 modal/media 高度，不使用 scale/clip 伪造自然布局，不卸载/隐藏 Gallery，不取消交叉淡入或
+  preview，不降低图片质量，不改变动画时长、缓动、mask/filter/shadow、桌面布局与 lore modal。
+- 不用 UA、Android 版本、设备型号、GPU 品牌或 TauriTavern 名称做运行时特判；设备参数只属于测试
+  选择与证据元数据。
+- 不把 CDP LayerTree、CSS stacking 声明、模拟器 PASS、`img.decode()` 或 DOM 终态包装成真机最终
+  合成与 WebView 流畅度结论；目标环境缺席时必须保留未验证边界。
+
 ## Tasks
 
 - [x] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
@@ -226,3 +296,8 @@ lockfile 未变化没有重建这个陈旧 virtual-store 实例。问题因此�
 - [x] T13: 恢复 intercepted active slot persistence 并关闭补丁漂移 — acceptance: 基于原始 beta.5 重新生成 patch，installed manifest 经版本化 decoder 验证，Cloudflare dev/check/typecheck/build 在缺失能力时启动前失败 (covers: S8; depends: T12)
 - [x] T14: 验证三类独立回归与非目标入口 — acceptance: 首开 Gallery 连续性、dialog 内 Gallery tile 防护、6× CPU 画像响应分别通过；相关单元、路由、视觉、typecheck/lint 与仓库门禁通过并如实记录真机边界 (covers: S8, S9; depends: T13)
 - [x] T15: 独立审查并交付静态资源 amendment — acceptance: 新 reviewer 分别确认规格符合性、正确性/维护性与三类测试充分性，无未解决 finding；Report、commit range 与验证证据完成回填 (covers: S8, S9; depends: T14)
+- [ ] T16: 以修复后真机拒收与 Pixel 10 冷切图建立失败基线 — acceptance: 规格区分已修复的首次 Gallery 清空、模拟器不复现的真机 tile 与模拟器可复现的 `133.4ms` 切图停顿，并记录旧 oracle 的假阴性 (covers: S10)
+- [ ] T17: 恢复静态 dimmer 边界并收敛画像热路径 — acceptance: 静态 surface 不含动态 modal；单 height owner、自然布局、资源与视觉契约不变；切图提交、crossfade 生命周期与 preview/drag transient 工作不再产生可避免的同步负担 (covers: S11; depends: T16)
+- [ ] T18: 建立三类完整 E2E — acceptance: 默认桌面 suite 与显式 Android device suite 分别覆盖首次 Gallery 连续性、dialog Gallery tile/空洞、冷暖实际目标画像像素/稳定/长帧/快速连续输入；Android 失败产物包含最终 display 视频、PTS 指标与最坏帧 (covers: S11; depends: T16)
+- [ ] T19: 完成分层验证与目标设备边界 — acceptance: 定向单元/E2E、Pixel 10 前后 A/B、typecheck/lint/check/build 通过；在原始失败真机与目标 WebView 未执行时不得签署对应硬件结论 (covers: S11, S12; depends: T17, T18)
+- [ ] T20: 独立审查并交付 physical-device amendment — acceptance: 新 reviewer 审查规格符合性、正确性/维护性、三类 oracle 与证据边界；所有 finding 修复后回填 Report、commit range 与验证结果并提交文档 (covers: S11, S12; depends: T19)
