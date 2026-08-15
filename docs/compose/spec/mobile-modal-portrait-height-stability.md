@@ -1,9 +1,9 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-15
 branch: dev-cf
-commits: b563942d96b7bb16597364042deb35ac13705a63..e4ef06540b1801e178db5142758514ce2930ed44
+commits: a63f5aa173ea46c0873bc771431d8ec38424e7dd..90ce58078e36270ab65bd607cb23e6be9d8434d7
 base: a63f5aa173ea46c0873bc771431d8ec38424e7dd
 ---
 
@@ -15,18 +15,64 @@ base: a63f5aa173ea46c0873bc771431d8ec38424e7dd
 
 ## Report
 
-**What was built** — 移动端 backdrop 现在把纯色 dimmer 拆成无动态子节点的静态 viewport sibling surface；透明的 backdrop 容器继续承载自然文档流，但不再把动态 modal 一起强制进整屏 GPU bitmap。即使 modal 的动态瓦片在真机重栅格时迟到，静态遮罩也不会被 resize damage 失效并直接露出底层页面。
+**What was built** — 移动端 route modal 回到一个普通 fixed stacking context：backdrop
+自身同时绘制 dimmer 并承载 modal，删除独立的全屏半透明 sibling surface、恒等
+transform、`will-change` 和整屏 paint containment。modal 只保留局部 isolation，因此
+optimistic content handoff、画像 resize 与底层 Gallery 不再跨两张强制提升的 viewport
+surface 交接。
 
-画像比例变化改由类型化的 `--modal-mobile-active-media-height` 单点插值，frame、media、vertical preview 和 rail 共同消费该中间值；modal 外框仍按画像比例自然改变，没有固定高度。vertical thumb 保留原 `260ms` 时长和缓动，但改为 rail 内的 block inset 动画，使底板、数字与 thumb 留在同一个小型 blur surface；横向 switch、preview 视觉、滤镜、交叉淡入及交互均保持不变。
+画像交叉淡化抽成 `CrossfadingPortraitImage`。当前 keyed `ProgressiveImage` 在画像切换时
+原位复用为离场层，只动画局部 wrapper opacity 并在原 `320ms` 节奏结束后卸载；不再为
+离场动画重新创建、解码和上传一张原尺寸图片。incoming 的 thumbnail、handoff、URL、
+加载优先级与错误 fallback 契约保持不变。
 
-**Verification** — 两段新增录屏逐帧确认第二段约 `4.633s` 出现 rail 底板/数字与 modal 普通瓦片消失、thumb 独存，约 `4.667s` 恢复。目标 Chromium mobile E2E `e2e/modal-portrait-switch.spec.ts` 3/3 PASS；相关 7 个 Vitest 文件 155/155 PASS；Wiki typecheck 与 lint PASS；pre-commit affected gate（各 workspace typecheck/lint/test 与 module boundaries）PASS。Android Chrome `411×789` 检查中，静态 dimmer 在切换前/中/后持续复用同一 `1080×2072` layer 且 `paintCount` 保持 `0`，vertical rail 保持小型 blur layer，thumb 不再拥有独立 layer，modal 仍呈现比例驱动的自然高度且首屏无固定外框空白。独立 reviewer 对 `b563942d9..e4ef06540` 的规格符合性、正确性和代码库一致性均判定 PASS，无 finding。模拟器层树用于证明合成结构和 UI 回归；发生问题的 Android Chrome/Edge 真机仍需在部署后复测。
+普通画像比例切换只由 modal frame 持有 native height timeline；media 从 frame 的实时
+content box 推导高度，collapse/expand 才在明确的 `is-media-resizing` 生命周期内开启第二条
+media track。vertical controls 与 preview 改为消费 media size container 的 `cqh`，移除
+父级每帧 resize 时的 ResizeObserver read/write loop 和没有独立视觉价值的几何 transition。
+画像选择仍是 urgent update，装饰性 tap preview 延后两个 paint opportunity 并以 transition
+优先级提交；画像无关的详情区采用稳定 memo 边界。最终 frame、media、summary、controls、
+preview、桌面布局和交互视觉保持原样。
+
+**Verification** — 三段输入录屏已经逐帧量化：Android 真机存在 modal/Gallery tile
+回滚；桌面 Chrome mobile emulation 的 Gallery 进入约 `133.334ms` 统一灰面；TauriTavern
+WebView 四次切图的新主图延迟为 `181.167–342.322ms`、完全稳定为
+`576.611–787.856ms`，并各有 `115.011–131.089ms` 活跃动画停帧。这些证据形成 S4
+基线，而不是把视频内容当作实现指令。
+
+新增 compositor screencast 动态像素回归 2/2 PASS：路由 content handoff 期间 modal 外
+Gallery 不得回退为异常灰面，画像切换期间 dialog 内不得重新出现 Gallery tile。重写后的
+移动画像 E2E 6/6 PASS，覆盖 6× CPU 响应、图片源/解码、viewport containment、桌面高度
+收缩、折叠后的 vertical touch drag、reduced motion，以及 index/variant 的真实 touch。
+Wiki Vitest 为 229 files、1544 tests PASS；`pnpm check` 为 43/43 tasks PASS，pre-commit
+affected gate 为 42/42 tasks PASS，3358 个 production sources 的 module boundaries 两次
+通过。
+
+6× CPU、端点预热后的四次正式采样中，first visible frame 中位数由 `88.45ms` 降到
+`56.65ms`，改善约 `35.95%`；最大 rAF 间隔中位数由约 `68ms` 降到 `42.35ms`；原来
+每次 `65–77ms` 的 long task 降为 0。agent-browser 在 `390×844` 下检查初始画像、第三张
+vertical preview 与折叠详情，页面 error 为 0，console 只有开发环境连接信息；测得的稳定
+布局与改动前基线一致。
+
+独立 reviewer 对 `a63f5aa173..90ce58078e` 分别完成 spec compliance、correctness &
+maintainability、test quality & sufficiency 审查，三项均 PASS；Critical、Major、Minor
+finding 均为 0。当前没有连接 Android 设备，真实 Android Chrome/Edge 与 TauriTavern
+WebView 的目标 GPU/驱动组合没有由桌面 Chromium 代签，仍需在部署后按同一场景现场复测。
 
 **Journey log** —
-- 固定 `94dvh` 外框与固定摘要轨道都改变了正确的自然高度，其中后者还制造首屏空白；两条路径均已彻底撤回。
-- 第三版把问题归因于 vertical preview 的局部 scale/mask/filter，修改了动效却未修复已部署真机；用户录屏中的整块底层页面与底部导航证明根因位于更高层的 Chromium tile/damage 合成边界。
-- 第一次合成修复把静态遮罩与动态 modal 一起提升成整屏 surface，只部分缓解问题；新增录屏中独存的 transform thumb 进一步证明 residual flicker 来自绘制/合成表面分裂。
-- 最终职责分离为：纯色 dimmer 独立持有静态 viewport layer，比例变化只插值一个共享高度，vertical thumb 回到 rail 内绘制；静止 modal 保持无 transform layer。
-- Android 模拟器可验证层树、自然高度和交互不回归，但不能替代发生问题的真机 GPU/驱动组合；部署后应使用同一 Android Chrome/Edge 全屏场景复测。
+- 历史“静态全屏 dimmer sibling + 多条 native geometry transition”在终态几何测试中可以
+  通过，却在用户录屏里分别表现为旧 Gallery tile 越层、约 133ms 灰面和 WebView 长停帧；
+  因此本轮先用三段视频重新定义呈现帧与响应预算，再修改实现。
+- 根因不是缺少另一个 z-index 补丁，而是一个全屏半透明提升层、多位布局 owner、重复离场
+  大图和装饰性 preview 同时竞争合成、栅格与主线程。最终方案分别收敛 backdrop ownership、
+  image lifetime、layout timeline 和 update priority，没有固定 modal 或删除正确动效。
+- vertical geometry 改为从 live media container 声明式推导后，ResizeObserver 只保留横向
+  overflow 所需路径；tap preview 的 pending frame/timer 在 hover、drag、重复点击与卸载时
+  都有取消语义，避免性能优化引入旧预览覆盖新交互的竞态。
+- 回归保护从内部 class、`data-*` 与 CSS 算术转为用户可见像素序列、可访问语义、图片 decode、
+  rAF 和 long task；测试可以拒绝“真机闪烁但 DOM 终态仍正确”的同类回归。
+- 自动化证明桌面 Chromium 的像素连续性、布局与可重复主线程预算；部署后的真实设备录屏仍是
+  最终硬件合成结论，现场复测边界被保留而没有包装成已验证。
 
 ## [S1] Problem
 
@@ -95,4 +141,4 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 - [x] T8: 以动态像素与语义响应重写回归保护 — acceptance: screencast 能拒绝 Gallery tile/灰面回退，画像测试通过可访问语义和首帧响应预算验收，不再用内部 class/几何算术替代合成与性能结果 (covers: S5; depends: T7)
 - [x] T9: 收敛 backdrop、crossfade 与画像高度职责 — acceptance: 无强制全屏 sibling surface；离场图复用已解码层；普通画像切换只有 frame layout timeline，最终 UI/layout 与资源契约不变 (covers: S5; depends: T8)
 - [x] T10: 验证视觉、响应与非目标交互 — acceptance: 定向单元/E2E、6 倍 CPU 对比、移动/桌面浏览器视觉、typecheck/lint 与仓库门禁通过，并如实记录真机未覆盖边界 (covers: S5, S6; depends: T9)
-- [ ] T11: 独立审查并交付 amendment — acceptance: reviewer 分别确认规格符合性、正确性/维护性与验证充分性，无未解决 finding；Report 回填证据并提交最终文档 (covers: S5, S6; depends: T10)
+- [x] T11: 独立审查并交付 amendment — acceptance: reviewer 分别确认规格符合性、正确性/维护性与验证充分性，无未解决 finding；Report 回填证据并提交最终文档 (covers: S5, S6; depends: T10)
