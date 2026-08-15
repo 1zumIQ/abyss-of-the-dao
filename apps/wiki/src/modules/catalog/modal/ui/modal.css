@@ -11,10 +11,6 @@
   background: var(--modal-backdrop);
 }
 
-.l-modal-backdrop__surface {
-  display: none;
-}
-
 .c-character-modal {
   --modal-desktop-height: min(calc(100vh - 3rem), 47.5rem);
   --modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);
@@ -50,6 +46,7 @@
   --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
   --modal-canvas: var(--panel-strong);
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: row;
   width: min(77.5rem, 100%);
@@ -176,6 +173,13 @@
   object-fit: contain;
 }
 
+.c-character-modal__media-image-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-fg);
+  pointer-events: none;
+}
+
 .c-character-modal__media [data-image-layer='thumbnail'] {
   z-index: var(--z-local-bg);
 }
@@ -186,10 +190,10 @@
   transition: opacity var(--modal-media-fade-motion);
 }
 
-/* Outgoing portrait fades out above the incoming layers during a crossfade. */
-.c-character-modal__media-image--leaving {
+/* Fade the retained decoded layer as one unit. Its ProgressiveImage instance
+ * remains mounted, so WebView does not upload a duplicate full-size bitmap. */
+.c-character-modal__media-image-layer--leaving {
   z-index: calc(var(--z-local-fg) + 1);
-  pointer-events: none;
   animation: modal-portrait-leave var(--modal-media-fade-motion) forwards;
 }
 
@@ -333,7 +337,7 @@
     transition: none;
   }
 
-  .c-character-modal__media-image--leaving {
+  .c-character-modal__media-image-layer--leaving {
     animation: none;
     opacity: 0;
   }
@@ -446,7 +450,7 @@
         calc(var(--portrait-control-size) - 0.5rem),
         calc(
           (
-            var(--modal-mobile-active-media-height)
+            100cqh
             - var(--portrait-control-block-clearance)
             - var(--portrait-control-block-clearance)
             - 0.5rem
@@ -461,10 +465,9 @@
     right: var(--portrait-control-edge-inset);
     left: auto;
     bottom: auto;
-    max-height: calc(var(--modal-mobile-active-media-height) - 0.25rem);
+    max-height: calc(100cqh - 0.25rem);
     overflow: hidden;
     transform: translateY(-50%);
-    transition: max-height var(--modal-media-motion);
   }
 
   .c-character-modal__portrait-controls
@@ -472,9 +475,6 @@
     .c-portrait-switch__button {
     font-size: min(0.8125rem, var(--portrait-switch-button-size));
     transition:
-      width var(--modal-media-motion),
-      height var(--modal-media-motion),
-      font-size var(--modal-media-motion),
       background 180ms cubic-bezier(0.2, 0, 0, 1),
       color 180ms cubic-bezier(0.2, 0, 0, 1),
       transform 180ms cubic-bezier(0.2, 0, 0, 1),
@@ -484,10 +484,7 @@
   .c-character-modal__portrait-controls
     .c-character-modal__portrait-index-switch.c-portrait-switch--vertical
     .c-portrait-switch__thumb {
-    transition:
-      top var(--portrait-switch-position-motion),
-      width var(--modal-media-motion),
-      height var(--modal-media-motion);
+    transition: top var(--portrait-switch-position-motion);
   }
 
   .c-character-modal__portrait-controls

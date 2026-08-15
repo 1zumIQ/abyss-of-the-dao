@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import type { Route } from 'next';
 import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/catalog/terms/popover/markdown';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
@@ -9,7 +10,7 @@ function WikiIntentPrefetchLink({ href, ...props }: MarkdownLinkComponentProps) 
   return <IntentPrefetchLink {...props} href={href as Route} />;
 }
 
-export function MarkdownSection(props: MarkdownSectionProps) {
+export const MarkdownSection = memo(function MarkdownSection(props: MarkdownSectionProps) {
   const searchQuery = useSearchHighlightQuery();
 
   return (
@@ -19,7 +20,7 @@ export function MarkdownSection(props: MarkdownSectionProps) {
       LinkComponent={WikiIntentPrefetchLink}
     />
   );
-}
+});
 
 export type { MarkdownSectionProps };
 export type { MarkdownTermLink } from '@daoyuan/catalog/terms/popover/markdown';

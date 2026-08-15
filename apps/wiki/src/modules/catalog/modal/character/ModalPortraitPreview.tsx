@@ -1,6 +1,6 @@
 'use client';
 
-import { type AnimationEvent, useLayoutEffect, useRef } from 'react';
+import { type AnimationEvent, type CSSProperties, useLayoutEffect, useRef } from 'react';
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
@@ -80,6 +80,11 @@ export function ModalPortraitPreview({
     const sync = () => syncPreviewRail(viewport, rail, vertical);
     sync();
 
+    // Vertical geometry follows the media size declaratively. One initial
+    // measurement keeps its edge fades accurate without a read/write loop on
+    // every animated media frame.
+    if (vertical) return;
+
     if (typeof ResizeObserver === 'undefined') return;
     const resizeObserver = new ResizeObserver(sync);
     resizeObserver.observe(viewport);
@@ -115,6 +120,10 @@ export function ModalPortraitPreview({
           ? 'c-modal-portrait-preview--vertical'
           : undefined,
       ].filter(Boolean).join(' ')}
+      style={vertical && presentation === 'strip' ? {
+        '--modal-portrait-preview-active-index': previewIndex - startIndex,
+        '--modal-portrait-preview-item-count': visiblePortraits.length,
+      } as CSSProperties : undefined}
       aria-hidden="true"
       data-presentation={presentation}
       data-count={visiblePortraits.length}

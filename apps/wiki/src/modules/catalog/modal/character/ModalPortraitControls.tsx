@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PortraitAsset,
   PortraitVariant,
@@ -51,6 +51,7 @@ export function ModalPortraitControls({
 }: ModalPortraitControlsProps) {
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
+  const tapPreviewFrameRef = useRef<number | null>(null);
   const portraits = portraitGroups[activeVariant];
   const vertical = isMobileViewport && portraits.length > 4;
 
@@ -80,21 +81,32 @@ export function ModalPortraitControls({
     }
   }, []);
 
-  useEffect(() => clearTapPreviewTimer, [clearTapPreviewTimer]);
+  const clearTapPreviewFrame = useCallback(() => {
+    if (tapPreviewFrameRef.current === null) return;
+    window.cancelAnimationFrame(tapPreviewFrameRef.current);
+    tapPreviewFrameRef.current = null;
+  }, []);
+
+  useEffect(() => () => {
+    clearTapPreviewFrame();
+    clearTapPreviewTimer();
+  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
 
   const showPreview = useCallback((target: PreviewTarget) => {
+    clearTapPreviewFrame();
     clearTapPreviewTimer();
     setPreviewState({ target, phase: 'visible' });
-  }, [clearTapPreviewTimer]);
+  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
 
   const exitPreview = useCallback(() => {
+    clearTapPreviewFrame();
     clearTapPreviewTimer();
     setPreviewState((current) => (
       current && current.phase !== 'exiting'
         ? { ...current, phase: 'exiting' }
         : current
     ));
-  }, [clearTapPreviewTimer]);
+  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
 
   const completePreviewExit = useCallback(() => {
     setPreviewState((current) => current?.phase === 'exiting' ? null : current);
@@ -107,6 +119,17 @@ export function ModalPortraitControls({
       exitPreview();
     }, TAP_PREVIEW_DURATION_MS);
   }, [exitPreview, showPreview]);
+
+  const scheduleTapPreview = useCallback((target: PreviewTarget) => {
+    clearTapPreviewFrame();
+    clearTapPreviewTimer();
+    tapPreviewFrameRef.current = window.requestAnimationFrame(() => {
+      tapPreviewFrameRef.current = window.requestAnimationFrame(() => {
+        tapPreviewFrameRef.current = null;
+        startTransition(() => showTapPreview(target));
+      });
+    });
+  }, [clearTapPreviewFrame, clearTapPreviewTimer, showTapPreview]);
 
   const previewIndex = useCallback((index: number | null) => {
     if (index === null) {
@@ -132,11 +155,15 @@ export function ModalPortraitControls({
   }, [exitPreview, showPreview]);
   const tapIndex = useCallback((index: number) => {
     if (!isMobileViewport || index === activeIndex) return;
-    showTapPreview({ kind: 'index', variant: activeVariant, index });
-  }, [activeIndex, activeVariant, isMobileViewport, showTapPreview]);
+    // The selected portrait and frame resize are urgent. Schedule the
+    // decorative preview after their first paint, then commit it as
+    // non-urgent work so constrained WebViews never batch both render costs.
+    scheduleTapPreview({ kind: 'index', variant: activeVariant, index });
+  }, [activeIndex, activeVariant, isMobileViewport, scheduleTapPreview]);
   const tapVariant = useCallback((variant: PortraitVariant) => {
-    if (isMobileViewport) showTapPreview({ kind: 'variant', variant, index: 0 });
-  }, [isMobileViewport, showTapPreview]);
+    if (!isMobileViewport) return;
+    scheduleTapPreview({ kind: 'variant', variant, index: 0 });
+  }, [isMobileViewport, scheduleTapPreview]);
   const changeVariant = useCallback((variant: PortraitVariant) => {
     onVariantChange?.(variant);
   }, [onVariantChange]);

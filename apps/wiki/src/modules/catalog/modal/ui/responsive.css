@@ -33,9 +33,8 @@
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
-    /* Keep one discrete target for every mobile geometry consumer. Each
-       owning element interpolates its native dimensions, avoiding inherited
-       custom-property animation across the full modal subtree. */
+    /* The frame owns ordinary portrait resize. Descendants derive from its
+       live content box; collapse/expand opts into its separate media target. */
     height: var(--modal-mobile-expanded-frame-height);
     max-height: 94dvh;
     min-height: 0;
@@ -238,28 +237,36 @@
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: var(--modal-media-aspect, 0.667);
-    height: var(--modal-mobile-active-media-height);
-    max-height: var(--modal-mobile-active-media-height);
+    height: calc(100% - var(--modal-mobile-summary-window-height));
+    max-height: none;
     min-height: 0;
     min-width: 0;
     border-right: 0;
     background: var(--panel-soft);
     overflow: hidden;
-    transition:
-      height var(--modal-media-motion),
-      max-height var(--modal-media-motion);
+    container-type: size;
+    transition: none;
   }
 
   /* First screen: uncropped image inside a fixed-width mobile modal. */
   .c-character-modal:not(.is-collapsed) .c-character-modal__media {
     aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
-    height: var(--modal-mobile-active-media-height);
-    max-height: var(--modal-mobile-active-media-height);
     border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
   }
 
   .c-character-modal.is-expanding {
     --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Collapse/expand changes the frame and media by different distances, so it
+     explicitly owns a second height track only for that interaction. */
+  .c-character-modal:is(.is-collapsed, .is-media-resizing)
+    .c-character-modal__media {
+    height: var(--modal-mobile-active-media-height);
+  }
+
+  .c-character-modal.is-media-resizing .c-character-modal__media {
+    transition: height var(--modal-media-motion);
   }
 
   .c-character-modal__media img {
