@@ -1,6 +1,6 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: delivered
+status: in-progress
 updated: 2026-08-15
 branch: dev-cf
 commits: a63f5aa173ea46c0873bc771431d8ec38424e7dd..90ce58078e36270ab65bd607cb23e6be9d8434d7
@@ -9,9 +9,11 @@ base: a63f5aa173ea46c0873bc771431d8ec38424e7dd
 
 # 移动端画像切换弹窗合成稳定性
 
-> 2026-08-15 amendment：下方原 Report 与 S1–S3 保留历次修复证据；本次 S4–S6
+> 2026-08-15 amendments：下方原 Report 与 S1–S3 保留历次修复证据；S4–S6
 > 取代其中“静态全屏 sibling surface 足以隔离闪烁”和“多个原生几何 transition
-> 可以低成本同步”的实现结论。UI、布局与交互边界不变。
+> 可以低成本同步”的实现结论。S7–S9 修复首次 intercepted route modal 提交时的
+> background slot 生命周期与补丁安装完整性，并补齐三类用户录屏各自独立的行为门禁。
+> UI、布局与交互边界不变。
 
 ## Report
 
@@ -129,6 +131,68 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 - 不重做 modal 视觉、内容滚动、展开/收起手势、图片全屏预览、桌面布局或 lore modal。
 - 不在单元测试中断言 BEM class、内部 `data-*`、DOM 节点身份、CSS 声明/设计值或模拟合成器；真实 GPU 缺陷由可观察像素序列和现场录屏验收。
 
+## [S7] 2026-08-15 Intercepted Slot Persistence Regression
+
+修复交付后的新录屏仍能在 `pnpm dev:wiki` 下看到首次 route modal 打开时的 Gallery 清空。
+以解码帧为准，0-based `f175`（PTS `3.316667s`）仍是 Gallery 可见与 modal 骨架并存；
+`f176`（`3.333333s`）是人物卡片层首次变成平坦灰面的帧，`f176–f185` 连续清空；
+`f186`（`3.500000s`）中 Gallery 与最终人物详情同帧恢复。可见灰面持续 `166.667ms`，
+失败包络为 `183.333ms`。标题、顶部控件与移动底部导航一直存在，因此不是整页卸载或录屏停帧。
+录屏左右侧条与底部可见区的灰度标准差由可见态约 `43.6–49.0` 降到约 `2.6–6.3`，恢复帧
+回到原量级；这些是录屏像素证据，不作为 CSS 设计值。
+
+Network 面板显示人物静态 JSON 与灰面边界相关，但它只放大了时序，并不拥有 Gallery 状态。
+Gallery 与 Changelog 都消费相同的版本化 character/links JSON；区别是 Gallery 点击 canonical
+`/v53/characters/...` 并由 `(.)` interception proof 保持源页面，Changelog 先导航隐藏的
+`/modal/v53/characters/...` 再投影地址栏，不走同一 canonical interception commit。vinext 在
+canonical intercepted payload 提交时会为 preserved layout 下的非 proof active slot 放入新的
+pending Flight element；若不复用旧 slot，React 会隐藏已经揭示的 Gallery Suspense DOM 并短暂
+显示 fallback，静态 asset 完成后才随详情一起恢复。
+
+仓库已经声明过对应的 vinext active-slot persistence patch，但本次运行时的三个 peer variant
+均没有该逻辑，`apps/wiki/node_modules/vinext` 也没有补丁能力标记；lockfile 中的 patch hash 与
+patch 文件 hash 却一致。对原始 `vinext@1.0.0-beta.5` 执行 dry-run 时，旧 patch 在
+`dist/shims/navigation.js` 的 interception-context hunk 失败，而 `pnpm install --force` 因
+lockfile 未变化没有重建这个陈旧 virtual-store 实例。问题因此同时包含路由 slot 生命周期缺陷
+和“声明已补丁、实际未应用却仍可启动”的依赖完整性缺口。
+
+旧 `route modal paint` 测试也存在三处假阴性：网络 gate 在 Gallery 加载后才注册，Link 可能已
+预取 RSC；录制只从最终 asset release 开始，遗漏 `_rsc → JSON pending` 交接；`boundingBox()`
+的 CSS 像素直接与 2× CDP screencast 设备像素混用，实际分析了错误区域。旧测试在本次坏运行时
+仍为 PASS，因此不能再单独承担硬件合成回归结论。
+
+## [S8] 2026-08-15 Intercepted Slot Persistence Design
+
+- 修复必须位于 vinext navigation planner 的 intercepted commit 边界：对非 history restore 的
+  canonical interception，preserved layout 下已有内容的 active slots 复用 previous element；
+  interception proof slot 继续提交新 modal。不得通过 Gallery 自己复制状态、隐藏背景、改成
+  canonical hard navigation 或延长 skeleton 掩盖框架生命周期错误。
+- 以 `pnpm patch --ignore-existing` 从精确的原始 `vinext@1.0.0-beta.5` 重新生成完整 patch，
+  保留既有 static RSC cache headers、runtime interception context 与 mounted-slot prefetch
+  compatibility。patch 内新增 Envelope v2 capability manifest，明确 package version 和四项
+  必需能力；reader 从 `unknown` 经 Zod 解码，未知未来版本、缺失 manifest 或能力不全均失败关闭。
+- Wiki Cloudflare dev、vinext check、typecheck 与 Cloudflare build 必须在框架执行前验证已安装
+  manifest，并给出同步 lockfile 后从仓库根运行 `pnpm install` 的可执行提示。Vercel build 不消费
+  vinext runtime，不额外扩大该 provider 的启动边界。
+- 首开视觉测试在首次 Gallery 请求前注册 gate，分别控制 intercepted `_rsc`、links JSON 与
+  character JSON；从 `_rsc` release 前连续录制到 asset pending 稳定，再录制 final handoff。
+  modal 外与 dialog 内的 CSS bounds 必须按实际 viewport 映射到 screencast 设备像素；使用真实
+  link、可访问语义、未过滤 Gallery 与动态参考帧，不断言 BEM、私有 route phase、固定颜色或
+  录屏坐标。
+- 三类回归拥有互不替代的门禁：manifest/首开 screencast 拒绝 Gallery slot 清空；画像切换
+  screencast 拒绝 dialog 内出现 Gallery tile；6× CPU 画像切换拒绝首帧延迟、长帧与 long task
+  回归。有头桌面 Chromium 验证最终画面，无头测试验证 CI 行为；两者都不冒充 Android/Tauri
+  WebView 的目标 GPU，真实设备仍需部署后按同一场景复测。
+
+## [S9] 2026-08-15 Intercepted Slot Persistence Out of Scope
+
+- 不移除或合并 immutable JSON asset，不改变 asset codec、Envelope、revision、缓存键、URL、
+  prefetch 或错误/重试契约；JSON 是可见时序边界，不是本次状态修复点。
+- 不改造 coordinator、route-local loading dialog、Gallery/Changelog 虚拟化、modal history、
+  focus/scroll lock、lore modal、画像视觉或布局；这些现有 owner 不是新录屏差异的根因。
+- 不在应用源码或测试中读取 vinext 私有 slot 结构、函数名或源码文本；唯一显式框架集成契约是
+  patch 自带的版本化 capability manifest，最终行为仍由可观察路由与像素序列证明。
+
 ## Tasks
 
 - [x] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
@@ -142,3 +206,7 @@ Android Chrome/Edge 真机全屏下，移动端竖向画像选择器切换不同
 - [x] T9: 收敛 backdrop、crossfade 与画像高度职责 — acceptance: 无强制全屏 sibling surface；离场图复用已解码层；普通画像切换只有 frame layout timeline，最终 UI/layout 与资源契约不变 (covers: S5; depends: T8)
 - [x] T10: 验证视觉、响应与非目标交互 — acceptance: 定向单元/E2E、6 倍 CPU 对比、移动/桌面浏览器视觉、typecheck/lint 与仓库门禁通过，并如实记录真机未覆盖边界 (covers: S5, S6; depends: T9)
 - [x] T11: 独立审查并交付 amendment — acceptance: reviewer 分别确认规格符合性、正确性/维护性与验证充分性，无未解决 finding；Report 回填证据并提交最终文档 (covers: S5, S6; depends: T10)
+- [x] T12: 以新录屏、安装态取证和连续资源交接建立回归边界 — acceptance: 规格记录 `f175–f186`、canonical interception 生命周期、旧像素测试三处假阴性，陈旧安装态由 capability verifier 稳定拒绝 (covers: S7)
+- [x] T13: 恢复 intercepted active slot persistence 并关闭补丁漂移 — acceptance: 基于原始 beta.5 重新生成 patch，installed manifest 经版本化 decoder 验证，Cloudflare dev/check/typecheck/build 在缺失能力时启动前失败 (covers: S8; depends: T12)
+- [x] T14: 验证三类独立回归与非目标入口 — acceptance: 首开 Gallery 连续性、dialog 内 Gallery tile 防护、6× CPU 画像响应分别通过；相关单元、路由、视觉、typecheck/lint 与仓库门禁通过并如实记录真机边界 (covers: S8, S9; depends: T13)
+- [ ] T15: 独立审查并交付静态资源 amendment — acceptance: 新 reviewer 分别确认规格符合性、正确性/维护性与三类测试充分性，无未解决 finding；Report、commit range 与验证证据完成回填 (covers: S8, S9; depends: T14)
