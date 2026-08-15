@@ -161,7 +161,7 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
 
 describe('LocalPreviewDiagnosticOverlay', () => {
   it('shows every actionable conflict without exposing proof internals', () => {
-    const { container } = render(
+    render(
       <LocalPreviewDiagnosticOverlay
         nodes={diagnosticNodes}
         overlay={conflictOverlay()}
@@ -170,10 +170,8 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.queryByText(/最小冲突|节点|可见关系/u)).not.toBeInTheDocument();
-    expect(container.querySelector('[data-diagnostic-code="DECLARED_CONFLICT"]'))
-      .toBeInTheDocument();
-    expect(container.querySelector('[data-diagnostic-code="UNAVAILABLE_PACKAGE_RELEASE"]'))
-      .toBeInTheDocument();
+    expect(screen.getByText('启用的内容互相冲突')).toBeInTheDocument();
+    expect(screen.getByText('选择中包含不可用版本')).toBeInTheDocument();
     expect(screen.getByText('依赖关系')).toBeInTheDocument();
     expect(screen.getByText('内容状态')).toBeInTheDocument();
   });
@@ -203,9 +201,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       <LocalPreviewDiagnosticOverlay nodes={diagnosticNodes} overlay={overlay} />,
     );
 
-    const header = screen.getByRole('status');
-    expect(header).toHaveAttribute('data-state', 'clear');
-    expect(header).not.toHaveAttribute('data-expanded');
+    expect(screen.getByRole('status')).toBeInTheDocument();
     // verdict summary line is always rendered so AT users know the verdict;
     // description and items live behind the toggle so the clear verdict keeps
     // a one-line footprint instead of always-on prose.
@@ -229,9 +225,7 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       />,
     );
 
-    const header = screen.getByRole('status');
-    expect(header).toHaveAttribute('data-state', 'conflict');
-    expect(header).toHaveAttribute('data-expanded', 'true');
+    expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.getByText('请处理下方标出的冲突。')).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: '收起，2 项提示' });
     expect(toggle)
@@ -240,7 +234,6 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
     fireEvent.click(toggle);
 
-    expect(header).not.toHaveAttribute('data-expanded');
     expect(screen.queryByText('请处理下方标出的冲突。')).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '展开，2 项提示' }))

@@ -16,25 +16,24 @@ describe('SearchHighlightedText', () => {
 
     expect(Array.from(container.querySelectorAll('.c-search-highlight')).map((node) => node.textContent))
       .toEqual(['灵石', '丹药', '灵石']);
-    expect(container.querySelector('.c-search-highlight')).toHaveClass('c-catalog-highlight');
   });
 
   it('reads q from the current modal location and reacts to navigation', () => {
     window.history.replaceState(null, '', '/modal/v52/characters/test?q=%E7%81%B5%E7%9F%B3');
 
-    const { container } = render(
+    render(
       <SearchHighlightLocationProvider>
         <SearchHighlightedText text="随身携带灵石" />
       </SearchHighlightLocationProvider>,
     );
 
-    expect(screen.getByText('灵石')).toHaveClass('c-search-highlight');
+    expect(screen.getByText('灵石')).toBeInTheDocument();
 
     act(() => {
       window.history.replaceState(null, '', '/modal/v52/characters/test');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
 
-    expect(container.querySelector('.c-search-highlight')).toBeNull();
+    expect(screen.queryByText('灵石')).not.toBeInTheDocument();
   });
 });

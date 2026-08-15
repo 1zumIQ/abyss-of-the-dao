@@ -106,7 +106,7 @@ describe('ReviewDiffCompact', () => {
 
   afterAll(() => vi.unstubAllGlobals());
 
-  it('renders a tablist with per-section totals from the summary', () => {
+  it('renders a tablist with one tab per diff section', () => {
     const markup = renderToStaticMarkup(<ReviewDiffCompact diff={baseDiff()} />);
 
     expect(markup).toContain('role="tablist"');
@@ -115,8 +115,6 @@ describe('ReviewDiffCompact', () => {
     for (const label of ['包字段', '依赖', '条目', '资源', '文本']) {
       expect(markup).toContain(label);
     }
-    // 包字段共 2 项,选项卡计数取自 summary 而非可见子集。
-    expect(markup).toContain('c-review-compact__count');
   });
 
   it('implements automatic APG tab activation with roving focus', () => {
@@ -154,14 +152,13 @@ describe('ReviewDiffCompact', () => {
     expect(markup).toContain('>Snow</code>');
     expect(markup).not.toContain('&quot;Old snow&quot;');
     expect(markup).not.toContain('&quot;Snow&quot;');
-    expect(markup).toContain('c-review-compact__row--value');
     expect(markup).toContain('当前显示 1 / 2 项包字段变更');
     // 非激活分区不渲染内容。
     expect(markup).not.toContain('daoyuan.core');
     expect(markup).not.toContain('entry_01890d57');
   });
 
-  it('falls back to the text tab and renders diffstat bars when earlier sections are empty', () => {
+  it('falls back to the text tab and renders diffstat counts when earlier sections are empty', () => {
     const diff = baseDiff({
       packageChanges: [],
       relationChanges: [],
@@ -187,7 +184,6 @@ describe('ReviewDiffCompact', () => {
     const markup = renderToStaticMarkup(<ReviewDiffCompact diff={diff} />);
 
     expect(markup).toContain('README.md');
-    expect(markup).toContain('c-review-compact__diffstat-bar');
     expect(markup).toContain('+2');
     expect(markup).toContain('−1');
     expect(markup).toContain('4 → 5 行 · 40 → 52 B');

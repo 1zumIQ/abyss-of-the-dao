@@ -295,10 +295,7 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('淬体');
 
-    const loadingLabel = await screen.findByText('正在加载全文索引');
-    expect(loadingLabel.closest('.c-lore-search-state')).toHaveClass(
-      'c-lore-search-state--inline',
-    );
+    await screen.findByText('正在加载全文索引');
     expect(screen.getByText('原始设定内容')).toBeInTheDocument();
   });
 
@@ -313,10 +310,6 @@ describe('LoreCatalogShell full-text data', () => {
 
     const errorState = await screen.findByRole('alert');
     expect(errorState).toHaveTextContent('全文搜索暂不可用');
-    expect(errorState).toHaveClass(
-      'c-catalog-results-state',
-      'c-empty-state',
-    );
     expect(
       within(screen.getAllByRole('navigation', { name: '设定目录' })[0]!)
         .getByRole('link', { name: '境界' }),
@@ -357,11 +350,8 @@ describe('LoreCatalogShell full-text data', () => {
     renderShell();
     searchFor('不存在的设定');
 
-    const emptyTitle = await within(screen.getByLabelText('设定正文'))
+    await within(screen.getByLabelText('设定正文'))
       .findByRole('heading', { name: '没有匹配的设定' });
-    expect(emptyTitle.closest('.c-catalog-results-state')).toHaveClass(
-      'c-empty-state',
-    );
     expect(screen.getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
   });
 });

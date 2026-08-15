@@ -156,13 +156,10 @@ describe('ChangelogTimeline', () => {
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
 
-    const { container } = renderChangelogTimeline([
+    renderChangelogTimeline([
       makeChangelogItem({ added, updated }),
     ]);
 
-    await waitFor(() => {
-      expect(container.querySelectorAll('.c-changelog__virtual-spacer')).toHaveLength(2);
-    });
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.queryByText('新增角色29')).not.toBeInTheDocument();
     expect(screen.getByText('更新角色0')).toBeInTheDocument();

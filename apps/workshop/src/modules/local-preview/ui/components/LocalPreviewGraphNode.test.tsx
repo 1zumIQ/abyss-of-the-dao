@@ -48,13 +48,13 @@ describe('LocalPreviewGraphNode', () => {
     } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
 
     const statuses = screen.getByRole('list', { name: '节点状态' });
-    const heading = screen.getByRole('heading', { name: '道源核心' });
 
     expect(screen.getByRole('img', { name: '已启用' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '道源核心' })).toBeInTheDocument();
     expect(statuses).toHaveTextContent('关系待确认');
     expect(statuses).not.toHaveTextContent('组件已启用');
     expect(statuses).not.toHaveTextContent('+1');
-    expect(heading.parentElement).toHaveTextContent('道源核心3 个条目变化');
+    expect(screen.getByText('3 个条目变化')).toBeInTheDocument();
   });
 
   it('uses a red state point instead of the pending-disable copy', () => {

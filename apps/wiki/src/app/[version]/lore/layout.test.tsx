@@ -17,10 +17,7 @@ describe('lore route layout', () => {
     }));
 
     expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
-    expect(screen.getByRole('main', { name: '设定集' })).toHaveClass(
-      'c-character-detail',
-      'c-lore-page',
-    );
+    expect(screen.getByRole('main', { name: '设定集' })).toBeInTheDocument();
     expect(screen.getByText('Lore content')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

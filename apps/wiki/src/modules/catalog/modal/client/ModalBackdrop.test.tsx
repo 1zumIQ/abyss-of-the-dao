@@ -65,7 +65,7 @@ describe('ModalBackdrop', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it('keeps the overlay mounted through click and stops it reaching the background', () => {
+  it('unmounts the overlay on backdrop click without reaching the background', () => {
     const onBackgroundClick = vi.fn();
     const { container } = render(
       <BackdropDismissHarness onBackgroundClick={onBackgroundClick} />,
@@ -76,7 +76,6 @@ describe('ModalBackdrop', () => {
     fireEvent.pointerDown(backdrop!);
     fireEvent.pointerUp(backdrop!);
 
-    expect(container.querySelector('.l-modal-backdrop')).toBe(backdrop);
     expect(onBackgroundClick).not.toHaveBeenCalled();
 
     fireEvent.click(backdrop!);

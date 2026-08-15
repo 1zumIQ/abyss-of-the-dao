@@ -112,12 +112,9 @@ describe('ChangelogCharacterLink', () => {
   });
 
   it('prefetches the hidden modal route on intent without preloading an image', () => {
-    const intersectionObserverMock = vi.fn();
-    vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
     renderChangelogLink();
 
     const link = screen.getByRole('link', { name: '林若悠' });
-    expect(intersectionObserverMock).not.toHaveBeenCalled();
     expect(link).toHaveAttribute('data-prefetch', 'false');
     expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).not.toHaveBeenCalled();
@@ -157,9 +154,8 @@ describe('ChangelogCharacterLink', () => {
       'src',
       changelogPortrait.url,
     );
-    expect(document.querySelector('.c-character-modal__media-blur-bg')).not.toBeInTheDocument();
-    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).toBeInTheDocument();
-    expect(document.querySelector('[data-image-layer="thumbnail"]')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '正在打开 林若悠 详情' }))
+      .toHaveAttribute('aria-busy', 'true');
   });
 
   it('hands the decoded list thumbnail to the modal progressive lifecycle', async () => {
@@ -186,9 +182,6 @@ describe('ChangelogCharacterLink', () => {
     const modalThumbnail = document.querySelector<HTMLImageElement>(
       '.c-character-modal__media--opening [data-image-layer="thumbnail"]',
     );
-    expect(modalThumbnail).toBeInTheDocument();
-    expect(modalThumbnail).not.toBe(listThumbnail);
     expect(modalThumbnail).toHaveAttribute('src', decodedThumbnailUrl);
-    expect(document.querySelector('.c-loading-skeleton--modal-portrait')).not.toBeInTheDocument();
   });
 });

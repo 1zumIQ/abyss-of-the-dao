@@ -9,14 +9,12 @@ describe('PortraitIndexToggle', () => {
 
     const group = screen.getByRole('group', { name: '切换立绘' });
     expect(group).toHaveTextContent('123');
-    expect(group).not.toHaveClass('c-portrait-switch--vertical');
 
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(3);
     expect(buttons[0]).toHaveAccessibleName('第 1 张立绘');
     expect(buttons[0]).toHaveAttribute('aria-pressed', 'false');
     expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
-    expect(buttons[1]).toHaveAttribute('data-active', 'true');
   });
 
   it('emits the zero-based index of the clicked illustration', async () => {
@@ -241,13 +239,11 @@ describe('PortraitIndexToggle', () => {
       );
 
       const group = screen.getByRole('group', { name: '切换立绘' });
-      expect(group).toHaveClass('c-portrait-switch--vertical');
 
       fireTouch(group, 'touchstart', { clientX: 100, clientY: 0 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 12 });
       fireTouch(group, 'touchmove', { clientX: 100, clientY: 30 });
 
-      expect(group).toHaveClass('c-portrait-switch--dragging');
       expect(onChange).not.toHaveBeenCalled();
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(1, 1);
       expect(onPreviewIndexChange).toHaveBeenNthCalledWith(2, 2);

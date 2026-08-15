@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -299,12 +298,7 @@ describe('WorkshopPreviewPanel', () => {
       </MobileShell>,
     );
 
-    const topbar = document.querySelector('.c-mobile-topbar');
-    expect(topbar).not.toBeNull();
     await screen.findByRole('button', { name: '返回顶部' });
-    expect(within(topbar as HTMLElement).getAllByRole('button').map(
-      (button) => button.getAttribute('aria-label'),
-    )).toEqual(['返回顶部', '打开依赖预览']);
 
     const trigger = screen.getByRole('button', { name: '打开依赖预览' });
 

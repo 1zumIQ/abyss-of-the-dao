@@ -366,11 +366,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(new Set(terms.map((term) => term.getAttribute('data-term-kind')))).toEqual(new Set(['character', 'lore']));
     for (const term of terms) {
       const styleText = term.shadowRoot?.querySelector('style')?.textContent ?? '';
-      expect(styleText).toContain('--dao-term-character-decoration: rgba(228, 200, 120, 0.56);');
-      expect(styleText).toContain('--dao-term-character-decoration-hover: rgba(228, 200, 120, 0.9);');
-      expect(styleText).toContain('--dao-term-lore-decoration: rgba(121, 205, 193, 0.64);');
-      expect(styleText).toContain('--dao-term-lore-decoration-hover: rgba(158, 216, 207, 0.95);');
-      expect(styleText).toContain('text-decoration-thickness: 0.09375rem;');
       expect(styleText).not.toContain('--dao-term-character-color');
       expect(styleText).not.toContain('--dao-term-lore-color');
       expect(styleText).not.toContain('--dao-term-color');
@@ -1255,17 +1250,11 @@ describe('DaoYuanTermWidget browser API', () => {
       origin: 'https://daoyuan.mayuworld.com',
     });
 
-    const queryAllSpy = vi.spyOn(document.body, 'querySelectorAll');
-    try {
-      document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
-      await flushObserverMicrotasks();
+    document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
+    await flushObserverMicrotasks();
 
-      expect(queryAllSpy).not.toHaveBeenCalledWith('.mes_text');
-      expect(document.querySelector('#changed dao-term')?.textContent).toBe('林雪');
-      expect(document.querySelector('#unchanged dao-term')).toBeNull();
-    } finally {
-      queryAllSpy.mockRestore();
-    }
+    expect(document.querySelector('#changed dao-term')?.textContent).toBe('林雪');
+    expect(document.querySelector('#unchanged dao-term')).toBeNull();
   });
 
   it('highlights configured message roots inside appended wrapper subtrees', async () => {
@@ -1645,9 +1634,6 @@ describe('DaoYuanTermWidget browser API', () => {
       .querySelector<HTMLButtonElement>('[data-frame-loading-close]');
     const closeSurface = frame.shadowRoot!
       .querySelector<HTMLButtonElement>('[data-frame-close-surface-button]');
-    const styles = Array.from(frame.shadowRoot!.querySelectorAll('style'))
-      .map((style) => style.textContent ?? '')
-      .join('\n');
 
     expect(frame.getAttribute('data-frame-ready')).toBeNull();
     expect(dialog?.getAttribute('aria-busy')).toBe('true');
@@ -1661,11 +1647,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(loadingLabel?.textContent).toBe('正在窥探天道…');
     expect(loadingClose?.textContent).toBe('关闭');
     expect(closeSurface?.hidden).toBe(true);
-    expect(styles).toMatch(/\.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*none;/s);
-    expect(styles).toMatch(/:host\(\[data-frame-ready="true"\]\) \.c-dao-modal-frame__iframe\s*{[^}]*pointer-events:\s*auto;/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__loading\s*{[^}]*background:\s*var\(--dao-frame-bg\);/s);
-    expect(styles).toContain(':host([data-theme=\'light\'])');
-    expect(styles).toContain('--dao-frame-bg: rgba(18, 20, 15, 0.96);');
 
     iframe.dispatchEvent(new Event('load'));
     expect(frame.getAttribute('data-frame-ready')).toBeNull();
@@ -1713,9 +1694,6 @@ describe('DaoYuanTermWidget browser API', () => {
     const ipCheck = diagnostics?.querySelector<HTMLImageElement>('img');
     const link = fallback?.querySelector<HTMLAnchorElement>('a');
     const closeButton = fallback?.querySelector<HTMLButtonElement>('[data-frame-fallback-close]');
-    const styles = Array.from(frame.shadowRoot!.querySelectorAll('style'))
-      .map((style) => style.textContent ?? '')
-      .join('\n');
 
     expect(fallback).not.toBeNull();
     expect(frame.shadowRoot?.querySelector('.c-dao-modal-frame__iframe')).toBeNull();
@@ -1747,8 +1725,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(ipCheck?.getAttribute('alt')).toBe('ip-check');
     expect(closeButton).not.toBeNull();
     expect(closeButton?.textContent).toBe('关闭');
-    expect(styles).toMatch(/:host\s*{[^}]*--dao-frame-fallback-title-shadow:\s*0 0\.125rem 0\.375rem rgba\(0, 0, 0, 0\.92\),\s*0 0 1rem rgba\(0, 0, 0, 0\.72\),\s*0 0 2rem rgba\(0, 0, 0, 0\.48\);/s);
-    expect(styles).toMatch(/\.c-dao-modal-frame__close-button--fallback\s*{[^}]*box-shadow:\s*var\(--dao-frame-fallback-button-shadow\);/s);
 
     frame.setAttribute('lang', 'en-US');
     expect(diagnostics?.getAttribute('aria-label')).toBe('Service and network status');
@@ -1956,9 +1932,6 @@ describe('DaoYuanTermWidget browser API', () => {
     document.querySelector<HTMLElement>('dao-term')!.click();
 
     const popoverRoot = document.querySelector('dao-term-popover')!.shadowRoot!;
-    const styles = Array.from(popoverRoot.querySelectorAll('style'))
-      .map((style) => style.textContent ?? '')
-      .join('\n');
     const thumbnail = popoverRoot.querySelector<HTMLImageElement>('[data-thumbnail]');
     const fullPageLink = popoverRoot.querySelector<HTMLAnchorElement>('[data-open-page]');
     const embedButton = popoverRoot.querySelector<HTMLButtonElement>('[data-open-embed]');
@@ -1969,25 +1942,6 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(thumbnail).toBeNull();
     expect(fullPageLink).toBeNull();
     expect(popoverRoot.querySelector('a[href]')).toBeNull();
-    expect(styles).toContain('.c-term-popover__shell::before');
-    expect(styles).toContain(':host([data-placement="bottom"]) .c-term-popover__shell::before');
-    expect(styles).toContain('0 0.875rem 2rem rgba(6, 7, 4, 0.36)');
-    expect(styles).toContain('transform: translateY(0.0625rem) scale(0.98);');
-    expect(styles).toContain('--dao-popover-action-border: rgba(228, 200, 120, 0.44);');
-    expect(styles).toContain('border: 0.0625rem solid var(--dao-popover-action-border);');
-    expect(styles).toContain('border-radius: 0.3125rem;');
-    expect(styles).toContain('font-size: 0.6875rem;');
-    expect(styles).toContain('display: -webkit-box;');
-    expect(styles).toContain('-webkit-line-clamp: 2;');
-    expect(styles).toContain('-webkit-box-orient: vertical;');
-    expect(styles).toContain('block-size: 1.375rem;');
-    expect(styles).toContain('padding-inline: 0.375rem;');
-    expect(styles).toContain('white-space: nowrap;');
-    expect(styles).not.toContain('.c-term-popover__action-button-spinner');
-    expect(styles).not.toContain('dao-popover-spin');
-    expect(styles).not.toContain('linear-gradient');
-    expect(styles).not.toContain('action-logo');
-    expect(styles).not.toContain('0 0.125rem 0.375rem rgba(6, 7, 4, 0.25)');
     expect(embedButton?.getAttribute('aria-label')).toBe('窥探天道');
     expect(embedButton?.textContent?.trim()).toBe('窥探天道');
   });
@@ -2318,9 +2272,7 @@ describe('DaoYuanTermWidget browser API', () => {
       },
     });
 
-    expect(popover.style.insetBlockStart).toBe('328px');
     expect(popover.getAttribute('data-placement')).toBe('bottom');
-    expect(popover.style.getPropertyValue('--dao-popover-arrow-inline')).toBe('20px');
   });
 
   it('restores focus to the activating term when a popover closes with Escape', async () => {

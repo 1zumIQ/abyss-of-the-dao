@@ -363,8 +363,6 @@ describe('WorkshopHeader', () => {
     fireEvent.click(settingsButton);
 
     const dialog = await screen.findByRole('dialog');
-    const sectionMarker = within(dialog).getByText('账户');
-    expect(sectionMarker.tagName).toBe('SPAN');
     expect(within(dialog).queryByRole('button', { name: '账户' })).not.toBeInTheDocument();
     await waitFor(() => {
       const realActions = [

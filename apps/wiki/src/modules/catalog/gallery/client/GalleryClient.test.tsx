@@ -1225,16 +1225,10 @@ describe('GalleryClient', () => {
     renderGallery();
 
     const trigger = screen.getByRole('button', { name: '打开页面操作菜单' });
-    expect(trigger.closest('.c-action-drawer')).toHaveClass('c-action-drawer--expand-left');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
     const rankingsLink = screen.getByRole('link', { name: '排行榜' });
     expect(rankingsLink).toHaveAttribute('href', LATEST_RANKINGS_HREF);
-    expect(rankingsLink).toHaveClass(
-      'c-page-header__utility-link',
-      'c-wiki-main-navigation-link',
-    );
-    expect(rankingsLink.closest('.c-action-drawer')).toBeNull();
 
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
@@ -1255,24 +1249,15 @@ describe('GalleryClient', () => {
       expect(link).toHaveAttribute('href', href);
       expect(link).toHaveAttribute('data-next-link', 'true');
       expect(link).toHaveAttribute('data-prefetch', 'false');
-      expect(link).toHaveClass(
-        'c-page-header__utility-link',
-        'c-wiki-main-navigation-link',
-      );
     }
 
     const workshopLink = screen.getByRole('link', { name: '创意工坊' });
     expect(workshopLink).toHaveAttribute('href', '/workshop');
-    expect(workshopLink).toHaveClass('c-page-header__utility-link');
-    expect(workshopLink).not.toHaveClass('c-wiki-main-navigation-link');
     expect(workshopLink).not.toHaveAttribute('data-next-link');
-    expect(workshopLink.querySelector(
-      '.c-wiki-main-navigation-link__pending-marker',
-    )).toBeNull();
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
   });
 
-  it('keeps the action drawer open and visibly marks a pending main destination', async () => {
+  it('opens the action drawer while a main destination is pending', async () => {
     const user = userEvent.setup();
     pendingMainNavigationHref.current = '/v51/fortunes';
 
@@ -1280,19 +1265,7 @@ describe('GalleryClient', () => {
     await user.click(screen.getByRole('button', { name: '打开页面操作菜单' }));
 
     const trigger = screen.getByRole('button', { name: '关闭页面操作菜单' });
-    const loreLink = screen.getByRole('link', { name: '设定集' });
-    const fortuneLink = screen.getByRole('link', { name: /气运库/u });
-    const changelogLink = screen.getByRole('link', { name: '更新日志' });
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(fortuneLink.querySelector(
-      '.c-wiki-main-navigation-link__pending-marker',
-    )).toHaveAttribute('data-pending', 'true');
-    expect(loreLink.querySelector(
-      '.c-wiki-main-navigation-link__pending-marker',
-    )).not.toHaveAttribute('data-pending');
-    expect(changelogLink.querySelector(
-      '.c-wiki-main-navigation-link__pending-marker',
-    )).not.toHaveAttribute('data-pending');
   });
 });

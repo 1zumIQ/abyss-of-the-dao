@@ -224,8 +224,6 @@ describe('MarkdownSection detail route prefetching', () => {
 
     const link = screen.getByRole('link', { name: '境界' });
     expect(link).toHaveAttribute('href', '/v51/characters/%E5%A2%83%E7%95%8C');
-    expect(link).toHaveClass('c-character-link');
-    expect(link).not.toHaveClass('c-lore-link');
   });
 
   it('opens a shared popover for duplicate markdown terms and delegates the selected action', () => {
@@ -267,7 +265,6 @@ describe('MarkdownSection detail route prefetching', () => {
 
     const link = screen.getByRole('link', { name: '东极青木域' });
     expect(link).toHaveAttribute('href', loreLink.href);
-    expect(link).toHaveClass('c-lore-link');
 
     fireEvent.click(link);
 
@@ -288,7 +285,7 @@ describe('MarkdownSection detail route prefetching', () => {
     expect(onNavigateLoreLink).not.toHaveBeenCalled();
   });
 
-  it('renders lore links with the lore link treatment', () => {
+  it('renders lore links with the lore detail href', () => {
     render(
       <MarkdownSection
         value="设定：境界"
@@ -305,7 +302,6 @@ describe('MarkdownSection detail route prefetching', () => {
 
     const link = screen.getByRole('link', { name: '境界' });
     expect(link).toHaveAttribute('href', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
-    expect(link).toHaveClass('c-lore-link');
   });
 
   it('can render generated term links as document links for standalone detail pages', () => {
@@ -656,7 +652,7 @@ describe('LoreEntryPage detail route prefetching', () => {
   it('migrates mobile lore search and directory filters into the iOS shell chrome', async () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
-    const { container } = render(
+    render(
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
@@ -674,13 +670,11 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     const reader = screen.getByLabelText('设定正文');
     expect(within(reader).queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-lore-page__mobile-controls')).not.toBeInTheDocument();
 
     const topbar = getMobileTopbar();
     expect(within(topbar).getByRole('button', { name: '搜索设定' })).toBeInTheDocument();
     // 顶栏只呈现当前位置,版本与数量留在页面内容中
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
-    expect(topbar.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: '设定筛选操作' });
@@ -690,11 +684,9 @@ describe('LoreEntryPage detail route prefetching', () => {
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {
-    const { container } = render(<LoreDirectory version="v51" groups={loreGroups} />);
+    render(<LoreDirectory version="v51" groups={loreGroups} />);
 
     expect(screen.queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-lore-page__mobile-controls')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-lore-directory--mobile .c-lore-directory__search')).not.toBeInTheDocument();
   });
 
   it('renders filtered lore search results in the reader panel while searching', async () => {

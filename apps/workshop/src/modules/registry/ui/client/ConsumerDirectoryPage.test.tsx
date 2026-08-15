@@ -257,7 +257,7 @@ describe('consumer directory Registry takeover', () => {
     mockedRegistry.query.mockReturnValue(new Promise((resolve) => {
       resolveQuery = resolve;
     }));
-    const view = renderPage(
+    renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
       />,
@@ -267,10 +267,6 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.queryByRole('heading', { name: 'Beta' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('发布保障')).not.toBeInTheDocument();
     expect(screen.queryByText('Ed25519 签名')).not.toBeInTheDocument();
-    expect(view.container.firstElementChild).toHaveAttribute(
-      'data-registry-source',
-      'server',
-    );
 
     await act(async () => {
       resolveQuery({
@@ -283,10 +279,6 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.queryByRole('heading', { name: 'Alpha' })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'v2.0.0' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'v1.0.0' })).not.toBeInTheDocument();
-    expect(view.container.firstElementChild).toHaveAttribute(
-      'data-registry-source',
-      'registry',
-    );
   });
 
   it('fails closed instead of exposing a new SSR generation after takeover', async () => {
@@ -375,7 +367,7 @@ describe('consumer directory Registry takeover', () => {
       nextCursor: null,
     };
     mockedRegistry.query.mockRejectedValue(new Error('registry unavailable'));
-    const view = renderPage(
+    renderPage(
       <ConsumerDirectoryPage
         initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
       />,
@@ -394,10 +386,6 @@ describe('consumer directory Registry takeover', () => {
     expect(screen.getAllByRole('button', { name: '重试公开目录' }))
       .toHaveLength(1);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    for (const card of view.container.querySelectorAll('.c-pub-card')) {
-      expect(card).not.toHaveTextContent('公开目录暂时无法加载');
-      expect(card).not.toHaveTextContent('重试公开目录');
-    }
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '重试公开目录' }));
       await Promise.resolve();

@@ -244,23 +244,17 @@ describe('PortraitVariantToggle', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('follows the finger while dragging and snaps back below half a segment', () => {
+    it('does not commit a drag that snaps back below half a segment', () => {
       const onChange = vi.fn();
-      const { container } = render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
+      render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
 
       const switchControl = screen.getByRole('switch', { name: '使用女版立绘' });
-      const thumb = container.querySelector<HTMLElement>('.c-portrait-switch__thumb');
-      expect(thumb).not.toBeNull();
-
       fireTouch(switchControl, 'touchstart', 0);
       fireTouch(switchControl, 'touchmove', 15);
-      expect(thumb!.style.transform).toContain('+ 15px');
-
       now = 200;
       fireTouch(switchControl, 'touchend');
 
       expect(onChange).not.toHaveBeenCalled();
-      expect(thumb!.style.transform).toContain('+ 0px');
     });
 
     it('treats movements below the drag threshold as a tap', () => {

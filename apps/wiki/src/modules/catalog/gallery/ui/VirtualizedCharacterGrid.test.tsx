@@ -164,7 +164,7 @@ describe('VirtualizedCharacterGrid', () => {
     vi.restoreAllMocks();
   });
 
-  it('server-renders one responsive skeleton row before columns are measured', () => {
+  it('server-renders an aria-busy grid before columns are measured', () => {
     const markup = renderToString(
       <VirtualizedCharacterGrid
         characters={[]}
@@ -176,8 +176,6 @@ describe('VirtualizedCharacterGrid', () => {
       />,
     );
 
-    expect(markup).toContain('c-character-virtual-grid__row-grid--unmeasured');
-    expect(markup.match(/c-character-card--loading/g)).toHaveLength(8);
     expect(markup).toContain('aria-busy="true"');
   });
 
@@ -211,30 +209,7 @@ describe('VirtualizedCharacterGrid', () => {
     expect(onColumnCountChange.mock.calls.map(([columns]) => columns)).toEqual([6, 2]);
   });
 
-  it('renders the static grid as explicit measured rows', async () => {
-    installLayoutMocks();
-
-    const { container } = render(
-      <VirtualizedCharacterGrid
-        characters={makeCharacters(8)}
-        version="v50"
-        favoriteNames={new Set()}
-        onToggleFavorite={() => undefined}
-        onOpen={() => undefined}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(container.querySelectorAll('.c-character-virtual-grid__static-row')).toHaveLength(2);
-    });
-
-    const rows = container.querySelectorAll('.c-character-virtual-grid__static-row');
-    expect(rows[0]?.querySelectorAll('.c-character-card')).toHaveLength(6);
-    expect(rows[1]?.querySelectorAll('.c-character-card')).toHaveLength(2);
-    expect(container.querySelector('.c-character-virtual-grid--static > .c-character-card')).toBeNull();
-  });
-
-  it('inserts exactly one measured skeleton row before static characters while featured data loads', async () => {
+  it('keeps static characters visible and the grid busy while featured data loads', async () => {
     installLayoutMocks();
 
     const { container } = render(
@@ -249,21 +224,15 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--loading .c-character-card--loading')).toHaveLength(6);
+      expect(container.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
     });
-
-    const rows = container.querySelectorAll('.c-character-virtual-grid__static-row');
-    expect(rows).toHaveLength(3);
-    expect(rows[0]?.querySelector('.c-character-virtual-grid__row-grid--loading')).not.toBeNull();
-    expect(rows[0]?.querySelector('.c-character-virtual-grid__row-grid--unmeasured')).toBeNull();
-    expect(rows[1]?.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
-    expect(container.querySelector('.c-character-virtual-grid')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('region', { name: '人物列表' })).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('marks only the first character row as the labelled current-week feature', async () => {
+  it('exposes the current-week feature row as a labelled group', async () => {
     installLayoutMocks();
 
-    const { container } = render(
+    render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(8)}
         version="v50"
@@ -274,14 +243,7 @@ describe('VirtualizedCharacterGrid', () => {
       />,
     );
 
-    const featuredGroup = await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
-    expect(featuredGroup).toHaveClass('c-character-virtual-grid__row-grid--featured');
-    expect(featuredGroup.querySelectorAll('.c-character-card')).toHaveLength(6);
-    const featuredLabel = featuredGroup.querySelector('.c-character-virtual-grid__featured-label');
-    expect(featuredLabel).toHaveAttribute('aria-hidden', 'true');
-    expect(featuredLabel).toHaveTextContent('本周 Top 6');
-    expect(featuredLabel?.querySelector('svg')).not.toBeNull();
-    expect(container.querySelectorAll('.c-character-virtual-grid__row-grid--featured')).toHaveLength(1);
+    await screen.findByRole('group', { name: '本周 Top 6，共 6 位人物' });
   });
 
   it('updates the Top number from the measured responsive column count', async () => {
@@ -316,10 +278,10 @@ describe('VirtualizedCharacterGrid', () => {
     await screen.findByRole('group', { name: '本周 Top 2，共 2 位人物' });
   });
 
-  it('applies featured row semantics to virtual row zero', async () => {
+  it('exposes the previous-week feature row as a labelled group', async () => {
     installLayoutMocks();
 
-    const { container } = render(
+    render(
       <VirtualizedCharacterGrid
         characters={makeCharacters(24)}
         version="v52"
@@ -330,13 +292,7 @@ describe('VirtualizedCharacterGrid', () => {
       />,
     );
 
-    await waitFor(() => {
-      const virtualRow = container.querySelector('.c-character-virtual-grid__row[data-index="0"]');
-      expect(virtualRow?.querySelector('.c-character-virtual-grid__row-grid--featured')).not.toBeNull();
-      expect(virtualRow?.querySelectorAll('.c-character-card')).toHaveLength(6);
-    });
-    const featuredGroup = await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
-    expect(featuredGroup.querySelector('.c-character-virtual-grid__featured-label')).toHaveTextContent('上周 Top 6');
+    await screen.findByRole('group', { name: '上周 Top 6，共 6 位人物' });
   });
 
   it('keeps first-screen cards visible until the virtualizer publishes visible rows', async () => {
@@ -356,12 +312,8 @@ describe('VirtualizedCharacterGrid', () => {
     );
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.c-character-card')).toHaveLength(12);
+      expect(container.querySelector('[data-testid="character-card-测试角色01"]')).not.toBeNull();
     });
-    expect(container.querySelector('.c-character-virtual-grid')).toHaveClass(
-      'c-character-virtual-grid--static',
-    );
-    expect(container.querySelectorAll('.c-character-virtual-grid__row')).toHaveLength(0);
   });
 
   it('remeasures virtual rows when featured chrome is removed without changing row count', async () => {

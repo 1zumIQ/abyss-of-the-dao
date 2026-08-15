@@ -10,15 +10,13 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 describe('fortune route layout', () => {
-  it('keeps the wiki navigation persistent while the page owns its loading boundary', async () => {
-    const { container } = render(await FortuneLayout({
+  it('keeps the wiki navigation persistent while rendering page children', async () => {
+    render(await FortuneLayout({
       children: <div>Fortune content</div>,
       params: Promise.resolve({ version: 'v52' }),
     }));
 
     expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
     expect(screen.getByText('Fortune content')).toBeInTheDocument();
-    expect(container.querySelector('.c-character-detail__shell')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-fortune-directory')).not.toBeInTheDocument();
   });
 });

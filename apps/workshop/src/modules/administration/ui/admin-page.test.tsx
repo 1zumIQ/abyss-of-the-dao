@@ -81,8 +81,6 @@ describe('AdministrationPage', () => {
   it('keeps every governance destination visible on the content section', () => {
     renderAdminPage('packages');
 
-    expect(document.querySelector('.c-mobile-topbar__title')).toHaveTextContent('内容管理');
-
     const navigation = screen.getByRole('navigation', { name: '管理区导航' });
     const contentLink = within(navigation).getByRole('link', { name: '内容管理' });
 

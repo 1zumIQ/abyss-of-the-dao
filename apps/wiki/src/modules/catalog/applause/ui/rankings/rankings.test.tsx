@@ -68,11 +68,8 @@ describe('RankingsPodium', () => {
       />,
     );
 
-    const items = container.querySelectorAll('.c-rankings-board__podium-item');
-    expect(items).toHaveLength(3);
-    expect(items[0].textContent).toContain('甲');
-    expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
     const firstLink = screen.getByRole('link', { name: /甲/ });
+    expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
     expect(firstLink).toHaveAttribute(
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,

@@ -28,13 +28,9 @@ describe('lore entry route', () => {
   });
 
   it('renders a canonical lore entry page with neighboring entry navigation', async () => {
-    const { container } = render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
+    render(await LoreEntryRoutePage({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) }));
 
     expect(screen.getByRole('heading', { name: '境界', level: 1 })).toBeInTheDocument();
-    expect(Array.from(container.querySelectorAll('.c-lore-info-grid dt')).map((node) => node.textContent)).toEqual([
-      '词条 ID',
-      '关键词',
-    ]);
     expect(screen.getByText('词条 ID')).toBeInTheDocument();
     expect(screen.getByText('#10')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /下一条\s*神识/u })).toHaveAttribute(
