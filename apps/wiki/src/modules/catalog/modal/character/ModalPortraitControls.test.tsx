@@ -75,19 +75,20 @@ describe('ModalPortraitControls', () => {
       });
     };
 
-    const findPreviewImage = (source: string) => document.querySelector<HTMLImageElement>(
-      `img[src*="${source}"]`,
-    );
+    const findPreviewImage = (source: string) => {
+      const preview = findPreview();
+      if (!preview) return null;
+      return screen.queryAllByTestId('modal-portrait-preview-image').find((image) => (
+        image.getAttribute('src')?.includes(source)
+      )) ?? null;
+    };
 
-    const findPreview = () => document.querySelector<HTMLImageElement>(
-      'img[src*="portrait-"]',
-    )?.closest<HTMLElement>('[aria-hidden="true"]') ?? null;
+    const findPreview = () => screen.queryByTestId('modal-portrait-preview');
 
     const finishPreviewExit = () => {
       const preview = findPreview();
       expect(preview).not.toBeNull();
-      // React selects the WebKit-prefixed animation event in jsdom's style environment.
-      fireEvent(preview!, new Event('webkitAnimationEnd', { bubbles: true }));
+      act(() => vi.runOnlyPendingTimers());
     };
 
     it('shows the tapped portrait briefly and auto-dismisses', () => {
@@ -103,6 +104,60 @@ describe('ModalPortraitControls', () => {
 
       finishPreviewExit();
       expect(findPreview()).not.toBeInTheDocument();
+    });
+
+    it('waits for the selected portrait animation before showing tap feedback', () => {
+      const groups = portraitGroups(4);
+      const renderControlled = (activeIndex: number, sourceUrl: string, sequence: number) => (
+        <ModalPortraitControls
+          portraitGroups={groups}
+          activeIndex={activeIndex}
+          activeVariant="male"
+          alternateVariant="special"
+          isMobileViewport
+          completedPresentation={{ sequence, sourceUrl }}
+          onIndexChange={vi.fn()}
+          onVariantChange={vi.fn()}
+        />
+      );
+      const { rerender } = render(renderControlled(0, groups.male[0]!.url, 1));
+      fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+      expect(findPreview()).not.toBeInTheDocument();
+      act(() => vi.advanceTimersToNextTimer());
+      expect(findPreview()).not.toBeInTheDocument();
+
+      rerender(renderControlled(2, groups.male[2]!.url, 2));
+      act(() => vi.advanceTimersByTime(100));
+
+      expect(findPreviewImage('portrait-2.image')).toBeInTheDocument();
+    });
+
+    it('removes stale tap feedback while a rapid follow-up portrait is presenting', () => {
+      const groups = portraitGroups(4);
+      const renderControlled = (activeIndex: number, sourceUrl: string, sequence: number) => (
+        <ModalPortraitControls
+          portraitGroups={groups}
+          activeIndex={activeIndex}
+          activeVariant="male"
+          alternateVariant="special"
+          isMobileViewport
+          completedPresentation={{ sequence, sourceUrl }}
+          onIndexChange={vi.fn()}
+          onVariantChange={vi.fn()}
+        />
+      );
+      const { rerender } = render(renderControlled(0, groups.male[0]!.url, 1));
+      fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
+      rerender(renderControlled(2, groups.male[2]!.url, 2));
+      act(() => vi.advanceTimersByTime(100));
+      expect(findPreviewImage('portrait-2.image')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '第 1 张立绘' }));
+      expect(findPreview()).not.toBeInTheDocument();
+
+      rerender(renderControlled(0, groups.male[0]!.url, 3));
+      act(() => vi.advanceTimersByTime(100));
+      expect(findPreviewImage('portrait-0.image')).toBeInTheDocument();
     });
 
     it('keeps the last drag preview mounted while it exits after release', () => {

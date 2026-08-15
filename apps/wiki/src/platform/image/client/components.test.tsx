@@ -126,6 +126,47 @@ describe('shared image components', () => {
     expect(onLoad).toHaveBeenCalledOnce();
   });
 
+  it('can present the decoded backing before starting the original image', () => {
+    const { rerender } = render(
+      <ProgressiveImage
+        source={portrait}
+        alt="林若悠"
+        deferOriginal
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute(
+      'src',
+      `${portrait.url}?thumb=256`,
+    );
+    expect(screen.getAllByRole('img', { name: '林若悠' })).toHaveLength(1);
+
+    rerender(<ProgressiveImage source={portrait} alt="林若悠" />);
+
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', portrait.url);
+  });
+
+  it('starts the original when a deferred backing cannot load', () => {
+    const failedBackingPortrait = {
+      ...portrait,
+      url: `${portrait.url}?deferred-backing-error`,
+    };
+    render(
+      <ProgressiveImage
+        source={failedBackingPortrait}
+        alt="林若悠"
+        deferOriginal
+      />,
+    );
+
+    fireEvent.error(screen.getByRole('img', { name: '林若悠' }));
+
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute(
+      'src',
+      failedBackingPortrait.url,
+    );
+  });
+
   it('hands an already decoded thumbnail to the progressive image while the original loads', () => {
     const handoffPortrait = {
       ...portrait,

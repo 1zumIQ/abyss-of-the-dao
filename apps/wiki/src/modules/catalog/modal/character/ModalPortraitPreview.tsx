@@ -12,6 +12,7 @@ import {
 
 const MAX_VISIBLE_PORTRAITS = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_PORTRAITS / 2);
+const EXIT_ANIMATION_FALLBACK_MS = 400;
 
 export type ModalPortraitPreviewPresentation = 'strip' | 'stack';
 
@@ -106,6 +107,12 @@ export function ModalPortraitPreview({
     return () => resizeObserver.disconnect();
   }, [presentation, previewIndex, vertical]);
 
+  useEffect(() => {
+    if (state !== 'exiting' || !onExitComplete) return;
+    const timeout = window.setTimeout(onExitComplete, EXIT_ANIMATION_FALLBACK_MS);
+    return () => window.clearTimeout(timeout);
+  }, [onExitComplete, state]);
+
   const minimumPortraitCount = allowSingle ? 1 : 2;
   if (
     previewIndex === null
@@ -128,6 +135,7 @@ export function ModalPortraitPreview({
 
   return (
     <div
+      data-testid="modal-portrait-preview"
       className={[
         'c-modal-portrait-preview',
         vertical && presentation === 'strip'
@@ -181,6 +189,7 @@ export function ModalPortraitPreview({
                   data-distance={Math.min(distance, 2)}
                 >
                   <Image
+                    data-testid="modal-portrait-preview-image"
                     {...dimensions}
                     src={resourceUrl}
                     alt=""

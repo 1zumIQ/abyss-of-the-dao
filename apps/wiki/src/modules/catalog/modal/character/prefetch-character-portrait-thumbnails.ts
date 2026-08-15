@@ -29,59 +29,80 @@ function uniqueCharacterPortraits(portraits: CharacterPortraits) {
   return uniquePortraits.values();
 }
 
-function settleThumbnailPrefetch(
-  url: string,
-  image: HTMLImageElement,
-  loaded: boolean,
-) {
-  if (pendingThumbnails.get(url) !== image) return;
-
-  pendingThumbnails.delete(url);
-  if (loaded) prefetchedThumbnails.add(url);
-}
-
-async function settleLoadedThumbnail(url: string, image: HTMLImageElement) {
-  if (typeof image.decode === 'function') {
-    try {
-      await image.decode();
-    } catch {
-      // A loaded thumbnail remains cacheable when eager decode is unavailable.
-    }
-  }
-  settleThumbnailPrefetch(url, image, true);
-  recordDecodedImageHandoff(url, image.currentSrc || image.src);
-}
-
 export function prefetchCharacterPortraitThumbnails(
   portraits: CharacterPortraits,
   activeOriginalUrl?: string,
 ) {
   if (typeof window === 'undefined') return;
   const activeUrl = activeOriginalUrl?.trim();
+  const queue = Array.from(uniqueCharacterPortraits(portraits));
+  let cancelled = false;
+  let current: { url: string; image: HTMLImageElement } | undefined;
 
-  for (const portrait of uniqueCharacterPortraits(portraits)) {
-    const url = portrait.url.trim();
-    if (
-      url === activeUrl
-      || decodedImageHandoffFor(url)
-      || prefetchedThumbnails.has(url)
-      || pendingThumbnails.has(url)
-    ) {
-      continue;
+  const startNextThumbnailPrefetch = () => {
+    if (cancelled) return;
+
+    let next: PortraitAsset | undefined;
+    while (!next && queue.length > 0) {
+      const candidate = queue.shift()!;
+      const candidateUrl = candidate.url.trim();
+      if (
+        candidateUrl !== activeUrl
+        && !decodedImageHandoffFor(candidateUrl)
+        && !prefetchedThumbnails.has(candidateUrl)
+        && !pendingThumbnails.has(candidateUrl)
+        && progressiveImageThumbnailDimensions(candidate)
+      ) {
+        next = candidate;
+      }
     }
+    if (!next) return;
 
-    const dimensions = progressiveImageThumbnailDimensions(portrait);
-    if (!dimensions) continue;
-
+    const url = next.url.trim();
+    const dimensions = progressiveImageThumbnailDimensions(next)!;
     const image = new window.Image();
     const request = getImageRequest({ src: url, ...dimensions });
+    const settle = (loaded: boolean) => {
+      if (pendingThumbnails.get(url) !== image) return;
+      pendingThumbnails.delete(url);
+      current = undefined;
+      if (loaded) prefetchedThumbnails.add(url);
+      queueMicrotask(startNextThumbnailPrefetch);
+    };
+
     image.decoding = 'async';
     image.fetchPriority = 'low';
     image.onload = () => {
-      void settleLoadedThumbnail(url, image);
+      void (async () => {
+        if (typeof image.decode === 'function') {
+          try {
+            await image.decode();
+          } catch {
+            // A loaded thumbnail remains cacheable when eager decode is unavailable.
+          }
+        }
+        if (pendingThumbnails.get(url) !== image) return;
+        recordDecodedImageHandoff(url, image.currentSrc || image.src);
+        settle(true);
+      })();
     };
-    image.onerror = () => settleThumbnailPrefetch(url, image, false);
+    image.onerror = () => settle(false);
+    current = { url, image };
     pendingThumbnails.set(url, image);
     image.src = request.src;
-  }
+  };
+
+  startNextThumbnailPrefetch();
+
+  return () => {
+    cancelled = true;
+    queue.length = 0;
+    if (!current) return;
+    const { url, image } = current;
+    current = undefined;
+    if (pendingThumbnails.get(url) === image) pendingThumbnails.delete(url);
+    image.onload = null;
+    image.onerror = null;
+    image.src = '';
+  };
 }

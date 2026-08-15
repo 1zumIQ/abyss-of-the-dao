@@ -25,8 +25,8 @@
    * tokens so every layer animates in sync. Mobile collapsed/expanding
    * states override --modal-media-motion with their slower choreography.
    */
-  --modal-media-motion: 0.45s cubic-bezier(0.16, 1, 0.3, 1);
-  --modal-media-fade-motion: 0.32s ease;
+  --modal-media-motion: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-media-fade-motion: 0.28s ease;
   /*
    * Header track: one shared vertical rhythm for title, chips, and action buttons.
    * Track height matches control buttons so absolute controls center with the title row.
@@ -46,7 +46,6 @@
   --character-modal-line-soft: color-mix(in srgb, var(--gold) 18%, transparent);
   --modal-canvas: var(--panel-strong);
   position: relative;
-  isolation: isolate;
   display: flex;
   flex-direction: row;
   width: min(77.5rem, 100%);
@@ -192,17 +191,26 @@
   transition: opacity var(--modal-media-fade-motion);
 }
 
-/* Fade the retained decoded layer as one unit. Its ProgressiveImage instance
- * remains mounted, so WebView does not upload a duplicate full-size bitmap. */
+/* Keep the retained decoded portrait below the incoming layer. Starting the
+ * new layer partly visible makes the selection perceptible in the first
+ * presented frame instead of hiding it until the old layer is nearly gone. */
 .c-character-modal__media-image-layer--leaving {
+  z-index: var(--z-local-fg);
+}
+
+.c-character-modal__media-image-layer--entering {
   z-index: calc(var(--z-local-fg) + 1);
-  animation: modal-portrait-leave var(--modal-media-fade-motion) forwards;
+  animation: modal-portrait-enter var(--modal-media-fade-motion) forwards;
   will-change: opacity;
 }
 
-@keyframes modal-portrait-leave {
+@keyframes modal-portrait-enter {
+  from {
+    opacity: 0.58;
+  }
+
   to {
-    opacity: 0;
+    opacity: 1;
   }
 }
 
@@ -340,9 +348,9 @@
     transition: none;
   }
 
-  .c-character-modal__media-image-layer--leaving {
+  .c-character-modal__media-image-layer--entering {
     animation: none;
-    opacity: 0;
+    opacity: 1;
   }
 
   .c-portrait-switch__thumb {
@@ -563,6 +571,7 @@
   overscroll-behavior: contain;
   min-width: 0;
   min-height: 0;
+  background: var(--modal-canvas);
   scrollbar-gutter: auto;
 }
 

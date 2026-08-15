@@ -81,6 +81,7 @@
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:term-summaries:provider": "pnpm --filter @daoyuan/catalog-data test:provider",
     "test:e2e": "playwright test",
+    "test:e2e:android-modal": "tsx e2e/android/modal-display-runner.ts",
     "test:e2e:auth": "pnpm test:e2e:auth:vercel && pnpm test:e2e:auth:cloudflare",
     "test:e2e:auth:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare playwright test e2e/wiki-auth-runtime.spec.ts",
     "test:e2e:auth:vercel": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel playwright test e2e/wiki-auth-runtime.spec.ts",

@@ -1,3 +1,9 @@
+@property --modal-mobile-active-media-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 @media (max-width: 45rem) {
   .c-character-modal {
     flex-direction: column;
@@ -33,8 +39,7 @@
     min-width: var(--modal-mobile-width);
     max-width: var(--modal-mobile-width);
     flex-shrink: 0;
-    /* The frame owns ordinary portrait resize. Descendants derive from its
-       live content box; collapse/expand opts into its separate media target. */
+    /* A single typed length drives the frame and its direct media child. */
     height: var(--modal-mobile-expanded-frame-height);
     max-height: 94dvh;
     min-height: 0;
@@ -237,8 +242,8 @@
     flex: 0 0 auto;
     width: 100%;
     aspect-ratio: var(--modal-media-aspect, 0.667);
-    height: calc(100% - var(--modal-mobile-summary-window-height));
-    max-height: none;
+    height: var(--modal-mobile-active-media-height);
+    max-height: var(--modal-mobile-active-media-height);
     min-height: 0;
     min-width: 0;
     border-right: 0;
@@ -246,6 +251,15 @@
     overflow: hidden;
     container-type: size;
     transition: none;
+  }
+
+  /* The registered value crosses only the structural detail wrapper into the
+     media. Reset it before the dynamic content and image subtrees so their
+     styles are not invalidated on every interpolation frame. */
+  .c-character-modal > :not(.c-character-detail-content),
+  .c-character-detail-content > :not(.c-character-modal__media),
+  .c-character-modal__media > * {
+    --modal-mobile-active-media-height: initial;
   }
 
   /* First screen: uncropped image inside a fixed-width mobile modal. */
@@ -258,17 +272,6 @@
     --modal-media-motion: 0.84s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  /* Collapse/expand changes the frame and media by different distances, so it
-     explicitly owns a second height track only for that interaction. */
-  .c-character-modal:is(.is-collapsed, .is-media-resizing)
-    .c-character-modal__media {
-    height: var(--modal-mobile-active-media-height);
-  }
-
-  .c-character-modal.is-media-resizing .c-character-modal__media {
-    transition: height var(--modal-media-motion);
-  }
-
   .c-character-modal__media img {
     position: absolute;
     inset: 0;
@@ -277,7 +280,6 @@
     object-fit: contain;
     z-index: var(--z-local-fg);
   }
-
 
   /* Collapsed state: smaller image, side gaps allowed */
   .c-character-modal.is-collapsed .c-character-modal__media {

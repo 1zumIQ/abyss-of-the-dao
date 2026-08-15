@@ -29,6 +29,7 @@ const portraits: CharacterPortraits = {
 };
 
 const createdImages: FakeImage[] = [];
+const prefetchCleanups: Array<() => void> = [];
 
 class FakeImage {
   decoding = '';
@@ -47,6 +48,7 @@ class FakeImage {
 
 describe('character portrait thumbnail prefetch', () => {
   afterEach(() => {
+    for (const cleanup of prefetchCleanups.splice(0)) cleanup();
     createdImages.length = 0;
     vi.unstubAllGlobals();
   });
@@ -54,7 +56,7 @@ describe('character portrait thumbnail prefetch', () => {
   it('requests the same deterministic thumbnail URL as the progressive image and records a handoff on load', async () => {
     vi.stubGlobal('Image', FakeImage);
 
-    prefetchCharacterPortraitThumbnails(portraits);
+    prefetchCleanups.push(prefetchCharacterPortraitThumbnails(portraits)!);
     const expectedUrl = getImageRequest({
       src: portraitUrl,
       width: 256,
@@ -84,8 +86,8 @@ describe('character portrait thumbnail prefetch', () => {
       default: [{ ...portraits.default[0]!, url: secondPortraitUrl }],
     };
 
-    prefetchCharacterPortraitThumbnails(secondPortraits);
-    prefetchCharacterPortraitThumbnails(secondPortraits);
+    prefetchCleanups.push(prefetchCharacterPortraitThumbnails(secondPortraits)!);
+    prefetchCleanups.push(prefetchCharacterPortraitThumbnails(secondPortraits)!);
     expect(createdImages).toHaveLength(1);
   });
 
@@ -98,7 +100,7 @@ describe('character portrait thumbnail prefetch', () => {
     };
     recordDecodedImageHandoff(recordedPortraitUrl, '/decoded-thumbnail.webp');
 
-    prefetchCharacterPortraitThumbnails(recordedPortraits);
+    prefetchCleanups.push(prefetchCharacterPortraitThumbnails(recordedPortraits)!);
 
     expect(createdImages).toHaveLength(0);
   });

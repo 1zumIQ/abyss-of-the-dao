@@ -1,5 +1,13 @@
 import sharp from 'sharp';
 import {
+  classifyGalleryExposure,
+  classifyStableSurfaceHole,
+  evaluateDetectionCoverage,
+  galleryCandidateIndexes,
+  stableSurfaceCandidateIndexes,
+  type PixelFrame,
+} from '@daoyuan/verification/android-modal/display-analysis';
+import {
   expect,
   test,
   type CDPSession,
@@ -10,16 +18,18 @@ import {
 
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
-type RawFrame = {
+type RawFrame = PixelFrame & {
   data: Buffer;
-  width: number;
-  height: number;
-  channels: number;
 };
 
 type GalleryVisibilitySample = {
   timestamp: number;
   visibleLinks: number;
+};
+
+type TimedPaintFrame = {
+  data: Buffer;
+  timestamp: number;
 };
 
 type ViewportSize = {
@@ -30,18 +40,28 @@ type ViewportSize = {
 const TARGET_NAME = '李铭';
 const OPENING_TARGET_NAME = '长孙镜华';
 const OPENING_GALLERY_SEED = 173_780;
+const TARGET_GALLERY_SEED = 47;
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const STABLE_PORTRAIT_FINAL_MATCH_RATIO = 0.65;
+const STABLE_PORTRAIT_TARGET_FEATURE_RATIO = 0.75;
+const MAX_CONNECTED_PAINT_ANOMALY_BLOCKS = 5;
+const MAX_GALLERY_PAINT_MATCH_RATIO = 0.08;
+const MIN_GALLERY_REFERENCE_DISTANCE = 32;
 
-async function configureGalleryDocument(page: Page) {
+async function configureGalleryDocument(
+  page: Page,
+  seed = OPENING_GALLERY_SEED,
+) {
   await page.setViewportSize(MOBILE_VIEWPORT);
   await page.addInitScript((seed) => {
+    localStorage.setItem('daoyuan-theme', 'light');
     Object.defineProperty(document, Symbol.for('daoyuan.gallery.shuffle-seed'), {
       configurable: false,
       enumerable: false,
       value: seed,
       writable: false,
     });
-  }, OPENING_GALLERY_SEED);
+  }, seed);
 }
 
 async function navigateToGallery(page: Page) {
@@ -50,11 +70,6 @@ async function navigateToGallery(page: Page) {
   const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   return { searchButton, searchbox };
-}
-
-async function loadGallery(page: Page) {
-  await configureGalleryDocument(page);
-  return navigateToGallery(page);
 }
 
 async function openingGalleryCharacterLink(page: Page) {
@@ -84,16 +99,20 @@ async function openingGalleryCharacterLink(page: Page) {
 }
 
 async function targetCharacterLink(page: Page) {
-  const { searchButton, searchbox } = await loadGallery(page);
-  if (await searchButton.isVisible()) await searchButton.click();
-  await searchbox.fill(TARGET_NAME);
-  await page.waitForURL(`**/v53?q=${encodeURIComponent(TARGET_NAME)}`);
+  await configureGalleryDocument(page, TARGET_GALLERY_SEED);
+  await navigateToGallery(page);
 
   const link = page
     .getByTestId(`character-card-${TARGET_NAME}`)
     .getByRole('link', { name: `查看 ${TARGET_NAME} 详情` });
-  await expect(link).toBeVisible();
+  await expect(link).toBeVisible({ timeout: 20_000 });
   return link;
+}
+
+async function waitForTapPreviewToSettle(dialog: Locator) {
+  const preview = dialog.getByTestId('modal-portrait-preview');
+  await expect(preview).toBeVisible({ timeout: 1_500 });
+  await expect(preview).toHaveCount(0, { timeout: 3_000 });
 }
 
 async function decodeFrame(data: Buffer): Promise<RawFrame> {
@@ -132,6 +151,40 @@ async function captureCurrentFrame(session: CDPSession): Promise<Buffer> {
   } finally {
     await session.send('Page.stopScreencast');
     session.off('Page.screencastFrame', onFrame);
+  }
+}
+
+async function captureDimmedGalleryFrame(
+  page: Page,
+  session: CDPSession,
+  dialog: Locator,
+) {
+  await dialog.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'daoyuan-e2e-dimmed-gallery-reference';
+    style.textContent = `
+      .l-modal-backdrop--layered > .l-modal-wrapper {
+        visibility: hidden !important;
+      }
+    `;
+    document.head.append(style);
+  });
+  try {
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    const screenshot = await session.send('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+    });
+    return Buffer.from(screenshot.data, 'base64');
+  } finally {
+    await page.evaluate(() => {
+      document.getElementById('daoyuan-e2e-dimmed-gallery-reference')?.remove();
+    });
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
   }
 }
 
@@ -216,6 +269,50 @@ async function capturePaintSequence(
     session.off('Page.screencastFrame', onFrame);
   }
   return frames;
+}
+
+async function captureTimedPaintSequence(
+  page: Page,
+  session: CDPSession,
+  action: () => Promise<void>,
+  settleMs = 700,
+): Promise<{
+  actionTimestamp: number;
+  frames: TimedPaintFrame[];
+}> {
+  const frames: TimedPaintFrame[] = [];
+  let resolveStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    resolveStarted = resolve;
+  });
+  const onFrame = (event: {
+    data: string;
+    metadata?: { timestamp?: number };
+    sessionId: number;
+  }) => {
+    frames.push({
+      data: Buffer.from(event.data, 'base64'),
+      timestamp: event.metadata?.timestamp ?? performance.now() / 1_000,
+    });
+    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    if (frames.length === 1) resolveStarted();
+  };
+
+  session.on('Page.screencastFrame', onFrame);
+  await session.send('Page.startScreencast', {
+    format: 'png',
+    everyNthFrame: 1,
+  });
+  try {
+    await started;
+    const actionTimestamp = frames.at(-1)!.timestamp;
+    await action();
+    await page.waitForTimeout(settleMs);
+    return { actionTimestamp, frames };
+  } finally {
+    await session.send('Page.stopScreencast');
+    session.off('Page.screencastFrame', onFrame);
+  }
 }
 
 function colorDistance(
@@ -308,8 +405,9 @@ async function attachWorstFrame(
   name: string,
   frames: readonly Buffer[],
   ratios: readonly number[],
+  direction: 'highest' | 'lowest' = 'highest',
 ) {
-  const worstRatio = Math.max(...ratios);
+  const worstRatio = direction === 'lowest' ? Math.min(...ratios) : Math.max(...ratios);
   const worstIndex = ratios.indexOf(worstRatio);
   await testInfo.attach(`${name}-metrics`, {
     body: Buffer.from(JSON.stringify({ ratios, worstIndex, worstRatio }, null, 2)),
@@ -321,6 +419,116 @@ async function attachWorstFrame(
       contentType: 'image/png',
     });
   }
+}
+
+function firstStablePortraitSample(
+  finalMatchRatios: readonly number[],
+  targetFeatureRatios: readonly number[],
+  consecutiveSamples: number,
+) {
+  for (
+    let index = 0;
+    index <= finalMatchRatios.length - consecutiveSamples;
+    index += 1
+  ) {
+    const stable = finalMatchRatios
+      .slice(index, index + consecutiveSamples)
+      .every((finalMatchRatio, offset) => (
+        finalMatchRatio >= STABLE_PORTRAIT_FINAL_MATCH_RATIO
+        && targetFeatureRatios[index + offset]! >= STABLE_PORTRAIT_TARGET_FEATURE_RATIO
+      ));
+    if (stable) return index;
+  }
+  return -1;
+}
+
+async function measurePresentedPortraitSwitch(
+  page: Page,
+  session: CDPSession,
+  dialog: Locator,
+  target: Locator,
+) {
+  const visiblePortrait = dialog.getByRole('img', { name: TARGET_NAME });
+  const initialPortraitBounds = await visiblePortrait.boundingBox();
+  if (!initialPortraitBounds) throw new Error('Missing initial portrait image bounds');
+  const initialReference = await captureCurrentFrame(session);
+  const recording = await captureTimedPaintSequence(page, session, async () => {
+    await target.click();
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
+  });
+  // Build the endpoint reference only after the delayed tap preview has
+  // actually unmounted, including its animation-fallback path.
+  await waitForTapPreviewToSettle(dialog);
+  const finalPortraitBounds = await visiblePortrait.boundingBox();
+  if (!finalPortraitBounds) throw new Error('Missing final portrait image bounds');
+  const finalReference = await captureCurrentFrame(session);
+
+  const decoded = await Promise.all([
+    initialReference,
+    finalReference,
+    ...recording.frames.map((frame) => frame.data),
+  ].map(decodeFrame));
+  assertCompatibleFrames(decoded);
+  const [initial, final, ...sequence] = decoded;
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('Missing viewport for portrait paint analysis');
+  const portraitInterior = interiorPixelIndexes(
+    initial!,
+    mapCssBoxToFrame(
+      initial!,
+      intersectBoxes(initialPortraitBounds, finalPortraitBounds),
+      viewport,
+    ),
+  );
+  const discriminatingPixels = portraitInterior.filter((index) => (
+    colorDistance(initial!, final!, index) >= 48
+  ));
+  const finalMatchRatios = sequence.map((frame) => {
+    const matchingPixels = discriminatingPixels.filter((index) => (
+      colorDistance(frame, final!, index) <= 18
+    )).length;
+    return matchingPixels / discriminatingPixels.length;
+  });
+  const targetFeatureRatios = sequence.map((frame) => {
+    const targetPixels = discriminatingPixels.filter((index) => (
+      colorDistance(frame, final!, index) + 8
+        < colorDistance(frame, initial!, index)
+    )).length;
+    return targetPixels / discriminatingPixels.length;
+  });
+  const firstTargetIndex = targetFeatureRatios.findIndex((ratio) => ratio >= 0.12);
+  // A decoded backing is intentionally valid during the main animation, so
+  // stability requires both target dominance and a substantial match to the
+  // final full-resolution reference instead of byte-near identity alone.
+  const stableIndex = firstStablePortraitSample(
+    finalMatchRatios,
+    targetFeatureRatios,
+    3,
+  );
+  const timestamps = recording.frames.map((frame) => frame.timestamp);
+  const firstTargetMs = firstTargetIndex < 0
+    ? null
+    : (timestamps[firstTargetIndex]! - recording.actionTimestamp) * 1_000;
+  const stableMs = stableIndex < 0
+    ? null
+    : (timestamps[stableIndex]! - recording.actionTimestamp) * 1_000;
+  const activeTimestamps = timestamps.filter((timestamp) => (
+    timestamp >= recording.actionTimestamp
+    && (stableMs === null || timestamp <= recording.actionTimestamp + stableMs / 1_000)
+  ));
+  const frameGaps = activeTimestamps
+    .slice(1)
+    .map((timestamp, index) => (timestamp - activeTimestamps[index]!) * 1_000);
+
+  return {
+    firstTargetMs,
+    stableMs,
+    maxFrameGapMs: Math.max(0, ...frameGaps),
+    discriminatingPixelRatio: discriminatingPixels.length / portraitInterior.length,
+    targetFeatureRatios,
+    finalMatchRatios,
+    frames: recording.frames.map((frame) => frame.data),
+  };
 }
 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
@@ -525,16 +733,92 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
   }
 });
 
+test('portrait switching is measured from presented pixels instead of DOM readiness', async ({
+  page,
+}, testInfo) => {
+  const link = await targetCharacterLink(page);
+  await link.click();
+  const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
+  await expect(dialog).toBeVisible();
+  const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
+  const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
+  const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
+  const session = await page.context().newCDPSession(page);
+
+  try {
+    const firstPresented = await measurePresentedPortraitSwitch(
+      page,
+      session,
+      dialog,
+      thirdPortrait,
+    );
+    const returning = await measurePresentedPortraitSwitch(
+      page,
+      session,
+      dialog,
+      firstPortrait,
+    );
+    const warm = await measurePresentedPortraitSwitch(
+      page,
+      session,
+      dialog,
+      thirdPortrait,
+    );
+    const withoutFrames = ({ frames: _frames, ...sample }: typeof firstPresented) => sample;
+    const samples = {
+      firstPresented: withoutFrames(firstPresented),
+      returning: withoutFrames(returning),
+      warm: withoutFrames(warm),
+    };
+
+    await testInfo.attach('presented-portrait-switch-metrics', {
+      body: Buffer.from(JSON.stringify(samples, null, 2)),
+      contentType: 'application/json',
+    });
+    await attachWorstFrame(
+      testInfo,
+      'presented-portrait-first',
+      firstPresented.frames,
+      firstPresented.finalMatchRatios,
+      'lowest',
+    );
+    await attachWorstFrame(
+      testInfo,
+      'presented-portrait-warm',
+      warm.frames,
+      warm.finalMatchRatios,
+      'lowest',
+    );
+
+    for (const sample of [firstPresented, returning, warm]) {
+      expect(sample.discriminatingPixelRatio).toBeGreaterThan(0.2);
+      expect(sample.firstTargetMs).not.toBeNull();
+      expect(sample.stableMs).not.toBeNull();
+      expect(sample.maxFrameGapMs).toBeLessThanOrEqual(100);
+    }
+    expect(warm.firstTargetMs).toBeLessThanOrEqual(100);
+    expect(warm.stableMs).toBeLessThanOrEqual(400);
+    expect(warm.maxFrameGapMs).toBeLessThanOrEqual(50);
+    await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
+  } finally {
+    await session.detach();
+  }
+});
+
 test('portrait paint never restores a Gallery tile inside the dialog', async ({
   page,
 }, testInfo) => {
   const link = await targetCharacterLink(page);
   const session = await page.context().newCDPSession(page);
   try {
-    const galleryReference = await captureCurrentFrame(session);
     await link.click();
     const dialog = page.getByRole('dialog', { name: TARGET_NAME, exact: true });
     await expect(dialog).toBeVisible();
+    const galleryReference = await captureDimmedGalleryFrame(page, session, dialog);
+    await testInfo.attach('portrait-switch-dimmed-gallery-reference', {
+      body: galleryReference,
+      contentType: 'image/png',
+    });
     const portraitGroup = dialog.getByRole('group', { name: '切换立绘' });
     const firstPortrait = portraitGroup.getByRole('button', { name: '第 1 张立绘' });
     const thirdPortrait = portraitGroup.getByRole('button', { name: '第 3 张立绘' });
@@ -542,22 +826,38 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     // Warm both decoded endpoints so the sequence isolates paint/compositing.
     await thirdPortrait.click();
     await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(1_300);
+    await waitForTapPreviewToSettle(dialog);
     await firstPortrait.click();
     await expect(firstPortrait).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(1_300);
+    await waitForTapPreviewToSettle(dialog);
 
     const initialBounds = await dialog.boundingBox();
     if (!initialBounds) throw new Error('Missing initial modal bounds');
+    const initialImageBounds = await dialog
+      .getByRole('img', { name: TARGET_NAME })
+      .boundingBox();
+    if (!initialImageBounds) throw new Error('Missing initial portrait bounds');
     const initialReference = await captureCurrentFrame(session);
     const frames = await capturePaintSequence(page, session, async () => {
       await thirdPortrait.click();
       await expect(thirdPortrait).toHaveAttribute('aria-pressed', 'true');
-      await page.waitForTimeout(500);
+      await waitForTapPreviewToSettle(dialog);
     });
     const finalBounds = await dialog.boundingBox();
     if (!finalBounds) throw new Error('Missing final modal bounds');
+    const finalImageBounds = await dialog
+      .getByRole('img', { name: TARGET_NAME })
+      .boundingBox();
+    if (!finalImageBounds) throw new Error('Missing final portrait bounds');
     const finalReference = await captureCurrentFrame(session);
+    await testInfo.attach('portrait-switch-initial-reference', {
+      body: initialReference,
+      contentType: 'image/png',
+    });
+    await testInfo.attach('portrait-switch-final-reference', {
+      body: finalReference,
+      contentType: 'image/png',
+    });
 
     const decoded = await Promise.all([
       galleryReference,
@@ -569,31 +869,82 @@ test('portrait paint never restores a Gallery tile inside the dialog', async ({
     const [gallery, initial, final, ...sequence] = decoded;
     const viewport = page.viewportSize();
     if (!viewport) throw new Error('Missing viewport for paint analysis');
-    const interior = interiorPixelIndexes(
+    const analysisBounds = mapCssBoxToFrame(
       gallery!,
-      mapCssBoxToFrame(
-        gallery!,
-        intersectBoxes(initialBounds, finalBounds),
-        viewport,
-      ),
+      intersectBoxes(initialBounds, finalBounds),
+      viewport,
     );
-    const discriminatingPixels = interior.filter((index) => (
-      Math.min(
-        colorDistance(gallery!, initial!, index),
-        colorDistance(gallery!, final!, index),
-      ) >= 48
+    const excludedBounds = [initialImageBounds, finalImageBounds].map((bounds) => (
+      mapCssBoxToFrame(gallery!, bounds, viewport)
     ));
-    const galleryMatchRatios = sequence.map((frame) => {
-      const galleryMatches = discriminatingPixels.filter((index) => (
-        colorDistance(frame, gallery!, index) <= 12
-      )).length;
-      return galleryMatches / discriminatingPixels.length;
+    const interior = interiorPixelIndexes(gallery!, analysisBounds);
+    const galleryCandidates = galleryCandidateIndexes({
+      galleryReference: gallery!,
+      oldReference: initial!,
+      targetReference: final!,
+      bounds: analysisBounds,
+      excludedBounds,
+      minimumReferenceDistance: MIN_GALLERY_REFERENCE_DISTANCE,
+    });
+    const stableSurfaceCandidates = stableSurfaceCandidateIndexes({
+      oldReference: initial!,
+      targetReference: final!,
+      bounds: analysisBounds,
+      excludedBounds,
+    });
+    const galleryClassifications = sequence.map((frame) => classifyGalleryExposure({
+      frame,
+      galleryReference: gallery!,
+      oldReference: initial!,
+      targetReference: final!,
+      candidatePixelIndexes: galleryCandidates,
+      maxConnectedBlocks: MAX_CONNECTED_PAINT_ANOMALY_BLOCKS,
+      maxMatchRatio: MAX_GALLERY_PAINT_MATCH_RATIO,
+    }));
+    const surfaceHoleClassifications = sequence.map((frame) => classifyStableSurfaceHole({
+      frame,
+      oldReference: initial!,
+      targetReference: final!,
+      candidatePixelIndexes: stableSurfaceCandidates,
+      maxConnectedBlocks: MAX_CONNECTED_PAINT_ANOMALY_BLOCKS,
+    }));
+    const galleryMatchRatios = galleryClassifications.map(
+      (classification) => classification.matchRatio,
+    );
+    const galleryCoverage = evaluateDetectionCoverage({
+      candidateBlockCount: galleryClassifications[0]?.candidateBlockCount ?? 0,
+      candidatePixelCount: galleryCandidates.length,
+      eligiblePixelCount: interior.length,
+    });
+    const stableSurfaceCoverage = evaluateDetectionCoverage({
+      candidateBlockCount: surfaceHoleClassifications[0]?.candidateBlockCount ?? 0,
+      candidatePixelCount: stableSurfaceCandidates.length,
+      eligiblePixelCount: interior.length,
     });
 
     await attachWorstFrame(testInfo, 'portrait-switch', frames, galleryMatchRatios);
-    expect(discriminatingPixels.length).toBeGreaterThan(interior.length * 0.2);
+    await testInfo.attach('portrait-switch-classifier-metrics', {
+      body: Buffer.from(JSON.stringify({
+        galleryCoverage,
+        stableSurfaceCoverage,
+        gallery: galleryClassifications.map((classification) => ({
+          exposed: classification.exposed,
+          matchRatio: classification.matchRatio,
+          matchedBlockCount: classification.matchedBlockCount,
+        })),
+        surfaceHoles: surfaceHoleClassifications.map((classification) => ({
+          exposed: classification.exposed,
+          matchedBlockCount: classification.matchedBlockCount,
+        })),
+      }, null, 2)),
+      contentType: 'application/json',
+    });
+    expect(galleryCoverage.sufficient).toBe(true);
+    expect(stableSurfaceCoverage.sufficient).toBe(true);
     expect(sequence.length).toBeGreaterThan(2);
-    expect(Math.max(...galleryMatchRatios)).toBeLessThan(0.08);
+    expect(galleryClassifications.every((classification) => !classification.exposed)).toBe(true);
+    expect(surfaceHoleClassifications.every((classification) => !classification.exposed)).toBe(true);
+    expect(Math.max(...galleryMatchRatios)).toBeLessThanOrEqual(MAX_GALLERY_PAINT_MATCH_RATIO);
     await expect(dialog.getByRole('img', { name: TARGET_NAME })).toBeVisible();
   } finally {
     await session.detach();

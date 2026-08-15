@@ -683,8 +683,7 @@ describe('CharacterModalShell', () => {
     });
   });
 
-  it('prefetches alternate thumbnails and keeps one behind the decoded switched portrait', async () => {
-    const user = userEvent.setup();
+  it('presents a prefetched backing before starting the switched original', async () => {
     const malePortrait = portrait(
       'https://cdn.daoyuan.mayuworld.com/characters/images/v1/handoff-prefetch-male.image.0123456789.webp',
       900,
@@ -744,47 +743,31 @@ describe('CharacterModalShell', () => {
       });
       await waitForPreferenceHydration('v52');
       await waitFor(() => {
-        expect(prefetchedImages).toHaveLength(2);
+        expect(prefetchedImages).toHaveLength(1);
       });
-
-      expect(prefetchedImages.map((image) => (
-        new URL(image.src, window.location.href).searchParams.get('url')
-      ))).toEqual([
-        '/_daoyuan/image/characters/images/v1/handoff-prefetch-female.image.123456789a.webp',
-        '/_daoyuan/image/characters/images/v1/handoff-prefetch-special.image.23456789ab.webp',
-      ]);
 
       const femaleThumbnail = prefetchedImages[0];
-      expect(femaleThumbnail).toMatchObject({
-        decoding: 'async',
-        fetchPriority: 'low',
-      });
-      expect(new URL(femaleThumbnail.src, window.location.href).searchParams.get('w')).toBe('640');
-      expect(femaleThumbnail.srcset).toBe('');
+      expect(femaleThumbnail.src).toContain('handoff-prefetch-female.image.123456789a.webp');
 
       await act(async () => {
         femaleThumbnail.onload?.();
       });
-      expect(femaleThumbnail.decode).toHaveBeenCalledOnce();
-      await user.click(screen.getByRole('switch', { name: '使用女版立绘' }));
+      await waitFor(() => {
+        expect(prefetchedImages).toHaveLength(2);
+      });
+      expect(prefetchedImages[1]?.src).toContain('handoff-prefetch-special.image.23456789ab.webp');
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
+      const backing = screen.getByRole('img', {
+        name: character.name,
+      }) as HTMLImageElement;
+      expect(backing.src).toContain('handoff-prefetch-female.image.123456789a.webp');
+      expect(backing).not.toHaveAttribute('src', femalePortrait.url);
+
+      act(() => vi.runOnlyPendingTimers());
       const original = screen.getByRole('img', { name: character.name });
-      const thumbnail = document.querySelector<HTMLImageElement>(
-        '[data-image-layer="thumbnail"]',
-      );
       expect(original).toHaveAttribute('src', femalePortrait.url);
-      expect(new URL(thumbnail!.src, window.location.href).searchParams.get('w')).toBe('640');
-      expect(thumbnail?.srcset).toBe('');
-
-      const originalDecode = vi.fn(() => Promise.resolve());
-      Object.defineProperty(original, 'decode', {
-        configurable: true,
-        value: originalDecode,
-      });
-      await act(async () => {
-        fireEvent.load(original);
-      });
-      expect(originalDecode).toHaveBeenCalledOnce();
     } finally {
       for (const image of prefetchedImages) image.onerror?.();
       imageConstructorMock.mockRestore();
@@ -1635,6 +1618,7 @@ describe('CharacterModalShell', () => {
       scrollToSpy.mockClear();
 
       scrollY = 252;
+      window.dispatchEvent(new Event('scroll'));
 
       await waitFor(() => {
         expect(scrollToSpy).toHaveBeenCalledWith({ top: 240, left: window.scrollX, behavior: 'instant' });

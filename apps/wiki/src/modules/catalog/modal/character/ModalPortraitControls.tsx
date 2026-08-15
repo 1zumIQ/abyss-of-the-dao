@@ -27,6 +27,11 @@ type PreviewState = {
   phase: 'visible' | 'exiting';
 };
 
+export type CompletedPortraitPresentation = Readonly<{
+  sequence: number;
+  sourceUrl: string;
+}>;
+
 /** How long a tap-confirmed portrait preview stays visible before auto-dismissing. */
 const TAP_PREVIEW_DURATION_MS = 1_100;
 
@@ -36,6 +41,7 @@ type ModalPortraitControlsProps = {
   activeVariant: PortraitVariant;
   alternateVariant?: 'female' | 'special';
   isMobileViewport?: boolean;
+  completedPresentation?: CompletedPortraitPresentation;
   onIndexChange?: (index: number) => void;
   onVariantChange?: (variant: PortraitVariant) => void;
 };
@@ -46,12 +52,18 @@ export function ModalPortraitControls({
   activeVariant,
   alternateVariant,
   isMobileViewport = false,
+  completedPresentation,
   onIndexChange,
   onVariantChange,
 }: ModalPortraitControlsProps) {
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
-  const tapPreviewFrameRef = useRef<number | null>(null);
+  const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
+  const pendingTapPreviewRef = useRef<{
+    afterSequence: number;
+    sourceUrl: string;
+    show: () => void;
+  } | null>(null);
   const portraits = portraitGroups[activeVariant];
   const vertical = isMobileViewport && portraits.length > 4;
 
@@ -81,32 +93,32 @@ export function ModalPortraitControls({
     }
   }, []);
 
-  const clearTapPreviewFrame = useCallback(() => {
-    if (tapPreviewFrameRef.current === null) return;
-    window.cancelAnimationFrame(tapPreviewFrameRef.current);
-    tapPreviewFrameRef.current = null;
+  const clearTapPreviewSchedule = useCallback(() => {
+    tapPreviewScheduleCleanupRef.current?.();
+    tapPreviewScheduleCleanupRef.current = null;
+    pendingTapPreviewRef.current = null;
   }, []);
 
   useEffect(() => () => {
-    clearTapPreviewFrame();
+    clearTapPreviewSchedule();
     clearTapPreviewTimer();
-  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
+  }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const showPreview = useCallback((target: PreviewTarget) => {
-    clearTapPreviewFrame();
+    clearTapPreviewSchedule();
     clearTapPreviewTimer();
     setPreviewState({ target, phase: 'visible' });
-  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
+  }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const exitPreview = useCallback(() => {
-    clearTapPreviewFrame();
+    clearTapPreviewSchedule();
     clearTapPreviewTimer();
     setPreviewState((current) => (
       current && current.phase !== 'exiting'
         ? { ...current, phase: 'exiting' }
         : current
     ));
-  }, [clearTapPreviewFrame, clearTapPreviewTimer]);
+  }, [clearTapPreviewSchedule, clearTapPreviewTimer]);
 
   const completePreviewExit = useCallback(() => {
     setPreviewState((current) => current?.phase === 'exiting' ? null : current);
@@ -121,15 +133,71 @@ export function ModalPortraitControls({
   }, [exitPreview, showPreview]);
 
   const scheduleTapPreview = useCallback((target: PreviewTarget) => {
-    clearTapPreviewFrame();
+    clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    tapPreviewFrameRef.current = window.requestAnimationFrame(() => {
-      tapPreviewFrameRef.current = window.requestAnimationFrame(() => {
-        tapPreviewFrameRef.current = null;
-        startTransition(() => showTapPreview(target));
+    // A rapid follow-up selection must release the previous decorative layer
+    // before the new portrait starts animating. Its replacement is mounted
+    // only after the newly selected portrait reports presentation complete.
+    setPreviewState(null);
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const show = () => {
+      clearTapPreviewSchedule();
+      startTransition(() => showTapPreview(target));
+    };
+
+    if (reducedMotion) {
+      let secondFrame = 0;
+      const firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(show);
+      });
+      tapPreviewScheduleCleanupRef.current = () => {
+        window.cancelAnimationFrame(firstFrame);
+        if (secondFrame) window.cancelAnimationFrame(secondFrame);
+      };
+      return;
+    }
+
+    const targetPortrait = portraitGroups[target.variant][target.index];
+    if (!targetPortrait || !completedPresentation) {
+      show();
+      return;
+    }
+    pendingTapPreviewRef.current = {
+      afterSequence: completedPresentation.sequence,
+      sourceUrl: targetPortrait.url,
+      show,
+    };
+  }, [
+    clearTapPreviewSchedule,
+    clearTapPreviewTimer,
+    completedPresentation,
+    portraitGroups,
+    showTapPreview,
+  ]);
+
+  useEffect(() => {
+    const pending = pendingTapPreviewRef.current;
+    if (
+      !pending
+      || !completedPresentation
+      || pending.sourceUrl !== completedPresentation.sourceUrl
+      || completedPresentation.sequence <= pending.afterSequence
+    ) {
+      return;
+    }
+    let secondFrame = 0;
+    let thirdFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        thirdFrame = window.requestAnimationFrame(pending.show);
       });
     });
-  }, [clearTapPreviewFrame, clearTapPreviewTimer, showTapPreview]);
+    tapPreviewScheduleCleanupRef.current = () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+      if (thirdFrame) window.cancelAnimationFrame(thirdFrame);
+    };
+  }, [completedPresentation]);
 
   const previewIndex = useCallback((index: number | null) => {
     if (index === null) {
