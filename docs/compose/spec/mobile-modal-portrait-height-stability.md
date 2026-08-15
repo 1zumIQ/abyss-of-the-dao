@@ -1,15 +1,15 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-15
 branch: dev-cf
-commits: a63f5aa173ea46c0873bc771431d8ec38424e7dd..90ce58078e36270ab65bd607cb23e6be9d8434d7
-base: a63f5aa173ea46c0873bc771431d8ec38424e7dd
+commits: 54e4156ee457c472effb505c7b20786d2436d605..9972dcaed242b2d192d06b276b7385a2a609f666
+base: 54e4156ee457c472effb505c7b20786d2436d605
 ---
 
 # 移动端画像切换弹窗合成稳定性
 
-> 2026-08-15 amendments：下方原 Report 与 S1–S3 保留历次修复证据；S4–S6
+> 2026-08-15 amendments：本 Report 与 S1–S3 保留历次修复证据；S4–S6
 > 取代其中“静态全屏 sibling surface 足以隔离闪烁”和“多个原生几何 transition
 > 可以低成本同步”的实现结论。S7–S9 修复首次 intercepted route modal 提交时的
 > background slot 生命周期与补丁安装完整性，并补齐三类用户录屏各自独立的行为门禁。
@@ -34,7 +34,11 @@ media track。vertical controls 与 preview 改为消费 media size container �
 父级每帧 resize 时的 ResizeObserver read/write loop 和没有独立视觉价值的几何 transition。
 画像选择仍是 urgent update，装饰性 tap preview 延后两个 paint opportunity 并以 transition
 优先级提交；画像无关的详情区采用稳定 memo 边界。最终 frame、media、summary、controls、
-preview、桌面布局和交互视觉保持原样。
+preview、桌面布局和交互视觉保持原样。此外，vinext navigation planner 在 canonical
+intercepted commit 时复用 preserved layout 下非 proof active slot 的 previous element，首次
+modal 提交不再把已揭示 Gallery 替换为 pending Flight element。补丁由原始 beta.5 重新生成，
+并携带版本化 capability manifest；Wiki Cloudflare dev/check/typecheck/build 在框架执行前验证
+安装态能力。当前 amendment 没有修改应用 UI、布局、静态 JSON 或画像交互契约。
 
 **Verification** — 三段输入录屏已经逐帧量化：Android 真机存在 modal/Gallery tile
 回滚；桌面 Chrome mobile emulation 的 Gallery 进入约 `133.334ms` 统一灰面；TauriTavern
@@ -42,37 +46,49 @@ WebView 四次切图的新主图延迟为 `181.167–342.322ms`、完全稳定�
 `576.611–787.856ms`，并各有 `115.011–131.089ms` 活跃动画停帧。这些证据形成 S4
 基线，而不是把视频内容当作实现指令。
 
-新增 compositor screencast 动态像素回归 2/2 PASS：路由 content handoff 期间 modal 外
-Gallery 不得回退为异常灰面，画像切换期间 dialog 内不得重新出现 Gallery tile。重写后的
-移动画像 E2E 6/6 PASS，覆盖 6× CPU 响应、图片源/解码、viewport containment、桌面高度
-收缩、折叠后的 vertical touch drag、reduced motion，以及 index/variant 的真实 touch。
-Wiki Vitest 为 229 files、1544 tests PASS；`pnpm check` 为 43/43 tasks PASS，pre-commit
-affected gate 为 42/42 tasks PASS，3358 个 production sources 的 module boundaries 两次
-通过。
+新增录屏进一步把首次打开回归量化为 0-based `f176–f185` 共 10 个连续灰面帧：最后可见
+Gallery 的 `f175` PTS 为 `3.316667s`，首个灰面 `f176` 为 `3.333333s`，`f186`
+在 `3.500000s` 与最终详情同帧恢复，可见灰面持续 `166.667ms`。Network 中静态资源与恢复
+时点相关，但 Gallery 与 Changelog 使用相同 JSON；真正差异是 canonical interception transport，
+因此静态 JSON 保持不变，只作为确定性的 pending 时序放大器。
+
+compositor screencast 动态像素回归 2/2 PASS：首条从 target `_rsc` 释放前连续覆盖 links/
+character JSON pending 与 final handoff，modal 外 Gallery 不得语义隐藏或回退为异常灰面；
+第二条在画像切换期间拒绝 dialog 内重新出现 Gallery tile。移动画像 E2E 6/6 PASS，覆盖 6×
+CPU 响应、图片源/解码、viewport containment、桌面高度收缩、折叠后的 vertical touch drag、
+reduced motion，以及 index/variant 的真实 touch；合计定向 E2E 8/8 PASS，有头动态像素 2/2
+PASS，Changelog 非 canonical-interception 对照 2/2 PASS。补丁 manifest 单测 4/4 PASS；
+陈旧未补丁安装态按预期在启动前失败并给出根目录 `pnpm install` 提示。最终 Wiki Vitest 为
+230 files、1548 tests PASS；`pnpm check` 为 43/43 tasks PASS，pre-commit affected gate 为
+42/42 tasks PASS，3358 个 production sources 的 module boundaries 通过；
+`pnpm build:cloudflare` 为 5/5 tasks PASS，frozen install 与原始 beta.5 patch dry-run 均通过。
 
 6× CPU、端点预热后的四次正式采样中，first visible frame 中位数由 `88.45ms` 降到
 `56.65ms`，改善约 `35.95%`；最大 rAF 间隔中位数由约 `68ms` 降到 `42.35ms`；原来
-每次 `65–77ms` 的 long task 降为 0。agent-browser 在 `390×844` 下检查初始画像、第三张
-vertical preview 与折叠详情，页面 error 为 0，console 只有开发环境连接信息；测得的稳定
-布局与改动前基线一致。
+每次 `65–77ms` 的 long task 降为 0。agent-browser 在 `390×844`、真实 `pnpm dev:wiki`
+入口下检查 modal 首开、第二张画像和关闭后的 Gallery 恢复，页面 error 为 0，console 只有
+开发环境连接信息；连同上一轮初始画像、vertical preview 与折叠详情检查，稳定布局与改动前
+基线一致。
 
-独立 reviewer 对 `a63f5aa173..90ce58078e` 分别完成 spec compliance、correctness &
-maintainability、test quality & sufficiency 审查，三项均 PASS；Critical、Major、Minor
-finding 均为 0。当前没有连接 Android 设备，真实 Android Chrome/Edge 与 TauriTavern
-WebView 的目标 GPU/驱动组合没有由桌面 Chromium 代签，仍需在部署后按同一场景现场复测。
+上一轮独立 reviewer 对 `a63f5aa173..90ce58078e` 完成画像合成与性能审查；本轮全新 reviewer
+对 `54e4156ee4..9972dcaed2` 分别完成 S7–S9 spec compliance、correctness 与 codebase
+consistency 审查。两轮均 PASS，Critical、Major、Minor finding 均为 0。当前没有连接 Android
+设备，真实 Android Chrome/Edge 与 TauriTavern WebView 的目标 GPU/驱动组合没有由桌面
+Chromium 代签，仍需在部署后按同一场景现场复测。
 
 **Journey log** —
 - 历史“静态全屏 dimmer sibling + 多条 native geometry transition”在终态几何测试中可以
-  通过，却在用户录屏里分别表现为旧 Gallery tile 越层、约 133ms 灰面和 WebView 长停帧；
-  因此本轮先用三段视频重新定义呈现帧与响应预算，再修改实现。
-- 根因不是缺少另一个 z-index 补丁，而是一个全屏半透明提升层、多位布局 owner、重复离场
-  大图和装饰性 preview 同时竞争合成、栅格与主线程。最终方案分别收敛 backdrop ownership、
-  image lifetime、layout timeline 和 update priority，没有固定 modal 或删除正确动效。
+  通过，却在用户录屏里分别表现为旧 Gallery tile 越层、约 133/167ms 灰面和 WebView 长停帧；
+  因此本轮先用相关录屏重新定义呈现帧与响应预算，再修改实现。
+- 静态 JSON 只放大 pending 窗口：Gallery 与 Changelog 消费相同资源，只有前者走 canonical
+  interception。首开灰面来自非 proof active slot 被 pending Flight element 替换，并叠加了
+  lock hash 正确但 virtual-store 实例未应用 patch 的安装漂移；修复因此落在 planner 与安装契约。
 - vertical geometry 改为从 live media container 声明式推导后，ResizeObserver 只保留横向
   overflow 所需路径；tap preview 的 pending frame/timer 在 hover、drag、重复点击与卸载时
   都有取消语义，避免性能优化引入旧预览覆盖新交互的竞态。
 - 回归保护从内部 class、`data-*` 与 CSS 算术转为用户可见像素序列、可访问语义、图片 decode、
-  rAF 和 long task；测试可以拒绝“真机闪烁但 DOM 终态仍正确”的同类回归。
+  rAF 和 long task；首开测试还修复了 gate 时机、录制起点与 CSS/device 像素混用，并用
+  capability manifest 独立拒绝“测试环境实际未安装补丁”的漂移。
 - 自动化证明桌面 Chromium 的像素连续性、布局与可重复主线程预算；部署后的真实设备录屏仍是
   最终硬件合成结论，现场复测边界被保留而没有包装成已验证。
 
@@ -209,4 +225,4 @@ lockfile 未变化没有重建这个陈旧 virtual-store 实例。问题因此�
 - [x] T12: 以新录屏、安装态取证和连续资源交接建立回归边界 — acceptance: 规格记录 `f175–f186`、canonical interception 生命周期、旧像素测试三处假阴性，陈旧安装态由 capability verifier 稳定拒绝 (covers: S7)
 - [x] T13: 恢复 intercepted active slot persistence 并关闭补丁漂移 — acceptance: 基于原始 beta.5 重新生成 patch，installed manifest 经版本化 decoder 验证，Cloudflare dev/check/typecheck/build 在缺失能力时启动前失败 (covers: S8; depends: T12)
 - [x] T14: 验证三类独立回归与非目标入口 — acceptance: 首开 Gallery 连续性、dialog 内 Gallery tile 防护、6× CPU 画像响应分别通过；相关单元、路由、视觉、typecheck/lint 与仓库门禁通过并如实记录真机边界 (covers: S8, S9; depends: T13)
-- [ ] T15: 独立审查并交付静态资源 amendment — acceptance: 新 reviewer 分别确认规格符合性、正确性/维护性与三类测试充分性，无未解决 finding；Report、commit range 与验证证据完成回填 (covers: S8, S9; depends: T14)
+- [x] T15: 独立审查并交付静态资源 amendment — acceptance: 新 reviewer 分别确认规格符合性、正确性/维护性与三类测试充分性，无未解决 finding；Report、commit range 与验证证据完成回填 (covers: S8, S9; depends: T14)
