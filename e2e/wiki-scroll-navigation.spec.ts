@@ -450,3 +450,50 @@ test('route modal preserves changelog background geometry and sticky chrome', as
   expect(maximumBackgroundGeometryDelta(closingFrames, opening.baseline)).toBeLessThanOrEqual(0.5);
   await expect(page).toHaveURL(/\/changelog$/u);
 });
+
+test('opening and closing a route modal does not leak the gallery scroll into changelog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1_280, height: 720 });
+  await page.goto('/v53');
+  await expect(page.getByRole('link', { name: /^查看 .+ 详情$/u }).first()).toBeVisible();
+
+  await page.evaluate(async () => {
+    document.documentElement.style.scrollBehavior = 'auto';
+    let anchor: HTMLAnchorElement | undefined;
+    for (const offset of [3_000, 4_000, 5_000, 6_000]) {
+      window.scrollTo({ top: offset, left: 0, behavior: 'instant' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
+        '.c-character-card__open-btn',
+      )).find((link) => {
+        const rect = link.getBoundingClientRect();
+        return rect.bottom > 200 && rect.top < window.innerHeight - 100;
+      });
+      if (anchor) break;
+    }
+    document.documentElement.style.scrollBehavior = '';
+    if (!anchor) throw new Error('No rendered virtual Gallery row found in viewport');
+    anchor.click();
+  });
+  await expect(page.locator(
+    '.c-character-modal[role="dialog"]:not(.c-character-modal--loading)',
+  )).toBeVisible();
+
+  // 关闭 modal:回退恢复背景页,滚动位置保持
+  await page.getByRole('button', { name: '关闭详情' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/v53$/u);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1_000);
+
+  // 切换到 changelog:该 push 截断 modal 的 forward 条目,history.length 持平,
+  // 但 Navigation API 能识别新条目 → 必须滚回顶部
+  await page.locator('a[href="/changelog"]').first().evaluate((link) => {
+    (link as HTMLAnchorElement).click();
+  });
+  await expect(page.getByRole('main', { name: '更新日志' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
