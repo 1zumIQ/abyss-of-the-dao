@@ -106,58 +106,30 @@ describe('ModalPortraitControls', () => {
       expect(findPreview()).not.toBeInTheDocument();
     });
 
-    it('waits for the selected portrait animation before showing tap feedback', () => {
-      const groups = portraitGroups(4);
-      const renderControlled = (activeIndex: number, sourceUrl: string, sequence: number) => (
-        <ModalPortraitControls
-          portraitGroups={groups}
-          activeIndex={activeIndex}
-          activeVariant="male"
-          alternateVariant="special"
-          isMobileViewport
-          completedPresentation={{ sequence, sourceUrl }}
-          onIndexChange={vi.fn()}
-          onVariantChange={vi.fn()}
-        />
-      );
-      const { rerender } = render(renderControlled(0, groups.male[0]!.url, 1));
+    it('shows tap feedback after the next paint without waiting for portrait presentation', () => {
+      renderControls();
       fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
-      expect(findPreview()).not.toBeInTheDocument();
-      act(() => vi.advanceTimersToNextTimer());
-      expect(findPreview()).not.toBeInTheDocument();
 
-      rerender(renderControlled(2, groups.male[2]!.url, 2));
-      act(() => vi.advanceTimersByTime(100));
+      expect(findPreview()).not.toBeInTheDocument();
+      flushTapPreviewFrame();
 
       expect(findPreviewImage('portrait-2.image')).toBeInTheDocument();
     });
 
-    it('removes stale tap feedback while a rapid follow-up portrait is presenting', () => {
-      const groups = portraitGroups(4);
-      const renderControlled = (activeIndex: number, sourceUrl: string, sequence: number) => (
-        <ModalPortraitControls
-          portraitGroups={groups}
-          activeIndex={activeIndex}
-          activeVariant="male"
-          alternateVariant="special"
-          isMobileViewport
-          completedPresentation={{ sequence, sourceUrl }}
-          onIndexChange={vi.fn()}
-          onVariantChange={vi.fn()}
-        />
-      );
-      const { rerender } = render(renderControlled(0, groups.male[0]!.url, 1));
+    it('removes stale tap feedback immediately and only shows the latest rapid target', () => {
+      renderControls();
       fireEvent.click(screen.getByRole('button', { name: '第 3 张立绘' }));
-      rerender(renderControlled(2, groups.male[2]!.url, 2));
-      act(() => vi.advanceTimersByTime(100));
+      flushTapPreviewFrame();
       expect(findPreviewImage('portrait-2.image')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: '第 1 张立绘' }));
+      fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
       expect(findPreview()).not.toBeInTheDocument();
 
-      rerender(renderControlled(0, groups.male[0]!.url, 3));
-      act(() => vi.advanceTimersByTime(100));
-      expect(findPreviewImage('portrait-0.image')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '第 2 张立绘' }));
+      flushTapPreviewFrame();
+
+      expect(findPreviewImage('portrait-1.image')).toBeInTheDocument();
+      expect(findPreviewImage('portrait-100.image')).not.toBeInTheDocument();
     });
 
     it('keeps the last drag preview mounted while it exits after release', () => {
@@ -202,6 +174,8 @@ describe('ModalPortraitControls', () => {
     it('shows the tapped variant stack until the timer expires even after commit', () => {
       const { rerender } = renderControls();
       fireEvent.click(screen.getByRole('switch', { name: '使用特殊立绘' }));
+
+      expect(findPreview()).not.toBeInTheDocument();
       flushTapPreviewFrame();
 
       expect(findPreviewImage('portrait-100.image')).toBeInTheDocument();

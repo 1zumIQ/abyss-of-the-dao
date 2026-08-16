@@ -33,10 +33,7 @@ import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
 import { CrossfadingPortraitImage } from './CrossfadingPortraitImage';
-import {
-  ModalPortraitControls,
-  type CompletedPortraitPresentation,
-} from './ModalPortraitControls';
+import { ModalPortraitControls } from './ModalPortraitControls';
 
 const EMPTY_LINKABLE_CHARACTERS: readonly Pick<CharacterRecord, 'name' | 'aliases'>[] = [];
 
@@ -140,13 +137,6 @@ function CharacterPortraitMedia({
     if (portrait) onActivePortraitChange?.(portrait);
   }, [onActivePortraitChange, portrait]);
   const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
-  const [completedPresentation, setCompletedPresentation] = useState<CompletedPortraitPresentation>();
-  const handlePortraitPresentationComplete = useCallback((presentedPortrait: PortraitAsset) => {
-    setCompletedPresentation((current) => ({
-      sequence: (current?.sequence ?? 0) + 1,
-      sourceUrl: presentedPortrait.url,
-    }));
-  }, []);
   const portraitFailed = portrait?.url === failedPortraitUrl;
   const portraitGroups = useMemo(() => ({
     male: characterPortraitAssetsFor(character, 'male'),
@@ -217,7 +207,6 @@ function CharacterPortraitMedia({
       onError={() => {
         if (portrait) setFailedPortraitUrl(portrait.url);
       }}
-      onPresentationComplete={handlePortraitPresentationComplete}
     />
   );
 
@@ -248,7 +237,6 @@ function CharacterPortraitMedia({
           activeVariant={effectivePortraitVariant}
           alternateVariant={alternatePortraitVariant}
           isMobileViewport={isMobileViewport}
-          completedPresentation={completedPresentation}
           onIndexChange={changePortraitIndex}
           onVariantChange={onPortraitVariantChange}
         />
