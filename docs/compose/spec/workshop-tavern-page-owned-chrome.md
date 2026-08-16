@@ -1,14 +1,62 @@
 ---
 feature: workshop-tavern-page-owned-chrome
-status: in-progress
+status: delivered
 updated: 2026-08-16
 branch: preview-cf
-commits:
+commits: 703e9fee2c1d6a1f48295b11983c0a775a416786..4e597949884890554b88d116ba7db3b09733caa1
 ---
 
 # Workshop Tavern 页面接管 Chrome 与 Envelope v1 重置
 
 ## Report
+
+Tavern 成功会话的常驻 chrome 已由 Workshop 页面接管：desktop navbar 与 mobile top bar
+复用同一个 route-independent 会话控件，独立 Workshop 页面不加载 Tavern 控件；Scripts
+host 只在握手前或页面不可用时显示紧凑恢复卡，正常态继续拥有 dialog、iframe、焦点和最终
+关闭裁决，但不再重复产品标题、连接状态或导航。
+
+iframe/controller 的 session-scoped Envelope 已原子重置为单一新 v1，旧 v1-v4、flat 输入、
+future version 和缺少 `pageOwnedChrome` capability 的消息全部失败关闭。关闭权限继续绑定
+精确 origin、window、attempt、channel 与 session；ready iframe 内 Escape 与页面按钮复用
+同一个受信 dismiss 请求。首个真实写入建立 host-level mutation latch，并跨角色 invalidation、
+messageerror、业务 port 失效和 Controller hot reload 保持；reload、close、uninstall 与新会话替换
+在匹配 action 终态前全部失败关闭，热重载 bridge 也延迟到旧 action 结算后才接管。
+
+### Verification
+
+- `pnpm --filter @daoyuan/scripts exec vitest run --config vitest.config.ts src/modules/workshop/tavern/runtime/host.test.ts`
+  — PASS，12/12。
+- `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/local-preview/client/tavern-bridge.test.ts`
+  — PASS，14/14。
+- `pnpm check` — PASS，43/43 tasks；包括 Workshop unit 459 files / 3527 tests、workflow
+  8/8、Workers 12/12，Scripts 44 files / 395 tests，以及 Wiki 1560 passed / 34 skipped。
+- `pnpm validate:module-boundaries` — PASS，3361 production sources。
+- `pnpm build:cloudflare` — PASS，5/5 tasks。
+- `pnpm build:vercel` — PASS，5/5 tasks。
+- `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 WORKSHOP_E2E_ORIGIN=http://127.0.0.1:3001 SCRIPTS_E2E_ORIGIN=http://127.0.0.1:3002 pnpm exec playwright test e2e/cross-zone/workshop-tavern.spec.ts`
+  — PASS，3/3；覆盖 ready iframe Escape、页面关闭、reload、角色切换与 uninstall。
+- 提交钩子 — PASS；在审查头再次完成 affected typecheck、lint、test 与 module boundaries。
+- 独立最终审查 `703e9fee2c1d6a1f48295b11983c0a775a416786..4e597949884890554b88d116ba7db3b09733caa1`
+  — PASS；spec compliance、correctness、codebase consistency 均通过，无阻断或可操作 finding。
+
+### Journey log
+
+1. 先把正常态 chrome 收敛到 Workshop 既有 desktop/mobile shell，并把跨 realm contract
+   原子重置为直接的新 v1 最终态，没有保留 pre-launch 历史 reader 或 adapter。
+2. 初次独立审查发现 unrelated cancel/failure 可提前解锁，且跨区 fixture 仍生产旧协议；修复为
+   matching action 才能释放，并让真实浏览器 harness 走页面自有关闭控件。
+3. 第二次审查继续发现 recovery/transport/hot-reload 可绕过 session 内锁，以及 ready iframe
+   Escape 不会冒泡到 parent；因此把 latch 提升为 host 级单一不变量、延迟新 bridge 激活，并让
+   iframe Escape 复用现有 dismiss envelope。
+4. 首次本地跨区 E2E 暴露 Scripts 测试资产仍编译了默认 Workshop 3000 origin；以明确的 3001
+   origin 重建 test assets 后，固定 3000/3001/3002 三 zone 用例 3/3 通过。
+5. 最终独立审查对完整实现区间重新核对协议、host/controller/bridge、UI 与测试，未发现新的
+   阻断或可操作问题。
+
+剩余证据边界：本地 Playwright 使用 JS-Slash-Runner fixture 和 Pixel 5 mobile viewport；尚未在
+真实第三方 SillyTavern 安装、正式 CDN 资产、已部署 Preview/Production 或桌面视觉矩阵中验收，
+也未在浏览器里对真实写入同时注入 messageerror/hot reload。依照本规格范围，本次没有发布
+Scripts CDN、部署、push 或生产写入。
 
 ## [S1] Problem
 
@@ -133,21 +181,21 @@ frame/controller 边界请求关闭 modal 的能力，也无法同步既有“�
 
 ## Tasks
 
-- [ ] T1: 重置 Tavern 跨 realm contract 与 bridge state — acceptance: 治理规则仅为 Workshop
+- [x] T1: 重置 Tavern 跨 realm contract 与 bridge state — acceptance: 治理规则仅为 Workshop
   Tavern session 消息收窄例外；共享 codec 只有新 v1 schema/writer/reader，无历史 migration；
   ready/handshake 强制 `pageOwnedChrome` capability，旧 v1-v4 与 future Envelope 失败关闭；可信
   连接保留 control identity，页面按钮与 ready iframe Escape 复用同一 dismiss，host
   dismissibility 使用既有 attempt identity，业务通道失效不会复活任何业务 capability
   (covers: S2)
-- [ ] T2: 将 Scripts host 收敛为 frame-or-fallback 单一表面 — acceptance: ready 前 iframe
+- [x] T2: 将 Scripts host 收敛为 frame-or-fallback 单一表面 — acceptance: ready 前 iframe
   隔离且 host 加载卡可关闭，ready 后只显示 Workshop 页面；页面 dismiss、Escape 与 backdrop
   共同服从 dismissibility；mutation latch 只由匹配 action 终态释放，且跨 invalidation、
   messageerror 与热重载保持；无 latch 的失败恢复可重试/关闭，有 latch 的恢复动作先禁用并在
   结算后开放 (covers: S2; depends: T1)
-- [ ] T3: 让 Workshop desktop navbar 与 mobile top bar 接管会话控件 — acceptance: embed 页面
+- [x] T3: 让 Workshop desktop navbar 与 mobile top bar 接管会话控件 — acceptance: embed 页面
   只激活一个 route-independent subscriber，桌面显示文字状态与关闭，移动显示状态标记与
   关闭；独立页面无控件，页面 title/menu/search/leading actions 与导航行为不回归
   (covers: S2; depends: T1)
-- [ ] T4: 同步架构登记并完成跨交付单元回归 — acceptance: Schema/Tavern 事实文档登记新 v1、
+- [x] T4: 同步架构登记并完成跨交付单元回归 — acceptance: Schema/Tavern 事实文档登记新 v1、
   无历史 reader 与 page-owned chrome，协议、host、bridge、shell 的可观察测试和相关 workspace
   检查全部有新鲜结果 (covers: S2; depends: T1, T2, T3)
