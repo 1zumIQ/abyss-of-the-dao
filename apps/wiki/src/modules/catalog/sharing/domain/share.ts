@@ -8,6 +8,7 @@ export const LEGACY_SHARE_VERSION_KEY: VersionKey = 'v51';
 export const SHARE_REVISIONS = [1, 2] as const;
 export type ShareRev = (typeof SHARE_REVISIONS)[number];
 export const DEFAULT_SHARE_REV: ShareRev = 1;
+export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 
 export function normalizeDirectShareText(value: string | null | undefined): string | undefined {
   return value ?? undefined;

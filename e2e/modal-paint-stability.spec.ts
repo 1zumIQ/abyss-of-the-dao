@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { internalRoutePathStorageCodec } from '@/modules/catalog/modal/contracts';
+import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@/modules/catalog/sharing/domain';
 import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
@@ -14,6 +15,7 @@ import {
   type CDPSession,
   type Locator,
   type Page,
+  type Route,
   type TestInfo,
 } from '@playwright/test';
 
@@ -43,7 +45,6 @@ const OPENING_TARGET_NAME = '长孙镜华';
 const NO_METADATA_TARGET_NAME = '烬璃';
 const NO_METADATA_TARGET_PATH = '/v53/characters/%E7%83%AC%E7%92%83';
 const NO_METADATA_BACKGROUND_PATH = '/v52';
-const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 const OPENING_GALLERY_SEED = 173_780;
 const TARGET_GALLERY_SEED = 47;
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
@@ -378,7 +379,7 @@ async function expectVisibleLoadingPortrait(dialog: Locator) {
   if (!bounds) throw new Error('Missing loading portrait bounds');
   expect(bounds.width).toBeGreaterThan(0);
   expect(bounds.height).toBeGreaterThan(0);
-  return surface;
+  return { bounds, surface };
 }
 
 async function measureImagePaintContribution(
@@ -461,6 +462,40 @@ async function measureImagePaintContribution(
     contentType: 'image/png',
   });
   return contributionRatio;
+}
+
+async function expectResolvedPortraitPaint(
+  dialog: Locator,
+  name: string,
+  loadingBounds: Box,
+  testInfo: TestInfo,
+  attachmentName: string,
+) {
+  await expect(dialog).toBeVisible();
+  const surface = dialog.getByTestId('modal-resolved-portrait');
+  await expect(surface).toBeVisible();
+  const bounds = await surface.boundingBox();
+  if (!bounds) throw new Error('Missing resolved portrait bounds');
+  expect(bounds.width).toBeGreaterThan(0);
+  expect(bounds.height).toBeGreaterThan(0);
+  intersectBoxes(loadingBounds, bounds);
+
+  const portrait = surface.getByRole('img', { name, exact: true }).first();
+  await expect(portrait).toBeVisible();
+  await expect.poll(() => portrait.evaluate((element) => (
+    element instanceof HTMLImageElement
+    && element.complete
+    && element.naturalWidth > 0
+  ))).toBe(true);
+  const portraitBounds = await portrait.boundingBox();
+  if (!portraitBounds) throw new Error('Missing resolved portrait image bounds');
+  expect(portraitBounds.width).toBeGreaterThan(0);
+  expect(portraitBounds.height).toBeGreaterThan(0);
+  expect(await measureImagePaintContribution(
+    surface,
+    testInfo,
+    attachmentName,
+  )).toBeGreaterThan(0.02);
 }
 
 async function measureAnimatedSurfacePaint(
@@ -745,7 +780,10 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       .getByRole('dialog')
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
-    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    const {
+      bounds: loadingPortraitBounds,
+      surface: loadingPortrait,
+    } = await expectVisibleLoadingPortrait(loadingDialog);
     expect(await measureImagePaintContribution(
       loadingPortrait,
       testInfo,
@@ -783,6 +821,13 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
       await expect(loadingDialog).toHaveCount(0);
     });
+    await expectResolvedPortraitPaint(
+      resolvedDialog,
+      name,
+      loadingPortraitBounds,
+      testInfo,
+      'route-resolved-handoff',
+    );
     const finalBounds = await resolvedDialog.boundingBox();
     if (!finalBounds) throw new Error('Missing resolved modal bounds');
     const finalReference = await captureCurrentFrame(session);
@@ -947,7 +992,10 @@ test('route modal fills the portrait surface while an opening image has no hando
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
     await expect.poll(() => routeRequestStarted).toBe(true);
-    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    const {
+      bounds: loadingPortraitBounds,
+      surface: loadingPortrait,
+    } = await expectVisibleLoadingPortrait(loadingDialog);
     const pendingSkeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
     await expect(pendingSkeleton).toBeVisible();
     await expect.poll(() => pendingSkeleton.evaluate((element) => element.clientHeight))
@@ -968,9 +1016,14 @@ test('route modal fills the portrait surface while an opening image has no hando
 
     releaseRouteResponse();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
-    await expect(resolvedDialog).toBeVisible();
-    await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
     await expect(loadingDialog).toHaveCount(0);
+    await expectResolvedPortraitPaint(
+      resolvedDialog,
+      name,
+      loadingPortraitBounds,
+      testInfo,
+      'route-resolved-no-handoff',
+    );
   } finally {
     releaseTargetImages();
     releaseRouteResponse();
@@ -1010,7 +1063,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
     await expect.poll(() => routeRequestStarted).toBe(true);
-    await expectVisibleLoadingPortrait(loadingDialog);
+    const { bounds: loadingPortraitBounds } = await expectVisibleLoadingPortrait(loadingDialog);
     const skeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
     await expect(skeleton).toBeVisible();
     await expect.poll(() => skeleton.evaluate((element) => element.clientHeight))
@@ -1027,15 +1080,14 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
       name: NO_METADATA_TARGET_NAME,
       exact: true,
     });
-    await expect(resolvedDialog).toBeVisible();
     await expect(loadingDialog).toHaveCount(0);
-    const resolvedPortrait = resolvedDialog
-      .getByRole('img', { name: NO_METADATA_TARGET_NAME })
-      .first();
-    await expect(resolvedPortrait).toBeVisible();
-    await expect.poll(() => resolvedPortrait.evaluate((element) => (
-      !(element instanceof HTMLImageElement) || element.naturalWidth > 0
-    ))).toBe(true);
+    await expectResolvedPortraitPaint(
+      resolvedDialog,
+      NO_METADATA_TARGET_NAME,
+      loadingPortraitBounds,
+      testInfo,
+      'route-resolved-no-metadata',
+    );
   } finally {
     releaseRouteResponse();
   }
@@ -1056,7 +1108,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     resolveLoadingImageFailure = resolve;
   });
   let routeRequestStarted = false;
-  await page.route('**/*', async (route) => {
+  const failOpeningImages = async (route: Route) => {
     const request = route.request();
     if (request.resourceType() === 'image' && requestTargetsOpeningPortrait(request.url())) {
       const requestOrdinal = ++failedImageRequests;
@@ -1065,7 +1117,8 @@ test('route modal keeps the portrait fallback visible when opening images fail',
       return;
     }
     await route.continue();
-  });
+  };
+  await page.route('**/*', failOpeningImages);
   await page.route('**/v53/characters/**', async (route) => {
     const url = new URL(route.request().url());
     const isOpeningTarget = decodeURIComponent(url.pathname)
@@ -1090,7 +1143,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
     await expect.poll(() => routeRequestStarted).toBe(true);
-    await expectVisibleLoadingPortrait(loadingDialog);
+    const { bounds: loadingPortraitBounds } = await expectVisibleLoadingPortrait(loadingDialog);
     await loadingImageFailure;
     const failedSkeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
     await failedSkeleton.evaluate(() => new Promise<void>((resolve) => {
@@ -1106,15 +1159,17 @@ test('route modal keeps the portrait fallback visible when opening images fail',
       'route-loading-failed-skeleton',
     )).toBeGreaterThan(0.001);
 
+    await page.unroute('**/*', failOpeningImages);
     releaseRouteResponse();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
-    await expect(resolvedDialog).toBeVisible();
     await expect(loadingDialog).toHaveCount(0);
-    const resolvedPortrait = resolvedDialog.getByRole('img', { name }).first();
-    await expect(resolvedPortrait).toBeVisible();
-    await expect.poll(() => resolvedPortrait.evaluate((element) => (
-      !(element instanceof HTMLImageElement) || element.naturalWidth > 0
-    ))).toBe(true);
+    await expectResolvedPortraitPaint(
+      resolvedDialog,
+      name,
+      loadingPortraitBounds,
+      testInfo,
+      'route-resolved-after-loading-failure',
+    );
   } finally {
     releaseRouteResponse();
   }
