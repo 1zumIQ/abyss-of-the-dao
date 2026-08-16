@@ -48,13 +48,19 @@ const MAX_CONNECTED_PAINT_ANOMALY_BLOCKS = 5;
 const MAX_GALLERY_PAINT_MATCH_RATIO = 0.08;
 const MIN_GALLERY_REFERENCE_DISTANCE = 32;
 
+async function configureMobileDocument(page: Page) {
+  await page.setViewportSize(MOBILE_VIEWPORT);
+  await page.addInitScript(() => {
+    localStorage.setItem('daoyuan-theme', 'light');
+  });
+}
+
 async function configureGalleryDocument(
   page: Page,
   seed = OPENING_GALLERY_SEED,
 ) {
-  await page.setViewportSize(MOBILE_VIEWPORT);
+  await configureMobileDocument(page);
   await page.addInitScript((seed) => {
-    localStorage.setItem('daoyuan-theme', 'light');
     Object.defineProperty(document, Symbol.for('daoyuan.gallery.shuffle-seed'), {
       configurable: false,
       enumerable: false,
@@ -62,6 +68,66 @@ async function configureGalleryDocument(
       writable: false,
     });
   }, seed);
+}
+
+function omitGalleryPortraitMetadata(payload: string, name: string) {
+  const serializedNameKey = `"name":"${name}"`;
+  const nextNameKey = '"name":"';
+  let cursor = 0;
+
+  while (cursor < payload.length) {
+    const characterStart = payload.indexOf(serializedNameKey, cursor);
+    if (characterStart === -1) break;
+    const nextCharacterStart = payload.indexOf(
+      nextNameKey,
+      characterStart + serializedNameKey.length,
+    );
+    const characterEnd = nextCharacterStart === -1
+      ? payload.length
+      : nextCharacterStart;
+    const characterPayload = payload.slice(characterStart, characterEnd);
+    const withoutPortraitMetadata = characterPayload
+      .replaceAll('"portrait":', '"omittedPortrait":')
+      .replaceAll('"femalePortrait":', '"omittedFemalePortrait":')
+      .replaceAll('"specialPortrait":', '"omittedSpecialPortrait":');
+
+    if (withoutPortraitMetadata !== characterPayload) {
+      return `${payload.slice(0, characterStart)}${withoutPortraitMetadata}${payload.slice(characterEnd)}`;
+    }
+    cursor = characterEnd;
+  }
+
+  throw new Error(`Missing Gallery portrait metadata for ${name}`);
+}
+
+async function navigateToGalleryWithoutPortraitMetadata(
+  page: Page,
+  name: string,
+) {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.route('**/v53?*', async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('_rsc')) {
+      await route.continue();
+      return;
+    }
+
+    const response = await route.fetch();
+    const body = omitGalleryPortraitMetadata(await response.text(), name);
+    await route.fulfill({ response, body });
+  });
+
+  await page.goto('/v52');
+  const versionControl = page.getByRole('combobox', { name: '版本' });
+  await versionControl.click();
+  await page.getByRole('option', { name: '5.3' }).click();
+  await expect(page).toHaveURL('/v53');
+  await page.unroute('**/v53?*');
+  await page.setViewportSize(MOBILE_VIEWPORT);
+
+  const searchButton = page.getByRole('button', { name: '搜索人物' });
+  const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
+  await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
 }
 
 async function navigateToGallery(
@@ -776,6 +842,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       releaseCharacterAssetResponse();
       await expect(resolvedDialog).toBeVisible();
       await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
+      await expect(loadingDialog).toHaveCount(0);
     });
     const finalBounds = await resolvedDialog.boundingBox();
     if (!finalBounds) throw new Error('Missing resolved modal bounds');
@@ -948,7 +1015,7 @@ test('route modal fills the portrait surface while an opening image has no hando
       .toBeGreaterThan(0);
     expect(await measureAnimatedSurfacePaint(
       page,
-      loadingPortrait,
+      pendingSkeleton,
       testInfo,
       'route-loading-pending-skeleton',
     )).toBeGreaterThan(0.001);
@@ -964,8 +1031,67 @@ test('route modal fills the portrait surface while an opening image has no hando
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     await expect(resolvedDialog).toBeVisible();
     await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
+    await expect(loadingDialog).toHaveCount(0);
   } finally {
     releaseTargetImages();
+    releaseRouteResponse();
+  }
+});
+
+test('route modal keeps a portrait skeleton without opening image metadata', async ({
+  page,
+}, testInfo) => {
+  await configureGalleryDocument(page);
+  let releaseRouteResponse!: () => void;
+  const routeResponseGate = new Promise<void>((resolve) => {
+    releaseRouteResponse = resolve;
+  });
+  let routeRequestStarted = false;
+  await page.route('**/characters/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('_rsc')) {
+      await route.continue();
+      return;
+    }
+    routeRequestStarted = true;
+    await routeResponseGate;
+    await route.continue();
+  });
+
+  try {
+    await navigateToGalleryWithoutPortraitMetadata(page, OPENING_TARGET_NAME);
+    const { link: characterLink, name } = await openingGalleryCharacterLink(page, {
+      decodeImages: false,
+    });
+
+    await characterLink.click();
+    const loadingDialog = page
+      .getByRole('dialog')
+      .and(page.locator('[aria-busy="true"]'));
+    await expect(loadingDialog).toBeVisible();
+    await expect.poll(() => routeRequestStarted).toBe(true);
+    await expectVisibleLoadingPortrait(loadingDialog);
+    const skeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
+    await expect(skeleton).toBeVisible();
+    await expect.poll(() => skeleton.evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(0);
+    expect(await measureAnimatedSurfacePaint(
+      page,
+      skeleton,
+      testInfo,
+      'route-loading-no-metadata-skeleton',
+    )).toBeGreaterThan(0.001);
+
+    releaseRouteResponse();
+    const resolvedDialog = page.getByRole('dialog', { name, exact: true });
+    await expect(resolvedDialog).toBeVisible();
+    await expect(loadingDialog).toHaveCount(0);
+    const resolvedPortrait = resolvedDialog.getByRole('img', { name }).first();
+    await expect(resolvedPortrait).toBeVisible();
+    await expect.poll(() => resolvedPortrait.evaluate((element) => (
+      !(element instanceof HTMLImageElement) || element.naturalWidth > 0
+    ))).toBe(true);
+  } finally {
     releaseRouteResponse();
   }
 });
@@ -979,12 +1105,18 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     releaseRouteResponse = resolve;
   });
   let failedImageRequests = 0;
+  let loadingFailureFloor = Number.POSITIVE_INFINITY;
+  let resolveLoadingImageFailure!: () => void;
+  const loadingImageFailure = new Promise<void>((resolve) => {
+    resolveLoadingImageFailure = resolve;
+  });
   let routeRequestStarted = false;
   await page.route('**/*', async (route) => {
     const request = route.request();
     if (request.resourceType() === 'image' && requestTargetsOpeningPortrait(request.url())) {
-      failedImageRequests += 1;
+      const requestOrdinal = ++failedImageRequests;
       await route.abort('failed');
+      if (requestOrdinal > loadingFailureFloor) resolveLoadingImageFailure();
       return;
     }
     await route.continue();
@@ -1006,20 +1138,25 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     await navigateToGallery(page);
     const { link, name } = await openingGalleryCharacterLink(page, { decodeImages: false });
     await expect.poll(() => failedImageRequests).toBeGreaterThan(0);
+    loadingFailureFloor = failedImageRequests;
     await link.click();
     const loadingDialog = page
       .getByRole('dialog')
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
     await expect.poll(() => routeRequestStarted).toBe(true);
-    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    await expectVisibleLoadingPortrait(loadingDialog);
+    await loadingImageFailure;
     const failedSkeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
+    await failedSkeleton.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
     await expect(failedSkeleton).toBeVisible();
     await expect.poll(() => failedSkeleton.evaluate((element) => element.clientHeight))
       .toBeGreaterThan(0);
     expect(await measureAnimatedSurfacePaint(
       page,
-      loadingPortrait,
+      failedSkeleton,
       testInfo,
       'route-loading-failed-skeleton',
     )).toBeGreaterThan(0.001);
@@ -1027,7 +1164,12 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     releaseRouteResponse();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     await expect(resolvedDialog).toBeVisible();
-    await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
+    await expect(loadingDialog).toHaveCount(0);
+    const resolvedPortrait = resolvedDialog.getByRole('img', { name }).first();
+    await expect(resolvedPortrait).toBeVisible();
+    await expect.poll(() => resolvedPortrait.evaluate((element) => (
+      !(element instanceof HTMLImageElement) || element.naturalWidth > 0
+    ))).toBe(true);
   } finally {
     releaseRouteResponse();
   }
