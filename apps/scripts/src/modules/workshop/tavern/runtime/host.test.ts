@@ -141,6 +141,99 @@ function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
   }));
 }
 
+function deferControllerMutation() {
+  let finishMutation: (() => void) | null = null;
+  let invalidateSession: (() => void) | null = null;
+  const handle = vi.spyOn(WorkshopTavernController.prototype, 'handle')
+    .mockImplementation(async (input, emit) => {
+      const message = input as WorkshopTavernFrameMessage;
+      const base = {
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId: message.channelId,
+        sessionNonce: message.sessionNonce,
+        actionId: message.actionId,
+      } as const;
+      if (message.type === 'handshake') {
+        emit({
+          ...base,
+          type: 'ready',
+          releaseId: 'release-1',
+          generation: 1,
+          capabilities: {
+            captureSnapshot: true,
+            prepareApply: true,
+            applyPrepared: true,
+            transferableArtifacts: true,
+            transferableSnapshots: true,
+            pageOwnedChrome: true,
+          },
+        });
+      } else if (message.type === 'apply-prepared') {
+        emit({
+          ...base,
+          type: 'apply-state',
+          state: 'mutating',
+          dismissible: false,
+        });
+        finishMutation = () => emit({
+          ...base,
+          type: 'result',
+          snapshotId: 'snapshot_terminal_0123456789',
+          partial: false,
+        });
+        invalidateSession = () => emit({
+          ...base,
+          type: 'session-invalidated',
+          actionId: 'action_invalidated_0123456789',
+          reason: 'character-changed',
+        });
+      } else if (message.type === 'cancel') {
+        emit({
+          ...base,
+          type: 'failure',
+          code: 'cancelled',
+          partial: false,
+        });
+      }
+    });
+
+  return {
+    handle,
+    finishMutation(): void {
+      const finish = finishMutation;
+      if (!finish) throw new TypeError('Mutation has not started');
+      finishMutation = null;
+      finish();
+    },
+    invalidateSession(): void {
+      if (!invalidateSession) throw new TypeError('Mutation has not started');
+      invalidateSession();
+    },
+    finishMutationIfPending(): void {
+      const finish = finishMutation;
+      finishMutation = null;
+      finish?.();
+    },
+    restore(): void {
+      handle.mockRestore();
+    },
+  };
+}
+
+function beginDeferredMutation(
+  childPort: FakeMessagePort,
+  offer: Readonly<{ channelId: string; sessionNonce: string }>,
+): void {
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'apply-prepared',
+    actionId: 'action_mutating_0123456789',
+    previewId: 'preview_mutating_0123456789',
+  }));
+}
+
 afterEach(() => {
   vi.useRealTimers();
   resetMessageChannels();
@@ -228,53 +321,7 @@ describe('Workshop Tavern parent host', () => {
   it('keeps every close path disabled until the matching apply is terminal', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
-    let finishMutation: (() => void) | undefined;
-    const handle = vi.spyOn(WorkshopTavernController.prototype, 'handle')
-      .mockImplementation(async (input, emit) => {
-        const message = input as WorkshopTavernFrameMessage;
-        const base = {
-          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-          channelId: message.channelId,
-          sessionNonce: message.sessionNonce,
-          actionId: message.actionId,
-        } as const;
-        if (message.type === 'handshake') {
-          emit({
-            ...base,
-            type: 'ready',
-            releaseId: 'release-1',
-            generation: 1,
-            capabilities: {
-              captureSnapshot: true,
-              prepareApply: true,
-              applyPrepared: true,
-              transferableArtifacts: true,
-              transferableSnapshots: true,
-              pageOwnedChrome: true,
-            },
-          });
-        } else if (message.type === 'apply-prepared') {
-          emit({
-            ...base,
-            type: 'apply-state',
-            state: 'mutating',
-            dismissible: false,
-          });
-          finishMutation = () => emit({
-            ...base,
-            type: 'result',
-            snapshotId: 'snapshot_terminal_0123456789',
-            partial: false,
-          });
-        } else if (message.type === 'cancel') {
-          emit({
-            ...base,
-            type: 'failure',
-            code: 'cancelled',
-            partial: false,
-          });
-        }
-      });
+    const controller = deferControllerMutation();
     try {
       installBridge();
       installWorkshopTavernHost(registration('release-1'));
@@ -288,14 +335,7 @@ describe('Workshop Tavern parent host', () => {
         actionId: offer.actionId,
       });
 
-      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        channelId: offer.channelId,
-        sessionNonce: offer.sessionNonce,
-        type: 'apply-prepared',
-        actionId: 'action_mutating_0123456789',
-        previewId: 'preview_mutating_0123456789',
-      }));
+      beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => {
         expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => {
           const decoded = workshopTavernHostMessageCodec.safeDecode(message);
@@ -318,7 +358,7 @@ describe('Workshop Tavern parent host', () => {
         actionId: 'action_cancel_0123456789',
       }));
       await vi.waitFor(() => {
-        expect(handle.mock.calls.some(([input]) => (
+        expect(controller.handle.mock.calls.some(([input]) => (
           (input as WorkshopTavernFrameMessage).type === 'cancel'
         ))).toBe(true);
         const states = vi.mocked(frameWindow.postMessage).mock.calls
@@ -335,7 +375,7 @@ describe('Workshop Tavern parent host', () => {
       modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(modal.hidden).toBe(false);
 
-      finishMutation?.();
+      controller.finishMutation();
       await vi.waitFor(() => {
         const states = vi.mocked(frameWindow.postMessage).mock.calls
           .flatMap(([message]) => {
@@ -349,7 +389,101 @@ describe('Workshop Tavern parent host', () => {
       dispatchFrameMessage(frameWindow, dismissEnvelope);
       expect(modal.hidden).toBe(true);
     } finally {
-      handle.mockRestore();
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('keeps invalidated-session recovery locked until the mutation settles', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+      const { modal, childPort, offer } = await connectOpenModal();
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      controller.invalidateSession();
+      await vi.waitFor(() => {
+        expect(reloadButton.hidden).toBe(false);
+        expect(reloadButton.disabled).toBe(true);
+      });
+
+      reloadButton.click();
+      api.close();
+      api.uninstall();
+      expect(modal.hidden).toBe(false);
+      expect(document.getElementById(buttonId)).not.toBeNull();
+      expect(reloadButton.disabled).toBe(true);
+
+      controller.finishMutation();
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+      reloadButton.click();
+      expect(reloadButton.hidden).toBe(true);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(false);
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('defers hot reload and transport recovery until the mutation settles', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+      const { modal, childPort, offer } = await connectOpenModal();
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      installBridge();
+      api.registerBridge(registration('release-2'));
+      FakeMessageChannel.instances[0]!.port1.dispatchEvent(
+        new MessageEvent('messageerror'),
+      );
+
+      await vi.waitFor(() => {
+        expect(reloadButton.hidden).toBe(false);
+        expect(reloadButton.disabled).toBe(true);
+      });
+      reloadButton.click();
+      api.uninstall();
+      expect(document.getElementById(buttonId)).not.toBeNull();
+
+      controller.finishMutation();
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+      reloadButton.click();
+      const reloadedFrame = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(reloadedFrame);
+      reloadedFrame.dispatchEvent(new Event('load'));
+      const nextOffer = workshopTavernHostMessageCodec.decode(
+        vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
+      ).data;
+      expect(nextOffer).toMatchObject({
+        type: 'ready',
+        releaseId: 'release-1',
+        generation: 2,
+      });
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });

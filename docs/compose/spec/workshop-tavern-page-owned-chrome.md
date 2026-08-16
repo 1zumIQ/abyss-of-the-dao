@@ -76,8 +76,18 @@ frame/controller 边界请求关闭 modal 的能力，也无法同步既有“�
   capability。
 - Workshop 只在可信连接已建立后保留 modal control identity；页面关闭按钮发送 dismiss
   请求，host 才是最终执行者。host 在 `dismissible: false` 时拒绝请求，且 Escape、backdrop
-  同步不可用；达到成功、失败或 timeout 终态后恢复关闭。页面控件同步显示禁用态和可访问
-  说明，不把“关闭”表达成取消或后台继续 apply。
+  同步不可用；Workshop document 还把 ready iframe 内未被消费的 Escape 复用为同一可信
+  dismiss 请求，host 仍是唯一裁决者。页面控件同步显示禁用态和可访问说明，不把“关闭”
+  表达成取消或后台继续 apply。
+- 首个 `mutating` 状态在 host 建立绑定 active session 与 action identity 的单一 mutation latch。
+  latch 属于 host，而不属于可替换的 iframe、port 或 bootstrap generation；只有同一 session、
+  同一 action 的 `result`/`failure` 终态可以释放，其他 action 的 failure、cancel、timeout 或
+  modal 状态都不能解锁。
+- latch 存续期间 close、Escape、backdrop、reload、重新 open 与 uninstall 都失败关闭；角色
+  invalidation、port/messageerror 或 Controller hot reload 只会隔离页面并进入无可用动作的 host
+  恢复态。host 保留原 Controller 以观察正在进行的本地写入和核验；hot reload 的新 bridge
+  延迟到原 action 终态后接管。若业务 transport 已断，Controller 的本地终态仍能结算 latch，
+  但不会把旧业务 capability 复活到页面。
 - bridge 业务通道失效但 iframe 仍可见时，modal control identity 与最新 dismissibility 可以
   保留到 document/pagehide，用于安全关闭；它不能复活 capture/apply capability、pending
   action、snapshot 或 preview。
@@ -87,7 +97,8 @@ frame/controller 边界请求关闭 modal 的能力，也无法同步既有“�
 - 用户确认采用“仅故障时回退”：连接 deadline、iframe error、协议失败、角色会话失效和
   Controller 热重载都会移除或隔离不可继续使用的 iframe，并显示 host 自有的不透明恢复卡。
 - 恢复卡只承担安全状态、重新加载/加载当前角色和关闭；它不重复页面导航、产品说明或正常
-  连接 badge。重新加载创建全新 iframe、attempt、MessageChannel 和 Controller session。
+  连接 badge。没有 mutation latch 时，重新加载创建全新 iframe、attempt、MessageChannel 和
+  Controller session；latch 存续时恢复动作保持禁用，直到匹配终态完成，再允许显式新建会话。
 - 正常关闭继续销毁 iframe、ports、Controller、角色订阅与 session-scoped 资源，并把焦点
   恢复到打开 Workshop 的按钮。host 外部卸载、页面卸载与崩溃行为保持既有约束。
 
@@ -97,11 +108,13 @@ frame/controller 边界请求关闭 modal 的能力，也无法同步既有“�
   `pageOwnedChrome` capability 和 future-version 全部失败关闭，且 codec 中不存在历史
   schema/migration 路径。
 - host 测试观察：ready 前只显示 host 加载卡；ready 后页面 iframe 可见且 host chrome 隐藏；
-  页面 dismiss 能关闭并恢复 opener 焦点；不可关闭阶段拒绝页面、Escape 与 backdrop；故障、
-  invalidation 与 reload 均提供可用恢复卡。
+  页面 dismiss 能关闭并恢复 opener 焦点；不可关闭阶段拒绝页面、Escape、backdrop、reload、
+  uninstall 与热重载替换；角色 invalidation、messageerror 与热重载均保持原 action latch，匹配
+  终态后才开放恢复动作。
 - Workshop bridge/UI 测试观察：只有 embed surface 激活一次共享 lease；桌面 navbar 与移动
   top bar 都展示同一连接状态和关闭语义；dismissibility 驱动禁用态；独立页面无 Tavern
-  控件；既有 page-owned mobile actions 仍可用。
+  控件；既有 page-owned mobile actions 仍可用；ready iframe 内 Escape 发送同一个可信 dismiss，
+  locked 状态不发送。
 
 ## [S3] Out of Scope
 
@@ -123,12 +136,14 @@ frame/controller 边界请求关闭 modal 的能力，也无法同步既有“�
 - [ ] T1: 重置 Tavern 跨 realm contract 与 bridge state — acceptance: 治理规则仅为 Workshop
   Tavern session 消息收窄例外；共享 codec 只有新 v1 schema/writer/reader，无历史 migration；
   ready/handshake 强制 `pageOwnedChrome` capability，旧 v1-v4 与 future Envelope 失败关闭；可信
-  连接保留 control identity，页面 dismiss 与 host dismissibility 使用既有 attempt identity，
-  业务通道失效不会复活任何业务 capability (covers: S2)
+  连接保留 control identity，页面按钮与 ready iframe Escape 复用同一 dismiss，host
+  dismissibility 使用既有 attempt identity，业务通道失效不会复活任何业务 capability
+  (covers: S2)
 - [ ] T2: 将 Scripts host 收敛为 frame-or-fallback 单一表面 — acceptance: ready 前 iframe
   隔离且 host 加载卡可关闭，ready 后只显示 Workshop 页面；页面 dismiss、Escape 与 backdrop
-  共同服从 dismissibility，失败/invalidation/reload 显示可重试且可关闭的 host 恢复卡
-  (covers: S2; depends: T1)
+  共同服从 dismissibility；mutation latch 只由匹配 action 终态释放，且跨 invalidation、
+  messageerror 与热重载保持；无 latch 的失败恢复可重试/关闭，有 latch 的恢复动作先禁用并在
+  结算后开放 (covers: S2; depends: T1)
 - [ ] T3: 让 Workshop desktop navbar 与 mobile top bar 接管会话控件 — acceptance: embed 页面
   只激活一个 route-independent subscriber，桌面显示文字状态与关闭，移动显示状态标记与
   关闭；独立页面无控件，页面 title/menu/search/leading actions 与导航行为不回归

@@ -38,12 +38,25 @@ type ActiveSession = {
     | 'frame-loading'
     | 'offer-sent'
     | 'handshake-confirmed'
+    | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
-  mutationActionId: string | null;
+  recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
 };
+
+type SessionRecovery = Readonly<{
+  message: string;
+  reloadLabel: string;
+}>;
+
+type MutationLatch = Readonly<{
+  session: ActiveSession;
+  actionId: string;
+}>;
+
+type DeferredBridge = Readonly<{ bridge: unknown }>;
 
 type ModalElements = Readonly<{
   root: HTMLDivElement;
@@ -64,7 +77,9 @@ type HostState = {
   modal: ModalElements | null;
   opener: HTMLElement | null;
   dismissible: boolean;
+  mutation: MutationLatch | null;
   bridge: unknown;
+  deferredBridge: DeferredBridge | null;
   lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
 };
 
@@ -309,7 +324,9 @@ function showRecovery(
   if (reloadLabel) {
     modal.reloadButton.textContent = reloadLabel;
     modal.reloadButton.hidden = false;
-    if (!modal.root.hidden) modal.reloadButton.focus({ preventScroll: true });
+    if (!modal.root.hidden && !modal.reloadButton.disabled) {
+      modal.reloadButton.focus({ preventScroll: true });
+    }
   } else {
     modal.reloadButton.hidden = true;
   }
@@ -372,6 +389,7 @@ function disposeSession(session: ActiveSession): void {
 }
 
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
+  if (state.mutation !== null) return;
   const session = state.active;
   if (!session) return;
   disposeSession(session);
@@ -386,7 +404,7 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
 }
 
 function closeModal(state: HostState): void {
-  if (!state.modal || !state.dismissible) return;
+  if (!state.modal || !state.dismissible || state.mutation !== null) return;
   terminateSession(state, 'closed');
   state.modal.root.hidden = true;
   state.opener?.focus();
@@ -430,9 +448,21 @@ function postModalState(state: HostState): void {
   }
 }
 
-function setDismissible(state: HostState, dismissible: boolean): void {
+function updateDismissibilityControls(
+  state: HostState,
+  dismissible: boolean,
+): void {
   state.dismissible = dismissible;
-  if (state.modal) state.modal.closeButton.disabled = !dismissible;
+  if (!state.modal) return;
+  state.modal.closeButton.disabled = !dismissible;
+  state.modal.reloadButton.disabled = !dismissible;
+}
+
+function setDismissible(state: HostState, dismissible: boolean): void {
+  updateDismissibilityControls(
+    state,
+    dismissible && state.mutation === null,
+  );
   postModalState(state);
 }
 
@@ -479,64 +509,150 @@ function removeLifecycleListener(state: HostState): void {
   state.lifecycleListener = null;
 }
 
+type ApplyStateUpdate = 'none' | 'recovered-terminal';
+
+function enterSessionRecovery(
+  state: HostState,
+  session: ActiveSession,
+  recovery: SessionRecovery,
+): void {
+  session.recovery = recovery;
+  isolateFrame(session.iframe);
+  setDismissible(state, state.mutation === null);
+  if (state.modal) {
+    showRecovery(state.modal, recovery.message, recovery.reloadLabel);
+  }
+}
+
+function activateBridge(state: HostState, bridge: unknown): void {
+  state.bridge = bridge;
+  state.generation += 1;
+}
+
+function finishSessionRecovery(
+  state: HostState,
+  session: ActiveSession,
+): void {
+  const recovery = session.recovery;
+  if (
+    recovery === null
+    || state.active !== session
+    || state.mutation !== null
+  ) {
+    return;
+  }
+  terminateSession(state, 'closed');
+  const deferredBridge = state.deferredBridge;
+  if (deferredBridge !== null) {
+    state.deferredBridge = null;
+    activateBridge(state, deferredBridge.bridge);
+  }
+  setDismissible(state, true);
+  if (state.modal) {
+    showRecovery(state.modal, recovery.message, recovery.reloadLabel);
+  }
+}
+
 function updateApplyState(
   state: HostState,
   session: ActiveSession,
   message: WorkshopTavernHostMessage,
-): void {
+): ApplyStateUpdate {
   const modal = state.modal;
-  if (!modal) return;
   if (message.type === 'apply-state') {
     if (!message.dismissible) {
-      session.mutationActionId ??= message.actionId;
-      if (session.mutationActionId !== message.actionId) return;
-    } else if (session.mutationActionId !== null) {
-      return;
+      const mutation = state.mutation;
+      if (mutation === null) {
+        state.mutation = Object.freeze({
+          session,
+          actionId: message.actionId,
+        });
+      } else if (
+        mutation.session !== session
+        || mutation.actionId !== message.actionId
+      ) {
+        return 'none';
+      }
+    } else if (state.mutation !== null) {
+      return 'none';
     }
-    modal.status.textContent = message.state === 'mutating'
-      ? '正在应用更改'
-      : message.state === 'verifying'
-        ? '正在核对本地结果'
-        : '正在检查本地状态';
+    if (modal) {
+      modal.status.textContent = message.state === 'mutating'
+        ? '正在应用更改'
+        : message.state === 'verifying'
+          ? '正在核对本地结果'
+          : '正在检查本地状态';
+    }
     setDismissible(state, message.dismissible);
   } else if (message.type === 'result' || message.type === 'failure') {
-    if (
-      session.mutationActionId !== null
-      && session.mutationActionId !== message.actionId
-    ) {
-      return;
+    const mutation = state.mutation;
+    if (mutation !== null && (
+      mutation.session !== session
+      || mutation.actionId !== message.actionId
+    )) {
+      return 'none';
     }
-    session.mutationActionId = null;
-    modal.status.textContent = message.type === 'result'
-      ? '本地更改已完成'
-      : message.partial
-        ? '操作失败，本地状态可能已部分改变'
-        : '操作未完成';
+    const releasedMutation = mutation !== null;
+    if (releasedMutation) state.mutation = null;
+    if (modal) {
+      modal.status.textContent = message.type === 'result'
+        ? '本地更改已完成'
+        : message.partial
+          ? '操作失败，本地状态可能已部分改变'
+          : '操作未完成';
+    }
+    if (releasedMutation && session.recovery !== null) {
+      updateDismissibilityControls(state, true);
+      return 'recovered-terminal';
+    }
     setDismissible(state, true);
   } else if (message.type === 'session-invalidated') {
-    setDismissible(state, session.mutationActionId === null);
-    if (state.active) isolateFrame(state.active.iframe);
-    showRecovery(
-      modal,
-      message.reason === 'character-changed'
+    enterSessionRecovery(state, session, {
+      message: message.reason === 'character-changed'
         ? '当前角色已切换，请显式加载当前角色'
         : '当前本地会话已失效',
-      message.reason === 'character-changed'
+      reloadLabel: message.reason === 'character-changed'
         ? '加载当前角色'
         : '重新加载会话',
-    );
+    });
   }
+  return 'none';
 }
 
 function failConnection(state: HostState, session: ActiveSession): void {
   if (state.active !== session) return;
+  if (state.mutation?.session === session) {
+    session.phase = 'mutation-settling';
+    if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+    if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+    session.retryTimer = null;
+    session.deadlineTimer = null;
+    const attempt = session.attempt;
+    if (attempt) {
+      try {
+        attempt.stopCharacterChange();
+      } catch {
+        // Preserve the mutation latch even when optional lifecycle cleanup fails.
+      }
+      attempt.stopCharacterChange = () => undefined;
+      try {
+        attempt.port.close();
+      } catch {
+        // The business transport is already unusable; controller settlement remains local.
+      }
+    }
+    enterSessionRecovery(state, session, {
+      message: '连接已中断，正在等待当前更改完成',
+      reloadLabel: '重新加载',
+    });
+    return;
+  }
   session.phase = 'failed';
   disposeSession(session);
   state.active = null;
-  state.dismissible = true;
+  updateDismissibilityControls(state, true);
   const modal = state.modal;
   if (!modal) return;
-  modal.closeButton.disabled = false;
   showRecovery(modal, '本地控制器连接失败，请重新加载', '重新加载');
 }
 
@@ -545,6 +661,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     state.active !== session
     || session.generation !== state.generation
     || session.phase === 'handshake-confirmed'
+    || session.phase === 'mutation-settling'
     || session.phase === 'failed'
     || session.iframe.contentWindow === null
   ) {
@@ -601,6 +718,25 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     ) {
       return;
     }
+    if (session.phase === 'mutation-settling') {
+      const mutation = state.mutation;
+      if (
+        mutation?.session !== session
+        || mutation.actionId !== message.actionId
+        || (
+          message.type !== 'apply-state'
+          && message.type !== 'result'
+          && message.type !== 'failure'
+        )
+      ) {
+        return;
+      }
+      const update = updateApplyState(state, session, message);
+      if (update === 'recovered-terminal') {
+        finishSessionRecovery(state, session);
+      }
+      return;
+    }
     if (session.phase !== 'handshake-confirmed') {
       if (
         message.type !== 'ready'
@@ -615,6 +751,11 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       failConnection(state, session);
       return;
     }
+
+    const update = message.type === 'ready'
+      ? 'none'
+      : updateApplyState(state, session, message);
+    if (state.active !== session || session.attempt !== attempt) return;
     try {
       const encoded = workshopTavernHostMessageCodec.encode(message);
       const transfer = message.type === 'snapshot'
@@ -623,6 +764,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         : [];
       attempt.port.postMessage(encoded, transfer);
     } catch {
+      if (update === 'recovered-terminal') {
+        finishSessionRecovery(state, session);
+        return;
+      }
       failConnection(state, session);
       return;
     }
@@ -636,7 +781,9 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       postModalState(state);
       return;
     }
-    updateApplyState(state, session, message);
+    if (update === 'recovered-terminal') {
+      finishSessionRecovery(state, session);
+    }
   };
 
   const onMessage = (event: MessageEvent<unknown>): void => {
@@ -644,6 +791,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       state.active !== session
       || session.attempt !== attempt
       || session.generation !== state.generation
+    ) {
+      return;
+    }
+    if (
+      session.phase === 'mutation-settling'
+      || session.recovery !== null
     ) {
       return;
     }
@@ -743,12 +896,11 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
 
 function startSession(state: HostState): void {
   const modal = state.modal;
-  if (!modal || modal.root.hidden) return;
+  if (!modal || modal.root.hidden || state.mutation !== null) return;
   terminateSession(state, 'closed');
   showRecovery(modal, '正在连接本地控制器');
   modal.reloadButton.textContent = '重新加载';
-  state.dismissible = true;
-  modal.closeButton.disabled = false;
+  updateDismissibilityControls(state, true);
 
   const iframe = document.createElement('iframe');
   iframe.className = 'daoyuan-workshop-host-frame';
@@ -762,7 +914,7 @@ function startSession(state: HostState): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
-    mutationActionId: null,
+    recovery: null,
     retryTimer: null,
     deadlineTimer: null,
   };
@@ -799,7 +951,9 @@ function createApi(
     modal: null,
     opener: null,
     dismissible: true,
+    mutation: null,
     bridge: undefined,
+    deferredBridge: null,
     lifecycleListener: null,
   };
   ensureStyles(document);
@@ -821,11 +975,20 @@ function createApi(
           'Workshop bootstrap does not match the loaded controller',
         );
       }
-      state.bridge = bridge;
-      state.generation += 1;
       ensureStyles(document);
       ensureButton(document, state);
       ensureLifecycleListener(state);
+      const mutation = state.mutation;
+      if (mutation !== null) {
+        state.deferredBridge = Object.freeze({ bridge });
+        enterSessionRecovery(state, mutation.session, {
+          message: '控制器已重新加载，正在等待当前更改完成',
+          reloadLabel: '重新加载',
+        });
+        return;
+      }
+      state.deferredBridge = null;
+      activateBridge(state, bridge);
       if (state.active) terminateSession(state, 'reloaded');
     },
     open(): void {
@@ -838,7 +1001,7 @@ function createApi(
       closeModal(state);
     },
     uninstall(): void {
-      if (!state.dismissible) return;
+      if (!state.dismissible || state.mutation !== null) return;
       terminateSession(state, 'closed');
       state.modal?.dispose();
       state.modal?.root.remove();

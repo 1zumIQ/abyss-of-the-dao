@@ -510,6 +510,39 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     closeConnection(UNAVAILABLE_STATE);
   }
 
+  function requestModalDismissal(): boolean {
+    const control = modalControl;
+    if (
+      leases === 0
+      || parentOrigin === null
+      || control === null
+      || !control.dismissible
+    ) {
+      return false;
+    }
+    try {
+      options.targetWindow.parent.postMessage(
+        workshopTavernFrameMessageCodec.encode({
+          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+          channelId: control.channelId,
+          sessionNonce: control.sessionNonce,
+          type: 'dismiss-modal',
+          actionId: control.attemptId,
+        }),
+        parentOrigin,
+      );
+      return true;
+    } catch {
+      failConnection();
+      return false;
+    }
+  }
+
+  function receiveKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (requestModalDismissal()) event.preventDefault();
+  }
+
   return Object.freeze({
     connect(): () => void {
       leases += 1;
@@ -521,6 +554,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           'messageerror',
           receiveWindowMessageError,
         );
+        options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
         if (options.targetWindow.parent === options.targetWindow) {
           publish(UNAVAILABLE_STATE);
@@ -540,6 +574,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             'messageerror',
             receiveWindowMessageError,
           );
+          options.targetWindow.removeEventListener('keydown', receiveKeyDown);
           options.targetWindow.removeEventListener('pagehide', onPageHide);
           closeConnection(UNAVAILABLE_STATE);
           parentOrigin = null;
@@ -677,29 +712,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       });
     },
     dismissModal(): void {
-      const control = modalControl;
-      if (
-        leases === 0
-        || parentOrigin === null
-        || control === null
-        || !control.dismissible
-      ) {
-        return;
-      }
-      try {
-        options.targetWindow.parent.postMessage(
-          workshopTavernFrameMessageCodec.encode({
-            source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-            channelId: control.channelId,
-            sessionNonce: control.sessionNonce,
-            type: 'dismiss-modal',
-            actionId: control.attemptId,
-          }),
-          parentOrigin,
-        );
-      } catch {
-        failConnection();
-      }
+      requestModalDismissal();
     },
   });
 }
