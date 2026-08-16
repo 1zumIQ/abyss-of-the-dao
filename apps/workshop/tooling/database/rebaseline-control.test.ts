@@ -13,11 +13,6 @@ const target = Object.freeze({
   platform: 'cloudflare',
   neonProjectId: 'polished-frog-76125629',
   databaseName: 'neondb',
-  sourceCatalog: Object.freeze({
-    manifestSha256: 'a'.repeat(64),
-    tableCount: 46,
-    objectCount: 419,
-  }),
   cloudflare: Object.freeze({
     workerName: 'daoyuan-workshop-preview',
     publicBucketName: 'daoyuan-workshop-preview-public',

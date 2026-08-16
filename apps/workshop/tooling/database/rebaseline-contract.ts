@@ -12,11 +12,6 @@ export type WorkshopRebaselineTarget = Readonly<{
   platform: 'cloudflare';
   neonProjectId: string;
   databaseName: string;
-  sourceCatalog: Readonly<{
-    manifestSha256: string;
-    tableCount: number;
-    objectCount: number;
-  }>;
   cloudflare: Readonly<{
     workerName: string;
     publicBucketName: string;
@@ -74,7 +69,7 @@ export function createWorkshopRebaselineApplySequence(
     `purge-exact-${environment}-external-objects`,
     'verify-external-object-namespaces-empty',
     `destructive-${environment}-database-rebaseline`,
-    'fresh-apply-baseline-and-integrity',
+    'fresh-apply-current-lineage',
     'verify-journal-idempotence-and-catalog',
     `require-compatible-${environment}-worker-version`,
     'rebuild-empty-registry',
@@ -121,7 +116,7 @@ export type WorkshopRebaselineCommand = Readonly<{
 export type WorkshopRebaselineLineage =
   | 'current-target'
   | 'empty-reset-checkpoint'
-  | 'known-source'
+  | 'reset-source'
   | 'target-prefix-checkpoint'
   | 'unknown';
 
@@ -159,6 +154,7 @@ export type WorkshopRebaselineGateInput = Readonly<{
     catalogManifestSha256: string | null;
     catalogTableCount: number | null;
     catalogObjectCount: number | null;
+    businessRowCount: number | null;
     nonIdleClientConnections: number | null;
     openTransactions: number | null;
     nonTerminalWorkCount: number | null;
@@ -187,7 +183,6 @@ export type WorkshopRebaselineGateInput = Readonly<{
     emptyRegistryRebuild: 'available' | 'unavailable';
   }>;
   expected: Readonly<{
-    sourceJournalRows: readonly FullRecordedMigrationJournalRow[];
     targetJournalRows: readonly FullRecordedMigrationJournalRow[];
     targetCatalogManifestSha256: string;
     targetCatalogTableCount: number;
@@ -249,18 +244,10 @@ export function evaluateWorkshopRebaselineGates(
   target: WorkshopRebaselineTarget,
   input: WorkshopRebaselineGateInput,
 ): WorkshopRebaselineGateResult {
-  const sourceJournal = exactRows(
-    input.database.journalRows,
-    input.expected.sourceJournalRows,
-  );
   const targetJournal = exactRows(
     input.database.journalRows,
     input.expected.targetJournalRows,
   );
-  const sourceCatalog = input.database.catalogManifestSha256
-      === target.sourceCatalog.manifestSha256
-    && input.database.catalogTableCount === target.sourceCatalog.tableCount
-    && input.database.catalogObjectCount === target.sourceCatalog.objectCount;
   const targetCatalog = input.database.catalogManifestSha256
       === input.expected.targetCatalogManifestSha256
     && input.database.catalogTableCount === input.expected.targetCatalogTableCount;
@@ -272,31 +259,39 @@ export function evaluateWorkshopRebaselineGates(
       input.database.journalRows,
       input.expected.targetJournalRows,
     );
-  const lineage: WorkshopRebaselineLineage = sourceJournal && sourceCatalog
-    ? 'known-source'
-    : targetJournal && targetCatalog
+  const resetSource = input.database.catalogObjectCount !== null
+    && input.database.catalogObjectCount > 0
+    && input.database.catalogTableCount !== null
+    && input.database.catalogTableCount > 0;
+  const lineage: WorkshopRebaselineLineage = targetJournal && targetCatalog
       ? 'current-target'
       : emptyReset
         ? 'empty-reset-checkpoint'
         : targetPrefix
           ? 'target-prefix-checkpoint'
-          : 'unknown';
+          : resetSource
+            ? 'reset-source'
+            : 'unknown';
 
   const storageEmpty = input.storage.publicObjectCount === 0
     && input.storage.privateObjectCount === 0;
   let state: WorkshopRebaselineOperationalState = 'unsafe';
-  if (lineage === 'known-source') {
+  if (lineage === 'reset-source') {
     state = storageEmpty
       ? 'purge-complete'
       : input.control.present
         ? 'purge-in-progress'
         : 'not-started';
   } else if (lineage === 'current-target') {
-    state = storageEmpty
-      ? 'database-baseline-complete'
-      : input.storage.certifiedEmptyRegistry
-        ? 'complete'
-        : 'unsafe';
+    state = input.storage.certifiedEmptyRegistry
+      ? 'complete'
+      : input.database.businessRowCount === 0 && storageEmpty
+        ? 'database-baseline-complete'
+        : input.control.present
+          ? storageEmpty
+            ? 'purge-complete'
+            : 'purge-in-progress'
+          : 'not-started';
   } else if (
     lineage === 'empty-reset-checkpoint'
     || lineage === 'target-prefix-checkpoint'
@@ -356,6 +351,7 @@ export function evaluateWorkshopRebaselineGates(
   pushIf(
     blockers,
     lineage === 'current-target'
+      && (state === 'database-baseline-complete' || state === 'complete')
       && input.cloudflare.workerDeploymentCompatible !== true,
     'COMPATIBLE_WORKER_DEPLOYMENT_REQUIRED',
   );

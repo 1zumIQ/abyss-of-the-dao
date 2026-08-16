@@ -10,13 +10,14 @@ import {
   type WorkshopRebaselineTarget,
 } from './rebaseline-contract';
 
-const sourceJournal = Object.freeze([
+const nonTargetJournal = Object.freeze([
   Object.freeze({ id: '1', hash: 'a'.repeat(64), createdAt: '1' }),
   Object.freeze({ id: '2', hash: 'b'.repeat(64), createdAt: '2' }),
 ]) satisfies readonly FullRecordedMigrationJournalRow[];
 const targetJournal = Object.freeze([
   Object.freeze({ id: '1', hash: 'c'.repeat(64), createdAt: '3' }),
   Object.freeze({ id: '2', hash: 'd'.repeat(64), createdAt: '4' }),
+  Object.freeze({ id: '3', hash: 'e'.repeat(64), createdAt: '5' }),
 ]) satisfies readonly FullRecordedMigrationJournalRow[];
 
 const previewTarget = Object.freeze({
@@ -24,11 +25,6 @@ const previewTarget = Object.freeze({
   platform: 'cloudflare',
   neonProjectId: 'polished-frog-76125629',
   databaseName: 'neondb',
-  sourceCatalog: Object.freeze({
-    manifestSha256: 'source-catalog',
-    tableCount: 46,
-    objectCount: 419,
-  }),
   cloudflare: Object.freeze({
     workerName: 'daoyuan-workshop-preview',
     publicBucketName: 'daoyuan-workshop-preview-public',
@@ -58,10 +54,11 @@ function gateInput(
       counterpartIdentityCollision: false,
     },
     database: {
-      journalRows: sourceJournal,
+      journalRows: nonTargetJournal,
       catalogManifestSha256: 'source-catalog',
       catalogTableCount: 46,
       catalogObjectCount: 419,
+      businessRowCount: 12,
       nonIdleClientConnections: 0,
       openTransactions: 0,
       nonTerminalWorkCount: 0,
@@ -90,10 +87,9 @@ function gateInput(
       emptyRegistryRebuild: 'available',
     },
     expected: {
-      sourceJournalRows: sourceJournal,
       targetJournalRows: targetJournal,
       targetCatalogManifestSha256: 'target-catalog',
-      targetCatalogTableCount: 42,
+      targetCatalogTableCount: 44,
     },
     ...overrides,
   };
@@ -143,13 +139,13 @@ describe('Workshop rebaseline contract', () => {
     );
   });
 
-  it('recognizes the stopped, isolated source as ready to rehearse', () => {
+  it('recognizes any stopped fixed-target source as ready to rebuild', () => {
     const result = evaluateWorkshopRebaselineGates(
       previewTarget,
       gateInput(),
     );
 
-    expect(result.lineage).toBe('known-source');
+    expect(result.lineage).toBe('reset-source');
     expect(result.state).toBe('not-started');
     expect(result.disposition).toBe('rebaseline-plan-ready');
     expect(result.blockers).toEqual([]);
@@ -162,8 +158,9 @@ describe('Workshop rebaseline contract', () => {
         ...input.database,
         journalRows: targetJournal,
         catalogManifestSha256: 'target-catalog',
-        catalogTableCount: 42,
+        catalogTableCount: 44,
         catalogObjectCount: 1,
+        businessRowCount: 0,
       },
       storage: {
         publicObjectCount: 1,
@@ -188,8 +185,9 @@ describe('Workshop rebaseline contract', () => {
         ...input.database,
         journalRows: targetJournal,
         catalogManifestSha256: 'target-catalog',
-        catalogTableCount: 42,
+        catalogTableCount: 44,
         catalogObjectCount: 380,
+        businessRowCount: 0,
       },
       cloudflare: {
         activeWorkflowCount: 0,
@@ -215,9 +213,11 @@ describe('Workshop rebaseline contract', () => {
       },
       database: {
         ...input.database,
-        journalRows: [{ id: '1', hash: 'e'.repeat(64), createdAt: '5' }],
+        journalRows: [{ id: '1', hash: 'f'.repeat(64), createdAt: '6' }],
         catalogManifestSha256: 'unexpected-catalog',
-        catalogObjectCount: 418,
+        catalogTableCount: 0,
+        catalogObjectCount: 0,
+        businessRowCount: 0,
         counterpartLedgerRowCount: 1,
       },
     }));
@@ -283,7 +283,7 @@ describe('Workshop rebaseline contract', () => {
     }));
 
     expect(result).toEqual({
-      lineage: 'known-source',
+      lineage: 'reset-source',
       state: 'not-started',
       disposition: 'rebaseline-plan-ready',
       blockers: [],
@@ -303,7 +303,7 @@ describe('Workshop rebaseline contract', () => {
       }),
     );
     expect(purgeComplete).toMatchObject({
-      lineage: 'known-source',
+      lineage: 'reset-source',
       state: 'purge-complete',
       disposition: 'rebaseline-plan-ready',
       blockers: [],
@@ -318,6 +318,7 @@ describe('Workshop rebaseline contract', () => {
           catalogManifestSha256: 'empty-catalog',
           catalogTableCount: 0,
           catalogObjectCount: 0,
+          businessRowCount: 0,
         },
         storage: {
           ...input.storage,
@@ -344,6 +345,7 @@ describe('Workshop rebaseline contract', () => {
           catalogManifestSha256: 'empty-catalog',
           catalogTableCount: 0,
           catalogObjectCount: 0,
+          businessRowCount: 0,
         },
         storage: {
           ...input.storage,
@@ -371,8 +373,9 @@ describe('Workshop rebaseline contract', () => {
       ...input.database,
       journalRows: targetJournal,
       catalogManifestSha256: 'target-catalog',
-      catalogTableCount: 42,
+      catalogTableCount: 44,
       catalogObjectCount: 380,
+      businessRowCount: 0,
     };
     const targetWithEmptyStorage = evaluateWorkshopRebaselineGates(
       previewTarget,
@@ -392,14 +395,51 @@ describe('Workshop rebaseline contract', () => {
       blockers: [],
     });
 
-    const incompleteRegistry = evaluateWorkshopRebaselineGates(
+    const currentTargetWithBusinessData = evaluateWorkshopRebaselineGates(
       previewTarget,
-      gateInput({ database: targetDatabase }),
+      gateInput({
+        database: {
+          ...targetDatabase,
+          businessRowCount: 12,
+        },
+        cloudflare: {
+          activeWorkflowCount: 0,
+          workerDeploymentCompatible: false,
+        },
+      }),
     );
-    expect(incompleteRegistry.state).toBe('unsafe');
-    expect(incompleteRegistry.blockers).toContain(
-      'REBASELINE_INTERMEDIATE_STATE_UNSAFE',
+    expect(currentTargetWithBusinessData).toEqual({
+      lineage: 'current-target',
+      state: 'not-started',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+
+    const currentTargetAfterPurge = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        database: {
+          ...targetDatabase,
+          businessRowCount: 12,
+        },
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+        control: {
+          ...input.control,
+          present: true,
+          databaseDefaultReadOnly: 'on',
+        },
+      }),
     );
+    expect(currentTargetAfterPurge).toEqual({
+      lineage: 'current-target',
+      state: 'purge-complete',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
   });
 
   it('allows only stored R2 subsets while resuming a purge', () => {
