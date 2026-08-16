@@ -3782,6 +3782,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.administration.server', to: 'workshop.database.schema' },
   { from: 'workshop.administration.server', to: 'workshop.database.server' },
   { from: 'workshop.administration.server', to: 'workshop.publication.domain' },
+  { from: 'workshop.administration.server', to: 'workshop.publication.server' },
   { from: 'workshop.administration.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.identity.server', to: 'workshop.identity.domain' },
   { from: 'workshop.identity.server', to: 'workshop.content.domain' },
