@@ -114,8 +114,14 @@ describe('character portrait thumbnail prefetch', () => {
       width: 384,
       height: 576,
     }).src;
-    expect(otherDecodedResource).not.toBe(previewResources[0]);
-    recordDecodedImageHandoff(firstPortraitUrl, otherDecodedResource);
+    const absoluteOtherDecodedResource = new URL(
+      otherDecodedResource,
+      window.location.href,
+    ).href;
+    expect(absoluteOtherDecodedResource).not.toBe(
+      new URL(previewResources[0]!, window.location.href).href,
+    );
+    recordDecodedImageHandoff(firstPortraitUrl, absoluteOtherDecodedResource);
 
     prefetchCleanups.push(prefetchCharacterPortraitThumbnails(recordedPortraits)!);
 
@@ -141,7 +147,10 @@ describe('character portrait thumbnail prefetch', () => {
       width: 256,
       height: 384,
     }).src;
-    recordDecodedImageHandoff(recordedPortraitUrl, previewResource);
+    recordDecodedImageHandoff(
+      recordedPortraitUrl,
+      new URL(previewResource, window.location.href).href,
+    );
 
     prefetchCleanups.push(prefetchCharacterPortraitThumbnails(recordedPortraits)!);
 

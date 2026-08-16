@@ -13,6 +13,16 @@ import { resolvePortraitPreviewImage } from './portrait-preview-image';
 const pendingThumbnails = new Map<string, HTMLImageElement>();
 const prefetchedThumbnails = new Set<string>();
 
+function isSameBrowserResource(
+  resourceUrl: string | undefined,
+  expectedResourceUrl: string,
+) {
+  if (!resourceUrl) return false;
+
+  return new URL(resourceUrl, window.location.href).href
+    === new URL(expectedResourceUrl, window.location.href).href;
+}
+
 function uniqueCharacterPortraits(portraits: CharacterPortraits) {
   const uniquePortraits = new Map<string, PortraitAsset>();
 
@@ -43,7 +53,10 @@ export function prefetchCharacterPortraitThumbnails(
       const previewImage = resolvePortraitPreviewImage(candidate);
       if (!previewImage) continue;
       if (
-        decodedImageHandoffFor(previewImage.sourceUrl) !== previewImage.resourceUrl
+        !isSameBrowserResource(
+          decodedImageHandoffFor(previewImage.sourceUrl),
+          previewImage.resourceUrl,
+        )
         && !prefetchedThumbnails.has(previewImage.resourceUrl)
         && !pendingThumbnails.has(previewImage.resourceUrl)
       ) {
