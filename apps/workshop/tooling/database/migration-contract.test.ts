@@ -95,14 +95,24 @@ afterEach(() => {
 });
 
 describe('Workshop migration plan contract', () => {
-  it('accepts the committed rebaseline pair', () => {
+  it('accepts the committed migration plan', () => {
     const plan = readWorkshopMigrationPlan();
 
     expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       { tag: baselineTags[0], phase: 'baseline' },
       { tag: baselineTags[1], phase: 'integrity' },
     ]);
-    expect(plan).toHaveLength(2);
+    expect(plan.map(({ phase }) => phase)).toEqual([
+      'baseline',
+      'integrity',
+      'expand',
+      'backfill',
+      'validate',
+      'contract',
+      'backfill',
+      'validate',
+      'contract',
+    ]);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);
   });

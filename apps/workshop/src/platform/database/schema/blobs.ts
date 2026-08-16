@@ -500,10 +500,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
         ((${table.referenceCount} = 0) = (${table.unreferencedAt} is not null))
       ))
       and (${table.state} = 'active' or ${table.referenceCount} = 0)
-      and (${table.mutableReferenceCount} = 0 or ${table.quotaReleasedAt} is null)
-      and (${table.referenceCount} = 0
-        or ${table.mutableReferenceCount} > 0
-        or ${table.quotaReleasedAt} is not null)`,
+      and (${table.mutableReferenceCount} = 0 or ${table.quotaReleasedAt} is null)`,
   ),
   check(
     'workshop_private_images_deletion_shape',

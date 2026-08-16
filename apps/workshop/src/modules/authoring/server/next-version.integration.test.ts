@@ -342,7 +342,7 @@ async function seedActivePrivateImage(): Promise<void> {
     await database.query(`
       update workshop_profile_usage
       set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
-          private_blob_bytes = private_blob_bytes + 4096
+          unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
       where profile_id = $2
     `, [4096, ids.owner]);
     await database.query(`
@@ -480,13 +480,13 @@ describe('Workshop next-version Draft persistence', () => {
       content_envelope: unknown;
       content_hash: string;
       payload_bytes: bigint;
-      mutable_draft_bytes: bigint;
-      private_blob_bytes: bigint;
+      unpublished_content_bytes: bigint;
+      unpublished_private_blob_bytes: bigint;
       private_blob_reserved_bytes: bigint;
     }>(`
       select workflow.base_release_id, draft.content_envelope, draft.content_hash,
         draft.payload_bytes,
-        usage.mutable_draft_bytes, usage.private_blob_bytes, usage.private_blob_reserved_bytes
+        usage.unpublished_content_bytes, usage.unpublished_private_blob_bytes, usage.private_blob_reserved_bytes
       from workshop_package_version_workflows workflow
       join workshop_authoring_drafts draft on draft.work_item_id = workflow.work_item_id
       join workshop_profile_usage usage on usage.profile_id = $2
@@ -518,8 +518,8 @@ describe('Workshop next-version Draft persistence', () => {
         },
       },
     });
-    expect(Number(row.mutable_draft_bytes)).toBe(Number(row.payload_bytes));
-    expect(Number(row.private_blob_bytes)).toBe(0);
+    expect(Number(row.unpublished_content_bytes)).toBe(Number(row.payload_bytes));
+    expect(Number(row.unpublished_private_blob_bytes)).toBe(0);
     expect(Number(row.private_blob_reserved_bytes)).toBe(0);
     await expect(database.query(
       'select 1 from workshop_draft_private_image_references where draft_id = $1',
@@ -918,11 +918,15 @@ describe('Workshop next-version Draft persistence', () => {
       },
     ))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
 
-    await database.query(`
-      insert into workshop_package_version_workflows (
-        work_item_id, package_record_id, status, created_by_profile_id
-      ) values ($1, $2, 'draft', $3)
-    `, [ids.activeWorkItem, ids.packageRecord, ids.owner]);
+    await expect(inTransaction((transaction) => persistence.createNextVersionDraft(
+      transaction,
+      {
+        actor: owner,
+        packageRecordId: ids.packageRecord,
+        workItemId: ids.activeWorkItem,
+        draftId: ids.draft,
+      },
+    ))).resolves.toMatchObject({ ok: true });
     const service = createWorkshopAuthoringService(
       persistence,
       () => ids.workItem,
@@ -985,8 +989,8 @@ describe('Workshop next-version Draft persistence', () => {
     } finally {
       await database.exec('set session_replication_role = origin');
     }
-    const usageBefore = await database.query<{ mutable_draft_bytes: bigint }>(`
-      select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
+    const usageBefore = await database.query<{ unpublished_content_bytes: bigint }>(`
+      select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
     `, [ids.owner], { rowMode: 'object' });
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
     const service = createWorkshopAuthoringService(
@@ -1007,11 +1011,11 @@ describe('Workshop next-version Draft persistence', () => {
     await expect(database.query(
       'select 1 from workshop_authoring_drafts',
     )).resolves.toMatchObject({ rows: [] });
-    const usageAfter = await database.query<{ mutable_draft_bytes: bigint }>(`
-      select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
+    const usageAfter = await database.query<{ unpublished_content_bytes: bigint }>(`
+      select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
     `, [ids.owner], { rowMode: 'object' });
-    expect(usageAfter.rows[0]?.mutable_draft_bytes).toBe(
-      usageBefore.rows[0]?.mutable_draft_bytes,
+    expect(usageAfter.rows[0]?.unpublished_content_bytes).toBe(
+      usageBefore.rows[0]?.unpublished_content_bytes,
     );
   });
 

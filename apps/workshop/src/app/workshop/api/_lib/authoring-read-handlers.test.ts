@@ -161,7 +161,7 @@ describe('Workshop authoring read HTTP handlers', () => {
 
     expect(authenticatedResponse.status).toBe(200);
     await expect(authenticatedResponse.json()).resolves.toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         packages: [],
         permissions: { canCreateMod: true, canCreateDlc: false },

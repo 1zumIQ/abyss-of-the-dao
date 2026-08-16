@@ -91,28 +91,28 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
     () => workshopPublisherProfiles.profileId,
     { onDelete: 'cascade' },
   ),
-  mutableDraftBytes: bigint('mutable_draft_bytes', { mode: 'number' }).notNull().default(0),
-  privateBlobBytes: bigint('private_blob_bytes', { mode: 'number' }).notNull().default(0),
+  unpublishedContentBytes: bigint('unpublished_content_bytes', { mode: 'number' })
+    .notNull()
+    .default(0),
+  unpublishedPrivateBlobBytes: bigint('unpublished_private_blob_bytes', { mode: 'number' })
+    .notNull()
+    .default(0),
   privateBlobReservedBytes: bigint('private_blob_reserved_bytes', { mode: 'number' })
     .notNull()
     .default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
   check(
-    'workshop_profile_usage_mutable_draft_bytes_range',
-    sql`${table.mutableDraftBytes} between 0 and 8388608`,
-  ),
-  check(
-    'workshop_profile_usage_private_blob_bytes_range',
-    sql`${table.privateBlobBytes} between 0 and 134217728`,
-  ),
-  check(
     'workshop_profile_usage_private_blob_reserved_bytes_range',
     sql`${table.privateBlobReservedBytes} between 0 and 134217728`,
   ),
   check(
-    'workshop_profile_usage_private_blob_total_range',
-    sql`${table.privateBlobBytes} + ${table.privateBlobReservedBytes} <= 134217728`,
+    'workshop_profile_usage_unpublished_content_bytes_range',
+    jsSafeNonnegativeIntegerCheck(table.unpublishedContentBytes),
+  ),
+  check(
+    'workshop_profile_usage_unpublished_private_blob_bytes_range',
+    jsSafeNonnegativeIntegerCheck(table.unpublishedPrivateBlobBytes),
   ),
 ]);
 

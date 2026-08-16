@@ -41,6 +41,7 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
   workshopSubmissionLineage,
+  workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 
 import { publicationCanonicalIdentity } from '../canonical';
@@ -1042,16 +1043,25 @@ export async function completeFinalization(
   )).for('update');
   if (!workflow) return failure('not_found');
 
+  const [quotaAllocation] = await transaction.select({
+    workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+  }).from(workshopUnpublishedQuotaAllocations).where(eq(
+    workshopUnpublishedQuotaAllocations.packageRecordId,
+    release.sourceLineage.packageRecordId,
+  )).for('update');
+
   if (publication.status === 'succeeded') {
     return attempt.status === 'succeeded'
       && workflow.status === 'published'
       && sourcePackage.firstPublishedAt !== null
+      && quotaAllocation === undefined
       ? success(Object.freeze({ releaseId: release.releaseId, changed: false }))
       : failure('data_integrity');
   }
   if (
     sourcePackage.deletedAt !== null
     || workflow.status !== 'publishing'
+    || quotaAllocation?.workItemId !== workflow.workItemId
   ) return failure('state_conflict');
   if (
     !exactFence(publication, record.fence)
@@ -1108,7 +1118,19 @@ export async function completeFinalization(
     eq(workshopPublicationAttempts.workflowRunId, record.fence.workflowRunId),
     eq(workshopPublicationAttempts.generation, record.fence.generation),
   )).returning({ attemptId: workshopPublicationAttempts.attemptId });
-  if (!packageUpdated || !workflowUpdated || !publicationUpdated || !attemptUpdated) {
+  const [quotaReleased] = await transaction.delete(
+    workshopUnpublishedQuotaAllocations,
+  ).where(and(
+    eq(workshopUnpublishedQuotaAllocations.packageRecordId, lineage.packageRecordId),
+    eq(workshopUnpublishedQuotaAllocations.workItemId, lineage.workItemId),
+  )).returning({ packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId });
+  if (
+    !packageUpdated
+    || !workflowUpdated
+    || !publicationUpdated
+    || !attemptUpdated
+    || !quotaReleased
+  ) {
     throw new Error('Workshop publication finalization lost a locked invariant');
   }
   return success(Object.freeze({ releaseId: release.releaseId, changed: true }));

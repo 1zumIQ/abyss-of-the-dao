@@ -75,6 +75,18 @@ describe('Workshop authoring failure presentation', () => {
       '操作失败',
     )).toBe('操作失败');
   });
+
+  it.each([
+    ['MUTABLE_DRAFT_QUOTA_EXCEEDED', '未发布内容额度'],
+    ['PRIVATE_BLOB_QUOTA_EXCEEDED', '图片空间'],
+    ['SOURCE_SIZE_EXCEEDED', '原始图片文件'],
+    ['NORMALIZED_SIZE_EXCEEDED', '规范化后的文件'],
+  ])('distinguishes the %s quota or size failure', (code, visibleGuidance) => {
+    expect(presentWorkshopAuthoringFailure(
+      new WorkshopAuthoringApiError(413, code, 'private server detail'),
+      '操作未完成',
+    )).toContain(visibleGuidance);
+  });
 });
 
 describe('Workshop authoring validation client', () => {

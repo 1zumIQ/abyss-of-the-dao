@@ -1,12 +1,12 @@
 import type {
-  WorkshopAuthoringDashboardV1,
+  WorkshopAuthoringDashboardV2,
 } from './dashboard';
 
 export type AuthoringDashboardInitialState =
   | Readonly<{
       kind: 'ready';
       sessionKey: string;
-      dashboard: WorkshopAuthoringDashboardV1;
+      dashboard: WorkshopAuthoringDashboardV2;
     }>
   | Readonly<{
       kind: 'unauthenticated';

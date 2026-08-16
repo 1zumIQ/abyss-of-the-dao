@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createUnprovisionedAuthoringDashboard,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringDashboardSchemaV2,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
@@ -27,6 +27,7 @@ import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
+  workshopAuthoringDashboardResponse,
   workshopAuthoringDataResponse,
   workshopAuthoringHttpFailure,
   workshopAuthoringHttpError,
@@ -159,16 +160,15 @@ export function createWorkshopAuthoringReadHttpHandlers(
           request,
           dependencies.environment,
         )) {
-          return workshopAuthoringDataResponse(
-            workshopAuthoringDashboardSchemaV1,
+          return workshopAuthoringDashboardResponse(
             createUnprovisionedAuthoringDashboard(),
           );
         }
         return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
       }
-      const parsed = workshopAuthoringDashboardSchemaV1.safeParse(result);
+      const parsed = workshopAuthoringDashboardSchemaV2.safeParse(result);
       return parsed.success
-        ? workshopAuthoringDataResponse(workshopAuthoringDashboardSchemaV1, parsed.data)
+        ? workshopAuthoringDashboardResponse(parsed.data)
         : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(

@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import {
   createUnprovisionedAuthoringDashboard,
-  workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringDashboardSchemaV2,
 } from '@/modules/authoring/domain';
 import {
   getWorkshopAuthoringRuntime,
@@ -60,7 +60,7 @@ export const loadAuthoringDashboard = privateWorkshopPageLoader(cache(async () =
     authoringRuntime().readModelRequestService.getDashboard(
       await pageRequest('/workshop/dashboard'),
     ),
-    workshopAuthoringDashboardSchemaV1,
+    workshopAuthoringDashboardSchemaV2,
   )
 )));
 
@@ -70,7 +70,7 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
     const [dashboard, sessionKey] = await Promise.all([
       readOptional(
         authoringRuntime().readModelRequestService.getDashboard(request),
-        workshopAuthoringDashboardSchemaV1,
+        workshopAuthoringDashboardSchemaV2,
       ),
       readWorkshopSessionKey(request),
     ]);

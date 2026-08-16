@@ -478,8 +478,7 @@ async function lockUsage(
 ) {
   const [usage] = await transaction
     .select({
-      mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
-      privateBlobBytes: workshopProfileUsage.privateBlobBytes,
+      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     })
     .from(workshopProfileUsage)
@@ -490,7 +489,7 @@ async function lockUsage(
 
 type LockedUsageLedger = Readonly<{
   profileId: string;
-  privateBlobBytes: number;
+  unpublishedPrivateBlobBytes: number;
   privateBlobReservedBytes: number;
 }>;
 
@@ -503,7 +502,7 @@ async function lockUsageLedgers(
   const usages = await transaction
     .select({
       profileId: workshopProfileUsage.profileId,
-      privateBlobBytes: workshopProfileUsage.privateBlobBytes,
+      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     })
     .from(workshopProfileUsage)
@@ -708,7 +707,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
 
       if (
-        usage.privateBlobBytes
+        usage.unpublishedPrivateBlobBytes
           + usage.privateBlobReservedBytes
           + record.reservedBytes
         > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES
@@ -1305,7 +1304,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       }
       const nextReserved = usage.privateBlobReservedBytes
         - releasedNormalizationHeadroom;
-      const nextPrivate = usage.privateBlobBytes + object.byteLength;
+      const nextPrivate = usage.unpublishedPrivateBlobBytes + object.byteLength;
       if (nextPrivate + nextReserved > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES) {
         return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       }
@@ -1324,7 +1323,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       if (!activated) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       await transaction.update(workshopProfileUsage).set({
         privateBlobReservedBytes: nextReserved,
-        privateBlobBytes: nextPrivate,
+        unpublishedPrivateBlobBytes: nextPrivate,
         updatedAt: record.completedAt,
       }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
       const [ready] = await transaction.update(workshopImageUploadIntents).set({
@@ -2028,16 +2027,16 @@ export function createDrizzleWorkshopImageAssetPersistence(
           && object.quotaReleasedAt === null
         ) {
           const usage = ledgers.get(object.ownerProfileId);
-          if (!usage || usage.privateBlobBytes < object.byteLength) {
+          if (!usage || usage.unpublishedPrivateBlobBytes < object.byteLength) {
             throw new Error('Workshop private image usage ledger is inconsistent');
           }
-          const nextPrivateBlobBytes = usage.privateBlobBytes - object.byteLength;
+          const nextPrivateBlobBytes = usage.unpublishedPrivateBlobBytes - object.byteLength;
           await transaction.update(workshopProfileUsage).set({
-            privateBlobBytes: nextPrivateBlobBytes,
+            unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
             updatedAt: record.now,
           }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
           updateLockedUsage(ledgers, object.ownerProfileId, {
-            privateBlobBytes: nextPrivateBlobBytes,
+            unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
             privateBlobReservedBytes: usage.privateBlobReservedBytes,
           });
           await transaction.update(workshopPrivateImageObjects).set({
@@ -2192,7 +2191,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
           updatedAt: record.completedAt,
         }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
         updateLockedUsage(ledgers, intent.ownerProfileId, {
-          privateBlobBytes: usage.privateBlobBytes,
+          unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes,
           privateBlobReservedBytes: nextReservedBytes,
         });
       }

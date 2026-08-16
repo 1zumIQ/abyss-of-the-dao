@@ -99,7 +99,7 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ASSET_PATH_CONFLICT: 'The requested Workshop asset path is already in use',
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop asset references could not be parsed safely',
   AUTHORING_SECTION_TOO_LARGE: 'The Workshop authoring section exceeds its content size limit',
-  MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
+  MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher unpublished content quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
   PACKAGE_RELEASE_DATA_INVALID: 'The latest Workshop release is invalid',

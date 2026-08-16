@@ -220,7 +220,7 @@ async function seedReadyPrivateImage(input: Readonly<{
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes
           - ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES},
-        private_blob_bytes = private_blob_bytes + ${NORMALIZED_BYTES}
+        unpublished_private_blob_bytes = unpublished_private_blob_bytes + ${NORMALIZED_BYTES}
     where profile_id = '${input.ownerProfileId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
@@ -336,7 +336,7 @@ describe('DLC private image reference lock order', () => {
     expect(queryLog[ownerUsageLockIndex]?.params).toEqual([profileId, otherProfileId]);
 
     await expect(database.query(`
-      select profile_id, private_blob_bytes, private_blob_reserved_bytes
+      select profile_id, unpublished_private_blob_bytes, private_blob_reserved_bytes
       from workshop_profile_usage
       where profile_id in ($1, $2)
       order by profile_id
@@ -344,12 +344,12 @@ describe('DLC private image reference lock order', () => {
       rows: [
         {
           profile_id: profileId,
-          private_blob_bytes: NORMALIZED_BYTES,
+          unpublished_private_blob_bytes: NORMALIZED_BYTES,
           private_blob_reserved_bytes: SOURCE_BYTES,
         },
         {
           profile_id: otherProfileId,
-          private_blob_bytes: 0,
+          unpublished_private_blob_bytes: 0,
           private_blob_reserved_bytes: SOURCE_BYTES,
         },
       ],

@@ -519,7 +519,7 @@ async function seedDashboard(): Promise<void> {
     ]);
     await database.query(`
       insert into workshop_profile_usage (
-        profile_id, mutable_draft_bytes, private_blob_bytes,
+        profile_id, unpublished_content_bytes, unpublished_private_blob_bytes,
         private_blob_reserved_bytes
       ) values ($1, 4096, 8192, 1024), ($2, 0, 0, 0)
     `, [ids.owner, ids.admin]);
@@ -784,8 +784,8 @@ describe('Workshop authoring private read models', () => {
 
     expect(dashboard.permissions).toEqual({ canCreateMod: true, canCreateDlc: false });
     expect(dashboard.usage).toMatchObject({
-      mutableDraftBytes: 4096,
-      privateBlobBytes: 8192,
+      unpublishedContentBytes: 4096,
+      unpublishedPrivateBlobBytes: 8192,
       privateBlobReservedBytes: 1024,
       privateBlobUsedBytes: 9216,
     });

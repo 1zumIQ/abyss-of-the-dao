@@ -26,7 +26,19 @@ export async function verifyNormalizedPublicationImage(
   bytes: Uint8Array,
   rawExpected: NormalizedPrivateImageMetadataV1,
 ): Promise<void> {
-  const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
+  // Publication ledgers and current image metadata carry presentation fields
+  // in addition to this immutable binary identity. Project the verifier-owned
+  // contract explicitly so strict boundary decoding cannot reject valid V2
+  // metadata or accidentally make those presentation fields authoritative.
+  const parsed = normalizedPrivateImageMetadataSchemaV1.safeParse({
+    normalizerVersion: rawExpected.normalizerVersion,
+    blobId: rawExpected.blobId,
+    sha256: rawExpected.sha256,
+    mimeType: rawExpected.mimeType,
+    width: rawExpected.width,
+    height: rawExpected.height,
+    byteLength: rawExpected.byteLength,
+  });
   if (!parsed.success) fail(parsed.error);
   const expected = parsed.data;
   if (

@@ -43,6 +43,11 @@ beforeEach(async () => {
       '${draftId}', '${workItemId}', '{"schemaVersion":1,"data":{}}', '${'c'.repeat(64)}', 29,
       '${profileId}', '${profileId}'
     );
+    insert into workshop_unpublished_quota_allocations (
+      package_record_id, work_item_id, content_owner_profile_id, content_bytes
+    ) values (
+      '${packageRecordId}', '${workItemId}', '${profileId}', 29
+    );
   `);
 });
 
@@ -55,7 +60,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(2);
+    expect(migrations.rows[0]?.count).toBe(9);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -367,6 +372,9 @@ describe('Workshop PostgreSQL foundation', () => {
           content_hash = '${'d'.repeat(64)}', payload_bytes = 45,
           updated_at = updated_at + interval '1 second'
       where draft_id = '${draftId}';
+      update workshop_unpublished_quota_allocations
+      set content_bytes = 45
+      where package_record_id = '${packageRecordId}';
       insert into workshop_authoring_draft_slices (
         draft_id, draft_revision, kind, item_key,
         value_envelope, value_hash, value_bytes, updated_at
@@ -519,7 +527,8 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 1024, private_blob_bytes = 4096
+      set private_blob_reserved_bytes = 1024,
+          unpublished_private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -605,6 +614,11 @@ describe('Workshop PostgreSQL foundation', () => {
         '${otherDraftId}', '${otherWorkItemId}', '{"schemaVersion":1,"data":{}}',
         '${'8'.repeat(64)}', 29, '${profileId}', '${profileId}'
       );
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values (
+        '${otherPackageRecordId}', '${otherWorkItemId}', '${profileId}', 29
+      );
     `);
     await expect(database.exec(`
       insert into workshop_draft_private_image_references (
@@ -612,7 +626,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '${otherDraftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}'
       )
-    `)).rejects.toThrow('draft does not belong to package');
+    `)).rejects.toThrow('current editable allocation');
 
     await expect(database.exec(`
       update workshop_draft_private_image_references
@@ -635,12 +649,13 @@ describe('Workshop PostgreSQL foundation', () => {
       where draft_id = '${draftId}' and asset_id = '${assetId}';
     `);
     const released = await database.query<{
-      private_blob_bytes: number;
+      unpublished_private_blob_bytes: number;
       reference_count: number;
       mutable_reference_count: number;
       quota_released_at: Date | null;
     }>(`
-      select usage.private_blob_bytes::int, object.reference_count::int,
+      select usage.unpublished_private_blob_bytes::int,
+             object.reference_count::int,
              object.mutable_reference_count::int, object.quota_released_at
       from workshop_profile_usage as usage
       join workshop_private_image_objects as object
@@ -648,7 +663,7 @@ describe('Workshop PostgreSQL foundation', () => {
       where object.private_object_id = $1
     `, [privateObjectId]);
     expect(released.rows).toEqual([{
-      private_blob_bytes: 0,
+      unpublished_private_blob_bytes: 0,
       reference_count: 0,
       mutable_reference_count: 0,
       quota_released_at: expect.any(Date),
@@ -662,7 +677,7 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
-    `)).rejects.toThrow('quota is insufficient for re-reference');
+    `)).rejects.toThrow('Workshop private image quota is exhausted');
     await database.exec(`
       update workshop_profile_usage set private_blob_reserved_bytes = 1024
       where profile_id = '${profileId}';
@@ -671,12 +686,13 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}');
     `);
     const reReferenced = await database.query<{
-      private_blob_bytes: number;
+      unpublished_private_blob_bytes: number;
       reference_count: number;
       mutable_reference_count: number;
       quota_released_at: Date | null;
     }>(`
-      select usage.private_blob_bytes::int, object.reference_count::int,
+      select usage.unpublished_private_blob_bytes::int,
+             object.reference_count::int,
              object.mutable_reference_count::int, object.quota_released_at
       from workshop_profile_usage as usage
       join workshop_private_image_objects as object
@@ -684,7 +700,7 @@ describe('Workshop PostgreSQL foundation', () => {
       where object.private_object_id = $1
     `, [privateObjectId]);
     expect(reReferenced.rows).toEqual([{
-      private_blob_bytes: 4096,
+      unpublished_private_blob_bytes: 4096,
       reference_count: 1,
       mutable_reference_count: 1,
       quota_released_at: null,
@@ -749,9 +765,10 @@ describe('Workshop PostgreSQL foundation', () => {
 
     await expect(database.exec(`
       update workshop_profile_usage
-      set private_blob_bytes = 134217728, private_blob_reserved_bytes = 1
+      set unpublished_private_blob_bytes = 134217728,
+          private_blob_reserved_bytes = 1
       where profile_id = '${profileId}'
-    `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
+    `)).rejects.toThrow('Workshop private image quota is exhausted');
   });
 
   it('enforces bounded upload retention and immutable reservation facts', async () => {
@@ -872,7 +889,8 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 2048, private_blob_bytes = 2048
+      set private_blob_reserved_bytes = 2048,
+          unpublished_private_blob_bytes = 2048
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -1049,13 +1067,14 @@ describe('Workshop PostgreSQL foundation', () => {
     const cleanupLedger = await database.query<{
       state: string;
       reserved_bytes: number;
-      private_blob_bytes: number;
+      unpublished_private_blob_bytes: number;
       private_blob_reserved_bytes: number;
       reconciled_at: Date | null;
       delete_next_attempt_at: Date | null;
     }>(`
       select object.state, intent.reserved_bytes::int,
-             usage.private_blob_bytes::int, usage.private_blob_reserved_bytes::int,
+             usage.unpublished_private_blob_bytes::int,
+             usage.private_blob_reserved_bytes::int,
              object.reconciled_at, object.delete_next_attempt_at
       from workshop_private_image_objects as object
       join workshop_image_upload_intents as intent
@@ -1067,7 +1086,7 @@ describe('Workshop PostgreSQL foundation', () => {
     expect(cleanupLedger.rows).toEqual([{
       state: 'abandoned',
       reserved_bytes: 4096,
-      private_blob_bytes: 0,
+      unpublished_private_blob_bytes: 0,
       private_blob_reserved_bytes: 6144,
       reconciled_at: null,
       delete_next_attempt_at: expect.any(Date),

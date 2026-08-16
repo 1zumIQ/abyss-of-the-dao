@@ -327,6 +327,17 @@ select
   '${ids.profile}'::uuid
 from payload;
 
+insert into workshop_unpublished_quota_allocations (
+  package_record_id, work_item_id, content_owner_profile_id, content_bytes
+)
+select
+  '${ids.packageRecord}'::uuid,
+  '${ids.workItem}'::uuid,
+  '${ids.profile}'::uuid,
+  draft.payload_bytes
+from workshop_authoring_drafts as draft
+where draft.draft_id = '${ids.draft}'::uuid;
+
 create table ${scratchRelation}
   (like workshop_authoring_drafts including all);
 insert into ${scratchRelation}
@@ -447,6 +458,18 @@ set
   )
 where draft_id = '${ids.draft}'::uuid
   and revision = 0;
+
+update workshop_unpublished_quota_allocations as allocation
+set
+  content_bytes = draft.payload_bytes,
+  updated_at = greatest(
+    allocation.updated_at + interval '1 microsecond',
+    statement_timestamp()
+  )
+from workshop_authoring_drafts as draft
+where allocation.package_record_id = '${ids.packageRecord}'::uuid
+  and draft.draft_id = '${ids.draft}'::uuid
+  and draft.revision = 1;
 
 insert into workshop_authoring_draft_slices (
   draft_id, draft_revision, kind, item_key,

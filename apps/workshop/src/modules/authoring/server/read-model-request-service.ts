@@ -7,7 +7,7 @@ import {
 import {
   workshopDraftIdSchema,
   type WorkshopAuthoringAssetsReadModelV1,
-  type WorkshopAuthoringDashboardV1,
+  type WorkshopAuthoringDashboardV2,
   type WorkshopAuthoringEditorBasicV1,
   type WorkshopAuthoringEditorReadModelV1,
   type WorkshopAuthoringEditorRelationsV1,
@@ -36,7 +36,7 @@ export type WorkshopAuthoringReadModelRequestService = Readonly<{
   getDashboard: (
     request: Request,
     environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopAuthoringDashboardV1 | null>;
+  ) => Promise<WorkshopAuthoringDashboardV2 | null>;
   getEditorShell: (
     request: Request,
     draftId: string,

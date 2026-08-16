@@ -10,7 +10,9 @@ import {
   deletedUnpublishedPackageSchemaV1,
   loadedAuthoringDraftSchemaV1,
   savedAuthoringDraftSchemaV1,
+  workshopAuthoringDashboardSchemaV2,
   workshopAuthoringErrorCodeSchema,
+  type WorkshopAuthoringDashboardV2,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
@@ -25,6 +27,7 @@ import {
 } from './http';
 
 export const WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 2 as const;
 
 const authoringTransportErrorCodeSchema = z.union([
   workshopApiJsonErrorCodeSchema,
@@ -83,6 +86,11 @@ export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvel
   deletedUnpublishedPackageSchemaV1,
 );
 
+export const workshopAuthoringDashboardHttpResponseSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
+  workshopAuthoringDashboardSchemaV2,
+);
+
 export const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   z.object({
@@ -114,7 +122,7 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   ASSET_PATH_CONFLICT: 'The requested Workshop draft asset path is already in use',
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop draft asset references could not be updated safely',
   AUTHORING_SECTION_TOO_LARGE: 'The Workshop authoring section exceeds its content size limit',
-  MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The Workshop mutable draft quota would be exceeded',
+  MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The Workshop unpublished content quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
   PACKAGE_RELEASE_DATA_INVALID: 'The Workshop release data is temporarily unavailable',
@@ -238,4 +246,17 @@ export function workshopAuthoringDataResponse<Data>(
     status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
+}
+
+export function workshopAuthoringDashboardResponse(
+  dashboard: WorkshopAuthoringDashboardV2,
+): Response {
+  return workshopBrowserJsonResponse(
+    workshopAuthoringDashboardHttpResponseSchemaV2,
+    {
+      schemaVersion: WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
+      data: dashboard,
+    },
+    { headers: WORKSHOP_API_NO_STORE_HEADERS },
+  );
 }

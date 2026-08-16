@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createUnprovisionedAuthoringDashboard,
-  workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringDashboardEnvelopeReaderSchema,
+  workshopAuthoringDashboardSchemaV2,
 } from './dashboard';
 
 describe('unprovisioned authoring dashboard', () => {
   it('strips same-version transport additions while keeping nested permissions strict', () => {
     const dashboard = createUnprovisionedAuthoringDashboard();
 
-    expect(workshopAuthoringDashboardSchemaV1.parse({
+    expect(workshopAuthoringDashboardSchemaV2.parse({
       ...dashboard,
       sameVersionAddition: true,
     })).toEqual(dashboard);
-    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+    expect(workshopAuthoringDashboardSchemaV2.safeParse({
       ...dashboard,
       permissions: {
         ...dashboard.permissions,
@@ -25,12 +26,41 @@ describe('unprovisioned authoring dashboard', () => {
   it('allows the first MOD mutation without pretending a profile already exists', () => {
     const dashboard = createUnprovisionedAuthoringDashboard();
 
-    expect(workshopAuthoringDashboardSchemaV1.parse(dashboard)).toEqual(dashboard);
+    expect(workshopAuthoringDashboardSchemaV2.parse(dashboard)).toEqual(dashboard);
     expect(dashboard).toMatchObject({
       permissions: { canCreateMod: true, canCreateDlc: false },
-      usage: { mutableDraftBytes: 0, privateBlobUsedBytes: 0 },
+      usage: { unpublishedContentBytes: 0, privateBlobUsedBytes: 0 },
       packages: [],
     });
+  });
+
+  it('migrates the supported V1 usage envelope and rejects unknown future versions', () => {
+    const current = createUnprovisionedAuthoringDashboard();
+    const legacyEnvelope = {
+      schemaVersion: 1,
+      data: {
+        ...current,
+        usage: {
+          mutableDraftBytes: 1024,
+          mutableDraftQuotaBytes: current.usage.unpublishedContentQuotaBytes,
+          privateBlobBytes: 2048,
+          privateBlobReservedBytes: 4096,
+          privateBlobUsedBytes: 6144,
+          privateBlobQuotaBytes: current.usage.privateBlobQuotaBytes,
+        },
+      },
+    };
+
+    expect(workshopAuthoringDashboardEnvelopeReaderSchema.parse(legacyEnvelope).usage)
+      .toMatchObject({
+        unpublishedContentBytes: 1024,
+        unpublishedPrivateBlobBytes: 2048,
+        privateBlobUsedBytes: 6144,
+      });
+    expect(workshopAuthoringDashboardEnvelopeReaderSchema.safeParse({
+      ...legacyEnvelope,
+      schemaVersion: 3,
+    }).success).toBe(false);
   });
 
   it('requires the minimal creator audit identity only on DLC cards', () => {
@@ -50,15 +80,15 @@ describe('unprovisioned authoring dashboard', () => {
       lastChangedAt: '2026-07-19T01:00:00.000Z',
     };
 
-    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+    expect(workshopAuthoringDashboardSchemaV2.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [basePackage],
     }).success).toBe(true);
-    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+    expect(workshopAuthoringDashboardSchemaV2.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{ ...basePackage, createdByProfileId: null }],
     }).success).toBe(false);
-    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+    expect(workshopAuthoringDashboardSchemaV2.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{
         ...basePackage,
@@ -86,13 +116,13 @@ describe('unprovisioned authoring dashboard', () => {
     };
 
     // Older responses without the additive field still decode.
-    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+    const legacy = workshopAuthoringDashboardSchemaV2.parse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [basePackage],
     });
     expect(legacy.packages[0]?.latestRejection).toBeNull();
 
-    const withRejection = workshopAuthoringDashboardSchemaV1.parse({
+    const withRejection = workshopAuthoringDashboardSchemaV2.parse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{
         ...basePackage,
@@ -107,7 +137,7 @@ describe('unprovisioned authoring dashboard', () => {
       decidedAt: '2026-07-18T01:00:00.000Z',
     });
 
-    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+    expect(workshopAuthoringDashboardSchemaV2.safeParse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{
         ...basePackage,
@@ -138,13 +168,13 @@ describe('unprovisioned authoring dashboard', () => {
       lastChangedAt: '2026-07-19T01:00:00.000Z',
     };
 
-    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+    const legacy = workshopAuthoringDashboardSchemaV2.parse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [basePackage],
     });
     expect(legacy.packages[0]?.thumbnailPreview).toBeNull();
 
-    const dashboard = workshopAuthoringDashboardSchemaV1.parse({
+    const dashboard = workshopAuthoringDashboardSchemaV2.parse({
       ...createUnprovisionedAuthoringDashboard(),
       packages: [{
         ...basePackage,

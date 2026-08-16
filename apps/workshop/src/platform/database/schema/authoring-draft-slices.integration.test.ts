@@ -50,31 +50,47 @@ beforeEach(async () => {
       last_known_username, last_known_display_name
     ) values ($1, $2, $3, 'snow', 'Snow')
   `, [profileId, `dsk_v1_${'b'.repeat(64)}`, publisherId]);
-  await database.query(`
-    insert into workshop_packages (
-      package_record_id, type, slug, owner_profile_id, publisher_id,
-      created_by_profile_id
-    ) values ($1, 'mod', 'snow', $2, $3, $2)
-  `, [packageRecordId, profileId, publisherId]);
-  await database.query(`
-    insert into workshop_package_version_workflows (
-      work_item_id, package_record_id, created_by_profile_id
-    ) values ($1, $2, $3)
-  `, [workItemId, packageRecordId, profileId]);
-  await database.query(`
-    insert into workshop_authoring_drafts (
-      draft_id, work_item_id, revision, content_envelope, content_hash,
-      payload_bytes, base_content_hash, base_payload_bytes,
-      created_by_profile_id, updated_by_profile_id
-    ) values ($1, $2, 0, $3::jsonb, $4, $5, $4, $5, $6, $6)
-  `, [
-    draftId,
-    workItemId,
-    JSON.stringify(base.envelope),
-    base.contentHash,
-    base.payloadBytes,
-    profileId,
-  ]);
+  await database.query(
+    'insert into workshop_profile_usage (profile_id) values ($1)',
+    [profileId],
+  );
+  await database.exec('begin');
+  try {
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id
+      ) values ($1, 'mod', 'snow', $2, $3, $2)
+    `, [packageRecordId, profileId, publisherId]);
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, created_by_profile_id
+      ) values ($1, $2, $3)
+    `, [workItemId, packageRecordId, profileId]);
+    await database.query(`
+      insert into workshop_authoring_drafts (
+        draft_id, work_item_id, revision, content_envelope, content_hash,
+        payload_bytes, base_content_hash, base_payload_bytes,
+        created_by_profile_id, updated_by_profile_id
+      ) values ($1, $2, 0, $3::jsonb, $4, $5, $4, $5, $6, $6)
+    `, [
+      draftId,
+      workItemId,
+      JSON.stringify(base.envelope),
+      base.contentHash,
+      base.payloadBytes,
+      profileId,
+    ]);
+    await database.query(`
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values ($1, $2, $3, $4)
+    `, [packageRecordId, workItemId, profileId, base.payloadBytes]);
+    await database.exec('commit');
+  } catch (error) {
+    await database.exec('rollback').catch(() => undefined);
+    throw error;
+  }
 });
 
 afterEach(async () => {
@@ -92,6 +108,11 @@ async function commitBasicRevision(): Promise<void> {
           updated_at = updated_at + interval '1 second'
       where draft_id = $1
     `, [draftId, current.contentHash, current.payloadBytes]);
+    await database.query(`
+      update workshop_unpublished_quota_allocations
+      set content_bytes = $2
+      where package_record_id = $1
+    `, [packageRecordId, current.payloadBytes]);
     await database.query(`
       insert into workshop_authoring_draft_slices (
         draft_id, draft_revision, kind, item_key, value_envelope,
@@ -129,23 +150,30 @@ async function expectDeferredCommitRejection(
 
 describe('Workshop Authoring Draft slice invariants', () => {
   it('initializes omitted base identity and rejects a mismatched explicit base', async () => {
-    await database.query(
-      'delete from workshop_authoring_drafts where draft_id = $1',
-      [draftId],
-    );
-    await database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, revision, content_envelope, content_hash,
-        payload_bytes, created_by_profile_id, updated_by_profile_id
-      ) values ($1, $2, 0, $3::jsonb, $4, $5, $6, $6)
-    `, [
-      draftId,
-      workItemId,
-      JSON.stringify(base.envelope),
-      base.contentHash,
-      base.payloadBytes,
-      profileId,
-    ]);
+    await database.exec('begin');
+    try {
+      await database.query(
+        'delete from workshop_authoring_drafts where draft_id = $1',
+        [draftId],
+      );
+      await database.query(`
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, revision, content_envelope, content_hash,
+          payload_bytes, created_by_profile_id, updated_by_profile_id
+        ) values ($1, $2, 0, $3::jsonb, $4, $5, $6, $6)
+      `, [
+        draftId,
+        workItemId,
+        JSON.stringify(base.envelope),
+        base.contentHash,
+        base.payloadBytes,
+        profileId,
+      ]);
+      await database.exec('commit');
+    } catch (error) {
+      await database.exec('rollback').catch(() => undefined);
+      throw error;
+    }
     const initialized = await database.query<{
       base_content_hash: string;
       base_payload_bytes: number;
@@ -159,26 +187,31 @@ describe('Workshop Authoring Draft slice invariants', () => {
       base_payload_bytes: base.payloadBytes,
     }]);
 
-    await database.query(
-      'delete from workshop_authoring_drafts where draft_id = $1',
-      [draftId],
-    );
-    await expect(database.query(`
-      insert into workshop_authoring_drafts (
-        draft_id, work_item_id, revision, content_envelope, content_hash,
-        payload_bytes, base_content_hash, base_payload_bytes,
-        created_by_profile_id, updated_by_profile_id
-      ) values ($1, $2, 0, $3::jsonb, $4, $5, $6, $7, $8, $8)
-    `, [
-      draftId,
-      workItemId,
-      JSON.stringify(base.envelope),
-      base.contentHash,
-      base.payloadBytes,
-      'f'.repeat(64),
-      base.payloadBytes + 1,
-      profileId,
-    ])).rejects.toThrow('base identity must equal its initial content identity');
+    await database.exec('begin');
+    try {
+      await database.query(
+        'delete from workshop_authoring_drafts where draft_id = $1',
+        [draftId],
+      );
+      await expect(database.query(`
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, revision, content_envelope, content_hash,
+          payload_bytes, base_content_hash, base_payload_bytes,
+          created_by_profile_id, updated_by_profile_id
+        ) values ($1, $2, 0, $3::jsonb, $4, $5, $6, $7, $8, $8)
+      `, [
+        draftId,
+        workItemId,
+        JSON.stringify(base.envelope),
+        base.contentHash,
+        base.payloadBytes,
+        'f'.repeat(64),
+        base.payloadBytes + 1,
+        profileId,
+      ])).rejects.toThrow('base identity must equal its initial content identity');
+    } finally {
+      await database.exec('rollback').catch(() => undefined);
+    }
   });
 
   it('keeps the base immutable and rejects a parent CAS without a slice', async () => {
@@ -206,6 +239,11 @@ describe('Workshop Authoring Draft slice invariants', () => {
             updated_at = updated_at + interval '1 second'
         where draft_id = $1
       `, [draftId, current.contentHash, current.payloadBytes]);
+      await database.query(`
+        update workshop_unpublished_quota_allocations
+        set content_bytes = $2
+        where package_record_id = $1
+      `, [packageRecordId, current.payloadBytes]);
     });
   });
 
