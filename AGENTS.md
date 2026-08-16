@@ -20,10 +20,11 @@
 - `tooling/*` is non-deployed. Catalog inputs and generated data belong to `packages/catalog-data`; Widget runtime and CDN tooling belong to `apps/scripts`.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Vercel builds and deployments must never publish CDN assets; only explicit `release:script:*` commands may do so.
 
-## Workshop database development
+## Workshop pre-launch versioning
 
-- Workshop has not launched; Wiki is the only live product surface. Until Workshop launches, its database may be cleared and rebaselined to keep schema iteration fast. Prefer one direct final-state schema over historical compatibility, staged rollout, grandfathering, or legacy-data backfills for undeployed Workshop changes.
-- Rebaseline the database in place: reuse the provisioned Neon Postgres database and R2 bucket rather than deleting or recreating those resources. Clearing a remote database or mutating R2 data remains a destructive external action and still requires explicit authorization.
+- Workshop has not launched; Wiki is the only live product surface. Until Workshop launches, versioned contracts produced and consumed exclusively within Workshop—including database schemas, persisted payloads, messages or events, and internal APIs—may be cleared or rebaselined with all producers and consumers updated together. For undeployed Workshop-only changes, keep one direct final-state contract instead of adding historical readers or migrations, dual-version paths, staged rollout, grandfathering, or legacy-data backfills.
+- This exception does not apply to any contract involving Wiki or another delivery unit, including cross-zone APIs and messages. Those contracts must continue to follow the schema-evolution and compatibility rules above.
+- Rebaseline the Workshop database in place: reuse the provisioned Neon Postgres database and R2 bucket rather than deleting or recreating those resources. Clearing a remote database or mutating R2 data remains a destructive external action and still requires explicit authorization.
 
 ## Implementation quality
 
