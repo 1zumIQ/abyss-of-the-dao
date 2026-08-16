@@ -251,6 +251,8 @@ export function evaluateWorkshopRebaselineGates(
   const targetCatalog = input.database.catalogManifestSha256
       === input.expected.targetCatalogManifestSha256
     && input.database.catalogTableCount === input.expected.targetCatalogTableCount;
+  const storageEmpty = input.storage.publicObjectCount === 0
+    && input.storage.privateObjectCount === 0;
   const emptyReset = input.database.journalRows.length === 0
     && input.database.catalogTableCount === 0
     && input.database.catalogObjectCount === 0;
@@ -259,6 +261,9 @@ export function evaluateWorkshopRebaselineGates(
       input.database.journalRows,
       input.expected.targetJournalRows,
     );
+  const resumableTargetPrefix = targetPrefix
+    && input.database.businessRowCount === 0
+    && storageEmpty;
   const resetSource = input.database.catalogObjectCount !== null
     && input.database.catalogObjectCount > 0
     && input.database.catalogTableCount !== null
@@ -267,14 +272,12 @@ export function evaluateWorkshopRebaselineGates(
       ? 'current-target'
       : emptyReset
         ? 'empty-reset-checkpoint'
-        : targetPrefix
+        : resumableTargetPrefix
           ? 'target-prefix-checkpoint'
           : resetSource
             ? 'reset-source'
             : 'unknown';
 
-  const storageEmpty = input.storage.publicObjectCount === 0
-    && input.storage.privateObjectCount === 0;
   let state: WorkshopRebaselineOperationalState = 'unsafe';
   if (lineage === 'reset-source') {
     state = storageEmpty

@@ -151,6 +151,26 @@ describe('Workshop rebaseline contract', () => {
     expect(result.blockers).toEqual([]);
   });
 
+  it('resets a populated target prefix instead of resuming the final migration', () => {
+    const input = gateInput();
+    const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
+      database: {
+        ...input.database,
+        journalRows: targetJournal.slice(0, 2),
+        catalogTableCount: 42,
+        catalogObjectCount: 414,
+        businessRowCount: 12,
+      },
+    }));
+
+    expect(result).toEqual({
+      lineage: 'reset-source',
+      state: 'not-started',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+  });
+
   it('treats an exact current target as idempotent read-only verification', () => {
     const input = gateInput();
     const result = evaluateWorkshopRebaselineGates(previewTarget, gateInput({
@@ -361,6 +381,35 @@ describe('Workshop rebaseline contract', () => {
     );
     expect(ownedReset).toMatchObject({
       lineage: 'empty-reset-checkpoint',
+      state: 'database-reset-checkpoint',
+      disposition: 'rebaseline-plan-ready',
+      blockers: [],
+    });
+
+    const ownedPrefix = evaluateWorkshopRebaselineGates(
+      previewTarget,
+      gateInput({
+        database: {
+          ...input.database,
+          journalRows: targetJournal.slice(0, 2),
+          catalogTableCount: 42,
+          catalogObjectCount: 414,
+          businessRowCount: 0,
+        },
+        storage: {
+          ...input.storage,
+          publicObjectCount: 0,
+          privateObjectCount: 0,
+        },
+        control: {
+          ...input.control,
+          present: true,
+          databaseDefaultReadOnly: 'on',
+        },
+      }),
+    );
+    expect(ownedPrefix).toMatchObject({
+      lineage: 'target-prefix-checkpoint',
       state: 'database-reset-checkpoint',
       disposition: 'rebaseline-plan-ready',
       blockers: [],
