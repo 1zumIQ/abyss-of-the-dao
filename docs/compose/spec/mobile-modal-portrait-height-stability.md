@@ -1,9 +1,9 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: delivered
+status: in-progress
 updated: 2026-08-16
-branch: dev-cf
-commits: af74514198fb5abf7086c79a14790691ea4bbc95
+branch: preview-cf
+commits:
 ---
 
 # 移动端画像切换弹窗合成稳定性
@@ -171,10 +171,11 @@ GPU task 共 `2042.329ms`、最大 `206.191ms`。CPU profile 还显示 modal 存
   静态 dimmer sibling：它不含动态子节点，backdrop parent 只负责 fixed stacking、事件和文档流；
   静止 modal 不建立恒等 transform 或整屏 bitmap。
 - 恢复“一个类型化高度值、一条普通画像时间线”，但不恢复 8 月 13 日的全子树继承成本。运行时验证表明
-  Chromium 会把 `inherits: false` 注册属性在 media 上的显式 `inherit` 计算为初始值，因此采用只跨一层
-  的窄继承：modal frame 插值，值只穿过结构性 detail wrapper 到 media；其他 modal 直系子树、detail
-  content 和 media 子节点立即重置该属性。media 后代继续从既有 size container / containing block
-  声明式推导。普通画像切换不得再
+  Chromium 会把 `inherits: false` 注册属性在 media 上的显式 `inherit` 计算为初始值，因此采用语义化的
+  窄继承：modal frame 插值；直属 media 可以直接消费，结构性 detail wrapper 只把值透传给其 media。
+  modal 的其他直系子树、detail 的非 media 内容和 media 子节点立即重置该属性。该边界不假定所有 modal
+  状态都具有 detail wrapper，media 后代继续从既有 size container / containing block 声明式推导。
+  普通画像切换不得再
   并行运行 frame/media/preview/rail 的独立 geometry transition；collapse/expand 保留当前独立 frame
   目标与视觉节奏，但同样不能把属性传播到整个内容子树。
 - media 与 content 分别拥有既有 `panel-soft` 和新增 `modal-canvas` 实心 backing；外层 modal 不再创建额外 `isolation`
@@ -229,6 +230,35 @@ GPU task 共 `2042.329ms`、最大 `206.191ms`。CPU profile 还显示 modal 存
 - 不以 UA、Android 版本、设备型号、GPU 品牌或 TauriTavern 名称做运行时特判；这些只允许作为测试元数据。
 - 不把 CDP LayerTree、CSS stacking、DOM 终态、模拟器 PASS 或 `img.decode()` 包装成目标真机最终合成结论。
 
+## [S7] 2026-08-16 Loading Portrait Regression Amendment
+
+当前 loading modal 仍渲染既有 `ProgressiveImage`、opening portrait、decoded handoff 与 portrait
+skeleton，但其 media 是 modal 的直接子节点。8 月 15 日为 resolved modal 增加的继承截断把“不是 detail
+wrapper 的 modal 直系子节点”全部重置为注册属性初始值，因而也误中了 loading media；移动端
+`height`/`max-height` 消费 `0px` 后，图片和 skeleton 虽仍在 DOM 中，却没有可呈现区域。
+
+本次修复必须把唯一高度 owner 与消费者边界表达为结构语义，而不是某一状态的 DOM 偶然形状：
+
+- `.c-character-modal` 继续是 `--modal-mobile-active-media-height` 的唯一权威来源；expanded、collapsed 与
+  比例切换继续复用现有宽度、画像比例、摘要窗口和 `dvh` cap 公式。
+- `.c-character-modal__media` 无论是 modal 直属子节点，还是位于结构性 detail wrapper 内，都是合法高度
+  consumer；detail wrapper 只负责透传，不拥有或重算高度。
+- controls、content、detail 的非 media 子树以及 media 内部图片/controls/fallback 子树停止继承，保留高度
+  插值期间避免无关深层样式重算的性能目标。
+- loading modal 继续复用 `getModalMediaStyle`、`ProgressiveImage`、opening image handoff 和现有 skeleton。
+  有 decoded handoff 时必须立即绘制画像；无 handoff、请求失败或无 portrait 元数据时，skeleton/fallback
+  必须占满同一非零 media 区域；resolved modal 接管后布局与图片保持连续。
+- 在既有 delayed-route paint E2E 上增加最小公开 loading portrait harness。门禁验证区域可见且非零、handoff
+  对最终像素有实际贡献、无 handoff/失败时 skeleton 真实占位，以及 resolved 接管；不读取自定义属性精确值，
+  不依赖私有 BEM 层级、内部 image layer marker 或硬编码设计尺寸。
+
+## [S8] 2026-08-16 Amendment Out of Scope
+
+- 不增加第二套高度公式、media style helper、同步动画轨道或 loading 专用硬编码尺寸。
+- 不移除注册属性、不禁用画像高度动画、不恢复全子树继承，也不改变桌面端、画像 URL、handoff、fallback、
+  thumbnail backing、variant/index 状态或 Android presented-pixel 门禁。
+- 不机械回滚 `af7451419` 或 `3f2a88dc6`，不改变 resolved modal、Gallery、路由或公开组件契约。
+
 ## Tasks
 
 - [x] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
@@ -243,3 +273,6 @@ GPU task 共 `2042.329ms`、最大 `206.191ms`。CPU profile 还显示 modal 存
 - [x] T10: 收敛画像与滚动锁热路径 — acceptance: 有界画像复用/预热覆盖录屏往返，thumbnail/preview 不制造重复同步工作，scroll lock 无空转 rAF，资源与交互契约不变 (covers: S5; depends: T8)
 - [x] T11: 完成分层验证 — acceptance: 定向测试、Pixel 10 前后 A/B、相关 typecheck/lint、`pnpm check` 与 Cloudflare build 通过；目标真机/WebView 未执行时明确保留对应边界 (covers: S5, S6; depends: T9, T10)
 - [x] T12: 独立审查并交付 — acceptance: fresh reviewer 审查规格符合性、正确性/维护性、测试 oracle 与证据边界；修复全部 finding 后回填 Report、commit range 与验证结果并提交最终文档 (covers: S5, S6; depends: T11)
+- [ ] T13: 建立 loading portrait 可观察回归门禁 — acceptance: delayed route 在当前坏实现上因零高度失败，并分别证明 decoded handoff 实际绘制、无 handoff/失败 fallback 占据可见区域、resolved 接管完成 (covers: S7)
+- [ ] T14: 收敛 modal 高度继承所有权边界 — acceptance: direct 与 detail-wrapped media 都消费同一 active height，只有无关内容和动态后代停止继承，expanded/collapsed、viewport cap、桌面与 Android 合成修复不变 (covers: S5, S7, S8; depends: T13)
+- [ ] T15: 完成分层验证与独立审查 — acceptance: 定向单元、typecheck、lint、受影响移动 E2E、`/v53` 真实截图检查和可用 Android 路径通过，fresh reviewer 无 critical finding；不可用环境明确记录 (covers: S7, S8; depends: T14)

@@ -21,6 +21,12 @@ import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);
+const portraitLoadingSkeleton = (
+  <LoadingSkeleton
+    className="c-loading-skeleton--modal-portrait"
+    data-testid="modal-loading-portrait-skeleton"
+  />
+);
 
 function modalLoadingInfoCardClassName(index: number) {
   if (index === 0) return 'c-info-grid__alias';
@@ -82,6 +88,7 @@ export function CharacterModalLoadingState({
           </div>
 
           <div
+            data-testid="modal-loading-portrait"
             className={[
               'c-character-modal__media',
               'c-character-modal__media--loading',
@@ -96,15 +103,11 @@ export function CharacterModalLoadingState({
                 handoff={image.handoff}
                 alt=""
                 className="c-character-modal__media-image--opening"
-                fallback={(
-                  <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
-                )}
-                loadingFallback={(
-                  <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
-                )}
+                fallback={portraitLoadingSkeleton}
+                loadingFallback={portraitLoadingSkeleton}
               />
             ) : (
-              <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
+              portraitLoadingSkeleton
             )}
           </div>
 
