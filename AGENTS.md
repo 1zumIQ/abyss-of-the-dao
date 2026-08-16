@@ -20,6 +20,11 @@
 - `tooling/*` is non-deployed. Catalog inputs and generated data belong to `packages/catalog-data`; Widget runtime and CDN tooling belong to `apps/scripts`.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Vercel builds and deployments must never publish CDN assets; only explicit `release:script:*` commands may do so.
 
+## Workshop database development
+
+- Workshop has not launched; Wiki is the only live product surface. Until Workshop launches, its database may be cleared and rebaselined to keep schema iteration fast. Prefer one direct final-state schema over historical compatibility, staged rollout, grandfathering, or legacy-data backfills for undeployed Workshop changes.
+- Rebaseline the database in place: reuse the provisioned Neon Postgres database and R2 bucket rather than deleting or recreating those resources. Clearing a remote database or mutating R2 data remains a destructive external action and still requires explicit authorization.
+
 ## Implementation quality
 
 - Prefer the simplest modern solution consistent with the current architecture and established framework or library best practices. Reuse the owning module, component, layout, and design language; improve structure, reuse, and maintainability with a small cohesive refactor instead of one-off patches, duplicate implementations, speculative abstractions, or over-design. Keep external behavior stable.
