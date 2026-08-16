@@ -40,7 +40,7 @@ import {
   scheduleAssetGcCleanup,
   schedulePublicationCleanup,
 } from '@/modules/cleanup/server';
-import { publicationFailureCodec } from '@/modules/publication/domain';
+import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import {
   workshopBlobCleanupBatches,
@@ -96,14 +96,23 @@ function safeFailureCode(value: string | null): string | null {
   return value !== null && /^[A-Z][A-Z0-9_]{0,63}$/u.test(value) ? value : null;
 }
 
-function uploadPlannedAt(now: Date) {
+function uploadPlannedAt() {
   return sql<Date>`date_trunc('milliseconds', case
     when ${workshopImageUploadIntents.state} in ('reserved', 'uploaded', 'processing')
-      or (${workshopImageUploadIntents.state} = 'ready'
-        and ${workshopImageUploadIntents.expiresAt} <= ${now})
+      then ${workshopImageUploadIntents.expiresAt}
+    when ${workshopImageUploadIntents.state} = 'ready'
+      and ${workshopImageUploadIntents.rawReconciledAt} is null
+      then least(
+        ${workshopImageUploadIntents.expiresAt},
+        coalesce(
+          ${workshopImageUploadIntents.cleanupNextAttemptAt},
+          ${workshopImageUploadIntents.expiresAt}
+        )
+      )
+    when ${workshopImageUploadIntents.state} = 'ready'
       then ${workshopImageUploadIntents.expiresAt}
     else ${workshopImageUploadIntents.cleanupNextAttemptAt}
-  end)`;
+  end)`.mapWith(workshopImageUploadIntents.expiresAt);
 }
 
 function privateObjectPlannedAt() {
@@ -116,7 +125,7 @@ function privateObjectPlannedAt() {
         ${workshopPrivateImageObjects.deleteNextAttemptAt}
       )
     else ${workshopPrivateImageObjects.deleteNextAttemptAt}
-  end)`;
+  end)`.mapWith(workshopPrivateImageObjects.updatedAt);
 }
 
 function failedPublicationItemDueAt() {
@@ -134,7 +143,7 @@ function failedPublicationItemDueAt() {
         or (${workshopBlobCleanupItems.status} = 'failed'
           and ${workshopBlobCleanupItems.nextAttemptAt} is not null)
       )
-  )`;
+  )`.mapWith(workshopBlobCleanupItems.updatedAt);
 }
 
 function publicationPlannedAt() {
@@ -153,7 +162,7 @@ function publicationPlannedAt() {
         ${workshopBlobCleanupBatches.updatedAt} + interval '1 minute'
       )
     )
-  end)`;
+  end)`.mapWith(workshopBlobCleanupBatches.updatedAt);
 }
 
 function uploadIssueConditions(
@@ -336,18 +345,35 @@ type PublicationIssueRow = Readonly<{
   latestAttemptAt: Date | null;
   attemptCount: number;
   failureEnvelope: unknown | null;
+  failureHash: string | null;
   packageId: string | null;
   publisherLabel: string | null;
   outboxId: string | null;
 }>;
 
+function decodePublicationFailureEvidence(
+  envelope: unknown | null,
+  expectedHash: string | null,
+) {
+  if ((envelope === null) !== (expectedHash === null)) {
+    throw integrityFailure('Publication cleanup failure identity is incomplete');
+  }
+  if (envelope === null) return null;
+  try {
+    return decodePersistedPublicationFailure(envelope, expectedHash!);
+  } catch {
+    throw integrityFailure('Publication cleanup failure evidence is invalid');
+  }
+}
+
 function projectPublicationIssue(
   row: PublicationIssueRow,
   now: Date,
 ): WorkshopPublicationCleanupItemV1 {
-  const failure = row.failureEnvelope === null
-    ? null
-    : publicationFailureCodec.safeDecode(row.failureEnvelope);
+  const failure = decodePublicationFailureEvidence(
+    row.failureEnvelope,
+    row.failureHash,
+  );
   return workshopPublicationCleanupItemSchemaV1.parse({
     cleanupBatchId: row.cleanupBatchId,
     title: row.packageId ? `${row.packageId} 的发布资源` : '已移除内容包的发布资源',
@@ -358,7 +384,7 @@ function projectPublicationIssue(
     overdueMilliseconds: Math.max(0, now.getTime() - row.plannedAt.getTime()),
     latestAttemptAt: row.latestAttemptAt?.toISOString() ?? null,
     attemptCount: row.attemptCount,
-    failureSummary: failure?.success ? failure.data.data.safeMessage : null,
+    failureSummary: failure?.data.safeMessage ?? null,
     scheduling: row.outboxId !== null,
   });
 }
@@ -370,7 +396,7 @@ async function queryUploadIssues(
   query: ListWorkshopUploadCleanupQueryV1,
   uploadIntentId?: string,
 ) {
-  const plannedAt = uploadPlannedAt(now);
+  const plannedAt = uploadPlannedAt();
   const rows = await transaction.select({
     uploadIntentId: workshopImageUploadIntents.uploadIntentId,
     purpose: workshopImageUploadIntents.purpose,
@@ -505,7 +531,7 @@ async function queryPublicationIssues(
     latestAttemptAt: sql<Date | null>`case
       when ${workshopBlobCleanupBatches.startedAt} is null then null
       else ${workshopBlobCleanupBatches.updatedAt}
-    end`,
+    end`.mapWith(workshopBlobCleanupBatches.updatedAt),
     attemptCount: sql<number>`coalesce((
       select max(${workshopBlobCleanupItems.attemptCount})
       from ${workshopBlobCleanupItems}
@@ -513,6 +539,7 @@ async function queryPublicationIssues(
         = ${workshopBlobCleanupBatches.cleanupBatchId}
     ), 0)::integer`,
     failureEnvelope: workshopBlobCleanupBatches.failureEnvelope,
+    failureHash: workshopBlobCleanupBatches.failureHash,
     packageId: workshopPackages.packageId,
     publisherLabel: workshopPublisherProfiles.publicDisplayName,
     outboxId: workshopCleanupOutbox.outboxId,
@@ -979,11 +1006,14 @@ WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
       const [batch] = await transaction.select({
         sourcePackageRecordId: workshopBlobCleanupBatches.sourcePackageRecordId,
         status: workshopBlobCleanupBatches.status,
+        failureEnvelope: workshopBlobCleanupBatches.failureEnvelope,
+        failureHash: workshopBlobCleanupBatches.failureHash,
       }).from(workshopBlobCleanupBatches).where(and(
         eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId),
         eq(workshopBlobCleanupBatches.environment, record.environment),
       )).limit(1).for('update');
       if (!batch) throw notFound();
+      decodePublicationFailureEvidence(batch.failureEnvelope, batch.failureHash);
       await lockMutationIdentity(transaction, record.clientRequestId);
       const lockedReplay = await readAuditReplay(
         transaction,
