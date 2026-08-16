@@ -186,11 +186,9 @@ function writeMinimalBuild(appRoot: string): void {
   writeTrace(appRoot, 'workshop/api/internal/maintenance/assets/route', {
     [PLAIN_MODULE]: 'maintenance assets',
   });
-  writeTrace(
-    appRoot,
-    'workshop/api/internal/maintenance/publication-cleanup/route',
-    { [WORKFLOW_MODULE]: 'workflow cleanup' },
-  );
+  writeTrace(appRoot, 'workshop/api/internal/maintenance/publication-cleanup/route', {
+    [PLAIN_MODULE]: 'maintenance cleanup',
+  });
   writeTrace(appRoot, 'workshop/api/internal/maintenance/registry/route', {
     [PLAIN_MODULE]: 'maintenance registry',
   });
