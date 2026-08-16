@@ -3,7 +3,7 @@ import {
   internalRoutePathStorageCodec,
 } from '@/modules/catalog/modal/contracts';
 
-const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
+export const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 
 export function isShareEntryPath(pathname: string): boolean {
   return pathname === '/share' || pathname.startsWith('/share/');
