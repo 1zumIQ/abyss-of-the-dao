@@ -1,9 +1,9 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: in-progress
+status: delivered
 updated: 2026-08-17
 branch: preview-cf
-commits:
+commits: 4d04c06f0955eb8e62830e4aa813d90619ad7c87..f118c48dae21cfe25825a66845f1d36c7e75f83b
 ---
 
 # 移动端画像切换弹窗合成稳定性
@@ -13,6 +13,45 @@ commits:
 > “已修复”结论；已经修复的首次 route modal Gallery 清空不在本轮重开范围内。
 
 ## Report
+
+### Built
+
+- 根因是 tap preview 被错误挂到主画像 presentation 生命周期上：controls 必须等 crossfade 的离场层经
+  `animationend` 或 `1000ms` fallback 清理、完成信号跨 owner 回传后，再等待三个额外 paint 才能反馈。
+  本轮删除了这条 callback/state/prop/effect 链，使图片 owner 只负责画像呈现、离场、复用和预热。
+- portrait 与 variant 点击继续先执行 urgent selection/geometry/URL 更新；controls 随后同步取消旧调度、
+  自动退出 timer 和已挂载 preview，复用共享 `afterNextPaint` 只等待一个完整 committed paint，再以
+  `startTransition` 挂载最新目标。快速连续输入因此只有最后目标能够出现。
+- 未修改 CSS、画像资源或控件结构。共享高度时间线、静态 dimmer、media/content opaque backing、画像
+  owner 隔离、有界 LRU/预热、scroll lock、desktop hover/click、触摸拖动、reduced-motion、`1100ms`
+  自动退出与稳定态 UI/layout 均保留；新增的 exact client public entry 只复用既有 paint primitive。
+
+### Verification
+
+- Test-first：改写后的即时反馈回归在旧实现上按预期失败；实现后相关组件 Vitest 共 6 个文件、73 个测试通过，
+  覆盖 portrait、variant、即时清除旧反馈、rapid latest-wins、desktop、drag、reduced-motion 与退出行为。
+- 最终以单 worker 顺序运行既有 `modal-portrait-switch.spec.ts` 与 `modal-paint-stability.spec.ts` 的
+  Chromium mobile project，12/12 通过；该结果只证明桌面 Chromium 的应用侧交互、布局和 page-surface
+  presented-pixel 边界。
+- `pnpm typecheck:root`、Wiki typecheck、verification typecheck、变更文件 ESLint、模块边界规则 20/20、
+  3,389 个 production source 的模块边界 validator 与 `git -c core.fsmonitor=false diff --check` 均通过。
+  实现提交的 pre-commit affected gate 为 42/42 tasks 通过。
+- Fresh reviewer 对精确实现范围分别审查 Spec compliance、correctness/regression 与 codebase consistency，
+  Critical/Major/Minor findings 均为 0，三项结论均 PASS。
+- 按本轮边界未运行原失败 Android 真机的 native-display/screenrecord 门禁，也未运行真实 TauriTavern
+  WebView PTS 门禁；本轮不能重新签署 Gallery 越层或目标 WebView 性能。未部署、推送或发布。
+
+### Journey
+
+- 改写旧测试后，旧实现会在缺少 presentation 信号时立即挂载 preview，反证原分支同时存在“过早”与
+  “依赖完整 presentation 后过晚”两套时序；统一到一个可取消的 next-paint 边界后契约才稳定。
+- `afterNextPaint` 作为 modal client 的 exact public entry 注册，并补齐 `'use client'`；没有扩大 client
+  barrel，也没有复制 rAF helper。
+- 首次 E2E 遇到当前 worktree 的陈旧 Wiki 进程返回 500；清理精确 3000 端口进程后由 Playwright 启动
+  同一 worktree 的 Cloudflare Wiki server，完整套件恢复。
+- 并发 E2E 在高宿主负载下出现过一次 modal locator timeout 与一次 6x CPU frame gate 波动；没有改阈值或
+  测试，隔离重跑通过，最终以 `--workers=1` 顺序运行 12/12 通过，避免性能门禁与 paint suite 争用 CPU。
+- 实现提交 `f118c48da` 通过仓库强制门禁后才交给 fresh reviewer；最终文档提交保持在已审查实现范围之外。
 
 ## [S1] Problem
 
@@ -243,6 +282,6 @@ URL 并延迟三个 paint。该链路让输入反馈继承了主画像 `280ms` p
 - [x] T13: 建立 loading portrait 可观察回归门禁 — acceptance: delayed route 在当前坏实现上因零高度失败，并分别证明 decoded handoff 实际绘制、无 handoff/失败 fallback 占据可见区域、resolved 接管完成 (covers: S7)
 - [x] T14: 收敛 modal 高度继承所有权边界 — acceptance: direct 与 detail-wrapped media 都消费同一 active height，只有无关内容和动态后代停止继承，expanded/collapsed、viewport cap、桌面与 Android 合成修复不变 (covers: S5, S7, S8; depends: T13)
 - [x] T15: 完成分层验证与独立审查 — acceptance: 定向单元、typecheck、lint、受影响移动 E2E、`/v53` 真实截图检查和可用 Android 路径通过，fresh reviewer 无 critical finding；不可用环境明确记录 (covers: S7, S8; depends: T14)
-- [ ] T16: 重写即时 tap preview 回归契约 — acceptance: portrait 与 variant 点击在一次完整绘制边界后、主画像 presentation 完成前显示正确反馈；后续输入立即清除旧反馈，快速输入只有最后目标可出现 (covers: S9)
-- [ ] T17: 解耦 preview 与主画像 presentation — acceptance: controls 只拥有 latest-wins next-paint 调度，presentation callback/state/prop/effect 被删除；主画像 urgent 更新与 S5–S8 图片、合成、布局职责不变 (covers: S9, S10; depends: T16)
-- [ ] T18: 完成窄范围验证与独立审查 — acceptance: 相关组件测试、既有 modal portrait/paint E2E、相关 typecheck/lint 与 `git diff --check` 通过，fresh reviewer 无 critical finding；未执行目标设备验证被明确记录 (covers: S9, S10; depends: T17)
+- [x] T16: 重写即时 tap preview 回归契约 — acceptance: portrait 与 variant 点击在一次完整绘制边界后、主画像 presentation 完成前显示正确反馈；后续输入立即清除旧反馈，快速输入只有最后目标可出现 (covers: S9)
+- [x] T17: 解耦 preview 与主画像 presentation — acceptance: controls 只拥有 latest-wins next-paint 调度，presentation callback/state/prop/effect 被删除；主画像 urgent 更新与 S5–S8 图片、合成、布局职责不变 (covers: S9, S10; depends: T16)
+- [x] T18: 完成窄范围验证与独立审查 — acceptance: 相关组件测试、既有 modal portrait/paint E2E、相关 typecheck/lint 与 `git diff --check` 通过，fresh reviewer 无 critical finding；未执行目标设备验证被明确记录 (covers: S9, S10; depends: T17)
