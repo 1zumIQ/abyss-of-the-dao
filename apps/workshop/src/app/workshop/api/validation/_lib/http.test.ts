@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import {
   WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+  projectWorkshopValidationHttpError,
   workshopValidationHttpError,
   workshopValidationHttpErrorSchemaV1,
 } from './http';
@@ -55,5 +57,22 @@ describe('Workshop validation HTTP errors', () => {
     expect(text).toContain('trusted Workshop catalog');
     expect(text).not.toContain('postgres');
     expect(text).not.toContain('pathname');
+  });
+
+  it('preserves the unpublished-content quota error during submission', async () => {
+    const { code, response } = projectWorkshopValidationHttpError(
+      new WorkshopValidationError(
+        'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+        'internal detail must not escape',
+      ),
+    );
+
+    expect(code).toBe('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+    expect(response.status).toBe(413);
+    expect(workshopValidationHttpErrorSchemaV1.parse(
+      await response.json(),
+    )).toMatchObject({
+      data: { code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' },
+    });
   });
 });

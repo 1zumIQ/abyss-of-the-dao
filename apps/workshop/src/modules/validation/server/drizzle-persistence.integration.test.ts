@@ -6,7 +6,11 @@ import {
 } from '@/modules/content/domain';
 import { applyDraftUpdate } from '@/modules/authoring/server';
 import { createDrizzleWorkshopImageAssetPersistence } from '@/modules/assets/server';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import { DYMOD_MAX_CSS_FILE_BYTES } from '@/modules/dymod/domain';
+import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   packageReleaseAuthoringSnapshotCodec,
@@ -63,6 +67,9 @@ const unusedObjectId = '01890d57-02d8-7cc1-98a1-123456789aba';
 const unusedIntentId = '01890d57-02d8-7cc1-98a1-123456789abb';
 const unusedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const unusedLeaseId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const quotaFillerPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
+const quotaFillerWorkItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
+const quotaFillerDraftId = '01890d57-02d8-7cc1-98a1-123456789ac2';
 const actor: WorkshopActor = {
   profileId,
   publisherId,
@@ -99,6 +106,49 @@ function catalogPort() {
   return createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
     createValidTrustedCatalog(),
   );
+}
+
+function encodeQuotaFillerDraft(targetPayloadBytes: number) {
+  const stylePaths = Array.from(
+    { length: 16 },
+    (_, index) => `assets/quota${index}.css`,
+  );
+  const baseDraft = authoringDraftDataSchemaV1.parse({
+    ...createValidValidationDraft(),
+    displayName: 'Quota filler',
+    summary: 'Consumes the remaining unpublished-content quota in this fixture.',
+    entries: {},
+    ordering: {
+      worldbookOrder: [],
+      regexOrder: [],
+      styleOrder: stylePaths,
+    },
+    styles: Object.fromEntries(stylePaths.map((path) => [path, ''])),
+  });
+  const baseEnvelope = authoringDraftCodec.encode(baseDraft);
+  const basePayloadBytes = new TextEncoder().encode(
+    sha256CanonicalJson(baseEnvelope).canonicalJson,
+  ).byteLength;
+  let remainingBytes = targetPayloadBytes - basePayloadBytes;
+  if (
+    remainingBytes < 0
+    || remainingBytes > stylePaths.length * DYMOD_MAX_CSS_FILE_BYTES
+  ) {
+    throw new RangeError('Quota filler payload is outside the valid Draft section budget');
+  }
+  const styles = Object.fromEntries(stylePaths.map((path) => {
+    const byteLength = Math.min(remainingBytes, DYMOD_MAX_CSS_FILE_BYTES);
+    remainingBytes -= byteLength;
+    return [path, 'x'.repeat(byteLength)];
+  }));
+  const draft = authoringDraftDataSchemaV1.parse({ ...baseDraft, styles });
+  const envelope = authoringDraftCodec.encode(draft);
+  const encoded = sha256CanonicalJson(envelope);
+  const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
+  if (payloadBytes !== targetPayloadBytes) {
+    throw new Error('Quota filler Draft did not reach its exact canonical payload size');
+  }
+  return Object.freeze({ envelope, contentHash: encoded.sha256, payloadBytes });
 }
 
 async function admitAndPrepareRun(
@@ -1234,7 +1284,46 @@ describe('Drizzle Workshop validation persistence', () => {
         assetIds: candidate.assetIds,
       },
     }));
-    const submitted = await inTransaction(async (transaction) => {
+    const promotionGrowthBytes = candidate.payloadBytes - payloadBytes;
+    expect(promotionGrowthBytes).toBeGreaterThan(0);
+    const quotaFiller = encodeQuotaFillerDraft(
+      WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES - candidate.payloadBytes + 1,
+    );
+    await inTransaction(async (transaction) => {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId: quotaFillerPackageRecordId,
+        type: 'mod',
+        slug: 'quota_filler',
+        ownerProfileId: profileId,
+        publisherId,
+        createdByProfileId: profileId,
+      });
+      await transaction.insert(workshopPackageVersionWorkflows).values({
+        workItemId: quotaFillerWorkItemId,
+        packageRecordId: quotaFillerPackageRecordId,
+        status: 'draft',
+        createdByProfileId: profileId,
+      });
+      await transaction.insert(workshopAuthoringDrafts).values({
+        draftId: quotaFillerDraftId,
+        workItemId: quotaFillerWorkItemId,
+        contentEnvelope: quotaFiller.envelope,
+        contentHash: quotaFiller.contentHash,
+        payloadBytes: quotaFiller.payloadBytes,
+        baseContentHash: quotaFiller.contentHash,
+        basePayloadBytes: quotaFiller.payloadBytes,
+        createdByProfileId: profileId,
+        updatedByProfileId: profileId,
+      });
+      await transaction.insert(workshopUnpublishedQuotaAllocations).values({
+        packageRecordId: quotaFillerPackageRecordId,
+        workItemId: quotaFillerWorkItemId,
+        contentOwnerProfileId: profileId,
+        contentBytes: quotaFiller.payloadBytes,
+      });
+    });
+
+    const promote = () => inTransaction(async (transaction) => {
       const begun = await persistence.beginSubmission(transaction, {
         actor,
         draftId: validationTestIds.draftId,
@@ -1255,6 +1344,30 @@ describe('Drizzle Workshop validation persistence', () => {
         content: loaded.value.content,
       });
     });
+    await expect(promote()).resolves.toEqual({
+      ok: false,
+      code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+    });
+    await expect(inTransaction(async (transaction) => ({
+      draft: (await transaction.select({
+        frozenAt: workshopAuthoringDrafts.frozenAt,
+      }).from(workshopAuthoringDrafts).where(eq(
+        workshopAuthoringDrafts.draftId,
+        validationTestIds.draftId,
+      )))[0],
+      submissions: await transaction.select().from(workshopSubmissions),
+    }))).resolves.toEqual({
+      draft: { frozenAt: null },
+      submissions: [],
+    });
+    await inTransaction(async (transaction) => {
+      await transaction.delete(workshopPackages).where(eq(
+        workshopPackages.packageRecordId,
+        quotaFillerPackageRecordId,
+      ));
+    });
+
+    const submitted = await promote();
     expect(submitted).toMatchObject({ ok: true, value: { changed: true } });
 
     const state = await inTransaction(async (transaction) => ({

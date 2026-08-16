@@ -17,6 +17,7 @@ const invariantStateSchema = z.object({
   draftRevision: z.number().int().nonnegative(),
   draftSliceCount: z.number().int().nonnegative(),
   draftSliceRevision: z.number().int().nonnegative(),
+  quotaIntentReservedBytes: z.number().int().nonnegative(),
   quotaReservedBytes: z.number().int().nonnegative(),
   registryAttemptCount: z.number().int().nonnegative(),
   registryClaimToken: z.string().uuid(),
@@ -232,6 +233,33 @@ with delay as materialized (
   where profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
     and unpublished_private_blob_bytes + private_blob_reserved_bytes
       + ${quotaReservationBytes} <= 134217728
+  returning 1
+), inserted as (
+  insert into workshop_image_upload_intents (
+    upload_intent_id, client_request_id, owner_profile_id,
+    package_record_id, draft_id, environment, quarantine_pathname,
+    declared_byte_length, reserved_bytes, private_object_id,
+    upload_token_expires_at, expires_at, raw_reconcile_until_at
+  )
+  select
+    format('01990000-0000-7000-8000-00000000100%s', ordinal)::uuid,
+    format('01990000-0000-7000-8000-00000000200%s', ordinal)::uuid,
+    ${sqlLiteral(ids.quotaOwner)}::uuid,
+    ${sqlLiteral(ids.packageRecord)}::uuid,
+    ${sqlLiteral(ids.draft)}::uuid,
+    'preview',
+    format(
+      'quarantine/01990000-0000-7000-8000-00000000100%s/source',
+      ordinal
+    ),
+    8388608,
+    16777216,
+    format('01990000-0000-7000-8000-00000000300%s', ordinal)::uuid,
+    now() + interval '5 minutes',
+    now() + interval '6 hours',
+    now() + interval '6 hours'
+  from changed
+  cross join generate_series(0, 4) as series(ordinal)
   returning 1
 )
 select pg_backend_pid()::text || ':' || count(*)::text from changed;
@@ -783,6 +811,11 @@ select
     where profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
   ) as "quotaReservedBytes",
   (
+    select coalesce(sum(reserved_bytes), 0)::int
+    from workshop_image_upload_intents
+    where owner_profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
+  ) as "quotaIntentReservedBytes",
+  (
     select attempt_count::int
     from workshop_registry_publication_requests
     where request_id = ${sqlLiteral(ids.registryRequest)}::uuid
@@ -808,6 +841,7 @@ select
     || finalState.draftSliceCount !== 1
     || finalState.draftSliceRevision !== 1
     || finalState.quotaReservedBytes !== quotaReservationBytes
+    || finalState.quotaIntentReservedBytes !== quotaReservationBytes
     || finalState.registryAttemptCount !== 2
     || finalState.registryStatus !== 'running'
     || !new Set<string>([ids.takeoverClaimA, ids.takeoverClaimB])

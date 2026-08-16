@@ -7,6 +7,7 @@ import {
 } from '@/modules/content/server/drizzle-draft-slices';
 import {
   hasWorkshopPackageMutationCapability,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -290,7 +291,10 @@ async function lockUsageLedgers(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[],
-): Promise<readonly string[] | null> {
+): Promise<readonly Readonly<{
+  profileId: string;
+  unpublishedContentBytes: number;
+}>[] | null> {
   const objectOwners = await transaction.selectDistinct({
     profileId: workshopPrivateImageObjects.ownerProfileId,
   }).from(workshopPrivateImageObjects).where(eq(
@@ -304,6 +308,7 @@ async function lockUsageLedgers(
   if (profileIds.length === 0) return Object.freeze([]);
   const usages = await transaction.select({
     profileId: workshopProfileUsage.profileId,
+    unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
   }).from(workshopProfileUsage).where(inArray(
     workshopProfileUsage.profileId,
     profileIds,
@@ -314,7 +319,7 @@ async function lockUsageLedgers(
   ) {
     return null;
   }
-  return Object.freeze(profileIds);
+  return Object.freeze(usages);
 }
 
 type SubmissionRow = typeof workshopSubmissions.$inferSelect;
@@ -1334,12 +1339,12 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('DRAFT_NOT_FOUND');
       }
 
-      const usageProfileIds = await lockUsageLedgers(
+      const usageLedgers = await lockUsageLedgers(
         transaction,
         packageRow.packageRecordId,
         packageRow.packageType === 'mod' ? [record.actor.profileId] : [],
       );
-      if (usageProfileIds === null) return failure('SUBMISSION_CONFLICT');
+      if (usageLedgers === null) return failure('SUBMISSION_CONFLICT');
 
       const [workflow] = await transaction.select({
         workItemId: workshopPackageVersionWorkflows.workItemId,
@@ -1397,7 +1402,7 @@ export function createDrizzleWorkshopValidationPersistence(
         revision: draft.revision,
         sourceDraftHash: draft.contentHash,
         sourceDraftPayloadBytes: draft.payloadBytes,
-        prelockedUsageProfileIds: usageProfileIds,
+        prelockedUsageProfileIds: usageLedgers.map(({ profileId }) => profileId),
       });
       const value: BeginValidationSubmissionResult = {
         kind: 'locked',
@@ -1591,16 +1596,16 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('DRAFT_NOT_FOUND');
       }
 
-      const usageProfileIds = await lockUsageLedgers(
+      const usageLedgers = await lockUsageLedgers(
         transaction,
         packageRow.packageRecordId,
         packageRow.packageType === 'mod' ? [record.actor.profileId] : [],
       );
       if (
-        usageProfileIds === null
-        || usageProfileIds.length !== record.target.prelockedUsageProfileIds.length
-        || usageProfileIds.some(
-          (profileId, index) => profileId !== record.target.prelockedUsageProfileIds[index],
+        usageLedgers === null
+        || usageLedgers.length !== record.target.prelockedUsageProfileIds.length
+        || usageLedgers.some(
+          ({ profileId }, index) => profileId !== record.target.prelockedUsageProfileIds[index],
         )
       ) {
         return failure('SUBMISSION_CONFLICT');
@@ -1689,6 +1694,21 @@ export function createDrizzleWorkshopValidationPersistence(
       const submissionContentBytes = packageRow.packageType === 'mod'
         ? record.content.payloadBytes
         : 0;
+      if (packageRow.packageType === 'mod') {
+        const contentUsage = usageLedgers.find(
+          ({ profileId }) => profileId === record.actor.profileId,
+        );
+        if (!contentUsage) return failure('SUBMISSION_CONFLICT');
+        const nextUnpublishedContentBytes = contentUsage.unpublishedContentBytes
+          - allocation.contentBytes
+          + submissionContentBytes;
+        if (nextUnpublishedContentBytes < 0) {
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        }
+        if (nextUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
+          return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+        }
+      }
 
       const assetIds = record.content.assetIds;
       const privateAssetIds: string[] = [];

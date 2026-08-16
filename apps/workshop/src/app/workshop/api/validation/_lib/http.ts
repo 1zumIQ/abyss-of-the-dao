@@ -144,6 +144,10 @@ const validationErrors: Readonly<Record<
     message: 'The Workshop draft cannot be submitted in its current state',
     status: 409,
   },
+  MUTABLE_DRAFT_QUOTA_EXCEEDED: {
+    message: 'The Workshop unpublished content quota would be exceeded',
+    status: 413,
+  },
 });
 
 export const WORKSHOP_VALIDATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;

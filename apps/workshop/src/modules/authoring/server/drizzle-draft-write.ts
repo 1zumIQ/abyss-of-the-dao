@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   requireWorkshopAuthoringDraftSectionSizes,
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
@@ -20,6 +19,7 @@ import {
 } from '@/modules/content/server/drizzle-draft-slices';
 import {
   hasWorkshopPackageMutationCapability,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
