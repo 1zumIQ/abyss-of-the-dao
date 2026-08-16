@@ -7,7 +7,7 @@ import {
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
-  type WorkshopTavernFailureDiagnosticV2,
+  type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernRegexV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -100,7 +100,7 @@ export class WorkshopTavernAdapterError extends Error {
   readonly code = 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE' as const;
 
   constructor(
-    readonly diagnostic: WorkshopTavernFailureDiagnosticV2,
+    readonly diagnostic: WorkshopTavernFailureDiagnosticV1,
     options?: ErrorOptions,
   ) {
     super('Workshop Tavern host data is incompatible', options);
@@ -187,7 +187,7 @@ function recordOrEmpty(value: unknown): Readonly<Record<string, unknown>> {
 
 function normalizeWorldbookEntry(
   input: unknown,
-  diagnostic: WorkshopTavernFailureDiagnosticV2,
+  diagnostic: WorkshopTavernFailureDiagnosticV1,
 ): WorkshopTavernHostWorldbookEntryV1 {
   const raw = recordOrEmpty(input);
   const strategy = recordOrEmpty(raw.strategy);
@@ -250,7 +250,7 @@ function normalizeWorldbookEntry(
 
 function normalizeRegex(
   input: unknown,
-  diagnostic: WorkshopTavernFailureDiagnosticV2,
+  diagnostic: WorkshopTavernFailureDiagnosticV1,
 ): WorkshopTavernRegexV1 {
   const raw = recordOrEmpty(input);
   const source = recordOrEmpty(raw.source);
@@ -453,7 +453,7 @@ async function withDeadline<Value>(
 }
 
 async function withDiagnostic<Value>(
-  diagnostic: WorkshopTavernFailureDiagnosticV2,
+  diagnostic: WorkshopTavernFailureDiagnosticV1,
   operation: () => Promise<Value>,
 ): Promise<Value> {
   try {

@@ -27,6 +27,7 @@ describe('Workshop runtime environment', () => {
       status: 'ready' as const,
       releaseId: 'release-1',
       generation: 1,
+      dismissible: true,
     };
 
     expect(resolveWorkshopRuntimeEnvironment({

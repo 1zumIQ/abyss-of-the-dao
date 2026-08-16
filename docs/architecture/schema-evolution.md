@@ -66,15 +66,22 @@ Catalog Character artifact writer 只输出 Envelope v4。v4 人物记录只保�
 均失败关闭。源数据抽取阶段的临时图片定位字段只存在于 Catalog Data build 内存，
 不会进入 artifact 或应用领域模型。
 
-Workshop Tavern 跨 window / MessagePort 协议的 writer 只输出 Envelope v4，
-reader 接受 v1-v4 并把 v1-v3 显式迁移为当前模型。v4 不新增第二套协议版本：host
-在 window 上发送的 `ready` 是连接 offer，其 `actionId` 就是 attempt identity；frame
-`handshake` 与 Controller 在 port 上返回的 `ready` 必须原样回显同一个
-`actionId + channelId + sessionNonce`。历史消息从既有 `actionId` 归一化 attempt，
-不猜测缺失身份。每次安全重试都创建新的 attempt、channel/session 与
-`MessageChannel`；未知未来 Envelope、解码失败、`messageerror` 或 deadline 未闭环
-均失败关闭，只暴露固定的 `controller-incompatible` 连接结果，不携带消息 payload
-或 decoder/宿主异常文本。
+Workshop Tavern 跨 window / MessagePort 的 session-scoped 协议已按 pre-launch 规则
+原子 rebaseline 为新的 Envelope v1：writer 只输出新 v1，reader 只接受新 v1，不保留旧
+v1-v4 schema、migration、adapter 或双写。这个窄例外只覆盖 `apps/workshop`、
+`apps/scripts` 与共享 codec 共同拥有的 Tavern session 消息，不改变 ownership/ledger、
+Registry、Scripts release metadata 或其它 durable/public 契约的历史读取规则。
+
+新 v1 不增加第二套协议版本。host 在 window 上发送的 `ready` 是连接 offer，其
+`actionId` 就是 attempt identity；frame `handshake` 与 Controller 在 port 上返回的
+`ready` 必须原样回显同一个 `actionId + channelId + sessionNonce`，且 ready/handshake
+都必须声明 `pageOwnedChrome: true`；新 Tavern-specific source discriminant 让每一类
+旧消息在 codec 层直接失配。frame 的 modal dismiss 与 host 的 dismissibility
+状态使用相同 identity 走已验证 parent/frame window 通道；capture、prepare、apply 与
+transferable bytes 继续只走该 attempt 的 `MessagePort`。每次安全重试创建新的 attempt、
+channel/session 与 `MessageChannel`；旧 v1-v4、flat 输入、未知未来 Envelope、缺少
+capability、解码失败、`messageerror` 或 deadline 未闭环均失败关闭，只暴露固定的
+`controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。
 
 Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
 
@@ -132,7 +139,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / portrait v3、其余 v1 / v2、scalar Envelope v1 | v2-v3 / portrait v1-v2 与 raw scalar、其余 raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol/messages` |
-| Workshop Tavern iframe / controller `postMessage` | Envelope v4 | Envelope v1-v4（v1-v3 显式迁移；当前 writer 只写 v4） | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
+| Workshop Tavern iframe / controller session `postMessage` | rebaseline Envelope v1，仅 `pageOwnedChrome` 最终态 | 无历史读取；旧 v1-v4、flat 与未知未来版本失败关闭 | `@daoyuan/catalog/embed/protocol/workshop-tavern` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
 | Character artifact | Envelope v4，仅 canonical `portraits` | 不读取 v1-v3；未知未来版本失败关闭 | `@daoyuan/catalog-data/artifacts` |
 | Lore、Fortune artifact | Envelope v2 | flat v1 | `@daoyuan/catalog-data/artifacts` |

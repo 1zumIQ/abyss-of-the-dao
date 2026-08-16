@@ -6,8 +6,8 @@ import {
   getBrowserWorkshopTavernBridgeClient,
 } from '@/modules/local-preview/client/tavern-bridge';
 import {
-  WorkshopTavernConnectionBadge,
-} from '@/modules/shell/ui/WorkshopTavernConnectionBadge';
+  WorkshopTavernSessionControls,
+} from '@/modules/shell/ui';
 
 /**
  * The app shell renders this leaf only for an embed document, so it owns the
@@ -22,5 +22,14 @@ export function WorkshopTavernConnectionStatusSubscriber() {
     bridge.getSnapshot,
     bridge.getServerSnapshot,
   );
-  return <WorkshopTavernConnectionBadge status={state.status} />;
+  const dismissible = state.status === 'ready' || state.status === 'invalidated'
+    ? state.dismissible
+    : undefined;
+  return (
+    <WorkshopTavernSessionControls
+      status={state.status}
+      dismissible={dismissible}
+      onDismiss={bridge.dismissModal}
+    />
+  );
 }

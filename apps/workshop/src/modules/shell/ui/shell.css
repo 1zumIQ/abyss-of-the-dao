@@ -52,7 +52,7 @@
   letter-spacing: 0.04em;
 }
 
-/* ---- Tavern 连接状态徽标(只有 embed 模式才出现) ---- */
+/* ---- Tavern 会话控件(只有 embed 模式才出现) ---- */
 .c-workshop-header__connection {
   flex: 0 0 auto;
   text-transform: none;
@@ -69,6 +69,42 @@
 }
 
 .c-workshop-header__connection[data-state="invalidated"] {
+  color: var(--error);
+}
+
+.c-workshop-header__tavern-controls {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.c-workshop-tavern-control {
+  position: relative;
+}
+
+.c-workshop-tavern-control__status {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 0.0625rem solid var(--bg);
+  border-radius: 50%;
+  background: currentcolor;
+  box-shadow: 0 0 0 0.0625rem color-mix(in srgb, currentColor 24%, transparent);
+}
+
+.c-workshop-tavern-control__status--connecting {
+  color: var(--text-muted);
+}
+
+.c-workshop-tavern-control__status--ready {
+  color: var(--gold-bright);
+}
+
+.c-workshop-tavern-control__status--failed,
+.c-workshop-tavern-control__status--invalidated {
   color: var(--error);
 }
 

@@ -4,11 +4,11 @@ import {
   encodeWorkshopTavernSnapshotBytesV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
-  workshopTavernFrameMessageDataSchemaV4,
-  workshopTavernHostMessageDataSchemaV4,
+  workshopTavernFrameMessageDataSchemaV1,
+  workshopTavernHostMessageDataSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFailureDiagnosticV2,
+  type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegexV1,
@@ -112,7 +112,7 @@ type ApplyOutcome =
     kind: 'failure';
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
-    diagnostic?: WorkshopTavernFailureDiagnosticV2;
+    diagnostic?: WorkshopTavernFailureDiagnosticV1;
   }>;
 
 type PlanEntryIdentity = Readonly<{
@@ -144,9 +144,9 @@ async function domainHash(domain: string, value: unknown): Promise<string> {
 
 function safeFailureDiagnostic(
   error: unknown,
-  fallback: WorkshopTavernFailureDiagnosticV2,
+  fallback: WorkshopTavernFailureDiagnosticV1,
   preserveAdapterStage = true,
-): WorkshopTavernFailureDiagnosticV2 {
+): WorkshopTavernFailureDiagnosticV1 {
   if (!(error instanceof WorkshopTavernAdapterError)) return fallback;
   const stage = preserveAdapterStage
     ? error.diagnostic.stage
@@ -832,7 +832,7 @@ export class WorkshopTavernController {
   }
 
   async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV4.safeParse(input);
+    const decoded = workshopTavernFrameMessageDataSchemaV1.safeParse(input);
     if (!decoded.success) return;
     const message = decoded.data;
     if (
@@ -861,6 +861,7 @@ export class WorkshopTavernController {
             applyPrepared: true,
             transferableArtifacts: true,
             transferableSnapshots: true,
+            pageOwnedChrome: true,
           },
         });
         return;
@@ -876,6 +877,9 @@ export class WorkshopTavernController {
       case 'cancel':
         this.#prepared = null;
         this.#emitFailure(emit, message.actionId, 'cancelled', false);
+        return;
+      case 'dismiss-modal':
+        return;
     }
   }
 
@@ -1050,7 +1054,7 @@ export class WorkshopTavernController {
     }>,
     emit: Emit,
   ): Promise<void> {
-    let failureDiagnostic: WorkshopTavernFailureDiagnosticV2 = {
+    let failureDiagnostic: WorkshopTavernFailureDiagnosticV1 = {
       stage: 'action-input',
       field: 'plan',
     };
@@ -1143,7 +1147,7 @@ export class WorkshopTavernController {
     });
 
     let mutated = false;
-    let failureDiagnostic: WorkshopTavernFailureDiagnosticV2 = {
+    let failureDiagnostic: WorkshopTavernFailureDiagnosticV1 = {
       stage: 'apply-preflight',
       field: 'snapshot',
     };
@@ -1318,7 +1322,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: WorkshopTavernHostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV4.parse({
+    emit(workshopTavernHostMessageDataSchemaV1.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
@@ -1331,7 +1335,7 @@ export class WorkshopTavernController {
     actionId: string,
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
-    diagnostic?: WorkshopTavernFailureDiagnosticV2,
+    diagnostic?: WorkshopTavernFailureDiagnosticV1,
   ): void {
     this.#emit(emit, {
       type: 'failure',

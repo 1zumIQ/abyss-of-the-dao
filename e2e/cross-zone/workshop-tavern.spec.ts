@@ -10,6 +10,10 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { build } from 'esbuild';
 
+import {
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
 const version = '1.2.3';
@@ -18,6 +22,14 @@ const privateArtifactUrl =
   'https://private-blob.example/artifact.dymod?token=private-secret';
 const artifactBytes = new Uint8Array([9, 8, 7, 6]);
 const releaseDocumentBytes = new TextEncoder().encode('release-document');
+const workshopTavernHostCapabilities = JSON.stringify({
+  captureSnapshot: true,
+  prepareApply: true,
+  applyPrepared: true,
+  transferableArtifacts: true,
+  transferableSnapshots: true,
+  pageOwnedChrome: true,
+});
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -164,19 +176,14 @@ function bridgeHostHtml(): string {
                 channel.port1.postMessage({
                   schemaVersion: 1,
                   data: {
-                    source: 'daoyuan-workshop-host',
+                    source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                     channelId: 'channel_0123456789',
                     sessionNonce: 'session_0123456789',
                     type: 'ready',
                     actionId: message.actionId,
                     releaseId: 'release-1',
                     generation: 1,
-                    capabilities: {
-                      captureSnapshot: true,
-                      prepareApply: true,
-                      applyPrepared: true,
-                      transferableArtifacts: true,
-                    },
+                    capabilities: ${workshopTavernHostCapabilities},
                   },
                 });
                 return;
@@ -189,7 +196,7 @@ function bridgeHostHtml(): string {
               channel.port1.postMessage({
                 schemaVersion: 1,
                 data: {
-                  source: 'daoyuan-workshop-host',
+                  source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                   channelId: 'channel_0123456789',
                   sessionNonce: 'session_0123456789',
                   type: 'prepared',
@@ -204,19 +211,14 @@ function bridgeHostHtml(): string {
             iframe.contentWindow.postMessage({
               schemaVersion: 1,
               data: {
-                source: 'daoyuan-workshop-host',
+                source: '${WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE}',
                 channelId: 'channel_0123456789',
                 sessionNonce: 'session_0123456789',
                 type: 'ready',
                 actionId: 'connect_0123456789',
                 releaseId: 'release-1',
                 generation: 1,
-                capabilities: {
-                  captureSnapshot: true,
-                  prepareApply: true,
-                  applyPrepared: true,
-                  transferableArtifacts: true,
-                },
+                capabilities: ${workshopTavernHostCapabilities},
               },
             }, '${clientServer.origin}', [channel.port2]);
           }, { once: true });
@@ -622,9 +624,12 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
 }) => {
   if (!baseURL) throw new Error('Playwright base URL is unavailable');
   await page.goto(`${hostServer.origin}/tavern-host`);
+  const composedOrigin = new URL(baseURL).origin;
+  const workshopOrigin = process.env.WORKSHOP_E2E_ORIGIN ?? composedOrigin;
+  const scriptsOrigin = process.env.SCRIPTS_E2E_ORIGIN ?? composedOrigin;
   const bootstrapUrl = new URL(
     '/scripts/prod/latest/daoyuan-workshop.min.js',
-    baseURL,
+    scriptsOrigin,
   );
 
   bootstrapUrl.search = '?fixture=1';
@@ -642,7 +647,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(workshopFrame).toHaveCount(1);
   await expect(workshopFrame).toHaveAttribute(
     'src',
-    `${new URL(baseURL).origin}/workshop/configurations?tavernSurface=1`,
+    `${workshopOrigin}/workshop/configurations?tavernSurface=1`,
   );
   const dialogBounds = await modal.locator('[role="dialog"]').boundingBox();
   expect(dialogBounds?.width).toBe(page.viewportSize()?.width);
@@ -651,16 +656,13 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   const surface = page.frameLocator(
     '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
   );
-  await expect(surface.getByRole('heading', { name: 'Tavern 当前角色' }))
-    .toBeVisible();
-  await expect(surface.getByText('已连接本地 Tavern，可以读取当前角色。'))
-    .toBeVisible();
-  await surface.getByRole('button', { name: '读取当前角色' }).click();
-  await expect.poll(() => page.evaluate(() => (
-    (window as typeof window & {
-      __workshopTavernFixture: TavernFixture;
-    }).__workshopTavernFixture.calls.getWorldbookNames ?? 0
-  ))).toBeGreaterThan(0);
+  const pageCloseButton = surface.getByRole('button', {
+    name: /Tavern 已连接.*关闭 Workshop/u,
+  });
+  await expect(pageCloseButton).toBeVisible();
+  await expect(modal.getByRole('status')).toBeHidden();
+  await expect(modal.getByRole('button', { name: '关闭', exact: true }))
+    .toBeHidden();
 
   bootstrapUrl.search = '?fixture=3';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
@@ -668,9 +670,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(modal).toContainText('控制器已重新加载');
   await modal.getByRole('button', { name: '重新加载' }).click();
   await expect(workshopFrame).toHaveCount(1);
-  await expect(page.frameLocator(
-    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
-  ).getByText('已连接本地 Tavern，可以读取当前角色。')).toBeVisible();
+  await expect(pageCloseButton).toBeVisible();
 
   await page.evaluate(() => {
     const fixture = (window as typeof window & {
@@ -682,15 +682,15 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(modal).toContainText('当前角色已切换');
   await modal.getByRole('button', { name: '加载当前角色' }).click();
   await expect(workshopFrame).toHaveCount(1);
-  await expect(page.frameLocator(
-    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
-  ).getByText('已连接本地 Tavern，可以读取当前角色。')).toBeVisible();
+  await expect(pageCloseButton).toBeVisible();
 
-  await modal.getByRole('button', { name: '关闭' }).click();
+  await pageCloseButton.click();
   await expect(modal).toBeHidden();
+  await expect(workshopFrame).toHaveCount(0);
   await expect(button).toBeFocused();
   await button.click();
   await expect(modal).toBeVisible();
+  await expect(pageCloseButton).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
   await expect(button).toBeFocused();

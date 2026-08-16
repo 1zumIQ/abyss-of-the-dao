@@ -2,14 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
+  type WorkshopTavernFrameMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_HOST_API_KEY,
 } from './contracts';
+import { WorkshopTavernController } from '../controller';
 import { installWorkshopTavernHost } from './host';
 
 const buttonId = 'daoyuan-workshop-open-button';
@@ -90,9 +93,154 @@ function registration(releaseId: string) {
   };
 }
 
+async function connectOpenModal(): Promise<Readonly<{
+  modal: HTMLElement;
+  iframe: HTMLIFrameElement;
+  frameWindow: Window;
+  childPort: FakeMessagePort;
+  offer: Extract<
+    ReturnType<typeof workshopTavernHostMessageCodec.decode>['data'],
+    { type: 'ready' }
+  >;
+}>> {
+  const modal = document.getElementById(modalId)!;
+  const iframe = modal.querySelector('iframe')!;
+  const frameWindow = stubIframeWindow(iframe);
+  iframe.dispatchEvent(new Event('load'));
+  const calls = vi.mocked(frameWindow.postMessage).mock.calls as never as unknown[][];
+  const [offerEnvelope, , transferred] = calls.at(-1)!;
+  const offer = workshopTavernHostMessageCodec.decode(offerEnvelope).data;
+  if (offer.type !== 'ready') throw new TypeError('Expected offer');
+  const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
+  const ready = new Promise<void>((resolve) => {
+    childPort.addEventListener('message', (event) => {
+      const decoded = workshopTavernHostMessageCodec.decode(
+        (event as MessageEvent<unknown>).data,
+      ).data;
+      if (decoded.type === 'ready') resolve();
+    });
+  });
+  childPort.start();
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'handshake',
+    actionId: offer.actionId,
+    capabilities: { pageOwnedChrome: true },
+  }));
+  await ready;
+  return { modal, iframe, frameWindow, childPort, offer };
+}
+
+function dispatchFrameMessage(frameWindow: Window, data: unknown): void {
+  window.dispatchEvent(new MessageEvent('message', {
+    data,
+    origin: window.location.origin,
+    source: frameWindow,
+  }));
+}
+
+function deferControllerMutation() {
+  let finishMutation: (() => void) | null = null;
+  let invalidateSession: (() => void) | null = null;
+  const handle = vi.spyOn(WorkshopTavernController.prototype, 'handle')
+    .mockImplementation(async (input, emit) => {
+      const message = input as WorkshopTavernFrameMessage;
+      const base = {
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId: message.channelId,
+        sessionNonce: message.sessionNonce,
+        actionId: message.actionId,
+      } as const;
+      if (message.type === 'handshake') {
+        emit({
+          ...base,
+          type: 'ready',
+          releaseId: 'release-1',
+          generation: 1,
+          capabilities: {
+            captureSnapshot: true,
+            prepareApply: true,
+            applyPrepared: true,
+            transferableArtifacts: true,
+            transferableSnapshots: true,
+            pageOwnedChrome: true,
+          },
+        });
+      } else if (message.type === 'apply-prepared') {
+        emit({
+          ...base,
+          type: 'apply-state',
+          state: 'mutating',
+          dismissible: false,
+        });
+        finishMutation = () => emit({
+          ...base,
+          type: 'result',
+          snapshotId: 'snapshot_terminal_0123456789',
+          partial: false,
+        });
+        invalidateSession = () => emit({
+          ...base,
+          type: 'session-invalidated',
+          actionId: 'action_invalidated_0123456789',
+          reason: 'character-changed',
+        });
+      } else if (message.type === 'cancel') {
+        emit({
+          ...base,
+          type: 'failure',
+          code: 'cancelled',
+          partial: false,
+        });
+      }
+    });
+
+  return {
+    handle,
+    finishMutation(): void {
+      const finish = finishMutation;
+      if (!finish) throw new TypeError('Mutation has not started');
+      finishMutation = null;
+      finish();
+    },
+    invalidateSession(): void {
+      if (!invalidateSession) throw new TypeError('Mutation has not started');
+      invalidateSession();
+    },
+    finishMutationIfPending(): void {
+      const finish = finishMutation;
+      finishMutation = null;
+      finish?.();
+    },
+    restore(): void {
+      handle.mockRestore();
+    },
+  };
+}
+
+function beginDeferredMutation(
+  childPort: FakeMessagePort,
+  offer: Readonly<{ channelId: string; sessionNonce: string }>,
+): void {
+  childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId: offer.channelId,
+    sessionNonce: offer.sessionNonce,
+    type: 'apply-prepared',
+    actionId: 'action_mutating_0123456789',
+    previewId: 'preview_mutating_0123456789',
+  }));
+}
+
 afterEach(() => {
   vi.useRealTimers();
   resetMessageChannels();
+  const api = (window as unknown as Record<string, unknown>)[
+    WORKSHOP_TAVERN_HOST_API_KEY
+  ] as { uninstall?(): void } | undefined;
+  api?.uninstall?.();
   document.getElementById(buttonId)?.remove();
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
@@ -105,6 +253,241 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern parent host', () => {
+  it('isolates the frame behind compact host recovery until ready', () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+
+      const modal = document.getElementById(modalId)!;
+      const dialog = modal.querySelector('[role="dialog"]')!;
+      const iframe = modal.querySelector('iframe')!;
+      const status = modal.querySelector('[role="status"]')!;
+
+      expect(dialog.getAttribute('aria-label')).toBe('DaoYuan Workshop');
+      expect(dialog.hasAttribute('aria-labelledby')).toBe(false);
+      expect(iframe.hidden).toBe(true);
+      expect(iframe.hasAttribute('inert')).toBe(true);
+      expect(iframe.getAttribute('tabindex')).toBe('-1');
+      expect((status as HTMLElement).hidden).toBe(false);
+      expect(status.textContent).toContain('正在连接本地控制器');
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('accepts a trusted page dismiss request and restores opener focus', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      installBridge();
+      installWorkshopTavernHost(registration('release-1'));
+      const opener = document.getElementById(buttonId)!;
+      opener.focus();
+      opener.click();
+      const { modal, iframe, frameWindow, offer } = await connectOpenModal();
+
+      expect(iframe.hidden).toBe(false);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(true);
+      const lifecycleMessages = vi.mocked(frameWindow.postMessage).mock.calls
+        .map(([message]) => workshopTavernHostMessageCodec.safeDecode(message))
+        .filter((decoded) => decoded.success)
+        .map((decoded) => decoded.data.data);
+      expect(lifecycleMessages).toContainEqual(expect.objectContaining({
+        type: 'modal-state',
+        actionId: offer.actionId,
+        dismissible: true,
+      }));
+
+      dispatchFrameMessage(frameWindow, workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'dismiss-modal',
+        actionId: offer.actionId,
+      }));
+
+      expect(modal.hidden).toBe(true);
+      expect(document.activeElement).toBe(opener);
+      expect(modal.querySelector('iframe')).toBeNull();
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('keeps every close path disabled until the matching apply is terminal', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+      const dismissEnvelope = workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'dismiss-modal',
+        actionId: offer.actionId,
+      });
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => {
+        expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => {
+          const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+          return decoded.success
+            && decoded.data.data.type === 'modal-state'
+            && !decoded.data.data.dismissible;
+        })).toBe(true);
+      });
+
+      dispatchFrameMessage(frameWindow, dismissEnvelope);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(modal.hidden).toBe(false);
+
+      childPort.postMessage(workshopTavernFrameMessageCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'cancel',
+        actionId: 'action_cancel_0123456789',
+      }));
+      await vi.waitFor(() => {
+        expect(controller.handle.mock.calls.some(([input]) => (
+          (input as WorkshopTavernFrameMessage).type === 'cancel'
+        ))).toBe(true);
+        const states = vi.mocked(frameWindow.postMessage).mock.calls
+          .flatMap(([message]) => {
+            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+            return decoded.success && decoded.data.data.type === 'modal-state'
+              ? [decoded.data.data]
+              : [];
+          });
+        expect(states.at(-1)).toMatchObject({ dismissible: false });
+      });
+      dispatchFrameMessage(frameWindow, dismissEnvelope);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(modal.hidden).toBe(false);
+
+      controller.finishMutation();
+      await vi.waitFor(() => {
+        const states = vi.mocked(frameWindow.postMessage).mock.calls
+          .flatMap(([message]) => {
+            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+            return decoded.success && decoded.data.data.type === 'modal-state'
+              ? [decoded.data.data]
+              : [];
+          });
+        expect(states.at(-1)).toMatchObject({ dismissible: true });
+      });
+      dispatchFrameMessage(frameWindow, dismissEnvelope);
+      expect(modal.hidden).toBe(true);
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('keeps invalidated-session recovery locked until the mutation settles', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+      const { modal, childPort, offer } = await connectOpenModal();
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      controller.invalidateSession();
+      await vi.waitFor(() => {
+        expect(reloadButton.hidden).toBe(false);
+        expect(reloadButton.disabled).toBe(true);
+      });
+
+      reloadButton.click();
+      api.close();
+      api.uninstall();
+      expect(modal.hidden).toBe(false);
+      expect(document.getElementById(buttonId)).not.toBeNull();
+      expect(reloadButton.disabled).toBe(true);
+
+      controller.finishMutation();
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+      reloadButton.click();
+      expect(reloadButton.hidden).toBe(true);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(false);
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('defers hot reload and transport recovery until the mutation settles', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const controller = deferControllerMutation();
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+      const { modal, childPort, offer } = await connectOpenModal();
+      const closeButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '关闭')!;
+      const reloadButton = [...modal.querySelectorAll('button')]
+        .find((button) => button.textContent === '重新加载')!;
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      installBridge();
+      api.registerBridge(registration('release-2'));
+      FakeMessageChannel.instances[0]!.port1.dispatchEvent(
+        new MessageEvent('messageerror'),
+      );
+
+      await vi.waitFor(() => {
+        expect(reloadButton.hidden).toBe(false);
+        expect(reloadButton.disabled).toBe(true);
+      });
+      reloadButton.click();
+      api.uninstall();
+      expect(document.getElementById(buttonId)).not.toBeNull();
+
+      controller.finishMutation();
+      await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+      reloadButton.click();
+      const reloadedFrame = modal.querySelector('iframe')!;
+      const frameWindow = stubIframeWindow(reloadedFrame);
+      reloadedFrame.dispatchEvent(new Event('load'));
+      const nextOffer = workshopTavernHostMessageCodec.decode(
+        vi.mocked(frameWindow.postMessage).mock.calls[0]![0],
+      ).data;
+      expect(nextOffer).toMatchObject({
+        type: 'ready',
+        releaseId: 'release-1',
+        generation: 2,
+      });
+    } finally {
+      controller.finishMutationIfPending();
+      controller.restore();
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('retries a lost offer with a fresh attempt before declaring ready', async () => {
     vi.useFakeTimers();
     const originalMessageChannel = globalThis.MessageChannel;
@@ -156,10 +539,14 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: decodedOffer.sessionNonce,
         type: 'handshake',
         actionId: decodedOffer.actionId,
+        capabilities: { pageOwnedChrome: true },
       }));
 
       await ready;
-      expect(modal.textContent).toContain('本地控制器已连接');
+      expect(iframe.hidden).toBe(false);
+      expect(iframe.hasAttribute('inert')).toBe(false);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(true);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
@@ -223,6 +610,7 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: decodedOffer.sessionNonce,
         type: 'handshake',
         actionId: decodedOffer.actionId,
+        capabilities: { pageOwnedChrome: true },
       }));
 
       await vi.advanceTimersByTimeAsync(1_000);
@@ -233,7 +621,10 @@ describe('Workshop Tavern parent host', () => {
       resolveCharacter('character.png');
       await vi.runAllTimersAsync();
 
-      expect(modal.textContent).toContain('本地控制器已连接');
+      expect(iframe.hidden).toBe(false);
+      expect(iframe.hasAttribute('inert')).toBe(false);
+      expect((modal.querySelector('[role="status"]') as HTMLElement).hidden)
+        .toBe(true);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
@@ -324,6 +715,7 @@ describe('Workshop Tavern parent host', () => {
         sessionNonce: decodedOffer.sessionNonce,
         type: 'handshake',
         actionId: decodedOffer.actionId,
+        capabilities: { pageOwnedChrome: true },
       }));
       await ready;
 

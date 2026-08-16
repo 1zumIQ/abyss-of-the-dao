@@ -36,6 +36,7 @@ function createBridge(
     status: 'ready',
     releaseId: 'release-1',
     generation: 1,
+    dismissible: true,
   } as const;
   return {
     connect: () => () => undefined,
@@ -46,6 +47,7 @@ function createBridge(
     prepareApply: vi.fn(),
     applyPrepared: vi.fn(),
     cancelPrepared: vi.fn(),
+    dismissModal: vi.fn(),
   };
 }
 
