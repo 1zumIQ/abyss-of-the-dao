@@ -21,3 +21,4 @@ export * from './WorkshopShell';
 export * from './useWorkshopBrowserAuth';
 export * from './useWorkshopEmbedMode';
 export * from './WorkshopTavernConnectionBadge';
+export * from './WorkshopTavernSessionControls';

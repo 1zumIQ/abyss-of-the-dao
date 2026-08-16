@@ -23,7 +23,8 @@
 ## Workshop pre-launch versioning
 
 - Workshop has not launched; Wiki is the only live product surface. Until Workshop launches, versioned contracts produced and consumed exclusively within Workshop—including database schemas, persisted payloads, messages or events, and internal APIs—may be cleared or rebaselined with all producers and consumers updated together. For undeployed Workshop-only changes, keep one direct final-state contract instead of adding historical readers or migrations, dual-version paths, staged rollout, grandfathering, or legacy-data backfills.
-- This exception does not apply to any contract involving Wiki or another delivery unit, including cross-zone APIs and messages. Those contracts must continue to follow the schema-evolution and compatibility rules above.
+- A narrow extension covers the session-scoped Workshop Tavern cross-realm Envelope: while Workshop remains unlaunched, `apps/workshop`, `apps/scripts`, and their shared codec may rebaseline that Workshop-owned contract atomically with every producer and consumer updated together. This extension does not cover Tavern ownership/ledger or other durable data, Scripts release metadata or CDN contracts, Wiki, public APIs, or any already-launched surface.
+- Apart from that explicit Tavern exception, this policy does not apply to a contract involving Wiki or another delivery unit, including cross-zone APIs and messages. Those contracts must continue to follow the schema-evolution and compatibility rules above.
 - Rebaseline the Workshop database in place: reuse the provisioned Neon Postgres database and R2 bucket rather than deleting or recreating those resources. Clearing a remote database or mutating R2 data remains a destructive external action and still requires explicit authorization.
 
 ## Implementation quality

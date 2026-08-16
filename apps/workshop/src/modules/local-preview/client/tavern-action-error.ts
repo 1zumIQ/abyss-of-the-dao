@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  WorkshopTavernFailureDiagnosticV2,
+  WorkshopTavernFailureDiagnosticV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { WorkshopTavernBridgeActionError } from './tavern-bridge';
@@ -40,7 +40,7 @@ const controllerCodeMessages: Record<
 };
 
 const stageLabels: Record<
-  WorkshopTavernFailureDiagnosticV2['stage'],
+  WorkshopTavernFailureDiagnosticV1['stage'],
   string
 > = {
   'character-session': '角色会话',
@@ -55,7 +55,7 @@ const stageLabels: Record<
 };
 
 const fieldLabels: Record<
-  NonNullable<WorkshopTavernFailureDiagnosticV2['field']>,
+  NonNullable<WorkshopTavernFailureDiagnosticV1['field']>,
   string
 > = {
   'character-id': '当前角色标识',
@@ -74,7 +74,7 @@ const fieldLabels: Record<
 };
 
 function formatDiagnostic(
-  diagnostic: WorkshopTavernFailureDiagnosticV2 | undefined,
+  diagnostic: WorkshopTavernFailureDiagnosticV1 | undefined,
 ): string {
   if (diagnostic === undefined) return '';
   const field = diagnostic.field === undefined

@@ -490,7 +490,7 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 
 - 原始本地 bytes 只从文件选择器传给 Worker。网络 adapter 只接受 descriptor/Index 已认证的公共 locator，不能接收或序列化本地正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
-- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 V4 wire 只转移 `snapshotBytes`，V1–V3 对象 wire 通过显式 migration 转换。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
+- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch rebaseline v1 只转移 `snapshotBytes`，不读取或迁移旧对象 wire。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。

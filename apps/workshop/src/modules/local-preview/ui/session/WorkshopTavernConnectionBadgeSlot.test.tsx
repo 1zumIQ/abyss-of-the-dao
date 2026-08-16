@@ -86,6 +86,7 @@ function createBridgeFixture(): Readonly<{
     prepareApply: vi.fn(),
     applyPrepared: vi.fn(),
     cancelPrepared: vi.fn(),
+    dismissModal: vi.fn(),
   };
   return { bridge, publish };
 }
@@ -101,7 +102,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     restoreWindowParent();
   });
 
-  it('loads the read-only subscriber only in embed mode', async () => {
+  it('loads Tavern session controls only in embed mode', async () => {
     const fixture = createBridgeFixture();
     testState.bridge = fixture.bridge;
 
@@ -125,6 +126,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
         status: 'ready',
         releaseId: 'release-1',
         generation: 1,
+        dismissible: true,
       });
     });
     expect(screen.getByText('Tavern 已连接')).toBeInTheDocument();
@@ -138,7 +140,11 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
 
     act(() => {
-      fixture.publish({ status: 'invalidated', reason: 'closed' });
+      fixture.publish({
+        status: 'invalidated',
+        reason: 'closed',
+        dismissible: true,
+      });
     });
     expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
   });

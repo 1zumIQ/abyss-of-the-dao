@@ -14,7 +14,8 @@ const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
 );
 
 /**
- * App-composed header slot. Independent pages stop before the bridge module;
+ * App-composed Tavern session-control slot. Independent pages stop before the
+ * bridge module;
  * Tavern embeds load the document-lifetime listener as soon as the client
  * resolves the surface, independently of Local Preview route hydration.
  */
