@@ -21,6 +21,7 @@ export const workshopMigrationPhases = [
   'backfill',
   'validate',
   'contract',
+  'rebaseline',
 ] as const;
 
 export type WorkshopMigrationPhase = (typeof workshopMigrationPhases)[number];
@@ -88,7 +89,7 @@ const databaseJournalRowSchema = z.object({
 }).strict();
 
 const futureMigrationTagPattern =
-  /^[0-9]{14}_(expand|backfill|validate|contract)_[a-z0-9][a-z0-9_]*$/u;
+  /^[0-9]{14}_(expand|backfill|validate|contract|rebaseline)_[a-z0-9][a-z0-9_]*$/u;
 const safeMigrationTagPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u;
 const sqlFilePattern = /\.sql$/u;
 type FutureMigrationPhase = Exclude<
@@ -163,7 +164,7 @@ function migrationPhase(tag: string, index: number): WorkshopMigrationPhase {
   const match = futureMigrationTagPattern.exec(tag);
   if (match === null) {
     return failLocalContract(
-      `migration ${tag} must declare expand, backfill, validate, or contract`,
+      `migration ${tag} must declare expand, backfill, validate, contract, or rebaseline`,
     );
   }
   return match[1] as Exclude<WorkshopMigrationPhase, 'baseline' | 'integrity'>;
@@ -174,7 +175,7 @@ function verifyPhaseStatementOwnership(
   phase: WorkshopMigrationPhase,
   statements: readonly string[],
 ): void {
-  if (phase === 'baseline' || phase === 'integrity') return;
+  if (phase === 'baseline' || phase === 'integrity' || phase === 'rebaseline') return;
   for (const statement of statements) {
     const normalized = statement.trimStart();
     const ownership = phaseOwnedStatements.find(({ pattern }) =>

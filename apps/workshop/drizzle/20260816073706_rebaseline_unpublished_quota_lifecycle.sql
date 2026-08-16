@@ -1,38 +1,84 @@
+-- Phase 0: require the clean Workshop database promised by the rebaseline contract.
+DO $rebaseline$
+DECLARE
+	table_name text;
+	has_rows boolean;
+BEGIN
+	FOR table_name IN
+		SELECT tablename
+		FROM pg_catalog.pg_tables
+		WHERE schemaname = 'public'
+			AND tablename LIKE 'workshop\_%' ESCAPE '\'
+		ORDER BY tablename
+	LOOP
+		EXECUTE format(
+			'SELECT EXISTS (SELECT 1 FROM public.%I LIMIT 1)',
+			table_name
+		) INTO has_rows;
+		IF has_rows THEN
+			RAISE EXCEPTION
+				'Workshop unpublished quota lifecycle requires an empty rebaseline database; found rows in %',
+				table_name
+				USING ERRCODE = '55000';
+		END IF;
+	END LOOP;
+END;
+$rebaseline$;
+--> statement-breakpoint
+-- Phase 1: install the final relational quota model and hard limits.
+CREATE TABLE "workshop_unpublished_private_image_allocations" (
+	"package_record_id" uuid NOT NULL,
+	"private_object_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_unpublished_private_image_allocations_pk" PRIMARY KEY("package_record_id","private_object_id"),
+	CONSTRAINT "workshop_unpublished_private_image_allocations_object_unique" UNIQUE("private_object_id")
+);
+--> statement-breakpoint
+CREATE TABLE "workshop_unpublished_quota_allocations" (
+	"package_record_id" uuid PRIMARY KEY NOT NULL,
+	"work_item_id" uuid NOT NULL,
+	"content_owner_profile_id" uuid,
+	"content_bytes" bigint DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_unpublished_quota_allocations_work_item_unique" UNIQUE("work_item_id"),
+	CONSTRAINT "workshop_unpublished_quota_allocations_package_work_item_unique" UNIQUE("package_record_id","work_item_id"),
+	CONSTRAINT "workshop_unpublished_quota_allocations_content_bytes_range" CHECK ("workshop_unpublished_quota_allocations"."content_bytes" between 0 and 9007199254740991),
+	CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_shape" CHECK (("workshop_unpublished_quota_allocations"."content_owner_profile_id" is null) = ("workshop_unpublished_quota_allocations"."content_bytes" = 0)),
+	CONSTRAINT "workshop_unpublished_quota_allocations_timestamp_order" CHECK ("workshop_unpublished_quota_allocations"."updated_at" >= "workshop_unpublished_quota_allocations"."created_at")
+);
+--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" RENAME COLUMN "mutable_draft_bytes" TO "unpublished_content_bytes";--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" RENAME COLUMN "private_blob_bytes" TO "unpublished_private_blob_bytes";--> statement-breakpoint
+ALTER TABLE "workshop_private_image_objects" DROP CONSTRAINT "workshop_private_images_reference_shape";--> statement-breakpoint
 ALTER TABLE "workshop_profile_usage" DROP CONSTRAINT "workshop_profile_usage_mutable_draft_bytes_range";--> statement-breakpoint
 ALTER TABLE "workshop_profile_usage" DROP CONSTRAINT "workshop_profile_usage_private_blob_bytes_range";--> statement-breakpoint
 ALTER TABLE "workshop_profile_usage" DROP CONSTRAINT "workshop_profile_usage_private_blob_total_range";--> statement-breakpoint
-ALTER TABLE "workshop_profile_usage" DROP COLUMN "mutable_draft_bytes";--> statement-breakpoint
-ALTER TABLE "workshop_profile_usage" DROP COLUMN "private_blob_bytes";
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_quota_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_unpublished_quota_allocations"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_object_fk" FOREIGN KEY ("package_record_id","private_object_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_fk" FOREIGN KEY ("content_owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_private_image_allocations_package_idx" ON "workshop_unpublished_private_image_allocations" USING btree ("package_record_id");--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_quota_allocations_owner_idx" ON "workshop_unpublished_quota_allocations" USING btree ("content_owner_profile_id");--> statement-breakpoint
+ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_images_reference_shape" CHECK ("workshop_private_image_objects"."reference_count" >= 0
+      and "workshop_private_image_objects"."mutable_reference_count" between 0 and "workshop_private_image_objects"."reference_count"
+      and ("workshop_private_image_objects"."state" not in ('planned', 'abandoning', 'abandoned') or (
+        "workshop_private_image_objects"."reference_count" = 0
+        and "workshop_private_image_objects"."mutable_reference_count" = 0
+        and "workshop_private_image_objects"."unreferenced_at" is null
+      ))
+      and ("workshop_private_image_objects"."state" in ('planned', 'abandoning', 'abandoned') or (
+        (("workshop_private_image_objects"."reference_count" = 0) = ("workshop_private_image_objects"."unreferenced_at" is not null))
+      ))
+      and ("workshop_private_image_objects"."state" = 'active' or "workshop_private_image_objects"."reference_count" = 0)
+      and ("workshop_private_image_objects"."mutable_reference_count" = 0 or "workshop_private_image_objects"."quota_released_at" is null));--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_unpublished_content_bytes_range" CHECK ("workshop_profile_usage"."unpublished_content_bytes" between 0 and 8388608);--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_unpublished_private_blob_bytes_range" CHECK ("workshop_profile_usage"."unpublished_private_blob_bytes" between 0 and 134217728);--> statement-breakpoint
+ALTER TABLE "workshop_profile_usage" ADD CONSTRAINT "workshop_profile_usage_private_blob_total_range" CHECK ("workshop_profile_usage"."unpublished_private_blob_bytes"
+      + "workshop_profile_usage"."private_blob_reserved_bytes" <= 134217728);
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public.workshop_guard_profile_usage_quota_growth()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-DECLARE
-	old_content_bytes bigint := CASE WHEN TG_OP = 'INSERT' THEN 0 ELSE OLD.unpublished_content_bytes END;
-	old_private_total bigint := CASE WHEN TG_OP = 'INSERT' THEN 0
-		ELSE OLD.unpublished_private_blob_bytes + OLD.private_blob_reserved_bytes END;
-	new_private_total bigint := NEW.unpublished_private_blob_bytes + NEW.private_blob_reserved_bytes;
-	quota_transfer boolean := pg_trigger_depth() > 1 AND coalesce(
-		current_setting('workshop.unpublished_quota_transfer', true),
-		'off'
-	) = 'on';
-BEGIN
-	IF NEW.unpublished_content_bytes > 8388608
-		AND NEW.unpublished_content_bytes > old_content_bytes
-		AND NOT quota_transfer THEN
-		RAISE EXCEPTION 'Workshop unpublished content quota is exhausted'
-			USING ERRCODE = '23514';
-	END IF;
-	IF new_private_total > 134217728 AND new_private_total > old_private_total THEN
-		RAISE EXCEPTION 'Workshop private image quota is exhausted'
-			USING ERRCODE = '23514';
-	END IF;
-	RETURN NEW;
-END;
-$function$;
---> statement-breakpoint
+-- Phase 2: replace mutable-Draft accounting with allocation-owned lifecycle functions.
 CREATE OR REPLACE FUNCTION public.workshop_validate_profile_usage_ledger_commit()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -591,7 +637,7 @@ LANGUAGE plpgsql
 SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-	lifecycle_transition_allowed boolean := false;
+	revision_transfer_allowed boolean := false;
 	delta_bytes bigint;
 	target_profile_id uuid;
 BEGIN
@@ -618,28 +664,11 @@ BEGIN
 				AND successor.package_record_id = NEW.package_record_id
 				AND successor.work_item_id = NEW.work_item_id
 				AND successor.status = 'draft'
-		) INTO lifecycle_transition_allowed;
-		IF NOT lifecycle_transition_allowed THEN
+		) INTO revision_transfer_allowed;
+		IF NOT revision_transfer_allowed THEN
 			RAISE EXCEPTION 'Workshop unpublished quota may only move to its rejected successor'
 				USING ERRCODE = '23514';
 		END IF;
-	ELSIF TG_OP = 'UPDATE' AND NEW.content_bytes IS DISTINCT FROM OLD.content_bytes THEN
-		SELECT EXISTS (
-			SELECT 1
-			FROM workshop_package_version_workflows AS workflow
-			JOIN workshop_authoring_drafts AS draft
-				ON draft.work_item_id = workflow.work_item_id
-			JOIN workshop_submissions AS submission
-				ON submission.package_record_id = workflow.package_record_id
-				AND submission.work_item_id = workflow.work_item_id
-			JOIN workshop_validation_runs AS run
-				ON run.validation_run_id = submission.validation_run_id
-			WHERE workflow.package_record_id = NEW.package_record_id
-				AND workflow.work_item_id = NEW.work_item_id
-				AND workflow.status = 'draft'
-				AND draft.payload_bytes = OLD.content_bytes
-				AND run.submission_payload_bytes = NEW.content_bytes
-		) INTO lifecycle_transition_allowed;
 	END IF;
 
 	IF TG_OP = 'INSERT' THEN
@@ -654,9 +683,6 @@ BEGIN
 	END IF;
 
 	IF target_profile_id IS NOT NULL AND delta_bytes <> 0 THEN
-		IF lifecycle_transition_allowed THEN
-			PERFORM set_config('workshop.unpublished_quota_transfer', 'on', true);
-		END IF;
 		UPDATE workshop_profile_usage
 		SET unpublished_content_bytes = unpublished_content_bytes + delta_bytes,
 			updated_at = clock_timestamp()
@@ -665,9 +691,6 @@ BEGIN
 		IF NOT FOUND THEN
 			RAISE EXCEPTION 'Workshop unpublished content quota ledger is inconsistent'
 				USING ERRCODE = '23514';
-		END IF;
-		IF lifecycle_transition_allowed THEN
-			PERFORM set_config('workshop.unpublished_quota_transfer', 'off', true);
 		END IF;
 	END IF;
 	IF TG_OP = 'DELETE' THEN
@@ -806,7 +829,7 @@ DECLARE
 	package_row record;
 	expected_row record;
 	allocation_row record;
-	expected_count integer;
+	expected_found boolean;
 	allocation_found boolean;
 	expected_content_owner_profile_id uuid;
 	expected_content_bytes bigint;
@@ -819,11 +842,27 @@ BEGIN
 		RETURN;
 	END IF;
 
-	SELECT count(*)::integer
-	INTO expected_count
-	FROM workshop_package_version_workflows AS workflow
-	WHERE workflow.package_record_id = target_package_record_id
-		AND (
+	SELECT workflow.work_item_id, workflow.status, draft.draft_id,
+		draft.payload_bytes AS draft_payload_bytes,
+		run.submission_payload_bytes
+	INTO expected_row
+	FROM (
+		SELECT candidate.*
+		FROM workshop_package_version_workflows AS candidate
+		WHERE candidate.package_record_id = target_package_record_id
+		ORDER BY (candidate.completed_at IS NULL) DESC,
+			candidate.created_at DESC,
+			candidate.work_item_id DESC
+		LIMIT 1
+	) AS workflow
+	LEFT JOIN workshop_authoring_drafts AS draft
+		ON draft.work_item_id = workflow.work_item_id
+	LEFT JOIN workshop_submissions AS submission
+		ON submission.package_record_id = workflow.package_record_id
+		AND submission.work_item_id = workflow.work_item_id
+	LEFT JOIN workshop_validation_runs AS run
+		ON run.validation_run_id = submission.validation_run_id
+	WHERE (
 			workflow.completed_at IS NULL
 			OR workflow.status = 'rejected'
 				AND NOT EXISTS (
@@ -835,17 +874,8 @@ BEGIN
 					WHERE source_submission.package_record_id = workflow.package_record_id
 						AND source_submission.work_item_id = workflow.work_item_id
 				)
-				AND NOT EXISTS (
-					SELECT 1
-					FROM workshop_package_version_workflows AS active
-					WHERE active.package_record_id = workflow.package_record_id
-						AND active.completed_at IS NULL
-				)
 		);
-	IF expected_count > 1 THEN
-		RAISE EXCEPTION 'Workshop package has ambiguous current unpublished work items'
-			USING ERRCODE = '23514';
-	END IF;
+	expected_found := FOUND;
 
 	SELECT allocation.work_item_id,
 		allocation.content_owner_profile_id,
@@ -854,7 +884,7 @@ BEGIN
 	FROM workshop_unpublished_quota_allocations AS allocation
 	WHERE allocation.package_record_id = target_package_record_id;
 	allocation_found := FOUND;
-	IF expected_count = 0 THEN
+	IF NOT expected_found THEN
 		IF allocation_found THEN
 			RAISE EXCEPTION 'Workshop package without unpublished work must not retain quota'
 				USING ERRCODE = '23514';
@@ -863,43 +893,6 @@ BEGIN
 	END IF;
 	IF NOT allocation_found THEN
 		RAISE EXCEPTION 'Workshop current unpublished work item is missing its quota allocation'
-			USING ERRCODE = '23514';
-	END IF;
-
-	SELECT workflow.work_item_id, workflow.status, draft.draft_id,
-		draft.payload_bytes AS draft_payload_bytes,
-		run.submission_payload_bytes
-	INTO expected_row
-	FROM workshop_package_version_workflows AS workflow
-	JOIN workshop_authoring_drafts AS draft
-		ON draft.work_item_id = workflow.work_item_id
-	LEFT JOIN workshop_submissions AS submission
-		ON submission.package_record_id = workflow.package_record_id
-		AND submission.work_item_id = workflow.work_item_id
-	LEFT JOIN workshop_validation_runs AS run
-		ON run.validation_run_id = submission.validation_run_id
-	WHERE workflow.package_record_id = target_package_record_id
-		AND (
-			workflow.completed_at IS NULL
-			OR workflow.status = 'rejected'
-				AND NOT EXISTS (
-					SELECT 1
-					FROM workshop_submissions AS source_submission
-					JOIN workshop_package_version_workflows AS successor
-						ON successor.package_record_id = source_submission.package_record_id
-						AND successor.revised_from_submission_id = source_submission.submission_id
-					WHERE source_submission.package_record_id = workflow.package_record_id
-						AND source_submission.work_item_id = workflow.work_item_id
-				)
-				AND NOT EXISTS (
-					SELECT 1
-					FROM workshop_package_version_workflows AS active
-					WHERE active.package_record_id = workflow.package_record_id
-						AND active.completed_at IS NULL
-				)
-		);
-	IF NOT FOUND THEN
-		RAISE EXCEPTION 'Workshop current unpublished work item is incomplete'
 			USING ERRCODE = '23514';
 	END IF;
 
@@ -912,7 +905,8 @@ BEGIN
 		WHEN expected_row.status = 'draft' THEN expected_row.draft_payload_bytes
 		ELSE expected_row.submission_payload_bytes
 	END;
-	IF expected_content_bytes IS NULL
+	IF expected_row.draft_id IS NULL
+		OR expected_content_bytes IS NULL
 		OR allocation_row.work_item_id IS DISTINCT FROM expected_row.work_item_id
 		OR allocation_row.content_owner_profile_id
 			IS DISTINCT FROM expected_content_owner_profile_id
@@ -1167,10 +1161,7 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE TRIGGER workshop_profile_usage_guard_unpublished_growth
-BEFORE INSERT OR UPDATE ON workshop_profile_usage
-FOR EACH ROW EXECUTE FUNCTION workshop_guard_profile_usage_quota_growth();
---> statement-breakpoint
+-- Phase 3: bind synchronous ledger updates and deferred commit validators.
 CREATE CONSTRAINT TRIGGER workshop_profile_usage_validate_unpublished_commit
 AFTER INSERT OR UPDATE OR DELETE ON workshop_profile_usage
 DEFERRABLE INITIALLY DEFERRED

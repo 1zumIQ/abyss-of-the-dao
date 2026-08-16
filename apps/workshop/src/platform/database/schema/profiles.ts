@@ -108,11 +108,16 @@ export const workshopProfileUsage = pgTable('workshop_profile_usage', {
   ),
   check(
     'workshop_profile_usage_unpublished_content_bytes_range',
-    jsSafeNonnegativeIntegerCheck(table.unpublishedContentBytes),
+    sql`${table.unpublishedContentBytes} between 0 and 8388608`,
   ),
   check(
     'workshop_profile_usage_unpublished_private_blob_bytes_range',
-    jsSafeNonnegativeIntegerCheck(table.unpublishedPrivateBlobBytes),
+    sql`${table.unpublishedPrivateBlobBytes} between 0 and 134217728`,
+  ),
+  check(
+    'workshop_profile_usage_private_blob_total_range',
+    sql`${table.unpublishedPrivateBlobBytes}
+      + ${table.privateBlobReservedBytes} <= 134217728`,
   ),
 ]);
 

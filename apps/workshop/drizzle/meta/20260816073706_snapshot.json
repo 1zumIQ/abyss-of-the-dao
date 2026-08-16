@@ -1,6 +1,6 @@
 {
-  "id": "d4525df9-b027-4587-93d6-7f5e13ece57a",
-  "prevId": "1cc55270-116a-4345-99f9-e76e93024db4",
+  "id": "a99a29d6-1b75-4db7-a535-4fd5667891b1",
+  "prevId": "57442887-de8f-4975-88bc-ea7b9f063d6e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -64,49 +64,49 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_package_audit_events_package_record_id_workshop_packages_package_record_id_fk": {
           "name": "workshop_package_audit_events_package_record_id_workshop_packages_package_record_id_fk",
           "tableFrom": "workshop_package_audit_events",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_package_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_package_audit_events",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "actor_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_audit_events_review_actor_unique": {
           "name": "workshop_package_audit_events_review_actor_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "event_id",
             "package_record_id",
             "actor_profile_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -182,15 +182,15 @@
         "workshop_authoring_draft_slices_draft_id_workshop_authoring_drafts_draft_id_fk": {
           "name": "workshop_authoring_draft_slices_draft_id_workshop_authoring_drafts_draft_id_fk",
           "tableFrom": "workshop_authoring_draft_slices",
+          "tableTo": "workshop_authoring_drafts",
           "columnsFrom": [
             "draft_id"
           ],
-          "tableTo": "workshop_authoring_drafts",
           "columnsTo": [
             "draft_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -327,9 +327,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_authoring_drafts_updated_idx": {
           "name": "workshop_authoring_drafts_updated_idx",
@@ -342,61 +342,61 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_authoring_drafts_work_item_id_workshop_package_version_workflows_work_item_id_fk": {
           "name": "workshop_authoring_drafts_work_item_id_workshop_package_version_workflows_work_item_id_fk",
           "tableFrom": "workshop_authoring_drafts",
+          "tableTo": "workshop_package_version_workflows",
           "columnsFrom": [
             "work_item_id"
           ],
-          "tableTo": "workshop_package_version_workflows",
           "columnsTo": [
             "work_item_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_authoring_drafts_created_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_authoring_drafts_created_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_authoring_drafts",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "created_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_authoring_drafts_updated_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_authoring_drafts_updated_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_authoring_drafts",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "updated_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_authoring_drafts_draft_work_item_unique": {
           "name": "workshop_authoring_drafts_draft_work_item_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "draft_id",
             "work_item_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -507,10 +507,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_package_version_workflows\".\"completed_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_package_version_workflows_revised_submission_unique": {
           "name": "workshop_package_version_workflows_revised_submission_unique",
@@ -523,10 +523,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_package_version_workflows\".\"revised_from_submission_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_package_version_workflows_package_created_idx": {
           "name": "workshop_package_version_workflows_package_created_idx",
@@ -545,9 +545,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_package_version_workflows_status_created_idx": {
           "name": "workshop_package_version_workflows_status_created_idx",
@@ -566,78 +566,78 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_package_version_workflows_package_record_id_workshop_packages_package_record_id_fk": {
           "name": "workshop_package_version_workflows_package_record_id_workshop_packages_package_record_id_fk",
           "tableFrom": "workshop_package_version_workflows",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_version_workflows_created_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_package_version_workflows_created_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_package_version_workflows",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "created_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_version_workflows_base_release_fk": {
           "name": "workshop_package_version_workflows_base_release_fk",
           "tableFrom": "workshop_package_version_workflows",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "base_release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_version_workflows_revised_submission_fk": {
           "name": "workshop_package_version_workflows_revised_submission_fk",
           "tableFrom": "workshop_package_version_workflows",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "package_record_id",
             "revised_from_submission_id"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "package_record_id",
             "submission_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_version_workflows_package_work_item_unique": {
           "name": "workshop_package_version_workflows_package_work_item_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "work_item_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -709,9 +709,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_draft_private_images_asset_idx": {
           "name": "workshop_draft_private_images_asset_idx",
@@ -724,9 +724,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_draft_private_images_package_idx": {
           "name": "workshop_draft_private_images_package_idx",
@@ -739,65 +739,65 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_draft_private_images_draft_fk": {
           "name": "workshop_draft_private_images_draft_fk",
           "tableFrom": "workshop_draft_private_image_references",
+          "tableTo": "workshop_authoring_drafts",
           "columnsFrom": [
             "draft_id"
           ],
-          "tableTo": "workshop_authoring_drafts",
           "columnsTo": [
             "draft_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_draft_private_images_package_fk": {
           "name": "workshop_draft_private_images_package_fk",
           "tableFrom": "workshop_draft_private_image_references",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_draft_private_images_asset_fk": {
           "name": "workshop_draft_private_images_asset_fk",
           "tableFrom": "workshop_draft_private_image_references",
+          "tableTo": "workshop_package_asset_identities",
           "columnsFrom": [
             "package_record_id",
             "asset_id"
           ],
-          "tableTo": "workshop_package_asset_identities",
           "columnsTo": [
             "package_record_id",
             "asset_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_draft_private_images_object_fk": {
           "name": "workshop_draft_private_images_object_fk",
           "tableFrom": "workshop_draft_private_image_references",
+          "tableTo": "workshop_private_image_objects",
           "columnsFrom": [
             "private_object_id"
           ],
-          "tableTo": "workshop_private_image_objects",
           "columnsTo": [
             "private_object_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -812,11 +812,11 @@
       "uniqueConstraints": {
         "workshop_draft_private_images_draft_object_unique": {
           "name": "workshop_draft_private_images_draft_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "draft_id",
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -889,64 +889,64 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_image_normalization_permits_intent_fk": {
           "name": "workshop_image_normalization_permits_intent_fk",
           "tableFrom": "workshop_image_normalization_permits",
+          "tableTo": "workshop_image_upload_intents",
           "columnsFrom": [
             "upload_intent_id"
           ],
-          "tableTo": "workshop_image_upload_intents",
           "columnsTo": [
             "upload_intent_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_image_normalization_permits_owner_fk": {
           "name": "workshop_image_normalization_permits_owner_fk",
           "tableFrom": "workshop_image_normalization_permits",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "owner_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_image_normalization_permits_intent_unique": {
           "name": "workshop_image_normalization_permits_intent_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "upload_intent_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_image_normalization_permits_global_slot_unique": {
           "name": "workshop_image_normalization_permits_global_slot_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "global_slot"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_image_normalization_permits_owner_slot_unique": {
           "name": "workshop_image_normalization_permits_owner_slot_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "owner_profile_id",
             "owner_slot"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1259,9 +1259,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_upload_intents_draft_state_idx": {
           "name": "workshop_upload_intents_draft_state_idx",
@@ -1280,9 +1280,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_upload_intents_package_idx": {
           "name": "workshop_upload_intents_package_idx",
@@ -1295,9 +1295,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_upload_intents_expiry_idx": {
           "name": "workshop_upload_intents_expiry_idx",
@@ -1310,10 +1310,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_image_upload_intents\".\"state\" not in ('attached', 'failed', 'expired')",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_upload_intents_lease_idx": {
           "name": "workshop_upload_intents_lease_idx",
@@ -1326,10 +1326,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_image_upload_intents\".\"state\" = 'processing'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_upload_intents_cleanup_retry_idx": {
           "name": "workshop_upload_intents_cleanup_retry_idx",
@@ -1348,98 +1348,98 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_image_upload_intents\".\"state\" in ('ready', 'attached', 'failed', 'expired')\n      and \"workshop_image_upload_intents\".\"raw_reconciled_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_upload_intents_owner_fk": {
           "name": "workshop_upload_intents_owner_fk",
           "tableFrom": "workshop_image_upload_intents",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "owner_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_upload_intents_package_fk": {
           "name": "workshop_upload_intents_package_fk",
           "tableFrom": "workshop_image_upload_intents",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "workshop_upload_intents_draft_fk": {
           "name": "workshop_upload_intents_draft_fk",
           "tableFrom": "workshop_image_upload_intents",
+          "tableTo": "workshop_authoring_drafts",
           "columnsFrom": [
             "draft_id"
           ],
-          "tableTo": "workshop_authoring_drafts",
           "columnsTo": [
             "draft_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_upload_intents_environment_path_unique": {
           "name": "workshop_upload_intents_environment_path_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "quarantine_pathname"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_upload_intents_owner_request_unique": {
           "name": "workshop_upload_intents_owner_request_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "owner_profile_id",
             "client_request_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_upload_intents_private_object_unique": {
           "name": "workshop_upload_intents_private_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_upload_intents_object_lineage_unique": {
           "name": "workshop_upload_intents_object_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "upload_intent_id",
             "private_object_id",
             "owner_profile_id",
             "package_record_id",
             "environment"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_upload_intents_stable_lineage_unique": {
           "name": "workshop_upload_intents_stable_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "upload_intent_id",
             "private_object_id",
             "owner_profile_id",
             "environment"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1771,9 +1771,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_private_images_gc_idx": {
           "name": "workshop_private_images_gc_idx",
@@ -1786,10 +1786,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_private_image_objects\".\"state\" = 'active' and \"workshop_private_image_objects\".\"reference_count\" = 0",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_private_images_delete_lease_idx": {
           "name": "workshop_private_images_delete_lease_idx",
@@ -1808,100 +1808,100 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_private_image_objects\".\"state\" in ('pending_delete', 'abandoning')\n      or (\"workshop_private_image_objects\".\"state\" = 'abandoned' and \"workshop_private_image_objects\".\"reconciled_at\" is null)",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_private_images_stable_source_fk": {
           "name": "workshop_private_images_stable_source_fk",
           "tableFrom": "workshop_private_image_objects",
+          "tableTo": "workshop_image_upload_intents",
           "columnsFrom": [
             "source_upload_intent_id",
             "private_object_id",
             "owner_profile_id",
             "environment"
           ],
-          "tableTo": "workshop_image_upload_intents",
           "columnsTo": [
             "upload_intent_id",
             "private_object_id",
             "owner_profile_id",
             "environment"
           ],
-          "onUpdate": "cascade",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "cascade"
         },
         "workshop_private_images_owner_fk": {
           "name": "workshop_private_images_owner_fk",
           "tableFrom": "workshop_private_image_objects",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "owner_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_private_images_package_fk": {
           "name": "workshop_private_images_package_fk",
           "tableFrom": "workshop_private_image_objects",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_private_images_environment_path_unique": {
           "name": "workshop_private_images_environment_path_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "pathname"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_private_images_source_unique": {
           "name": "workshop_private_images_source_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "source_upload_intent_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_private_images_package_object_unique": {
           "name": "workshop_private_images_package_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_private_images_package_object_blob_unique": {
           "name": "workshop_private_images_package_object_blob_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "private_object_id",
             "blob_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_private_images_object_blob_unique": {
           "name": "workshop_private_images_object_blob_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "private_object_id",
             "blob_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1956,7 +1956,7 @@
         },
         "workshop_private_images_reference_shape": {
           "name": "workshop_private_images_reference_shape",
-          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned') or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n        and \"workshop_private_image_objects\".\"unreferenced_at\" is null\n      ))\n      and (\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned') or (\n        ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null))\n      ))\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)\n      and (\"workshop_private_image_objects\".\"reference_count\" = 0\n        or \"workshop_private_image_objects\".\"mutable_reference_count\" > 0\n        or \"workshop_private_image_objects\".\"quota_released_at\" is not null)"
+          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned') or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n        and \"workshop_private_image_objects\".\"unreferenced_at\" is null\n      ))\n      and (\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned') or (\n        ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null))\n      ))\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)"
         },
         "workshop_private_images_deletion_shape": {
           "name": "workshop_private_images_deletion_shape",
@@ -2010,26 +2010,26 @@
         "workshop_package_asset_identities_package_record_id_workshop_packages_package_record_id_fk": {
           "name": "workshop_package_asset_identities_package_record_id_workshop_packages_package_record_id_fk",
           "tableFrom": "workshop_package_asset_identities",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_asset_identities_package_asset_unique": {
           "name": "workshop_package_asset_identities_package_asset_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "asset_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2070,26 +2070,26 @@
         "workshop_package_entry_identities_package_record_id_workshop_packages_package_record_id_fk": {
           "name": "workshop_package_entry_identities_package_record_id_workshop_packages_package_record_id_fk",
           "tableFrom": "workshop_package_entry_identities",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_entry_identities_package_entry_unique": {
           "name": "workshop_package_entry_identities_package_entry_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "entry_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2142,8 +2142,8 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "type": "stored",
-            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  "
+            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  ",
+            "type": "stored"
           }
         },
         "created_by_profile_id": {
@@ -2211,9 +2211,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_packages_mod_owner_slug_unique": {
           "name": "workshop_packages_mod_owner_slug_unique",
@@ -2232,10 +2232,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_packages\".\"type\" = 'mod'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_packages_dlc_slug_unique": {
           "name": "workshop_packages_dlc_slug_unique",
@@ -2248,10 +2248,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_packages\".\"type\" = 'dlc'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_packages_public_catalog_idx": {
           "name": "workshop_packages_public_catalog_idx",
@@ -2270,10 +2270,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_packages\".\"deleted_at\" is null and \"workshop_packages\".\"first_published_at\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_packages_public_mod_publisher_idx": {
           "name": "workshop_packages_public_mod_publisher_idx",
@@ -2292,64 +2292,64 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_packages\".\"type\" = 'mod'\n      and \"workshop_packages\".\"deleted_at\" is null\n      and \"workshop_packages\".\"first_published_at\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_packages_created_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_packages_created_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_packages",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "created_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_packages_deleted_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_packages_deleted_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_packages",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "deleted_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_packages_mod_owner_publisher_fk": {
           "name": "workshop_packages_mod_owner_publisher_fk",
           "tableFrom": "workshop_packages",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "owner_profile_id",
             "publisher_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id",
             "publisher_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_packages_record_package_id_unique": {
           "name": "workshop_packages_record_package_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "package_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2407,20 +2407,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "mutable_draft_bytes": {
-          "name": "mutable_draft_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "private_blob_bytes": {
-          "name": "private_blob_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "unpublished_content_bytes": {
           "name": "unpublished_content_bytes",
           "type": "bigint",
@@ -2455,44 +2441,36 @@
         "workshop_profile_usage_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_profile_usage_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_profile_usage",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "workshop_profile_usage_mutable_draft_bytes_range": {
-          "name": "workshop_profile_usage_mutable_draft_bytes_range",
-          "value": "\"workshop_profile_usage\".\"mutable_draft_bytes\" between 0 and 8388608"
-        },
-        "workshop_profile_usage_private_blob_bytes_range": {
-          "name": "workshop_profile_usage_private_blob_bytes_range",
-          "value": "\"workshop_profile_usage\".\"private_blob_bytes\" between 0 and 134217728"
-        },
         "workshop_profile_usage_private_blob_reserved_bytes_range": {
           "name": "workshop_profile_usage_private_blob_reserved_bytes_range",
           "value": "\"workshop_profile_usage\".\"private_blob_reserved_bytes\" between 0 and 134217728"
         },
-        "workshop_profile_usage_private_blob_total_range": {
-          "name": "workshop_profile_usage_private_blob_total_range",
-          "value": "\"workshop_profile_usage\".\"private_blob_bytes\" + \"workshop_profile_usage\".\"private_blob_reserved_bytes\" <= 134217728"
-        },
         "workshop_profile_usage_unpublished_content_bytes_range": {
           "name": "workshop_profile_usage_unpublished_content_bytes_range",
-          "value": "\"workshop_profile_usage\".\"unpublished_content_bytes\" between 0 and 9007199254740991"
+          "value": "\"workshop_profile_usage\".\"unpublished_content_bytes\" between 0 and 8388608"
         },
         "workshop_profile_usage_unpublished_private_blob_bytes_range": {
           "name": "workshop_profile_usage_unpublished_private_blob_bytes_range",
-          "value": "\"workshop_profile_usage\".\"unpublished_private_blob_bytes\" between 0 and 9007199254740991"
+          "value": "\"workshop_profile_usage\".\"unpublished_private_blob_bytes\" between 0 and 134217728"
+        },
+        "workshop_profile_usage_private_blob_total_range": {
+          "name": "workshop_profile_usage_private_blob_total_range",
+          "value": "\"workshop_profile_usage\".\"unpublished_private_blob_bytes\"\n      + \"workshop_profile_usage\".\"private_blob_reserved_bytes\" <= 134217728"
         }
       },
       "isRLSEnabled": false
@@ -2613,9 +2591,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2623,25 +2601,25 @@
       "uniqueConstraints": {
         "workshop_publisher_profiles_discord_subject_key_unique": {
           "name": "workshop_publisher_profiles_discord_subject_key_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "discord_subject_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_publisher_profiles_publisher_id_unique": {
           "name": "workshop_publisher_profiles_publisher_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "publisher_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_publisher_profiles_profile_publisher_unique": {
           "name": "workshop_publisher_profiles_profile_publisher_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "profile_id",
             "publisher_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -2755,10 +2733,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_role_grants\".\"revoked_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_role_grants_bootstrap_once_unique": {
           "name": "workshop_role_grants_bootstrap_once_unique",
@@ -2771,10 +2749,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_role_grants\".\"grant_source\" = 'bootstrap'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_role_grants_active_role_idx": {
           "name": "workshop_role_grants_active_role_idx",
@@ -2793,51 +2771,51 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_role_grants\".\"revoked_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_role_grants_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_role_grants_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_role_grants",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_role_grants_granted_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_role_grants_granted_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_role_grants",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "granted_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_role_grants_revoked_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_role_grants_revoked_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_role_grants",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "revoked_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2923,37 +2901,37 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_security_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_security_audit_events_actor_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_security_audit_events",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "actor_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_security_audit_events_subject_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_security_audit_events_subject_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_security_audit_events",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "subject_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3103,9 +3081,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -3113,10 +3091,10 @@
       "uniqueConstraints": {
         "workshop_blob_cleanup_batches_package_unique": {
           "name": "workshop_blob_cleanup_batches_package_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "source_package_record_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3397,58 +3375,58 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_blob_cleanup_items_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk": {
           "name": "workshop_blob_cleanup_items_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk",
           "tableFrom": "workshop_blob_cleanup_items",
+          "tableTo": "workshop_blob_cleanup_batches",
           "columnsFrom": [
             "cleanup_batch_id"
           ],
-          "tableTo": "workshop_blob_cleanup_batches",
           "columnsTo": [
             "cleanup_batch_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_blob_cleanup_items_source_fk": {
           "name": "workshop_blob_cleanup_items_source_fk",
           "tableFrom": "workshop_blob_cleanup_items",
+          "tableTo": "workshop_blob_cleanup_sources",
           "columnsFrom": [
             "cleanup_batch_id",
             "source_release_publication_id"
           ],
-          "tableTo": "workshop_blob_cleanup_sources",
           "columnsTo": [
             "cleanup_batch_id",
             "source_release_publication_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_blob_cleanup_items_source_object_unique": {
           "name": "workshop_blob_cleanup_items_source_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "source_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_blob_cleanup_items_destination_unique": {
           "name": "workshop_blob_cleanup_items_destination_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "store_identity",
             "pathname"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3553,56 +3531,56 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_blob_cleanup_runs_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk": {
           "name": "workshop_blob_cleanup_runs_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk",
           "tableFrom": "workshop_blob_cleanup_runs",
+          "tableTo": "workshop_blob_cleanup_batches",
           "columnsFrom": [
             "cleanup_batch_id"
           ],
-          "tableTo": "workshop_blob_cleanup_batches",
           "columnsTo": [
             "cleanup_batch_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_blob_cleanup_runs_source_fk": {
           "name": "workshop_blob_cleanup_runs_source_fk",
           "tableFrom": "workshop_blob_cleanup_runs",
+          "tableTo": "workshop_blob_cleanup_sources",
           "columnsFrom": [
             "cleanup_batch_id",
             "source_release_publication_id"
           ],
-          "tableTo": "workshop_blob_cleanup_sources",
           "columnsTo": [
             "cleanup_batch_id",
             "source_release_publication_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_blob_cleanup_runs_workflow_unique": {
           "name": "workshop_blob_cleanup_runs_workflow_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "workflow_run_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_blob_cleanup_runs_source_attempt_unique": {
           "name": "workshop_blob_cleanup_runs_source_attempt_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "source_attempt_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3640,15 +3618,15 @@
         "workshop_blob_cleanup_sources_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk": {
           "name": "workshop_blob_cleanup_sources_cleanup_batch_id_workshop_blob_cleanup_batches_cleanup_batch_id_fk",
           "tableFrom": "workshop_blob_cleanup_sources",
+          "tableTo": "workshop_blob_cleanup_batches",
           "columnsFrom": [
             "cleanup_batch_id"
           ],
-          "tableTo": "workshop_blob_cleanup_batches",
           "columnsTo": [
             "cleanup_batch_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3711,45 +3689,45 @@
         "workshop_package_release_assets_release_fk": {
           "name": "workshop_package_release_assets_release_fk",
           "tableFrom": "workshop_package_release_assets",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_release_assets_identity_fk": {
           "name": "workshop_package_release_assets_identity_fk",
           "tableFrom": "workshop_package_release_assets",
+          "tableTo": "workshop_package_asset_identities",
           "columnsFrom": [
             "package_record_id",
             "asset_id"
           ],
-          "tableTo": "workshop_package_asset_identities",
           "columnsTo": [
             "package_record_id",
             "asset_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_release_assets_object_fk": {
           "name": "workshop_package_release_assets_object_fk",
           "tableFrom": "workshop_package_release_assets",
+          "tableTo": "workshop_release_publication_objects",
           "columnsFrom": [
             "object_id"
           ],
-          "tableTo": "workshop_release_publication_objects",
           "columnsTo": [
             "object_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3764,18 +3742,18 @@
       "uniqueConstraints": {
         "workshop_package_release_assets_object_unique": {
           "name": "workshop_package_release_assets_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_release_assets_path_unique": {
           "name": "workshop_package_release_assets_path_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_id",
             "virtual_path"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3834,40 +3812,40 @@
         "workshop_package_release_authoring_snapshots_release_fk": {
           "name": "workshop_package_release_authoring_snapshots_release_fk",
           "tableFrom": "workshop_package_release_authoring_snapshots",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_release_authoring_snapshots_submission_fk": {
           "name": "workshop_package_release_authoring_snapshots_submission_fk",
           "tableFrom": "workshop_package_release_authoring_snapshots",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "source_submission_id",
             "source_content_hash"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "submission_id",
             "content_hash"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_release_authoring_snapshots_submission_unique": {
           "name": "workshop_package_release_authoring_snapshots_submission_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "source_submission_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -3955,32 +3933,32 @@
         "workshop_package_release_entries_release_fk": {
           "name": "workshop_package_release_entries_release_fk",
           "tableFrom": "workshop_package_release_entries",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_release_entries_identity_fk": {
           "name": "workshop_package_release_entries_identity_fk",
           "tableFrom": "workshop_package_release_entries",
+          "tableTo": "workshop_package_entry_identities",
           "columnsFrom": [
             "package_record_id",
             "entry_id"
           ],
-          "tableTo": "workshop_package_entry_identities",
           "columnsTo": [
             "package_record_id",
             "entry_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3995,20 +3973,20 @@
       "uniqueConstraints": {
         "workshop_package_release_entries_order_unique": {
           "name": "workshop_package_release_entries_order_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_id",
             "order_group",
             "ordinal"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_release_entries_path_unique": {
           "name": "workshop_package_release_entries_path_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_id",
             "archive_path"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4091,41 +4069,41 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_package_release_relations_release_fk": {
           "name": "workshop_package_release_relations_release_fk",
           "tableFrom": "workshop_package_release_relations",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_package_release_relations_target_package_fk": {
           "name": "workshop_package_release_relations_target_package_fk",
           "tableFrom": "workshop_package_release_relations",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "target_package_record_id",
             "target_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id",
             "package_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -4317,9 +4295,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_package_releases_catalog_idx": {
           "name": "workshop_package_releases_catalog_idx",
@@ -4338,9 +4316,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_package_releases_available_package_idx": {
           "name": "workshop_package_releases_available_package_idx",
@@ -4365,10 +4343,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_package_releases\".\"yanked_at\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_package_releases_yanked_idx": {
           "name": "workshop_package_releases_yanked_idx",
@@ -4387,140 +4365,140 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_package_releases\".\"yanked_at\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_package_releases_yanked_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_package_releases_yanked_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "yanked_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_releases_package_fk": {
           "name": "workshop_package_releases_package_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_releases_publication_fk": {
           "name": "workshop_package_releases_publication_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "package_record_id",
             "version"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "package_record_id",
             "version"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_releases_planned_identity_fk": {
           "name": "workshop_package_releases_planned_identity_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "release_id"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_releases_build_fk": {
           "name": "workshop_package_releases_build_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_publication_builds",
           "columnsFrom": [
             "release_publication_id",
             "build_id"
           ],
-          "tableTo": "workshop_publication_builds",
           "columnsTo": [
             "release_publication_id",
             "build_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_releases_artifact_object_fk": {
           "name": "workshop_package_releases_artifact_object_fk",
           "tableFrom": "workshop_package_releases",
+          "tableTo": "workshop_release_publication_objects",
           "columnsFrom": [
             "release_publication_id",
             "artifact_object_id"
           ],
-          "tableTo": "workshop_release_publication_objects",
           "columnsTo": [
             "release_publication_id",
             "object_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_releases_package_release_unique": {
           "name": "workshop_package_releases_package_release_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "release_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_releases_publication_unique": {
           "name": "workshop_package_releases_publication_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_releases_package_version_unique": {
           "name": "workshop_package_releases_package_version_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "version"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_releases_artifact_object_unique": {
           "name": "workshop_package_releases_artifact_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "artifact_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_package_releases_build_unique": {
           "name": "workshop_package_releases_build_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "build_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -4733,10 +4711,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"reason\" = 'initial'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_publication_attempts_generation_unique": {
           "name": "workshop_publication_attempts_generation_unique",
@@ -4755,10 +4733,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"generation\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_publication_attempts_workflow_run_unique": {
           "name": "workshop_publication_attempts_workflow_run_unique",
@@ -4771,10 +4749,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"workflow_run_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_publication_attempts_active_unique": {
           "name": "workshop_publication_attempts_active_unique",
@@ -4787,10 +4765,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"status\" in ('pending', 'running')",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_publication_attempts_publication_created_idx": {
           "name": "workshop_publication_attempts_publication_created_idx",
@@ -4809,9 +4787,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_publication_attempts_dispatch_due_idx": {
           "name": "workshop_publication_attempts_dispatch_due_idx",
@@ -4836,10 +4814,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"status\" = 'pending' and \"workshop_publication_attempts\".\"workflow_run_id\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_publication_attempts_dispatch_reconcile_idx": {
           "name": "workshop_publication_attempts_dispatch_reconcile_idx",
@@ -4858,59 +4836,59 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_publication_attempts\".\"status\" = 'pending' and \"workshop_publication_attempts\".\"workflow_run_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_publication_attempts_release_publication_id_workshop_release_publications_release_publication_id_fk": {
           "name": "workshop_publication_attempts_release_publication_id_workshop_release_publications_release_publication_id_fk",
           "tableFrom": "workshop_publication_attempts",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_publication_attempts_initiated_by_profile_id_workshop_publisher_profiles_profile_id_fk": {
           "name": "workshop_publication_attempts_initiated_by_profile_id_workshop_publisher_profiles_profile_id_fk",
           "tableFrom": "workshop_publication_attempts",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "initiated_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_publication_attempts_publication_attempt_unique": {
           "name": "workshop_publication_attempts_publication_attempt_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "attempt_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_publication_attempts_fence_unique": {
           "name": "workshop_publication_attempts_fence_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "attempt_id",
             "workflow_run_id",
             "generation"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5041,76 +5019,76 @@
         "workshop_publication_builds_publication_fk": {
           "name": "workshop_publication_builds_publication_fk",
           "tableFrom": "workshop_publication_builds",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_publication_builds_attempt_fence_fk": {
           "name": "workshop_publication_builds_attempt_fence_fk",
           "tableFrom": "workshop_publication_builds",
+          "tableTo": "workshop_publication_attempts",
           "columnsFrom": [
             "release_publication_id",
             "attempt_id",
             "workflow_run_id",
             "generation"
           ],
-          "tableTo": "workshop_publication_attempts",
           "columnsTo": [
             "release_publication_id",
             "attempt_id",
             "workflow_run_id",
             "generation"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_publication_builds_artifact_object_fk": {
           "name": "workshop_publication_builds_artifact_object_fk",
           "tableFrom": "workshop_publication_builds",
+          "tableTo": "workshop_release_publication_objects",
           "columnsFrom": [
             "release_publication_id",
             "artifact_object_id"
           ],
-          "tableTo": "workshop_release_publication_objects",
           "columnsTo": [
             "release_publication_id",
             "object_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_publication_builds_publication_unique": {
           "name": "workshop_publication_builds_publication_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_publication_builds_planned_release_unique": {
           "name": "workshop_publication_builds_planned_release_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "planned_release_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_publication_builds_publication_build_unique": {
           "name": "workshop_publication_builds_publication_build_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "build_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5370,9 +5348,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_release_publication_objects_publication_path_unique": {
           "name": "workshop_release_publication_objects_publication_path_unique",
@@ -5391,9 +5369,9 @@
             }
           ],
           "isUnique": true,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_release_publication_objects_asset_unique": {
           "name": "workshop_release_publication_objects_asset_unique",
@@ -5412,10 +5390,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_release_publication_objects\".\"kind\" = 'asset'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_release_publication_objects_blob_unique": {
           "name": "workshop_release_publication_objects_blob_unique",
@@ -5434,10 +5412,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_release_publication_objects\".\"kind\" = 'asset'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_release_publication_objects_asset_sha_unique": {
           "name": "workshop_release_publication_objects_asset_sha_unique",
@@ -5456,10 +5434,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_release_publication_objects\".\"kind\" = 'asset'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_release_publication_objects_status_idx": {
           "name": "workshop_release_publication_objects_status_idx",
@@ -5478,81 +5456,81 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_release_publication_objects_publication_fk": {
           "name": "workshop_release_publication_objects_publication_fk",
           "tableFrom": "workshop_release_publication_objects",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "package_record_id",
             "version"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "package_record_id",
             "version"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_release_publication_objects_attempt_fence_fk": {
           "name": "workshop_release_publication_objects_attempt_fence_fk",
           "tableFrom": "workshop_release_publication_objects",
+          "tableTo": "workshop_publication_attempts",
           "columnsFrom": [
             "release_publication_id",
             "updated_by_attempt_id",
             "updated_by_workflow_run_id",
             "updated_by_generation"
           ],
-          "tableTo": "workshop_publication_attempts",
           "columnsTo": [
             "release_publication_id",
             "attempt_id",
             "workflow_run_id",
             "generation"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_release_publication_objects_asset_fk": {
           "name": "workshop_release_publication_objects_asset_fk",
           "tableFrom": "workshop_release_publication_objects",
+          "tableTo": "workshop_package_asset_identities",
           "columnsFrom": [
             "package_record_id",
             "asset_id"
           ],
-          "tableTo": "workshop_package_asset_identities",
           "columnsTo": [
             "package_record_id",
             "asset_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_release_publication_objects_publication_object_unique": {
           "name": "workshop_release_publication_objects_publication_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publication_objects_ordinal_unique": {
           "name": "workshop_release_publication_objects_ordinal_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "ordinal"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5756,109 +5734,109 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_release_publications_approved_decision_fk": {
           "name": "workshop_release_publications_approved_decision_fk",
           "tableFrom": "workshop_release_publications",
+          "tableTo": "workshop_review_decisions",
           "columnsFrom": [
             "approval_decision_id",
             "decision_outcome",
             "submission_id",
             "package_record_id"
           ],
-          "tableTo": "workshop_review_decisions",
           "columnsTo": [
             "decision_id",
             "outcome",
             "submission_id",
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_release_publications_submission_fk": {
           "name": "workshop_release_publications_submission_fk",
           "tableFrom": "workshop_release_publications",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "submission_id",
             "package_record_id",
             "version"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "submission_id",
             "package_record_id",
             "version"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_release_publications_package_fk": {
           "name": "workshop_release_publications_package_fk",
           "tableFrom": "workshop_release_publications",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_release_publications_decision_unique": {
           "name": "workshop_release_publications_decision_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "approval_decision_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publications_submission_unique": {
           "name": "workshop_release_publications_submission_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publications_package_version_unique": {
           "name": "workshop_release_publications_package_version_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "version"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publications_planned_release_unique": {
           "name": "workshop_release_publications_planned_release_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "planned_release_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publications_planned_release_lineage_unique": {
           "name": "workshop_release_publications_planned_release_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "planned_release_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_release_publications_object_lineage_unique": {
           "name": "workshop_release_publications_object_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_publication_id",
             "package_record_id",
             "version"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -5938,39 +5916,39 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_unpublished_private_image_allocations_quota_fk": {
           "name": "workshop_unpublished_private_image_allocations_quota_fk",
           "tableFrom": "workshop_unpublished_private_image_allocations",
+          "tableTo": "workshop_unpublished_quota_allocations",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_unpublished_quota_allocations",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_unpublished_private_image_allocations_object_fk": {
           "name": "workshop_unpublished_private_image_allocations_object_fk",
           "tableFrom": "workshop_unpublished_private_image_allocations",
+          "tableTo": "workshop_private_image_objects",
           "columnsFrom": [
             "package_record_id",
             "private_object_id"
           ],
-          "tableTo": "workshop_private_image_objects",
           "columnsTo": [
             "package_record_id",
             "private_object_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -5985,10 +5963,10 @@
       "uniqueConstraints": {
         "workshop_unpublished_private_image_allocations_object_unique": {
           "name": "workshop_unpublished_private_image_allocations_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -6051,70 +6029,70 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_unpublished_quota_allocations_package_fk": {
           "name": "workshop_unpublished_quota_allocations_package_fk",
           "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_unpublished_quota_allocations_workflow_fk": {
           "name": "workshop_unpublished_quota_allocations_workflow_fk",
           "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_package_version_workflows",
           "columnsFrom": [
             "package_record_id",
             "work_item_id"
           ],
-          "tableTo": "workshop_package_version_workflows",
           "columnsTo": [
             "package_record_id",
             "work_item_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_unpublished_quota_allocations_content_owner_fk": {
           "name": "workshop_unpublished_quota_allocations_content_owner_fk",
           "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "content_owner_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_unpublished_quota_allocations_work_item_unique": {
           "name": "workshop_unpublished_quota_allocations_work_item_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "work_item_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_unpublished_quota_allocations_package_work_item_unique": {
           "name": "workshop_unpublished_quota_allocations_package_work_item_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "work_item_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -6194,57 +6172,57 @@
         "workshop_package_release_registry_states_release_fk": {
           "name": "workshop_package_release_registry_states_release_fk",
           "tableFrom": "workshop_package_release_registry_states",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_release_registry_states_document_fk": {
           "name": "workshop_package_release_registry_states_document_fk",
           "tableFrom": "workshop_package_release_registry_states",
+          "tableTo": "workshop_registry_objects",
           "columnsFrom": [
             "release_document_object_id",
             "release_id"
           ],
-          "tableTo": "workshop_registry_objects",
           "columnsTo": [
             "object_id",
             "planned_release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_package_release_registry_states_snapshot_fk": {
           "name": "workshop_package_release_registry_states_snapshot_fk",
           "tableFrom": "workshop_package_release_registry_states",
+          "tableTo": "workshop_registry_snapshots",
           "columnsFrom": [
             "first_visible_snapshot_id",
             "first_visible_generation"
           ],
-          "tableTo": "workshop_registry_snapshots",
           "columnsTo": [
             "snapshot_id",
             "generation"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_package_release_registry_states_document_unique": {
           "name": "workshop_package_release_registry_states_document_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "release_document_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -6296,27 +6274,27 @@
         "workshop_registry_heads_snapshot_fk": {
           "name": "workshop_registry_heads_snapshot_fk",
           "tableFrom": "workshop_registry_heads",
+          "tableTo": "workshop_registry_snapshots",
           "columnsFrom": [
             "trust_domain",
             "snapshot_id"
           ],
-          "tableTo": "workshop_registry_snapshots",
           "columnsTo": [
             "trust_domain",
             "snapshot_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_registry_heads_snapshot_unique": {
           "name": "workshop_registry_heads_snapshot_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -6484,10 +6462,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_registry_objects\".\"kind\" = 'release_document'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_registry_objects_pending_idx": {
           "name": "workshop_registry_objects_pending_idx",
@@ -6512,66 +6490,66 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_registry_objects_planned_release_fk": {
           "name": "workshop_registry_objects_planned_release_fk",
           "tableFrom": "workshop_registry_objects",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_registry_objects_store_path_unique": {
           "name": "workshop_registry_objects_store_path_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "store_identity",
             "pathname"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_objects_content_identity_unique": {
           "name": "workshop_registry_objects_content_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "kind",
             "canonical_sha256"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_objects_snapshot_identity_unique": {
           "name": "workshop_registry_objects_snapshot_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "object_id",
             "environment",
             "pathname",
             "canonical_sha256",
             "canonical_byte_length"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_objects_release_identity_unique": {
           "name": "workshop_registry_objects_release_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "object_id",
             "planned_release_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -6778,10 +6756,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_registry_publication_requests\".\"status\" = 'running'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_registry_requests_claim_idx": {
           "name": "workshop_registry_requests_claim_idx",
@@ -6806,9 +6784,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_registry_requests_package_idx": {
           "name": "workshop_registry_requests_package_idx",
@@ -6827,72 +6805,72 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_registry_publication_requests_package_record_id_workshop_packages_package_record_id_fk": {
           "name": "workshop_registry_publication_requests_package_record_id_workshop_packages_package_record_id_fk",
           "tableFrom": "workshop_registry_publication_requests",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_registry_requests_planned_release_fk": {
           "name": "workshop_registry_requests_planned_release_fk",
           "tableFrom": "workshop_registry_publication_requests",
+          "tableTo": "workshop_release_publications",
           "columnsFrom": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "tableTo": "workshop_release_publications",
           "columnsTo": [
             "release_publication_id",
             "planned_release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_registry_requests_release_fk": {
           "name": "workshop_registry_requests_release_fk",
           "tableFrom": "workshop_registry_publication_requests",
+          "tableTo": "workshop_package_releases",
           "columnsFrom": [
             "package_record_id",
             "release_id"
           ],
-          "tableTo": "workshop_package_releases",
           "columnsTo": [
             "package_record_id",
             "release_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_registry_requests_environment_idempotency_unique": {
           "name": "workshop_registry_requests_environment_idempotency_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "environment",
             "idempotency_key"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_requests_queue_ordinal_unique": {
           "name": "workshop_registry_requests_queue_ordinal_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "queue_ordinal"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7154,41 +7132,42 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_registry_snapshots_request_id_workshop_registry_publication_requests_request_id_fk": {
           "name": "workshop_registry_snapshots_request_id_workshop_registry_publication_requests_request_id_fk",
           "tableFrom": "workshop_registry_snapshots",
+          "tableTo": "workshop_registry_publication_requests",
           "columnsFrom": [
             "request_id"
           ],
-          "tableTo": "workshop_registry_publication_requests",
           "columnsTo": [
             "request_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_registry_snapshots_previous_fk": {
           "name": "workshop_registry_snapshots_previous_fk",
           "tableFrom": "workshop_registry_snapshots",
+          "tableTo": "workshop_registry_snapshots",
           "columnsFrom": [
             "previous_snapshot_id"
           ],
-          "tableTo": "workshop_registry_snapshots",
           "columnsTo": [
             "snapshot_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_registry_snapshots_index_object_fk": {
           "name": "workshop_registry_snapshots_index_object_fk",
           "tableFrom": "workshop_registry_snapshots",
+          "tableTo": "workshop_registry_objects",
           "columnsFrom": [
             "index_object_id",
             "environment",
@@ -7196,7 +7175,6 @@
             "index_sha256",
             "index_byte_length"
           ],
-          "tableTo": "workshop_registry_objects",
           "columnsTo": [
             "object_id",
             "environment",
@@ -7204,42 +7182,42 @@
             "canonical_sha256",
             "canonical_byte_length"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_registry_snapshots_request_unique": {
           "name": "workshop_registry_snapshots_request_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "request_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_snapshots_generation_unique": {
           "name": "workshop_registry_snapshots_generation_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "trust_domain",
             "generation"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_snapshots_id_generation_unique": {
           "name": "workshop_registry_snapshots_id_generation_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id",
             "generation"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_registry_snapshots_head_identity_unique": {
           "name": "workshop_registry_snapshots_head_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "trust_domain",
             "snapshot_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7369,91 +7347,91 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_review_decisions_submission_fk": {
           "name": "workshop_review_decisions_submission_fk",
           "tableFrom": "workshop_review_decisions",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "submission_id",
             "package_record_id"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "submission_id",
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_review_decisions_reviewer_fk": {
           "name": "workshop_review_decisions_reviewer_fk",
           "tableFrom": "workshop_review_decisions",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "reviewer_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_review_decisions_audit_fk": {
           "name": "workshop_review_decisions_audit_fk",
           "tableFrom": "workshop_review_decisions",
+          "tableTo": "workshop_package_audit_events",
           "columnsFrom": [
             "audit_event_id",
             "package_record_id",
             "reviewer_profile_id"
           ],
-          "tableTo": "workshop_package_audit_events",
           "columnsTo": [
             "event_id",
             "package_record_id",
             "actor_profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_review_decisions_submission_unique": {
           "name": "workshop_review_decisions_submission_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_review_decisions_audit_unique": {
           "name": "workshop_review_decisions_audit_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "audit_event_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_review_decisions_outcome_unique": {
           "name": "workshop_review_decisions_outcome_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "decision_id",
             "outcome"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_review_decisions_approved_identity_unique": {
           "name": "workshop_review_decisions_approved_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "decision_id",
             "outcome",
             "submission_id",
             "package_record_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7539,9 +7517,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_submission_review_claims_reviewer_idx": {
           "name": "workshop_submission_review_claims_reviewer_idx",
@@ -7560,47 +7538,47 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_submission_review_claims_submission_fk": {
           "name": "workshop_submission_review_claims_submission_fk",
           "tableFrom": "workshop_submission_review_claims",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "submission_id"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "submission_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submission_review_claims_reviewer_fk": {
           "name": "workshop_submission_review_claims_reviewer_fk",
           "tableFrom": "workshop_submission_review_claims",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "claimed_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_submission_review_claims_claim_id_unique": {
           "name": "workshop_submission_review_claims_claim_id_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "claim_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7664,52 +7642,52 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_submission_private_images_submission_fk": {
           "name": "workshop_submission_private_images_submission_fk",
           "tableFrom": "workshop_submission_private_image_references",
+          "tableTo": "workshop_submissions",
           "columnsFrom": [
             "submission_id"
           ],
-          "tableTo": "workshop_submissions",
           "columnsTo": [
             "submission_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submission_private_images_asset_fk": {
           "name": "workshop_submission_private_images_asset_fk",
           "tableFrom": "workshop_submission_private_image_references",
+          "tableTo": "workshop_package_asset_identities",
           "columnsFrom": [
             "asset_id"
           ],
-          "tableTo": "workshop_package_asset_identities",
           "columnsTo": [
             "asset_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submission_private_images_object_fk": {
           "name": "workshop_submission_private_images_object_fk",
           "tableFrom": "workshop_submission_private_image_references",
+          "tableTo": "workshop_private_image_objects",
           "columnsFrom": [
             "private_object_id",
             "blob_id"
           ],
-          "tableTo": "workshop_private_image_objects",
           "columnsTo": [
             "private_object_id",
             "blob_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -7724,11 +7702,11 @@
       "uniqueConstraints": {
         "workshop_submission_private_images_submission_object_unique": {
           "name": "workshop_submission_private_images_submission_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id",
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -7819,9 +7797,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_submissions_review_queue_keyset_idx": {
           "name": "workshop_submissions_review_queue_keyset_idx",
@@ -7840,119 +7818,119 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_submissions_package_fk": {
           "name": "workshop_submissions_package_fk",
           "tableFrom": "workshop_submissions",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id",
             "package_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id",
             "package_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submissions_workflow_fk": {
           "name": "workshop_submissions_workflow_fk",
           "tableFrom": "workshop_submissions",
+          "tableTo": "workshop_package_version_workflows",
           "columnsFrom": [
             "package_record_id",
             "work_item_id"
           ],
-          "tableTo": "workshop_package_version_workflows",
           "columnsTo": [
             "package_record_id",
             "work_item_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submissions_run_fk": {
           "name": "workshop_submissions_run_fk",
           "tableFrom": "workshop_submissions",
+          "tableTo": "workshop_validation_runs",
           "columnsFrom": [
             "validation_run_id",
             "content_hash"
           ],
-          "tableTo": "workshop_validation_runs",
           "columnsTo": [
             "validation_run_id",
             "submission_content_hash"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_submissions_actor_fk": {
           "name": "workshop_submissions_actor_fk",
           "tableFrom": "workshop_submissions",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "submitted_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_submissions_work_item_unique": {
           "name": "workshop_submissions_work_item_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "work_item_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_submissions_run_unique": {
           "name": "workshop_submissions_run_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "validation_run_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_submissions_package_submission_unique": {
           "name": "workshop_submissions_package_submission_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "package_record_id",
             "submission_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_submissions_submission_package_unique": {
           "name": "workshop_submissions_submission_package_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id",
             "package_record_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_submissions_content_identity_unique": {
           "name": "workshop_submissions_content_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id",
             "content_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_submissions_review_identity_unique": {
           "name": "workshop_submissions_review_identity_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "submission_id",
             "package_record_id",
             "version"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -8013,15 +7991,15 @@
         "workshop_validation_admission_windows_profile_fk": {
           "name": "workshop_validation_admission_windows_profile_fk",
           "tableFrom": "workshop_validation_admission_windows",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8081,11 +8059,11 @@
       "uniqueConstraints": {
         "workshop_validation_rulesets_version_manifest_unique": {
           "name": "workshop_validation_rulesets_version_manifest_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "ruleset_version",
             "manifest_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -8334,10 +8312,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_validation_runs\".\"status\" in ('queued', 'running', 'completed')",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_validation_runs_workflow_run_unique": {
           "name": "workshop_validation_runs_workflow_run_unique",
@@ -8350,10 +8328,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_validation_runs\".\"workflow_run_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_validation_runs_snapshot_created_idx": {
           "name": "workshop_validation_runs_snapshot_created_idx",
@@ -8372,9 +8350,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_validation_runs_profile_status_created_idx": {
           "name": "workshop_validation_runs_profile_status_created_idx",
@@ -8399,9 +8377,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_validation_runs_claim_expiry_idx": {
           "name": "workshop_validation_runs_claim_expiry_idx",
@@ -8414,10 +8392,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_validation_runs\".\"status\" = 'running'",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_validation_runs_dispatch_due_idx": {
           "name": "workshop_validation_runs_dispatch_due_idx",
@@ -8442,10 +8420,10 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_validation_runs\".\"status\" = 'queued' and \"workshop_validation_runs\".\"workflow_run_id\" is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "workshop_validation_runs_dispatch_reconcile_idx": {
           "name": "workshop_validation_runs_dispatch_reconcile_idx",
@@ -8464,62 +8442,62 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
           "where": "\"workshop_validation_runs\".\"status\" = 'queued' and \"workshop_validation_runs\".\"workflow_run_id\" is not null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_validation_runs_snapshot_fk": {
           "name": "workshop_validation_runs_snapshot_fk",
           "tableFrom": "workshop_validation_runs",
+          "tableTo": "workshop_validation_snapshots",
           "columnsFrom": [
             "snapshot_id"
           ],
-          "tableTo": "workshop_validation_snapshots",
           "columnsTo": [
             "snapshot_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_runs_ruleset_fk": {
           "name": "workshop_validation_runs_ruleset_fk",
           "tableFrom": "workshop_validation_runs",
+          "tableTo": "workshop_validation_rulesets",
           "columnsFrom": [
             "ruleset_version"
           ],
-          "tableTo": "workshop_validation_rulesets",
           "columnsTo": [
             "ruleset_version"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workshop_validation_runs_actor_fk": {
           "name": "workshop_validation_runs_actor_fk",
           "tableFrom": "workshop_validation_runs",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "created_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_validation_runs_submission_candidate_unique": {
           "name": "workshop_validation_runs_submission_candidate_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "validation_run_id",
             "submission_content_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -8613,58 +8591,58 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_validation_snapshot_private_images_snapshot_fk": {
           "name": "workshop_validation_snapshot_private_images_snapshot_fk",
           "tableFrom": "workshop_validation_snapshot_private_image_sources",
+          "tableTo": "workshop_validation_snapshots",
           "columnsFrom": [
             "snapshot_id",
             "package_record_id"
           ],
-          "tableTo": "workshop_validation_snapshots",
           "columnsTo": [
             "snapshot_id",
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_snapshot_private_images_asset_fk": {
           "name": "workshop_validation_snapshot_private_images_asset_fk",
           "tableFrom": "workshop_validation_snapshot_private_image_sources",
+          "tableTo": "workshop_package_asset_identities",
           "columnsFrom": [
             "package_record_id",
             "asset_id"
           ],
-          "tableTo": "workshop_package_asset_identities",
           "columnsTo": [
             "package_record_id",
             "asset_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_snapshot_private_images_object_fk": {
           "name": "workshop_validation_snapshot_private_images_object_fk",
           "tableFrom": "workshop_validation_snapshot_private_image_sources",
+          "tableTo": "workshop_private_image_objects",
           "columnsFrom": [
             "package_record_id",
             "private_object_id",
             "blob_id"
           ],
-          "tableTo": "workshop_private_image_objects",
           "columnsTo": [
             "package_record_id",
             "private_object_id",
             "blob_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -8679,22 +8657,22 @@
       "uniqueConstraints": {
         "workshop_validation_snapshot_private_images_object_unique": {
           "name": "workshop_validation_snapshot_private_images_object_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id",
             "private_object_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_validation_snapshot_private_images_lineage_unique": {
           "name": "workshop_validation_snapshot_private_images_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id",
             "package_record_id",
             "asset_id",
             "private_object_id",
             "blob_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -8791,9 +8769,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "workshop_validation_snapshots_profile_created_idx": {
           "name": "workshop_validation_snapshots_profile_created_idx",
@@ -8812,90 +8790,91 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workshop_validation_snapshots_package_fk": {
           "name": "workshop_validation_snapshots_package_fk",
           "tableFrom": "workshop_validation_snapshots",
+          "tableTo": "workshop_packages",
           "columnsFrom": [
             "package_record_id"
           ],
-          "tableTo": "workshop_packages",
           "columnsTo": [
             "package_record_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_snapshots_workflow_fk": {
           "name": "workshop_validation_snapshots_workflow_fk",
           "tableFrom": "workshop_validation_snapshots",
+          "tableTo": "workshop_package_version_workflows",
           "columnsFrom": [
             "package_record_id",
             "work_item_id"
           ],
-          "tableTo": "workshop_package_version_workflows",
           "columnsTo": [
             "package_record_id",
             "work_item_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_snapshots_draft_fk": {
           "name": "workshop_validation_snapshots_draft_fk",
           "tableFrom": "workshop_validation_snapshots",
+          "tableTo": "workshop_authoring_drafts",
           "columnsFrom": [
             "draft_id",
             "work_item_id"
           ],
-          "tableTo": "workshop_authoring_drafts",
           "columnsTo": [
             "draft_id",
             "work_item_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "workshop_validation_snapshots_actor_fk": {
           "name": "workshop_validation_snapshots_actor_fk",
           "tableFrom": "workshop_validation_snapshots",
+          "tableTo": "workshop_publisher_profiles",
           "columnsFrom": [
             "created_by_profile_id"
           ],
-          "tableTo": "workshop_publisher_profiles",
           "columnsTo": [
             "profile_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workshop_validation_snapshots_draft_revision_hash_unique": {
           "name": "workshop_validation_snapshots_draft_revision_hash_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "draft_id",
             "revision",
             "snapshot_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_validation_snapshots_package_snapshot_unique": {
           "name": "workshop_validation_snapshots_package_snapshot_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id",
             "package_record_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workshop_validation_snapshots_lineage_unique": {
           "name": "workshop_validation_snapshots_lineage_unique",
+          "nullsNotDistinct": false,
           "columns": [
             "snapshot_id",
             "package_record_id",
@@ -8903,8 +8882,7 @@
             "draft_id",
             "revision",
             "snapshot_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -9218,10 +9196,32 @@
     }
   },
   "schemas": {},
+  "sequences": {
+    "public.workshop_registry_generation_seq": {
+      "name": "workshop_registry_generation_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    },
+    "public.workshop_registry_queue_ordinal_seq": {
+      "name": "workshop_registry_queue_ordinal_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
+  "roles": {},
+  "policies": {},
   "views": {
     "public.workshop_package_release_asset_lineage": {
-      "name": "workshop_package_release_asset_lineage",
-      "schema": "public",
       "columns": {
         "release_id": {
           "name": "release_id",
@@ -9279,12 +9279,12 @@
         }
       },
       "definition": "select \"workshop_package_release_assets\".\"release_id\", \"workshop_package_release_assets\".\"package_record_id\", \"workshop_package_release_assets\".\"asset_id\", \"workshop_package_release_assets\".\"object_id\", \"workshop_package_release_assets\".\"label\", \"workshop_package_release_assets\".\"virtual_path\", \"workshop_release_publication_objects\".\"blob_id\" as \"blob_id\", \"workshop_release_publication_objects\".\"sha256\" as \"sha256\", \"workshop_release_publication_objects\".\"normalizer_version\" as \"normalizer_version\", \"workshop_release_publication_objects\".\"mime_type\", \"workshop_release_publication_objects\".\"width\" as \"width\", \"workshop_release_publication_objects\".\"height\" as \"height\", \"workshop_release_publication_objects\".\"byte_length\" as \"byte_length\", \"workshop_release_publication_objects\".\"blur_data_url\" as \"blur_data_url\", \"workshop_release_publication_objects\".\"store_identity\", \"workshop_release_publication_objects\".\"pathname\", \"workshop_release_publication_objects\".\"url\" as \"url\", \"workshop_release_publication_objects\".\"download_url\" as \"download_url\", \"workshop_release_publication_objects\".\"etag\" as \"etag\" from \"workshop_package_release_assets\" inner join \"workshop_release_publication_objects\" on \"workshop_release_publication_objects\".\"object_id\"\n    = \"workshop_package_release_assets\".\"object_id\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_package_release_asset_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_package_release_lineage": {
-      "name": "workshop_package_release_lineage",
-      "schema": "public",
       "columns": {
         "release_id": {
           "name": "release_id",
@@ -9470,8 +9470,8 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "type": "stored",
-            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  "
+            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  ",
+            "type": "stored"
           }
         },
         "input_envelope": {
@@ -9525,12 +9525,12 @@
         }
       },
       "definition": "select \"workshop_package_releases\".\"release_id\", \"workshop_package_releases\".\"release_publication_id\", \"workshop_package_releases\".\"build_id\", \"workshop_package_releases\".\"package_record_id\", \"workshop_package_releases\".\"content_hash\", \"workshop_package_releases\".\"version\", \"workshop_package_releases\".\"display_name\", \"workshop_package_releases\".\"summary\", \"workshop_package_releases\".\"base_release_id\", \"workshop_package_releases\".\"environment\", \"workshop_package_releases\".\"manifest_envelope\", \"workshop_package_releases\".\"manifest_hash\", \"workshop_package_releases\".\"manifest_byte_length\", \"workshop_package_releases\".\"signature_algorithm\", \"workshop_package_releases\".\"signing_key_id\", \"workshop_package_releases\".\"trust_domain\", \"workshop_package_releases\".\"artifact_object_id\", \"workshop_package_releases\".\"published_at\", \"workshop_package_releases\".\"yanked_at\", \"workshop_package_releases\".\"yanked_by_profile_id\", \"workshop_package_releases\".\"availability_revision\", \"workshop_package_releases\".\"availability_updated_at\", \"workshop_release_publications\".\"approval_decision_id\", \"workshop_release_publications\".\"submission_id\", \"workshop_submissions\".\"work_item_id\", \"workshop_validation_runs\".\"snapshot_id\", \"workshop_validation_snapshots\".\"snapshot_hash\" as \"validation_snapshot_hash\", \"workshop_submissions\".\"validation_run_id\", \"workshop_validation_runs\".\"ruleset_version\", \"workshop_validation_rulesets\".\"manifest_hash\" as \"ruleset_manifest_hash\", \"workshop_validation_runs\".\"report_hash\", \"workshop_packages\".\"package_id\", \"workshop_release_publications\".\"input_envelope\", \"workshop_release_publications\".\"input_hash\", \"workshop_publication_builds\".\"build_envelope\", \"workshop_publication_builds\".\"build_hash\", \"workshop_publication_builds\".\"build_profile_hash\", \n    \"workshop_package_release_authoring_snapshots\".\"snapshot_hash\"\n   as \"authoring_snapshot_hash\", \"workshop_release_publication_objects\".\"store\", \"workshop_release_publication_objects\".\"store_identity\", \"workshop_release_publication_objects\".\"pathname\", \"workshop_release_publication_objects\".\"url\" as \"artifact_url\", \"workshop_release_publication_objects\".\"download_url\" as \"artifact_download_url\", \"workshop_release_publication_objects\".\"etag\" as \"artifact_etag\", \"workshop_release_publication_objects\".\"sha256\" as \"artifact_sha256\", \"workshop_release_publication_objects\".\"byte_length\" as \"artifact_byte_length\", \"workshop_release_publication_objects\".\"content_type\" as \"artifact_content_type\" from \"workshop_package_releases\" inner join \"workshop_release_publications\" on \"workshop_release_publications\".\"release_publication_id\"\n    = \"workshop_package_releases\".\"release_publication_id\" inner join \"workshop_submissions\" on \"workshop_submissions\".\"submission_id\"\n    = \"workshop_release_publications\".\"submission_id\" inner join \"workshop_validation_runs\" on \"workshop_validation_runs\".\"validation_run_id\"\n    = \"workshop_submissions\".\"validation_run_id\" inner join \"workshop_validation_snapshots\" on \"workshop_validation_snapshots\".\"snapshot_id\" = \"workshop_validation_runs\".\"snapshot_id\" inner join \"workshop_validation_rulesets\" on \"workshop_validation_rulesets\".\"ruleset_version\"\n    = \"workshop_validation_runs\".\"ruleset_version\" inner join \"workshop_publication_builds\" on \"workshop_publication_builds\".\"build_id\" = \"workshop_package_releases\".\"build_id\" inner join \"workshop_release_publication_objects\" on \"workshop_release_publication_objects\".\"object_id\"\n    = \"workshop_package_releases\".\"artifact_object_id\" inner join \"workshop_package_release_authoring_snapshots\" on \"workshop_package_release_authoring_snapshots\".\"release_id\"\n    = \"workshop_package_releases\".\"release_id\" inner join \"workshop_packages\" on \"workshop_packages\".\"package_record_id\" = \"workshop_package_releases\".\"package_record_id\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_package_release_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_registry_head_projection": {
-      "name": "workshop_registry_head_projection",
-      "schema": "public",
       "columns": {
         "trust_domain": {
           "name": "trust_domain",
@@ -9597,12 +9597,12 @@
         }
       },
       "definition": "select \"workshop_registry_heads\".\"trust_domain\", \"workshop_registry_heads\".\"snapshot_id\", \"workshop_registry_heads\".\"revision\", \"workshop_registry_heads\".\"updated_at\", \"workshop_registry_snapshots\".\"environment\", \"workshop_registry_snapshots\".\"generation\", \"workshop_registry_snapshots\".\"index_pathname\", \"workshop_registry_snapshots\".\"index_sha256\", \"workshop_registry_snapshots\".\"descriptor_hash\", \"workshop_registry_snapshots\".\"published_pointer_etag\" from \"workshop_registry_heads\" inner join \"workshop_registry_snapshots\" on \"workshop_registry_snapshots\".\"snapshot_id\" = \"workshop_registry_heads\".\"snapshot_id\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_registry_head_projection",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_release_publication_lineage": {
-      "name": "workshop_release_publication_lineage",
-      "schema": "public",
       "columns": {
         "release_publication_id": {
           "name": "release_publication_id",
@@ -9793,12 +9793,12 @@
         }
       },
       "definition": "select \"workshop_release_publications\".\"release_publication_id\", \"workshop_release_publications\".\"approval_decision_id\", \"workshop_release_publications\".\"decision_outcome\", \"workshop_release_publications\".\"submission_id\", \"workshop_release_publications\".\"package_record_id\", \"workshop_release_publications\".\"version\", \"workshop_release_publications\".\"planned_release_id\", \"workshop_release_publications\".\"status\", \"workshop_release_publications\".\"input_envelope\", \"workshop_release_publications\".\"input_hash\", \"workshop_release_publications\".\"lease_generation\", \"workshop_release_publications\".\"active_attempt_id\", \"workshop_release_publications\".\"active_workflow_run_id\", \"workshop_release_publications\".\"lease_acquired_at\", \"workshop_release_publications\".\"lease_renewed_at\", \"workshop_release_publications\".\"lease_expires_at\", \"workshop_release_publications\".\"object_plan_count\", \"workshop_release_publications\".\"object_plan_hash\", \"workshop_release_publications\".\"object_plan_sealed_at\", \"workshop_release_publications\".\"created_at\", \"workshop_release_publications\".\"updated_at\", \"workshop_submissions\".\"work_item_id\", \"workshop_validation_runs\".\"snapshot_id\", \"workshop_validation_snapshots\".\"snapshot_hash\", \"workshop_submissions\".\"validation_run_id\", \"workshop_validation_runs\".\"ruleset_version\", \"workshop_validation_rulesets\".\"manifest_hash\", \"workshop_validation_runs\".\"report_hash\", \"workshop_submissions\".\"content_hash\", \"workshop_submissions\".\"package_id\" from \"workshop_release_publications\" inner join \"workshop_submissions\" on \"workshop_submissions\".\"submission_id\"\n    = \"workshop_release_publications\".\"submission_id\" inner join \"workshop_validation_runs\" on \"workshop_validation_runs\".\"validation_run_id\"\n    = \"workshop_submissions\".\"validation_run_id\" inner join \"workshop_validation_snapshots\" on \"workshop_validation_snapshots\".\"snapshot_id\" = \"workshop_validation_runs\".\"snapshot_id\" inner join \"workshop_validation_rulesets\" on \"workshop_validation_rulesets\".\"ruleset_version\"\n    = \"workshop_validation_runs\".\"ruleset_version\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_release_publication_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_release_publication_object_lineage": {
-      "name": "workshop_release_publication_object_lineage",
-      "schema": "public",
       "columns": {
         "object_id": {
           "name": "object_id",
@@ -10017,18 +10017,18 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "type": "stored",
-            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  "
+            "as": "\n    case\n      when \"type\" = 'dlc' then 'dlc:daoyuan.' || \"slug\"\n      else 'mod:' || \"publisher_id\" || '.' || \"slug\"\n    end\n  ",
+            "type": "stored"
           }
         }
       },
       "definition": "select \"workshop_release_publication_objects\".\"object_id\", \"workshop_release_publication_objects\".\"release_publication_id\", \"workshop_release_publication_objects\".\"ordinal\", \"workshop_release_publication_objects\".\"build_plan_hash\", \"workshop_release_publication_objects\".\"object_inventory_hash\", \"workshop_release_publication_objects\".\"package_record_id\", \"workshop_release_publication_objects\".\"version\", \"workshop_release_publication_objects\".\"kind\", \"workshop_release_publication_objects\".\"asset_id\", \"workshop_release_publication_objects\".\"environment\", \"workshop_release_publication_objects\".\"store\", \"workshop_release_publication_objects\".\"store_identity\", \"workshop_release_publication_objects\".\"public_origin\", \"workshop_release_publication_objects\".\"pathname\", \"workshop_release_publication_objects\".\"blob_id\", \"workshop_release_publication_objects\".\"sha256\", \"workshop_release_publication_objects\".\"byte_length\", \"workshop_release_publication_objects\".\"normalizer_version\", \"workshop_release_publication_objects\".\"mime_type\", \"workshop_release_publication_objects\".\"width\", \"workshop_release_publication_objects\".\"height\", \"workshop_release_publication_objects\".\"blur_data_url\", \"workshop_release_publication_objects\".\"status\", \"workshop_release_publication_objects\".\"url\", \"workshop_release_publication_objects\".\"download_url\", \"workshop_release_publication_objects\".\"etag\", \"workshop_release_publication_objects\".\"content_type\", \"workshop_release_publication_objects\".\"updated_by_attempt_id\", \"workshop_release_publication_objects\".\"updated_by_generation\", \"workshop_release_publication_objects\".\"updated_by_workflow_run_id\", \"workshop_release_publication_objects\".\"created_at\", \"workshop_release_publication_objects\".\"written_at\", \"workshop_release_publication_objects\".\"verified_at\", \"workshop_release_publication_objects\".\"updated_at\", \"workshop_packages\".\"package_id\" from \"workshop_release_publication_objects\" inner join \"workshop_packages\" on \"workshop_packages\".\"package_record_id\"\n    = \"workshop_release_publication_objects\".\"package_record_id\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_release_publication_object_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_submission_lineage": {
-      "name": "workshop_submission_lineage",
-      "schema": "public",
       "columns": {
         "submission_id": {
           "name": "submission_id",
@@ -10161,12 +10161,12 @@
         }
       },
       "definition": "select \"workshop_submissions\".\"submission_id\", \"workshop_submissions\".\"package_record_id\", \"workshop_submissions\".\"package_id\", \"workshop_submissions\".\"work_item_id\", \"workshop_submissions\".\"validation_run_id\", \"workshop_submissions\".\"content_hash\", \"workshop_submissions\".\"review_queue_summary_envelope\", \"workshop_submissions\".\"version\", \"workshop_submissions\".\"submitted_by_profile_id\", \"workshop_submissions\".\"submitted_at\", \"workshop_validation_snapshots\".\"draft_id\", \"workshop_validation_snapshots\".\"revision\", \"workshop_validation_runs\".\"snapshot_id\", \"workshop_validation_snapshots\".\"snapshot_hash\", \"workshop_validation_runs\".\"ruleset_version\", \"workshop_validation_rulesets\".\"manifest_hash\", \"workshop_validation_runs\".\"report_hash\", \"workshop_validation_runs\".\"report_envelope\", \"workshop_validation_runs\".\"status\", \"workshop_validation_runs\".\"submission_candidate_envelope\", \"workshop_validation_runs\".\"submission_payload_bytes\" from \"workshop_submissions\" inner join \"workshop_validation_runs\" on \"workshop_validation_runs\".\"validation_run_id\"\n    = \"workshop_submissions\".\"validation_run_id\" inner join \"workshop_validation_snapshots\" on \"workshop_validation_snapshots\".\"snapshot_id\" = \"workshop_validation_runs\".\"snapshot_id\" inner join \"workshop_validation_rulesets\" on \"workshop_validation_rulesets\".\"ruleset_version\"\n    = \"workshop_validation_runs\".\"ruleset_version\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_submission_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     },
     "public.workshop_validation_run_lineage": {
-      "name": "workshop_validation_run_lineage",
-      "schema": "public",
       "columns": {
         "validation_run_id": {
           "name": "validation_run_id",
@@ -10396,34 +10396,12 @@
         }
       },
       "definition": "select \"workshop_validation_runs\".\"validation_run_id\", \"workshop_validation_runs\".\"snapshot_id\", \"workshop_validation_runs\".\"ruleset_version\", \"workshop_validation_runs\".\"status\", \"workshop_validation_runs\".\"workflow_run_id\", \"workshop_validation_runs\".\"dispatch_attempt_count\", \"workshop_validation_runs\".\"next_dispatch_at\", \"workshop_validation_runs\".\"dispatch_lease_token\", \"workshop_validation_runs\".\"dispatch_lease_expires_at\", \"workshop_validation_runs\".\"dispatch_failure_envelope\", \"workshop_validation_runs\".\"dispatch_failure_hash\", \"workshop_validation_runs\".\"dispatch_acknowledged_at\", \"workshop_validation_runs\".\"dispatch_updated_at\", \"workshop_validation_runs\".\"claim_token\", \"workshop_validation_runs\".\"claim_generation\", \"workshop_validation_runs\".\"attempt_count\", \"workshop_validation_runs\".\"claim_acquired_at\", \"workshop_validation_runs\".\"claim_expires_at\", \"workshop_validation_runs\".\"report_envelope\", \"workshop_validation_runs\".\"report_hash\", \"workshop_validation_runs\".\"error_count\", \"workshop_validation_runs\".\"warning_count\", \"workshop_validation_runs\".\"info_count\", \"workshop_validation_runs\".\"submission_candidate_envelope\", \"workshop_validation_runs\".\"submission_content_hash\", \"workshop_validation_runs\".\"submission_payload_bytes\", \"workshop_validation_runs\".\"created_by_profile_id\", \"workshop_validation_runs\".\"created_at\", \"workshop_validation_runs\".\"deadline_at\", \"workshop_validation_runs\".\"started_at\", \"workshop_validation_runs\".\"completed_at\", \"workshop_validation_runs\".\"updated_at\", \"workshop_validation_snapshots\".\"package_record_id\", \"workshop_validation_snapshots\".\"work_item_id\", \"workshop_validation_snapshots\".\"draft_id\", \"workshop_validation_snapshots\".\"revision\", \"workshop_validation_snapshots\".\"snapshot_hash\" as \"validation_snapshot_hash\", \"workshop_validation_rulesets\".\"manifest_hash\" as \"ruleset_manifest_hash\" from \"workshop_validation_runs\" inner join \"workshop_validation_snapshots\" on \"workshop_validation_snapshots\".\"snapshot_id\" = \"workshop_validation_runs\".\"snapshot_id\" inner join \"workshop_validation_rulesets\" on \"workshop_validation_rulesets\".\"ruleset_version\"\n    = \"workshop_validation_runs\".\"ruleset_version\"",
-      "materialized": false,
-      "isExisting": false
+      "name": "workshop_validation_run_lineage",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
     }
   },
-  "sequences": {
-    "public.workshop_registry_generation_seq": {
-      "name": "workshop_registry_generation_seq",
-      "increment": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "startWith": "1",
-      "cache": "1",
-      "cycle": false,
-      "schema": "public"
-    },
-    "public.workshop_registry_queue_ordinal_seq": {
-      "name": "workshop_registry_queue_ordinal_seq",
-      "increment": "1",
-      "minValue": "1",
-      "maxValue": "9223372036854775807",
-      "startWith": "1",
-      "cache": "1",
-      "cycle": false,
-      "schema": "public"
-    }
-  },
-  "roles": {},
-  "policies": {},
   "_meta": {
     "columns": {},
     "schemas": {},

@@ -406,10 +406,7 @@ export async function applyDraftUpdate<Result>(
       + encodedDraft.payloadBytes;
     if (
       candidateUnpublishedContentBytes < 0
-      || (
-        encodedDraft.payloadBytes > locked.value.allocationContentBytes
-        && candidateUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES
-      )
+      || candidateUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES
     ) {
       return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
     }
