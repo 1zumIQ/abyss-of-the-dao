@@ -2777,6 +2777,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/cleanup-queue-topology.ts',
+        importPath: '@/platform/providers/cloudflare/cleanup-queue-topology',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts',
         importPath: '@/platform/providers/cloudflare/cleanup-consumers',
       },

@@ -39,25 +39,6 @@
       "remote": true
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "WORKSHOP_ASSET_EXPIRY_QUEUE",
-        "queue": "daoyuan-workshop-preview-asset-expiry",
-        "remote": true
-      },
-      {
-        "binding": "WORKSHOP_ASSET_GC_QUEUE",
-        "queue": "daoyuan-workshop-preview-asset-gc",
-        "remote": true
-      },
-      {
-        "binding": "WORKSHOP_PUBLICATION_CLEANUP_QUEUE",
-        "queue": "daoyuan-workshop-preview-publication-cleanup",
-        "remote": true
-      }
-    ]
-  },
   "flagship": [
     {
       "binding": "WORKSHOP_ACCESS_FLAGS",

@@ -9,6 +9,8 @@ import {
   cloudflareWorkersBuildEnvironment,
   cloudflareDevelopmentEnvironment,
   formatCloudflareDevelopmentVariables,
+  WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
+  WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
   parseCloudflareWorkersBuildInput,
   WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE,
 } from '../../environment/cloudflare-environment';
@@ -131,6 +133,10 @@ async function writeBrowserBuildFixture(
 async function writeDevelopmentArtifactFixture(
   projectRoot: string,
   remoteImages: boolean,
+  options: Readonly<{
+    queues?: unknown;
+    variables?: Readonly<Record<string, unknown>>;
+  }> = {},
 ): Promise<void> {
   await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
   await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
@@ -141,9 +147,11 @@ async function writeDevelopmentArtifactFixture(
     main: 'index.js',
     assets: { directory: '../client' },
     images: { binding: 'IMAGES', remote: remoteImages },
+    ...(options.queues === undefined ? {} : { queues: options.queues }),
     vars: {
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+      ...options.variables,
     },
   }));
 }
@@ -158,7 +166,33 @@ describe('Cloudflare Workshop deployment input', () => {
 
       await writeDevelopmentArtifactFixture(projectRoot, false);
       await expect(assertCloudflareDevelopmentArtifact(projectRoot))
-        .rejects.toThrow('must use remote Images');
+        .rejects.toThrow('development configuration is invalid');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects Queue bindings and HTTP credentials in the development artifact', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-queue-'));
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true, {
+        queues: {
+          producers: [{
+            binding: 'WORKSHOP_ASSET_EXPIRY_QUEUE',
+            queue: 'daoyuan-workshop-preview-asset-expiry',
+          }],
+        },
+      });
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .rejects.toThrow('development configuration is invalid');
+
+      await writeDevelopmentArtifactFixture(projectRoot, true, {
+        variables: {
+          [WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE]: ACCOUNT_ID,
+        },
+      });
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .rejects.toThrow('development configuration is invalid');
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -476,6 +510,10 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(parseDotenv(devVars)).toMatchObject({
         DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000',
         PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
+        [WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE]:
+          preview.CLOUDFLARE_ACCOUNT_ID,
+        [WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE]:
+          preview.CLOUDFLARE_API_TOKEN,
       });
       expect(parseDotenv(devVars).DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY)
         .toBe(preview.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY);

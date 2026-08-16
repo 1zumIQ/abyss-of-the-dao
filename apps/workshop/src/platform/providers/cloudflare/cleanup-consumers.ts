@@ -15,6 +15,11 @@ import type {
 } from '@/modules/publication/server';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
+import {
+  workshopCleanupQueueNames,
+  type WorkshopCleanupDeploymentEnvironment,
+} from './cleanup-queue-topology';
+
 const ASSET_MESSAGE_CONCURRENCY = 4;
 const PUBLICATION_MESSAGE_CONCURRENCY = 2;
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
@@ -37,28 +42,6 @@ type WorkshopCleanupConsumerDependencies = Readonly<{
   getPublicationService: () => WorkshopPublicationCleanupService;
   now?: () => number;
 }>;
-
-type WorkshopCleanupDeploymentEnvironment = 'preview' | 'production';
-
-const queueNames = Object.freeze({
-  preview: Object.freeze({
-    assetExpiry: 'daoyuan-workshop-preview-asset-expiry',
-    assetGc: 'daoyuan-workshop-preview-asset-gc',
-    publicationCleanup: 'daoyuan-workshop-preview-publication-cleanup',
-  }),
-  production: Object.freeze({
-    assetExpiry: 'daoyuan-workshop-asset-expiry',
-    assetGc: 'daoyuan-workshop-asset-gc',
-    publicationCleanup: 'daoyuan-workshop-publication-cleanup',
-  }),
-} satisfies Readonly<Record<
-  WorkshopCleanupDeploymentEnvironment,
-  Readonly<{
-    assetExpiry: string;
-    assetGc: string;
-    publicationCleanup: string;
-  }>
->>);
 
 function reportConsumerFailure(
   error: unknown,
@@ -205,8 +188,8 @@ export async function routeWorkshopCleanupQueueBatch(
   dependencies: WorkshopCleanupConsumerDependencies,
 ): Promise<void> {
   const deploymentEnvironment = requireDeploymentEnvironment(environment);
-  const expected = queueNames[deploymentEnvironment];
-  if (batch.queue === expected.assetExpiry) {
+  const expected = workshopCleanupQueueNames[deploymentEnvironment];
+  if (batch.queue === expected.asset_expiry) {
     await handleAssetExpiryBatch(
       batch,
       dependencies.getAssetService,
@@ -214,7 +197,7 @@ export async function routeWorkshopCleanupQueueBatch(
     );
     return;
   }
-  if (batch.queue === expected.assetGc) {
+  if (batch.queue === expected.asset_gc) {
     await handleAssetGcBatch(
       batch,
       dependencies.getAssetService,
@@ -222,7 +205,7 @@ export async function routeWorkshopCleanupQueueBatch(
     );
     return;
   }
-  if (batch.queue === expected.publicationCleanup) {
+  if (batch.queue === expected.publication_cleanup) {
     await handlePublicationCleanupBatch(
       batch,
       dependencies.getPublicationService,

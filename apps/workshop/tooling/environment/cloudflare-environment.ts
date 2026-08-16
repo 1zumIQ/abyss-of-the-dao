@@ -49,6 +49,11 @@ export const cloudflareOptionalBrowserBuildVariableNames = Object.freeze([
 export const WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE =
   'CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE' as const;
 
+export const WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE =
+  'DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID' as const;
+export const WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE =
+  'DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN' as const;
+
 type CloudflareRuntimeVariableName =
   typeof cloudflareRuntimeVariableNames[
     keyof typeof cloudflareRuntimeVariableNames
@@ -461,6 +466,11 @@ export async function cloudflareDevelopmentEnvironment(
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
       [WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]:
         localConnectionString.data,
+      // Wrangler does not currently implement remote Queue producers in local
+      // development. The Cloudflare provider uses the supported Queue HTTP
+      // Push API instead, while deployed environments keep native bindings.
+      [WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE]: input.accountId,
+      [WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE]: apiToken.data,
     });
 }
 
@@ -472,6 +482,8 @@ export function formatCloudflareDevelopmentVariables(
     ...cloudflareOptionalRuntimeVariableNames.filter(
       name => typeof environment[name] === 'string' && environment[name] !== '',
     ),
+    WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
+    WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
   ];
   return `${names.map((name) => {
     const value = nonEmptyValueSchema.parse(environment[name]);

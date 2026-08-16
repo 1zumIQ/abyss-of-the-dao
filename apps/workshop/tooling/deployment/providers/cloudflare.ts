@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 
+import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
@@ -23,6 +24,8 @@ import {
   parseCloudflareDeploymentInput,
   readCloudflareDeploymentInput,
   type CloudflareDeploymentInput,
+  WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
+  WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
 } from '../../environment/cloudflare-environment';
 import {
   assertWorkshopDeploymentManifest,
@@ -35,6 +38,29 @@ import {
   workshopCloudflareDatabaseCompatibilityTag,
 } from '../../database/deployment-compatibility';
 
+const generatedQueueProducerSchema = z.looseObject({
+  binding: z.string().min(1),
+  queue: z.string().min(1),
+});
+const generatedQueueConsumerSchema = z.looseObject({
+  queue: z.string().min(1),
+  dead_letter_queue: z.string().min(1),
+  max_batch_size: z.number().int().positive(),
+  max_batch_timeout: z.number().int().positive(),
+  max_retries: z.number().int().nonnegative(),
+  max_concurrency: z.number().int().positive(),
+});
+const generatedQueuesSchema = z.looseObject({
+  producers: z.array(generatedQueueProducerSchema),
+  consumers: z.array(generatedQueueConsumerSchema).optional(),
+});
+const sourceWranglerQueueSchema = z.looseObject({
+  env: z.object({
+    preview: z.looseObject({ queues: generatedQueuesSchema }),
+    production: z.looseObject({ queues: generatedQueuesSchema }),
+  }),
+});
+
 const generatedWranglerConfigSchema = z.looseObject({
   name: z.string(),
   keep_vars: z.literal(true),
@@ -46,6 +72,7 @@ const generatedWranglerConfigSchema = z.looseObject({
     binding: z.literal('IMAGES'),
     remote: z.boolean().optional(),
   }),
+  queues: generatedQueuesSchema.optional(),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
 });
@@ -90,6 +117,67 @@ function expectedWorkerName(target: WorkshopDeploymentTarget): string {
   return target === 'production'
     ? 'daoyuan-workshop'
     : 'daoyuan-workshop-preview';
+}
+
+function hasDevelopmentQueueVariables(config: GeneratedWranglerConfig): boolean {
+  return [
+    WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
+    WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
+  ].some((name) => Object.hasOwn(config.vars, name));
+}
+
+function hasQueueBindings(config: GeneratedWranglerConfig): boolean {
+  return config.queues !== undefined
+    && (
+      config.queues.producers.length > 0
+      || (config.queues.consumers?.length ?? 0) > 0
+    );
+}
+
+function comparableQueues(queues: z.output<typeof generatedQueuesSchema>) {
+  return {
+    producers: queues.producers.map(({ binding, queue }) => ({ binding, queue })),
+    consumers: (queues.consumers ?? []).map((consumer) => ({
+      queue: consumer.queue,
+      dead_letter_queue: consumer.dead_letter_queue,
+      max_batch_size: consumer.max_batch_size,
+      max_batch_timeout: consumer.max_batch_timeout,
+      max_retries: consumer.max_retries,
+      max_concurrency: consumer.max_concurrency,
+    })),
+  };
+}
+
+async function assertCloudflareDeploymentQueues(
+  projectRoot: string,
+  config: GeneratedWranglerConfig,
+  target: WorkshopDeploymentTarget,
+): Promise<void> {
+  const queues = config.queues;
+  const consumers = queues?.consumers;
+  if (
+    queues === undefined
+    || consumers === undefined
+  ) {
+    throw new Error('Generated Cloudflare Workshop Queue configuration is invalid');
+  }
+  let source: unknown;
+  try {
+    source = parseJsonc(await readFile(resolve(projectRoot, 'wrangler.jsonc'), 'utf8'));
+  } catch (error) {
+    throw new Error(
+      'Cloudflare Workshop source Queue configuration is unavailable',
+      { cause: error },
+    );
+  }
+  const parsed = sourceWranglerQueueSchema.safeParse(source);
+  if (
+    !parsed.success
+    || canonicalizeJson(comparableQueues(queues))
+      !== canonicalizeJson(comparableQueues(parsed.data.env[target].queues))
+  ) {
+    throw new Error('Generated Cloudflare Workshop Queue configuration is invalid');
+  }
 }
 
 function artifactManifestPath(projectRoot: string): string {
@@ -393,9 +481,11 @@ export async function assertCloudflareDeploymentArtifact(
     config.name !== expectedWorkerName(target)
     || config.vars.DAOYUAN_ENVIRONMENT !== target
     || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    || hasDevelopmentQueueVariables(config)
   ) {
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
+  await assertCloudflareDeploymentQueues(projectRoot, config, target);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
 }
@@ -409,9 +499,11 @@ export async function assertCloudflareDevelopmentArtifact(
     || config.vars.DAOYUAN_ENVIRONMENT !== 'development'
     || config.vars.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
     || config.images.remote !== true
+    || hasQueueBindings(config)
+    || hasDevelopmentQueueVariables(config)
   ) {
     throw new Error(
-      'Generated Cloudflare Workshop development configuration must use remote Images',
+      'Generated Cloudflare Workshop development configuration is invalid',
     );
   }
   await assertCloudflareArtifactFiles(projectRoot, config);
@@ -637,19 +729,21 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         { cwd: context.projectRoot, environment },
       );
 
-      if (target !== null) {
-        await assertCloudflareDeploymentArtifact(context.projectRoot, target);
-        await assertCloudflareBrowserBuildArtifact(
-          context.projectRoot,
-          environment,
-        );
-        await writeWorkshopDeploymentManifest(
-          manifest,
-          'cloudflare',
-          target,
-          cloudflareBrowserBuildConfigurationSha256(environment),
-        );
+      if (target === null) {
+        await assertCloudflareDevelopmentArtifact(context.projectRoot);
+        return;
       }
+      await assertCloudflareDeploymentArtifact(context.projectRoot, target);
+      await assertCloudflareBrowserBuildArtifact(
+        context.projectRoot,
+        environment,
+      );
+      await writeWorkshopDeploymentManifest(
+        manifest,
+        'cloudflare',
+        target,
+        cloudflareBrowserBuildConfigurationSha256(environment),
+      );
     },
 
     async prepare(context, target) {
