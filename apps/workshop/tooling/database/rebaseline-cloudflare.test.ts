@@ -212,6 +212,7 @@ function queueApiFetch(
   resources: readonly QueueResourceFixture[],
   unsupportedConsumerQueueName?: string,
   inventoryTotalPages = 1,
+  workerNameField: 'script' | 'script_name' = 'script',
 ) {
   return async (input: string | URL | Request): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
@@ -250,7 +251,7 @@ function queueApiFetch(
             consumer_id: consumer.id,
             dead_letter_queue: consumer.deadLetterQueueName,
             queue_name: consumer.queueName,
-            script_name: consumer.workerName,
+            [workerNameField]: consumer.workerName,
             settings: {
               batch_size: consumer.batchSize,
               max_concurrency: consumer.maxConcurrency,
@@ -377,6 +378,17 @@ describe('Workshop rebaseline Cloudflare Queue provider readback', () => {
       && lane.deadLetterQueue.consumerCount === 0
       && lane.consumers.length === 1
     ))).toBe(true);
+  });
+
+  it('accepts the documented Queue consumer Worker identity field', async () => {
+    const resources = queueResourceFixtures(contract);
+    const evidence = await readWorkshopRebaselineCloudflareQueueEvidence(
+      contract,
+      { accountId: 'a'.repeat(32), apiToken: 'token' },
+      queueApiFetch(resources, undefined, 1, 'script_name'),
+    );
+
+    expect(evidence.readbackExact).toBe(true);
   });
 
   it.each([

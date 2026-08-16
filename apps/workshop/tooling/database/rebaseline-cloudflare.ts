@@ -235,6 +235,7 @@ const queueResourceResponseSchema = z.looseObject({
   success: z.literal(true),
   result: queueResourceSchema,
 });
+const queueWorkerNameSchema = z.string().min(1).max(255);
 const queueWorkerConsumerSchema = z.looseObject({
   consumer_id: queueResourceIdSchema,
   dead_letter_queue: z.union([
@@ -242,7 +243,8 @@ const queueWorkerConsumerSchema = z.looseObject({
     providerQueueNameSchema,
   ]),
   queue_name: providerQueueNameSchema,
-  script_name: z.string().min(1).max(255),
+  script: queueWorkerNameSchema.optional(),
+  script_name: queueWorkerNameSchema.optional(),
   settings: z.looseObject({
     batch_size: nonnegativeIntegerSchema.positive(),
     max_concurrency: nonnegativeIntegerSchema.positive().nullable(),
@@ -250,6 +252,25 @@ const queueWorkerConsumerSchema = z.looseObject({
     max_wait_time_ms: nonnegativeIntegerSchema.positive(),
   }),
   type: z.literal('worker'),
+}).superRefine((consumer, context) => {
+  if (consumer.script === undefined && consumer.script_name === undefined) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Queue Worker consumer identity is missing',
+      path: ['script'],
+    });
+  }
+  if (
+    consumer.script !== undefined
+    && consumer.script_name !== undefined
+    && consumer.script !== consumer.script_name
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Queue Worker consumer identity is ambiguous',
+      path: ['script'],
+    });
+  }
 });
 const queueConsumerListSchema = z.looseObject({
   success: z.literal(true),
@@ -812,17 +833,23 @@ export async function readWorkshopRebaselineCloudflareQueueEvidence(
     if (main === undefined || deadLetter === undefined) {
       throw new Error('Workshop Cloudflare Queue readback is incomplete');
     }
-    const consumers = main.consumers.map((consumer) => Object.freeze({
-      id: consumer.consumer_id,
-      type: consumer.type,
-      queueName: consumer.queue_name,
-      workerName: consumer.script_name,
-      deadLetterQueueName: consumer.dead_letter_queue,
-      batchSize: consumer.settings.batch_size,
-      maxBatchTimeoutMilliseconds: consumer.settings.max_wait_time_ms,
-      maxRetries: consumer.settings.max_retries,
-      maxConcurrency: consumer.settings.max_concurrency,
-    }));
+    const consumers = main.consumers.map((consumer) => {
+      const workerName = consumer.script_name ?? consumer.script;
+      if (workerName === undefined) {
+        throw new Error('Workshop Cloudflare Queue Worker identity is missing');
+      }
+      return Object.freeze({
+        id: consumer.consumer_id,
+        type: consumer.type,
+        queueName: consumer.queue_name,
+        workerName,
+        deadLetterQueueName: consumer.dead_letter_queue,
+        batchSize: consumer.settings.batch_size,
+        maxBatchTimeoutMilliseconds: consumer.settings.max_wait_time_ms,
+        maxRetries: consumer.settings.max_retries,
+        maxConcurrency: consumer.settings.max_concurrency,
+      });
+    });
     const consumer = consumers[0];
     const readbackExact = main.discovery.queue_name === queue.queueName
       && main.resource.queue_id === main.discovery.queue_id
