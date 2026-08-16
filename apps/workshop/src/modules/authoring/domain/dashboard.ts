@@ -1,10 +1,12 @@
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import { packageTitleInputSchema, packageVersionSchema } from '@/modules/content/domain';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
@@ -121,6 +123,26 @@ export const workshopAuthoringUsageSchemaV1 = z.strictObject({
   }
 });
 
+export const workshopAuthoringUsageSchemaV2 = z.strictObject({
+  unpublishedContentBytes: z.number().int().nonnegative().safe(),
+  unpublishedContentQuotaBytes: z.literal(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES),
+  unpublishedPrivateBlobBytes: z.number().int().nonnegative().safe(),
+  privateBlobReservedBytes: z.number().int().nonnegative().safe(),
+  privateBlobUsedBytes: z.number().int().nonnegative().safe(),
+  privateBlobQuotaBytes: z.literal(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES),
+}).superRefine((usage, context) => {
+  if (
+    usage.privateBlobUsedBytes
+      !== usage.unpublishedPrivateBlobBytes + usage.privateBlobReservedBytes
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['privateBlobUsedBytes'],
+      message: 'Private Blob usage must include normalized and reserved bytes',
+    });
+  }
+});
+
 export const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
   ownedModCount: z.number().int().nonnegative().safe(),
   manageableDlcCount: z.number().int().nonnegative().safe(),
@@ -140,6 +162,47 @@ export const workshopAuthoringDashboardSchemaV1 = z.object({
   packages: z.array(workshopAuthoringDashboardPackageSchemaV1),
 });
 
+/** Current Dashboard data contract. API writers pair this with envelope version 2. */
+export const workshopAuthoringDashboardSchemaV2 = z.object({
+  permissions: z.strictObject({
+    canCreateMod: z.boolean(),
+    canCreateDlc: z.boolean(),
+  }),
+  usage: workshopAuthoringUsageSchemaV2,
+  counts: workshopAuthoringDashboardCountsSchemaV1,
+  packages: z.array(workshopAuthoringDashboardPackageSchemaV1),
+});
+
+function migrateAuthoringDashboardV1(
+  dashboard: z.infer<typeof workshopAuthoringDashboardSchemaV1>,
+) {
+  return workshopAuthoringDashboardSchemaV2.parse({
+    ...dashboard,
+    usage: {
+      unpublishedContentBytes: dashboard.usage.mutableDraftBytes,
+      unpublishedContentQuotaBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+      unpublishedPrivateBlobBytes: dashboard.usage.privateBlobBytes,
+      privateBlobReservedBytes: dashboard.usage.privateBlobReservedBytes,
+      privateBlobUsedBytes: dashboard.usage.privateBlobUsedBytes,
+      privateBlobQuotaBytes: dashboard.usage.privateBlobQuotaBytes,
+    },
+  });
+}
+
+/** Data reader used by persisted or in-process historical values. */
+export const workshopAuthoringDashboardReaderSchema = z.union([
+  workshopAuthoringDashboardSchemaV2,
+  workshopAuthoringDashboardSchemaV1.transform(migrateAuthoringDashboardV1),
+]);
+
+/** HTTP reader binds each supported envelope version to its exact data shape. */
+export const workshopAuthoringDashboardEnvelopeReaderSchema = z.union([
+  createEnvelopeSchema(2, workshopAuthoringDashboardSchemaV2)
+    .transform(({ data }) => data),
+  createEnvelopeSchema(1, workshopAuthoringDashboardSchemaV1)
+    .transform(({ data }) => migrateAuthoringDashboardV1(data)),
+]);
+
 export type WorkshopAuthoringDashboardStageV1 = z.infer<
   typeof workshopAuthoringDashboardStageSchemaV1
 >;
@@ -158,15 +221,18 @@ export type WorkshopAuthoringDashboardPackageV1 = z.infer<
 export type WorkshopAuthoringDashboardV1 = z.infer<
   typeof workshopAuthoringDashboardSchemaV1
 >;
+export type WorkshopAuthoringDashboardV2 = z.infer<
+  typeof workshopAuthoringDashboardSchemaV2
+>;
 
 /** First authenticated visit before the mutation boundary provisions a Workshop profile. */
-export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV1 {
-  return workshopAuthoringDashboardSchemaV1.parse({
+export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV2 {
+  return workshopAuthoringDashboardSchemaV2.parse({
     permissions: { canCreateMod: true, canCreateDlc: false },
     usage: {
-      mutableDraftBytes: 0,
-      mutableDraftQuotaBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
-      privateBlobBytes: 0,
+      unpublishedContentBytes: 0,
+      unpublishedContentQuotaBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+      unpublishedPrivateBlobBytes: 0,
       privateBlobReservedBytes: 0,
       privateBlobUsedBytes: 0,
       privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,

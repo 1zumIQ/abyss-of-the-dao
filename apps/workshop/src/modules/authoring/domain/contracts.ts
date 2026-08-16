@@ -9,7 +9,10 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES = 8 * 1024 * 1024;
+export const WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES = 8 * 1024 * 1024;
+/** @deprecated Use the lifecycle-accurate unpublished-content name. */
+export const WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES =
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES;
 export const WORKSHOP_PACKAGE_SLUG_MAX_LENGTH = 64;
 export const WorkshopAuthoringCommandSchemaVersion = 1 as const;
 

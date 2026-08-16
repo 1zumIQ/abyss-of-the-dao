@@ -15,6 +15,55 @@
       "when": 1786640569118,
       "tag": "20260813170249_workshop_database_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1786858523227,
+      "tag": "20260816053523_expand_unpublished_quota",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1786858874475,
+      "tag": "20260816054114_backfill_unpublished_quota",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1786858875385,
+      "tag": "20260816054115_validate_unpublished_quota",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1786858939705,
+      "tag": "20260816054219_contract_unpublished_quota_reference_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1786858945844,
+      "tag": "20260816054225_backfill_unpublished_quota_ledgers",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1786858946754,
+      "tag": "20260816054226_validate_unpublished_quota_ledgers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1786858957617,
+      "tag": "20260816054237_contract_unpublished_quota_ledger",
+      "breakpoints": true
     }
   ]
 }

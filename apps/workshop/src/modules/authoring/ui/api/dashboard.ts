@@ -1,15 +1,15 @@
 'use client';
 
 import {
-  workshopAuthoringDashboardSchemaV1,
-  type WorkshopAuthoringDashboardV1,
+  workshopAuthoringDashboardEnvelopeReaderSchema,
+  type WorkshopAuthoringDashboardV2,
 } from '@/modules/authoring/domain/dashboard';
 
-import { requestData } from './request';
+import { requestVersionedData } from './request';
 
-export function getAuthoringDashboard(): Promise<WorkshopAuthoringDashboardV1> {
-  return requestData(
+export function getAuthoringDashboard(): Promise<WorkshopAuthoringDashboardV2> {
+  return requestVersionedData(
     '/workshop/api/authoring/dashboard',
-    workshopAuthoringDashboardSchemaV1,
+    workshopAuthoringDashboardEnvelopeReaderSchema,
   );
 }

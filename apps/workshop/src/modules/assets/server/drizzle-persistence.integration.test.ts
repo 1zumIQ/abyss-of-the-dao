@@ -881,7 +881,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       raw_deleted_at: Date | null;
     }>(`
       select i.state, i.raw_deleted_at, u.private_blob_reserved_bytes as reserved,
-        u.private_blob_bytes as actual, o.state as object_state
+        u.unpublished_private_blob_bytes as actual, o.state as object_state
       from workshop_image_upload_intents i
       join workshop_profile_usage u on u.profile_id = i.owner_profile_id
       join workshop_private_image_objects o on o.private_object_id = i.private_object_id
@@ -1108,17 +1108,17 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       ) values ($1, $2, $3, $4)
     `, [draftId, assetId, privateObjectId, packageRecordId]);
     const reReferenced = await database.query<{
-      private_blob_bytes: bigint;
+      unpublished_private_blob_bytes: bigint;
       reference_count: number;
       quota_released_at: Date | null;
     }>(`
-      select u.private_blob_bytes, o.reference_count, o.quota_released_at
+      select u.unpublished_private_blob_bytes, o.reference_count, o.quota_released_at
       from workshop_private_image_objects o
       join workshop_profile_usage u on u.profile_id = o.owner_profile_id
       where o.private_object_id = $1
     `, [privateObjectId], { rowMode: 'object' });
     expect(reReferenced.rows[0]).toMatchObject({
-      private_blob_bytes: ready.rows[0]!.actual,
+      unpublished_private_blob_bytes: ready.rows[0]!.actual,
       reference_count: 1,
       quota_released_at: null,
     });
@@ -1155,14 +1155,14 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     });
     await expect(database.query<{
       state: string;
-      private_blob_bytes: bigint;
+      unpublished_private_blob_bytes: bigint;
     }>(`
-      select o.state, u.private_blob_bytes
+      select o.state, u.unpublished_private_blob_bytes
       from workshop_private_image_objects o
       join workshop_profile_usage u on u.profile_id = o.owner_profile_id
       where o.private_object_id = $1
     `, [privateObjectId], { rowMode: 'object' })).resolves.toMatchObject({
-      rows: [{ state: 'deleted', private_blob_bytes: 0 }],
+      rows: [{ state: 'deleted', unpublished_private_blob_bytes: 0 }],
     });
   }, 30_000);
 
@@ -1231,12 +1231,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       raw_deleted_at: Date | null;
       raw_reconciled_at: Date | null;
       object_quota_released_at: Date | null;
-      private_blob_bytes: bigint;
+      unpublished_private_blob_bytes: bigint;
       private_blob_reserved_bytes: bigint;
     }>(`
       select i.state, i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
         o.quota_released_at as object_quota_released_at,
-        u.private_blob_bytes, u.private_blob_reserved_bytes
+        u.unpublished_private_blob_bytes, u.private_blob_reserved_bytes
       from workshop_image_upload_intents i
       join workshop_private_image_objects o on o.private_object_id = i.private_object_id
       join workshop_profile_usage u on u.profile_id = i.owner_profile_id
@@ -1244,7 +1244,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     `, [readyUploadIntentId], { rowMode: 'object' })).rows;
     expect(expired).toMatchObject({ state: 'expired' });
     expect(Number(expired!.reserved_bytes)).toBe(0);
-    expect(Number(expired!.private_blob_bytes)).toBe(0);
+    expect(Number(expired!.unpublished_private_blob_bytes)).toBe(0);
     expect(Number(expired!.private_blob_reserved_bytes)).toBe(0);
     expect(expired!.raw_deleted_at).not.toBeNull();
     expect(expired!.raw_reconciled_at).not.toBeNull();

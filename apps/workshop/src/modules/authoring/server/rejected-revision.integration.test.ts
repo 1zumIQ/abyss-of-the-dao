@@ -74,8 +74,7 @@ type SeedOptions = Readonly<{
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
-  mutableDraftBytes?: number;
-  privateBlobBytes?: number;
+  unpublishedContentBytes?: number;
   privateBlobReservedBytes?: number;
   privateObjectSha256?: string;
   entryContent?: string;
@@ -195,6 +194,13 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
   const workItemStatus = options.workItemStatus ?? 'rejected';
   const envelope = createSubmissionEnvelope(packageType, options.entryContent);
   const encoded = encodeEnvelope(envelope);
+  const targetContentBytes = packageType === 'mod' ? encoded.payloadBytes : 0;
+  const unpublishedContentBytes = options.unpublishedContentBytes
+    ?? targetContentBytes;
+  const fillerContentBytes = unpublishedContentBytes - targetContentBytes;
+  if (fillerContentBytes < 0) {
+    throw new Error('Rejected revision fixture content usage cannot undercount its target');
+  }
   const packageId = packageIdentity(packageType).id;
   const objectSha256 = options.privateObjectSha256 ?? privateSha256;
   const decisionDetails = decisionOutcome === 'rejected'
@@ -238,13 +244,13 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
     ]);
     await testDatabase.database.query(`
       insert into workshop_profile_usage (
-        profile_id, mutable_draft_bytes, private_blob_bytes, private_blob_reserved_bytes
+        profile_id, unpublished_content_bytes, unpublished_private_blob_bytes, private_blob_reserved_bytes
       ) values
         ($1, $2, $3, $4), ($5, 0, 0, 0), ($6, 0, 0, 0)
     `, [
       ownerProfileId,
-      options.mutableDraftBytes ?? 0,
-      options.privateBlobBytes ?? 0,
+      unpublishedContentBytes,
+      privateByteLength,
       options.privateBlobReservedBytes ?? 0,
       otherProfileId,
       reviewerProfileId,
@@ -296,6 +302,44 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       workItemStatus,
       ownerProfileId,
     ]);
+    if (fillerContentBytes > 0) {
+      await testDatabase.database.query(`
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id, publisher_id,
+          created_by_profile_id
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a30', 'mod', 'quota_filler',
+          $1, $2, $1
+        )
+      `, [ownerProfileId, publisherId]);
+      await testDatabase.database.query(`
+        insert into workshop_package_version_workflows (
+          work_item_id, package_record_id, status, created_by_profile_id
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a31',
+          '01890d57-02d8-7cc1-98a1-123456789a30', 'draft', $1
+        )
+      `, [ownerProfileId]);
+      await testDatabase.database.query(`
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, content_envelope, content_hash,
+          payload_bytes, base_content_hash, base_payload_bytes,
+          created_by_profile_id, updated_by_profile_id
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a32',
+          '01890d57-02d8-7cc1-98a1-123456789a31',
+          '{"schemaVersion":1,"data":{}}'::jsonb, $2, $3, $2, $3, $1, $1
+        )
+      `, [ownerProfileId, '3'.repeat(64), fillerContentBytes]);
+      await testDatabase.database.query(`
+        insert into workshop_unpublished_quota_allocations (
+          package_record_id, work_item_id, content_owner_profile_id, content_bytes
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789a30',
+          '01890d57-02d8-7cc1-98a1-123456789a31', $1, $2
+        )
+      `, [ownerProfileId, fillerContentBytes]);
+    }
     await testDatabase.database.query(`
       insert into workshop_package_entry_identities (entry_id, package_record_id)
       values ($1, $2)
@@ -432,8 +476,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/portrait.webp', $6, $7, 'image/webp',
         'sharp-static-webp-v1', 64, 96, $8, 'data:image/webp;base64,AAAA',
-        'portrait-etag', 1, 0,
-        statement_timestamp()
+        'portrait-etag', 1, 0, null
       )
     `, [
       privateObjectId,
@@ -454,6 +497,28 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       privateAssetId.slice('asset_'.length),
       privateObjectId,
       privateBlobId,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values (
+        $1, $2, case when $3 = 'mod' then $4::uuid else null end,
+        case when $3 = 'mod' then $5::bigint else 0 end
+      )
+    `, [
+      packageRecordId,
+      sourceWorkItemId,
+      packageType,
+      ownerProfileId,
+      encoded.payloadBytes,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_unpublished_private_image_allocations (
+        package_record_id, private_object_id
+      ) values ($1, $2)
+    `, [
+      packageRecordId,
+      privateObjectId,
     ]);
   } finally {
     await testDatabase.database.exec('set session_replication_role = origin');
@@ -492,8 +557,8 @@ async function readCreationState() {
     object_reference_count: number;
     object_mutable_reference_count: number;
     quota_released_at: Date | null;
-    mutable_draft_bytes: bigint;
-    private_blob_bytes: bigint;
+    unpublished_content_bytes: bigint;
+    unpublished_private_blob_bytes: bigint;
     content_envelope: unknown | null;
     content_hash: string;
     payload_bytes: bigint;
@@ -515,8 +580,8 @@ async function readCreationState() {
       object.reference_count as object_reference_count,
       object.mutable_reference_count as object_mutable_reference_count,
       object.quota_released_at,
-      usage.mutable_draft_bytes,
-      usage.private_blob_bytes,
+      usage.unpublished_content_bytes,
+      usage.unpublished_private_blob_bytes,
       (select draft.content_envelope from workshop_authoring_drafts as draft
         join workshop_package_version_workflows as workflow
           on workflow.work_item_id = draft.work_item_id
@@ -543,8 +608,8 @@ async function readCreationState() {
     objectReferenceCount: Number(row.object_reference_count),
     objectMutableReferenceCount: Number(row.object_mutable_reference_count),
     quotaReleasedAt: row.quota_released_at,
-    mutableDraftBytes: Number(row.mutable_draft_bytes),
-    privateBlobBytes: Number(row.private_blob_bytes),
+    unpublishedContentBytes: Number(row.unpublished_content_bytes),
+    unpublishedPrivateBlobBytes: Number(row.unpublished_private_blob_bytes),
     contentEnvelope: row.content_envelope,
     contentHash: row.content_hash,
     payloadBytes: Number(row.payload_bytes),
@@ -592,9 +657,9 @@ describe('rejected submission authoring revision persistence', () => {
       objectReferenceCount: 2,
       objectMutableReferenceCount: 1,
       quotaReleasedAt: null,
-      privateBlobBytes: privateByteLength,
+      unpublishedPrivateBlobBytes: privateByteLength,
     });
-    expect(state.mutableDraftBytes).toBeGreaterThan(0);
+    expect(state.unpublishedContentBytes).toBeGreaterThan(0);
     const lineage = await testDatabase.database.query<{
       base_release_id: string;
       revised_from_submission_id: string;
@@ -651,8 +716,7 @@ describe('rejected submission authoring revision persistence', () => {
       submissionReferenceCount: 1,
       objectReferenceCount: 1,
       objectMutableReferenceCount: 0,
-      mutableDraftBytes: 0,
-      privateBlobBytes: 0,
+      unpublishedPrivateBlobBytes: privateByteLength,
       contentEnvelope: null,
     });
   });
@@ -677,7 +741,7 @@ describe('rejected submission authoring revision persistence', () => {
       draftReferenceCount: 1,
       objectReferenceCount: 2,
       objectMutableReferenceCount: 1,
-      privateBlobBytes: privateByteLength,
+      unpublishedPrivateBlobBytes: privateByteLength,
     });
   });
 
@@ -723,7 +787,7 @@ describe('rejected submission authoring revision persistence', () => {
       draftReferenceCount: 0,
       objectReferenceCount: 1,
       objectMutableReferenceCount: 0,
-      privateBlobBytes: 0,
+      unpublishedPrivateBlobBytes: privateByteLength,
     });
   });
 
@@ -741,8 +805,8 @@ describe('rejected submission authoring revision persistence', () => {
       workItemCount: 1,
       draftCount: 1,
       draftReferenceCount: 1,
-      privateBlobBytes: privateByteLength,
-      mutableDraftBytes: 0,
+      unpublishedPrivateBlobBytes: privateByteLength,
+      unpublishedContentBytes: 0,
     });
   });
 
@@ -764,39 +828,23 @@ describe('rejected submission authoring revision persistence', () => {
     expect(await readCreationState()).toMatchObject({ workItemCount: 0, draftCount: 0 });
   });
 
-  it('rolls back cleanly when logical or private author quota is exhausted', async () => {
-    await seedRejectedSubmission({ mutableDraftBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES });
-    await expect(createRevision()).resolves.toEqual({
-      ok: false,
-      code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
-    });
-    expect(await readCreationState()).toMatchObject({
-      workItemCount: 0,
-      draftCount: 0,
-      draftReferenceCount: 0,
-      objectReferenceCount: 1,
-      objectMutableReferenceCount: 0,
-      privateBlobBytes: 0,
-      mutableDraftBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
-    });
-
-    await testDatabase.close();
-    testDatabase = await createWorkshopPGliteTestDatabase();
+  it('transfers the same rejected work while content and image quota are fully occupied', async () => {
     await seedRejectedSubmission({
-      privateBlobBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+      unpublishedContentBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+      privateBlobReservedBytes:
+        WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - privateByteLength,
     });
-    await expect(createRevision()).resolves.toEqual({
-      ok: false,
-      code: 'PRIVATE_BLOB_QUOTA_EXCEEDED',
+    await expect(createRevision()).resolves.toMatchObject({
+      ok: true,
+      changed: true,
     });
     expect(await readCreationState()).toMatchObject({
-      workItemCount: 0,
-      draftCount: 0,
-      draftReferenceCount: 0,
-      objectReferenceCount: 1,
-      objectMutableReferenceCount: 0,
-      privateBlobBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-      mutableDraftBytes: 0,
+      workItemCount: 1,
+      draftCount: 1,
+      draftReferenceCount: 1,
+      objectReferenceCount: 2,
+      objectMutableReferenceCount: 1,
+      unpublishedPrivateBlobBytes: privateByteLength,
     });
   });
 
@@ -825,9 +873,8 @@ describe('rejected submission authoring revision persistence', () => {
       submissionReferenceCount: 1,
       objectReferenceCount: 1,
       objectMutableReferenceCount: 0,
-      quotaReleasedAt: expect.any(Date),
-      privateBlobBytes: 0,
-      mutableDraftBytes: 0,
+      quotaReleasedAt: null,
+      unpublishedPrivateBlobBytes: privateByteLength,
     });
   });
 

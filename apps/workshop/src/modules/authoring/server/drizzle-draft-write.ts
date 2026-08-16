@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   requireWorkshopAuthoringDraftSectionSizes,
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
@@ -30,6 +30,7 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopProfileUsage,
+  workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import {
   and,
@@ -65,7 +66,8 @@ export type LockedEditableDraft = Readonly<{
   baseDraft: AuthoringDraftDataV1;
   contentHash: string;
   payloadBytes: number;
-  usage: Readonly<{ mutableDraftBytes: number }> | undefined;
+  allocationContentBytes: number;
+  usage: Readonly<{ unpublishedContentBytes: number }> | undefined;
 }>;
 
 /** A deliberately read-only Drizzle surface; proposal writes must use `afterWrite`. */
@@ -240,12 +242,12 @@ export async function lockEditableDraft(
     ...(lockedPackage.packageType === 'mod' ? [record.actor.profileId] : []),
     ...(record.requiredPrivateUsageProfileIds ?? []),
   ])].sort();
-  let usage: { mutableDraftBytes: number } | undefined;
+  let usage: { unpublishedContentBytes: number } | undefined;
   if (requiredUsageProfileIds.length > 0) {
     const usageRows = await transaction
       .select({
         profileId: workshopProfileUsage.profileId,
-        mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
+        unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
       })
       .from(workshopProfileUsage)
       .where(inArray(workshopProfileUsage.profileId, requiredUsageProfileIds))
@@ -260,7 +262,7 @@ export async function lockEditableDraft(
     if (lockedPackage.packageType === 'mod') {
       const actorUsage = usageRows.find(({ profileId }) => profileId === record.actor.profileId);
       if (!actorUsage) return failure('PROFILE_USAGE_NOT_FOUND');
-      usage = { mutableDraftBytes: actorUsage.mutableDraftBytes };
+      usage = { unpublishedContentBytes: actorUsage.unpublishedContentBytes };
     }
   }
 
@@ -276,6 +278,28 @@ export async function lockEditableDraft(
     ))
     .for('update');
   if (!workItem) return failure('DRAFT_NOT_FOUND');
+
+  const [allocation] = await transaction
+    .select({
+      workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+      contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
+      contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
+    })
+    .from(workshopUnpublishedQuotaAllocations)
+    .where(eq(
+      workshopUnpublishedQuotaAllocations.packageRecordId,
+      lockedPackage.packageRecordId,
+    ))
+    .for('update');
+  if (
+    !allocation
+    || allocation.workItemId !== workItem.workItemId
+    || (lockedPackage.packageType === 'mod'
+      ? allocation.contentOwnerProfileId !== record.actor.profileId
+      : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0)
+  ) {
+    return failure('DRAFT_DATA_INVALID');
+  }
 
   const [draft] = await transaction
     .select({
@@ -322,6 +346,7 @@ export async function lockEditableDraft(
       baseDraft: decodedDraft.baseData,
       contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
+      allocationContentBytes: allocation.contentBytes,
       usage,
     },
   };
@@ -374,18 +399,21 @@ export async function applyDraftUpdate<Result>(
     };
   }
 
-  let nextMutableDraftBytes: number | null = null;
+  let nextUnpublishedContentBytes: number | null = null;
   if (locked.value.packageType === 'mod' && locked.value.usage) {
-    const candidateMutableDraftBytes = locked.value.usage.mutableDraftBytes
-      - locked.value.payloadBytes
+    const candidateUnpublishedContentBytes = locked.value.usage.unpublishedContentBytes
+      - locked.value.allocationContentBytes
       + encodedDraft.payloadBytes;
     if (
-      candidateMutableDraftBytes < 0
-      || candidateMutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES
+      candidateUnpublishedContentBytes < 0
+      || (
+        encodedDraft.payloadBytes > locked.value.allocationContentBytes
+        && candidateUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES
+      )
     ) {
       return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
     }
-    nextMutableDraftBytes = candidateMutableDraftBytes;
+    nextUnpublishedContentBytes = candidateUnpublishedContentBytes;
   }
 
   const nextRevision = record.expectedRevision + 1;
@@ -429,11 +457,26 @@ export async function applyDraftUpdate<Result>(
     );
   }
 
-  if (locked.value.packageType === 'mod' && nextMutableDraftBytes !== null) {
-    await transaction.update(workshopProfileUsage).set({
-      mutableDraftBytes: nextMutableDraftBytes,
-      updatedAt: new Date(),
-    }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+  if (locked.value.packageType === 'mod' && nextUnpublishedContentBytes !== null) {
+    const [updatedAllocation] = await transaction.update(
+      workshopUnpublishedQuotaAllocations,
+    ).set({
+      contentBytes: encodedDraft.payloadBytes,
+      updatedAt,
+    }).where(and(
+      eq(
+        workshopUnpublishedQuotaAllocations.packageRecordId,
+        locked.value.packageRecordId,
+      ),
+      eq(workshopUnpublishedQuotaAllocations.workItemId, locked.value.workItemId),
+      eq(
+        workshopUnpublishedQuotaAllocations.contentBytes,
+        locked.value.allocationContentBytes,
+      ),
+    )).returning({
+      packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
+    });
+    if (!updatedAllocation) return failure('DRAFT_REVISION_CONFLICT');
   }
 
   const savedDraft: SavedAuthoringDraft = {

@@ -35,6 +35,7 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshotPrivateImageSources,
   workshopValidationSnapshots,
+  workshopUnpublishedQuotaAllocations,
   WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
   WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS,
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
@@ -54,7 +55,6 @@ import {
   desc,
   eq,
   gt,
-  gte,
   inArray,
   isNull,
   lte,
@@ -1629,7 +1629,15 @@ export function createDrizzleWorkshopValidationPersistence(
         eq(workshopAuthoringDrafts.draftId, record.target.draftId),
         eq(workshopAuthoringDrafts.workItemId, record.target.workItemId),
       )).for('update');
-      if (!workflow || !draft) return failure('DRAFT_NOT_FOUND');
+      const [allocation] = await transaction.select({
+        workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+        contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
+        contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
+      }).from(workshopUnpublishedQuotaAllocations).where(eq(
+        workshopUnpublishedQuotaAllocations.packageRecordId,
+        packageRow.packageRecordId,
+      )).for('update');
+      if (!workflow || !draft || !allocation) return failure('DRAFT_NOT_FOUND');
 
       const [existingSubmission] = await transaction.select().from(
         workshopSubmissions,
@@ -1642,12 +1650,26 @@ export function createDrizzleWorkshopValidationPersistence(
         );
         return workflow.status === 'awaiting_review'
           && draft.frozenAt !== null
+          && allocation.workItemId === workflow.workItemId
+          && allocation.contentOwnerProfileId === (packageRow.packageType === 'mod'
+            ? record.actor.profileId
+            : null)
+          && allocation.contentBytes === (packageRow.packageType === 'mod'
+            ? record.content.payloadBytes
+            : 0)
           && replay !== null
           ? success(replay)
           : failure('SUBMISSION_CONFLICT');
       }
       if (
         workflow.status !== 'draft'
+        || allocation.workItemId !== workflow.workItemId
+        || allocation.contentBytes !== (packageRow.packageType === 'mod'
+          ? draft.payloadBytes
+          : 0)
+        || allocation.contentOwnerProfileId !== (packageRow.packageType === 'mod'
+          ? record.actor.profileId
+          : null)
         || workflow.baseReleaseId
           !== (record.candidate.snapshot.baseRelease?.releaseId ?? null)
         || draft.frozenAt !== null
@@ -1663,6 +1685,10 @@ export function createDrizzleWorkshopValidationPersistence(
       ) {
         return failure('DRAFT_REVISION_CONFLICT');
       }
+
+      const submissionContentBytes = packageRow.packageType === 'mod'
+        ? record.content.payloadBytes
+        : 0;
 
       const assetIds = record.content.assetIds;
       const privateAssetIds: string[] = [];
@@ -1805,6 +1831,22 @@ export function createDrizzleWorkshopValidationPersistence(
       }).returning();
       if (!inserted) return failure('SUBMISSION_CONFLICT');
 
+      const [updatedAllocation] = await transaction.update(
+        workshopUnpublishedQuotaAllocations,
+      ).set({
+        contentBytes: submissionContentBytes,
+        updatedAt: sql`statement_timestamp()`,
+      }).where(and(
+        eq(
+          workshopUnpublishedQuotaAllocations.packageRecordId,
+          packageRow.packageRecordId,
+        ),
+        eq(workshopUnpublishedQuotaAllocations.workItemId, workflow.workItemId),
+      )).returning({
+        packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
+      });
+      if (!updatedAllocation) return failure('SUBMISSION_CONFLICT');
+
       if (sourceRows.length > 0) {
         await transaction.insert(workshopSubmissionPrivateImageReferences).values(
           sourceRows.map((sourceRow) => ({
@@ -1819,21 +1861,6 @@ export function createDrizzleWorkshopValidationPersistence(
         workshopDraftPrivateImageReferences.draftId,
         record.target.draftId,
       ));
-
-      if (packageRow.packageType === 'mod') {
-        const [updatedUsage] = await transaction.update(workshopProfileUsage).set({
-          mutableDraftBytes: sql`${workshopProfileUsage.mutableDraftBytes}
-            - ${record.target.sourceDraftPayloadBytes}`,
-          updatedAt: sql`statement_timestamp()`,
-        }).where(and(
-          eq(workshopProfileUsage.profileId, record.actor.profileId),
-          gte(
-            workshopProfileUsage.mutableDraftBytes,
-            record.target.sourceDraftPayloadBytes,
-          ),
-        )).returning({ profileId: workshopProfileUsage.profileId });
-        if (!updatedUsage) return failure('SUBMISSION_CONFLICT');
-      }
 
       const [frozen] = await transaction.update(workshopAuthoringDrafts).set({
         frozenAt: sql`statement_timestamp()`,

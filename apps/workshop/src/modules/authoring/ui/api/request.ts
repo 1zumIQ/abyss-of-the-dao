@@ -57,6 +57,16 @@ export function presentWorkshopAuthoringFailure(
   }
   if (error instanceof WorkshopAuthoringValidationError) return error.message;
   if (!(error instanceof WorkshopAuthoringApiError)) return fallback;
+  switch (error.code) {
+    case 'MUTABLE_DRAFT_QUOTA_EXCEEDED':
+      return '账号的未发布内容额度已用尽；请缩减内容，或先发布、删除其它未发布工作项。';
+    case 'PRIVATE_BLOB_QUOTA_EXCEEDED':
+      return '账号的图片空间已用尽；请移除未使用图片，或等待上传预留释放后再试。';
+    case 'SOURCE_SIZE_EXCEEDED':
+      return '原始图片文件超过上传大小限制，请压缩后再试。';
+    case 'NORMALIZED_SIZE_EXCEEDED':
+      return '图片规范化后的文件仍超过大小限制，请降低尺寸或复杂度后再试。';
+  }
   switch (error.status) {
     case 401:
       return '登录状态已失效，请重新登录后再试。';
@@ -103,9 +113,13 @@ async function readJson(response: Response, uncertain: boolean): Promise<unknown
   }
 }
 
-export async function requestData<Value>(
+type DecodeResult<Value> =
+  | Readonly<{ success: true; data: Value }>
+  | Readonly<{ success: false }>;
+
+async function requestDecodedData<Value>(
   pathname: string,
-  schema: z.ZodType<Value>,
+  decode: (body: unknown) => DecodeResult<Value>,
   init?: RequestInit,
 ): Promise<Value> {
   const mutating = Boolean(init?.method && init.method !== 'GET');
@@ -168,18 +182,7 @@ export async function requestData<Value>(
     }
     throw new WorkshopAuthoringApiError(response.status, code, message);
   }
-  const envelope = envelopeSchema.safeParse(body);
-  if (!envelope.success) {
-    if (!mutating) {
-      throw new WorkshopDataError(
-        'decode',
-        '服务器返回了不兼容的 Workshop 数据',
-        response.status,
-      );
-    }
-    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', true);
-  }
-  const parsed = schema.safeParse(envelope.data.data);
+  const parsed = decode(body);
   if (!parsed.success) {
     if (!mutating) {
       throw new WorkshopDataError(
@@ -191,6 +194,31 @@ export async function requestData<Value>(
     throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', true);
   }
   return parsed.data;
+}
+
+export function requestData<Value>(
+  pathname: string,
+  schema: z.ZodType<Value>,
+  init?: RequestInit,
+): Promise<Value> {
+  return requestDecodedData(pathname, (body) => {
+    const envelope = envelopeSchema.safeParse(body);
+    return envelope.success
+      ? schema.safeParse(envelope.data.data)
+      : { success: false };
+  }, init);
+}
+
+export function requestVersionedData<Value>(
+  pathname: string,
+  envelopeReader: z.ZodType<Value>,
+  init?: RequestInit,
+): Promise<Value> {
+  return requestDecodedData(
+    pathname,
+    (body) => envelopeReader.safeParse(body),
+    init,
+  );
 }
 
 export async function requestEnvelope<Value>(

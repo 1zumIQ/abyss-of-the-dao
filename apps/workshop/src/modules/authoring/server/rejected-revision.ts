@@ -2,9 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import {
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   projectSubmissionContentDataToAuthoringDraft,
   requireWorkshopAuthoringDraftSectionSizes,
 } from '@/modules/authoring/domain';
@@ -30,7 +28,8 @@ import {
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopSubmissions,
-  workshopProfileUsage,
+  workshopUnpublishedPrivateImageAllocations,
+  workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -39,13 +38,9 @@ import {
   eq,
   inArray,
   isNull,
-  sql,
 } from 'drizzle-orm';
 
-import {
-  lockWorkshopPackageUsage,
-  type LockedWorkshopPackageUsage,
-} from './drizzle-package-usage-lock';
+import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 
 export type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
@@ -165,31 +160,7 @@ function exactPrivateSource(
     && source.byteLength === expected.byteLength
     && source.referenceCount > source.mutableReferenceCount
     && source.mutableReferenceCount === 0
-    && source.quotaReleasedAt !== null;
-}
-
-function privateQuotaAvailable(
-  usageByProfileId: ReadonlyMap<string, LockedWorkshopPackageUsage>,
-  sources: readonly PrivateSubmissionSource[],
-): boolean {
-  const restoredBytes = new Map<string, number>();
-  for (const source of sources) {
-    restoredBytes.set(
-      source.ownerProfileId,
-      (restoredBytes.get(source.ownerProfileId) ?? 0) + source.byteLength,
-    );
-  }
-  for (const [profileId, byteLength] of restoredBytes) {
-    const usage = usageByProfileId.get(profileId);
-    if (
-      !usage
-      || usage.privateBlobBytes + usage.privateBlobReservedBytes + byteLength
-        > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES
-    ) {
-      return false;
-    }
-  }
-  return true;
+    && source.quotaReleasedAt === null;
 }
 
 async function createDraftFromRejectedSubmissionInSavepoint(
@@ -246,6 +217,23 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
   )).for('update');
   if (!sourceWorkflow) return failure('SUBMISSION_NOT_FOUND');
+
+  const [allocation] = await transaction.select({
+    workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+    contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
+    contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
+  }).from(workshopUnpublishedQuotaAllocations).where(eq(
+    workshopUnpublishedQuotaAllocations.packageRecordId,
+    lockedPackage.packageRecordId,
+  )).for('update');
+  if (
+    !allocation
+    || allocation.contentOwnerProfileId !== (lockedPackage.packageType === 'mod'
+      ? record.actor.profileId
+      : null)
+  ) {
+    return failure('SUBMISSION_DATA_INVALID');
+  }
 
   const [lockedSubmission] = await transaction.select({
     submissionId: workshopSubmissions.submissionId,
@@ -378,6 +366,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   if (existingRevision) {
     const [existingDraft] = await transaction.select({
       draftId: workshopAuthoringDrafts.draftId,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
     }).from(workshopAuthoringDrafts).where(eq(
       workshopAuthoringDrafts.workItemId,
       existingRevision.workItemId,
@@ -385,6 +374,10 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     if (
       !existingDraft
       || existingRevision.baseReleaseId !== sourceWorkflow.baseReleaseId
+      || allocation.workItemId !== existingRevision.workItemId
+      || allocation.contentBytes !== (lockedPackage.packageType === 'mod'
+        ? existingDraft.payloadBytes
+        : 0)
     ) {
       return failure('REJECTED_REVISION_CONFLICT');
     }
@@ -396,6 +389,15 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       revision: 0,
       createdAt: existingRevision.createdAt.toISOString(),
     }, false);
+  }
+
+  if (
+    allocation.workItemId !== sourceWorkflow.workItemId
+    || allocation.contentBytes !== (lockedPackage.packageType === 'mod'
+      ? submission.payloadBytes
+      : 0)
+  ) {
+    return failure('REJECTED_REVISION_CONFLICT');
   }
 
   const privateAssets = Object.entries(content.assets)
@@ -460,18 +462,19 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       return failure('SUBMISSION_DATA_INVALID');
     }
   }
-  if (!privateQuotaAvailable(usageByProfileId, privateSources)) {
-    return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
-  }
-
-  const actorUsage = usageByProfileId.get(record.actor.profileId);
-  if (!actorUsage) return failure('PROFILE_USAGE_NOT_FOUND');
+  const allocatedPrivateObjects = await transaction.select({
+    privateObjectId: workshopUnpublishedPrivateImageAllocations.privateObjectId,
+  }).from(workshopUnpublishedPrivateImageAllocations).where(eq(
+    workshopUnpublishedPrivateImageAllocations.packageRecordId,
+    lockedPackage.packageRecordId,
+  )).orderBy(asc(workshopUnpublishedPrivateImageAllocations.privateObjectId)).for('update');
   if (
-    lockedPackage.packageType === 'mod'
-    && actorUsage.mutableDraftBytes + encodedDraft.payloadBytes
-      > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES
+    allocatedPrivateObjects.length !== privateSources.length
+    || allocatedPrivateObjects.some((allocated, index) => (
+      allocated.privateObjectId !== privateSources[index]?.privateObjectId
+    ))
   ) {
-    return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+    return failure('SUBMISSION_DATA_INVALID');
   }
 
   const [createdWorkflow] = await transaction.insert(
@@ -507,17 +510,23 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     throw new Error('Rejected revision Draft insert returned no row');
   }
 
-  if (lockedPackage.packageType === 'mod') {
-    const updatedUsage = await transaction.update(workshopProfileUsage).set({
-      mutableDraftBytes: actorUsage.mutableDraftBytes + encodedDraft.payloadBytes,
-      updatedAt: sql`statement_timestamp()`,
-    }).where(eq(
-      workshopProfileUsage.profileId,
-      record.actor.profileId,
-    )).returning({ profileId: workshopProfileUsage.profileId });
-    if (updatedUsage.length !== 1) {
-      throw new Error('Rejected revision mutable Draft usage update returned no row');
-    }
+  const [transferredAllocation] = await transaction.update(
+    workshopUnpublishedQuotaAllocations,
+  ).set({
+    workItemId: createdWorkflow.workItemId,
+    contentBytes: lockedPackage.packageType === 'mod' ? encodedDraft.payloadBytes : 0,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(
+      workshopUnpublishedQuotaAllocations.packageRecordId,
+      lockedPackage.packageRecordId,
+    ),
+    eq(workshopUnpublishedQuotaAllocations.workItemId, sourceWorkflow.workItemId),
+  )).returning({
+    packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
+  });
+  if (!transferredAllocation) {
+    throw new Error('Rejected revision quota allocation transfer returned no row');
   }
 
   if (privateSources.length > 0) {

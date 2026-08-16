@@ -170,6 +170,19 @@ from delay
 where draft_id = ${sqlLiteral(ids.draft)}::uuid
   and revision = 0;
 
+update workshop_unpublished_quota_allocations as allocation
+set content_bytes = 45,
+    updated_at = greatest(allocation.updated_at + interval '1 microsecond', statement_timestamp())
+where allocation.package_record_id = ${sqlLiteral(ids.packageRecord)}::uuid
+  and allocation.work_item_id = ${sqlLiteral(ids.workItem)}::uuid
+  and exists (
+    select 1
+    from workshop_authoring_drafts as draft
+    where draft.draft_id = ${sqlLiteral(ids.draft)}::uuid
+      and draft.revision = 1
+      and draft.content_hash = ${sqlLiteral(contentHash)}
+  );
+
 with sliced as (
   insert into workshop_authoring_draft_slices (
     draft_id, draft_revision, kind, item_key,
@@ -217,7 +230,7 @@ with delay as materialized (
       updated_at = greatest(updated_at + interval '1 microsecond', statement_timestamp())
   from delay
   where profile_id = ${sqlLiteral(ids.quotaOwner)}::uuid
-    and private_blob_bytes + private_blob_reserved_bytes
+    and unpublished_private_blob_bytes + private_blob_reserved_bytes
       + ${quotaReservationBytes} <= 134217728
   returning 1
 )
@@ -379,6 +392,7 @@ insert into workshop_role_grants (
     'admin', 'admin', ${sqlLiteral(ids.adminA)}::uuid
   );
 
+begin;
 insert into workshop_packages (
   package_record_id, type, slug, owner_profile_id, publisher_id,
   created_by_profile_id
@@ -414,6 +428,16 @@ insert into workshop_authoring_drafts (
   ${sqlLiteral(ids.quotaOwner)}::uuid,
   ${sqlLiteral(ids.quotaOwner)}::uuid
 );
+
+insert into workshop_unpublished_quota_allocations (
+  package_record_id, work_item_id, content_owner_profile_id, content_bytes
+) values (
+  ${sqlLiteral(ids.packageRecord)}::uuid,
+  ${sqlLiteral(ids.workItem)}::uuid,
+  ${sqlLiteral(ids.quotaOwner)}::uuid,
+  29
+);
+commit;
 
 insert into workshop_registry_publication_requests (
   request_id, environment, trust_domain, kind, idempotency_key,
@@ -485,6 +509,15 @@ insert into workshop_authoring_drafts (
   29,
   ${sqlLiteral(ids.quotaOwner)}::uuid,
   ${sqlLiteral(ids.quotaOwner)}::uuid
+);
+
+insert into workshop_unpublished_quota_allocations (
+  package_record_id, work_item_id, content_owner_profile_id, content_bytes
+) values (
+  ${sqlLiteral(ids.omittedBasePackage)}::uuid,
+  ${sqlLiteral(ids.omittedBaseWorkItem)}::uuid,
+  ${sqlLiteral(ids.quotaOwner)}::uuid,
+  29
 );
 commit;
 `,

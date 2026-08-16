@@ -152,10 +152,10 @@ async function seedAwaitingSubmission(): Promise<void> {
       `dsk_v1_${'b'.repeat(64)}`,
       reviewerPublisherId,
     ]);
-    await database.query(
-      'insert into workshop_profile_usage (profile_id) values ($1), ($2)',
-      [ids.owner, ids.reviewer],
-    );
+    await database.query(`
+      insert into workshop_profile_usage (profile_id, unpublished_content_bytes)
+      values ($1, $2), ($3, 0)
+    `, [ids.owner, encodedContent.payloadBytes, ids.reviewer]);
     await database.query(`
       insert into workshop_role_grants (
         role_grant_id, profile_id, role, grant_source, granted_by_profile_id
@@ -172,6 +172,23 @@ async function seedAwaitingSubmission(): Promise<void> {
         work_item_id, package_record_id, status, created_by_profile_id
       ) values ($1, $2, 'awaiting_review', $3)
     `, [ids.workItem, ids.packageRecord, ids.owner]);
+    await database.query(`
+      insert into workshop_authoring_drafts (
+        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+        base_content_hash, base_payload_bytes, created_by_profile_id,
+        updated_by_profile_id, frozen_at
+      ) values (
+        $1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6,
+        statement_timestamp()
+      )
+    `, [
+      ids.draft,
+      ids.workItem,
+      JSON.stringify(snapshot.draft),
+      snapshot.sourceDraftHash,
+      encodedSnapshot.payloadBytes,
+      ids.owner,
+    ]);
     await database.query(`
       insert into workshop_validation_rulesets (
         ruleset_version, manifest_hash, descriptor_envelope, sealed_at
@@ -252,6 +269,11 @@ async function seedAwaitingSubmission(): Promise<void> {
       content.package.version,
       ids.owner,
     ]);
+    await database.query(`
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values ($1, $2, $3, $4)
+    `, [ids.packageRecord, ids.workItem, ids.owner, encodedContent.payloadBytes]);
   } finally {
     await database.exec('set session_replication_role = origin');
   }
@@ -988,14 +1010,20 @@ describe('Drizzle Workshop review persistence', () => {
       publication_count: number;
       initial_attempt_count: number;
       audit_count: number;
+      unpublished_content_bytes: number;
+      allocation_count: number;
     }>(`
       select workflow.status,
         (select count(*)::int from workshop_release_publications) publication_count,
         (select count(*)::int from workshop_publication_attempts
           where reason = 'initial' and status = 'pending') initial_attempt_count,
         (select count(*)::int from workshop_package_audit_events
-          where event_type = 'submission_review_approved') audit_count
+          where event_type = 'submission_review_approved') audit_count,
+        usage.unpublished_content_bytes::int,
+        (select count(*)::int from workshop_unpublished_quota_allocations
+          where package_record_id = '${ids.packageRecord}') allocation_count
       from workshop_package_version_workflows workflow
+      inner join workshop_profile_usage usage on usage.profile_id = '${ids.owner}'
       where work_item_id = '${ids.workItem}'
     `);
     expect(state.rows).toEqual([{
@@ -1003,6 +1031,8 @@ describe('Drizzle Workshop review persistence', () => {
       publication_count: 1,
       initial_attempt_count: 1,
       audit_count: 1,
+      unpublished_content_bytes: encodedContent.payloadBytes,
+      allocation_count: 1,
     }]);
     const publication = await database.query<{
       planned_release_id: string;
@@ -1225,15 +1255,21 @@ describe('Drizzle Workshop review persistence', () => {
       completed: boolean;
       feedback_count: number;
       publication_count: number;
+      unpublished_content_bytes: number;
+      allocation_count: number;
     }>(`
       select workflow.status, workflow.completed_at is not null completed,
         coalesce(jsonb_array_length(
           decision.details_envelope #> '{data,feedback}'
         ), 0)::int feedback_count,
-        (select count(*)::int from workshop_release_publications) publication_count
+        (select count(*)::int from workshop_release_publications) publication_count,
+        usage.unpublished_content_bytes::int,
+        (select count(*)::int from workshop_unpublished_quota_allocations
+          where package_record_id = '${ids.packageRecord}') allocation_count
       from workshop_package_version_workflows workflow
       inner join workshop_review_decisions decision
         on decision.submission_id = '${ids.submission}'
+      inner join workshop_profile_usage usage on usage.profile_id = '${ids.owner}'
       where work_item_id = '${ids.workItem}'
     `);
     expect(state.rows).toEqual([{
@@ -1241,6 +1277,8 @@ describe('Drizzle Workshop review persistence', () => {
       completed: true,
       feedback_count: 1,
       publication_count: 0,
+      unpublished_content_bytes: encodedContent.payloadBytes,
+      allocation_count: 1,
     }]);
   });
 });

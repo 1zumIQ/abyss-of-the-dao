@@ -15,11 +15,13 @@ import { validationExecutionReportDataSchemaV1 } from '@/modules/validation/doma
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
+  workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
+  workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
 } from '@/platform/database/schema';
 import {
@@ -238,7 +240,7 @@ async function installActivePrivateAsset(input: Readonly<{
     begin;
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608,
-        private_blob_bytes = private_blob_bytes + 4096
+        unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
     where profile_id = '${profileId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
@@ -274,36 +276,43 @@ beforeEach(async () => {
     ) values (
       '${profileId}', 'dsk_v1_${'b'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
     );
-    insert into workshop_profile_usage (profile_id, mutable_draft_bytes)
-    values ('${profileId}', ${payloadBytes});
-    insert into workshop_packages (
-      package_record_id, type, slug, owner_profile_id, publisher_id,
-      created_by_profile_id
-    ) values (
-      '${validationTestIds.packageRecordId}', 'mod', 'snow', '${profileId}',
-      '${publisherId}', '${profileId}'
-    );
-    insert into workshop_package_version_workflows (
-      work_item_id, package_record_id, status, created_by_profile_id
-    ) values (
-      '${validationTestIds.workItemId}', '${validationTestIds.packageRecordId}',
-      'draft', '${profileId}'
-    );
+    insert into workshop_profile_usage (profile_id)
+    values ('${profileId}');
   `);
-  await testDatabase.database.query(`
-    insert into workshop_authoring_drafts (
-      draft_id, work_item_id, revision, content_envelope, content_hash,
-      payload_bytes, base_content_hash, base_payload_bytes,
-      created_by_profile_id, updated_by_profile_id
-    ) values ($1, $2, 7, $3::jsonb, $4, $5, $4, $5, $6, $6)
-  `, [
-    validationTestIds.draftId,
-    validationTestIds.workItemId,
-    JSON.stringify(draftEnvelope),
-    encodedDraft.sha256,
-    payloadBytes,
-    profileId,
-  ]);
+  await inTransaction(async (transaction) => {
+    await transaction.insert(workshopPackages).values({
+      packageRecordId: validationTestIds.packageRecordId,
+      type: 'mod',
+      slug: 'snow',
+      ownerProfileId: profileId,
+      publisherId,
+      createdByProfileId: profileId,
+    });
+    await transaction.insert(workshopPackageVersionWorkflows).values({
+      workItemId: validationTestIds.workItemId,
+      packageRecordId: validationTestIds.packageRecordId,
+      status: 'draft',
+      createdByProfileId: profileId,
+    });
+    await transaction.insert(workshopAuthoringDrafts).values({
+      draftId: validationTestIds.draftId,
+      workItemId: validationTestIds.workItemId,
+      revision: 7,
+      contentEnvelope: draftEnvelope,
+      contentHash: encodedDraft.sha256,
+      payloadBytes,
+      baseContentHash: encodedDraft.sha256,
+      basePayloadBytes: payloadBytes,
+      createdByProfileId: profileId,
+      updatedByProfileId: profileId,
+    });
+    await transaction.insert(workshopUnpublishedQuotaAllocations).values({
+      packageRecordId: validationTestIds.packageRecordId,
+      workItemId: validationTestIds.workItemId,
+      contentOwnerProfileId: profileId,
+      contentBytes: payloadBytes,
+    });
+  });
 });
 
 afterEach(async () => {
@@ -616,13 +625,22 @@ describe('Drizzle Workshop validation persistence', () => {
       alter table workshop_authoring_drafts
         disable trigger workshop_authoring_drafts_guard_update;
     `);
-    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
-      contentEnvelope: extendedEnvelope,
-      contentHash: encoded.sha256,
-      payloadBytes: payloadBytes + 1,
-      baseContentHash: encoded.sha256,
-      basePayloadBytes: payloadBytes + 1,
-    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await inTransaction(async (transaction) => {
+      await transaction.update(workshopAuthoringDrafts).set({
+        contentEnvelope: extendedEnvelope,
+        contentHash: encoded.sha256,
+        payloadBytes: payloadBytes + 1,
+        baseContentHash: encoded.sha256,
+        basePayloadBytes: payloadBytes + 1,
+      }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
+      await transaction.update(workshopUnpublishedQuotaAllocations).set({
+        contentBytes: payloadBytes + 1,
+        updatedAt: new Date(),
+      }).where(eq(
+        workshopUnpublishedQuotaAllocations.packageRecordId,
+        validationTestIds.packageRecordId,
+      ));
+    });
     await testDatabase.database.exec(`
       alter table workshop_authoring_drafts
         enable trigger workshop_authoring_drafts_guard_update;
@@ -637,10 +655,19 @@ describe('Drizzle Workshop validation persistence', () => {
       alter table workshop_authoring_drafts
         disable trigger workshop_authoring_drafts_guard_update;
     `);
-    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
-      payloadBytes,
-      basePayloadBytes: payloadBytes,
-    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await inTransaction(async (transaction) => {
+      await transaction.update(workshopAuthoringDrafts).set({
+        payloadBytes,
+        basePayloadBytes: payloadBytes,
+      }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
+      await transaction.update(workshopUnpublishedQuotaAllocations).set({
+        contentBytes: payloadBytes,
+        updatedAt: new Date(),
+      }).where(eq(
+        workshopUnpublishedQuotaAllocations.packageRecordId,
+        validationTestIds.packageRecordId,
+      ));
+    });
     await testDatabase.database.exec(`
       alter table workshop_authoring_drafts
         enable trigger workshop_authoring_drafts_guard_update;
@@ -795,7 +822,7 @@ describe('Drizzle Workshop validation persistence', () => {
     });
     expect(databaseState.draft.frozenAt).not.toBeNull();
     expect(databaseState.workflow.status).toBe('awaiting_review');
-    expect(databaseState.usage.mutableDraftBytes).toBe(0);
+    expect(databaseState.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
     expect(databaseState.submission.reviewQueueSummaryEnvelope).toEqual({
       schemaVersion: 1,
       data: {
@@ -1079,7 +1106,7 @@ describe('Drizzle Workshop validation persistence', () => {
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
   });
 
-  it('freezes used private assets, releases mutable quota, and preserves author previews', async () => {
+  it('keeps used private assets charged through submission and preserves author previews', async () => {
     await installActivePrivateAsset({
       assetId: usedAssetId,
       privateObjectId: usedObjectId,
@@ -1141,10 +1168,13 @@ describe('Drizzle Workshop validation persistence', () => {
           basePayloadBytes: payloadBytes,
           updatedAt: new Date(),
         }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
-        await transaction.update(workshopProfileUsage).set({
-          mutableDraftBytes: payloadBytes,
+        await transaction.update(workshopUnpublishedQuotaAllocations).set({
+          contentBytes: payloadBytes,
           updatedAt: new Date(),
-        }).where(eq(workshopProfileUsage.profileId, profileId));
+        }).where(eq(
+          workshopUnpublishedQuotaAllocations.packageRecordId,
+          validationTestIds.packageRecordId,
+        ));
         await transaction.insert(workshopDraftPrivateImageReferences).values([
           {
             draftId: validationTestIds.draftId,
@@ -1256,7 +1286,7 @@ describe('Drizzle Workshop validation persistence', () => {
         privateObjectId: usedObjectId,
         referenceCount: 1,
         mutableReferenceCount: 0,
-        quotaReleasedAt: expect.any(Date),
+        quotaReleasedAt: null,
         unreferencedAt: null,
       }),
       expect.objectContaining({
@@ -1267,8 +1297,8 @@ describe('Drizzle Workshop validation persistence', () => {
         unreferencedAt: expect.any(Date),
       }),
     ]);
-    expect(state.usage.mutableDraftBytes).toBe(0);
-    expect(state.usage.privateBlobBytes).toBe(0);
+    expect(state.usage.unpublishedContentBytes).toBe(candidate.payloadBytes);
+    expect(state.usage.unpublishedPrivateBlobBytes).toBe(4096);
 
     const imagePersistence = createDrizzleWorkshopImageAssetPersistence({
       apply: applyDraftUpdate,

@@ -312,7 +312,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     );
     update workshop_profile_usage
     set private_blob_reserved_bytes = 1024,
-        private_blob_bytes = 4096
+        unpublished_private_blob_bytes = 4096
     where profile_id = '${profileId}';
     update workshop_private_image_objects
     set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -338,13 +338,13 @@ async function readPrivateAssetState() {
   const result = await database.query<{
     revision: bigint;
     content_hash: string;
-    private_blob_bytes: bigint;
+    unpublished_private_blob_bytes: bigint;
     reference_count: number;
     unreferenced_at: Date | null;
     quota_released_at: Date | null;
     reference_rows: bigint;
   }>(`
-    select draft.revision, draft.content_hash, usage.private_blob_bytes,
+    select draft.revision, draft.content_hash, usage.unpublished_private_blob_bytes,
       object.reference_count, object.unreferenced_at, object.quota_released_at,
       (select count(*) from workshop_draft_private_image_references
         where draft_id = $1 and asset_id = $2) as reference_rows
@@ -361,7 +361,7 @@ async function readPrivateAssetState() {
   return {
     revision: Number(state.revision),
     contentHash: state.content_hash,
-    privateBlobBytes: Number(state.private_blob_bytes),
+    unpublishedPrivateBlobBytes: Number(state.unpublished_private_blob_bytes),
     referenceCount: Number(state.reference_count),
     unreferencedAt: state.unreferenced_at,
     quotaReleasedAt: state.quota_released_at,
@@ -387,7 +387,7 @@ async function readInitialAggregateState() {
     workflows: number;
     drafts: number;
     usageRows: number;
-    mutableDraftBytes: bigint;
+    unpublishedContentBytes: bigint;
   }>(`
     select
       (select count(*)::int from workshop_packages) as packages,
@@ -395,8 +395,8 @@ async function readInitialAggregateState() {
       (select count(*)::int from workshop_authoring_drafts) as drafts,
       (select count(*)::int from workshop_profile_usage where profile_id = $1) as "usageRows",
       coalesce((
-        select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
-      ), 0) as "mutableDraftBytes"
+        select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
+      ), 0) as "unpublishedContentBytes"
   `, [profileId], { rowMode: 'object' });
   const state = result.rows[0];
   if (!state) throw new Error('Workshop aggregate state query returned no row');
@@ -405,7 +405,7 @@ async function readInitialAggregateState() {
     workflows: Number(state.workflows),
     drafts: Number(state.drafts),
     usageRows: Number(state.usageRows),
-    mutableDraftBytes: Number(state.mutableDraftBytes),
+    unpublishedContentBytes: Number(state.unpublishedContentBytes),
   };
 }
 
@@ -869,12 +869,12 @@ describe('Drizzle Workshop authoring persistence', () => {
       migrated: false,
       draft: { version: '1.0.0', displayName: 'Snow' },
     });
-    const usage = await database.query<{ mutable_draft_bytes: bigint }>(
-      'select mutable_draft_bytes from workshop_profile_usage where profile_id = $1',
+    const usage = await database.query<{ unpublished_content_bytes: bigint }>(
+      'select unpublished_content_bytes from workshop_profile_usage where profile_id = $1',
       [profileId],
       { rowMode: 'object' },
     );
-    expect(Number(usage.rows[0]?.mutable_draft_bytes)).toBeGreaterThan(0);
+    expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBeGreaterThan(0);
   });
 
   it('rolls the package savepoint back when usage disappears after its insert', async () => {
@@ -901,7 +901,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       workflows: 0,
       drafts: 0,
       usageRows: 1,
-      mutableDraftBytes: 0,
+      unpublishedContentBytes: 0,
     });
   });
 
@@ -911,7 +911,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       returns trigger language plpgsql as $$
       begin
         update workshop_profile_usage
-        set mutable_draft_bytes = ${WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES}
+        set unpublished_content_bytes = ${WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES}
         where profile_id = new.owner_profile_id;
         return new;
       end;
@@ -931,7 +931,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       workflows: 0,
       drafts: 0,
       usageRows: 1,
-      mutableDraftBytes: 0,
+      unpublishedContentBytes: 0,
     });
   });
 
@@ -1193,8 +1193,8 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('creates and deletes entry content with atomic identity, quota and revision updates', async () => {
     await createInitialDraft();
-    const initialUsage = await database.query<{ mutable_draft_bytes: bigint }>(
-      'select mutable_draft_bytes from workshop_profile_usage where profile_id = $1',
+    const initialUsage = await database.query<{ unpublished_content_bytes: bigint }>(
+      'select unpublished_content_bytes from workshop_profile_usage where profile_id = $1',
       [profileId],
       { rowMode: 'object' },
     );
@@ -1228,18 +1228,18 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     const afterCreate = await database.query<{
       payload_bytes: bigint;
-      mutable_draft_bytes: bigint;
+      unpublished_content_bytes: bigint;
     }>(`
-      select draft.payload_bytes, usage.mutable_draft_bytes
+      select draft.payload_bytes, usage.unpublished_content_bytes
       from workshop_authoring_drafts draft
       cross join workshop_profile_usage usage
       where draft.draft_id = $1 and usage.profile_id = $2
     `, [draftId, profileId], { rowMode: 'object' });
-    expect(Number(afterCreate.rows[0]?.mutable_draft_bytes)).toBe(
+    expect(Number(afterCreate.rows[0]?.unpublished_content_bytes)).toBe(
       Number(afterCreate.rows[0]?.payload_bytes),
     );
-    expect(Number(afterCreate.rows[0]?.mutable_draft_bytes)).toBeGreaterThan(
-      Number(initialUsage.rows[0]?.mutable_draft_bytes),
+    expect(Number(afterCreate.rows[0]?.unpublished_content_bytes)).toBeGreaterThan(
+      Number(initialUsage.rows[0]?.unpublished_content_bytes),
     );
     await expect(database.query(
       'select entry_id from workshop_package_entry_identities where entry_id = $1',
@@ -1281,18 +1281,18 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     const afterDelete = await database.query<{
       payload_bytes: bigint;
-      mutable_draft_bytes: bigint;
+      unpublished_content_bytes: bigint;
     }>(`
-      select draft.payload_bytes, usage.mutable_draft_bytes
+      select draft.payload_bytes, usage.unpublished_content_bytes
       from workshop_authoring_drafts draft
       cross join workshop_profile_usage usage
       where draft.draft_id = $1 and usage.profile_id = $2
     `, [draftId, profileId], { rowMode: 'object' });
-    expect(Number(afterDelete.rows[0]?.mutable_draft_bytes)).toBe(
+    expect(Number(afterDelete.rows[0]?.unpublished_content_bytes)).toBe(
       Number(afterDelete.rows[0]?.payload_bytes),
     );
-    expect(Number(afterDelete.rows[0]?.mutable_draft_bytes)).toBe(
-      Number(initialUsage.rows[0]?.mutable_draft_bytes),
+    expect(Number(afterDelete.rows[0]?.unpublished_content_bytes)).toBe(
+      Number(initialUsage.rows[0]?.unpublished_content_bytes),
     );
     await expect(database.query(
       'select entry_id from workshop_package_entry_identities where entry_id = $1',
@@ -1538,7 +1538,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     });
     await expect(readPrivateAssetState()).resolves.toMatchObject({
       revision: 4,
-      privateBlobBytes: 0,
+      unpublishedPrivateBlobBytes: 0,
       referenceCount: 0,
       unreferencedAt: expect.any(Date),
       quotaReleasedAt: expect.any(Date),
@@ -1983,12 +1983,12 @@ describe('Drizzle Workshop authoring persistence', () => {
     await expect(database.query('select 1 from workshop_packages')).resolves.toMatchObject({
       rows: [],
     });
-    const usage = await database.query<{ mutable_draft_bytes: bigint }>(
-      'select mutable_draft_bytes from workshop_profile_usage where profile_id = $1',
+    const usage = await database.query<{ unpublished_content_bytes: bigint }>(
+      'select unpublished_content_bytes from workshop_profile_usage where profile_id = $1',
       [profileId],
       { rowMode: 'object' },
     );
-    expect(Number(usage.rows[0]?.mutable_draft_bytes)).toBe(0);
+    expect(Number(usage.rows[0]?.unpublished_content_bytes)).toBe(0);
     const replacementIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
     const replacement = createWorkshopAuthoringService(
       createDrizzleAuthoringPersistence(),
@@ -2530,7 +2530,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = 1024,
-          private_blob_bytes = 4096
+          unpublished_private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${imageObjectId}',
@@ -2556,12 +2556,12 @@ describe('Drizzle Workshop authoring persistence', () => {
       { schemaVersion: 1, data: { packageRecordId } },
     ))).resolves.toMatchObject({ packageRecordId });
 
-    const usage = await database.query<{ private_blob_bytes: bigint }>(
-      'select private_blob_bytes from workshop_profile_usage where profile_id = $1',
+    const usage = await database.query<{ unpublished_private_blob_bytes: bigint }>(
+      'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',
       [profileId],
       { rowMode: 'object' },
     );
-    expect(Number(usage.rows[0]?.private_blob_bytes)).toBe(0);
+    expect(Number(usage.rows[0]?.unpublished_private_blob_bytes)).toBe(0);
     await expect(database.query(`
       select package_record_id, reference_count, unreferenced_at, quota_released_at
       from workshop_private_image_objects where private_object_id = $1

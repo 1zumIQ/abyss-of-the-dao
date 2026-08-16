@@ -7,11 +7,11 @@ import {
   WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringDashboardSchemaV2,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
@@ -1400,8 +1400,8 @@ async function readDashboard(
 
   const [[usage], rows] = await Promise.all([
     transaction.select({
-      mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
-      privateBlobBytes: workshopProfileUsage.privateBlobBytes,
+      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
+      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     }).from(workshopProfileUsage).where(eq(
       workshopProfileUsage.profileId,
@@ -1530,16 +1530,17 @@ async function readDashboard(
     right.lastChangedAt.localeCompare(left.lastChangedAt)
       || left.packageId.localeCompare(right.packageId)
   ));
-  const privateBlobUsedBytes = usage.privateBlobBytes + usage.privateBlobReservedBytes;
-  return boundedResponse('Dashboard', workshopAuthoringDashboardSchemaV1.parse({
+  const privateBlobUsedBytes = usage.unpublishedPrivateBlobBytes
+    + usage.privateBlobReservedBytes;
+  return boundedResponse('Dashboard', workshopAuthoringDashboardSchemaV2.parse({
     permissions: {
       canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
       canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
     },
     usage: {
-      mutableDraftBytes: usage.mutableDraftBytes,
-      mutableDraftQuotaBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
-      privateBlobBytes: usage.privateBlobBytes,
+      unpublishedContentBytes: usage.unpublishedContentBytes,
+      unpublishedContentQuotaBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+      unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: usage.privateBlobReservedBytes,
       privateBlobUsedBytes,
       privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,

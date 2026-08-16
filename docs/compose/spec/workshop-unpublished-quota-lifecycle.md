@@ -1,0 +1,129 @@
+---
+feature: workshop-unpublished-quota-lifecycle
+status: in-progress
+updated: 2026-08-16
+branch: codex/workshop-unpublished-quota-lifecycle
+commits: 686be174a..686be174a
+---
+
+# Workshop Unpublished Quota Lifecycle
+
+## Report
+
+## [S1] Problem
+
+Workshop 当前把 8 MiB 内容额度和 128 MiB private 图片额度定义为“可变 Draft 工作集”。
+Draft 提交后，内容额度立即扣除；private 图片由 Draft 引用交接给不可变 Submission 引用后，
+最后一个 mutable 引用删除会设置 `quotaReleasedAt` 并扣除图片账本。审核、批准、发布中和
+发布失败阶段因此不占作者额度。
+
+这是旧架构、数据库约束和回归测试共同锁定的有意设计，但已经不符合现在的产品目标，并造成
+三个用户可见问题：作者可通过多个 package 连续提交，把仍由平台保留的未发布内容移出个人
+额度；Dashboard 会在审核中错误显示额度已经腾空；被驳回后创建修订又需要重新取得额度，
+可能使作者无法继续处理原工作项。
+
+目标是让额度连续跟随“当前未发布工作项”，而不是跟随某一种 Draft/Submission 引用：
+`draft → submitted/awaiting_review → rejected 等待修订 → approved → publishing/
+publish_failed` 全程计费；驳回修订只转移额度所有权，不重复计费；仅发布成功或未发布
+package 硬删除时释放。已发布和被当前工作项替代的历史 Submission 继续作为不可变审计证据
+保留，但不占当前工作项额度。
+
+## [S2] Design
+
+### 单一的未发布额度分配模型
+
+- 新增 package 级 `unpublished quota allocation` 作为当前未发布工作项的 canonical quota
+  owner。每个 package 最多一行，绑定当前 `workItemId`；同一个分配跨 Draft、Submission、
+  审核和发布尝试存续，驳回修订只把它原子切换到 successor work item。
+- 分配行保存 MOD 内容的计费 owner 和 canonical payload bytes；DLC 内容继续不占个人内容
+  额度。新增规范化的 private-image allocation 子表，以 `privateObjectId` 去重并从对象权威行
+  读取 owner 与 byte length，不复制 Blob metadata。
+- Draft/Submission private references 继续只表达内容闭包、Blob 存活和 GC；
+  `referenceCount` 与 `mutableReferenceCount` 保留原含义。`quotaReleasedAt` 只表达该 private
+  object 是否仍计入 owner 的图片账本，不再由“是否存在 mutable reference”间接决定。
+- `workshop_profile_usage` 的内容账本改为明确的 `unpublishedContentBytes`；图片账本继续表示
+  尚未释放的 canonical private objects，并与上传预留共同受 128 MiB 限制。账本由分配关系
+  和对象生命周期的集中数据库函数维护，业务事务不再在多个模块手写加减法。
+
+### 生命周期和原子转换
+
+- 创建 MOD Draft 时创建 package quota allocation；Draft 内容保存只更新 allocation payload，
+  图片 attach/detach 通过同一套 allocation 同步逻辑增加或移除对象。任何正向增长都使用账户
+  总未发布用量检查；缩减始终允许。
+- 提交时先冻结精确 Submission refs，再把 allocation 的图片集合收敛为 candidate 实际使用的
+  private objects，最后删除 Draft refs并冻结 Draft。used assets 保持计费且不重复增加；unused
+  Draft assets 释放。内容分配更新为该 candidate 的 canonical 计费表示，不出现“先释放、后
+  补回”的外部状态。
+- `submitted`、`awaiting_review`、`rejected`、`approved`、`publishing` 和
+  `publish_failed` 状态转换不得改变 allocation 或 profile usage。rejected Submission 在尚未
+  创建 successor revision 时继续代表当前未发布工作项。
+- 创建驳回修订时，先验证 rejected Submission 与 allocation 的内容/图片闭包精确一致，再在
+  一个事务内创建新 workflow/Draft、把 allocation 绑定切换到新 `workItemId`、重建 Draft refs。
+  相同内容和对象不要求额外 quota headroom；并发/replay 只能产生一个 successor，失败则旧
+  Submission allocation 和账本完整回滚。
+- 发布失败和重试继续持有 allocation。只有 publication finalization 成功并把 workflow 转为
+  `published` 的同一事务，才删除 allocation、释放内容与 private 图片账本；immutable
+  Submission refs 和 private Blob 历史仍保留。finalization replay 必须验证已释放终态，不能
+  二次扣账。
+- 未发布 package 硬删除依靠 package-root cascade 删除 allocation，并按稳定的
+  profile/object 锁顺序精确释放；公开发布后的软删除、withdraw/yank 不重新计费或删除历史。
+
+### 数据库不变量与迁移
+
+- 用关系约束和 deferred commit validators 证明：每个 current unpublished package 恰有一个
+  allocation；allocation 只绑定允许计费的 workflow 状态；Draft 阶段图片集合与 Draft refs
+  一致，冻结阶段与当前 Submission refs 一致；published workflow 不得残留 allocation。
+- private object 的局部 CHECK 只保留表内可证明事实；跨表的“计费但无 mutable ref”合法性由
+  allocation FK/validator 证明，不把 Submission 历史 refs 混入 `mutableReferenceCount`。
+- 迁移遵守现有 `expand → backfill → validate → contract` 契约。backfill 选择每个 package
+  的 active workflow，或尚无 successor 的最新 rejected workflow；Draft 使用 Draft refs，
+  冻结工作项使用对应 Submission refs；published history 和已有 successor 的 rejected history
+  不计费。回填后重新核对 allocation、object `quotaReleasedAt` 与 profile ledger 的精确总和。
+- 旧语义可能已经让存量账号超过新总额度。迁移不得截断账本、删除 Blob 或部分回填：完整记录
+  overage，允许读取、审核、发布成功、硬删除及任何不增加总用量的修改；在降回限额前拒绝新的
+  内容/图片增长。数据库 guard 与应用错误契约共同执行这一 grandfather 规则。
+
+### API、Dashboard 与错误行为
+
+- Dashboard 升级用量数据 contract，使用 `unpublishedContentBytes` 等明确字段；当前 writer
+  只发送新版本，reader 显式迁移仍支持的旧 Dashboard 响应。UI 标签改为“未发布内容”和
+  “图片空间”，说明审核、发布中及发布失败仍计费，并把 canonical 图片与上传预留作为明细。
+- 保持既有 Draft preview URL、作者/审核权限、Submission/Release wire、private/public Blob
+  URL 和稳定 HTTP error code。旧 `MUTABLE_DRAFT_QUOTA_EXCEEDED` 若作为兼容 code 保留，
+  用户文案必须准确解释为账号未发布内容额度；图片额度、单文件尺寸和规范化尺寸错误按
+  `error.code` 区分，不再仅按共同的 HTTP 413 显示模糊提示。
+- Dashboard 在 grandfathered overage 时显示真实 `used / quota`，不把数值截到 quota；上传、
+  attach 与内容增长给出可操作的额度提示，释放、发布和删除路径仍可执行。
+
+### 验证边界
+
+- 数据库集成回归覆盖一次真实 promotion：used private object 在 Draft refs 删除后仍计费，
+  unused object 释放，作者原 preview URL 仍可用，其他 actor 仍失败关闭。
+- 生命周期回归覆盖审核决定、发布失败/重试不改变用量，驳回修订在额度恰好用满时原子转移，
+  发布成功与硬删除只释放一次，以及 replay/并发/注入失败后账本与 authoritative holder 一致。
+- 迁移回归覆盖 active Draft、awaiting review、unrevised rejected、approved、publish_failed、
+  revised rejected history、published history、多 owner DLC 和 grandfathered overage；只断言
+  可观察状态与数据完整性，不测试 helper 名称、SQL 文本或内部调用顺序。
+
+## [S3] Out of Scope
+
+- 不改变 8 MiB 内容和 128 MiB private 图片额度数值，不新增独立待审额度或 submission 数量
+  配额。
+- 不改变不可变 Submission、审核记录和已发布 private source 的审计保留策略，也不把个人当前
+  工作项额度扩张为平台历史总存储上限。
+- 不修改另一分支处理的重复校验/重复提交入口和编辑器保存资产状态丢失问题。
+- 不新增 submission withdrawal 功能，不改变审核 RBAC、发布重试策略、GC grace period、R2
+  对象格式或公开 Release asset 生命周期。
+- 本交付只修改本地代码、迁移、文档和测试；不连接或改写 Preview/Production 数据库，不部署、
+  发布或推送分支。
+
+## Tasks
+
+- [ ] T1: 建立未发布额度 allocation schema 与 phased migrations — acceptance: fresh 与存量迁移都形成唯一 current allocation、精确图片闭包和可核对账本，published/历史 successor 不误计费，overage 完整 grandfather（covers: S2）
+- [ ] T2: 统一 Draft 创建、保存和 private image attach/detach 的 allocation 写路径 — acceptance: 内容/图片增长受账户总额度限制，缩减与释放可用，所有 Draft 写路径不再各自手写重复账本转换（covers: S2; depends: T1）
+- [ ] T3: 实现 Draft → Submission 连续计费 — acceptance: used 内容/图片提交后用量连续且只计一次，unused 图片释放，冻结预览与权限契约保持不变（covers: S2; depends: T2）
+- [ ] T4: 实现 rejected Submission → revision allocation 原子转移 — acceptance: 满额账号可恢复同一工作项且用量不跳变，并发、replay 或事务失败都只保留一个权威 allocation（covers: S2; depends: T3）
+- [ ] T5: 将唯一释放点接入 publication success 与 unpublished hard delete — acceptance: review、publish failure/retry 不释放；成功 finalization 和硬删除各自原子释放一次并保留应有审计 refs（covers: S2; depends: T3）
+- [ ] T6: 升级 Dashboard 用量 contract、文案和 quota-specific 反馈 — acceptance: 用户看到审核/发布中仍占用的真实未发布内容与图片用量，旧响应可迁移读取，overage 和不同 413 原因有准确反馈（covers: S2; depends: T1）
+- [ ] T7: 完成生命周期、迁移与兼容验证 — acceptance: 定向集成测试、Workshop 数据库门禁、typecheck、lint、完整相关测试及 Cloudflare build 通过，且未执行远端写入（covers: S2; depends: T3, T4, T5, T6）
+- [ ] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性且无 critical finding，feature 文档记录最终验证范围（covers: S2; depends: T7）

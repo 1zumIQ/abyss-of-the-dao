@@ -8,8 +8,8 @@ import {
 import { asc, eq, inArray } from 'drizzle-orm';
 
 export type LockedWorkshopPackageUsage = Readonly<{
-  mutableDraftBytes: number;
-  privateBlobBytes: number;
+  unpublishedContentBytes: number;
+  unpublishedPrivateBlobBytes: number;
   privateBlobReservedBytes: number;
 }>;
 
@@ -35,8 +35,8 @@ export async function lockWorkshopPackageUsage(
   const usageRows = await transaction
     .select({
       profileId: workshopProfileUsage.profileId,
-      mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
-      privateBlobBytes: workshopProfileUsage.privateBlobBytes,
+      unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
+      unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
       privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
     })
     .from(workshopProfileUsage)

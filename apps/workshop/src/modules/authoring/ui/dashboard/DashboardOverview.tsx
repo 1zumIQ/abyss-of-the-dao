@@ -1,6 +1,6 @@
 import type {
   WorkshopAuthoringDashboardPackageV1,
-  WorkshopAuthoringDashboardV1,
+  WorkshopAuthoringDashboardV2,
 } from '@/modules/authoring/domain';
 
 import {
@@ -20,7 +20,7 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
   key: DashboardStatFilter;
   label: string;
   icon: DashboardStatIconName;
-  count: (dashboard: WorkshopAuthoringDashboardV1) => number;
+  count: (dashboard: WorkshopAuthoringDashboardV2) => number;
   matches: (item: WorkshopAuthoringDashboardPackageV1) => boolean;
 }>> = [
   {
@@ -62,7 +62,7 @@ export const DASHBOARD_STAT_ITEMS: ReadonlyArray<Readonly<{
 
 export interface DashboardOverviewProps {
   activeStat: DashboardStatFilter | null;
-  dashboard: WorkshopAuthoringDashboardV1;
+  dashboard: WorkshopAuthoringDashboardV2;
   onToggleStat: (stat: DashboardStatFilter) => void;
 }
 
@@ -102,10 +102,10 @@ export function DashboardOverview({
         <h2 className="sr-only">创作用量</h2>
         <QuotaMeter
           compact
-          label="草稿内容"
-          usedBytes={dashboard.usage.mutableDraftBytes}
-          quotaBytes={dashboard.usage.mutableDraftQuotaBytes}
-          detail="所有未发布草稿的内容大小总和。"
+          label="未发布内容"
+          usedBytes={dashboard.usage.unpublishedContentBytes}
+          quotaBytes={dashboard.usage.unpublishedContentQuotaBytes}
+          detail="草稿、审核中、发布中及发布失败的当前工作项都会计入。"
         />
         <QuotaMeter
           compact
@@ -113,9 +113,10 @@ export function DashboardOverview({
           usedBytes={dashboard.usage.privateBlobUsedBytes}
           quotaBytes={dashboard.usage.privateBlobQuotaBytes}
           breakdown={[
-            { label: '实际存储', bytes: dashboard.usage.privateBlobBytes },
+            { label: '规范图片', bytes: dashboard.usage.unpublishedPrivateBlobBytes },
             { label: '上传预留', bytes: dashboard.usage.privateBlobReservedBytes },
           ]}
+          detail="当前未发布工作项在审核与发布期间仍占用图片额度。"
         />
       </div>
     </section>

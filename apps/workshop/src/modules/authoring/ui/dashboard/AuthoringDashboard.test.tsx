@@ -111,7 +111,7 @@ describe('AuthoringDashboard', () => {
       ...emptyDashboard,
       usage: {
         ...emptyDashboard.usage,
-        privateBlobBytes: 3 * 1024 * 1024,
+        unpublishedPrivateBlobBytes: 3 * 1024 * 1024,
         privateBlobReservedBytes: 10 * 1024 * 1024,
         privateBlobUsedBytes: 13 * 1024 * 1024,
       },
@@ -146,10 +146,10 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('已发布');
     expect(markup).toContain('aria-pressed');
     expect(markup).toContain('data-workshop-surface="workspace"');
-    expect(markup).toContain('草稿内容');
+    expect(markup).toContain('未发布内容');
     expect(markup).toContain('图片空间');
     expect(markup).toContain('图片空间明细');
-    expect(markup).toContain('实际存储');
+    expect(markup).toContain('规范图片');
     expect(markup).toContain('上传预留');
     expect(markup).toContain('雪景增强');
     expect(markup).toContain('作品 / ID');

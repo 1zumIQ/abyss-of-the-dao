@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   deleteDraftAsset,
   deleteDraftCover,
   loadedAuthoringDraftSchemaV1,
@@ -52,6 +52,7 @@ import {
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
   workshopProfileUsage,
+  workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -253,20 +254,19 @@ export function createDrizzleAuthoringPersistence(
 
           if (record.type === 'mod') {
             const [usage] = await savepoint
-              .select({ mutableDraftBytes: workshopProfileUsage.mutableDraftBytes })
+              .select({
+                unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
+              })
               .from(workshopProfileUsage)
               .where(eq(workshopProfileUsage.profileId, actor.profileId))
               .for('update');
             if (!usage) rollbackPackageDraftCreation('PROFILE_USAGE_NOT_FOUND');
 
-            const nextMutableDraftBytes = usage.mutableDraftBytes + encodedDraft.payloadBytes;
-            if (nextMutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES) {
+            const nextUnpublishedContentBytes = usage.unpublishedContentBytes
+              + encodedDraft.payloadBytes;
+            if (nextUnpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
               rollbackPackageDraftCreation('MUTABLE_DRAFT_QUOTA_EXCEEDED');
             }
-            await savepoint.update(workshopProfileUsage).set({
-              mutableDraftBytes: nextMutableDraftBytes,
-              updatedAt: new Date(),
-            }).where(eq(workshopProfileUsage.profileId, actor.profileId));
           }
 
           await savepoint.insert(workshopPackageVersionWorkflows).values({
@@ -286,6 +286,12 @@ export function createDrizzleAuthoringPersistence(
             basePayloadBytes: encodedDraft.payloadBytes,
             createdByProfileId: actor.profileId,
             updatedByProfileId: actor.profileId,
+          });
+          await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
+            packageRecordId: record.packageRecordId,
+            workItemId: record.workItemId,
+            contentOwnerProfileId: record.type === 'mod' ? actor.profileId : null,
+            contentBytes: record.type === 'mod' ? encodedDraft.payloadBytes : 0,
           });
 
           const value: CreatedPackageDraft = {
@@ -441,14 +447,11 @@ export function createDrizzleAuthoringPersistence(
           );
           const usage = usageByProfile?.get(record.actor.profileId);
           if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
-          const mutableDraftBytes = usage.mutableDraftBytes + encodedDraft.payloadBytes;
-          if (mutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES) {
+          const unpublishedContentBytes = usage.unpublishedContentBytes
+            + encodedDraft.payloadBytes;
+          if (unpublishedContentBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
             return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
           }
-          await savepoint.update(workshopProfileUsage).set({
-            mutableDraftBytes,
-            updatedAt: new Date(),
-          }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
         }
 
         await savepoint.insert(workshopPackageVersionWorkflows).values({
@@ -469,6 +472,16 @@ export function createDrizzleAuthoringPersistence(
           basePayloadBytes: encodedDraft.payloadBytes,
           createdByProfileId: record.actor.profileId,
           updatedByProfileId: record.actor.profileId,
+        });
+        await savepoint.insert(workshopUnpublishedQuotaAllocations).values({
+          packageRecordId: record.packageRecordId,
+          workItemId: record.workItemId,
+          contentOwnerProfileId: lockedPackage.packageType === 'mod'
+            ? record.actor.profileId
+            : null,
+          contentBytes: lockedPackage.packageType === 'mod'
+            ? encodedDraft.payloadBytes
+            : 0,
         });
 
         const value: CreatedNextVersionDraft = {
@@ -839,44 +852,47 @@ export function createDrizzleAuthoringPersistence(
         : undefined;
       if (lookup.packageType === 'mod' && !usage) return failure('PROFILE_USAGE_NOT_FOUND');
 
-      const mutableDrafts = await transaction
-        .select({
-          draftId: workshopAuthoringDrafts.draftId,
-          revision: workshopAuthoringDrafts.revision,
-          contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
-          contentHash: workshopAuthoringDrafts.contentHash,
-          payloadBytes: workshopAuthoringDrafts.payloadBytes,
-          baseContentHash: workshopAuthoringDrafts.baseContentHash,
-          basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
-        })
+      const [allocation] = await transaction.select({
+        workItemId: workshopUnpublishedQuotaAllocations.workItemId,
+        contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
+        contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
+      }).from(workshopUnpublishedQuotaAllocations).where(eq(
+        workshopUnpublishedQuotaAllocations.packageRecordId,
+        record.packageRecordId,
+      )).for('update');
+      if (
+        !allocation
+        || (lookup.packageType === 'mod'
+          ? allocation.contentOwnerProfileId !== record.actor.profileId
+          : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0)
+      ) {
+        return failure('DRAFT_DATA_INVALID');
+      }
+      const [draftRow] = await transaction.select(authoringDraftSelection())
         .from(workshopAuthoringDrafts)
         .innerJoin(
           workshopPackageVersionWorkflows,
-          eq(workshopPackageVersionWorkflows.workItemId, workshopAuthoringDrafts.workItemId),
+          eq(
+            workshopPackageVersionWorkflows.workItemId,
+            workshopAuthoringDrafts.workItemId,
+          ),
+        )
+        .innerJoin(
+          workshopPackages,
+          eq(
+            workshopPackages.packageRecordId,
+            workshopPackageVersionWorkflows.packageRecordId,
+          ),
         )
         .where(and(
-          eq(workshopPackageVersionWorkflows.packageRecordId, record.packageRecordId),
-          isNull(workshopAuthoringDrafts.frozenAt),
+          eq(workshopPackages.packageRecordId, record.packageRecordId),
+          eq(workshopPackageVersionWorkflows.workItemId, allocation.workItemId),
         ))
-        .for('update');
-      let reclaimedDraftBytes = 0;
-      try {
-        await readMaterializedAuthoringDrafts(transaction, mutableDrafts);
-        reclaimedDraftBytes = mutableDrafts.reduce(
-          (total, draft) => total + draft.payloadBytes,
-          0,
-        );
-      } catch {
+        .for('update', { of: workshopAuthoringDrafts });
+      if (!draftRow || !await decodeDraftRow(transaction, draftRow)) {
         return failure('DRAFT_DATA_INVALID');
       }
-      if (lookup.packageType === 'mod' && usage) {
-        const nextMutableDraftBytes = usage.mutableDraftBytes - reclaimedDraftBytes;
-        if (nextMutableDraftBytes < 0) return failure('PROFILE_USAGE_NOT_FOUND');
-        await transaction.update(workshopProfileUsage).set({
-          mutableDraftBytes: nextMutableDraftBytes,
-          updatedAt: new Date(),
-        }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
-      }
+      const reclaimedDraftBytes = allocation.contentBytes;
 
       let hasCleanupBatch = false;
       if (cleanupHandoff) {
