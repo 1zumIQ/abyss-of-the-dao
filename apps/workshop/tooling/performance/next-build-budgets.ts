@@ -83,7 +83,6 @@ export const WORKSHOP_WORKFLOW_TRACE_OWNER_ROUTES = Object.freeze([
   '.well-known/workflow/v1/webhook/[token]/route',
   'workshop/api/drafts/[draftId]/submissions/route',
   'workshop/api/drafts/[draftId]/validation-runs/route',
-  'workshop/api/internal/maintenance/publication-cleanup/route',
   'workshop/api/review/publications/[releasePublicationId]/attempts/route',
   'workshop/api/review/submissions/[submissionId]/decisions/route',
   'workshop/api/review/validations/[validationRunId]/attempts/route',
