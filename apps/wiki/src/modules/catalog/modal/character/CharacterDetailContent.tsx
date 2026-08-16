@@ -222,7 +222,10 @@ function CharacterPortraitMedia({
   );
 
   return (
-    <div className="c-character-modal__media">
+    <div
+      className="c-character-modal__media"
+      data-testid="modal-resolved-portrait"
+    >
       {portrait && onOpenImagePreview ? (
         <button
           ref={imagePreviewButtonRef}
