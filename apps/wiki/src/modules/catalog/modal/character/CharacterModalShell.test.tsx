@@ -746,16 +746,26 @@ describe('CharacterModalShell', () => {
         expect(prefetchedImages).toHaveLength(1);
       });
 
-      const femaleThumbnail = prefetchedImages[0];
+      const maleThumbnail = prefetchedImages[0];
+      expect(maleThumbnail.src).toContain('handoff-prefetch-male.image.0123456789.webp');
+
+      await act(async () => {
+        maleThumbnail.onload?.();
+      });
+      await waitFor(() => {
+        expect(prefetchedImages).toHaveLength(2);
+      });
+
+      const femaleThumbnail = prefetchedImages[1];
       expect(femaleThumbnail.src).toContain('handoff-prefetch-female.image.123456789a.webp');
 
       await act(async () => {
         femaleThumbnail.onload?.();
       });
       await waitFor(() => {
-        expect(prefetchedImages).toHaveLength(2);
+        expect(prefetchedImages).toHaveLength(3);
       });
-      expect(prefetchedImages[1]?.src).toContain('handoff-prefetch-special.image.23456789ab.webp');
+      expect(prefetchedImages[2]?.src).toContain('handoff-prefetch-special.image.23456789ab.webp');
       vi.useFakeTimers();
       fireEvent.click(screen.getByRole('switch', { name: '使用女版立绘' }));
 
