@@ -33,8 +33,41 @@ commits: 1bab1061676408a2954b6390da8d0ca90ae1f13a..b58232d68e121f95c2ef7227d4876
   Worker 5 个文件 / 12 个测试通过。
 - `pnpm build:cloudflare` 与 `pnpm build:vercel` 均 5/5 通过。
 - 独立交付评审发现 1 个 medium 与 1 个 low，均完成根因修复；复审未发现 blocking、high、medium 或
-  其它可执行 correctness 问题。未调用 Cloudflare account API，未创建或修改远端 Queue，未执行远端
-  数据库/R2 rebaseline、部署或目标环境 smoke。
+  其它可执行 correctness 问题。本地交付检查点没有调用 Cloudflare account API、修改远端 Queue、执行
+  数据库/R2 rebaseline、部署或目标环境 smoke；后续 Preview 执行使用独立用户授权，证据见下节。
+
+### Preview execution（2026-08-17）
+
+- 用户确认 Preview 部署与 rebaseline 授权，并说明 final Worker 已部署；本次没有重复部署 Worker，也没有
+  push。实时 readback 验证 deployment `5fc95adf-57d3-4d45-9353-a5b0e4a5af3f` 的 100% version
+  `f3798034-819c-4d30-a81c-9a4d2b12d00d` 携带目标 compatibility tag
+  `workshop-db-3cdb8118c649837a9f38a7980cc9656e`。
+- 首次 fixed Preview dry-run 发现 Cloudflare live Queue consumer 使用 `script` 暴露 Worker identity，而
+  [官方 API 文档](https://developers.cloudflare.com/api/resources/queues/subresources/consumers/methods/get/)
+  记录为 `script_name`。follow-up commit `28cc43525e8fba2ecde89f519f30c0b270f8cd98`
+  允许这两个已知别名、要求至少一个存在，并在两者不一致时 fail closed；修复后四套 Workshop
+  typecheck、21 个 provider focused tests、定向 ESLint、diff check 与完整提交钩子通过。
+- 同一 dry-run 随后精确发现三条主 Queue 与三个 DLQ 仍为 Cloudflare 默认 4 天 retention。使用
+  Wrangler 4.115.0 只把六条 `daoyuan-workshop-preview-*` Queue 更新为 `1209600` 秒；最终 readback
+  证明三条 lane 的主 Queue/DLQ retention 均为 14 天、每条主 Queue 恰有一个目标 Worker consumer、
+  每个 DLQ 无 consumer，batch/concurrency/retry、binding、Cron 与 Preview/Production identity 隔离
+  全部 exact。
+- 最终只读预检于 `2026-08-17 01:44 +08:00` 返回 `rebaseline-plan-ready`、`blockers=[]`：active
+  Workflow、非终态领域任务、非空闲连接与打开事务均为 0；精确 R2 inventory 只有一个 641,890-byte
+  public Registry index 和一个 593-byte private current pointer。
+- `pnpm workshop:db:rebaseline:preview --apply` 完成 operation
+  `6c77a7c3-17f8-42f0-baef-a26d856123d5`：按清单删除 public/private R2 各一个对象并证明 namespace
+  为空；破坏性重置 Preview Neon 后首次应用 4 条 migration、second apply 为 0，最终 45 张 Workshop
+  表、journal fingerprint `5a64a4a766d5894edfa16d46d84cca14d3c0f0bbee92a02df4c5de88734af1cf`
+  与 runtime catalog manifest `16dd27e6c9538c7b4e0b425f4dec16d6cb7fe18e0cc185a709fe8991629f6354`
+  通过验证；空 Registry 重建为一个 public index 与一个 private pointer，health 为 204、current pointer
+  与 Registry 均为 200，write fence 已释放。
+- 独立 post-apply dry-run 于 `2026-08-17 01:50 +08:00` 返回 `state=complete`、
+  `disposition=idempotent-verify-only`、`blockers=[]`、`mutationPerformed=false`，并再次证明 Queue/provider
+  exact、Worker compatible、active Workflow 为 0、current target lineage、Registry durable/physical
+  identity 一致以及数据库 write fence/control 已清除。
+- 本轮没有执行三条当前 schema no-op Queue smoke，也没有读取/清空/重放 Queue 或 DLQ message；该 smoke
+  在本规格中是独立远程写入授权。Production Worker、Queue/DLQ、Neon、R2 与 Registry 均未触碰。
 
 ### Journey
 
@@ -1085,4 +1118,4 @@ forward-fix 当前合同，不能恢复旧 direct-Cron cleanup、旧 schema、�
 - [x] T3: 将 Publication cleanup 改为单消息推进的定向 Queue 生命周期 — acceptance: cleanup handoff 与 Outbox 在同一事务提交；每次 delivery 只处理该 batch 的一页 Workflow 或一波 items，并以同一 message 做两小时等待、立即 continuation、权威时间等待或 60 秒基础设施重试，不再由 Cron 批量 claim 其他 batch (covers: S1, S2, S4, S6, S7, S8; depends: T1)
 - [x] T4: 接入一个 Workshop Worker 的三 Queue router、独立容量配置与环境 readback — acceptance: `MessageBatch.queue` 只路由到对应窄 codec/consumer；Preview/Production 配置具有三组 producer/consumer/DLQ 策略且 Development 只 remote-produce；生成 binding 类型与 rebaseline 预检可核对 Queue/DLQ identity、retention、consumer 与 Cron 最终职责，不执行远端变更 (covers: S2, S5, S6, S8; depends: T1, T2, T3)
 - [x] T5: 提供三领域清理异常查询与管理员重新处理 — acceptance: `/workshop/admin` 仅向具备 `manage_cleanup` 的管理员显示三份独立 overdue 列表；三个 POST route 以 `{ clientRequestId }`、既有 actor/audit replay 和事务内 re-check 安排 recovery Outbox，返回 `completed`、`already_scheduled` 或 `reprocessing_scheduled`，且不直接改领域状态或 R2 (covers: S1, S2, S5, S6, S7, S8; depends: T1)
-- [x] T6: 证明 final-state 合同与故障边界 — acceptance: 窄层测试覆盖三份 codec/route/targeted consumer、重复消息与 lease fence、send 成功/失败的 Outbox 边界、Publication continuation 和 settlement 不确定性；相关 typecheck/lint/unit/integration/build 通过，远端创建、rebaseline、部署与 smoke 保持未执行 (covers: S3, S4, S5, S6, S9; depends: T1, T2, T3, T4, T5)
+- [x] T6: 证明 final-state 合同与故障边界 — acceptance: 窄层测试覆盖三份 codec/route/targeted consumer、重复消息与 lease fence、send 成功/失败的 Outbox 边界、Publication continuation 和 settlement 不确定性；相关 typecheck/lint/unit/integration/build 通过，且在本地交付检查点没有执行远端创建、rebaseline、部署或 smoke (covers: S3, S4, S5, S6, S9; depends: T1, T2, T3, T4, T5)
