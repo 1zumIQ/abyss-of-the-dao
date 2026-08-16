@@ -6,7 +6,7 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFailureDiagnosticV2,
+  type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
@@ -26,6 +26,7 @@ export type WorkshopTavernBridgeState =
     status: 'ready';
     releaseId: string;
     generation: number;
+    dismissible: boolean;
   }>
   | Readonly<{
     status: 'failed';
@@ -39,6 +40,7 @@ export type WorkshopTavernBridgeState =
       | 'closed'
       | 'reloaded'
       | 'protocol';
+    dismissible: boolean;
   }>;
 
 export type WorkshopTavernBridgeClient = Readonly<{
@@ -56,6 +58,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
     onState?: (state: WorkshopTavernApplyStateV1) => void,
   ): Promise<WorkshopTavernApplyResultV1>;
   cancelPrepared(): Promise<void>;
+  dismissModal(): void;
 }>;
 
 export type WorkshopTavernCapturedSnapshotV1 = Readonly<{
@@ -90,7 +93,7 @@ export class WorkshopTavernBridgeActionError extends Error {
       >['code']
       | 'apply-outcome-unknown',
     readonly partial: boolean,
-    readonly diagnostic?: WorkshopTavernFailureDiagnosticV2,
+    readonly diagnostic?: WorkshopTavernFailureDiagnosticV1,
   ) {
     super('Workshop Tavern controller action failed');
     this.name = 'WorkshopTavernBridgeActionError';
@@ -109,6 +112,13 @@ type Connection = {
   port: MessagePort;
   ready: boolean;
 };
+
+type ModalControl = Readonly<{
+  attemptId: string;
+  channelId: string;
+  sessionNonce: string;
+  dismissible: boolean;
+}>;
 
 type PendingActionBase = Readonly<{
   timer: ReturnType<typeof setTimeout>;
@@ -176,6 +186,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let connectionTimer: ReturnType<typeof setTimeout> | null = null;
   let parentOrigin: string | null = null;
   let applyOutcomeUnknown = false;
+  let modalControl: ModalControl | null = null;
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -186,12 +197,16 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         || (
           state.releaseId === next.releaseId
           && state.generation === next.generation
+          && state.dismissible === next.dismissible
         )
       )
       && (
         state.status !== 'invalidated'
         || next.status !== 'invalidated'
-        || state.reason === next.reason
+        || (
+          state.reason === next.reason
+          && state.dismissible === next.dismissible
+        )
       )
       && (
         state.status !== 'failed'
@@ -233,10 +248,25 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     publish(next);
   }
 
+  function setModalDismissible(dismissible: boolean): void {
+    const control = modalControl;
+    if (!control || control.dismissible === dismissible) return;
+    modalControl = Object.freeze({ ...control, dismissible });
+    if (state.status === 'ready') {
+      publish({ ...state, dismissible });
+    } else if (state.status === 'invalidated') {
+      publish({ ...state, dismissible });
+    }
+  }
+
   function failConnection(): void {
     closeConnection(
-      state.status === 'ready'
-        ? { status: 'invalidated', reason: 'protocol' }
+      state.status === 'ready' || state.status === 'invalidated'
+        ? {
+            status: 'invalidated',
+            reason: 'protocol',
+            dismissible: modalControl?.dismissible ?? false,
+          }
         : { status: 'failed', reason: 'controller-incompatible' },
     );
   }
@@ -259,9 +289,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       true,
     ));
     applyOutcomeUnknown = true;
+    setModalDismissible(false);
     closeConnection({
       status: 'invalidated',
       reason: 'apply-outcome-unknown',
+      dismissible: false,
     });
   }
 
@@ -291,10 +323,17 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
       active.ready = true;
       cancelConnectionDeadline();
+      modalControl = Object.freeze({
+        attemptId: active.attemptId,
+        channelId: active.channelId,
+        sessionNonce: active.sessionNonce,
+        dismissible: true,
+      });
       publish({
         status: 'ready',
         releaseId: message.releaseId,
         generation: message.generation,
+        dismissible: true,
       });
       return;
     }
@@ -306,7 +345,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       closeConnection({
         status: 'invalidated',
         reason: message.reason,
+        dismissible: modalControl?.dismissible ?? false,
       });
+      return;
+    }
+    if (message.type === 'modal-state') {
+      failConnection();
       return;
     }
     const pending = pendingActions.get(message.actionId);
@@ -369,11 +413,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   function receiveWindowMessage(event: MessageEvent<unknown>): void {
     if (
-      applyOutcomeUnknown
-      || leases === 0
+      leases === 0
       || event.source !== options.targetWindow.parent
       || !isExactHttpOrigin(event.origin)
-      || event.ports.length !== 1
     ) {
       return;
     }
@@ -383,6 +425,29 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     const decoded = workshopTavernHostMessageCodec.safeDecode(event.data);
+    if (
+      decoded.success
+      && decoded.data.data.type === 'modal-state'
+      && event.ports.length === 0
+    ) {
+      const message = decoded.data.data;
+      if (
+        parentOrigin === null
+        || modalControl === null
+        || message.actionId !== modalControl.attemptId
+        || message.channelId !== modalControl.channelId
+        || message.sessionNonce !== modalControl.sessionNonce
+      ) {
+        return;
+      }
+      setModalDismissible(message.dismissible);
+      return;
+    }
+    if (event.ports.length !== 1) return;
+    if (applyOutcomeUnknown) {
+      event.ports[0]?.close();
+      return;
+    }
     if (!decoded.success || decoded.data.data.type !== 'ready') {
       event.ports[0]?.close();
       failConnection();
@@ -419,6 +484,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         sessionNonce: ready.sessionNonce,
         type: 'handshake',
         actionId: ready.actionId,
+        capabilities: { pageOwnedChrome: true },
       }));
     } catch {
       failConnection();
@@ -428,6 +494,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   function receiveWindowMessageError(event: MessageEvent<unknown>): void {
     if (
       leases === 0
+      || applyOutcomeUnknown
       || event.source !== options.targetWindow.parent
       || !isExactHttpOrigin(event.origin)
       || (parentOrigin !== null && event.origin !== parentOrigin)
@@ -439,7 +506,41 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   function onPageHide(): void {
     parentOrigin = null;
+    modalControl = null;
     closeConnection(UNAVAILABLE_STATE);
+  }
+
+  function requestModalDismissal(): boolean {
+    const control = modalControl;
+    if (
+      leases === 0
+      || parentOrigin === null
+      || control === null
+      || !control.dismissible
+    ) {
+      return false;
+    }
+    try {
+      options.targetWindow.parent.postMessage(
+        workshopTavernFrameMessageCodec.encode({
+          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+          channelId: control.channelId,
+          sessionNonce: control.sessionNonce,
+          type: 'dismiss-modal',
+          actionId: control.attemptId,
+        }),
+        parentOrigin,
+      );
+      return true;
+    } catch {
+      failConnection();
+      return false;
+    }
+  }
+
+  function receiveKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (requestModalDismissal()) event.preventDefault();
   }
 
   return Object.freeze({
@@ -447,11 +548,13 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       leases += 1;
       if (leases === 1) {
         applyOutcomeUnknown = false;
+        modalControl = null;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
         options.targetWindow.addEventListener(
           'messageerror',
           receiveWindowMessageError,
         );
+        options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
         if (options.targetWindow.parent === options.targetWindow) {
           publish(UNAVAILABLE_STATE);
@@ -471,10 +574,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             'messageerror',
             receiveWindowMessageError,
           );
+          options.targetWindow.removeEventListener('keydown', receiveKeyDown);
           options.targetWindow.removeEventListener('pagehide', onPageHide);
           closeConnection(UNAVAILABLE_STATE);
           parentOrigin = null;
           applyOutcomeUnknown = false;
+          modalControl = null;
         }
       };
     },
@@ -606,6 +711,9 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         }));
       });
     },
+    dismissModal(): void {
+      requestModalDismissal();
+    },
   });
 }
 
@@ -626,6 +734,7 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
     'Workshop Tavern controller is unavailable',
   )),
   cancelPrepared: () => Promise.resolve(),
+  dismissModal: () => undefined,
 });
 
 export function getBrowserWorkshopTavernBridgeClient(): WorkshopTavernBridgeClient {

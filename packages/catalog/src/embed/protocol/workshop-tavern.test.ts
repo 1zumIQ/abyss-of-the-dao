@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   decodeWorkshopTavernSnapshotBytesV1,
   encodeWorkshopTavernSnapshotBytesV1,
@@ -16,6 +15,19 @@ import {
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
+const completeSnapshotEnvironment = {
+  externalRegexes: [],
+  coverage: {
+    primaryWorldbook: true,
+    managedWorldbooks: true,
+    characterRegexes: true,
+    globalRegexes: false,
+    presetRegexes: false,
+    runtime: true,
+    extensions: true,
+  },
+  environment: { runtime: null, extensions: [] },
+} as const;
 
 describe('Workshop Tavern protocol codecs', () => {
   it('round-trips current declarative messages', () => {
@@ -27,7 +39,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'action_0123456789',
     });
 
-    expect(encoded.schemaVersion).toBe(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION);
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
+    expect(encoded.schemaVersion).toBe(1);
     expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
   });
 
@@ -77,79 +90,96 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(result.success).toBe(false);
   });
 
-  it('migrates v1 messages and writes only the current envelope', () => {
-    const historicalFrame = {
+  it('rejects every pre-rebaseline envelope instead of migrating it', () => {
+    const legacyV1Frame = {
       schemaVersion: 1,
       data: {
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        source: 'daoyuan-workshop-frame',
+        channelId,
+        sessionNonce,
+        type: 'handshake',
+        actionId: 'connect_0123456789',
+      },
+    } as const;
+    const legacyHostData = {
+      source: 'daoyuan-workshop-host',
+      channelId,
+      sessionNonce,
+      type: 'ready',
+      actionId: 'connect_0123456789',
+      releaseId: 'release-1',
+      generation: 1,
+      capabilities: {
+        captureSnapshot: true,
+        prepareApply: true,
+        applyPrepared: true,
+        transferableArtifacts: true,
+        transferableSnapshots: true,
+      },
+    } as const;
+
+    expect(workshopTavernFrameMessageCodec.safeDecode(legacyV1Frame).success)
+      .toBe(false);
+    for (const schemaVersion of [2, 3, 4]) {
+      expect(workshopTavernHostMessageCodec.safeDecode({
+        schemaVersion,
+        data: legacyHostData,
+      }).success).toBe(false);
+    }
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        source: 'daoyuan-workshop-frame',
         channelId,
         sessionNonce,
         type: 'capture-snapshot',
         actionId: 'action_0123456789',
       },
-    } as const;
-    const historicalFailure = {
+    }).success).toBe(false);
+    expect(workshopTavernFrameMessageCodec.safeDecode({
       schemaVersion: 1,
       data: {
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
         sessionNonce,
-        type: 'failure',
-        actionId: 'action_0123456789',
-        code: 'host-incompatible',
-        partial: false,
+        type: 'handshake',
+        actionId: 'connect_0123456789',
       },
-    } as const;
-
-    expect(workshopTavernFrameMessageCodec.decode(historicalFrame))
-      .toMatchObject({ schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION });
-    expect(workshopTavernHostMessageCodec.decode(historicalFailure)).toEqual({
-      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-      data: historicalFailure.data,
-    });
+    }).success).toBe(false);
   });
 
-  it('preserves one attempt identity across historical offer handshakes', () => {
+  it('binds page-owned modal lifecycle messages to the current attempt', () => {
     const attemptId = 'connect_0123456789';
-    for (const schemaVersion of [1, 2, 3] as const) {
-      const handshake = workshopTavernFrameMessageCodec.decode({
-        schemaVersion,
-        data: {
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          channelId,
-          sessionNonce,
-          type: 'handshake',
-          actionId: attemptId,
-        },
-      });
-      const ready = workshopTavernHostMessageCodec.decode({
-        schemaVersion,
-        data: {
-          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-          channelId,
-          sessionNonce,
-          type: 'ready',
-          actionId: attemptId,
-          releaseId: 'release-1',
-          generation: 1,
-          capabilities: {
-            captureSnapshot: true,
-            prepareApply: true,
-            applyPrepared: true,
-            transferableArtifacts: true,
-          },
-        },
-      });
+    const handshake = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'handshake',
+      actionId: attemptId,
+      capabilities: { pageOwnedChrome: true },
+    });
+    const dismiss = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'dismiss-modal',
+      actionId: attemptId,
+    });
+    const modalState = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'modal-state',
+      actionId: attemptId,
+      dismissible: false,
+    });
 
-      expect(handshake).toMatchObject({
-        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-        data: { type: 'handshake', actionId: attemptId },
-      });
-      expect(ready).toMatchObject({
-        schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-        data: { type: 'ready', actionId: attemptId },
-      });
-    }
+    expect(workshopTavernFrameMessageCodec.decode(handshake).data)
+      .toMatchObject({ type: 'handshake', actionId: attemptId });
+    expect(workshopTavernFrameMessageCodec.decode(dismiss).data)
+      .toMatchObject({ type: 'dismiss-modal', actionId: attemptId });
+    expect(workshopTavernHostMessageCodec.decode(modalState).data)
+      .toEqual(modalState.data);
   });
 
   it('carries only bounded stage and field diagnostics', () => {
@@ -247,57 +277,32 @@ describe('Workshop Tavern protocol codecs', () => {
     })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
   });
 
-  it('normalizes historical snapshots to capability-driven partial coverage', () => {
-    const snapshot = workshopTavernSnapshotSchemaV1.parse({
+  it('requires the complete current snapshot projection', () => {
+    const incomplete = {
       snapshotId: 'snapshot_0123456789',
       cardName: 'Character',
       installation: null,
       worldbookEntries: [],
       regexes: [],
       diagnostics: [],
-    });
+    };
 
-    expect(snapshot.coverage).toEqual(
-      WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
-    );
-    expect(snapshot.externalRegexes).toEqual([]);
-    expect(snapshot.environment).toEqual({ runtime: null, extensions: [] });
-
-    const migrated = workshopTavernHostMessageCodec.decode({
-      schemaVersion: 2,
-      data: {
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-        channelId,
-        sessionNonce,
-        type: 'snapshot',
-        actionId: 'action_0123456789',
-        snapshot: {
-          snapshotId: 'snapshot_0123456789',
-          cardName: 'Character',
-          installation: null,
-          worldbookEntries: [],
-          regexes: [],
-          diagnostics: [],
-        },
-      },
-    });
-    expect(migrated).toMatchObject({
-      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-      data: {
-        snapshotId: 'snapshot_0123456789',
-        snapshotBytes: expect.any(Uint8Array),
-      },
-    });
-    if (migrated.data.type !== 'snapshot') {
-      throw new TypeError('Expected migrated snapshot');
-    }
-    expect(decodeWorkshopTavernSnapshotBytesV1(
-      migrated.data.snapshotBytes,
-    )).toMatchObject({
-      coverage: WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
+    expect(workshopTavernSnapshotSchemaV1.safeParse(incomplete).success)
+      .toBe(false);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
       externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: false,
+        presetRegexes: false,
+        runtime: true,
+        extensions: true,
+      },
       environment: { runtime: null, extensions: [] },
-    });
+    }).success).toBe(true);
   });
 
   it('encodes one bounded canonical snapshot byte sequence', () => {
@@ -307,6 +312,7 @@ describe('Workshop Tavern protocol codecs', () => {
       installation: null,
       worldbookEntries: [],
       regexes: [],
+      ...completeSnapshotEnvironment,
       diagnostics: [],
     });
     const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
@@ -353,6 +359,7 @@ describe('Workshop Tavern protocol codecs', () => {
         },
       })),
       regexes: [],
+      ...completeSnapshotEnvironment,
       diagnostics: [],
     })).toThrow('snapshot exceeds its byte budget');
   });

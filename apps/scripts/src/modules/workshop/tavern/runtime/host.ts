@@ -38,15 +38,30 @@ type ActiveSession = {
     | 'frame-loading'
     | 'offer-sent'
     | 'handshake-confirmed'
+    | 'mutation-settling'
     | 'failed';
   attempt: ConnectionAttempt | null;
+  recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
 };
 
+type SessionRecovery = Readonly<{
+  message: string;
+  reloadLabel: string;
+}>;
+
+type MutationLatch = Readonly<{
+  session: ActiveSession;
+  actionId: string;
+}>;
+
+type DeferredBridge = Readonly<{ bridge: unknown }>;
+
 type ModalElements = Readonly<{
   root: HTMLDivElement;
   dialog: HTMLDivElement;
+  recovery: HTMLDivElement;
   closeButton: HTMLButtonElement;
   status: HTMLParagraphElement;
   frameSlot: HTMLDivElement;
@@ -62,7 +77,10 @@ type HostState = {
   modal: ModalElements | null;
   opener: HTMLElement | null;
   dismissible: boolean;
+  mutation: MutationLatch | null;
   bridge: unknown;
+  deferredBridge: DeferredBridge | null;
+  lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
 };
 
 type WorkshopTavernLifecycleBridge = Readonly<{
@@ -157,7 +175,7 @@ function ensureStyles(document: Document): void {
     .daoyuan-workshop-host-modal[hidden] { display: none; }
     .daoyuan-workshop-host-dialog {
       display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
       width: min(96vw, 90rem);
       height: min(94dvh, 70rem);
       overflow: hidden;
@@ -167,25 +185,27 @@ function ensureStyles(document: Document): void {
       background: Canvas;
       box-shadow: 0 1rem 4rem rgb(0 0 0 / 35%);
     }
-    .daoyuan-workshop-host-header {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-height: 3.25rem;
-      padding: 0.5rem 0.75rem;
-      border-bottom: 0.0625rem solid color-mix(in srgb, currentColor 18%, transparent);
+    .daoyuan-workshop-host-recovery {
+      display: grid;
+      place-self: center;
+      width: min(calc(100% - 2rem), 26rem);
+      gap: 1rem;
+      padding: clamp(1rem, 4vw, 1.5rem);
+      border: 0.0625rem solid color-mix(in srgb, currentColor 18%, transparent);
+      border-radius: 0.875rem;
+      background: Canvas;
+      box-shadow: 0 0.75rem 2.5rem rgb(0 0 0 / 18%);
     }
-    .daoyuan-workshop-host-title { margin: 0; font: 600 1rem/1.25 system-ui; }
+    .daoyuan-workshop-host-recovery[hidden] { display: none; }
     .daoyuan-workshop-host-status {
-      min-width: 0;
       margin: 0;
-      opacity: 0.72;
-      font: 0.875rem/1.25 system-ui;
+      text-align: center;
+      font: 0.9375rem/1.5 system-ui;
     }
-    .daoyuan-workshop-host-header-actions {
+    .daoyuan-workshop-host-recovery-actions {
       display: flex;
+      justify-content: center;
       gap: 0.5rem;
-      margin-inline-start: auto;
     }
     .daoyuan-workshop-host-control {
       min-height: 2.25rem;
@@ -198,7 +218,12 @@ function ensureStyles(document: Document): void {
       font: inherit;
     }
     .daoyuan-workshop-host-control:disabled { cursor: not-allowed; opacity: 0.5; }
-    .daoyuan-workshop-host-frame-slot { min-height: 0; }
+    .daoyuan-workshop-host-frame-slot {
+      width: 100%;
+      min-height: 0;
+    }
+    .daoyuan-workshop-host-frame-slot[hidden],
+    .daoyuan-workshop-host-frame[hidden] { display: none; }
     .daoyuan-workshop-host-frame {
       display: block;
       width: 100%;
@@ -214,7 +239,6 @@ function ensureStyles(document: Document): void {
         border: 0;
         border-radius: 0;
       }
-      .daoyuan-workshop-host-status { display: none; }
     }
   `;
   document.head.append(style);
@@ -230,21 +254,18 @@ function createModal(document: Document, state: HostState): ModalElements {
   dialog.className = 'daoyuan-workshop-host-dialog';
   dialog.role = 'dialog';
   dialog.ariaModal = 'true';
-  dialog.setAttribute('aria-labelledby', `${WORKSHOP_TAVERN_MODAL_ID}-title`);
+  dialog.setAttribute('aria-label', 'DaoYuan Workshop');
 
-  const header = document.createElement('header');
-  header.className = 'daoyuan-workshop-host-header';
-  const title = document.createElement('h2');
-  title.id = `${WORKSHOP_TAVERN_MODAL_ID}-title`;
-  title.className = 'daoyuan-workshop-host-title';
-  title.textContent = 'DaoYuan Workshop';
+  const recovery = document.createElement('div');
+  recovery.className = 'daoyuan-workshop-host-recovery';
   const status = document.createElement('p');
   status.className = 'daoyuan-workshop-host-status';
+  status.role = 'status';
   status.setAttribute('aria-live', 'polite');
   status.textContent = '正在连接本地控制器';
 
   const actions = document.createElement('div');
-  actions.className = 'daoyuan-workshop-host-header-actions';
+  actions.className = 'daoyuan-workshop-host-recovery-actions';
   const reloadButton = document.createElement('button');
   reloadButton.type = 'button';
   reloadButton.className = 'daoyuan-workshop-host-control';
@@ -257,11 +278,12 @@ function createModal(document: Document, state: HostState): ModalElements {
   closeButton.textContent = '关闭';
   closeButton.addEventListener('click', () => closeModal(state));
   actions.append(reloadButton, closeButton);
-  header.append(title, status, actions);
+  recovery.append(status, actions);
 
   const frameSlot = document.createElement('div');
   frameSlot.className = 'daoyuan-workshop-host-frame-slot';
-  dialog.append(header, frameSlot);
+  frameSlot.hidden = true;
+  dialog.append(recovery, frameSlot);
   root.append(dialog);
   document.body.append(root);
 
@@ -275,12 +297,52 @@ function createModal(document: Document, state: HostState): ModalElements {
   return {
     root,
     dialog,
+    recovery,
     closeButton,
     status,
     frameSlot,
     reloadButton,
     dispose: () => document.removeEventListener('keydown', onKeyDown),
   };
+}
+
+function isolateFrame(iframe: HTMLIFrameElement): void {
+  iframe.hidden = true;
+  iframe.setAttribute('inert', '');
+  iframe.tabIndex = -1;
+}
+
+function showRecovery(
+  modal: ModalElements,
+  message: string,
+  reloadLabel?: string,
+): void {
+  modal.status.textContent = message;
+  modal.status.hidden = false;
+  modal.recovery.hidden = false;
+  modal.frameSlot.hidden = true;
+  if (reloadLabel) {
+    modal.reloadButton.textContent = reloadLabel;
+    modal.reloadButton.hidden = false;
+    if (!modal.root.hidden && !modal.reloadButton.disabled) {
+      modal.reloadButton.focus({ preventScroll: true });
+    }
+  } else {
+    modal.reloadButton.hidden = true;
+  }
+}
+
+function revealFrame(
+  modal: ModalElements,
+  iframe: HTMLIFrameElement,
+): void {
+  modal.recovery.hidden = true;
+  modal.status.hidden = true;
+  modal.frameSlot.hidden = false;
+  iframe.hidden = false;
+  iframe.removeAttribute('inert');
+  iframe.removeAttribute('tabindex');
+  iframe.focus({ preventScroll: true });
 }
 
 function ensureButton(document: Document, state: HostState): HTMLButtonElement {
@@ -327,18 +389,22 @@ function disposeSession(session: ActiveSession): void {
 }
 
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
+  if (state.mutation !== null) return;
   const session = state.active;
   if (!session) return;
   disposeSession(session);
   state.active = null;
   if (reason === 'reloaded' && state.modal) {
-    state.modal.status.textContent = '控制器已重新加载，请显式重新加载会话';
-    state.modal.reloadButton.hidden = false;
+    showRecovery(
+      state.modal,
+      '控制器已重新加载，请显式重新加载会话',
+      '重新加载',
+    );
   }
 }
 
 function closeModal(state: HostState): void {
-  if (!state.modal || !state.dismissible) return;
+  if (!state.modal || !state.dismissible || state.mutation !== null) return;
   terminateSession(state, 'closed');
   state.modal.root.hidden = true;
   state.opener?.focus();
@@ -352,53 +418,242 @@ function openModal(state: HostState): void {
   startSession(state);
 }
 
+function postModalState(state: HostState): void {
+  const session = state.active;
+  const attempt = session?.attempt;
+  const frameWindow = session?.iframe.contentWindow;
+  if (
+    !session
+    || !attempt
+    || session.phase !== 'handshake-confirmed'
+    || frameWindow === null
+    || frameWindow === undefined
+  ) {
+    return;
+  }
+  try {
+    frameWindow.postMessage(
+      workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId: attempt.channelId,
+        sessionNonce: attempt.sessionNonce,
+        type: 'modal-state',
+        actionId: attempt.attemptId,
+        dismissible: state.dismissible,
+      }),
+      state.registration.workshopOrigin,
+    );
+  } catch {
+    failConnection(state, session);
+  }
+}
+
+function updateDismissibilityControls(
+  state: HostState,
+  dismissible: boolean,
+): void {
+  state.dismissible = dismissible;
+  if (!state.modal) return;
+  state.modal.closeButton.disabled = !dismissible;
+  state.modal.reloadButton.disabled = !dismissible;
+}
+
+function setDismissible(state: HostState, dismissible: boolean): void {
+  updateDismissibilityControls(
+    state,
+    dismissible && state.mutation === null,
+  );
+  postModalState(state);
+}
+
+function receiveLifecycleMessage(
+  state: HostState,
+  event: MessageEvent<unknown>,
+): void {
+  const session = state.active;
+  const attempt = session?.attempt;
+  if (
+    !session
+    || !attempt
+    || session.phase !== 'handshake-confirmed'
+    || event.source !== session.iframe.contentWindow
+    || event.origin !== state.registration.workshopOrigin
+  ) {
+    return;
+  }
+  const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
+  if (!decoded.success || decoded.data.data.type !== 'dismiss-modal') return;
+  const message = decoded.data.data;
+  if (
+    message.actionId !== attempt.attemptId
+    || message.channelId !== attempt.channelId
+    || message.sessionNonce !== attempt.sessionNonce
+  ) {
+    return;
+  }
+  closeModal(state);
+}
+
+function ensureLifecycleListener(state: HostState): void {
+  if (state.lifecycleListener) return;
+  const listener = (event: MessageEvent<unknown>) => {
+    receiveLifecycleMessage(state, event);
+  };
+  state.lifecycleListener = listener;
+  window.addEventListener('message', listener);
+}
+
+function removeLifecycleListener(state: HostState): void {
+  if (!state.lifecycleListener) return;
+  window.removeEventListener('message', state.lifecycleListener);
+  state.lifecycleListener = null;
+}
+
+type ApplyStateUpdate = 'none' | 'recovered-terminal';
+
+function enterSessionRecovery(
+  state: HostState,
+  session: ActiveSession,
+  recovery: SessionRecovery,
+): void {
+  session.recovery = recovery;
+  isolateFrame(session.iframe);
+  setDismissible(state, state.mutation === null);
+  if (state.modal) {
+    showRecovery(state.modal, recovery.message, recovery.reloadLabel);
+  }
+}
+
+function activateBridge(state: HostState, bridge: unknown): void {
+  state.bridge = bridge;
+  state.generation += 1;
+}
+
+function finishSessionRecovery(
+  state: HostState,
+  session: ActiveSession,
+): void {
+  const recovery = session.recovery;
+  if (
+    recovery === null
+    || state.active !== session
+    || state.mutation !== null
+  ) {
+    return;
+  }
+  terminateSession(state, 'closed');
+  const deferredBridge = state.deferredBridge;
+  if (deferredBridge !== null) {
+    state.deferredBridge = null;
+    activateBridge(state, deferredBridge.bridge);
+  }
+  setDismissible(state, true);
+  if (state.modal) {
+    showRecovery(state.modal, recovery.message, recovery.reloadLabel);
+  }
+}
+
 function updateApplyState(
   state: HostState,
+  session: ActiveSession,
   message: WorkshopTavernHostMessage,
-): void {
+): ApplyStateUpdate {
   const modal = state.modal;
-  if (!modal) return;
   if (message.type === 'apply-state') {
-    state.dismissible = message.dismissible;
-    modal.closeButton.disabled = !message.dismissible;
-    modal.status.textContent = message.state === 'mutating'
-      ? '正在应用更改'
-      : message.state === 'verifying'
-        ? '正在核对本地结果'
-        : '正在检查本地状态';
+    if (!message.dismissible) {
+      const mutation = state.mutation;
+      if (mutation === null) {
+        state.mutation = Object.freeze({
+          session,
+          actionId: message.actionId,
+        });
+      } else if (
+        mutation.session !== session
+        || mutation.actionId !== message.actionId
+      ) {
+        return 'none';
+      }
+    } else if (state.mutation !== null) {
+      return 'none';
+    }
+    if (modal) {
+      modal.status.textContent = message.state === 'mutating'
+        ? '正在应用更改'
+        : message.state === 'verifying'
+          ? '正在核对本地结果'
+          : '正在检查本地状态';
+    }
+    setDismissible(state, message.dismissible);
   } else if (message.type === 'result' || message.type === 'failure') {
-    state.dismissible = true;
-    modal.closeButton.disabled = false;
-    modal.status.textContent = message.type === 'result'
-      ? '本地更改已完成'
-      : message.partial
-        ? '操作失败，本地状态可能已部分改变'
-        : '操作未完成';
+    const mutation = state.mutation;
+    if (mutation !== null && (
+      mutation.session !== session
+      || mutation.actionId !== message.actionId
+    )) {
+      return 'none';
+    }
+    const releasedMutation = mutation !== null;
+    if (releasedMutation) state.mutation = null;
+    if (modal) {
+      modal.status.textContent = message.type === 'result'
+        ? '本地更改已完成'
+        : message.partial
+          ? '操作失败，本地状态可能已部分改变'
+          : '操作未完成';
+    }
+    if (releasedMutation && session.recovery !== null) {
+      updateDismissibilityControls(state, true);
+      return 'recovered-terminal';
+    }
+    setDismissible(state, true);
   } else if (message.type === 'session-invalidated') {
-    state.dismissible = true;
-    modal.closeButton.disabled = false;
-    modal.status.textContent = message.reason === 'character-changed'
-      ? '当前角色已切换，请显式加载当前角色'
-      : '当前本地会话已失效';
-    modal.reloadButton.textContent = message.reason === 'character-changed'
-      ? '加载当前角色'
-      : '重新加载会话';
-    modal.reloadButton.hidden = false;
+    enterSessionRecovery(state, session, {
+      message: message.reason === 'character-changed'
+        ? '当前角色已切换，请显式加载当前角色'
+        : '当前本地会话已失效',
+      reloadLabel: message.reason === 'character-changed'
+        ? '加载当前角色'
+        : '重新加载会话',
+    });
   }
+  return 'none';
 }
 
 function failConnection(state: HostState, session: ActiveSession): void {
   if (state.active !== session) return;
+  if (state.mutation?.session === session) {
+    session.phase = 'mutation-settling';
+    if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+    if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
+    session.retryTimer = null;
+    session.deadlineTimer = null;
+    const attempt = session.attempt;
+    if (attempt) {
+      try {
+        attempt.stopCharacterChange();
+      } catch {
+        // Preserve the mutation latch even when optional lifecycle cleanup fails.
+      }
+      attempt.stopCharacterChange = () => undefined;
+      try {
+        attempt.port.close();
+      } catch {
+        // The business transport is already unusable; controller settlement remains local.
+      }
+    }
+    enterSessionRecovery(state, session, {
+      message: '连接已中断，正在等待当前更改完成',
+      reloadLabel: '重新加载',
+    });
+    return;
+  }
   session.phase = 'failed';
   disposeSession(session);
   state.active = null;
-  state.dismissible = true;
+  updateDismissibilityControls(state, true);
   const modal = state.modal;
   if (!modal) return;
-  modal.closeButton.disabled = false;
-  modal.status.textContent = '本地控制器连接失败，请重新加载';
-  modal.reloadButton.textContent = '重新加载';
-  modal.reloadButton.hidden = false;
+  showRecovery(modal, '本地控制器连接失败，请重新加载', '重新加载');
 }
 
 function startConnectionAttempt(state: HostState, session: ActiveSession): void {
@@ -406,6 +661,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     state.active !== session
     || session.generation !== state.generation
     || session.phase === 'handshake-confirmed'
+    || session.phase === 'mutation-settling'
     || session.phase === 'failed'
     || session.iframe.contentWindow === null
   ) {
@@ -462,6 +718,25 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     ) {
       return;
     }
+    if (session.phase === 'mutation-settling') {
+      const mutation = state.mutation;
+      if (
+        mutation?.session !== session
+        || mutation.actionId !== message.actionId
+        || (
+          message.type !== 'apply-state'
+          && message.type !== 'result'
+          && message.type !== 'failure'
+        )
+      ) {
+        return;
+      }
+      const update = updateApplyState(state, session, message);
+      if (update === 'recovered-terminal') {
+        finishSessionRecovery(state, session);
+      }
+      return;
+    }
     if (session.phase !== 'handshake-confirmed') {
       if (
         message.type !== 'ready'
@@ -472,7 +747,15 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         failConnection(state, session);
         return;
       }
+    } else if (message.type === 'modal-state') {
+      failConnection(state, session);
+      return;
     }
+
+    const update = message.type === 'ready'
+      ? 'none'
+      : updateApplyState(state, session, message);
+    if (state.active !== session || session.attempt !== attempt) return;
     try {
       const encoded = workshopTavernHostMessageCodec.encode(message);
       const transfer = message.type === 'snapshot'
@@ -481,6 +764,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         : [];
       attempt.port.postMessage(encoded, transfer);
     } catch {
+      if (update === 'recovered-terminal') {
+        finishSessionRecovery(state, session);
+        return;
+      }
       failConnection(state, session);
       return;
     }
@@ -490,10 +777,13 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
       session.retryTimer = null;
       session.deadlineTimer = null;
-      if (state.modal) state.modal.status.textContent = '本地控制器已连接';
+      if (state.modal) revealFrame(state.modal, session.iframe);
+      postModalState(state);
       return;
     }
-    updateApplyState(state, message);
+    if (update === 'recovered-terminal') {
+      finishSessionRecovery(state, session);
+    }
   };
 
   const onMessage = (event: MessageEvent<unknown>): void => {
@@ -501,6 +791,12 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       state.active !== session
       || session.attempt !== attempt
       || session.generation !== state.generation
+    ) {
+      return;
+    }
+    if (
+      session.phase === 'mutation-settling'
+      || session.recovery !== null
     ) {
       return;
     }
@@ -549,7 +845,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         failConnection(state, session);
         return;
       }
-    } else if (message.type === 'handshake') {
+    } else if (
+      message.type === 'handshake'
+      || message.type === 'dismiss-modal'
+    ) {
       failConnection(state, session);
       return;
     }
@@ -577,6 +876,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       applyPrepared: true,
       transferableArtifacts: true,
       transferableSnapshots: true,
+      pageOwnedChrome: true,
     },
   });
   try {
@@ -596,25 +896,25 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
 
 function startSession(state: HostState): void {
   const modal = state.modal;
-  if (!modal || modal.root.hidden) return;
+  if (!modal || modal.root.hidden || state.mutation !== null) return;
   terminateSession(state, 'closed');
-  modal.reloadButton.hidden = true;
+  showRecovery(modal, '正在连接本地控制器');
   modal.reloadButton.textContent = '重新加载';
-  modal.status.textContent = '正在连接本地控制器';
-  state.dismissible = true;
-  modal.closeButton.disabled = false;
+  updateDismissibilityControls(state, true);
 
   const iframe = document.createElement('iframe');
   iframe.className = 'daoyuan-workshop-host-frame';
   iframe.title = 'DaoYuan Workshop';
   iframe.referrerPolicy = 'no-referrer';
   iframe.allow = 'clipboard-write; storage-access';
+  isolateFrame(iframe);
 
   const session: ActiveSession = {
     generation: state.generation,
     iframe,
     phase: 'frame-loading',
     attempt: null,
+    recovery: null,
     retryTimer: null,
     deadlineTimer: null,
   };
@@ -651,10 +951,14 @@ function createApi(
     modal: null,
     opener: null,
     dismissible: true,
+    mutation: null,
     bridge: undefined,
+    deferredBridge: null,
+    lifecycleListener: null,
   };
   ensureStyles(document);
   ensureButton(document, state);
+  ensureLifecycleListener(state);
 
   return Object.freeze({
     registerBridge(registration: WorkshopTavernRuntimeRegistration): void {
@@ -671,10 +975,20 @@ function createApi(
           'Workshop bootstrap does not match the loaded controller',
         );
       }
-      state.bridge = bridge;
-      state.generation += 1;
       ensureStyles(document);
       ensureButton(document, state);
+      ensureLifecycleListener(state);
+      const mutation = state.mutation;
+      if (mutation !== null) {
+        state.deferredBridge = Object.freeze({ bridge });
+        enterSessionRecovery(state, mutation.session, {
+          message: '控制器已重新加载，正在等待当前更改完成',
+          reloadLabel: '重新加载',
+        });
+        return;
+      }
+      state.deferredBridge = null;
+      activateBridge(state, bridge);
       if (state.active) terminateSession(state, 'reloaded');
     },
     open(): void {
@@ -687,11 +1001,12 @@ function createApi(
       closeModal(state);
     },
     uninstall(): void {
-      if (!state.dismissible) return;
+      if (!state.dismissible || state.mutation !== null) return;
       terminateSession(state, 'closed');
       state.modal?.dispose();
       state.modal?.root.remove();
       state.modal = null;
+      removeLifecycleListener(state);
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },
