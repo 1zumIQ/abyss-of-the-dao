@@ -342,11 +342,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'session-invalidated') {
-      setModalDismissible(true);
       closeConnection({
         status: 'invalidated',
         reason: message.reason,
-        dismissible: true,
+        dismissible: modalControl?.dismissible ?? false,
       });
       return;
     }
@@ -361,7 +360,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         failConnection();
         return;
       }
-      setModalDismissible(message.dismissible);
       pending.onState?.({
         state: message.state,
         dismissible: message.dismissible,
@@ -388,7 +386,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'result' && pending.kind === 'apply') {
-      setModalDismissible(true);
       pendingActions.delete(message.actionId);
       clearTimer(pending.timer);
       pending.resolve({
@@ -398,7 +395,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       return;
     }
     if (message.type === 'failure') {
-      setModalDismissible(true);
       pendingActions.delete(message.actionId);
       clearTimer(pending.timer);
       if (pending.kind === 'cancel' && message.code === 'cancelled') {

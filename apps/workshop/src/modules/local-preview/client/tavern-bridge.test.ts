@@ -305,6 +305,96 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it('uses trusted modal state instead of unrelated business failures to unlock', async () => {
+    const harness = createWindowHarness();
+    const actions = ['apply_0123456789', 'cancel_0123456789'];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let finishMutation: (() => void) | undefined;
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      } else if (decoded.data.type === 'apply-prepared') {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'apply-state',
+          actionId: decoded.data.actionId,
+          state: 'mutating',
+          dismissible: false,
+        }));
+        harness.dispatch('message', {
+          source: harness.parent,
+          origin: 'https://tavern.example',
+          ports: [],
+          data: modalState(false),
+        } as unknown as MessageEvent<unknown>);
+        finishMutation = () => {
+          channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+            source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+            channelId,
+            sessionNonce,
+            type: 'result',
+            actionId: decoded.data.actionId,
+            snapshotId: 'snapshot_terminal_0123456789',
+            partial: false,
+          }));
+          harness.dispatch('message', {
+            source: harness.parent,
+            origin: 'https://tavern.example',
+            ports: [],
+            data: modalState(true),
+          } as unknown as MessageEvent<unknown>);
+        };
+      } else if (decoded.data.type === 'cancel') {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'failure',
+          actionId: decoded.data.actionId,
+          code: 'cancelled',
+          partial: false,
+        }));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const apply = bridge.applyPrepared('preview_0123456789');
+    await vi.waitFor(() => {
+      expect(bridge.getSnapshot()).toMatchObject({ dismissible: false });
+    });
+    await expect(bridge.cancelPrepared()).resolves.toBeUndefined();
+
+    expect(bridge.getSnapshot()).toMatchObject({ dismissible: false });
+    bridge.dismissModal();
+    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+
+    finishMutation?.();
+    await expect(apply).resolves.toMatchObject({
+      snapshotId: 'snapshot_terminal_0123456789',
+    });
+    expect(bridge.getSnapshot()).toMatchObject({ dismissible: true });
+    bridge.dismissModal();
+    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
+
+    disconnect();
+    channel.port2.close();
+  });
+
   it('connects when the first offer precedes the listener and the host retries', async () => {
     const harness = createWindowHarness();
     const lostChannel = new MessageChannel();

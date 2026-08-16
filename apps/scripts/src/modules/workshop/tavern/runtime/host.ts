@@ -40,6 +40,7 @@ type ActiveSession = {
     | 'handshake-confirmed'
     | 'failed';
   attempt: ConnectionAttempt | null;
+  mutationActionId: string | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
 };
@@ -480,11 +481,18 @@ function removeLifecycleListener(state: HostState): void {
 
 function updateApplyState(
   state: HostState,
+  session: ActiveSession,
   message: WorkshopTavernHostMessage,
 ): void {
   const modal = state.modal;
   if (!modal) return;
   if (message.type === 'apply-state') {
+    if (!message.dismissible) {
+      session.mutationActionId ??= message.actionId;
+      if (session.mutationActionId !== message.actionId) return;
+    } else if (session.mutationActionId !== null) {
+      return;
+    }
     modal.status.textContent = message.state === 'mutating'
       ? '正在应用更改'
       : message.state === 'verifying'
@@ -492,6 +500,13 @@ function updateApplyState(
         : '正在检查本地状态';
     setDismissible(state, message.dismissible);
   } else if (message.type === 'result' || message.type === 'failure') {
+    if (
+      session.mutationActionId !== null
+      && session.mutationActionId !== message.actionId
+    ) {
+      return;
+    }
+    session.mutationActionId = null;
     modal.status.textContent = message.type === 'result'
       ? '本地更改已完成'
       : message.partial
@@ -499,7 +514,7 @@ function updateApplyState(
         : '操作未完成';
     setDismissible(state, true);
   } else if (message.type === 'session-invalidated') {
-    setDismissible(state, true);
+    setDismissible(state, session.mutationActionId === null);
     if (state.active) isolateFrame(state.active.iframe);
     showRecovery(
       modal,
@@ -621,7 +636,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       postModalState(state);
       return;
     }
-    updateApplyState(state, message);
+    updateApplyState(state, session, message);
   };
 
   const onMessage = (event: MessageEvent<unknown>): void => {
@@ -747,6 +762,7 @@ function startSession(state: HostState): void {
     iframe,
     phase: 'frame-loading',
     attempt: null,
+    mutationActionId: null,
     retryTimer: null,
     deadlineTimer: null,
   };
