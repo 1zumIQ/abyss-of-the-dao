@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
 
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import {
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+} from '@/modules/assets/domain';
+import {
   createBlankAuthoringDraft,
   createDraftEntry,
   projectRejectedSubmissionToAuthoringDraft,
 } from '@/modules/authoring/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   submissionContentEnvelopeSchemaV1,
@@ -69,6 +75,47 @@ const foreignActor: WorkshopActor = {
   status: 'active',
   roles: ['admin'],
 };
+
+async function seedUploadReservations(totalReservedBytes: number): Promise<void> {
+  if (totalReservedBytes === 0) return;
+  const intentCount = 8;
+  if (totalReservedBytes % intentCount !== 0) {
+    throw new RangeError('Upload reservation fixture must divide into equal intents');
+  }
+  const reservedBytes = totalReservedBytes / intentCount;
+  const declaredByteLength = reservedBytes - WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+  if (declaredByteLength < 1 || declaredByteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
+    throw new RangeError('Upload reservation fixture exceeds one intent budget');
+  }
+  for (let index = 0; index < intentCount; index += 1) {
+    const uploadIntentId = `01890d57-02d8-7cc1-98a1-123456789b0${index}`;
+    const clientRequestId = `01890d57-02d8-7cc1-98a1-123456789c0${index}`;
+    const reservedObjectId = `01890d57-02d8-7cc1-98a1-123456789d0${index}`;
+    await testDatabase.database.query(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id,
+        package_record_id, draft_id, environment, quarantine_pathname,
+        declared_byte_length, reserved_bytes, private_object_id,
+        upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        $1, $2, $3, $4, $5, 'preview', $6, $7, $8, $9,
+        now() + interval '5 minutes',
+        now() + interval '6 hours',
+        now() + interval '6 hours'
+      )
+    `, [
+      uploadIntentId,
+      clientRequestId,
+      ownerProfileId,
+      packageRecordId,
+      sourceDraftId,
+      `quarantine/${uploadIntentId}/source`,
+      declaredByteLength,
+      reservedBytes,
+      reservedObjectId,
+    ]);
+  }
+}
 
 type SeedOptions = Readonly<{
   packageType?: 'dlc' | 'mod';
@@ -255,6 +302,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       otherProfileId,
       reviewerProfileId,
     ]);
+    await seedUploadReservations(options.privateBlobReservedBytes ?? 0);
     await testDatabase.database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,

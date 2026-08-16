@@ -1,11 +1,11 @@
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import { packageTitleInputSchema, packageVersionSchema } from '@/modules/content/domain';
+import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@/modules/identity/domain';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   workshopDraftAssetPreviewTargetSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,

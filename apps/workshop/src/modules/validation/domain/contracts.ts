@@ -587,6 +587,7 @@ export const workshopValidationErrorCodeSchema = z.enum([
   'VALIDATION_BLOCKED',
   'VALIDATION_RUN_STALE',
   'SUBMISSION_CONFLICT',
+  'MUTABLE_DRAFT_QUOTA_EXCEEDED',
 ]);
 
 export class WorkshopValidationError extends Error {

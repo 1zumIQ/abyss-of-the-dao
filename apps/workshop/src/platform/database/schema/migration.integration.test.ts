@@ -494,6 +494,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const sha256 = 'f'.repeat(64);
 
     await database.exec(`
+      begin;
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, state, quarantine_pathname, declared_byte_length, reserved_bytes,
@@ -525,7 +526,6 @@ describe('Workshop PostgreSQL foundation', () => {
         'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
         1024, 2048, 4096, 'data:image/webp;base64,AAAA'
       );
-      begin;
       update workshop_profile_usage
       set private_blob_reserved_bytes = 1024,
           unpublished_private_blob_bytes = 4096
@@ -670,8 +670,33 @@ describe('Workshop PostgreSQL foundation', () => {
     }]);
 
     await database.exec(`
+      begin;
+      with reservations as (
+        select ordinal,
+          format('01890d57-02d8-7cc1-98a1-123456789e0%s', ordinal)::uuid
+            as upload_intent_id,
+          format('01890d57-02d8-7cc1-98a1-123456789f0%s', ordinal)::uuid
+            as client_request_id,
+          format('01890d57-02d8-7cc1-98a1-123456789d0%s', ordinal)::uuid
+            as private_object_id
+        from generate_series(0, 7) as series(ordinal)
+      )
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id,
+        package_record_id, draft_id, environment, quarantine_pathname,
+        declared_byte_length, reserved_bytes, private_object_id,
+        upload_token_expires_at, expires_at, raw_reconcile_until_at
+      )
+      select upload_intent_id, client_request_id, '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/' || upload_intent_id::text || '/source',
+        8388480, 16777088, private_object_id,
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
+      from reservations;
       update workshop_profile_usage set private_blob_reserved_bytes = 134217728
-      where profile_id = '${profileId}'
+      where profile_id = '${profileId}';
+      commit;
     `);
     await expect(database.exec(`
       insert into workshop_draft_private_image_references (
@@ -679,8 +704,17 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
     `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
     await database.exec(`
+      begin;
+      delete from workshop_image_upload_intents
+      where upload_intent_id in (
+        select format(
+          '01890d57-02d8-7cc1-98a1-123456789e0%s', ordinal
+        )::uuid
+        from generate_series(0, 7) as series(ordinal)
+      );
       update workshop_profile_usage set private_blob_reserved_bytes = 1024
       where profile_id = '${profileId}';
+      commit;
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}');
@@ -771,12 +805,30 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
   });
 
-  it('enforces bounded upload retention and immutable reservation facts', async () => {
+  it('reconciles bounded upload reservations and preserves immutable facts', async () => {
     const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
 
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
+        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ba3',
+        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba3/source',
+        1024, ${imageUploadPeakReservationBytes(1024)},
+        '01890d57-02d8-7cc1-98a1-123456789ba5',
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
+      )
+    `)).rejects.toThrow('Workshop unpublished quota ledger is inconsistent');
+
     await database.exec(`
+      begin;
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
         environment, quarantine_pathname, declared_byte_length, reserved_bytes,
@@ -788,7 +840,12 @@ describe('Workshop PostgreSQL foundation', () => {
         1024, ${imageUploadPeakReservationBytes(1024)}, '${privateObjectId}',
         now() + interval '5 minutes', now() + interval '6 hours',
         now() + interval '6 hours'
-      )
+      );
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)},
+        updated_at = statement_timestamp()
+      where profile_id = '${profileId}';
+      commit;
     `);
     const retained = await database.query<{
       declared_byte_length: number;

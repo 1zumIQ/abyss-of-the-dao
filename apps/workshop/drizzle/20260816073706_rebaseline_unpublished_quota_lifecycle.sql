@@ -89,6 +89,7 @@ DECLARE
 	usage_row record;
 	expected_content_bytes bigint;
 	expected_private_blob_bytes bigint;
+	expected_private_blob_reserved_bytes bigint;
 BEGIN
 	IF TG_TABLE_NAME = 'workshop_profile_usage' THEN
 		target_profile_id := CASE WHEN TG_OP = 'DELETE'
@@ -96,12 +97,16 @@ BEGIN
 	ELSIF TG_TABLE_NAME = 'workshop_private_image_objects' THEN
 		target_profile_id := CASE WHEN TG_OP = 'DELETE'
 			THEN OLD.owner_profile_id ELSE NEW.owner_profile_id END;
+	ELSIF TG_TABLE_NAME = 'workshop_image_upload_intents' THEN
+		target_profile_id := CASE WHEN TG_OP = 'DELETE'
+			THEN OLD.owner_profile_id ELSE NEW.owner_profile_id END;
 	ELSE
 		RAISE EXCEPTION 'Unsupported Workshop profile usage validation source'
 			USING ERRCODE = '23514';
 	END IF;
 
-	SELECT unpublished_content_bytes, unpublished_private_blob_bytes
+	SELECT unpublished_content_bytes, unpublished_private_blob_bytes,
+		private_blob_reserved_bytes
 	INTO usage_row
 	FROM workshop_profile_usage
 	WHERE profile_id = target_profile_id;
@@ -139,9 +144,15 @@ BEGIN
 	WHERE owner_profile_id = target_profile_id
 		AND state = 'active'
 		AND quota_released_at IS NULL;
+	SELECT coalesce(sum(reserved_bytes), 0)::bigint
+	INTO expected_private_blob_reserved_bytes
+	FROM workshop_image_upload_intents
+	WHERE owner_profile_id = target_profile_id;
 	IF usage_row.unpublished_content_bytes IS DISTINCT FROM expected_content_bytes
 		OR usage_row.unpublished_private_blob_bytes
-			IS DISTINCT FROM expected_private_blob_bytes THEN
+			IS DISTINCT FROM expected_private_blob_bytes
+		OR usage_row.private_blob_reserved_bytes
+			IS DISTINCT FROM expected_private_blob_reserved_bytes THEN
 		RAISE EXCEPTION 'Workshop unpublished quota ledger is inconsistent'
 			USING ERRCODE = '23514';
 	END IF;
@@ -1169,6 +1180,11 @@ FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER workshop_private_images_validate_usage_commit
 AFTER INSERT OR UPDATE ON workshop_private_image_objects
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER workshop_image_upload_intents_validate_usage_commit
+AFTER INSERT OR UPDATE OR DELETE ON workshop_image_upload_intents
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION workshop_validate_profile_usage_ledger_commit();
 --> statement-breakpoint

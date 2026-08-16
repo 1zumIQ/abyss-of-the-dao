@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   WorkshopAuthoringError,
   createBlankAuthoringDraft,
   workshopAuthoringCanonicalDocumentByteLength,
@@ -13,7 +12,10 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
 import type {
   WorkshopDatabaseTransaction,
   WorkshopRequestIdentity,

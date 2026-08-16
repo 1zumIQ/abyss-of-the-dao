@@ -7,7 +7,6 @@ import {
   WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
   workshopAuthoringAssetsReadModelSchemaV1,
@@ -40,6 +39,7 @@ import {
 } from '@/modules/content/domain';
 import {
   hasWorkshopCapability,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';

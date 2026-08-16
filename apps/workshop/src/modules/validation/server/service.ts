@@ -55,6 +55,8 @@ const failureMessages: Readonly<Record<WorkshopValidationErrorCode, string>> = {
   VALIDATION_BLOCKED: 'The Workshop submission is blocked by validation findings',
   VALIDATION_RUN_STALE: 'The Workshop validation run is no longer current',
   SUBMISSION_CONFLICT: 'The Workshop submission conflicts with current package state',
+  MUTABLE_DRAFT_QUOTA_EXCEEDED:
+    'The publisher unpublished content quota would be exceeded',
 };
 
 function unwrapPersistenceResult<Value>(

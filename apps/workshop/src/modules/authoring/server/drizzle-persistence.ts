@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   deleteDraftAsset,
   deleteDraftCover,
   loadedAuthoringDraftSchemaV1,
@@ -29,6 +28,7 @@ import {
 import {
   hasWorkshopCapability,
   hasWorkshopPackageMutationCapability,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
 import type {
   CreateNextVersionDraftRecord,
