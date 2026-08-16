@@ -63,15 +63,19 @@ async function cloudflareApiJson(
   init: RequestInit,
   apiToken: string,
 ): Promise<unknown> {
-  const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${apiToken}`);
-  const response = await fetch(url, {
-    ...init,
-    redirect: 'error',
-    headers,
-  });
-  if (!response.ok) throw new Error('Cloudflare Queue API request failed');
-  return response.json();
+  try {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${apiToken}`);
+    const response = await fetch(url, {
+      ...init,
+      redirect: 'error',
+      headers,
+    });
+    if (!response.ok) throw new Error('Cloudflare Queue API request failed');
+    return await response.json();
+  } catch {
+    throw new Error('Cloudflare Queue API request failed');
+  }
 }
 
 async function findPreviewQueueId(

@@ -95,4 +95,18 @@ describe('Cloudflare development cleanup Queue HTTP transport', () => {
     await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
     await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
   });
+
+  it('does not expose a malformed successful response body', async () => {
+    configureDevelopmentQueue();
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('provider-secret-detail', { status: 200 }),
+    ));
+
+    const failure = sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    );
+    await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
+    await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
+  });
 });
