@@ -1,10 +1,12 @@
 import { Badge } from '@daoyuan/ui/badge';
+import { ThumbnailImage } from '#workshop/image-components';
 
 import type {
   WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardStageV1,
 } from '@/modules/authoring/domain';
 import { CopyTextButton } from '@/modules/authoring/ui/components/CopyTextButton';
+import { draftAssetPreviewPath } from '@/modules/authoring/ui/api/asset-preview';
 
 import { DashboardPackageActions } from './DashboardPackageActions';
 import {
@@ -24,6 +26,29 @@ function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1): string 
   return Array.from((item.displayName || item.slug).trim())[0] ?? '作';
 }
 
+function DashboardPackageThumbnail({
+  item,
+}: Readonly<{ item: WorkshopAuthoringDashboardPackageV1 }>) {
+  const fallback = <span>{packageCoverInitial(item)}</span>;
+  if (!item.thumbnailPreview) return fallback;
+  return (
+    <ThumbnailImage
+      className="c-dashboard-row__cover-image"
+      source={{
+        url: draftAssetPreviewPath(
+          item.thumbnailPreview.draftId,
+          item.thumbnailPreview.assetId,
+        ),
+      }}
+      alt=""
+      fill
+      sizes="7rem"
+      unoptimized
+      fallback={fallback}
+    />
+  );
+}
+
 export interface DashboardPackageRowProps {
   item: WorkshopAuthoringDashboardPackageV1;
 }
@@ -41,7 +66,7 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
           data-package-type={item.packageType}
           aria-hidden="true"
         >
-          <span>{packageCoverInitial(item)}</span>
+          <DashboardPackageThumbnail item={item} />
         </div>
         <div className="c-dashboard-row__main">
           <div className="c-dashboard-row__title">

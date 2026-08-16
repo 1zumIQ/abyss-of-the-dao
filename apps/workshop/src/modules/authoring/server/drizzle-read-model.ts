@@ -28,7 +28,10 @@ import {
   type WorkshopAuthoringDashboardStageV1,
   type WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain';
-import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
+import {
+  WORKSHOP_COVER_ASSET_PATH,
+  WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+} from '@/modules/assets/domain';
 import {
   draftStylePathSchemaV1,
   entryIdSchema,
@@ -44,7 +47,11 @@ import {
   publicationFailureCodec,
 } from '@/modules/publication/domain';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
-import type { ValidationExecutionReportDataV1 } from '@/modules/validation/domain';
+import { compareBinaryText } from '@/modules/resolution/domain';
+import {
+  submissionContentCodec,
+  type ValidationExecutionReportDataV1,
+} from '@/modules/validation/domain';
 import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationCatalogPort,
@@ -226,6 +233,11 @@ type DashboardRow = Readonly<{
   validationCompletedAt: Date | null;
   validationUpdatedAt: Date | null;
   submissionId: string | null;
+  submissionDraftId: string | null;
+  submissionRevision: number | null;
+  submissionContentEnvelope: unknown;
+  submissionContentHash: string | null;
+  submissionPayloadBytes: number | null;
   submissionVersion: string | null;
   submittedAt: Date | null;
   decisionId: string | null;
@@ -1229,6 +1241,74 @@ function dashboardRejection(
   };
 }
 
+type DashboardThumbnailAssets = Readonly<Record<string, Readonly<{
+  path: string;
+}>>>;
+
+function selectDashboardThumbnailAssetId(
+  assets: DashboardThumbnailAssets,
+): string | null {
+  const candidates = Object.entries(assets);
+  const selected = candidates.find(([, asset]) => (
+    asset.path === WORKSHOP_COVER_ASSET_PATH
+  )) ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
+  return selected?.[0] ?? null;
+}
+
+function decodeDashboardSubmissionAssets(
+  row: DashboardRow,
+): DashboardThumbnailAssets | null {
+  if (
+    !row.submissionId
+    || !row.submissionDraftId
+    || row.submissionRevision === null
+    || row.submissionContentEnvelope === null
+    || !row.submissionContentHash
+    || row.submissionPayloadBytes === null
+    || !row.submissionVersion
+  ) {
+    return null;
+  }
+  try {
+    const persistedIdentity = sha256CanonicalJson(row.submissionContentEnvelope);
+    if (
+      persistedIdentity.sha256 !== row.submissionContentHash
+      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
+        !== row.submissionPayloadBytes
+    ) {
+      return null;
+    }
+    const content = submissionContentCodec.decode(row.submissionContentEnvelope).data;
+    if (
+      content.package.id !== row.packageId
+      || content.package.type !== row.packageType
+      || content.package.version !== row.submissionVersion
+      || row.submissionDraftId !== row.draftId
+      || row.submissionRevision !== row.revision
+    ) {
+      return null;
+    }
+    return content.assets;
+  } catch {
+    return null;
+  }
+}
+
+function dashboardThumbnailPreview(
+  row: DashboardRow,
+  draft: AuthoringDraftDataV1,
+) {
+  if (!row.draftId) return null;
+  const assets = row.frozenAt === null
+    ? draft.assets
+    : decodeDashboardSubmissionAssets(row);
+  if (!assets) return null;
+  const assetId = selectDashboardThumbnailAssetId(assets);
+  return assetId
+    ? { kind: 'draft_asset' as const, draftId: row.draftId, assetId }
+    : null;
+}
+
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
@@ -1287,6 +1367,7 @@ function projectDashboardPackage(
     isReadOnly: !canMutate || (stage !== 'draft' && stage !== 'validating'),
     removedAt: row.deletedAt?.toISOString() ?? null,
     latestRelease,
+    thumbnailPreview: dashboardThumbnailPreview(row, draft),
     latestRejection: dashboardRejection(row, stage),
     actions: [...dashboardActions(row, stage, canMutate)],
     lastChangedAt: maximumTimestamp(
@@ -1358,6 +1439,11 @@ async function readDashboard(
       validationCompletedAt: latestValidation.completedAt,
       validationUpdatedAt: latestValidation.updatedAt,
       submissionId: workshopSubmissionLineage.submissionId,
+      submissionDraftId: workshopSubmissionLineage.draftId,
+      submissionRevision: workshopSubmissionLineage.revision,
+      submissionContentEnvelope: workshopSubmissionLineage.contentEnvelope,
+      submissionContentHash: workshopSubmissionLineage.contentHash,
+      submissionPayloadBytes: workshopSubmissionLineage.payloadBytes,
       submissionVersion: workshopSubmissionLineage.version,
       submittedAt: workshopSubmissionLineage.submittedAt,
       decisionId: workshopReviewDecisions.decisionId,

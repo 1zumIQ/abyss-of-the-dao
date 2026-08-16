@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps, ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -21,6 +21,23 @@ vi.mock('next/link', () => ({
   }: ComponentProps<'a'> & { prefetch?: boolean | null }) => (
     <a data-next-link="" {...props}>{children}</a>
   ),
+}));
+
+const mockedImage = vi.hoisted(() => ({
+  props: null as Readonly<Record<string, unknown>> | null,
+}));
+
+vi.mock('#workshop/image-components', () => ({
+  ThumbnailImage: (props: Readonly<Record<string, unknown>>) => {
+    mockedImage.props = props;
+    const source = props.source as { url: string };
+    return (
+      <span
+        data-testid="dashboard-thumbnail"
+        data-source={source.url}
+      />
+    );
+  },
 }));
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
@@ -53,11 +70,16 @@ function dashboardPackage(
     removedAt: null,
     latestRelease: null,
     latestRejection: null,
+    thumbnailPreview: null,
     actions: [{ kind: 'edit', draftId: '019b1022-8a8e-7a86-96e8-3d458ac39004' }],
     lastChangedAt: '2026-07-19T01:00:00.000Z',
     ...overrides,
   };
 }
+
+beforeEach(() => {
+  mockedImage.props = null;
+});
 
 describe('AuthoringDashboard', () => {
   it.each([
@@ -151,6 +173,34 @@ describe('AuthoringDashboard', () => {
     expect(markup).not.toContain('创建者审计');
     expect(markup).not.toContain('discordSubjectKey');
     expect(markup).not.toContain('lastKnownDisplayName');
+  });
+
+  it('renders the current version thumbnail through the authenticated preview path', () => {
+    const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
+    const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac3900f';
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({
+            thumbnailPreview: { kind: 'draft_asset', draftId, assetId },
+          })],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('dashboard-thumbnail')).toHaveAttribute(
+      'data-source',
+      `/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+    );
+    expect(mockedImage.props).toMatchObject({
+      alt: '',
+      fill: true,
+      unoptimized: true,
+    });
+    expect(renderToStaticMarkup(
+      mockedImage.props?.fallback as ReactElement,
+    )).toContain('雪');
   });
 
   it('hides removed packages by default and offers deletion only for unpublished drafts', () => {
