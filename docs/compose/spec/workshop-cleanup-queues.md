@@ -1,14 +1,52 @@
 ---
 feature: workshop-cleanup-queues
-status: in-progress
-updated: 2026-08-16
+status: delivered
+updated: 2026-08-17
 branch: dev-cf
-commits: 703e9fee2c1d
+commits: 86944974c652a3bce095303e8210c125560c02fe..c4fc56f0c1239c53923c660d503cf0e17b1e723a
 ---
 
 # Workshop Cleanup Queues
 
 ## Report
+
+### Built
+
+- 建立一张六字段事务 Outbox 与三份严格隔离的 current-only V1 message codec；业务 transaction 只记录
+  首次交接，commit 后按精确 Outbox ID 发布，发送成功才删除 pending row。
+- 将 Asset expiry、Asset GC 与 Publication cleanup 分别接入独立 Queue/DLQ；consumer 每次只按领域 ID
+  推进原有 authority、lease、fence 与 retry state machine，不把生命周期重新建模到 Queue 或 Outbox。
+- 将 Cron 收敛为既有 Outbox reconciliation、Registry maintenance 与三条只读 overdue warning；旧的
+  direct-Cron cleanup 入口返回 `410`，不再构成第二条执行面。
+- 提供 `/workshop/admin` 三条独立异常 lane 与受 `manage_cleanup` 保护的重新处理入口；恢复操作只创建
+  recovery Outbox，并在 Publication 路径先校验 canonical failure envelope/hash。
+- 扩充 Workshop pre-launch rebaseline、Wrangler/provider contract 与只读配置 readback，覆盖三条主
+  Queue、三个独立 DLQ、14 天 retention、容量、binding、consumer、Cron 与环境隔离。
+
+### Verification
+
+- 评审前聚焦验证覆盖 26 个文件 / 231 个测试；评审修复后管理域 6 个文件 / 20 个测试通过，其中包含
+  2 个 PGlite 数据完整性与权威到期时间回归测试。
+- Workshop 四套 TypeScript 配置、定向 ESLint、数据库检查、PGlite、PostgreSQL 17.10 catalog verifier、
+  migration second apply 与 3,388 个 production source 的模块边界验证通过。
+- 根级 `pnpm check` 43/43 通过；Workshop 常规套件 469 个文件 / 3,575 个测试、Workflow 8/8、
+  Worker 5 个文件 / 12 个测试通过。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均 5/5 通过。
+- 独立交付评审发现 1 个 medium 与 1 个 low，均完成根因修复；复审未发现 blocking、high、medium 或
+  其它可执行 correctness 问题。未调用 Cloudflare account API，未创建或修改远端 Queue，未执行远端
+  数据库/R2 rebaseline、部署或目标环境 smoke。
+
+### Journey
+
+- 用一个 Workshop-only final-state contract 取代旧 Cron 批量执行路径，不保留双写、旧 reader 或回退面。
+- 共享 Outbox 只承担事务交接；三个消息沿用三个领域已有状态机，Queue 只负责解耦、延迟唤醒与削峰。
+- 为最终门禁同步修复 server-only 边界、数据库 compatibility hash 与失效 fixture，没有引入通用 task 框架。
+- 独立评审识别 Publication failure hash 与 ready-upload due-time 两处 read-model 缺口，复用 canonical decoder
+  和数据库权威时间完成有限修复，并增加最窄 PGlite 回归证明。
+- 首轮根级检查遇到一个与本功能无关的 Wiki 并行测试波动；该文件单独运行 27/27，通过后第二次完整
+  `pnpm check` 43/43 通过。
+
+## Design baseline
 
 ### Corrected design baseline
 
@@ -1039,3 +1077,12 @@ forward-fix 当前合同，不能恢复旧 direct-Cron cleanup、旧 schema、�
 - 不新增 Registry Queue、通用 event bus、通用 task runner、多 Worker 部署或 priority scheduler。
 - 不改变公开 URL/API/Auth/session、quota、retention duration、R2 object identity 或 Registry wire。
 - 不在本规格阶段创建、purge 或重放远端 Queue/DLQ，不执行数据库/R2 rebaseline，不部署 Worker。
+
+## Tasks
+
+- [x] T1: 建立共享事务 Outbox 与三份 current-only message codec — acceptance: 领域 transaction 可原子写入按 topic + aggregate 去重的 Outbox；精确 `outboxId` 在 commit 后发送，只有 `Queue.send()` 成功才删除 row；两小时 reconciliation 仅分页补发既有 row 并报告 overdue，不扫描领域创建任务或执行对象清理 (covers: S1, S2, S3, S5, S6)
+- [x] T2: 将 Asset expiry 与 Asset GC 改为两条定向 Queue 生命周期 — acceptance: 产生清理需求的现有事务分别写入独立 topic；两个 consumer 只按消息中的领域 ID 重读 authority、获取各自 lease、执行并结算一个目标，批量扫描入口被移除且 retry delay 由领域结果决定 (covers: S1, S2, S4, S6, S7, S8; depends: T1)
+- [x] T3: 将 Publication cleanup 改为单消息推进的定向 Queue 生命周期 — acceptance: cleanup handoff 与 Outbox 在同一事务提交；每次 delivery 只处理该 batch 的一页 Workflow 或一波 items，并以同一 message 做两小时等待、立即 continuation、权威时间等待或 60 秒基础设施重试，不再由 Cron 批量 claim 其他 batch (covers: S1, S2, S4, S6, S7, S8; depends: T1)
+- [x] T4: 接入一个 Workshop Worker 的三 Queue router、独立容量配置与环境 readback — acceptance: `MessageBatch.queue` 只路由到对应窄 codec/consumer；Preview/Production 配置具有三组 producer/consumer/DLQ 策略且 Development 只 remote-produce；生成 binding 类型与 rebaseline 预检可核对 Queue/DLQ identity、retention、consumer 与 Cron 最终职责，不执行远端变更 (covers: S2, S5, S6, S8; depends: T1, T2, T3)
+- [x] T5: 提供三领域清理异常查询与管理员重新处理 — acceptance: `/workshop/admin` 仅向具备 `manage_cleanup` 的管理员显示三份独立 overdue 列表；三个 POST route 以 `{ clientRequestId }`、既有 actor/audit replay 和事务内 re-check 安排 recovery Outbox，返回 `completed`、`already_scheduled` 或 `reprocessing_scheduled`，且不直接改领域状态或 R2 (covers: S1, S2, S5, S6, S7, S8; depends: T1)
+- [x] T6: 证明 final-state 合同与故障边界 — acceptance: 窄层测试覆盖三份 codec/route/targeted consumer、重复消息与 lease fence、send 成功/失败的 Outbox 边界、Publication continuation 和 settlement 不确定性；相关 typecheck/lint/unit/integration/build 通过，远端创建、rebaseline、部署与 smoke 保持未执行 (covers: S3, S4, S5, S6, S9; depends: T1, T2, T3, T4, T5)
