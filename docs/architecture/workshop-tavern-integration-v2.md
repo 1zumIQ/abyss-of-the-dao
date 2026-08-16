@@ -929,6 +929,12 @@ controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
   立即恢复关闭能力并展示实际结果；
 - 失败/timeout 是否可能部分应用由 D-007 结果明确标记。
 
+成功连接后，关闭与连接状态由 Workshop desktop navbar / mobile shell top bar
+呈现，Scripts host 不再叠加常驻 title/header。页面通过同一 attempt identity 请求
+关闭并显示 host 发布的 dismissibility；host 仍是最终权限源，同时约束页面请求、
+Escape 与 backdrop。handshake 前或 iframe/协议/session 不可用时，host 隔离页面并
+恢复为只含安全状态、reload/加载当前角色与关闭动作的紧凑恢复卡。
+
 浏览器刷新、Tavern 页面卸载、脚本热重载或宿主崩溃不能被 modal 锁阻止，也
 不增加 `beforeunload` 拦截或后台续跑；这些外部中断继续服从 D-007。
 
@@ -1023,13 +1029,16 @@ Index、ReleaseDocument 与 artifact 输入共同绑定的精确身份；Control
 已拒绝默认固定不可变 release URL并要求用户手动替换脚本。现有 `latest`
 发布面已经是 Scripts 自动更新通道，额外 updater 没有必要。
 
-### 8.20 D-011b：Schema 向后兼容边界
+### 8.20 D-011b：durable 兼容与 session rebaseline 边界
 
 状态：**已确认**。
 
-V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所有 controller
-持久数据和 iframe/controller 跨 realm JSON 都只使用标准
-`{ schemaVersion, data }` Envelope，并遵守同一套演进规则：
+V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。controller durable
+数据与 iframe/controller session 消息都使用标准 `{ schemaVersion, data }`
+Envelope，但二者的生命周期与 pre-launch 兼容边界不同。
+
+ownership relation、ledger 和其它 controller-owned durable Envelope 继续遵守
+单向兼容：
 
 - 新 Controller 必须能从 `unknown` 解码并显式迁移所有曾由正式 V2 writer
   写入、仍可能存在于 Tavern 中的历史 ownership relation、ledger 和其它
@@ -1039,36 +1048,44 @@ V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所
 - 同版本新增字段只能使用 optional/default 或其它明确归一化规则；改变既有
   字段语义时递增 `schemaVersion`；
 - 不保证旧 Controller 能读取新 writer 产生的数据。用户人工回退到旧
-  Controller 后遇到未知未来版本时失败关闭，不猜测、不降级解释；
-- handshake Envelope 在 `data` 中携带 Controller `releaseId`、
-  channel/session nonce 与有界 capability 声明，但不再携带第二个版本号；
-- 任一 peer 无法解码收到的当前/历史 Envelope 或缺少所需 capability 时，不
-  执行 capture/Tavern mutation，并提示完整重载 Tavern 取得 `latest`；
-- snapshot、preview、plan、request 和 response 是 session-scoped 临时消息，
-  Controller reload 后按 D-009b 失效；历史 decoder 不复活旧 session。
-- 当前跨 realm writer 只写 Envelope v4，reader 接受 v1-v4 并把 v1-v3 显式
-  迁移为当前模型。v4 复用既有 `ready.actionId` 作为连接 attempt identity：host
-  在 iframe window 上发送 `ready` offer，frame 以同一 actionId 在 transfer port
-  发送 `handshake`，Controller 再以同一 actionId 返回 `ready`；历史消息从其既有
-  actionId 归一化，不增加 `attemptId` wire 字段或独立 `protocolVersion`；
+  Controller 后遇到未知未来版本时失败关闭，不猜测、不降级解释。
+
+Workshop 尚未上线，因此 session-scoped 跨 realm Envelope 采用一次性最终态：
+
+- `apps/workshop`、`apps/scripts` 与共享 codec 同批原子 rebaseline 为新的
+  Envelope v1；writer 只写新 v1，reader 只接受新 v1，不保留旧 v1-v4 schema、
+  migration、adapter、双写或历史状态机。该例外不扩张到上述 durable 数据、
+  Registry、Scripts release metadata、Wiki 或其它 delivery-unit 契约；
+- host `ready`、frame `handshake` 与 Controller `ready` 复用既有
+  `actionId + channelId + sessionNonce` 作为连接 attempt identity，并强制声明
+  `pageOwnedChrome: true`；新的 Tavern-specific source discriminant 使所有旧消息
+  在 codec 层直接失配。旧 v1-v4、flat、future Envelope 或缺 capability 都失败
+  关闭，不把复用后的 v1 误认成旧 v1；
+- frame modal dismiss 与 host dismissibility 通过已验证的 parent/frame window
+  通道传递并绑定同一 attempt；capture、prepare、apply、snapshot 与 transferable
+  bytes 只走 `MessagePort`。业务 port 失效不能复活 mutation capability，但可在
+  iframe 仍存活时保留有界 modal control 到 document/pagehide；
+- snapshot、preview、plan、request 和 response 都是 session-scoped 临时消息，
+  Controller reload 后按 D-009b 失效，不提供历史 decoder 复活旧 session；
 - Scripts host 的单向连接状态是
   `frame-loading → offer-sent → handshake-confirmed | failed`。首个 offer 未被
   listener 接收时，host 在总 deadline 内以新的 actionId、channel/session、
   MessageChannel 和 Controller 安全重试；只在匹配 handshake 经 Controller 回出
-  ready 后显示“已连接”。最终失败销毁 iframe、ports、Controller 与角色订阅，
-  并提供显式 reload；
+  ready 后揭示 iframe。正常态由 Workshop 页面 chrome 呈现状态与关闭，最终失败
+  销毁或隔离 iframe、ports、Controller 与角色订阅，并显示 host 恢复卡；
 - Workshop embed document 尽早安装唯一 document lease，精确固定 parent 与
   HTTP(S) origin，并同时校验 attempt/channel/session。业务 action 只在 ready
   后发送；`pagehide`、document reload 与 lease 结束释放 port、pending action 和
-  listeners。非 embed document 不激活 bridge 或 header badge；
-- future Envelope、缺 ACK/ready、`messageerror`、解码失败、bootstrap/异步
+  listeners。非 embed document 不激活 bridge 或页面会话控件；
+- 旧/future Envelope、缺 ACK/ready、`messageerror`、解码失败、bootstrap/异步
   Controller 异常都在有界 deadline 或立即确定为固定的
   `controller-incompatible` / invalidated 状态。failure response 只携带固定枚举
   的安全阶段/字段诊断；世界书名、角色 ID、正文、关键词、消息 payload、宿主
   异常文本和 decoder 明细不得进入 iframe 消息、日志或遥测。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
-或旧状态机。`schemaVersion` 的单向 reader 兼容已满足当前演进需要。
+或旧 session 状态机；durable Envelope 的单向兼容与 pre-launch session v1
+rebaseline 是两条明确分离的规则。
 
 ### 8.21 D-011c：旧 durable Envelope 的改写时机
 

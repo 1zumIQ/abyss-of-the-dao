@@ -25,7 +25,7 @@ afterEach(() => {
 type WindowListener = (event: MessageEvent<unknown> | PageTransitionEvent) => void;
 
 function createWindowHarness() {
-  const parent = {} as Window;
+  const parent = { postMessage: vi.fn() } as unknown as Window;
   const listeners = new Map<string, Set<WindowListener>>();
   const target = {
     location: { href: 'https://workshop.example/workshop/configurations' },
@@ -83,7 +83,22 @@ function ready(actionId = 'connect_0123456789') {
       applyPrepared: true,
       transferableArtifacts: true,
       transferableSnapshots: true,
+      pageOwnedChrome: true,
     },
+  });
+}
+
+function modalState(
+  dismissible: boolean,
+  actionId = 'connect_0123456789',
+) {
+  return workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'modal-state',
+    actionId,
+    dismissible,
   });
 }
 
@@ -209,6 +224,7 @@ describe('Workshop Tavern iframe bridge', () => {
       status: 'ready',
       releaseId: 'release-1',
       generation: 1,
+      dismissible: true,
     });
     await expect(bridge.captureSnapshot()).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
@@ -219,7 +235,72 @@ describe('Workshop Tavern iframe bridge', () => {
       .toMatchObject({
         type: 'handshake',
         actionId: 'connect_0123456789',
+        capabilities: { pageOwnedChrome: true },
       });
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('keeps trusted modal control after the business port is invalidated', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(false),
+    } as unknown as MessageEvent<unknown>);
+    expect(bridge.getSnapshot()).toMatchObject({
+      status: 'ready',
+      dismissible: false,
+    });
+    bridge.dismissModal();
+    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(true),
+    } as unknown as MessageEvent<unknown>);
+    channel.port1.dispatchEvent(new MessageEvent('messageerror'));
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'protocol',
+      dismissible: true,
+    });
+
+    bridge.dismissModal();
+    expect(harness.parent.postMessage).toHaveBeenCalledTimes(1);
+    const [dismissEnvelope, targetOrigin] = vi.mocked(
+      harness.parent.postMessage,
+    ).mock.calls[0]!;
+    expect(targetOrigin).toBe('https://tavern.example');
+    expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
+      .toMatchObject({
+        type: 'dismiss-modal',
+        actionId: 'connect_0123456789',
+      });
+
     disconnect();
     channel.port2.close();
   });
@@ -543,6 +624,7 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(bridge.getSnapshot()).toEqual({
       status: 'invalidated',
       reason: 'apply-outcome-unknown',
+      dismissible: false,
     });
     expect(presentWorkshopTavernActionError('apply', error)).toBe(
       '应用到 Tavern失败：控制器未在期限内确认结果；'
@@ -575,15 +657,24 @@ describe('Workshop Tavern iframe bridge', () => {
       ports: [lateChannel.port1],
       data: ready('late_ready_0123456789'),
     } as unknown as MessageEvent<unknown>);
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(true),
+    } as unknown as MessageEvent<unknown>);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(states).toEqual([]);
     expect(bridge.getSnapshot()).toEqual({
       status: 'invalidated',
       reason: 'apply-outcome-unknown',
+      dismissible: true,
     });
     await expect(bridge.applyPrepared('preview_retry_0123456789')).rejects
       .toThrow('Workshop Tavern controller is unavailable');
+    bridge.dismissModal();
+    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
 
     disconnect();
     channel.port2.close();

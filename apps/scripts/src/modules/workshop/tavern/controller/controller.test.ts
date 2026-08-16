@@ -1,6 +1,7 @@
 import {
   decodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFrameMessage,
@@ -471,7 +472,7 @@ describe('Workshop Tavern controller', () => {
     });
 
     expect(harness.emitted.at(-1)).toEqual({
-      source: 'daoyuan-workshop-host',
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
       type: 'failure',

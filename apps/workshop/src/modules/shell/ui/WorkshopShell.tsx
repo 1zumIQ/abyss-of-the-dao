@@ -19,8 +19,8 @@ export function WorkshopShell({
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         跳到主要内容
       </a>
-      <WorkshopHeader brandAccessory={headerAccessory} />
       <WorkshopMobileShell>
+        <WorkshopHeader brandAccessory={headerAccessory} />
         <main
           className="c-workshop-main"
           id="workshop-main-content"

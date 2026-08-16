@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopShell } from './WorkshopShell';
@@ -10,7 +10,9 @@ vi.mock('./WorkshopHeader', () => ({
 }));
 
 vi.mock('./WorkshopMobileShell', () => ({
-  WorkshopMobileShell: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  WorkshopMobileShell: ({ children }: { children?: React.ReactNode }) => (
+    <section aria-label="Workshop 响应式外壳">{children}</section>
+  ),
 }));
 
 describe('WorkshopShell', () => {
@@ -21,7 +23,8 @@ describe('WorkshopShell', () => {
       </WorkshopShell>,
     );
 
-    expect(screen.getByRole('banner')).toHaveTextContent('创意工坊导航');
+    const shell = screen.getByRole('region', { name: 'Workshop 响应式外壳' });
+    expect(within(shell).getByRole('banner')).toHaveTextContent('创意工坊导航');
     const main = screen.getByRole('main');
     expect(main).toHaveTextContent('页面内容');
     expect(main).toHaveAttribute('id', 'workshop-main-content');
