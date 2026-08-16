@@ -1,4 +1,5 @@
 export * from './AdministrationCardManifestData';
+export * from './AdministrationCleanupData';
 export * from './AdministrationDataState';
 export * from './AdministrationPackageReleasesData';
 export * from './AdministrationPackagesData';

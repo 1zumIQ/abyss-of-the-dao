@@ -87,11 +87,13 @@ describe('AdministrationPage', () => {
     expect(contentLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(contentLink).toHaveAttribute('aria-current', 'page');
     const publisherLink = within(navigation).getByRole('link', { name: '发布者管理' });
+    const cleanupLink = within(navigation).getByRole('link', { name: '清理异常' });
     const cardManifestLink = within(navigation).getByRole('link', { name: '卡片清单' });
     expect(publisherLink).toHaveAttribute('href', '/workshop/admin/publishers');
+    expect(cleanupLink).toHaveAttribute('href', '/workshop/admin/cleanup');
     expect(cardManifestLink).toHaveAttribute('href', '/workshop/admin/card-manifests');
 
-    for (const link of [contentLink, publisherLink, cardManifestLink]) {
+    for (const link of [contentLink, publisherLink, cleanupLink, cardManifestLink]) {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
@@ -114,7 +116,13 @@ describe('AdministrationPage', () => {
     const menuLabels = within(menu).queryAllByRole('menuitem').map(
       (item) => item.textContent,
     );
-    expect(menuLabels).toEqual(['审核工作台', '内容管理', '发布者管理', '卡片清单']);
+    expect(menuLabels).toEqual([
+      '审核工作台',
+      '内容管理',
+      '发布者管理',
+      '清理异常',
+      '卡片清单',
+    ]);
 
     expect(within(menu).getByRole('menuitem', { name: '内容管理' })
       .querySelector('.c-mobile-menu__trailing')).not.toBeNull();

@@ -1,62 +1,154 @@
 import 'server-only';
 
 import {
-  getWorkshopImageAssetMaintenanceService,
-} from '@/app/workshop/api/_lib/image-asset-runtime';
+  reconcileWorkshopCleanupOutbox,
+  type WorkshopCleanupOutboxReconciliationResult,
+} from '@/modules/cleanup/server/publisher';
 import {
-  getWorkshopPublicationCleanupService,
-} from '@/modules/publication/server/cleanup-runtime';
+  readOldestOverduePrivateObjectCleanupIssue,
+  readOldestOverduePublicationCleanupIssue,
+  readOldestOverdueUploadCleanupIssue,
+} from '@/modules/administration/server/drizzle-cleanup-administration';
 import {
   getWorkshopRegistryMaintenanceService,
 } from '@/modules/publication/server/registry-publication-runtime';
+import {
+  withWorkshopDb,
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
-const ASSET_BATCH_SIZE = 4;
-const PUBLICATION_CLEANUP_BATCH_SIZE = 4;
-const SCHEDULED_WORK_WINDOW_MS = 4 * 60 * 1_000;
+type DeployedWorkshopEnvironment = 'preview' | 'production';
+type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
 
 export type WorkshopScheduledMaintenanceResult = Readonly<{
-  assets: Readonly<{
-    expiry: Awaited<ReturnType<
-      ReturnType<typeof getWorkshopImageAssetMaintenanceService>['runExpiryBatch']
-    >>;
-    garbageCollection: Awaited<ReturnType<
-      ReturnType<typeof getWorkshopImageAssetMaintenanceService>['runGcBatch']
-    >>;
-  }>;
-  publicationCleanup: Awaited<ReturnType<
-    ReturnType<typeof getWorkshopPublicationCleanupService>['runCleanupBatch']
-  >>;
-  registry: Awaited<ReturnType<
+  assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
+  assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
+  publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
+  registry: PromiseSettledResult<Awaited<ReturnType<
     ReturnType<typeof getWorkshopRegistryMaintenanceService>['runMaintenance']
-  >>;
+  >>>;
 }>;
 
+function requireDeployedEnvironment(
+  environment: WorkshopRuntimeEnvironment,
+): DeployedWorkshopEnvironment {
+  if (environment === 'development') {
+    throw new Error('Workshop scheduled maintenance is disabled in development');
+  }
+  return environment;
+}
+
+async function runBranch<Result>(
+  subsystem: 'assets' | 'publication' | 'registry',
+  operation: string,
+  branch: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await branch();
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem,
+      operation,
+      retryable: true,
+    });
+    throw error;
+  }
+}
+
+type OldestOverdueReader = (
+  transaction: WorkshopDatabaseTransaction,
+  environment: DeployedWorkshopEnvironment,
+  now: Date,
+) => Promise<unknown | null>;
+
+async function reconcileCleanupLane(
+  topic: 'asset_expiry' | 'asset_gc' | 'publication_cleanup',
+  environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
+  now: Date,
+  readOldestOverdue: OldestOverdueReader,
+  subsystem: 'assets' | 'publication',
+  overdueOperation: string,
+): Promise<WorkshopCleanupOutboxReconciliationResult> {
+  const reconciliation = await reconcileWorkshopCleanupOutbox(
+    topic,
+    environment,
+    now,
+  );
+  const oldestOverdue = await withWorkshopDb(
+    database => database.transaction(transaction => readOldestOverdue(
+      transaction,
+      environment.DAOYUAN_ENVIRONMENT,
+      now,
+    )),
+    environment,
+  );
+  if (oldestOverdue !== null) {
+    reportWorkshopFailure(new Error('Workshop cleanup lane is overdue'), {
+      level: 'warning',
+      boundary: 'scheduled',
+      subsystem,
+      operation: overdueOperation,
+      retryable: false,
+    });
+  }
+  return reconciliation;
+}
+
 /**
- * One fair bounded pass per trigger. Each maintenance service owns its leases,
- * retries, and database fences; the scheduler only composes independent work.
+ * Reconciles only already-committed Queue handoffs. Domain cleanup remains
+ * exclusively owned by Queue consumers; Registry keeps its independent Cron.
  */
 export async function runWorkshopScheduledMaintenance(
   scheduledAt: number,
+  runtimeEnvironment: WorkshopRuntimeEnvironment,
 ): Promise<WorkshopScheduledMaintenanceResult> {
-  const assets = getWorkshopImageAssetMaintenanceService();
-  const cleanup = getWorkshopPublicationCleanupService();
-  const registry = getWorkshopRegistryMaintenanceService();
-  const deadlineAt = Math.max(Date.now(), scheduledAt) + SCHEDULED_WORK_WINDOW_MS;
+  const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
+  const environment = Object.freeze({
+    DAOYUAN_ENVIRONMENT: deployedEnvironment,
+  });
+  const now = new Date(Math.max(Date.now(), scheduledAt));
 
-  const [assetResult, publicationCleanup, registryResult] = await Promise.all([
-    Promise.all([
-      assets.runExpiryBatch(ASSET_BATCH_SIZE),
-      assets.runGcBatch(ASSET_BATCH_SIZE),
-    ]),
-    cleanup.runCleanupBatch(PUBLICATION_CLEANUP_BATCH_SIZE, { deadlineAt }),
-    registry.runMaintenance(),
+  const [assetExpiry, assetGc, publicationCleanup, registryResult] = await Promise.allSettled([
+    runBranch('assets', 'reconcile_asset_expiry_outbox', () => (
+      reconcileCleanupLane(
+        'asset_expiry',
+        environment,
+        now,
+        readOldestOverdueUploadCleanupIssue,
+        'assets',
+        'observe_overdue_asset_expiry',
+      )
+    )),
+    runBranch('assets', 'reconcile_asset_gc_outbox', () => (
+      reconcileCleanupLane(
+        'asset_gc',
+        environment,
+        now,
+        readOldestOverduePrivateObjectCleanupIssue,
+        'assets',
+        'observe_overdue_asset_gc',
+      )
+    )),
+    runBranch('publication', 'reconcile_publication_cleanup_outbox', () => (
+      reconcileCleanupLane(
+        'publication_cleanup',
+        environment,
+        now,
+        readOldestOverduePublicationCleanupIssue,
+        'publication',
+        'observe_overdue_publication_cleanup',
+      )
+    )),
+    runBranch('registry', 'run_registry_maintenance', () => (
+      getWorkshopRegistryMaintenanceService().runMaintenance()
+    )),
   ]);
 
   return Object.freeze({
-    assets: Object.freeze({
-      expiry: assetResult[0],
-      garbageCollection: assetResult[1],
-    }),
+    assetExpiry,
+    assetGc,
     publicationCleanup,
     registry: registryResult,
   });

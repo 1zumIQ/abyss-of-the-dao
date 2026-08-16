@@ -24,7 +24,11 @@ describe('Workshop identity and RBAC contracts', () => {
     expect(hasWorkshopCapability(publisher, 'review_mod')).toBe(false);
     expect(hasWorkshopCapability({ ...publisher, roles: ['moderator'] }, 'review_mod')).toBe(true);
     expect(hasWorkshopCapability({ ...publisher, roles: ['moderator'] }, 'manage_dlc')).toBe(false);
+    expect(hasWorkshopCapability({ ...publisher, roles: ['moderator'] }, 'manage_cleanup'))
+      .toBe(false);
     expect(hasWorkshopCapability({ ...publisher, roles: ['admin'] }, 'manage_dlc')).toBe(true);
+    expect(hasWorkshopCapability({ ...publisher, roles: ['admin'] }, 'manage_cleanup'))
+      .toBe(true);
   });
 
   it('makes banned the total Workshop mutation gate without deleting roles', () => {

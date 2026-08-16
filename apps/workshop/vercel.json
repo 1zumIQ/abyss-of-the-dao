@@ -5,14 +5,6 @@
   "buildCommand": "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=vercel pnpm --dir ../.. exec turbo run build --filter=@daoyuan/workshop...",
   "crons": [
     {
-      "path": "/workshop/api/internal/maintenance/assets",
-      "schedule": "10 */2 * * *"
-    },
-    {
-      "path": "/workshop/api/internal/maintenance/publication-cleanup",
-      "schedule": "10 */2 * * *"
-    },
-    {
       "path": "/workshop/api/internal/maintenance/registry",
       "schedule": "10 */2 * * *"
     }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  attachedNormalizedImageSchemaV2,
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV2,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -19,6 +20,7 @@ import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import type { WorkshopActor } from '@/modules/identity/domain';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server';
 import type {
   WorkshopClientUploadPolicy,
   WorkshopClientUploadResult,
@@ -54,6 +56,7 @@ export const workshopImageUploadCallbackUrlSchema =
 export type CreateWorkshopImageAssetRequestServiceOptions = Readonly<{
   uploadCallbackUrl: string;
   now?: () => number;
+  deferCleanupOutbox?: typeof deferWorkshopCleanupOutbox;
 }>;
 
 const workshopImageRequestProtocolErrorIdentities = new WeakSet<object>();
@@ -164,6 +167,18 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     rawOptions.uploadCallbackUrl,
   );
   const now = rawOptions.now ?? Date.now;
+  const deferCleanupOutbox = rawOptions.deferCleanupOutbox ?? deferWorkshopCleanupOutbox;
+  function deferCommittedOutbox(
+    outboxId: string | null,
+    environment: Readonly<Record<string, string | undefined>> | undefined,
+  ): void {
+    if (outboxId === null) return;
+    try {
+      deferCleanupOutbox(outboxId, environment ?? process.env);
+    } catch {
+      // Queue availability cannot replace an already committed browser response.
+    }
+  }
   async function issueUploadGrant(
     request: Request,
     reservation: WorkshopImageUploadReservation,
@@ -212,11 +227,13 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     async beginUpload(request, command, environment) {
       const decoded = beginImageUploadCommandCodec.decode(command);
       if (decoded.data.declaredMediaType === undefined) {
-        return withMutation(
+        const mutation = await withMutation(
           request,
           environment,
           (actor, transaction) => assets.beginUpload(actor, transaction, command),
         );
+        deferCommittedOutbox(mutation.expiryOutboxId, environment);
+        return begunImageUploadSchemaV2.parse(mutation);
       }
 
       const prepared = assets.prepareUpload(decoded);
@@ -234,10 +251,11 @@ export function createWorkshopImageAssetRequestService<Transaction>(
         environment,
         (actor, transaction) => assets.reserveUpload(actor, transaction, prepared),
       );
-      if (persisted.uploadIntentId === prepared.record.uploadIntentId) {
+      deferCommittedOutbox(persisted.expiryOutboxId, environment);
+      if (persisted.intent.uploadIntentId === prepared.record.uploadIntentId) {
         return candidate;
       }
-      const replay = assets.projectUploadReservation(persisted);
+      const replay = assets.projectUploadReservation(persisted.intent);
       return issueUploadGrant(request, replay, sourceMediaType);
     },
 
@@ -321,11 +339,15 @@ export function createWorkshopImageAssetRequestService<Transaction>(
       return assets.completeNormalization(claim, { signal: request.signal });
     },
 
-    attachImage: (request, command, environment) => withMutation(
-      request,
-      environment,
-      (actor, transaction) => assets.attachImage(actor, transaction, command),
-    ),
+    async attachImage(request, command, environment) {
+      const mutation = await withMutation(
+        request,
+        environment,
+        (actor, transaction) => assets.attachImage(actor, transaction, command),
+      );
+      deferCommittedOutbox(mutation.gcOutboxId, environment);
+      return attachedNormalizedImageSchemaV2.parse(mutation);
+    },
 
     async getPreview(request, command, environment) {
       const outcome = await requestIdentity.withExistingActor(

@@ -56,8 +56,6 @@ import {
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
   type CreatedPortraitVariant,
-  type DeletedDraftAsset,
-  type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
   type RenamedDraftAsset,
   type SavedAuthoringDraft,
@@ -72,7 +70,10 @@ import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import type {
+  DeletedDraftAssetMutation,
+  DeletedUnpublishedPackageMutation,
   PreparedDraftAssetReferenceRewrite,
+  PrivateImageGcHandoff,
   PersistenceResult,
   WorkshopAuthoringPersistence,
 } from './persistence';
@@ -237,18 +238,18 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
     references: PreparedDraftAssetReferenceRewrite,
-  ) => Promise<DeletedDraftAsset>;
+  ) => Promise<DeletedDraftAssetMutation>;
   deleteCover: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
     references: PreparedDraftAssetReferenceRewrite,
-  ) => Promise<DeletedDraftAsset>;
+  ) => Promise<DeletedDraftAssetMutation>;
   deleteUnpublishedPackage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<DeletedUnpublishedPackage>;
+  ) => Promise<DeletedUnpublishedPackageMutation>;
 }>;
 
 export type WorkshopAuthoringRelationCatalog<Transaction> = Readonly<{
@@ -276,6 +277,19 @@ export function createWorkshopAuthoringService<Transaction>(
     regexId: generateRegexId,
     variantId: () => `variant_${generateId()}`,
   });
+  async function schedulePrivateImageGcHandoffs(
+    transaction: Transaction,
+    handoffs: readonly PrivateImageGcHandoff[],
+  ): Promise<readonly string[]> {
+    if (handoffs.length === 0) return Object.freeze([]);
+    return persistence.schedulePrivateImageGcHandoffs(
+      transaction,
+      handoffs.map(handoff => Object.freeze({
+        ...handoff,
+        outboxId: workshopPackageRecordIdSchema.parse(generateId()),
+      })),
+    );
+  }
   async function createPackageDraft(
     type: 'dlc' | 'mod',
     actor: WorkshopActor,
@@ -624,7 +638,13 @@ export function createWorkshopAuthoringService<Transaction>(
         references,
         operation: { kind: 'delete' },
       }));
-      return deletedDraftAssetSchemaV1.parse(result);
+      return Object.freeze({
+        response: deletedDraftAssetSchemaV1.parse(result),
+        cleanupOutboxIds: await schedulePrivateImageGcHandoffs(
+          transaction,
+          result.gcHandoffs,
+        ),
+      });
     },
 
     async deleteCover(actor, transaction, rawCommand, references) {
@@ -638,18 +658,39 @@ export function createWorkshopAuthoringService<Transaction>(
         references,
         operation: { kind: 'delete_cover' },
       }));
-      return deletedDraftAssetSchemaV1.parse(result);
+      return Object.freeze({
+        response: deletedDraftAssetSchemaV1.parse(result),
+        cleanupOutboxIds: await schedulePrivateImageGcHandoffs(
+          transaction,
+          result.gcHandoffs,
+        ),
+      });
     },
 
     async deleteUnpublishedPackage(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = deleteUnpublishedPackageCommandSchemaV1.parse(rawCommand);
-      return unwrapPersistenceResult(await persistence.deleteUnpublishedPackage(transaction, {
-        actor,
-        packageRecordId: command.data.packageRecordId,
-        cleanupBatchId: workshopPackageRecordIdSchema.parse(generateId()),
-        requestedAt: now().toISOString(),
-      }));
+      const deleted = unwrapPersistenceResult(await persistence.deleteUnpublishedPackage(
+        transaction,
+        {
+          actor,
+          packageRecordId: command.data.packageRecordId,
+          cleanupBatchId: workshopPackageRecordIdSchema.parse(generateId()),
+          cleanupOutboxId: workshopPackageRecordIdSchema.parse(generateId()),
+          requestedAt: now().toISOString(),
+        },
+      ));
+      const gcOutboxIds = await schedulePrivateImageGcHandoffs(
+        transaction,
+        deleted.gcHandoffs,
+      );
+      return Object.freeze({
+        response: deleted.response,
+        cleanupOutboxIds: Object.freeze([
+          ...(deleted.cleanupOutboxId === null ? [] : [deleted.cleanupOutboxId]),
+          ...gcOutboxIds,
+        ]),
+      });
     },
   });
 }

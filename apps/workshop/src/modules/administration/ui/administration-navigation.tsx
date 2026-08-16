@@ -12,6 +12,7 @@ import type {
 
 import {
   cardManifestAdministrationRoute,
+  cleanupAdministrationRoute,
   packageGovernanceRoute,
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
@@ -21,7 +22,11 @@ import {
   type WorkshopEmbedMode,
 } from '@/modules/shell/ui';
 
-export type AdministrationSection = 'card-manifests' | 'packages' | 'publishers';
+export type AdministrationSection =
+  | 'card-manifests'
+  | 'cleanup'
+  | 'packages'
+  | 'publishers';
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
 
@@ -41,6 +46,7 @@ export const MANAGEMENT_NAVIGATION_DESTINATIONS: readonly ManagementNavigationDe
   { section: 'review', label: '审核工作台', href: workshopReviewPath },
   { section: 'packages', label: '内容管理', href: packageGovernanceRoute() },
   { section: 'publishers', label: '发布者管理', href: publisherAdministrationListRoute() },
+  { section: 'cleanup', label: '清理异常', href: cleanupAdministrationRoute() },
   { section: 'card-manifests', label: '卡片清单', href: cardManifestAdministrationRoute() },
 ];
 

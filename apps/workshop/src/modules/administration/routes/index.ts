@@ -8,6 +8,11 @@ import type {
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
 import { workshopModerationPackageRecordIdSchema } from '@/modules/moderation/domain';
+import type {
+  WorkshopPrivateObjectCleanupCursorV1,
+  WorkshopPublicationCleanupCursorV1,
+  WorkshopUploadCleanupCursorV1,
+} from '@/modules/administration/domain';
 
 export type PublisherAdministrationListRouteQuery = Readonly<{
   cursor?: string | null;
@@ -33,6 +38,12 @@ export type PackageGovernanceRouteQuery = Readonly<{
 
 export type PackageReleaseGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageReleaseGovernanceCursorV1 | null;
+}>;
+
+export type CleanupAdministrationRouteQuery = Readonly<{
+  uploadCursor?: WorkshopUploadCleanupCursorV1 | null;
+  privateObjectCursor?: WorkshopPrivateObjectCleanupCursorV1 | null;
+  publicationCursor?: WorkshopPublicationCleanupCursorV1 | null;
 }>;
 
 function withSearch(pathname: string, values: Readonly<Record<string, string | undefined>>): Route {
@@ -98,4 +109,17 @@ export function packageReleaseGovernanceRoute(
       cursorReleaseId: query.cursor?.releaseId,
     },
   );
+}
+
+export function cleanupAdministrationRoute(
+  query: CleanupAdministrationRouteQuery = {},
+): Route {
+  return withSearch('/workshop/admin/cleanup', {
+    uploadCursorPlannedAt: query.uploadCursor?.plannedAt,
+    uploadCursorId: query.uploadCursor?.uploadIntentId,
+    privateObjectCursorPlannedAt: query.privateObjectCursor?.plannedAt,
+    privateObjectCursorId: query.privateObjectCursor?.privateObjectId,
+    publicationCursorPlannedAt: query.publicationCursor?.plannedAt,
+    publicationCursorId: query.publicationCursor?.cleanupBatchId,
+  });
 }

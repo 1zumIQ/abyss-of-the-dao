@@ -22,6 +22,10 @@ import {
   encodeAuthoringDraftForStorage,
 } from '@/modules/content/server';
 import {
+  scheduleAssetGcCleanup,
+  schedulePublicationCleanup,
+} from '@/modules/cleanup/server';
+import {
   readMaterializedAuthoringDraft,
   readMaterializedAuthoringDrafts,
 } from '@/modules/content/server/drizzle-draft-slices';
@@ -39,6 +43,7 @@ import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
   PersistenceFailure,
+  SchedulePrivateImageGcHandoffRecord,
   SaveAuthoringDraftRecord,
   WorkshopAuthoringPersistence,
 } from '@/modules/authoring/server/persistence';
@@ -61,8 +66,11 @@ import {
   asc,
   desc,
   eq,
+  gt,
+  inArray,
   isNull,
   or,
+  sql,
 } from 'drizzle-orm';
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
@@ -99,6 +107,15 @@ type AuthoringDraftRow = Readonly<{
   frozenAt: Date | null;
   updatedAt: Date;
 }>;
+
+function requireDatabaseDate(value: Date | string | null): Date {
+  if (value === null) throw new Error('Workshop private image GC time is missing');
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('Workshop private image GC time is invalid');
+  }
+  return parsed;
+}
 
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
@@ -634,6 +651,10 @@ export function createDrizzleAuthoringPersistence(
       record: MutateDraftAssetRecord,
     ) {
       const assetRecordId = record.assetId.slice('asset_'.length);
+      let gcHandoffs: readonly Readonly<{
+        privateObjectId: string;
+        availableAt: Date;
+      }>[] = Object.freeze([]);
       /*
        * Discover without a row lock so the shared Draft primitive can acquire the package and
        * every affected usage ledger before workflow, Draft, object and reference locks. The
@@ -767,6 +788,32 @@ export function createDrizzleAuthoringPersistence(
               if (deletedReferences.length !== 1) {
                 throw new Error('Draft private image reference changed during asset deletion');
               }
+              const [finalObject] = await writeTransaction.select({
+                privateObjectId: workshopPrivateImageObjects.privateObjectId,
+                state: workshopPrivateImageObjects.state,
+                referenceCount: workshopPrivateImageObjects.referenceCount,
+                unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+                availableAt: sql<Date | string | null>`${
+                  workshopPrivateImageObjects.unreferencedAt
+                } + interval '24 hours'`,
+              }).from(workshopPrivateImageObjects).where(eq(
+                workshopPrivateImageObjects.privateObjectId,
+                lockedReference.privateObjectId,
+              )).for('update');
+              if (!finalObject) {
+                throw new Error('Draft private image object disappeared during asset deletion');
+              }
+              if (
+                finalObject.state === 'active'
+                && finalObject.referenceCount === 0
+                && finalObject.unreferencedAt !== null
+                && finalObject.availableAt !== null
+              ) {
+                gcHandoffs = Object.freeze([Object.freeze({
+                  privateObjectId: finalObject.privateObjectId,
+                  availableAt: requireDatabaseDate(finalObject.availableAt),
+                })]);
+              }
             },
           } : {}),
         };
@@ -774,14 +821,32 @@ export function createDrizzleAuthoringPersistence(
       if (!mutation.ok) return mutation;
       return {
         ok: true as const,
-        value: record.operation.kind === 'rename'
-          ? {
-              ...mutation.value.savedDraft,
-              assetId: record.assetId,
-              path: record.operation.path,
-            }
-          : { ...mutation.value.savedDraft, assetId: record.assetId },
+        value: Object.freeze({
+          ...(record.operation.kind === 'rename'
+            ? {
+                ...mutation.value.savedDraft,
+                assetId: record.assetId,
+                path: record.operation.path,
+              }
+            : { ...mutation.value.savedDraft, assetId: record.assetId }),
+          gcHandoffs,
+        }),
       };
+    },
+
+    async schedulePrivateImageGcHandoffs(
+      transaction: WorkshopDatabaseTransaction,
+      records: readonly SchedulePrivateImageGcHandoffRecord[],
+    ) {
+      const outboxIds: string[] = [];
+      const sortedRecords = [...records].sort((left, right) => (
+        left.privateObjectId.localeCompare(right.privateObjectId)
+      ));
+      for (const record of sortedRecords) {
+        const scheduled = await scheduleAssetGcCleanup(transaction, record);
+        if (scheduled.created) outboxIds.push(scheduled.outboxId);
+      }
+      return Object.freeze(outboxIds);
     },
 
     async deleteUnpublishedPackage(
@@ -893,6 +958,12 @@ export function createDrizzleAuthoringPersistence(
         return failure('DRAFT_DATA_INVALID');
       }
       const reclaimedDraftBytes = allocation.contentBytes;
+      const affectedPrivateObjects = await transaction.select({
+        privateObjectId: workshopPrivateImageObjects.privateObjectId,
+      }).from(workshopPrivateImageObjects).where(and(
+        eq(workshopPrivateImageObjects.packageRecordId, record.packageRecordId),
+        gt(workshopPrivateImageObjects.referenceCount, 0),
+      )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
 
       let hasCleanupBatch = false;
       if (cleanupHandoff) {
@@ -917,6 +988,13 @@ export function createDrizzleAuthoringPersistence(
         await deleteRegistryCleanupLedger(transaction, registryHandoff);
       }
       const cleanupBatchIds = hasCleanupBatch ? [record.cleanupBatchId] : [];
+      const cleanupOutboxId = hasCleanupBatch
+        ? (await schedulePublicationCleanup(transaction, {
+            outboxId: record.cleanupOutboxId,
+            cleanupBatchId: record.cleanupBatchId,
+            availableAt: new Date(record.requestedAt),
+          })).outboxId
+        : null;
 
       const [deleted] = await transaction.delete(workshopPackages)
         .where(and(
@@ -926,13 +1004,45 @@ export function createDrizzleAuthoringPersistence(
         .returning({ packageRecordId: workshopPackages.packageRecordId });
       if (!deleted) return failure('PACKAGE_ALREADY_PUBLISHED');
 
-      const value: DeletedUnpublishedPackage = {
+      const affectedPrivateObjectIds = affectedPrivateObjects.map(
+        object => object.privateObjectId,
+      );
+      const finalPrivateObjects = affectedPrivateObjectIds.length === 0
+        ? []
+        : await transaction.select({
+            privateObjectId: workshopPrivateImageObjects.privateObjectId,
+            state: workshopPrivateImageObjects.state,
+            referenceCount: workshopPrivateImageObjects.referenceCount,
+            unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+            availableAt: sql<Date | string | null>`${
+              workshopPrivateImageObjects.unreferencedAt
+            } + interval '24 hours'`,
+          }).from(workshopPrivateImageObjects).where(inArray(
+            workshopPrivateImageObjects.privateObjectId,
+            affectedPrivateObjectIds,
+          )).orderBy(asc(workshopPrivateImageObjects.privateObjectId)).for('update');
+      const gcHandoffs = Object.freeze(finalPrivateObjects.flatMap((object) => (
+        object.state === 'active'
+        && object.referenceCount === 0
+        && object.unreferencedAt !== null
+        && object.availableAt !== null
+          ? [Object.freeze({
+              privateObjectId: object.privateObjectId,
+              availableAt: requireDatabaseDate(object.availableAt),
+            })]
+          : []
+      )));
+
+      const response: DeletedUnpublishedPackage = {
         packageRecordId: record.packageRecordId,
         releasedSlug: true,
         reclaimedDraftBytes,
         cleanupBatchIds,
       };
-      return { ok: true as const, value };
+      return {
+        ok: true as const,
+        value: Object.freeze({ response, cleanupOutboxId, gcHandoffs }),
+      };
     },
   });
 }

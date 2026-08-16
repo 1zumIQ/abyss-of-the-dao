@@ -16,4 +16,5 @@ it('re-exports both Workflow entrypoint classes and worker handlers', () => {
   expect(WorkshopValidationWorkflow).toBe(ValidationWorkflowClass);
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
+  expect(typeof worker.queue).toBe('function');
 });

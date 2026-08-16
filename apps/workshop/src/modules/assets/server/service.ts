@@ -46,7 +46,6 @@ import {
   type WorkshopBlobStorePort,
   type WorkshopClientUploadPolicy,
 } from '@/platform/blob';
-import pMapImport from 'p-map';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
@@ -63,6 +62,7 @@ import type {
   NormalizeImageClaim,
   PersistedPrivateImageObject,
   PersistedUploadIntent,
+  PersistedUploadReservation,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
   ReservedImageClaim,
@@ -72,8 +72,6 @@ import type {
   WorkshopImagePersistenceResult,
 } from './persistence';
 import {
-  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-  WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
   WORKSHOP_QUARANTINE_TTL_MS,
 } from './retention-policy';
 
@@ -87,14 +85,6 @@ const MAINTENANCE_RETRY_BASE_MS = 60 * 1_000;
 const MAINTENANCE_RETRY_MAX_MS = 60 * 60 * 1_000;
 const ABANDONED_RECONCILIATION_INTERVAL_MS = 60 * 60 * 1_000;
 const RAW_RECONCILIATION_INTERVAL_MS = 60 * 60 * 1_000;
-const MAINTENANCE_CONCURRENCY = 4;
-const MAINTENANCE_BATCH_MAX = MAINTENANCE_CONCURRENCY;
-
-type PMap = typeof pMapImport;
-const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
-// Some tooling exposes pure ESM defaults as a namespace object while production
-// receives the function directly. Keep that module-format detail at this boundary.
-const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
 
 const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   UPLOAD_INTENT_NOT_FOUND: 'The requested image upload does not exist',
@@ -154,6 +144,7 @@ export type WorkshopImageNormalizer = (
 export type WorkshopDeferredTaskScheduler = (
   task: () => Promise<void>,
 ) => void;
+export type WorkshopCleanupOutboxDeferrer = (outboxId: string) => void;
 
 const unavailableImageNormalizer: WorkshopImageNormalizer = async () => {
   throw new WorkshopImageError(
@@ -257,12 +248,12 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     prepared: PreparedWorkshopImageUpload,
-  ) => Promise<PersistedUploadIntent>;
+  ) => Promise<PersistedUploadReservation>;
   beginUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<BegunImageUploadV2>;
+  ) => Promise<WorkshopBegunImageUploadMutation>;
   cancelUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -293,7 +284,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<AttachedNormalizedImageV2>;
+  ) => Promise<WorkshopAttachedImageMutation>;
   getPreviewDescriptor: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -312,9 +303,28 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     descriptor: DraftAssetPreviewDescriptor,
     options?: WorkshopBlobOperationOptions,
   ) => Promise<WorkshopImagePreviewRead>;
-  runExpiryBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
-  runGcBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
+  runExpiryCleanup: (uploadIntentId: string) => Promise<WorkshopImageCleanupResult>;
+  runGcCleanup: (privateObjectId: string) => Promise<WorkshopImageCleanupResult>;
 }>;
+
+export type WorkshopBegunImageUploadMutation = BegunImageUploadV2 & Readonly<{
+  expiryOutboxId: string | null;
+}>;
+
+export type WorkshopAttachedImageMutation = AttachedNormalizedImageV2 & Readonly<{
+  gcOutboxId: string | null;
+}>;
+
+export type WorkshopImageCleanupResult =
+  | Readonly<{ status: 'completed' }>
+  | Readonly<{ status: 'terminal' }>
+  | Readonly<{ status: 'not_due'; retryAt: Date }>
+  | Readonly<{ status: 'lease_held'; retryAt: Date }>
+  | Readonly<{
+      status: 'retryable';
+      retryAt: Date;
+      reason: 'continuation' | 'provider_failure';
+    }>;
 
 export type WorkshopImageUploadReservation = Readonly<{
   response: BegunImageUploadV2;
@@ -327,12 +337,6 @@ export type PreparedWorkshopImageUpload = Readonly<{
   reservation: WorkshopImageUploadReservation;
 }>;
 
-export type WorkshopImageMaintenanceBatchResult = Readonly<{
-  claimedCount: number;
-  completedCount: number;
-  failedCount: number;
-}>;
-
 export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopImageAssetPersistence<Transaction>;
   blobPlatform: WorkshopBlobPlatformPort;
@@ -341,6 +345,8 @@ export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
   normalizeImage?: WorkshopImageNormalizer;
   /** Runtime lifecycle seam for opportunistic work that must not delay the response. */
   deferTask?: WorkshopDeferredTaskScheduler;
+  /** Commit-aware Queue handoff seam; production binds the shared Outbox publisher. */
+  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
   generateId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
   /** Test seam; production uses the fixed 45-second provider deadline. */
@@ -352,13 +358,6 @@ export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
 function unwrap<Value>(result: WorkshopImagePersistenceResult<Value>): Value {
   if (result.ok) return result.value;
   throw new WorkshopImageError(result.code, failureMessages[result.code]);
-}
-
-function requireBatchLimit(limit: number): number {
-  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > MAINTENANCE_BATCH_MAX) {
-    throw new RangeError(`Maintenance batch limit must be between 1 and ${MAINTENANCE_BATCH_MAX}`);
-  }
-  return limit;
 }
 
 function requireMaintenanceItemTimeout(timeoutMs: number): number {
@@ -392,15 +391,6 @@ function maintenanceRetryAt(failedAt: Date, attemptCount: number): Date {
     MAINTENANCE_RETRY_MAX_MS,
   );
   return new Date(failedAt.getTime() + delay);
-}
-
-function summarizeMaintenanceBatch(results: readonly boolean[]): WorkshopImageMaintenanceBatchResult {
-  const completedCount = results.filter(Boolean).length;
-  return Object.freeze({
-    claimedCount: results.length,
-    completedCount,
-    failedCount: results.length - completedCount,
-  });
 }
 
 function sameNormalizedMetadata(
@@ -496,6 +486,7 @@ export function createWorkshopImageAssetService<Transaction>(
     uploadCallbackUrl: rawUploadCallbackUrl,
     normalizeImage = unavailableImageNormalizer,
     deferTask,
+    deferCleanupOutbox,
     generateId = uuidV7,
     now = () => new Date(),
     maintenanceItemTimeoutMs: rawMaintenanceItemTimeoutMs = MAINTENANCE_ITEM_TIMEOUT_MS,
@@ -507,6 +498,15 @@ export function createWorkshopImageAssetService<Transaction>(
   const normalizationComputeTimeoutMs = requireNormalizationComputeTimeout(
     rawNormalizationComputeTimeoutMs,
   );
+
+  function deferCommittedCleanupOutbox(outboxId: string | null): void {
+    if (outboxId === null || deferCleanupOutbox === undefined) return;
+    try {
+      deferCleanupOutbox(outboxId);
+    } catch {
+      // A lifecycle adapter failure cannot replace the already committed domain result.
+    }
+  }
 
   async function renewNormalizationLease(claim: NormalizeImageClaim): Promise<void> {
     const renewedAt = now();
@@ -754,10 +754,11 @@ export function createWorkshopImageAssetService<Transaction>(
   ): Promise<void> {
     // Revoke this exact worker's lease before any destructive Blob operation. If a
     // newer worker owns the intent, the CAS fails and the stale worker stops here.
-    unwrap(await runTransaction((transaction) => persistence.failNormalization(
+    const failed = unwrap(await runTransaction((transaction) => persistence.failNormalization(
       transaction,
-      { claim, failureCode: error.code, failedAt: now() },
+      { claim, failureCode: error.code, failedAt: now(), gcOutboxId: generateId() },
     )));
+    deferCommittedCleanupOutbox(failed.gcOutboxId);
     // Raw cleanup is deliberately deferred to the leased maintenance path. This
     // worker no longer owns a normalization lease after failNormalization commits.
   }
@@ -822,6 +823,7 @@ export function createWorkshopImageAssetService<Transaction>(
       createdAt,
       uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
       expiresAt: new Date(createdAt.getTime() + WORKSHOP_QUARANTINE_TTL_MS),
+      expiryOutboxId: generateId(),
     });
     return Object.freeze({
       ...(command.data.declaredMediaType === undefined
@@ -836,7 +838,7 @@ export function createWorkshopImageAssetService<Transaction>(
     actor: WorkshopActor,
     transaction: Transaction,
     prepared: PreparedWorkshopImageUpload,
-  ): Promise<PersistedUploadIntent> {
+  ): Promise<PersistedUploadReservation> {
     requireWorkshopCapability(actor, 'edit_owned_mod');
     return unwrap(await persistence.beginUpload(transaction, {
       ...prepared.record,
@@ -850,10 +852,14 @@ export function createWorkshopImageAssetService<Transaction>(
     reserveUpload,
     async beginUpload(actor, transaction, rawCommand) {
       const prepared = prepareUpload(rawCommand);
-      const intent = await reserveUpload(actor, transaction, prepared);
-      return (intent.uploadIntentId === prepared.record.uploadIntentId
+      const persisted = await reserveUpload(actor, transaction, prepared);
+      const response = (persisted.intent.uploadIntentId === prepared.record.uploadIntentId
         ? prepared.reservation
-        : imageUploadReservation(intent)).response;
+        : imageUploadReservation(persisted.intent)).response;
+      return Object.freeze({
+        ...response,
+        expiryOutboxId: persisted.expiryOutboxId,
+      });
     },
 
     async authorizeUpload(actor, transaction, input) {
@@ -1035,7 +1041,7 @@ export function createWorkshopImageAssetService<Transaction>(
         }
         operationOptions?.signal?.throwIfAborted();
         await renewNormalizationLease(claim);
-        const metadata = unwrap(await runTransaction((transaction) => (
+        const finalized = unwrap(await runTransaction((transaction) => (
           persistence.finalizeNormalization(transaction, {
             claim,
             pathname: prepared.object.pathname,
@@ -1043,11 +1049,13 @@ export function createWorkshopImageAssetService<Transaction>(
             blobUrl: prepared.blobUrl,
             etag: prepared.etag,
             completedAt: now(),
+            gcOutboxId: generateId(),
           })
         )));
         permitClosed = true;
+        deferCommittedCleanupOutbox(finalized.gcOutboxId);
         await cleanupRawAfterNormalization(claim.quarantinePathname);
-        return normalizedResponse(claim.uploadIntentId, metadata);
+        return normalizedResponse(claim.uploadIntentId, finalized.metadata);
       } finally {
         if (!permitClosed) {
           await runTransaction((transaction) => persistence.releaseNormalization(
@@ -1068,7 +1076,7 @@ export function createWorkshopImageAssetService<Transaction>(
             assetId: asAssetId(generateId),
           }
         : command.data.operation;
-      const attached = unwrap(await persistence.attachImage(transaction, {
+      const persisted = unwrap(await persistence.attachImage(transaction, {
         actor,
         environment: blobPlatform.environment,
         draftId: command.data.draftId,
@@ -1077,10 +1085,14 @@ export function createWorkshopImageAssetService<Transaction>(
         operation,
         mutationFingerprint,
         attachedAt: now(),
+        gcOutboxId: generateId(),
       }));
-      return attachedNormalizedImageSchemaV2.parse({
-        schemaVersion: 2,
-        data: { ...attached, status: 'attached' },
+      return Object.freeze({
+        ...attachedNormalizedImageSchemaV2.parse({
+          schemaVersion: 2,
+          data: { ...persisted.attachment, status: 'attached' },
+        }),
+        gcOutboxId: persisted.gcOutboxId,
       });
     },
 
@@ -1124,123 +1136,149 @@ export function createWorkshopImageAssetService<Transaction>(
       );
     },
 
-    async runExpiryBatch(limit = MAINTENANCE_BATCH_MAX) {
-      const batchSize = requireBatchLimit(limit);
+    async runExpiryCleanup(uploadIntentId) {
       const claimedAt = now();
       const cleanupLeaseId = generateId();
-      const candidates = await runTransaction((transaction) => (
-        persistence.claimExpiredUploads(transaction, {
+      const claimResult = await runTransaction((transaction) => (
+        persistence.claimExpiredUpload(transaction, {
           environment: blobPlatform.environment,
+          uploadIntentId,
           now: claimedAt,
           cleanupLeaseId,
           cleanupLeaseExpiresAt: new Date(
             claimedAt.getTime() + EXPIRED_UPLOAD_CLEANUP_LEASE_MS,
           ),
-          limit: batchSize,
+          gcOutboxId: generateId(),
         })
       ));
-      const results = await pMap(candidates, async (candidate) => {
-        const cleanupLeaseId = candidate.cleanupLeaseId;
-        if (cleanupLeaseId === null) return true;
-        const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
-        try {
-          await deleteBlobAndConfirm(candidate.quarantinePathname, signal);
-          const completedAt = now();
-          return await runTransaction((transaction) => persistence.completeExpiredUpload(
-            transaction,
-            {
-              uploadIntentId: candidate.uploadIntentId,
-              cleanupLeaseId,
-              completedAt,
-              nextAttemptAt: new Date(
-                completedAt.getTime() + RAW_RECONCILIATION_INTERVAL_MS,
-              ),
-            },
-          ));
-        } catch {
-          const failedAt = now();
-          try {
-            await runTransaction((transaction) => persistence.failExpiredUpload(
-              transaction,
-              {
-                uploadIntentId: candidate.uploadIntentId,
-                cleanupLeaseId,
-                failureCode: 'BLOB_DELETE_FAILED',
-                failedAt,
-                nextAttemptAt: maintenanceRetryAt(
-                  failedAt,
-                  candidate.cleanupAttemptCount,
-                ),
-              },
-            ));
-          } catch {
-            // A transaction outage leaves the bounded lease to expire for recovery.
-          }
-          return false;
+      if ('gcOutboxId' in claimResult) {
+        deferCommittedCleanupOutbox(claimResult.gcOutboxId);
+      }
+      if (claimResult.status !== 'claimed') {
+        return claimResult.status === 'completed'
+          ? Object.freeze({ status: 'completed' as const })
+          : claimResult;
+      }
+
+      const candidate = claimResult.cleanup;
+      const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
+      try {
+        await deleteBlobAndConfirm(candidate.quarantinePathname, signal);
+      } catch (providerError) {
+        const failedAt = now();
+        const settlement = await runTransaction((transaction) => persistence.failExpiredUpload(
+          transaction,
+          {
+            uploadIntentId: candidate.uploadIntentId,
+            cleanupLeaseId: candidate.cleanupLeaseId,
+            failureCode: 'BLOB_DELETE_FAILED',
+            failedAt,
+            nextAttemptAt: maintenanceRetryAt(
+              failedAt,
+              candidate.cleanupAttemptCount,
+            ),
+          },
+        ));
+        if (settlement === null || settlement.status !== 'retryable') {
+          throw providerError;
         }
-      }, { concurrency: MAINTENANCE_CONCURRENCY });
-      return summarizeMaintenanceBatch(results);
+        return Object.freeze({
+          status: 'retryable' as const,
+          retryAt: settlement.retryAt,
+          reason: 'provider_failure' as const,
+        });
+      }
+
+      const completedAt = now();
+      const settlement = await runTransaction((transaction) => persistence.completeExpiredUpload(
+        transaction,
+        {
+          uploadIntentId: candidate.uploadIntentId,
+          cleanupLeaseId: candidate.cleanupLeaseId,
+          completedAt,
+          nextAttemptAt: new Date(
+            completedAt.getTime() + RAW_RECONCILIATION_INTERVAL_MS,
+          ),
+        },
+      ));
+      if (settlement === null) {
+        throw new Error('Workshop upload expiry settlement is uncertain');
+      }
+      return settlement.status === 'completed'
+        ? settlement
+        : Object.freeze({
+            status: 'retryable' as const,
+            retryAt: settlement.retryAt,
+            reason: 'continuation' as const,
+          });
     },
 
-    async runGcBatch(limit = MAINTENANCE_BATCH_MAX) {
-      const batchSize = requireBatchLimit(limit);
+    async runGcCleanup(privateObjectId) {
       const claimedAt = now();
       const leaseId = generateId();
-      const candidates = await runTransaction((transaction) => persistence.claimPrivateImageGc(
+      const claimResult = await runTransaction((transaction) => persistence.claimPrivateImageGc(
         transaction,
         {
           environment: blobPlatform.environment,
+          privateObjectId,
           now: claimedAt,
-          orphanedBefore: new Date(
-            claimedAt.getTime() - WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
-          ),
-          abandoningBefore: new Date(
-            claimedAt.getTime() - WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-          ),
           leaseId,
           leaseExpiresAt: new Date(claimedAt.getTime() + PRIVATE_IMAGE_GC_LEASE_MS),
-          limit: batchSize,
         },
       ));
-      const results = await pMap(candidates, async (candidate) => {
-        const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
-        try {
-          await deleteBlobAndConfirm(candidate.pathname, signal);
-          const completedAt = now();
-          return await runTransaction((transaction) => persistence.completePrivateImageGc(
-            transaction,
-            {
-              privateObjectId: candidate.privateObjectId,
-              leaseId: candidate.leaseId,
-              completedAt,
-              nextAttemptAt: new Date(
-                completedAt.getTime() + ABANDONED_RECONCILIATION_INTERVAL_MS,
-              ),
-            },
-          ));
-        } catch {
-          const failedAt = now();
-          try {
-            await runTransaction((transaction) => persistence.failPrivateImageGc(
-              transaction,
-              {
-                privateObjectId: candidate.privateObjectId,
-                leaseId: candidate.leaseId,
-                failureCode: 'BLOB_DELETE_FAILED',
-                failedAt,
-                nextAttemptAt: maintenanceRetryAt(
-                  failedAt,
-                  candidate.deleteAttemptCount,
-                ),
-              },
-            ));
-          } catch {
-            // A transaction outage leaves the bounded lease to expire for recovery.
-          }
-          return false;
+      if (claimResult.status !== 'claimed') return claimResult;
+
+      const candidate = claimResult.cleanup;
+      const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
+      try {
+        await deleteBlobAndConfirm(candidate.pathname, signal);
+      } catch (providerError) {
+        const failedAt = now();
+        const settlement = await runTransaction((transaction) => persistence.failPrivateImageGc(
+          transaction,
+          {
+            privateObjectId: candidate.privateObjectId,
+            leaseId: candidate.leaseId,
+            failureCode: 'BLOB_DELETE_FAILED',
+            failedAt,
+            nextAttemptAt: maintenanceRetryAt(
+              failedAt,
+              candidate.deleteAttemptCount,
+            ),
+          },
+        ));
+        if (settlement === null || settlement.status !== 'retryable') {
+          throw providerError;
         }
-      }, { concurrency: MAINTENANCE_CONCURRENCY });
-      return summarizeMaintenanceBatch(results);
+        return Object.freeze({
+          status: 'retryable' as const,
+          retryAt: settlement.retryAt,
+          reason: 'provider_failure' as const,
+        });
+      }
+
+      const completedAt = now();
+      const settlement = await runTransaction((transaction) => persistence.completePrivateImageGc(
+        transaction,
+        {
+          privateObjectId: candidate.privateObjectId,
+          leaseId: candidate.leaseId,
+          completedAt,
+          nextAttemptAt: new Date(
+            completedAt.getTime() + ABANDONED_RECONCILIATION_INTERVAL_MS,
+          ),
+        },
+      ));
+      if (settlement === null) {
+        throw new Error('Workshop private image GC settlement is uncertain');
+      }
+      return settlement.status === 'completed'
+        ? settlement
+        : Object.freeze({
+            status: 'retryable' as const,
+            retryAt: settlement.retryAt,
+            reason: 'continuation' as const,
+          });
     },
   });
 }

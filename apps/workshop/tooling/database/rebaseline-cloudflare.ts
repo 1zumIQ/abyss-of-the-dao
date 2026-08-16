@@ -96,6 +96,7 @@ const workerSettingsSchema = z.looseObject({
       type: z.string().min(1).max(64),
       bucket_name: z.string().min(3).max(64).optional(),
       id: z.string().min(1).max(255).optional(),
+      queue_name: z.string().min(1).max(63).optional(),
     })),
   }),
 });
@@ -143,6 +144,118 @@ const schedulesSchema = z.looseObject({
   }),
 });
 
+const workshopQueueMessageRetentionPeriodSeconds = 1_209_600 as const;
+const workshopWorkerNames = Object.freeze({
+  preview: 'daoyuan-workshop-preview',
+  production: 'daoyuan-workshop',
+});
+const workshopQueueLanes = Object.freeze([
+  Object.freeze({
+    bindingName: 'WORKSHOP_ASSET_EXPIRY_QUEUE',
+    nameSuffix: 'asset-expiry',
+    maxBatchSize: 20,
+    maxBatchTimeoutSeconds: 5,
+    maxRetries: 32,
+    maxConcurrency: 2,
+  }),
+  Object.freeze({
+    bindingName: 'WORKSHOP_ASSET_GC_QUEUE',
+    nameSuffix: 'asset-gc',
+    maxBatchSize: 20,
+    maxBatchTimeoutSeconds: 5,
+    maxRetries: 32,
+    maxConcurrency: 4,
+  }),
+  Object.freeze({
+    bindingName: 'WORKSHOP_PUBLICATION_CLEANUP_QUEUE',
+    nameSuffix: 'publication-cleanup',
+    maxBatchSize: 2,
+    maxBatchTimeoutSeconds: 5,
+    maxRetries: 100,
+    maxConcurrency: 2,
+  }),
+] as const);
+
+const queueNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/u);
+const providerQueueNameSchema = z.string()
+  .min(1)
+  .max(63)
+  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/u);
+const queueResourceIdSchema = z.string()
+  .min(1)
+  .max(32)
+  .regex(/^[A-Za-z0-9_-]+$/u);
+const queueProducerSchema = z.strictObject({
+  binding: z.string().min(1).max(255),
+  queue: queueNameSchema,
+  remote: z.boolean().optional(),
+});
+const queueConsumerConfigurationSchema = z.strictObject({
+  queue: queueNameSchema,
+  type: z.literal('worker').optional(),
+  max_batch_size: z.number().int().positive().safe(),
+  max_batch_timeout: z.number().int().positive().safe(),
+  max_retries: z.number().int().nonnegative().safe(),
+  dead_letter_queue: queueNameSchema,
+  max_concurrency: z.number().int().positive().safe(),
+});
+const developmentQueuesSchema = z.strictObject({
+  producers: z.array(queueProducerSchema).length(workshopQueueLanes.length),
+});
+const deployedQueuesSchema = z.strictObject({
+  producers: z.array(queueProducerSchema).length(workshopQueueLanes.length),
+  consumers: z.array(queueConsumerConfigurationSchema)
+    .length(workshopQueueLanes.length),
+});
+
+const queueDiscoverySchema = z.looseObject({
+  queue_id: queueResourceIdSchema,
+  queue_name: providerQueueNameSchema,
+});
+const queueListSchema = z.looseObject({
+  success: z.literal(true),
+  result: z.array(queueDiscoverySchema),
+  result_info: z.looseObject({
+    count: nonnegativeIntegerSchema.optional(),
+    page: nonnegativeIntegerSchema.positive().optional(),
+    per_page: nonnegativeIntegerSchema.positive().optional(),
+    total_count: nonnegativeIntegerSchema.optional(),
+    total_pages: nonnegativeIntegerSchema.positive().optional(),
+  }).optional(),
+});
+const queueResourceSchema = z.looseObject({
+  queue_id: queueResourceIdSchema,
+  queue_name: providerQueueNameSchema,
+  consumers_total_count: nonnegativeIntegerSchema,
+  settings: z.looseObject({
+    message_retention_period: nonnegativeIntegerSchema.positive(),
+  }),
+});
+const queueResourceResponseSchema = z.looseObject({
+  success: z.literal(true),
+  result: queueResourceSchema,
+});
+const queueWorkerConsumerSchema = z.looseObject({
+  consumer_id: queueResourceIdSchema,
+  dead_letter_queue: z.union([
+    z.literal(''),
+    providerQueueNameSchema,
+  ]),
+  queue_name: providerQueueNameSchema,
+  script_name: z.string().min(1).max(255),
+  settings: z.looseObject({
+    batch_size: nonnegativeIntegerSchema.positive(),
+    max_concurrency: nonnegativeIntegerSchema.positive().nullable(),
+    max_retries: nonnegativeIntegerSchema,
+    max_wait_time_ms: nonnegativeIntegerSchema.positive(),
+  }),
+  type: z.literal('worker'),
+});
+const queueConsumerListSchema = z.looseObject({
+  success: z.literal(true),
+  result: z.array(queueWorkerConsumerSchema),
+});
+
 const namedR2BindingSchema = z.object({
   binding: z.string(),
   bucket_name: z.string(),
@@ -159,6 +272,7 @@ const namedWorkflowBindingSchema = z.object({
 const wranglerEnvironmentSchema = z.object({
   name: z.string().min(1).max(255),
   hyperdrive: z.array(namedHyperdriveBindingSchema).length(1),
+  queues: deployedQueuesSchema,
   r2_buckets: z.array(namedR2BindingSchema).length(2),
   workflows: z.array(namedWorkflowBindingSchema).length(2),
   triggers: z.object({ crons: z.array(z.string()).min(1) }),
@@ -168,11 +282,30 @@ const wranglerEnvironmentSchema = z.object({
   }).passthrough(),
 }).passthrough();
 const wranglerSchema = z.object({
+  name: z.string().min(1).max(255),
+  queues: developmentQueuesSchema,
+  vars: z.object({
+    DAOYUAN_ENVIRONMENT: z.literal('development'),
+    DAOYUAN_WORKSHOP_ZONE_ENABLED: z.literal('true'),
+  }).passthrough(),
   env: z.object({
     preview: wranglerEnvironmentSchema,
     production: wranglerEnvironmentSchema,
   }),
 }).passthrough();
+
+export type WorkshopRebaselineCloudflareQueueContract = Readonly<{
+  bindingName: string;
+  queueName: string;
+  deadLetterQueueName: string;
+  messageRetentionPeriodSeconds: typeof workshopQueueMessageRetentionPeriodSeconds;
+  consumer: Readonly<{
+    maxBatchSize: number;
+    maxBatchTimeoutSeconds: number;
+    maxRetries: number;
+    maxConcurrency: number;
+  }>;
+}>;
 
 export type WorkshopRebaselineCloudflareContract = Readonly<{
   workerName: string;
@@ -187,12 +320,22 @@ export type WorkshopRebaselineCloudflareContract = Readonly<{
   publicationWorkflowName: string;
   deploymentCompatibilityTag: string;
   crons: readonly string[];
+  development: Readonly<{
+    workerName: string;
+    producers: readonly Readonly<{
+      bindingName: string;
+      queueName: string;
+      remote: true;
+    }>[];
+  }>;
+  queues: readonly WorkshopRebaselineCloudflareQueueContract[];
   counterpart: Readonly<{
     environment: 'preview' | 'production';
     workerName: string;
     bucketNames: readonly string[];
     hyperdriveId: string;
     workflowNames: readonly string[];
+    queues: readonly WorkshopRebaselineCloudflareQueueContract[];
   }>;
 }>;
 
@@ -207,6 +350,38 @@ export type WorkshopRebaselineCloudflareBucketInventory = Readonly<{
   totalBytes: number;
   inventorySha256: string;
   objects: readonly WorkshopRebaselineCloudflareObject[];
+}>;
+
+export type WorkshopRebaselineCloudflareQueueEvidence = Readonly<{
+  readbackExact: boolean;
+  environmentIsolated: boolean;
+  lanes: readonly Readonly<{
+    bindingName: string;
+    mainQueue: Readonly<{
+      id: string;
+      name: string;
+      messageRetentionPeriodSeconds: number;
+      consumerCount: number;
+    }>;
+    deadLetterQueue: Readonly<{
+      id: string;
+      name: string;
+      messageRetentionPeriodSeconds: number;
+      consumerCount: number;
+    }>;
+    consumers: readonly Readonly<{
+      id: string;
+      type: 'worker';
+      queueName: string;
+      workerName: string;
+      deadLetterQueueName: string;
+      batchSize: number;
+      maxBatchTimeoutMilliseconds: number;
+      maxRetries: number;
+      maxConcurrency: number | null;
+    }>[];
+    readbackExact: boolean;
+  }>[];
 }>;
 
 export type WorkshopRebaselineCloudflareEvidence = Readonly<{
@@ -244,6 +419,7 @@ export type WorkshopRebaselineCloudflareEvidence = Readonly<{
       compatibilityTag: string | null;
     }>[];
   }>;
+  queues: WorkshopRebaselineCloudflareQueueEvidence;
   schedules: readonly string[];
   providerReadbackExact: boolean;
 }>;
@@ -264,17 +440,107 @@ function byBinding<T extends Readonly<{ binding: string }>>(
   return matches[0]!;
 }
 
-export async function readWorkshopRebaselineCloudflareContract(
-  workshopRoot: string,
+function byQueueName<T extends Readonly<{ queue: string }>>(
+  queues: readonly T[],
+  name: string,
+): T {
+  const matches = queues.filter(({ queue }) => queue === name);
+  if (matches.length !== 1) {
+    throw new Error('Workshop rebaseline Cloudflare configuration is invalid');
+  }
+  return matches[0]!;
+}
+
+function queueContractsForEnvironment(
+  environmentName: 'preview' | 'production',
+  environment: z.output<typeof wranglerEnvironmentSchema>,
+): readonly WorkshopRebaselineCloudflareQueueContract[] {
+  if (environment.name !== workshopWorkerNames[environmentName]) {
+    throw new Error('Workshop rebaseline Cloudflare configuration is invalid');
+  }
+  return Object.freeze(workshopQueueLanes.map((lane) => {
+    const queueName = `${environment.name}-${lane.nameSuffix}`;
+    const deadLetterQueueName = `${queueName}-dlq`;
+    const producer = byBinding(environment.queues.producers, lane.bindingName);
+    const consumer = byQueueName(environment.queues.consumers, queueName);
+    if (
+      producer.queue !== queueName
+      || producer.remote !== undefined
+      || consumer.dead_letter_queue !== deadLetterQueueName
+      || consumer.max_batch_size !== lane.maxBatchSize
+      || consumer.max_batch_timeout !== lane.maxBatchTimeoutSeconds
+      || consumer.max_retries !== lane.maxRetries
+      || consumer.max_concurrency !== lane.maxConcurrency
+    ) {
+      throw new Error('Workshop rebaseline Cloudflare configuration is invalid');
+    }
+    return Object.freeze({
+      bindingName: lane.bindingName,
+      queueName,
+      deadLetterQueueName,
+      messageRetentionPeriodSeconds:
+        workshopQueueMessageRetentionPeriodSeconds,
+      consumer: Object.freeze({
+        maxBatchSize: lane.maxBatchSize,
+        maxBatchTimeoutSeconds: lane.maxBatchTimeoutSeconds,
+        maxRetries: lane.maxRetries,
+        maxConcurrency: lane.maxConcurrency,
+      }),
+    });
+  }));
+}
+
+function developmentQueueProducers(
+  producers: z.output<typeof developmentQueuesSchema>['producers'],
+  previewQueues: readonly WorkshopRebaselineCloudflareQueueContract[],
+): readonly Readonly<{
+  bindingName: string;
+  queueName: string;
+  remote: true;
+}>[] {
+  return Object.freeze(previewQueues.map((queue) => {
+    const producer = byBinding(producers, queue.bindingName);
+    if (producer.queue !== queue.queueName || producer.remote !== true) {
+      throw new Error('Workshop rebaseline Cloudflare configuration is invalid');
+    }
+    return Object.freeze({
+      bindingName: queue.bindingName,
+      queueName: queue.queueName,
+      remote: true as const,
+    });
+  }));
+}
+
+export function decodeWorkshopRebaselineCloudflareContract(
+  input: unknown,
   target: WorkshopRebaselineTarget,
-): Promise<WorkshopRebaselineCloudflareContract> {
-  const document = wranglerSchema.parse(parseJsonc(await readFile(
-    resolve(workshopRoot, 'wrangler.jsonc'),
-    'utf8',
-  )) as unknown);
+): WorkshopRebaselineCloudflareContract {
+  const document = wranglerSchema.parse(input);
   const selected = document.env[target.environment];
   const counterpartName = counterpartEnvironment(target.environment);
   const counterpart = document.env[counterpartName];
+  const selectedQueues = queueContractsForEnvironment(
+    target.environment,
+    selected,
+  );
+  const counterpartQueues = queueContractsForEnvironment(
+    counterpartName,
+    counterpart,
+  );
+  const previewQueues = target.environment === 'preview'
+    ? selectedQueues
+    : counterpartQueues;
+  const developmentProducers = developmentQueueProducers(
+    document.queues.producers,
+    previewQueues,
+  );
+  const selectedQueueNames = selectedQueues.flatMap(
+    ({ queueName, deadLetterQueueName }) => [queueName, deadLetterQueueName],
+  );
+  const counterpartQueueNames = counterpartQueues.flatMap(
+    ({ queueName, deadLetterQueueName }) => [queueName, deadLetterQueueName],
+  );
+  const allQueueNames = [...selectedQueueNames, ...counterpartQueueNames];
   const publicBucket = byBinding(selected.r2_buckets, 'WORKSHOP_PUBLIC_OBJECTS');
   const privateBucket = byBinding(selected.r2_buckets, 'WORKSHOP_PRIVATE_OBJECTS');
   const hyperdrive = byBinding(selected.hyperdrive, 'WORKSHOP_DATABASE');
@@ -298,6 +564,7 @@ export async function readWorkshopRebaselineCloudflareContract(
     selected.vars.DAOYUAN_ENVIRONMENT !== target.environment
     || counterpart.vars.DAOYUAN_ENVIRONMENT !== counterpartName
     || selected.name !== target.cloudflare.workerName
+    || selected.name === counterpart.name
     || publicBucket.bucket_name !== target.cloudflare.publicBucketName
     || privateBucket.bucket_name !== target.cloudflare.privateBucketName
     || hyperdrive.id !== target.cloudflare.hyperdriveId
@@ -308,6 +575,9 @@ export async function readWorkshopRebaselineCloudflareContract(
     || counterpart.hyperdrive.some(({ id }) => id === hyperdrive.id)
     || counterpartWorkflowNames.includes(validation.name)
     || counterpartWorkflowNames.includes(publication.name)
+    || selectedQueueNames.length !== workshopQueueLanes.length * 2
+    || counterpartQueueNames.length !== workshopQueueLanes.length * 2
+    || new Set(allQueueNames).size !== allQueueNames.length
   ) {
     throw new Error('Workshop rebaseline Cloudflare configuration is not isolated');
   }
@@ -325,14 +595,30 @@ export async function readWorkshopRebaselineCloudflareContract(
     deploymentCompatibilityTag:
       workshopCloudflareDatabaseCompatibilityTag,
     crons: Object.freeze([...selected.triggers.crons].sort()),
+    development: Object.freeze({
+      workerName: document.name,
+      producers: developmentProducers,
+    }),
+    queues: selectedQueues,
     counterpart: Object.freeze({
       environment: counterpartName,
       workerName: counterpart.name,
       bucketNames: Object.freeze([...counterpartBucketNames].sort()),
       hyperdriveId: counterpartHyperdrive.id,
       workflowNames: Object.freeze([...counterpartWorkflowNames].sort()),
+      queues: counterpartQueues,
     }),
   });
+}
+
+export async function readWorkshopRebaselineCloudflareContract(
+  workshopRoot: string,
+  target: WorkshopRebaselineTarget,
+): Promise<WorkshopRebaselineCloudflareContract> {
+  return decodeWorkshopRebaselineCloudflareContract(parseJsonc(await readFile(
+    resolve(workshopRoot, 'wrangler.jsonc'),
+    'utf8',
+  )) as unknown, target);
 }
 
 async function cloudflareJson(
@@ -386,6 +672,208 @@ async function cloudflareJson(
     });
   }
   return payload;
+}
+
+async function listWorkshopCloudflareQueues(
+  accountId: string,
+  apiToken: string,
+  fetchImplementation: FetchImplementation,
+): Promise<readonly z.output<typeof queueDiscoverySchema>[]> {
+  const payload = queueListSchema.parse(await cloudflareJson(
+    'queues',
+    accountId,
+    apiToken,
+    fetchImplementation,
+  ));
+  if (
+    payload.result_info !== undefined
+    && (
+      (payload.result_info.count !== undefined
+        && payload.result_info.count !== payload.result.length)
+      || (payload.result_info.page !== undefined
+        && payload.result_info.page !== 1)
+      || (payload.result_info.total_count !== undefined
+        && payload.result_info.total_count !== payload.result.length)
+      || (payload.result_info.total_pages !== undefined
+        && payload.result_info.total_pages !== 1)
+    )
+  ) {
+    throw new Error('Workshop Cloudflare Queue inventory is incomplete');
+  }
+  const observedIds = new Set<string>();
+  const observedNames = new Set<string>();
+  for (const queue of payload.result) {
+    if (
+      observedIds.has(queue.queue_id)
+      || observedNames.has(queue.queue_name)
+    ) {
+      throw new Error('Workshop Cloudflare Queue inventory is ambiguous');
+    }
+    observedIds.add(queue.queue_id);
+    observedNames.add(queue.queue_name);
+  }
+  return Object.freeze(payload.result);
+}
+
+type CloudflareQueueReadback = Readonly<{
+  discovery: z.output<typeof queueDiscoverySchema>;
+  resource: z.output<typeof queueResourceSchema>;
+  consumers: readonly z.output<typeof queueWorkerConsumerSchema>[];
+}>;
+
+async function readCloudflareQueue(
+  discovery: z.output<typeof queueDiscoverySchema>,
+  accountId: string,
+  apiToken: string,
+  fetchImplementation: FetchImplementation,
+): Promise<CloudflareQueueReadback> {
+  const queueId = encodeURIComponent(discovery.queue_id);
+  const [resourcePayload, consumersPayload] = await Promise.all([
+    cloudflareJson(
+      `queues/${queueId}`,
+      accountId,
+      apiToken,
+      fetchImplementation,
+    ),
+    cloudflareJson(
+      `queues/${queueId}/consumers`,
+      accountId,
+      apiToken,
+      fetchImplementation,
+    ),
+  ]);
+  return Object.freeze({
+    discovery,
+    resource: queueResourceResponseSchema.parse(resourcePayload).result,
+    consumers: Object.freeze(
+      queueConsumerListSchema.parse(consumersPayload).result,
+    ),
+  });
+}
+
+export async function readWorkshopRebaselineCloudflareQueueEvidence(
+  contract: WorkshopRebaselineCloudflareContract,
+  input: Readonly<{
+    accountId: string;
+    apiToken: string;
+  }>,
+  fetchImplementation: FetchImplementation = fetch,
+): Promise<WorkshopRebaselineCloudflareQueueEvidence> {
+  const accountId = accountIdSchema.parse(input.accountId);
+  const apiToken = apiTokenSchema.parse(input.apiToken);
+  const inventory = await listWorkshopCloudflareQueues(
+    accountId,
+    apiToken,
+    fetchImplementation,
+  );
+  const inventoryByName = new Map(inventory.map(
+    (queue) => [queue.queue_name, queue] as const,
+  ));
+  const selectedNames = contract.queues.flatMap(
+    ({ queueName, deadLetterQueueName }) => [queueName, deadLetterQueueName],
+  );
+  const counterpartNames = contract.counterpart.queues.flatMap(
+    ({ queueName, deadLetterQueueName }) => [queueName, deadLetterQueueName],
+  );
+  const discoveries = selectedNames.map((name) => {
+    const discovery = inventoryByName.get(name);
+    if (discovery === undefined) {
+      throw new Error('Workshop Cloudflare Queue resource identity is unresolved');
+    }
+    return discovery;
+  });
+  const readbacks = await Promise.all(discoveries.map(
+    (discovery) => readCloudflareQueue(
+      discovery,
+      accountId,
+      apiToken,
+      fetchImplementation,
+    ),
+  ));
+  const readbackByExpectedName = new Map(readbacks.map(
+    (readback, index) => [selectedNames[index]!, readback] as const,
+  ));
+  const selectedNameSet = new Set(selectedNames);
+  const counterpartNameSet = new Set(counterpartNames);
+  const selectedIds = new Set(discoveries.map(({ queue_id: id }) => id));
+  const counterpartIds = new Set(inventory.filter(
+    ({ queue_name: name }) => counterpartNameSet.has(name),
+  ).map(({ queue_id: id }) => id));
+  const environmentIsolated = contract.queues.length === workshopQueueLanes.length
+    && contract.counterpart.queues.length === workshopQueueLanes.length
+    && selectedNameSet.size === workshopQueueLanes.length * 2
+    && counterpartNameSet.size === workshopQueueLanes.length * 2
+    && selectedIds.size === workshopQueueLanes.length * 2
+    && selectedNames.every((name) => !counterpartNameSet.has(name))
+    && [...selectedIds].every((id) => !counterpartIds.has(id));
+  const lanes = contract.queues.map((queue) => {
+    const main = readbackByExpectedName.get(queue.queueName);
+    const deadLetter = readbackByExpectedName.get(queue.deadLetterQueueName);
+    if (main === undefined || deadLetter === undefined) {
+      throw new Error('Workshop Cloudflare Queue readback is incomplete');
+    }
+    const consumers = main.consumers.map((consumer) => Object.freeze({
+      id: consumer.consumer_id,
+      type: consumer.type,
+      queueName: consumer.queue_name,
+      workerName: consumer.script_name,
+      deadLetterQueueName: consumer.dead_letter_queue,
+      batchSize: consumer.settings.batch_size,
+      maxBatchTimeoutMilliseconds: consumer.settings.max_wait_time_ms,
+      maxRetries: consumer.settings.max_retries,
+      maxConcurrency: consumer.settings.max_concurrency,
+    }));
+    const consumer = consumers[0];
+    const readbackExact = main.discovery.queue_name === queue.queueName
+      && main.resource.queue_id === main.discovery.queue_id
+      && main.resource.queue_name === queue.queueName
+      && main.resource.settings.message_retention_period
+        === queue.messageRetentionPeriodSeconds
+      && main.resource.consumers_total_count === main.consumers.length
+      && main.consumers.length === 1
+      && consumer?.type === 'worker'
+      && consumer.queueName === queue.queueName
+      && consumer.workerName === contract.workerName
+      && consumer.deadLetterQueueName === queue.deadLetterQueueName
+      && consumer.batchSize === queue.consumer.maxBatchSize
+      && consumer.maxBatchTimeoutMilliseconds
+        === queue.consumer.maxBatchTimeoutSeconds * 1_000
+      && consumer.maxRetries === queue.consumer.maxRetries
+      && consumer.maxConcurrency === queue.consumer.maxConcurrency
+      && deadLetter.discovery.queue_name === queue.deadLetterQueueName
+      && deadLetter.resource.queue_id === deadLetter.discovery.queue_id
+      && deadLetter.resource.queue_name === queue.deadLetterQueueName
+      && deadLetter.resource.settings.message_retention_period
+        === queue.messageRetentionPeriodSeconds
+      && deadLetter.resource.consumers_total_count
+        === deadLetter.consumers.length
+      && deadLetter.consumers.length === 0;
+    return Object.freeze({
+      bindingName: queue.bindingName,
+      mainQueue: Object.freeze({
+        id: main.resource.queue_id,
+        name: main.resource.queue_name,
+        messageRetentionPeriodSeconds:
+          main.resource.settings.message_retention_period,
+        consumerCount: main.resource.consumers_total_count,
+      }),
+      deadLetterQueue: Object.freeze({
+        id: deadLetter.resource.queue_id,
+        name: deadLetter.resource.queue_name,
+        messageRetentionPeriodSeconds:
+          deadLetter.resource.settings.message_retention_period,
+        consumerCount: deadLetter.resource.consumers_total_count,
+      }),
+      consumers: Object.freeze(consumers),
+      readbackExact,
+    });
+  });
+  return Object.freeze({
+    readbackExact: environmentIsolated
+      && lanes.every(({ readbackExact }) => readbackExact),
+    environmentIsolated,
+    lanes: Object.freeze(lanes),
+  });
 }
 
 function encodeR2ObjectKey(key: string): string {
@@ -622,6 +1110,7 @@ export async function readWorkshopRebaselineCloudflareEvidence(
     publicationPayload,
     deploymentPayload,
     schedulesPayload,
+    queueEvidence,
   ] = await Promise.all([
     cloudflareJson('', accountId, apiToken, fetchImplementation),
     cloudflareJson(
@@ -682,6 +1171,11 @@ export async function readWorkshopRebaselineCloudflareEvidence(
       `workers/scripts/${encodeURIComponent(contract.workerName)}/schedules`,
       accountId,
       apiToken,
+      fetchImplementation,
+    ),
+    readWorkshopRebaselineCloudflareQueueEvidence(
+      contract,
+      { accountId, apiToken },
       fetchImplementation,
     ),
   ]);
@@ -745,6 +1239,9 @@ export async function readWorkshopRebaselineCloudflareEvidence(
   const hyperdriveBindings = settings.bindings.filter(
     (binding) => binding.type === 'hyperdrive',
   );
+  const queueBindings = settings.bindings.filter(
+    (binding) => binding.type === 'queue',
+  );
   const bindingsMatchContract = r2Bindings.length === 2
     && r2Bindings.some((binding) => (
       binding.name === 'WORKSHOP_PUBLIC_OBJECTS'
@@ -756,7 +1253,12 @@ export async function readWorkshopRebaselineCloudflareEvidence(
     ))
     && hyperdriveBindings.length === 1
     && hyperdriveBindings[0]?.name === 'WORKSHOP_DATABASE'
-    && hyperdriveBindings[0]?.id === contract.hyperdriveId;
+    && hyperdriveBindings[0]?.id === contract.hyperdriveId
+    && queueBindings.length === contract.queues.length
+    && contract.queues.every((queue) => queueBindings.some((binding) => (
+      binding.name === queue.bindingName
+      && binding.queue_name === queue.queueName
+    )));
   const workflowNames = workflows.map(({ name }) => name).sort();
   const expectedWorkflowNames = [
     contract.publicationWorkflowName,
@@ -770,6 +1272,7 @@ export async function readWorkshopRebaselineCloudflareEvidence(
     && JSON.stringify(workflowNames) === JSON.stringify(expectedWorkflowNames)
     && workflows.every(({ scriptName }) => scriptName === contract.workerName)
     && JSON.stringify(schedules) === JSON.stringify(contract.crons)
+    && queueEvidence.readbackExact
     && new Set(deploymentVersions.map(({ versionId }) => versionId)).size
       === deploymentVersions.length
     && deploymentVersions.reduce(
@@ -806,6 +1309,7 @@ export async function readWorkshopRebaselineCloudflareEvidence(
       compatible: deploymentCompatible,
       versions: Object.freeze(deploymentVersions),
     }),
+    queues: queueEvidence,
     schedules: Object.freeze(schedules),
     providerReadbackExact,
   });

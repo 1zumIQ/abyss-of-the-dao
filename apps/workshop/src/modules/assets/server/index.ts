@@ -41,11 +41,14 @@ export {
 } from './runtime';
 export {
   createWorkshopImageAssetService,
+  type WorkshopAttachedImageMutation,
+  type WorkshopBegunImageUploadMutation,
+  type WorkshopCleanupOutboxDeferrer,
   type CreateWorkshopImageAssetServiceOptions,
   type WorkshopImageAssetService,
+  type WorkshopImageCleanupResult,
   type WorkshopImageClock,
   type WorkshopImageIdGenerator,
-  type WorkshopImageMaintenanceBatchResult,
   type WorkshopImageNormalizer,
   type WorkshopImagePreviewRead,
   type WorkshopImageTransactionRunner,

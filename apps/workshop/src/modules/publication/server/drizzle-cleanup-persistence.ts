@@ -8,10 +8,7 @@ import {
   asc,
   count,
   eq,
-  exists,
   inArray,
-  lte,
-  or,
   sql,
 } from 'drizzle-orm';
 
@@ -34,7 +31,6 @@ import {
 
 import {
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
-  type PublicationCleanupClaim,
   type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
 import { decodePersistedPublicationFailure } from './canonical';
@@ -257,165 +253,163 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopPublicationCleanupRuntimePersistence<
     WorkshopDatabaseTransaction
   > = {
-    async claimWork(transaction, input) {
+    async claimBatch(transaction, input) {
       const claimedAt = new Date(input.claimedAt);
-      const dueFailedItem = exists(
-        transaction.select({ value: sql`1` }).from(workshopBlobCleanupItems).where(and(
-          eq(
-            workshopBlobCleanupItems.cleanupBatchId,
-            workshopBlobCleanupBatches.cleanupBatchId,
-          ),
-          or(
-            eq(workshopBlobCleanupItems.status, 'pending'),
-            eq(workshopBlobCleanupItems.status, 'deleting'),
-            and(
-              eq(workshopBlobCleanupItems.status, 'failed'),
-              lte(workshopBlobCleanupItems.nextAttemptAt, claimedAt),
-            ),
-          ),
-        )),
-      );
-      const candidateBatches = await transaction.select().from(
+      const [batch] = await transaction.select().from(
         workshopBlobCleanupBatches,
-      ).where(and(
-        eq(workshopBlobCleanupBatches.environment, input.environment),
-        or(
-          and(
-            eq(workshopBlobCleanupBatches.status, 'waiting_for_workflows'),
-            lte(workshopBlobCleanupBatches.updatedAt, new Date(input.pollBefore)),
-          ),
-          eq(workshopBlobCleanupBatches.status, 'pending'),
-          and(
-            eq(workshopBlobCleanupBatches.status, 'running'),
-            lte(workshopBlobCleanupBatches.updatedAt, new Date(input.staleBefore)),
-          ),
-          and(
-            eq(workshopBlobCleanupBatches.status, 'failed'),
-            sql`${workshopBlobCleanupBatches.failureEnvelope}
-              #>> '{data,retryable}' = 'true'`,
-            lte(workshopBlobCleanupBatches.updatedAt, new Date(input.retryBefore)),
-            dueFailedItem,
-          ),
-        ),
-      )).orderBy(
-        asc(workshopBlobCleanupBatches.updatedAt),
-        asc(workshopBlobCleanupBatches.cleanupBatchId),
-      ).limit(input.limit + 1).for('update', { skipLocked: true });
-
-      const claims: PublicationCleanupClaim[] = [];
-      let hasMore = candidateBatches.length > input.limit;
-      const batches = candidateBatches.slice(0, input.limit);
-      for (const batch of batches) {
-        if (batch.status === 'failed') {
-          try {
-            const persistedFailure = decodeFailureEnvelope(
-              batch.failureEnvelope,
-              batch.failureHash,
-            );
-            if (persistedFailure?.data.retryable !== true) continue;
-          } catch {
-            continue;
-          }
-        }
-        const claimTimestamp = new Date(Math.max(
-          claimedAt.getTime(),
-          batch.updatedAt.getTime() + 1,
-        ));
-        const itemRows = await transaction.select().from(
-          workshopBlobCleanupItems,
-        ).where(eq(
-          workshopBlobCleanupItems.cleanupBatchId,
-          batch.cleanupBatchId,
-        )).orderBy(asc(workshopBlobCleanupItems.ordinal)).for('update');
-        const unsafe = await batchIsUnsafe(
-          transaction,
-          batch,
-          itemRows.map(({ sourceObjectId }) => sourceObjectId),
+      ).where(eq(
+        workshopBlobCleanupBatches.cleanupBatchId,
+        input.cleanupBatchId,
+      )).for('update');
+      if (!batch) {
+        return Object.freeze({ kind: 'completed' });
+      }
+      if (batch.environment !== input.environment) {
+        throw new Error('Publication cleanup batch crosses an environment boundary');
+      }
+      if (batch.status === 'succeeded') {
+        return Object.freeze({ kind: 'completed' });
+      }
+      if (batch.status === 'failed') {
+        const persistedFailure = decodeFailureEnvelope(
+          batch.failureEnvelope,
+          batch.failureHash,
         );
-        const [claimedBatch] = await transaction.update(workshopBlobCleanupBatches).set({
-          ...(batch.status === 'waiting_for_workflows'
-            ? {}
-            : {
-                status: 'running' as const,
-                startedAt: batch.startedAt ?? claimTimestamp,
-                finishedAt: null,
-                failureEnvelope: null,
-                failureHash: null,
-              }),
-          // This timestamp is also the recovery fence. Persist an exact
-          // millisecond value so the JS Date round-trip cannot lose PG
-          // microseconds and make every later CAS miss.
+        if (persistedFailure === null) {
+          throw new TypeError('Failed publication cleanup batch has no failure identity');
+        }
+        if (persistedFailure.data.retryable !== true) {
+          return Object.freeze({ kind: 'terminal' });
+        }
+      }
+      if (
+        batch.status === 'running'
+        && batch.updatedAt > new Date(input.staleBefore)
+      ) {
+        return Object.freeze({
+          kind: 'lease_held',
+          retryAt: new Date(batch.updatedAt.getTime() + 5 * 60 * 1_000).toISOString(),
+        });
+      }
+
+      const itemRows = await transaction.select().from(
+        workshopBlobCleanupItems,
+      ).where(eq(
+        workshopBlobCleanupItems.cleanupBatchId,
+        batch.cleanupBatchId,
+      )).orderBy(asc(workshopBlobCleanupItems.ordinal)).for('update');
+      const unsafe = await batchIsUnsafe(
+        transaction,
+        batch,
+        itemRows.map(({ sourceObjectId }) => sourceObjectId),
+      );
+      const claimTimestamp = new Date(Math.max(
+        claimedAt.getTime(),
+        batch.updatedAt.getTime() + 1,
+      ));
+      if (unsafe) {
+        if (batch.status === 'waiting_for_workflows') {
+          throw new Error('Waiting publication cleanup has an unsafe live source identity');
+        }
+        const blocked = failureEnvelope(cleanupBlockedFailure);
+        const [settled] = await transaction.update(workshopBlobCleanupBatches).set({
+          status: 'failed',
+          startedAt: batch.startedAt ?? claimTimestamp,
+          finishedAt: claimTimestamp,
+          failureEnvelope: blocked.envelope,
+          failureHash: blocked.hash,
           updatedAt: claimTimestamp,
         }).where(eq(
           workshopBlobCleanupBatches.cleanupBatchId,
           batch.cleanupBatchId,
-        )).returning();
-        if (!claimedBatch) continue;
-        const claimUpdatedAt = iso(claimedBatch.updatedAt);
+        )).returning({ cleanupBatchId: workshopBlobCleanupBatches.cleanupBatchId });
+        if (!settled) throw new Error('Publication cleanup block settlement disappeared');
+        return Object.freeze({ kind: 'blocked', cleanupBatchId: batch.cleanupBatchId });
+      }
 
-        if (unsafe) {
-          if (claimedBatch.status === 'running') {
-            const blocked = failureEnvelope(cleanupBlockedFailure);
-            await transaction.update(workshopBlobCleanupBatches).set({
-              status: 'failed',
-              failureEnvelope: blocked.envelope,
-              failureHash: blocked.hash,
-              finishedAt: sql`greatest(statement_timestamp(),
-                ${workshopBlobCleanupBatches.updatedAt} + interval '1 microsecond')`,
-              updatedAt: sql`greatest(statement_timestamp(),
-                ${workshopBlobCleanupBatches.updatedAt} + interval '1 microsecond')`,
-            }).where(eq(
-              workshopBlobCleanupBatches.cleanupBatchId,
-              batch.cleanupBatchId,
-            ));
-          }
-          claims.push(Object.freeze({ kind: 'blocked', cleanupBatchId: batch.cleanupBatchId }));
-          continue;
+      if (batch.status === 'waiting_for_workflows') {
+        const [claimedBatch] = await transaction.update(workshopBlobCleanupBatches).set({
+          updatedAt: claimTimestamp,
+        }).where(eq(
+          workshopBlobCleanupBatches.cleanupBatchId,
+          batch.cleanupBatchId,
+        )).returning({ updatedAt: workshopBlobCleanupBatches.updatedAt });
+        if (!claimedBatch) throw new Error('Publication cleanup claim disappeared');
+        const candidateRuns = await transaction.select({
+          workflowRunId: workshopBlobCleanupRuns.workflowRunId,
+        }).from(workshopBlobCleanupRuns).where(and(
+          eq(workshopBlobCleanupRuns.cleanupBatchId, batch.cleanupBatchId),
+          eq(workshopBlobCleanupRuns.status, 'active'),
+        )).orderBy(asc(workshopBlobCleanupRuns.workflowRunId)).limit(
+          input.maxWorkflowRunsPerBatch + 1,
+        );
+        const hasMoreRuns = candidateRuns.length > input.maxWorkflowRunsPerBatch;
+        const runs = candidateRuns.slice(0, input.maxWorkflowRunsPerBatch);
+        if (runs.length === 0) {
+          throw new Error('Waiting publication cleanup batch has no active Workflow runs');
         }
-
-        if (claimedBatch.status === 'waiting_for_workflows') {
-          const candidateRuns = await transaction.select({
-            workflowRunId: workshopBlobCleanupRuns.workflowRunId,
-          }).from(workshopBlobCleanupRuns).where(and(
-            eq(workshopBlobCleanupRuns.cleanupBatchId, batch.cleanupBatchId),
-            eq(workshopBlobCleanupRuns.status, 'active'),
-          )).orderBy(asc(workshopBlobCleanupRuns.workflowRunId)).limit(
-            input.maxWorkflowRunsPerBatch + 1,
-          );
-          const hasMoreRuns = candidateRuns.length > input.maxWorkflowRunsPerBatch;
-          const runs = candidateRuns.slice(0, input.maxWorkflowRunsPerBatch);
-          hasMore ||= hasMoreRuns;
-          claims.push(Object.freeze({
-            kind: 'waiting',
-            cleanupBatchId: batch.cleanupBatchId,
-            claimUpdatedAt,
-            workflowRuns: Object.freeze(runs.map((run) => Object.freeze(run))),
-            hasMoreRuns,
-          }));
-          continue;
-        }
-
-        const dueRows = itemRows.filter((row) => dueItem(row, claimedAt));
-        const hasMoreItems = dueRows.length > input.maxItemsPerBatch;
-        hasMore ||= hasMoreItems;
-        const claimedItems: BlobCleanupItemDataV3[] = [];
-        for (const row of dueRows.slice(0, input.maxItemsPerBatch)) {
-          const claimedItem = destination(row) === null
-            ? row
-            : await moveToDeleting(transaction, row);
-          claimedItems.push(mapItem(claimedItem));
-        }
-        claims.push(Object.freeze({
-          kind: 'cleanup',
+        return Object.freeze({
+          kind: 'waiting',
           cleanupBatchId: batch.cleanupBatchId,
-          claimUpdatedAt,
-          items: Object.freeze(claimedItems),
-          hasMoreItems,
-        }));
+          claimUpdatedAt: iso(claimedBatch.updatedAt),
+          workflowRuns: Object.freeze(runs.map((run) => Object.freeze(run))),
+          hasMoreRuns,
+        });
+      }
+
+      const dueRows = itemRows.filter((row) => dueItem(row, claimedAt));
+      const futureRetryDates = itemRows.flatMap((row) => (
+        row.status === 'failed'
+        && row.nextAttemptAt !== null
+        && row.nextAttemptAt > claimedAt
+          ? [row.nextAttemptAt]
+          : []
+      ));
+      const nextAttemptAt = futureRetryDates.length === 0
+        ? null
+        : new Date(Math.min(...futureRetryDates.map((date) => date.getTime()))).toISOString();
+      if (batch.status === 'failed' && dueRows.length === 0 && nextAttemptAt !== null) {
+        return Object.freeze({ kind: 'not_due', nextAttemptAt });
+      }
+      if (
+        batch.status === 'failed'
+        && dueRows.length === 0
+        && itemRows.some(({ status }) => status !== 'deleted')
+      ) {
+        throw new Error('Retryable publication cleanup batch has no eligible item');
+      }
+
+      const [claimedBatch] = await transaction.update(workshopBlobCleanupBatches).set({
+        status: 'running',
+        startedAt: batch.startedAt ?? claimTimestamp,
+        finishedAt: null,
+        failureEnvelope: null,
+        failureHash: null,
+        // This timestamp is also the recovery fence. Persist an exact
+        // millisecond value so the JS Date round-trip cannot lose PG
+        // microseconds and make every later CAS miss.
+        updatedAt: claimTimestamp,
+      }).where(eq(
+        workshopBlobCleanupBatches.cleanupBatchId,
+        batch.cleanupBatchId,
+      )).returning({ updatedAt: workshopBlobCleanupBatches.updatedAt });
+      if (!claimedBatch) throw new Error('Publication cleanup claim disappeared');
+
+      const hasMoreItems = dueRows.length > input.maxItemsPerBatch;
+      const claimedItems: BlobCleanupItemDataV3[] = [];
+      for (const row of dueRows.slice(0, input.maxItemsPerBatch)) {
+        const claimedItem = destination(row) === null
+          ? row
+          : await moveToDeleting(transaction, row);
+        claimedItems.push(mapItem(claimedItem));
       }
       return Object.freeze({
-        claims: Object.freeze(claims),
-        hasMore,
+        kind: 'cleanup',
+        cleanupBatchId: batch.cleanupBatchId,
+        claimUpdatedAt: iso(claimedBatch.updatedAt),
+        items: Object.freeze(claimedItems),
+        hasMoreItems,
+        nextAttemptAt,
       });
     },
 
@@ -481,14 +475,16 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         input.cleanupBatchId,
         input.claimUpdatedAt,
       );
-      if (!batch) return false;
+      if (!batch) return 'fence_lost';
       const item = await loadLockedItem(
         transaction,
         input.cleanupBatchId,
         input.cleanupItemId,
       );
-      if (!item || item.attemptCount !== input.expectedAttemptCount) return false;
-      return !(await batchIsUnsafe(transaction, batch, [item.sourceObjectId]));
+      if (!item || item.attemptCount !== input.expectedAttemptCount) return 'fence_lost';
+      return await batchIsUnsafe(transaction, batch, [item.sourceObjectId])
+        ? 'blocked'
+        : 'deletable';
     },
 
     async freezeItemDestination(transaction, input) {
@@ -609,7 +605,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         input.cleanupBatchId,
         input.claimUpdatedAt,
       );
-      if (!batch) return false;
+      if (!batch) return 'fence_lost';
       const [deleted] = await transaction.select({ value: count() }).from(
         workshopBlobCleanupItems,
       ).where(and(
@@ -628,7 +624,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           updatedAt: sql`greatest(${new Date(input.completedAt)},
             ${workshopBlobCleanupBatches.updatedAt} + interval '1 microsecond')`,
         }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId));
-        return false;
+        return 'incomplete';
       }
       const [updated] = await transaction.update(workshopBlobCleanupBatches).set({
         status: 'succeeded',
@@ -641,7 +637,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId)).returning({
         cleanupBatchId: workshopBlobCleanupBatches.cleanupBatchId,
       });
-      return Boolean(updated);
+      return updated ? 'completed' : 'fence_lost';
     },
 
     async recordBatchFailure(transaction, input) {

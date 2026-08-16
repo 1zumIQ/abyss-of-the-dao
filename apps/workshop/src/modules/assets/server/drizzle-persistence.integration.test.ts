@@ -286,12 +286,16 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const generatedIds = [
         firstUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac372b2',
+        '019b1022-8a8e-7a86-96e8-3d458ac372b9',
         secondUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac372b4',
+        '019b1022-8a8e-7a86-96e8-3d458ac372ba',
         otherUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac372b6',
+        '019b1022-8a8e-7a86-96e8-3d458ac372bb',
         thirdUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac372b8',
+        '019b1022-8a8e-7a86-96e8-3d458ac372bc',
         '019b1022-8a8e-7a86-96e8-3d458ac372d1',
         '019b1022-8a8e-7a86-96e8-3d458ac372d2',
         '019b1022-8a8e-7a86-96e8-3d458ac372d3',
@@ -507,8 +511,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const ids = [
         uploadIntentId,
         privateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372a0',
         retryLeaseId,
         leaseId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372a1',
       ][Symbol.iterator]();
       const currentTime = new Date();
       const blob = createMemoryBlobPlatform();
@@ -582,7 +588,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     async () => {
       const source = Buffer.from([137]);
       let currentTime = new Date();
-      const ids = [uploadIntentId, privateObjectId, leaseId][Symbol.iterator]();
+      const ids = [
+        uploadIntentId,
+        privateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372a2',
+        leaseId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372a3',
+      ][Symbol.iterator]();
       const blob = createMemoryBlobPlatform();
       const service = createWorkshopImageAssetService({
         persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
@@ -604,10 +616,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
 
       currentTime = new Date(begun.data.expiresAt);
-      await expect(service.runExpiryBatch()).resolves.toEqual({
-        claimedCount: 1,
-        completedCount: 1,
-        failedCount: 0,
+      await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+        status: 'completed',
       });
 
       expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
@@ -639,9 +649,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const ids = [
         uploadIntentId,
         privateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372a3',
         leaseId,
         retryLeaseId,
         '019b1022-8a8e-7a86-96e8-3d458ac37021',
+        '019b1022-8a8e-7a86-96e8-3d458ac37022',
+        '019b1022-8a8e-7a86-96e8-3d458ac37023',
+        '019b1022-8a8e-7a86-96e8-3d458ac37024',
       ][Symbol.iterator]();
       const blob = createMemoryBlobPlatform();
       const service = createWorkshopImageAssetService({
@@ -713,16 +727,15 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(true);
 
       currentTime = new Date('2026-08-13T12:12:59.999Z');
-      await expect(service.runExpiryBatch()).resolves.toEqual({
-        claimedCount: 0,
-        completedCount: 0,
-        failedCount: 0,
+      await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+        status: 'not_due',
+        retryAt: new Date('2026-08-13T12:13:00.000Z'),
       });
       currentTime = new Date('2026-08-13T12:13:00.000Z');
-      await expect(service.runExpiryBatch()).resolves.toEqual({
-        claimedCount: 1,
-        completedCount: 1,
-        failedCount: 0,
+      await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+        status: 'retryable',
+        retryAt: new Date('2026-08-13T13:13:00.000Z'),
+        reason: 'continuation',
       });
       expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
       const duringReconciliation = await database.query<{
@@ -741,10 +754,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       });
 
       currentTime = new Date(cancelled.data.reservationReleaseAfter);
-      await expect(service.runExpiryBatch()).resolves.toEqual({
-        claimedCount: 1,
-        completedCount: 1,
-        failedCount: 0,
+      await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+        status: 'completed',
       });
       const afterReconciliation = await database.query<{
         intent_reserved_bytes: number;
@@ -780,18 +791,30 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       '019b1022-8a8e-7a86-96e8-3d458ac3700e',
       '019b1022-8a8e-7a86-96e8-3d458ac3700f',
       '019b1022-8a8e-7a86-96e8-3d458ac37010',
-      leaseId,
-      retryLeaseId,
-      assetId,
-      replayGeneratedAssetId,
       '019b1022-8a8e-7a86-96e8-3d458ac37011',
       '019b1022-8a8e-7a86-96e8-3d458ac37012',
       '019b1022-8a8e-7a86-96e8-3d458ac37013',
+      leaseId,
       '019b1022-8a8e-7a86-96e8-3d458ac37014',
       '019b1022-8a8e-7a86-96e8-3d458ac37016',
       '019b1022-8a8e-7a86-96e8-3d458ac37017',
       '019b1022-8a8e-7a86-96e8-3d458ac37018',
+      assetId,
+      '019b1022-8a8e-7a86-96e8-3d458ac37018',
       '019b1022-8a8e-7a86-96e8-3d458ac37019',
+      '019b1022-8a8e-7a86-96e8-3d458ac3701a',
+      replayGeneratedAssetId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3701b',
+      '019b1022-8a8e-7a86-96e8-3d458ac3701c',
+      '019b1022-8a8e-7a86-96e8-3d458ac3701d',
+      '019b1022-8a8e-7a86-96e8-3d458ac3701e',
+      '019b1022-8a8e-7a86-96e8-3d458ac3701f',
+      '019b1022-8a8e-7a86-96e8-3d458ac37020',
+      '019b1022-8a8e-7a86-96e8-3d458ac37021',
+      '019b1022-8a8e-7a86-96e8-3d458ac37022',
+      '019b1022-8a8e-7a86-96e8-3d458ac37023',
+      '019b1022-8a8e-7a86-96e8-3d458ac37024',
+      '019b1022-8a8e-7a86-96e8-3d458ac37025',
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
     const persistence = createDrizzleWorkshopImageAssetPersistence(draftUpdates);
@@ -833,7 +856,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       beginCommand,
-    ))).resolves.toEqual(begun);
+    ))).resolves.toEqual({ ...begun, expiryOutboxId: null });
     await expect(inTransaction((transaction) => service.beginUpload(
       otherActor,
       transaction,
@@ -1017,10 +1040,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ))).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_FOUND' } satisfies Partial<WorkshopImageError>);
 
     currentTime = new Date(attachmentTime.getTime() + 14 * 60 * 1_000);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: new Date(currentTime.getTime() + 60 * 60 * 1_000),
+      reason: 'continuation',
     });
     let rawLedger = await database.query<{
       state: string;
@@ -1048,18 +1071,22 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     await service.recordUploadCallback({ uploadIntentId });
     currentTime = new Date(currentTime.getTime() + 61 * 60 * 1_000);
     const staleCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37015';
-    const [staleCandidate] = await inTransaction((transaction) => (
-      persistence.claimExpiredUploads(transaction, {
+    const staleClaim = await inTransaction((transaction) => (
+      persistence.claimExpiredUpload(transaction, {
         environment: 'preview',
+        uploadIntentId,
         now: currentTime,
         cleanupLeaseId: staleCleanupLeaseId,
         cleanupLeaseExpiresAt: new Date(currentTime.getTime() + 5 * 60 * 1_000),
-        limit: 1,
+        gcOutboxId: '019b1022-8a8e-7a86-96e8-3d458ac37027',
       })
     ));
-    expect(staleCandidate).toMatchObject({
+    expect(staleClaim).toMatchObject({
+      status: 'claimed',
+      cleanup: {
       uploadIntentId,
       cleanupLeaseId: staleCleanupLeaseId,
+      },
     });
     await service.recordUploadCallback({ uploadIntentId });
     await expect(inTransaction((transaction) => persistence.completeExpiredUpload(
@@ -1070,19 +1097,17 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         completedAt: currentTime,
         nextAttemptAt: new Date(currentTime.getTime() + 60 * 60 * 1_000),
       },
-    ))).resolves.toBe(false);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    ))).resolves.toBeNull();
+    await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: new Date(currentTime.getTime() + 60 * 60 * 1_000),
+      reason: 'continuation',
     });
     expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
 
     currentTime = new Date(begun.data.expiresAt);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(uploadIntentId)).resolves.toEqual({
+      status: 'completed',
     });
     rawLedger = await database.query(`
       select i.state, i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
@@ -1124,10 +1149,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     });
 
     currentTime = new Date(Date.now() + 6 * 60 * 60 * 1_000);
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
+    await expect(service.runGcCleanup(privateObjectId)).resolves.toEqual({
+      status: 'terminal',
     });
     await database.query(`
       delete from workshop_draft_private_image_references
@@ -1142,16 +1165,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     currentTime = new Date(
       orphaned.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000 - 1,
     );
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
+    await expect(service.runGcCleanup(privateObjectId)).resolves.toEqual({
+      status: 'not_due',
+      retryAt: new Date(orphaned.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000),
     });
     currentTime = new Date(orphaned.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000);
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runGcCleanup(privateObjectId)).resolves.toEqual({
+      status: 'completed',
     });
     await expect(database.query<{
       state: string;
@@ -1172,6 +1192,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const readyClientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
     const readyNormalizationLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37304';
     const readyCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37305';
+    const readyExpiryOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37306';
+    const readyGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37307';
     const source = await sharp({
       create: {
         width: 4,
@@ -1184,8 +1206,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const ids = [
       readyUploadIntentId,
       readyPrivateObjectId,
+      readyExpiryOutboxId,
       readyNormalizationLeaseId,
+      readyGcOutboxId,
       readyCleanupLeaseId,
+      '019b1022-8a8e-7a86-96e8-3d458ac37308',
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
     const service = createWorkshopImageAssetService({
@@ -1209,6 +1234,22 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         },
       },
     ));
+    await expect(database.query<{
+      outbox_id: string;
+      topic: string;
+      aggregate_id: string;
+      available_at: Date;
+    }>(`
+      select outbox_id, topic, aggregate_id, available_at
+      from workshop_cleanup_outbox where outbox_id = $1
+    `, [readyExpiryOutboxId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        outbox_id: readyExpiryOutboxId,
+        topic: 'asset_expiry',
+        aggregate_id: readyUploadIntentId,
+        available_at: new Date(currentTime.getTime() + 13 * 60 * 1_000),
+      }],
+    });
     blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
     await service.recordUploadCallback({ uploadIntentId: readyUploadIntentId });
     const claim = await inTransaction((transaction) => service.claimNormalization(
@@ -1218,12 +1259,26 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await service.completeNormalization(claim);
+    await expect(database.query<{
+      outbox_id: string;
+      topic: string;
+      aggregate_id: string;
+      available_at: Date;
+    }>(`
+      select outbox_id, topic, aggregate_id, available_at
+      from workshop_cleanup_outbox where outbox_id = $1
+    `, [readyGcOutboxId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        outbox_id: readyGcOutboxId,
+        topic: 'asset_gc',
+        aggregate_id: readyPrivateObjectId,
+        available_at: new Date(currentTime.getTime() + 24 * 60 * 60 * 1_000),
+      }],
+    });
 
     currentTime = new Date(begun.data.expiresAt);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(readyUploadIntentId)).resolves.toEqual({
+      status: 'completed',
     });
     const [expired] = (await database.query<{
       state: string;
@@ -1260,14 +1315,22 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const skippedCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37206';
     const retryCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37207';
     const finalCleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37208';
+    const expiryOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37209';
+    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac3720a';
     const ids = [
       failedUploadIntentId,
       failedPrivateObjectId,
+      expiryOutboxId,
       normalizationLeaseId,
+      gcOutboxId,
       firstCleanupLeaseId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3720b',
       skippedCleanupLeaseId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3720c',
       retryCleanupLeaseId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3720d',
       finalCleanupLeaseId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3720e',
     ][Symbol.iterator]();
     let currentTime = new Date(Date.now() - 1_000);
     const blob = createMemoryBlobPlatform();
@@ -1314,10 +1377,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
 
     currentTime = new Date(currentTime.getTime() + 14 * 60 * 1_000);
     blob.failNextDelete();
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 0,
-      failedCount: 1,
+    await expect(service.runExpiryCleanup(failedUploadIntentId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: new Date(currentTime.getTime() + 60 * 1_000),
+      reason: 'provider_failure',
     });
     const failed = await database.query<{
       state: string;
@@ -1342,17 +1405,16 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(failed.rows[0]!.cleanup_next_attempt_at.getTime()).toBe(
       currentTime.getTime() + 60 * 1_000,
     );
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(failedUploadIntentId)).resolves.toEqual({
+      status: 'not_due',
+      retryAt: failed.rows[0]!.cleanup_next_attempt_at,
     });
 
     currentTime = new Date(failed.rows[0]!.cleanup_next_attempt_at);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(failedUploadIntentId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: new Date(currentTime.getTime() + 60 * 60 * 1_000),
+      reason: 'continuation',
     });
     expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
     const swept = await database.query<{
@@ -1381,10 +1443,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(swept.rows[0]!.cleanup_next_attempt_at).not.toBeNull();
 
     currentTime = new Date(failed.rows[0]!.expires_at);
-    await expect(service.runExpiryBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(failedUploadIntentId)).resolves.toEqual({
+      status: 'completed',
     });
     await expect(database.query(`
       select i.reserved_bytes, i.raw_deleted_at, i.raw_reconciled_at,
@@ -1409,12 +1469,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const nearExpiryLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
     const secondLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
     const cleanupLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37106';
+    const abandoningGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac3710e';
     const earlyGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37107';
     const firstGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37108';
     const reconcileGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac37109';
     const finalGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710a';
     const afterHorizonGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710b';
-    const reconciliationGcLeaseId = '019b1022-8a8e-7a86-96e8-3d458ac3710c';
     const source = await sharp({
       create: {
         width: 5,
@@ -1427,15 +1487,17 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const ids = [
       secondUploadIntentId,
       secondPrivateObjectId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3710d',
       nearExpiryLeaseId,
       secondLeaseId,
       cleanupLeaseId,
+      abandoningGcOutboxId,
+      '019b1022-8a8e-7a86-96e8-3d458ac3710f',
       earlyGcLeaseId,
       firstGcLeaseId,
       reconcileGcLeaseId,
       finalGcLeaseId,
       afterHorizonGcLeaseId,
-      reconciliationGcLeaseId,
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
     const service = createWorkshopImageAssetService({
@@ -1489,10 +1551,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     await pausedPut.started;
 
     currentTime = expiresAt;
-    expect(await service.runExpiryBatch()).toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    expect(await service.runExpiryCleanup(secondUploadIntentId)).toEqual({
+      status: 'completed',
     });
     const abandoning = await database.query<{
       pathname: string;
@@ -1501,20 +1561,29 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       reserved: bigint;
       usage_reserved: bigint;
       pending_delete_at: Date;
+      gc_outbox_id: string;
+      gc_available_at: Date;
     }>(`
       select o.pathname, o.state as object_state, o.pending_delete_at,
         i.raw_deleted_at, i.reserved_bytes as reserved,
-        u.private_blob_reserved_bytes as usage_reserved
+        u.private_blob_reserved_bytes as usage_reserved,
+        x.outbox_id as gc_outbox_id, x.available_at as gc_available_at
       from workshop_image_upload_intents i
       join workshop_private_image_objects o on o.private_object_id = i.private_object_id
       join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+      join workshop_cleanup_outbox x
+        on x.aggregate_id = o.private_object_id and x.topic = 'asset_gc'
       where i.upload_intent_id = $1
     `, [secondUploadIntentId], { rowMode: 'object' });
     expect(abandoning.rows[0]).toMatchObject({
       object_state: 'abandoning',
       reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       usage_reserved: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      gc_outbox_id: abandoningGcOutboxId,
     });
+    expect(abandoning.rows[0]!.gc_available_at).toEqual(new Date(
+      abandoning.rows[0]!.pending_delete_at.getTime() + 3 * 60 * 1_000,
+    ));
     expect(abandoning.rows[0]!.raw_deleted_at).not.toBeNull();
     expect(blob.has(abandoning.rows[0]!.pathname)).toBe(false);
     const permitsAfterExpiry = await database.query<{
@@ -1533,10 +1602,9 @@ describe('Drizzle Workshop managed image lifecycle', () => {
 
     const abandoningAt = new Date(abandoning.rows[0]!.pending_delete_at);
     currentTime = new Date(abandoningAt.getTime() + 3 * 60 * 1_000 - 1);
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
+    await expect(service.runGcCleanup(secondPrivateObjectId)).resolves.toEqual({
+      status: 'not_due',
+      retryAt: new Date(abandoningAt.getTime() + 3 * 60 * 1_000),
     });
     expect(blob.has(abandoning.rows[0]!.pathname)).toBe(true);
 
@@ -1550,10 +1618,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       where private_object_id = $1
     `, [secondPrivateObjectId, currentTime]);
     blob.failNextDelete();
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 0,
-      failedCount: 1,
+    await expect(service.runGcCleanup(secondPrivateObjectId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: reconciliationHorizon,
+      reason: 'provider_failure',
     });
     const [failedNearHorizon] = (await database.query<{
       state: string;
@@ -1574,10 +1642,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
 
     currentTime = new Date(reconciliationHorizon.getTime() + 1);
     blob.failNextDelete();
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 0,
-      failedCount: 1,
+    await expect(service.runGcCleanup(secondPrivateObjectId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: reconciliationHorizon,
+      reason: 'provider_failure',
     });
     const [failedAfterHorizon] = (await database.query<{
       delete_attempt_count: number;
@@ -1590,10 +1658,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(failedAfterHorizon!.delete_attempt_count).toBe(12);
     expect(failedAfterHorizon!.delete_next_attempt_at).toEqual(reconciliationHorizon);
 
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service.runGcCleanup(secondPrivateObjectId)).resolves.toEqual({
+      status: 'completed',
     });
     const [reconciled] = (await database.query<{
       state: string;
@@ -1619,10 +1685,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       private_blob_reserved_bytes: 0,
     });
     expect(reconciled!.reconciled_at).not.toBeNull();
-    await expect(service.runGcBatch()).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
+    await expect(service.runGcCleanup(secondPrivateObjectId)).resolves.toEqual({
+      status: 'terminal',
     });
   }, 30_000);
 
@@ -1642,18 +1706,30 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37506';
       const thirdUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37509';
       const thirdPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3750a';
+      const firstGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac3750c';
+      const replacementGcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37515';
       const generatedIds = [
         firstUploadIntentId,
         firstPrivateObjectId,
         '019b1022-8a8e-7a86-96e8-3d458ac37503',
         '019b1022-8a8e-7a86-96e8-3d458ac37504',
+        firstGcOutboxId,
+        '019b1022-8a8e-7a86-96e8-3d458ac3750d',
+        '019b1022-8a8e-7a86-96e8-3d458ac3750e',
         generatedCoverAssetId,
+        '019b1022-8a8e-7a86-96e8-3d458ac3750f',
         secondUploadIntentId,
         '019b1022-8a8e-7a86-96e8-3d458ac37507',
         '019b1022-8a8e-7a86-96e8-3d458ac37508',
+        '019b1022-8a8e-7a86-96e8-3d458ac37510',
+        '019b1022-8a8e-7a86-96e8-3d458ac37511',
+        '019b1022-8a8e-7a86-96e8-3d458ac37512',
         thirdUploadIntentId,
         thirdPrivateObjectId,
         '019b1022-8a8e-7a86-96e8-3d458ac3750b',
+        '019b1022-8a8e-7a86-96e8-3d458ac37513',
+        '019b1022-8a8e-7a86-96e8-3d458ac37514',
+        replacementGcOutboxId,
       ][Symbol.iterator]();
       const clientRequestIds = [
         '019b1022-8a8e-7a86-96e8-3d458ac37601',
@@ -1712,6 +1788,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
 
       const firstCoverUpload = await prepareReady('cover');
       expect(firstCoverUpload).toBe(firstUploadIntentId);
+      await database.query(
+        'delete from workshop_cleanup_outbox where outbox_id = $1',
+        [firstGcOutboxId],
+      );
       await expect(database.query(`
         update workshop_image_upload_intents set purpose = 'asset'
         where upload_intent_id = $1
@@ -1810,6 +1890,25 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         assetId: created.data.assetId,
         revision: 2,
       });
+      expect(replaced.gcOutboxId).toBe(replacementGcOutboxId);
+      const [replacedObject] = (await database.query<{
+        reference_count: number;
+        unreferenced_at: Date;
+        outbox_id: string;
+        available_at: Date;
+      }>(`
+        select o.reference_count, o.unreferenced_at, x.outbox_id, x.available_at
+        from workshop_private_image_objects o
+        join workshop_cleanup_outbox x on x.aggregate_id = o.private_object_id
+        where o.private_object_id = $1 and x.topic = 'asset_gc'
+      `, [firstPrivateObjectId], { rowMode: 'object' })).rows;
+      expect(replacedObject).toMatchObject({
+        reference_count: 0,
+        outbox_id: replacementGcOutboxId,
+        available_at: new Date(
+          replacedObject!.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000,
+        ),
+      });
       await expect(database.query<{
         private_object_id: string;
       }>(`
@@ -1854,8 +1953,11 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         },
         references,
       ))).resolves.toMatchObject({
-        assetId: created.data.assetId,
-        revision: 3,
+        response: {
+          assetId: created.data.assetId,
+          revision: 3,
+        },
+        cleanupOutboxIds: [],
       });
       const loaded = await inTransaction((transaction) => authoring.getDraft(
         actor,

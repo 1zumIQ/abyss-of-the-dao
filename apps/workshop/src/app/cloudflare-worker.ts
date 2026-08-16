@@ -5,10 +5,18 @@ import {
   runWorkshopScheduledMaintenance,
 } from '#workshop/provider/scheduled-maintenance';
 import {
+  getWorkshopImageAssetMaintenanceService,
+} from '@/app/workshop/api/_lib/image-asset-runtime';
+import {
+  getWorkshopPublicationCleanupService,
+} from '@/modules/publication/server/cleanup-runtime';
+import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import {
+  routeWorkshopCleanupQueueBatch,
+} from '@/platform/providers/cloudflare/cleanup-consumers';
 
 export {
   WorkshopReleasePublicationWorkflow,
@@ -23,19 +31,20 @@ const workshopCloudflareHandler = {
     return handler.fetch(request, workerEnv, context);
   },
 
-  async scheduled(controller) {
+  async scheduled(controller, workerEnv) {
     registerWorkshopObservability();
-    try {
-      await runWorkshopScheduledMaintenance(controller.scheduledTime);
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        level: 'error',
-        boundary: 'scheduled',
-        subsystem: 'monitoring',
-        operation: 'run_scheduled_maintenance',
-      });
-      throw error;
-    }
+    await runWorkshopScheduledMaintenance(
+      controller.scheduledTime,
+      workerEnv.DAOYUAN_ENVIRONMENT,
+    );
+  },
+
+  async queue(batch, workerEnv) {
+    registerWorkshopObservability();
+    await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
+      getAssetService: getWorkshopImageAssetMaintenanceService,
+      getPublicationService: getWorkshopPublicationCleanupService,
+    });
   },
 } satisfies ExportedHandler<CloudflareEnv>;
 

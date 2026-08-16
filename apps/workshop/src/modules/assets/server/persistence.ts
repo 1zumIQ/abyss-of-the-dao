@@ -38,6 +38,12 @@ export type PersistedUploadIntent = Readonly<{
   expiresAt: Date;
 }>;
 
+export type PersistedUploadReservation = Readonly<{
+  intent: PersistedUploadIntent;
+  /** Present only when this transaction created the first durable expiry handoff. */
+  expiryOutboxId: string | null;
+}>;
+
 export type BeginImageUploadRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
@@ -52,6 +58,7 @@ export type BeginImageUploadRecord = Readonly<{
   createdAt: Date;
   uploadTokenExpiresAt: Date;
   expiresAt: Date;
+  expiryOutboxId: string;
 }>;
 
 export type AuthorizeImageUploadRecord = Readonly<{
@@ -178,12 +185,25 @@ export type FinalizeImageNormalizationRecord = Readonly<{
   blobUrl: string;
   etag: string;
   completedAt: Date;
+  gcOutboxId: string;
+}>;
+
+export type FinalizedImageNormalization = Readonly<{
+  metadata: NormalizedPrivateImageMetadata;
+  /** The exact GC handoff created with the zero-reference active object. */
+  gcOutboxId: string | null;
 }>;
 
 export type FailImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   failureCode: WorkshopImageErrorCode;
   failedAt: Date;
+  gcOutboxId: string;
+}>;
+
+export type FailedImageNormalization = Readonly<{
+  /** Present when this transition established an abandoning GC lifecycle. */
+  gcOutboxId: string | null;
 }>;
 
 export type AttachImageRecord = Readonly<{
@@ -197,12 +217,19 @@ export type AttachImageRecord = Readonly<{
     | Readonly<{ kind: 'replace'; assetId: string }>;
   mutationFingerprint: string;
   attachedAt: Date;
+  gcOutboxId: string;
 }>;
 
 export type AttachedImage = Readonly<{
   draftId: string;
   assetId: string;
   revision: number;
+}>;
+
+export type PersistedAttachedImage = Readonly<{
+  attachment: AttachedImage;
+  /** Present only when replacement left the previous object finally unreferenced. */
+  gcOutboxId: string | null;
 }>;
 
 export type PrivateImagePreviewDescriptor = Readonly<{
@@ -244,7 +271,7 @@ export type GetDraftAssetPreviewRecord = Readonly<{
 
 export type ExpiredUploadCleanup = Readonly<{
   uploadIntentId: string;
-  cleanupLeaseId: string | null;
+  cleanupLeaseId: string;
   cleanupAttemptCount: number;
   ownerProfileId: string;
   quarantinePathname: ServerOwnedBlobPathname;
@@ -255,13 +282,29 @@ export type ExpiredUploadCleanup = Readonly<{
   }> | null;
 }>;
 
-export type ClaimExpiredUploadsRecord = Readonly<{
+export type ClaimExpiredUploadRecord = Readonly<{
   environment: 'preview' | 'production';
+  uploadIntentId: string;
   now: Date;
   cleanupLeaseId: string;
   cleanupLeaseExpiresAt: Date;
-  limit: number;
+  gcOutboxId: string;
 }>;
+
+export type WorkshopImageCleanupSettlement =
+  | Readonly<{ status: 'completed' }>
+  | Readonly<{ status: 'retryable'; retryAt: Date }>;
+
+export type ExpiredUploadClaimResult =
+  | Readonly<{
+      status: 'claimed';
+      cleanup: ExpiredUploadCleanup;
+      gcOutboxId: string | null;
+    }>
+  | Readonly<{ status: 'completed'; gcOutboxId: string | null }>
+  | Readonly<{ status: 'terminal' }>
+  | Readonly<{ status: 'not_due'; retryAt: Date }>
+  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
 
 export type CompleteExpiredUploadRecord = Readonly<{
   uploadIntentId: string;
@@ -290,13 +333,17 @@ export type PrivateImageGcClaim = Readonly<{
 
 export type ClaimPrivateImageGcRecord = Readonly<{
   environment: 'preview' | 'production';
+  privateObjectId: string;
   now: Date;
-  orphanedBefore: Date;
-  abandoningBefore: Date;
   leaseId: string;
   leaseExpiresAt: Date;
-  limit: number;
 }>;
+
+export type PrivateImageGcClaimResult =
+  | Readonly<{ status: 'claimed'; cleanup: PrivateImageGcClaim }>
+  | Readonly<{ status: 'terminal' }>
+  | Readonly<{ status: 'not_due'; retryAt: Date }>
+  | Readonly<{ status: 'lease_held'; retryAt: Date }>;
 
 export type CompletePrivateImageGcRecord = Readonly<{
   privateObjectId: string;
@@ -317,7 +364,7 @@ export interface WorkshopImageAssetPersistence<Transaction> {
   beginUpload(
     transaction: Transaction,
     record: BeginImageUploadRecord,
-  ): Promise<WorkshopImagePersistenceResult<PersistedUploadIntent>>;
+  ): Promise<WorkshopImagePersistenceResult<PersistedUploadReservation>>;
   authorizeUpload(
     transaction: Transaction,
     record: AuthorizeImageUploadRecord,
@@ -356,15 +403,15 @@ export interface WorkshopImageAssetPersistence<Transaction> {
   finalizeNormalization(
     transaction: Transaction,
     record: FinalizeImageNormalizationRecord,
-  ): Promise<WorkshopImagePersistenceResult<NormalizedPrivateImageMetadata>>;
+  ): Promise<WorkshopImagePersistenceResult<FinalizedImageNormalization>>;
   failNormalization(
     transaction: Transaction,
     record: FailImageNormalizationRecord,
-  ): Promise<WorkshopImagePersistenceResult<void>>;
+  ): Promise<WorkshopImagePersistenceResult<FailedImageNormalization>>;
   attachImage(
     transaction: Transaction,
     record: AttachImageRecord,
-  ): Promise<WorkshopImagePersistenceResult<AttachedImage>>;
+  ): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage>>;
   getPreviewDescriptor(
     transaction: Transaction,
     record: GetPrivateImagePreviewRecord,
@@ -373,28 +420,28 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: GetDraftAssetPreviewRecord,
   ): Promise<WorkshopImagePersistenceResult<DraftAssetPreviewDescriptor>>;
-  claimExpiredUploads(
+  claimExpiredUpload(
     transaction: Transaction,
-    record: ClaimExpiredUploadsRecord,
-  ): Promise<readonly ExpiredUploadCleanup[]>;
+    record: ClaimExpiredUploadRecord,
+  ): Promise<ExpiredUploadClaimResult>;
   completeExpiredUpload(
     transaction: Transaction,
     record: CompleteExpiredUploadRecord,
-  ): Promise<boolean>;
+  ): Promise<WorkshopImageCleanupSettlement | null>;
   failExpiredUpload(
     transaction: Transaction,
     record: FailExpiredUploadRecord,
-  ): Promise<boolean>;
+  ): Promise<WorkshopImageCleanupSettlement | null>;
   claimPrivateImageGc(
     transaction: Transaction,
     record: ClaimPrivateImageGcRecord,
-  ): Promise<readonly PrivateImageGcClaim[]>;
+  ): Promise<PrivateImageGcClaimResult>;
   completePrivateImageGc(
     transaction: Transaction,
     record: CompletePrivateImageGcRecord,
-  ): Promise<boolean>;
+  ): Promise<WorkshopImageCleanupSettlement | null>;
   failPrivateImageGc(
     transaction: Transaction,
     record: FailPrivateImageGcRecord,
-  ): Promise<boolean>;
+  ): Promise<WorkshopImageCleanupSettlement | null>;
 }

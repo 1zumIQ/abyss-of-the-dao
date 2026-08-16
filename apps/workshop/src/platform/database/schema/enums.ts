@@ -129,6 +129,11 @@ export const workshopBlobCleanupRunStatus = pgEnum(
   ['active', 'terminal'],
 );
 
+export const workshopCleanupOutboxTopic = pgEnum(
+  'workshop_cleanup_outbox_topic',
+  ['asset_expiry', 'asset_gc', 'publication_cleanup'],
+);
+
 export const workshopRegistryRequestKind = pgEnum(
   'workshop_registry_request_kind',
   [

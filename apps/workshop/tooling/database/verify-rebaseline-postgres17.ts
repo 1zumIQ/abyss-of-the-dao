@@ -751,7 +751,10 @@ select
     || operatorRuntimeCatalogSha256
       !== workshopDatabaseRuntimeCatalogManifestSha256
   ) {
-    throw new Error('Operator reset and reapply did not reach the target catalog');
+    throw new Error(
+      'Operator reset and reapply did not reach the target catalog: '
+      + `catalog=${operatorCatalogSha256}, runtime=${operatorRuntimeCatalogSha256}`,
+    );
   }
   const operatorWriteGuards = await verifyOperatorWriteGuards(containerId);
 

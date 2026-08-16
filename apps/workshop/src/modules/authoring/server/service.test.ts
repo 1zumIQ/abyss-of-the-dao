@@ -134,15 +134,22 @@ function persistenceWith(
     mutateAsset: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
       async () => ({ ok: false as const, code: 'ASSET_NOT_FOUND' as const }),
     ),
+    schedulePrivateImageGcHandoffs: vi.fn<
+      WorkshopAuthoringPersistence<typeof transaction>['schedulePrivateImageGcHandoffs']
+    >(async (_transaction, records) => records.map(record => record.outboxId)),
     deleteUnpublishedPackage: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
         ok: true as const,
         value: {
-          packageRecordId: record.packageRecordId,
-          releasedSlug: true,
-          reclaimedDraftBytes: 128,
-          cleanupBatchIds: [],
+          response: {
+            packageRecordId: record.packageRecordId,
+            releasedSlug: true,
+            reclaimedDraftBytes: 128,
+            cleanupBatchIds: [],
+          },
+          cleanupOutboxId: null,
+          gcHandoffs: [],
         },
       })),
     ...overrides,
@@ -308,15 +315,20 @@ describe('Workshop authoring service', () => {
     >(async (_transaction, record) => ({
       ok: true,
       value: {
-        packageRecordId: record.packageRecordId,
-        releasedSlug: true,
-        reclaimedDraftBytes: 256,
-        cleanupBatchIds: [record.cleanupBatchId],
+        response: {
+          packageRecordId: record.packageRecordId,
+          releasedSlug: true,
+          reclaimedDraftBytes: 256,
+          cleanupBatchIds: [record.cleanupBatchId],
+        },
+        cleanupOutboxId: record.cleanupOutboxId,
+        gcHandoffs: [],
       },
     }));
+    const generatedIds = [ids[1], ids[2]][Symbol.iterator]();
     const service = createWorkshopAuthoringService(
       persistenceWith({ deleteUnpublishedPackage }),
-      () => ids[1],
+      () => generatedIds.next().value!,
       () => ids[2],
       () => new Date('2026-07-19T01:00:00.000Z'),
     );
@@ -324,11 +336,15 @@ describe('Workshop authoring service', () => {
     await expect(service.deleteUnpublishedPackage(actor, transaction, {
       schemaVersion: 1,
       data: { packageRecordId: ids[0] },
-    })).resolves.toMatchObject({ cleanupBatchIds: [ids[1]] });
+    })).resolves.toEqual({
+      response: expect.objectContaining({ cleanupBatchIds: [ids[1]] }),
+      cleanupOutboxIds: [ids[2]],
+    });
     expect(deleteUnpublishedPackage).toHaveBeenCalledWith(transaction, {
       actor,
       packageRecordId: ids[0],
       cleanupBatchId: ids[1],
+      cleanupOutboxId: ids[2],
       requestedAt: '2026-07-19T01:00:00.000Z',
     });
   });
@@ -597,10 +613,13 @@ describe('Workshop authoring service', () => {
         value: {
           draftId: record.draftId,
           assetId: record.assetId,
-          path: record.operation.kind === 'rename' ? record.operation.path : 'assets/snow.webp',
+          path: record.operation.kind === 'rename'
+            ? record.operation.path
+            : 'assets/snow.webp',
           revision: record.expectedRevision + 1,
           changed: true,
           payloadBytes: 640,
+          gcHandoffs: [],
         },
       }),
     );

@@ -1,0 +1,207 @@
+import 'server-only';
+
+import {
+  assetExpiryMessageCodec,
+  assetGcMessageCodec,
+  publicationCleanupMessageCodec,
+  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
+  type WorkshopCleanupOutboxTopic,
+} from '@/modules/cleanup/domain';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import { workshopCleanupOutbox } from '@/platform/database/schema';
+import { and, asc, eq } from 'drizzle-orm';
+
+export { WORKSHOP_CLEANUP_OUTBOX_TOPICS };
+export type { WorkshopCleanupOutboxTopic };
+
+export type WorkshopCleanupOutboxRow = typeof workshopCleanupOutbox.$inferSelect;
+
+export type WorkshopCleanupOutboxScheduleResult = Readonly<{
+  outboxId: string;
+  created: boolean;
+}>;
+
+type ScheduleOutboxInput = Readonly<{
+  outboxId: string;
+  topic: WorkshopCleanupOutboxTopic;
+  aggregateId: string;
+  payload: unknown;
+  availableAt: Date;
+}>;
+
+function assertOutboxPayload(row: Readonly<Pick<
+  WorkshopCleanupOutboxRow,
+  'outboxId' | 'topic' | 'aggregateId' | 'payload'
+>>): void {
+  switch (row.topic) {
+    case 'asset_expiry': {
+      const message = assetExpiryMessageCodec.decode(row.payload);
+      if (
+        message.data.outboxId !== row.outboxId
+        || message.data.uploadIntentId !== row.aggregateId
+      ) {
+        throw new Error('Asset expiry Outbox identity is inconsistent');
+      }
+      return;
+    }
+    case 'asset_gc': {
+      const message = assetGcMessageCodec.decode(row.payload);
+      if (
+        message.data.outboxId !== row.outboxId
+        || message.data.privateObjectId !== row.aggregateId
+      ) {
+        throw new Error('Asset GC Outbox identity is inconsistent');
+      }
+      return;
+    }
+    case 'publication_cleanup': {
+      const message = publicationCleanupMessageCodec.decode(row.payload);
+      if (
+        message.data.outboxId !== row.outboxId
+        || message.data.cleanupBatchId !== row.aggregateId
+      ) {
+        throw new Error('Publication cleanup Outbox identity is inconsistent');
+      }
+      return;
+    }
+  }
+}
+
+export function decodeWorkshopCleanupOutboxPayload(
+  row: Readonly<Pick<
+    WorkshopCleanupOutboxRow,
+    'outboxId' | 'topic' | 'aggregateId' | 'payload'
+  >>,
+): unknown {
+  assertOutboxPayload(row);
+  return row.payload;
+}
+
+async function scheduleOutbox(
+  transaction: WorkshopDatabaseTransaction,
+  input: ScheduleOutboxInput,
+): Promise<WorkshopCleanupOutboxScheduleResult> {
+  const [inserted] = await transaction.insert(workshopCleanupOutbox).values({
+    outboxId: input.outboxId,
+    topic: input.topic,
+    aggregateId: input.aggregateId,
+    payload: input.payload,
+    availableAt: input.availableAt,
+  }).onConflictDoNothing({
+    target: [workshopCleanupOutbox.topic, workshopCleanupOutbox.aggregateId],
+  }).returning({ outboxId: workshopCleanupOutbox.outboxId });
+  if (inserted) {
+    return Object.freeze({ outboxId: inserted.outboxId, created: true });
+  }
+
+  const [existing] = await transaction.select({
+    outboxId: workshopCleanupOutbox.outboxId,
+    topic: workshopCleanupOutbox.topic,
+    aggregateId: workshopCleanupOutbox.aggregateId,
+    payload: workshopCleanupOutbox.payload,
+  }).from(workshopCleanupOutbox).where(and(
+    eq(workshopCleanupOutbox.topic, input.topic),
+    eq(workshopCleanupOutbox.aggregateId, input.aggregateId),
+  )).limit(1);
+  if (!existing) {
+    throw new Error('Workshop cleanup Outbox conflict disappeared');
+  }
+  assertOutboxPayload(existing);
+  return Object.freeze({ outboxId: existing.outboxId, created: false });
+}
+
+export function scheduleAssetExpiryCleanup(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    outboxId: string;
+    uploadIntentId: string;
+    availableAt: Date;
+  }>,
+): Promise<WorkshopCleanupOutboxScheduleResult> {
+  const payload = assetExpiryMessageCodec.encode({
+    outboxId: input.outboxId,
+    uploadIntentId: input.uploadIntentId,
+  });
+  return scheduleOutbox(transaction, {
+    outboxId: input.outboxId,
+    topic: 'asset_expiry',
+    aggregateId: input.uploadIntentId,
+    payload,
+    availableAt: input.availableAt,
+  });
+}
+
+export function scheduleAssetGcCleanup(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    outboxId: string;
+    privateObjectId: string;
+    availableAt: Date;
+  }>,
+): Promise<WorkshopCleanupOutboxScheduleResult> {
+  const payload = assetGcMessageCodec.encode({
+    outboxId: input.outboxId,
+    privateObjectId: input.privateObjectId,
+  });
+  return scheduleOutbox(transaction, {
+    outboxId: input.outboxId,
+    topic: 'asset_gc',
+    aggregateId: input.privateObjectId,
+    payload,
+    availableAt: input.availableAt,
+  });
+}
+
+export function schedulePublicationCleanup(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    outboxId: string;
+    cleanupBatchId: string;
+    availableAt: Date;
+  }>,
+): Promise<WorkshopCleanupOutboxScheduleResult> {
+  const payload = publicationCleanupMessageCodec.encode({
+    outboxId: input.outboxId,
+    cleanupBatchId: input.cleanupBatchId,
+  });
+  return scheduleOutbox(transaction, {
+    outboxId: input.outboxId,
+    topic: 'publication_cleanup',
+    aggregateId: input.cleanupBatchId,
+    payload,
+    availableAt: input.availableAt,
+  });
+}
+
+export async function readWorkshopCleanupOutbox(
+  transaction: WorkshopDatabaseTransaction,
+  outboxId: string,
+): Promise<WorkshopCleanupOutboxRow | null> {
+  const [row] = await transaction.select().from(workshopCleanupOutbox).where(
+    eq(workshopCleanupOutbox.outboxId, outboxId),
+  ).limit(1);
+  return row ?? null;
+}
+
+export function readWorkshopCleanupOutboxPage(
+  transaction: WorkshopDatabaseTransaction,
+  topic: WorkshopCleanupOutboxTopic,
+  limit: number,
+): Promise<readonly WorkshopCleanupOutboxRow[]> {
+  return transaction.select().from(workshopCleanupOutbox).where(
+    eq(workshopCleanupOutbox.topic, topic),
+  ).orderBy(
+    asc(workshopCleanupOutbox.createdAt),
+    asc(workshopCleanupOutbox.outboxId),
+  ).limit(limit);
+}
+
+export async function deleteWorkshopCleanupOutbox(
+  transaction: WorkshopDatabaseTransaction,
+  outboxId: string,
+): Promise<boolean> {
+  const [deleted] = await transaction.delete(workshopCleanupOutbox).where(
+    eq(workshopCleanupOutbox.outboxId, outboxId),
+  ).returning({ outboxId: workshopCleanupOutbox.outboxId });
+  return deleted !== undefined;
+}

@@ -52,6 +52,21 @@ type PackageReleaseIdentity = Readonly<{
   limit: number;
 }>;
 
+type UploadCleanupIdentity = Readonly<{
+  cursor: Readonly<{ plannedAt: string; uploadIntentId: string }> | null;
+  limit: number;
+}>;
+
+type PrivateObjectCleanupIdentity = Readonly<{
+  cursor: Readonly<{ plannedAt: string; privateObjectId: string }> | null;
+  limit: number;
+}>;
+
+type PublicationCleanupIdentity = Readonly<{
+  cursor: Readonly<{ plannedAt: string; cleanupBatchId: string }> | null;
+  limit: number;
+}>;
+
 function historySegments(query: HistoryIdentity) {
   return [
     query.cursor?.occurredAt ?? null,
@@ -169,6 +184,39 @@ export const workshopDataKeys = Object.freeze({
       coreVersion ?? null,
     ] as const
   ),
+  administrationUploadCleanup: (query: UploadCleanupIdentity) => (
+    [
+      'workshop-data',
+      'administration',
+      'cleanup',
+      'uploads',
+      query.cursor?.plannedAt ?? null,
+      query.cursor?.uploadIntentId ?? null,
+      query.limit,
+    ] as const
+  ),
+  administrationPrivateObjectCleanup: (query: PrivateObjectCleanupIdentity) => (
+    [
+      'workshop-data',
+      'administration',
+      'cleanup',
+      'private-objects',
+      query.cursor?.plannedAt ?? null,
+      query.cursor?.privateObjectId ?? null,
+      query.limit,
+    ] as const
+  ),
+  administrationPublicationCleanup: (query: PublicationCleanupIdentity) => (
+    [
+      'workshop-data',
+      'administration',
+      'cleanup',
+      'publications',
+      query.cursor?.plannedAt ?? null,
+      query.cursor?.cleanupBatchId ?? null,
+      query.limit,
+    ] as const
+  ),
   validationRun: (draftId: string, validationRunId: string) => (
     [
       'workshop-data',
@@ -244,4 +292,13 @@ export const workshopDataInvalidations = Object.freeze({
   ) => (
     [workshopDataKeys.administrationPackageReleases(...input)] as const
   ),
+  administrationUploadCleanupChanged: (
+    query: Parameters<typeof workshopDataKeys.administrationUploadCleanup>[0],
+  ) => ([workshopDataKeys.administrationUploadCleanup(query)] as const),
+  administrationPrivateObjectCleanupChanged: (
+    query: Parameters<typeof workshopDataKeys.administrationPrivateObjectCleanup>[0],
+  ) => ([workshopDataKeys.administrationPrivateObjectCleanup(query)] as const),
+  administrationPublicationCleanupChanged: (
+    query: Parameters<typeof workshopDataKeys.administrationPublicationCleanup>[0],
+  ) => ([workshopDataKeys.administrationPublicationCleanup(query)] as const),
 });
