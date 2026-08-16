@@ -13,10 +13,18 @@ import WebSocket from 'ws';
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import { emptyCloudflareRegistryRebuildTableNames } from '../registry/empty-cloudflare-registry-rebuild';
 import { resolveWorkshopRegistryPublishConfiguration } from '../registry/publish-registry';
-import { readWorkshopConsolidationReference } from '../testing/database-consolidation-reference';
 import {
+  createWorkshopCatalogManifest,
+  normalizeWorkshopCatalogRuntimeOwnership,
+} from '../testing/database-catalog';
+import {
+  workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
 } from './deployment-compatibility';
+import {
+  freezeWorkshopMigrationLineage,
+  verifyPGliteCurrentLineage,
+} from './current-lineage-verifier';
 import { loadWorkshopMigrationConnection } from './drizzle-config';
 import { readWorkshopMigrationPlan } from './migration-contract';
 import {
@@ -26,7 +34,6 @@ import {
   type FullRecordedMigrationJournalRow,
 } from './migration-plumbing';
 import { withNeonPoolClient } from './neon-pool-session';
-import { materializePinnedWorkshopConsolidationSource } from './pinned-consolidation-source';
 import {
   readWorkshopRebaselineCloudflareContract,
   readWorkshopRebaselineCloudflareEvidence,
@@ -61,7 +68,6 @@ import {
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,
-  throwWorkshopRebaselineOperationError,
   withWorkshopRebaselineStage,
   WorkshopRebaselineError,
   wrapWorkshopRebaselineError,
@@ -145,16 +151,6 @@ function parseSingleIdentity(rows: readonly unknown[]) {
   return workshopTargetIdentitySchema.parse(rows[0]);
 }
 
-function projectJournalRows(
-  rows: readonly FullRecordedMigrationJournalRow[],
-): readonly FullRecordedMigrationJournalRow[] {
-  return Object.freeze(rows.map(({ id, hash, createdAt }) => Object.freeze({
-    id,
-    hash,
-    createdAt,
-  })));
-}
-
 function stableInventory(
   objects: readonly WorkshopRebaselineCloudflareObject[],
 ): SafeInventorySummary {
@@ -214,27 +210,41 @@ function targetJournalRows(): readonly FullRecordedMigrationJournalRow[] {
   )));
 }
 
-async function readRepositoryEvidence(reference: Awaited<
-  ReturnType<typeof readWorkshopConsolidationReference>
->) {
+async function readRepositoryEvidence() {
   const plan = readWorkshopMigrationPlan();
-  const expectedMigrations = reference.target.migrations;
-  if (
-    plan.length !== reference.target.migrationCount
-    || plan.some((migration, index) => (
-      migration.tag !== expectedMigrations[index]?.tag
-      || migration.hash !== expectedMigrations[index]?.sha256
-    ))
-  ) {
-    throw new Error('Workshop rebaseline target migration plan drifted');
-  }
   const journalBytes = await readFile(resolve(
     workshopRoot,
     'drizzle/meta/_journal.json',
   ));
   const journalSha256 = sha256(journalBytes);
-  if (journalSha256 !== reference.target.journalSha256) {
-    throw new Error('Workshop rebaseline target journal drifted');
+  const targetDirectory = await mkdtemp(join(
+    tmpdir(),
+    'daoyuan-workshop-rebaseline-target-',
+  ));
+  let targetVerification: Awaited<ReturnType<
+    typeof verifyPGliteCurrentLineage
+  >>;
+  try {
+    const lineage = await freezeWorkshopMigrationLineage(targetDirectory);
+    targetVerification = await verifyPGliteCurrentLineage(lineage);
+  } finally {
+    await rm(targetDirectory, { recursive: true, force: true });
+  }
+  const catalogManifestSha256 =
+    targetVerification.evidence.catalogManifestSha256;
+  const runtimeCatalogManifestSha256 = sha256(JSON.stringify(
+    createWorkshopCatalogManifest(normalizeWorkshopCatalogRuntimeOwnership(
+      targetVerification.catalog,
+    )),
+  ));
+  if (
+    catalogManifestSha256 !== workshopDatabaseCatalogManifestSha256
+    || runtimeCatalogManifestSha256
+      !== workshopDatabaseRuntimeCatalogManifestSha256
+  ) {
+    throw new Error(
+      'Workshop deployment compatibility does not match the current migration lineage',
+    );
   }
   const [
     branch,
@@ -260,12 +270,18 @@ async function readRepositoryEvidence(reference: Awaited<
     ),
   ]);
   const stableWorktreeStatus = worktreeStatus.stdout.trim();
+  if (
+    migrationTreeStatus.stdout.trim() !== ''
+    || stableWorktreeStatus !== ''
+  ) {
+    throw new Error(
+      'Workshop rebaseline requires a clean committed repository target',
+    );
+  }
   return Object.freeze({
     branch: branch.stdout.trim(),
     commit: commit.stdout.trim(),
-    worktreeStatusEntryCount: stableWorktreeStatus === ''
-      ? 0
-      : stableWorktreeStatus.split('\n').length,
+    worktreeStatusEntryCount: 0,
     worktreeStatusSha256: sha256(stableWorktreeStatus),
     migrationsTreeOid: migrationsTreeOid.stdout.trim(),
     migrationTreeClean: migrationTreeStatus.stdout.trim() === '',
@@ -277,48 +293,12 @@ async function readRepositoryEvidence(reference: Awaited<
     migrations: Object.freeze(plan.map(({ tag, hash, folderMillis, phase }) => (
       Object.freeze({ tag, hash, createdAt: String(folderMillis), phase })
     ))),
-    catalogTableCount: reference.target.catalogSummary.tables.count,
-    catalogManifestSha256: reference.target.catalogManifestSha256,
-    runtimeCatalogManifestSha256:
-      workshopDatabaseRuntimeCatalogManifestSha256,
+    catalogSummary: targetVerification.evidence.catalogSummary,
+    catalogTableCount:
+      targetVerification.evidence.catalogSummary.tables.count,
+    catalogManifestSha256,
+    runtimeCatalogManifestSha256,
   });
-}
-
-async function readExpectedSourceJournal(
-  reference: Awaited<ReturnType<typeof readWorkshopConsolidationReference>>,
-  target: WorkshopRebaselineTarget,
-): Promise<readonly FullRecordedMigrationJournalRow[]> {
-  const temporaryDirectory = await mkdtemp(join(
-    tmpdir(),
-    `daoyuan-workshop-${target.environment}-rebaseline-`,
-  ));
-  let journalRows: readonly FullRecordedMigrationJournalRow[] | undefined;
-  let operationError: unknown;
-  try {
-    const source = await materializePinnedWorkshopConsolidationSource(
-      temporaryDirectory,
-      reference,
-    );
-    journalRows = projectJournalRows(source.migrations);
-  } catch (error) {
-    operationError = error;
-  }
-  const cleanupErrors: unknown[] = [];
-  try {
-    await rm(temporaryDirectory, { recursive: true, force: true });
-  } catch (error) {
-    cleanupErrors.push(error);
-  }
-  throwWorkshopRebaselineOperationError(operationError, cleanupErrors, {
-    code: 'PINNED_SOURCE_MATERIALIZATION_FAILED',
-  });
-  if (journalRows === undefined) {
-    throw new WorkshopRebaselineError({
-      code: 'PINNED_SOURCE_JOURNAL_MISSING',
-      stage: 'PINNED_SOURCE_MATERIALIZATION_FAILED',
-    });
-  }
-  return journalRows;
 }
 
 async function canRebuildEmptyRegistry(): Promise<boolean> {
@@ -458,6 +438,21 @@ function createPool(
   });
 }
 
+function countWorkshopBusinessRows(
+  rowCounts: readonly Readonly<{ table: string; count: string }>[],
+): number {
+  const registryTables = new Set<string>(
+    emptyCloudflareRegistryRebuildTableNames,
+  );
+  const count = rowCounts.reduce((total, row) => (
+    total + (registryTables.has(row.table) ? 0 : Number(row.count))
+  ), 0);
+  if (!Number.isSafeInteger(count)) {
+    throw new Error('Workshop business row count is unsafe');
+  }
+  return count;
+}
+
 function isCertifiedEmptyRegistry(
   input: Readonly<{
     database: Awaited<ReturnType<typeof readWorkshopRebaselineDatabaseEvidence>>;
@@ -467,12 +462,7 @@ function isCertifiedEmptyRegistry(
   }>,
 ): boolean {
   if (input.cloudflare === null) return false;
-  const registryTables = new Set<string>(
-    emptyCloudflareRegistryRebuildTableNames,
-  );
-  const businessRowCount = input.rowCounts.reduce((total, row) => (
-    total + (registryTables.has(row.table) ? 0 : Number(row.count))
-  ), 0);
+  const businessRowCount = countWorkshopBusinessRows(input.rowCounts);
   const publicKeys = input.cloudflare.buckets.public.objects.map(({ key }) => key);
   const privateKeys = input.cloudflare.buckets.private.objects.map(({ key }) => key);
   const publicAuthorized = new Set(input.database.authorizedObjects.public);
@@ -572,18 +562,10 @@ export async function runWorkshopRebaseline(
     throw new Error('Workshop rebaseline target is not the pinned database');
   }
 
-  const reference = await evidenceStage(
-    'CONSOLIDATION_REFERENCE_FAILED',
-    readWorkshopConsolidationReference,
-  );
-  const expectedSourceJournal = await evidenceStage(
-    'PINNED_SOURCE_LINEAGE_FAILED',
-    () => readExpectedSourceJournal(reference, target),
-  );
   const expectedTargetJournal = targetJournalRows();
   const repository = await evidenceStage(
     'REPOSITORY_TARGET_EVIDENCE_FAILED',
-    () => readRepositoryEvidence(reference),
+    readRepositoryEvidence,
   );
   const contract = await evidenceStage(
     'CLOUDFLARE_TARGET_CONTRACT_FAILED',
@@ -647,7 +629,7 @@ export async function runWorkshopRebaseline(
           roleName: connectionIdentity.roleName,
           cloudflareAccountId,
           targetMigrationsTreeOid: repository.migrationsTreeOid,
-          targetCatalogManifestSha256: reference.target.catalogManifestSha256,
+          targetCatalogManifestSha256: repository.catalogManifestSha256,
         });
         controlTargetMatches = true;
       } catch (error) {
@@ -756,6 +738,9 @@ export async function runWorkshopRebaseline(
             workshopRebaselineR2ProbeByteLength,
           ]]),
         );
+    const businessRowCount = countWorkshopBusinessRows(
+      preflight.data.rowCounts,
+    );
     const gate = evaluateWorkshopRebaselineGates(target, {
       collectionBlockers,
       identity: {
@@ -778,6 +763,7 @@ export async function runWorkshopRebaseline(
         catalogManifestSha256: catalog.manifestSha256,
         catalogTableCount: catalog.summary.tables.count,
         catalogObjectCount: preflight.data.catalog.workshopObjectCount,
+        businessRowCount,
         nonIdleClientConnections: preflight.data.activity.nonIdleClientConnections,
         openTransactions: preflight.data.activity.openTransactions,
         nonTerminalWorkCount: database.nonTerminalWorkCount,
@@ -807,11 +793,9 @@ export async function runWorkshopRebaseline(
         emptyRegistryRebuild,
       },
       expected: {
-        sourceJournalRows: expectedSourceJournal,
         targetJournalRows: expectedTargetJournal,
-        targetCatalogManifestSha256:
-          workshopDatabaseRuntimeCatalogManifestSha256,
-        targetCatalogTableCount: reference.target.catalogSummary.tables.count,
+        targetCatalogManifestSha256: repository.runtimeCatalogManifestSha256,
+        targetCatalogTableCount: repository.catalogTableCount,
       },
     });
 
@@ -908,18 +892,11 @@ export async function runWorkshopRebaseline(
             ownershipPolicy: catalog.ownershipPolicy,
             ownershipPolicySafe: catalog.ownershipPolicySafe,
           }),
-          expectedSource: Object.freeze({
-            commit: reference.source.commit,
-            migrationsTreeOid: reference.source.migrationsTreeOid,
-            migrationCount: expectedSourceJournal.length,
-            journalSha256: reference.source.journal.sha256,
-            journalFingerprintSha256: fingerprintRecordedMigrationJournal(
-              expectedSourceJournal,
-            ),
-            waterlineSha256: reference.source.waterline.sha256,
-            catalogTableCount: target.sourceCatalog.tableCount,
-            catalogObjectCount: target.sourceCatalog.objectCount,
-            catalogManifestSha256: target.sourceCatalog.manifestSha256,
+          resetPolicy: Object.freeze({
+            sourceLineage: 'fixed-target-source-agnostic',
+            exactEnvironmentIdentityRequired: true,
+            exactBucketInventoryRequired: true,
+            emptyR2RequiredBeforeDatabaseReset: true,
           }),
           expectedTarget: repository,
         }),
@@ -1083,14 +1060,14 @@ export async function runWorkshopRebaseline(
             client,
             endpointId: connectionIdentity.endpointId,
             roleName: connectionIdentity.roleName,
-            sourceJournalRows: expectedSourceJournal,
             targetJournalRows: expectedTargetJournal,
-            targetCatalogManifestSha256:
-              reference.target.catalogManifestSha256,
+            targetCatalogManifestSha256: repository.catalogManifestSha256,
             targetRuntimeCatalogManifestSha256:
-              workshopDatabaseRuntimeCatalogManifestSha256,
-            targetCatalogTableCount:
-              reference.target.catalogSummary.tables.count,
+              repository.runtimeCatalogManifestSha256,
+            targetCatalogTableCount: repository.catalogTableCount,
+            destructiveResetRequired: gate.state === 'not-started'
+              || gate.state === 'purge-in-progress'
+              || gate.state === 'purge-complete',
           },
           repository: {
             targetMigrationsTreeOid: repository.migrationsTreeOid,

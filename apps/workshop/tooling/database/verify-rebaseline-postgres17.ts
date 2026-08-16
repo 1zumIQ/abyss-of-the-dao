@@ -1,12 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  copyFile,
-  mkdir,
   mkdtemp,
   readFile,
   readdir,
   rm,
-  writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -52,6 +49,9 @@ import {
   stopLocalPostgres17,
 } from './local-postgres17';
 import { workshopMigrationTimeouts } from './safe-migration-runner';
+import {
+  freezeWorkshopMigrationLineage,
+} from './current-lineage-verifier';
 import {
   workshopRebaselineDatabaseResetSql,
   workshopRebaselineRejectMutationFunctionSql,
@@ -177,33 +177,6 @@ async function loadMigrations(
     });
   }
   return migrations;
-}
-
-async function createInitialCandidateLineage(
-  destination: string,
-): Promise<void> {
-  const candidateJournal = await readJournal(candidateMigrationsFolder);
-  const entries = candidateJournal.entries.slice(0, 2);
-  if (
-    entries.length !== 2
-    || entries[0]?.tag.endsWith('_workshop_database_baseline') !== true
-    || entries[1]?.tag.endsWith('_workshop_database_integrity') !== true
-  ) {
-    throw new Error('Candidate initial rebaseline pair is missing or reordered');
-  }
-
-  await mkdir(resolve(destination, 'meta'), { recursive: true });
-  await Promise.all(entries.map(({ tag }) => copyFile(
-    resolve(candidateMigrationsFolder, `${tag}.sql`),
-    resolve(destination, `${tag}.sql`),
-  )));
-  await writeFile(
-    resolve(destination, 'meta/_journal.json'),
-    `${JSON.stringify({
-      ...candidateJournal,
-      entries,
-    }, null, 2)}\n`,
-  );
 }
 
 async function extractReferenceLineage(
@@ -606,10 +579,21 @@ async function verify(
     temporaryDirectory,
     'candidate-initial-rebaseline',
   );
-  await createInitialCandidateLineage(candidateInitialMigrationsFolder);
-  const [referenceMigrations, candidateMigrations] = await Promise.all([
+  const initialLineage = await freezeWorkshopMigrationLineage(
+    candidateInitialMigrationsFolder,
+    reference.target.migrationCount,
+  );
+  if (initialLineage.journalSha256 !== reference.target.journalSha256) {
+    throw new Error('Candidate initial rebaseline journal differs from its reference');
+  }
+  const [
+    referenceMigrations,
+    candidateMigrations,
+    operatorMigrations,
+  ] = await Promise.all([
     loadMigrations(referenceMigrationsFolder),
     loadMigrations(candidateInitialMigrationsFolder),
+    loadMigrations(candidateMigrationsFolder),
   ]);
   if (referenceMigrations.length !== reference.source.journal.entryCount) {
     throw new Error(
@@ -748,7 +732,7 @@ select
   const operatorJournal = await verifyMigrationJournal(
     containerId,
     referenceDatabase,
-    candidateMigrations,
+    operatorMigrations,
   );
   const operatorCatalog = await readPostgres17WorkshopCatalog(
     containerId,
@@ -763,8 +747,7 @@ select
     ),
   ));
   if (
-    operatorCatalogSha256 !== reference.target.catalogManifestSha256
-    || operatorCatalogSha256 !== workshopDatabaseCatalogManifestSha256
+    operatorCatalogSha256 !== workshopDatabaseCatalogManifestSha256
     || operatorRuntimeCatalogSha256
       !== workshopDatabaseRuntimeCatalogManifestSha256
   ) {
@@ -785,6 +768,10 @@ select
         0,
       ),
       candidateStatementCount: candidateMigrations.reduce(
+        (count, migration) => count + migration.statements.length,
+        0,
+      ),
+      operatorStatementCount: operatorMigrations.reduce(
         (count, migration) => count + migration.statements.length,
         0,
       ),

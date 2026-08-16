@@ -6,12 +6,6 @@ const productionRebaselineTarget = Object.freeze({
   platform: 'cloudflare',
   neonProjectId: 'dawn-butterfly-89126363',
   databaseName: 'neondb',
-  sourceCatalog: Object.freeze({
-    manifestSha256:
-      'f049e5050746d23104f4003f361e92aa5f7253071eced34c6c4779f8db86125e',
-    tableCount: 46,
-    objectCount: 419,
-  }),
   cloudflare: Object.freeze({
     workerName: 'daoyuan-workshop',
     publicBucketName: 'daoyuan-workshop-public',

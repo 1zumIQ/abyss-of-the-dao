@@ -3,6 +3,7 @@ import {
   copyFile,
   mkdir,
   readFile,
+  writeFile,
 } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -29,6 +30,17 @@ const migrationJournalRowSchema = z.object({
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
   createdAt: z.string().regex(/^[1-9][0-9]*$/u),
 }).strict();
+const migrationJournalDocumentSchema = z.object({
+  version: z.string(),
+  dialect: z.literal('postgresql'),
+  entries: z.array(z.object({
+    idx: z.number().int().nonnegative(),
+    version: z.string(),
+    when: z.number().int().positive().safe(),
+    tag: z.string().min(1),
+    breakpoints: z.boolean(),
+  }).passthrough()).min(2),
+}).passthrough();
 const functionCatalogRowSchema = z.object({
   configuration: z.string().nullable(),
   security_definer: z.boolean(),
@@ -99,13 +111,24 @@ function assertSamePlan(
 }
 
 /**
- * Freezes one internally consistent view of the committed migration lineage.
- * A concurrent journal or SQL edit fails closed instead of mixing two plans.
+ * Freezes one internally consistent view of the committed migration lineage,
+ * or an explicitly requested prefix used by the historical baseline audit. A
+ * concurrent journal or SQL edit fails closed instead of mixing two plans.
  */
 export async function freezeWorkshopMigrationLineage(
   destination: string,
+  migrationCount?: number,
 ): Promise<FrozenWorkshopMigrationLineage> {
   const sourcePlanBefore = readWorkshopMigrationPlan();
+  const selectedMigrationCount = migrationCount ?? sourcePlanBefore.length;
+  if (
+    !Number.isSafeInteger(selectedMigrationCount)
+    || selectedMigrationCount < 2
+    || selectedMigrationCount > sourcePlanBefore.length
+  ) {
+    throw new Error('Workshop migration lineage prefix is invalid');
+  }
+  const selectedPlan = sourcePlanBefore.slice(0, selectedMigrationCount);
   const sourceJournalPath = resolve(
     workshopMigrationsFolder,
     'meta/_journal.json',
@@ -113,11 +136,22 @@ export async function freezeWorkshopMigrationLineage(
   const journalBytesBefore = await readFile(sourceJournalPath);
 
   await mkdir(resolve(destination, 'meta'), { recursive: true });
-  await copyFile(
-    sourceJournalPath,
-    resolve(destination, 'meta/_journal.json'),
-  );
-  await Promise.all(sourcePlanBefore.map(({ tag }) => copyFile(
+  const frozenJournalPath = resolve(destination, 'meta/_journal.json');
+  if (selectedMigrationCount === sourcePlanBefore.length) {
+    await copyFile(sourceJournalPath, frozenJournalPath);
+  } else {
+    const journal = migrationJournalDocumentSchema.parse(JSON.parse(
+      journalBytesBefore.toString('utf8'),
+    ) as unknown);
+    await writeFile(
+      frozenJournalPath,
+      JSON.stringify({
+        ...journal,
+        entries: journal.entries.slice(0, selectedMigrationCount),
+      }, null, 2),
+    );
+  }
+  await Promise.all(selectedPlan.map(({ tag }) => copyFile(
     resolve(workshopMigrationsFolder, `${tag}.sql`),
     resolve(destination, `${tag}.sql`),
   )));
@@ -125,7 +159,8 @@ export async function freezeWorkshopMigrationLineage(
   const frozenPlan = readWorkshopMigrationPlan(destination);
   const sourcePlanAfter = readWorkshopMigrationPlan();
   const journalBytesAfter = await readFile(sourceJournalPath);
-  assertSamePlan(sourcePlanBefore, frozenPlan, 'while it was being frozen');
+  const frozenJournalBytes = await readFile(frozenJournalPath);
+  assertSamePlan(selectedPlan, frozenPlan, 'while it was being frozen');
   assertSamePlan(sourcePlanBefore, sourcePlanAfter, 'while it was being read');
   if (sha256(journalBytesBefore) !== sha256(journalBytesAfter)) {
     throw new Error(
@@ -135,7 +170,7 @@ export async function freezeWorkshopMigrationLineage(
 
   return Object.freeze({
     folder: destination,
-    journalSha256: sha256(journalBytesBefore),
+    journalSha256: sha256(frozenJournalBytes),
     plan: frozenPlan,
   });
 }

@@ -121,11 +121,11 @@ export type WorkshopRebaselineOperatorInput = Readonly<{
     client: PoolClient;
     endpointId: string;
     roleName: string;
-    sourceJournalRows: readonly FullRecordedMigrationJournalRow[];
     targetJournalRows: readonly FullRecordedMigrationJournalRow[];
     targetCatalogManifestSha256: string;
     targetRuntimeCatalogManifestSha256: string;
     targetCatalogTableCount: number;
+    destructiveResetRequired: boolean;
   }>;
   repository: Readonly<{
     targetMigrationsTreeOid: string;
@@ -947,10 +947,6 @@ async function baselineDatabase(
 
   let nextControl = control;
   const state = await readResetState(session);
-  const isSource = exactJournalRows(
-    state.journalRows,
-    input.database.sourceJournalRows,
-  );
   const isTarget = exactJournalRows(
     state.journalRows,
     input.database.targetJournalRows,
@@ -962,7 +958,7 @@ async function baselineDatabase(
       input.database.targetJournalRows,
     );
   let destructiveResetPerformed = false;
-  if (isSource) {
+  if (input.database.destructiveResetRequired) {
     nextControl = await updateWorkshopRebaselineControlPhase(
       session,
       nextControl,
@@ -1449,7 +1445,15 @@ export async function executeWorkshopRebaseline(
     const startsWithMaterializedRegistry =
       startingCloudflare.buckets.public.objectCount > 0
       || startingCloudflare.buckets.private.objectCount > 0;
-    if (startsAtTarget && startsWithMaterializedRegistry) {
+    const canResumeMaterializedRegistry =
+      control.phase === 'registry-write-window'
+      || control.phase === 'registry-rebuilt'
+      || control.phase === 'verified';
+    if (
+      startsAtTarget
+      && startsWithMaterializedRegistry
+      && canResumeMaterializedRegistry
+    ) {
       await assertCompatibleWorkerDeployment(input);
       const [registry, probes, catalog] = await Promise.all([
         certifyRegistry(session, input),
