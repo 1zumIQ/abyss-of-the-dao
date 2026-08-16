@@ -26,6 +26,13 @@ describe('route loading states', () => {
     expect(original).toHaveAttribute('src', portrait.url);
   });
 
+  it('keeps a portrait skeleton when opening metadata has no portrait', () => {
+    render(<CharacterModalLoadingState />);
+
+    expect(screen.getByTestId('modal-loading-portrait')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-loading-portrait-skeleton')).toBeInTheDocument();
+  });
+
   it('cancels an optimistic modal only after a complete backdrop press', () => {
     const onCancel = vi.fn();
     const { container } = render(<CharacterModalLoadingState onCancel={onCancel} />);

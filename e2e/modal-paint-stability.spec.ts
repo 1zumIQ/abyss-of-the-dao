@@ -64,15 +64,21 @@ async function configureGalleryDocument(
   }, seed);
 }
 
-async function navigateToGallery(page: Page) {
-  await page.goto('/v53');
+async function navigateToGallery(
+  page: Page,
+  { waitUntil = 'load' }: { waitUntil?: 'domcontentloaded' | 'load' } = {},
+) {
+  await page.goto('/v53', { waitUntil });
   const searchButton = page.getByRole('button', { name: '搜索人物' });
   const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   return { searchButton, searchbox };
 }
 
-async function openingGalleryCharacterLink(page: Page) {
+async function openingGalleryCharacterLink(
+  page: Page,
+  { decodeImages = true }: { decodeImages?: boolean } = {},
+) {
   const galleryLinks = page.getByRole('link', { name: /^查看 .+ 详情$/u });
   await expect(galleryLinks.first()).toBeVisible();
   expect(await galleryLinks.count()).toBeGreaterThan(2);
@@ -82,18 +88,20 @@ async function openingGalleryCharacterLink(page: Page) {
   });
   await expect(link).toBeVisible();
 
-  await page.locator('img:visible').evaluateAll(async (images) => {
-    await Promise.all(images.map(async (image) => {
-      const element = image as HTMLImageElement;
-      if (!element.complete) {
-        await new Promise<void>((resolve) => {
-          element.addEventListener('load', () => resolve(), { once: true });
-          element.addEventListener('error', () => resolve(), { once: true });
-        });
-      }
-      await element.decode().catch(() => undefined);
-    }));
-  });
+  if (decodeImages) {
+    await page.locator('img:visible').evaluateAll(async (images) => {
+      await Promise.all(images.map(async (image) => {
+        const element = image as HTMLImageElement;
+        if (!element.complete) {
+          await new Promise<void>((resolve) => {
+            element.addEventListener('load', () => resolve(), { once: true });
+            element.addEventListener('error', () => resolve(), { once: true });
+          });
+        }
+        await element.decode().catch(() => undefined);
+      }));
+    });
+  }
 
   return { link, name: OPENING_TARGET_NAME };
 }
@@ -344,6 +352,153 @@ function assertCompatibleFrames(frames: readonly RawFrame[]) {
   }
 }
 
+function changedPixelRatio(
+  left: RawFrame,
+  right: RawFrame,
+  minimumDistance: number,
+) {
+  let changedPixels = 0;
+  const pixelCount = left.width * left.height;
+  for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex += 1) {
+    if (colorDistance(left, right, pixelIndex) > minimumDistance) changedPixels += 1;
+  }
+  return changedPixels / pixelCount;
+}
+
+async function expectVisibleLoadingPortrait(dialog: Locator) {
+  const surface = dialog.getByTestId('modal-loading-portrait');
+  await expect(surface).toBeVisible();
+  await expect.poll(() => surface.evaluate((element) => element.clientHeight)).toBeGreaterThan(0);
+  const bounds = await surface.boundingBox();
+  if (!bounds) throw new Error('Missing loading portrait bounds');
+  expect(bounds.width).toBeGreaterThan(0);
+  expect(bounds.height).toBeGreaterThan(0);
+  return surface;
+}
+
+async function measureImagePaintContribution(
+  surface: Locator,
+  testInfo: TestInfo,
+  attachmentName: string,
+) {
+  const images = surface.locator('img');
+  await expect.poll(() => images.evaluateAll((elements) => elements.some((element) => {
+    const image = element as HTMLImageElement;
+    return image.complete && image.naturalWidth > 0;
+  }))).toBe(true);
+
+  const painted = await surface.screenshot({ animations: 'disabled' });
+  const paintedRepeat = await surface.screenshot({ animations: 'disabled' });
+  const visibility = await images.evaluateAll((elements) => elements.map((element) => ({
+    priority: element.style.getPropertyPriority('visibility'),
+    value: element.style.getPropertyValue('visibility'),
+  })));
+  let withoutImages: Buffer;
+  try {
+    await images.evaluateAll((elements) => {
+      for (const element of elements) element.style.setProperty('visibility', 'hidden', 'important');
+    });
+    await surface.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    withoutImages = await surface.screenshot({ animations: 'disabled' });
+  } finally {
+    await images.evaluateAll((elements, previous) => {
+      elements.forEach((element, index) => {
+        const style = previous[index];
+        if (style?.value) {
+          element.style.setProperty('visibility', style.value, style.priority);
+        } else {
+          element.style.removeProperty('visibility');
+        }
+      });
+    }, visibility);
+  }
+
+  const [paintedFrame, repeatedFrame, hiddenFrame] = await Promise.all([
+    painted,
+    paintedRepeat,
+    withoutImages,
+  ].map(decodeFrame));
+  assertCompatibleFrames([paintedFrame, repeatedFrame, hiddenFrame]);
+  const pixelCount = paintedFrame.width * paintedFrame.height;
+  const referenceNoise = quantile(
+    Array.from({ length: pixelCount }, (_, index) => (
+      colorDistance(paintedFrame, repeatedFrame, index)
+    )),
+    0.99,
+  );
+  const changedPixelThreshold = Math.max(8, referenceNoise * 2 + 2);
+  let changedPixels = 0;
+  for (let index = 0; index < pixelCount; index += 1) {
+    if (Math.min(
+      colorDistance(hiddenFrame, paintedFrame, index),
+      colorDistance(hiddenFrame, repeatedFrame, index),
+    ) > changedPixelThreshold) {
+      changedPixels += 1;
+    }
+  }
+  const contributionRatio = changedPixels / pixelCount;
+  await testInfo.attach(`${attachmentName}-metrics`, {
+    body: Buffer.from(JSON.stringify({
+      changedPixelThreshold,
+      contributionRatio,
+      referenceNoise,
+    }, null, 2)),
+    contentType: 'application/json',
+  });
+  await testInfo.attach(`${attachmentName}-painted`, {
+    body: painted,
+    contentType: 'image/png',
+  });
+  await testInfo.attach(`${attachmentName}-without-images`, {
+    body: withoutImages,
+    contentType: 'image/png',
+  });
+  return contributionRatio;
+}
+
+async function measureAnimatedSurfacePaint(
+  page: Page,
+  surface: Locator,
+  testInfo: TestInfo,
+  attachmentName: string,
+) {
+  const first = await surface.screenshot();
+  await page.waitForTimeout(220);
+  const second = await surface.screenshot();
+  const [firstFrame, secondFrame] = await Promise.all([first, second].map(decodeFrame));
+  assertCompatibleFrames([firstFrame, secondFrame]);
+  const changeRatio = changedPixelRatio(firstFrame, secondFrame, 4);
+  await testInfo.attach(`${attachmentName}-metrics`, {
+    body: Buffer.from(JSON.stringify({ changeRatio }, null, 2)),
+    contentType: 'application/json',
+  });
+  await testInfo.attach(`${attachmentName}-first`, {
+    body: first,
+    contentType: 'image/png',
+  });
+  await testInfo.attach(`${attachmentName}-second`, {
+    body: second,
+    contentType: 'image/png',
+  });
+  return changeRatio;
+}
+
+function requestTargetsOpeningPortrait(url: string) {
+  try {
+    let decoded = url;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    }
+    return decoded.includes(OPENING_TARGET_NAME);
+  } catch {
+    return false;
+  }
+}
+
 function mapCssBoxToFrame(
   frame: RawFrame,
   bounds: Box,
@@ -585,6 +740,12 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       .getByRole('dialog')
       .and(page.locator('[aria-busy="true"]'));
     await expect(loadingDialog).toBeVisible();
+    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    expect(await measureImagePaintContribution(
+      loadingPortrait,
+      testInfo,
+      'route-loading-handoff',
+    )).toBeGreaterThan(0.02);
     await expect.poll(() => routeRequestStarted).toBe(true);
     await page.waitForTimeout(200);
 
@@ -730,6 +891,145 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     }
     await session?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await session?.detach();
+  }
+});
+
+test('route modal fills the portrait surface while an opening image has no handoff', async ({
+  page,
+}, testInfo) => {
+  await configureGalleryDocument(page);
+  let releaseRouteResponse!: () => void;
+  const routeResponseGate = new Promise<void>((resolve) => {
+    releaseRouteResponse = resolve;
+  });
+  let releaseTargetImages!: () => void;
+  const targetImageGate = new Promise<void>((resolve) => {
+    releaseTargetImages = resolve;
+  });
+  let routeRequestStarted = false;
+  let targetImageRequests = 0;
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (request.resourceType() !== 'image' || !requestTargetsOpeningPortrait(request.url())) {
+      await route.continue();
+      return;
+    }
+    targetImageRequests += 1;
+    await targetImageGate;
+    await route.continue();
+  });
+  await page.route('**/v53/characters/**', async (route) => {
+    const url = new URL(route.request().url());
+    const isOpeningTarget = decodeURIComponent(url.pathname)
+      === `/v53/characters/${OPENING_TARGET_NAME}`;
+    if (!isOpeningTarget || !url.searchParams.has('_rsc')) {
+      await route.continue();
+      return;
+    }
+    routeRequestStarted = true;
+    await routeResponseGate;
+    await route.continue();
+  });
+
+  try {
+    await navigateToGallery(page, { waitUntil: 'domcontentloaded' });
+    const { link, name } = await openingGalleryCharacterLink(page, { decodeImages: false });
+    await expect.poll(() => targetImageRequests).toBeGreaterThan(0);
+    await link.click();
+    const loadingDialog = page
+      .getByRole('dialog')
+      .and(page.locator('[aria-busy="true"]'));
+    await expect(loadingDialog).toBeVisible();
+    await expect.poll(() => routeRequestStarted).toBe(true);
+    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    const pendingSkeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
+    await expect(pendingSkeleton).toBeVisible();
+    await expect.poll(() => pendingSkeleton.evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(0);
+    expect(await measureAnimatedSurfacePaint(
+      page,
+      loadingPortrait,
+      testInfo,
+      'route-loading-pending-skeleton',
+    )).toBeGreaterThan(0.001);
+
+    releaseTargetImages();
+    expect(await measureImagePaintContribution(
+      loadingPortrait,
+      testInfo,
+      'route-loading-no-handoff-image',
+    )).toBeGreaterThan(0.02);
+
+    releaseRouteResponse();
+    const resolvedDialog = page.getByRole('dialog', { name, exact: true });
+    await expect(resolvedDialog).toBeVisible();
+    await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
+  } finally {
+    releaseTargetImages();
+    releaseRouteResponse();
+  }
+});
+
+test('route modal keeps the portrait fallback visible when opening images fail', async ({
+  page,
+}, testInfo) => {
+  await configureGalleryDocument(page);
+  let releaseRouteResponse!: () => void;
+  const routeResponseGate = new Promise<void>((resolve) => {
+    releaseRouteResponse = resolve;
+  });
+  let failedImageRequests = 0;
+  let routeRequestStarted = false;
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (request.resourceType() === 'image' && requestTargetsOpeningPortrait(request.url())) {
+      failedImageRequests += 1;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+  await page.route('**/v53/characters/**', async (route) => {
+    const url = new URL(route.request().url());
+    const isOpeningTarget = decodeURIComponent(url.pathname)
+      === `/v53/characters/${OPENING_TARGET_NAME}`;
+    if (!isOpeningTarget || !url.searchParams.has('_rsc')) {
+      await route.continue();
+      return;
+    }
+    routeRequestStarted = true;
+    await routeResponseGate;
+    await route.continue();
+  });
+
+  try {
+    await navigateToGallery(page);
+    const { link, name } = await openingGalleryCharacterLink(page, { decodeImages: false });
+    await expect.poll(() => failedImageRequests).toBeGreaterThan(0);
+    await link.click();
+    const loadingDialog = page
+      .getByRole('dialog')
+      .and(page.locator('[aria-busy="true"]'));
+    await expect(loadingDialog).toBeVisible();
+    await expect.poll(() => routeRequestStarted).toBe(true);
+    const loadingPortrait = await expectVisibleLoadingPortrait(loadingDialog);
+    const failedSkeleton = loadingDialog.getByTestId('modal-loading-portrait-skeleton');
+    await expect(failedSkeleton).toBeVisible();
+    await expect.poll(() => failedSkeleton.evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(0);
+    expect(await measureAnimatedSurfacePaint(
+      page,
+      loadingPortrait,
+      testInfo,
+      'route-loading-failed-skeleton',
+    )).toBeGreaterThan(0.001);
+
+    releaseRouteResponse();
+    const resolvedDialog = page.getByRole('dialog', { name, exact: true });
+    await expect(resolvedDialog).toBeVisible();
+    await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
+  } finally {
+    releaseRouteResponse();
   }
 });
 
