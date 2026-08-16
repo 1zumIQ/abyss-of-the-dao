@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { internalRoutePathStorageCodec } from '@/modules/catalog/modal/contracts';
 import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
@@ -39,6 +40,10 @@ type ViewportSize = {
 
 const TARGET_NAME = '李铭';
 const OPENING_TARGET_NAME = '长孙镜华';
+const NO_METADATA_TARGET_NAME = '烬璃';
+const NO_METADATA_TARGET_PATH = '/v53/characters/%E7%83%AC%E7%92%83';
+const NO_METADATA_BACKGROUND_PATH = '/v52';
+const SHARE_MODAL_PENDING_TARGET_STORAGE_KEY = 'daoyuan_share_modal_pending_target';
 const OPENING_GALLERY_SEED = 173_780;
 const TARGET_GALLERY_SEED = 47;
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
@@ -48,19 +53,13 @@ const MAX_CONNECTED_PAINT_ANOMALY_BLOCKS = 5;
 const MAX_GALLERY_PAINT_MATCH_RATIO = 0.08;
 const MIN_GALLERY_REFERENCE_DISTANCE = 32;
 
-async function configureMobileDocument(page: Page) {
-  await page.setViewportSize(MOBILE_VIEWPORT);
-  await page.addInitScript(() => {
-    localStorage.setItem('daoyuan-theme', 'light');
-  });
-}
-
 async function configureGalleryDocument(
   page: Page,
   seed = OPENING_GALLERY_SEED,
 ) {
-  await configureMobileDocument(page);
+  await page.setViewportSize(MOBILE_VIEWPORT);
   await page.addInitScript((seed) => {
+    localStorage.setItem('daoyuan-theme', 'light');
     Object.defineProperty(document, Symbol.for('daoyuan.gallery.shuffle-seed'), {
       configurable: false,
       enumerable: false,
@@ -68,66 +67,6 @@ async function configureGalleryDocument(
       writable: false,
     });
   }, seed);
-}
-
-function omitGalleryPortraitMetadata(payload: string, name: string) {
-  const serializedNameKey = `"name":"${name}"`;
-  const nextNameKey = '"name":"';
-  let cursor = 0;
-
-  while (cursor < payload.length) {
-    const characterStart = payload.indexOf(serializedNameKey, cursor);
-    if (characterStart === -1) break;
-    const nextCharacterStart = payload.indexOf(
-      nextNameKey,
-      characterStart + serializedNameKey.length,
-    );
-    const characterEnd = nextCharacterStart === -1
-      ? payload.length
-      : nextCharacterStart;
-    const characterPayload = payload.slice(characterStart, characterEnd);
-    const withoutPortraitMetadata = characterPayload
-      .replaceAll('"portrait":', '"omittedPortrait":')
-      .replaceAll('"femalePortrait":', '"omittedFemalePortrait":')
-      .replaceAll('"specialPortrait":', '"omittedSpecialPortrait":');
-
-    if (withoutPortraitMetadata !== characterPayload) {
-      return `${payload.slice(0, characterStart)}${withoutPortraitMetadata}${payload.slice(characterEnd)}`;
-    }
-    cursor = characterEnd;
-  }
-
-  throw new Error(`Missing Gallery portrait metadata for ${name}`);
-}
-
-async function navigateToGalleryWithoutPortraitMetadata(
-  page: Page,
-  name: string,
-) {
-  await page.setViewportSize({ width: 900, height: 900 });
-  await page.route('**/v53?*', async (route) => {
-    const url = new URL(route.request().url());
-    if (!url.searchParams.has('_rsc')) {
-      await route.continue();
-      return;
-    }
-
-    const response = await route.fetch();
-    const body = omitGalleryPortraitMetadata(await response.text(), name);
-    await route.fulfill({ response, body });
-  });
-
-  await page.goto('/v52');
-  const versionControl = page.getByRole('combobox', { name: '版本' });
-  await versionControl.click();
-  await page.getByRole('option', { name: '5.3' }).click();
-  await expect(page).toHaveURL('/v53');
-  await page.unroute('**/v53?*');
-  await page.setViewportSize(MOBILE_VIEWPORT);
-
-  const searchButton = page.getByRole('button', { name: '搜索人物' });
-  const searchbox = page.getByRole('searchbox', { name: '搜索人物' });
-  await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
 }
 
 async function navigateToGallery(
@@ -1038,10 +977,16 @@ test('route modal fills the portrait surface while an opening image has no hando
   }
 });
 
-test('route modal keeps a portrait skeleton without opening image metadata', async ({
+test('route modal keeps a portrait skeleton for a cross-version target without opening image metadata', async ({
   page,
 }, testInfo) => {
   await configureGalleryDocument(page);
+  await page.addInitScript(({ key, value }) => {
+    sessionStorage.setItem(key, value);
+  }, {
+    key: SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
+    value: internalRoutePathStorageCodec.encodeJson(NO_METADATA_TARGET_PATH),
+  });
   let releaseRouteResponse!: () => void;
   const routeResponseGate = new Promise<void>((resolve) => {
     releaseRouteResponse = resolve;
@@ -1059,12 +1004,7 @@ test('route modal keeps a portrait skeleton without opening image metadata', asy
   });
 
   try {
-    await navigateToGalleryWithoutPortraitMetadata(page, OPENING_TARGET_NAME);
-    const { link: characterLink, name } = await openingGalleryCharacterLink(page, {
-      decodeImages: false,
-    });
-
-    await characterLink.click();
+    await page.goto(NO_METADATA_BACKGROUND_PATH);
     const loadingDialog = page
       .getByRole('dialog')
       .and(page.locator('[aria-busy="true"]'));
@@ -1083,10 +1023,15 @@ test('route modal keeps a portrait skeleton without opening image metadata', asy
     )).toBeGreaterThan(0.001);
 
     releaseRouteResponse();
-    const resolvedDialog = page.getByRole('dialog', { name, exact: true });
+    const resolvedDialog = page.getByRole('dialog', {
+      name: NO_METADATA_TARGET_NAME,
+      exact: true,
+    });
     await expect(resolvedDialog).toBeVisible();
     await expect(loadingDialog).toHaveCount(0);
-    const resolvedPortrait = resolvedDialog.getByRole('img', { name }).first();
+    const resolvedPortrait = resolvedDialog
+      .getByRole('img', { name: NO_METADATA_TARGET_NAME })
+      .first();
     await expect(resolvedPortrait).toBeVisible();
     await expect.poll(() => resolvedPortrait.evaluate((element) => (
       !(element instanceof HTMLImageElement) || element.naturalWidth > 0

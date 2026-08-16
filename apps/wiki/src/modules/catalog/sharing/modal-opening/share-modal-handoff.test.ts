@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   consumeShareModalPendingTarget,
   isShareEntryPath,
+  SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
   writeShareModalPendingTarget,
 } from './share-modal-handoff';
 
@@ -21,7 +22,7 @@ describe('Sharing modal handoff', () => {
     writeShareModalPendingTarget(target);
 
     expect(JSON.parse(
-      window.sessionStorage.getItem('daoyuan_share_modal_pending_target') ?? 'null',
+      window.sessionStorage.getItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY) ?? 'null',
     )).toEqual({ schemaVersion: 1, data: target });
 
     expect(consumeShareModalPendingTarget()).toBe(target);
@@ -29,7 +30,7 @@ describe('Sharing modal handoff', () => {
   });
 
   it('rejects non-route storage payloads while still clearing them', () => {
-    window.sessionStorage.setItem('daoyuan_share_modal_pending_target', 'https://example.com');
+    window.sessionStorage.setItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY, 'https://example.com');
 
     expect(consumeShareModalPendingTarget()).toBeUndefined();
     expect(window.sessionStorage.length).toBe(0);
@@ -43,7 +44,7 @@ describe('Sharing modal handoff', () => {
     writeShareModalPendingTarget(path);
     expect(consumeShareModalPendingTarget()).toBeUndefined();
 
-    window.sessionStorage.setItem('daoyuan_share_modal_pending_target', path);
+    window.sessionStorage.setItem(SHARE_MODAL_PENDING_TARGET_STORAGE_KEY, path);
     expect(consumeShareModalPendingTarget()).toBeUndefined();
   });
 });
