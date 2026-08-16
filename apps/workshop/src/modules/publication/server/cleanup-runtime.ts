@@ -44,7 +44,7 @@ export function createWorkshopPublicationCleanupRuntime(
 
 let cleanupRuntime: WorkshopPublicationCleanupService | undefined;
 
-/** Cleanup composes no signing key and stays lazy behind the maintenance route. */
+/** Cleanup composes no signing key and stays lazy behind its Queue consumer. */
 export function getWorkshopPublicationCleanupService():
   WorkshopPublicationCleanupService {
   cleanupRuntime ??= createWorkshopPublicationCleanupRuntime();

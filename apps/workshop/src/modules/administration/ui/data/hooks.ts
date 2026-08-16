@@ -7,6 +7,11 @@ import {
   WorkshopDataError,
 } from '@/modules/client-data';
 import type {
+  ListWorkshopPrivateObjectCleanupQueryV1,
+  ListWorkshopPublicationCleanupQueryV1,
+  ListWorkshopUploadCleanupQueryV1,
+} from '@/modules/administration/domain';
+import type {
   ListWorkshopPublishersQueryV1,
 } from '@/modules/identity/domain';
 import type {
@@ -16,6 +21,9 @@ import type {
 
 import {
   getAdministrationCardManifest,
+  getAdministrationPrivateObjectCleanup,
+  getAdministrationPublicationCleanup,
+  getAdministrationUploadCleanup,
   getAdministrationPackageReleases,
   getAdministrationPackages,
   getAdministrationPublisherDetail,
@@ -80,5 +88,41 @@ export function useAdministrationCardManifest(coreVersion?: string) {
   >(
     workshopDataKeys.administrationCardManifest(coreVersion),
     () => getAdministrationCardManifest(coreVersion),
+  );
+}
+
+export function useAdministrationUploadCleanup(
+  query: ListWorkshopUploadCleanupQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationUploadCleanup>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationUploadCleanup(query),
+    () => getAdministrationUploadCleanup(query),
+  );
+}
+
+export function useAdministrationPrivateObjectCleanup(
+  query: ListWorkshopPrivateObjectCleanupQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPrivateObjectCleanup>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPrivateObjectCleanup(query),
+    () => getAdministrationPrivateObjectCleanup(query),
+  );
+}
+
+export function useAdministrationPublicationCleanup(
+  query: ListWorkshopPublicationCleanupQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationPublicationCleanup>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.administrationPublicationCleanup(query),
+    () => getAdministrationPublicationCleanup(query),
   );
 }

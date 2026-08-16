@@ -38,6 +38,7 @@ export const workshopCapabilitySchema = z.enum([
   'moderate_packages',
   'manage_dlc',
   'manage_roles',
+  'manage_cleanup',
 ]);
 
 export const workshopIdentityErrorCodeSchema = z.enum([

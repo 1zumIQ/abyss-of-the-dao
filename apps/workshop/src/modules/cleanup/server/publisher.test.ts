@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  read: vi.fn(),
+  readPage: vi.fn(),
+  remove: vi.fn(),
+  send: vi.fn(),
+  defer: vi.fn(),
+  report: vi.fn(),
+}));
+
+vi.mock('./outbox', async importOriginal => ({
+  ...(await importOriginal<typeof import('./outbox')>()),
+  readWorkshopCleanupOutbox: mocks.read,
+  readWorkshopCleanupOutboxPage: mocks.readPage,
+  deleteWorkshopCleanupOutbox: mocks.remove,
+}));
+
+vi.mock('#workshop/provider/cleanup-queues', () => ({
+  sendWorkshopCleanupQueueMessage: mocks.send,
+}));
+
+vi.mock('#workshop/provider/request-lifecycle', () => ({
+  deferWorkshopTask: mocks.defer,
+}));
+
+vi.mock('@/platform/database/server/client', () => ({
+  withWorkshopDb: async (operation: (database: {
+    transaction: <Result>(
+      callback: (transaction: object) => Promise<Result>,
+    ) => Promise<Result>;
+  }) => Promise<unknown>) => operation({
+    transaction: callback => callback({}),
+  }),
+}));
+
+vi.mock('@/platform/observability/server/reporter', () => ({
+  reportWorkshopFailure: mocks.report,
+}));
+
+import {
+  publishWorkshopCleanupOutbox,
+  reconcileWorkshopCleanupOutbox,
+} from './publisher';
+
+const outboxId = '019b1022-8a8e-7a86-96e8-3d458ac32001';
+const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac32002';
+const now = new Date('2026-08-16T12:00:00.000Z');
+
+function expiryRow(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    outboxId,
+    topic: 'asset_expiry',
+    aggregateId: uploadIntentId,
+    payload: {
+      schemaVersion: 1,
+      data: { outboxId, uploadIntentId },
+    },
+    availableAt: new Date(now.getTime() + 10_000),
+    createdAt: now,
+    ...overrides,
+  };
+}
+
+describe('Workshop cleanup Outbox publisher', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) mock.mockReset();
+    mocks.remove.mockResolvedValue(true);
+    mocks.send.mockResolvedValue(undefined);
+  });
+
+  it('hands off the current payload before deleting the exact pending row', async () => {
+    mocks.read.mockResolvedValue(expiryRow());
+
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
+      status: 'sent',
+      outboxId,
+    });
+    expect(mocks.send).toHaveBeenCalledWith(
+      'asset_expiry',
+      expiryRow().payload,
+      { delaySeconds: 10 },
+    );
+    expect(mocks.remove).toHaveBeenCalledWith({}, outboxId);
+    expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.remove.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('retains the row when Queue handoff fails', async () => {
+    mocks.read.mockResolvedValue(expiryRow());
+    mocks.send.mockRejectedValue(new Error('Queue unavailable'));
+
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
+      .rejects.toThrow('Queue unavailable');
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('safely sends a duplicate when Queue accepted the first handoff but deletion failed', async () => {
+    mocks.read.mockResolvedValue(expiryRow());
+    mocks.remove
+      .mockRejectedValueOnce(new Error('database unavailable after send'))
+      .mockResolvedValueOnce(true);
+
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
+      .rejects.toThrow('database unavailable after send');
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
+      status: 'sent',
+      outboxId,
+    });
+
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    expect(mocks.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles a committed Outbox whose request-side send never happened', async () => {
+    mocks.readPage.mockResolvedValue([expiryRow({
+      availableAt: now,
+      createdAt: new Date(now.getTime() - 1_000),
+    })]);
+
+    await expect(reconcileWorkshopCleanupOutbox('asset_expiry', {}, now))
+      .resolves.toEqual({
+        topic: 'asset_expiry',
+        attemptedCount: 1,
+        sentCount: 1,
+        failedCount: 0,
+        hasMore: false,
+        oldestCreatedAt: null,
+      });
+
+    expect(mocks.send).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledWith({}, outboxId);
+  });
+
+  it('fails closed on an inconsistent persisted identity', async () => {
+    mocks.read.mockResolvedValue(expiryRow({
+      aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',
+    }));
+
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now))
+      .rejects.toThrow(/identity is inconsistent/u);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('treats a concurrently completed Outbox as already handed off', async () => {
+    mocks.read.mockResolvedValue(null);
+
+    await expect(publishWorkshopCleanupOutbox(outboxId, {}, now)).resolves.toEqual({
+      status: 'missing',
+      outboxId,
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+});

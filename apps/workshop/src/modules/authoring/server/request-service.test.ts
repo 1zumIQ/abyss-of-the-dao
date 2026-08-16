@@ -120,6 +120,50 @@ function requestIdentityWith(
 }
 
 describe('Workshop authoring request service', () => {
+  it('defers the exact cleanup Outbox after commit without exposing it in the response', async () => {
+    const outboxId = '01890d57-02d8-7cc1-98a1-123456789ad0';
+    const response = {
+      packageRecordId: actor.profileId,
+      releasedSlug: true as const,
+      reclaimedDraftBytes: 512,
+      cleanupBatchIds: ['01890d57-02d8-7cc1-98a1-123456789ad1'],
+    };
+    const deleteUnpublishedPackage = vi.fn<
+      WorkshopAuthoringService<typeof transaction>['deleteUnpublishedPackage']
+    >(async () => ({ response, cleanupOutboxIds: [outboxId] }));
+    let transactionReturned = false;
+    const requestIdentity = requestIdentityWith();
+    const postCommitIdentity: WorkshopRequestIdentity<typeof transaction> = {
+      ...requestIdentity,
+      async withMutationActor(currentRequest, mutation, currentEnvironment) {
+        const outcome = await requestIdentity.withMutationActor(
+          currentRequest,
+          mutation,
+          currentEnvironment,
+        );
+        transactionReturned = true;
+        return outcome;
+      },
+    };
+    const deferCleanupOutbox = vi.fn(() => {
+      expect(transactionReturned).toBe(true);
+    });
+    const authoring = createWorkshopAuthoringRequestService(
+      postCommitIdentity,
+      serviceWith({ deleteUnpublishedPackage }),
+      deferCleanupOutbox,
+    );
+    const command = {
+      schemaVersion: 1,
+      data: { packageRecordId: actor.profileId },
+    };
+
+    const result = await authoring.deleteUnpublishedPackage(request, command, environment);
+    expect(result).toEqual(response);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
+    expect(result).not.toHaveProperty('cleanupOutboxIds');
+  });
+
   it('runs mutations with the session-derived actor and identity transaction', async () => {
     const createMod = vi.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
       async () => ({
@@ -304,6 +348,35 @@ describe('Workshop authoring request service', () => {
         styles: { 'assets/theme.css': '.hero { background: url(./portraits/snow.webp); }' },
       }),
     );
+  });
+
+  it('defers asset GC after the delete commits and returns only the browser DTO', async () => {
+    const outboxId = '01890d57-02d8-7cc1-98a1-123456789ad2';
+    const response = {
+      draftId,
+      assetId,
+      revision: 4,
+      changed: true,
+      payloadBytes: 512,
+    };
+    const deleteAsset = vi.fn<WorkshopAuthoringService<typeof transaction>['deleteAsset']>(
+      async () => ({ response, cleanupOutboxIds: [outboxId] }),
+    );
+    const deferCleanupOutbox = vi.fn();
+    const authoring = createWorkshopAuthoringRequestService(
+      requestIdentityWith(),
+      serviceWith({ getDraft: async () => loadedDraft(), deleteAsset }),
+      deferCleanupOutbox,
+    );
+
+    const result = await authoring.deleteAsset(request, {
+      schemaVersion: 1,
+      data: { draftId, assetId, expectedRevision: 3 },
+    }, environment);
+
+    expect(result).toEqual(response);
+    expect(result).not.toHaveProperty('cleanupOutboxIds');
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
   });
 
   it('rejects stale revisions and unsafe CSS before opening the final mutation', async () => {

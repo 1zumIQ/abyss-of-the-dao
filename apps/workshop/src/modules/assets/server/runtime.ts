@@ -8,6 +8,7 @@ import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
@@ -53,7 +54,7 @@ export function isAuthenticWorkshopImageAssetRuntimeConfigurationError(
 
 export type WorkshopImageAssetMaintenanceService = Readonly<Pick<
   WorkshopImageAssetService<unknown>,
-  'runExpiryBatch' | 'runGcBatch'
+  'runExpiryCleanup' | 'runGcCleanup'
 >>;
 
 export type WorkshopImageAssetRuntime = Readonly<{
@@ -101,11 +102,15 @@ export function createWorkshopImageAssetRuntime(
     resolveWorkshopBlobProviderConfig(environment),
   );
   const uploadCallbackUrl = resolveWorkshopImageUploadCallbackUrl(environment);
+  const deferCleanupOutbox = (outboxId: string) => {
+    deferWorkshopCleanupOutbox(outboxId, environment);
+  };
   const imageAssets = createWorkshopImageAssetService({
     persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
     blobPlatform,
     uploadCallbackUrl,
     deferTask: deferWorkshopTask,
+    deferCleanupOutbox,
     ...(normalizeImage === undefined ? {} : { normalizeImage }),
     runTransaction: (operation) => withWorkshopDb(
       (database) => database.transaction(operation),
@@ -116,7 +121,7 @@ export function createWorkshopImageAssetRuntime(
     requestIdentity,
     imageAssets,
     blobPlatform.privateStore,
-    { uploadCallbackUrl },
+    { uploadCallbackUrl, deferCleanupOutbox: deferWorkshopCleanupOutbox },
   );
   return Object.freeze({
     requestService,

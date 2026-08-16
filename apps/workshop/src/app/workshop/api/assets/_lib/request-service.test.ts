@@ -21,6 +21,8 @@ const actor: WorkshopActor = {
 };
 const transaction = Object.freeze({ kind: 'identity-transaction' });
 const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
+const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f02';
 const pathname = `quarantine/${uploadIntentId}/source` as ServerOwnedBlobPathname;
 const uploadCallbackUrl =
   'https://daoyuan.example/workshop/api/internal/blob/upload-completed';
@@ -31,6 +33,22 @@ const request = new Request('https://daoyuan.example/workshop/api/assets/uploads
   body: '{}',
 });
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+
+const begunResponse = Object.freeze({
+  schemaVersion: 2 as const,
+  data: Object.freeze({
+    uploadIntentId,
+    serverChosenUploadPathname: pathname,
+    status: 'reserved' as const,
+    expiresAt: '2026-08-13T12:00:00.000Z',
+    maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+    allowedMediaTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ] as ['image/jpeg', 'image/png', 'image/webp'],
+  }),
+});
 
 function requestIdentity(existing = true): WorkshopRequestIdentity<typeof transaction> {
   return {
@@ -84,10 +102,14 @@ describe('Workshop image asset request service', () => {
   it('runs begin and attach mutations with only the session-derived actor', async () => {
     const beginUpload = vi.fn<
       WorkshopImageAssetService<typeof transaction>['beginUpload']
-    >(async () => ({ schemaVersion: 1, data: { begun: true } }) as never);
+    >(async () => ({ ...begunResponse, expiryOutboxId: null }));
     const attachImage = vi.fn<
       WorkshopImageAssetService<typeof transaction>['attachImage']
-    >(async () => ({ schemaVersion: 1, data: { attached: true } }) as never);
+    >(async () => ({
+      schemaVersion: 2,
+      data: { draftId, assetId, revision: 2, status: 'attached' },
+      gcOutboxId: null,
+    }));
     const service = createWorkshopImageAssetRequestService(
       requestIdentity(),
       { beginUpload, attachImage } as never,
@@ -99,7 +121,7 @@ describe('Workshop image asset request service', () => {
     const beginCommand = {
       schemaVersion: 1,
       data: {
-        draftId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
+        draftId,
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength: 10,
       },
@@ -114,17 +136,7 @@ describe('Workshop image asset request service', () => {
   });
 
   it('constructs and validates a new upload grant before reserving quota', async () => {
-    const response = {
-      schemaVersion: 2 as const,
-      data: {
-        uploadIntentId,
-        serverChosenUploadPathname: pathname,
-        status: 'reserved' as const,
-        expiresAt: '2026-08-13T12:00:00.000Z',
-        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
-        allowedMediaTypes: ['image/jpeg', 'image/png', 'image/webp'] as const,
-      },
-    };
+    const response = begunResponse;
     const policy = {
       pathname,
       allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
@@ -139,7 +151,10 @@ describe('Workshop image asset request service', () => {
       reservation: { response, uploadPolicy: policy },
     };
     const prepareUpload = vi.fn(() => prepared as never);
-    const reserveUpload = vi.fn(async () => ({ uploadIntentId }) as never);
+    const reserveUpload = vi.fn(async () => ({
+      intent: { uploadIntentId },
+      expiryOutboxId: null,
+    }) as never);
     const projectUploadReservation = vi.fn(() => {
       throw new Error('New uploads must reuse the prevalidated reservation');
     });
@@ -324,7 +339,10 @@ describe('Workshop image asset request service', () => {
       record: { uploadIntentId },
       reservation: candidate,
     };
-    const reserveUpload = vi.fn(async () => ({ uploadIntentId: replayIntentId }) as never);
+    const reserveUpload = vi.fn(async () => ({
+      intent: { uploadIntentId: replayIntentId },
+      expiryOutboxId: null,
+    }) as never);
     const projectUploadReservation = vi.fn(() => replay as never);
     const issueUploadGrant = vi.fn<WorkshopPrivateBlobStorePort['issueUploadGrant']>(
       async ({ uploadPolicy }) => ({

@@ -188,10 +188,10 @@ function persistence(
     claim.kind === 'cleanup' ? claim.items : []
   )).map((item) => [item.cleanupItemId, item]));
   const port: WorkshopPublicationCleanupRuntimePersistence<Transaction> = {
-    claimWork: vi.fn(async () => ({ claims, hasMore: false })),
+    claimBatch: vi.fn(async () => claims[0] ?? Object.freeze({ kind: 'completed' as const })),
     renewBatchClaim: vi.fn(async (_transaction, input) => input.renewedAt),
     recordWorkflowRunsTerminal: vi.fn(async () => true),
-    assertItemDeletable: vi.fn(async () => true),
+    assertItemDeletable: vi.fn(async () => 'deletable' as const),
     freezeItemDestination: vi.fn<
       WorkshopPublicationCleanupRuntimePersistence<Transaction>['freezeItemDestination']
     >(async (_transaction, input) => {
@@ -216,7 +216,7 @@ function persistence(
     }),
     recordItemDeleted: vi.fn(async () => true),
     recordItemFailure: vi.fn(async () => true),
-    completeBatch: vi.fn(async () => true),
+    completeBatch: vi.fn(async () => 'completed' as const),
     recordBatchFailure: vi.fn(async () => true),
   };
   return port;
@@ -348,6 +348,7 @@ function cleanupClaim(items: readonly BlobCleanupItemDataV3[]): PublicationClean
     claimUpdatedAt: '2026-07-19T01:00:01.000Z',
     items,
     hasMoreItems: false,
+    nextAttemptAt: null,
   });
 }
 
@@ -365,27 +366,24 @@ function service(
     now: currentTime,
   });
   return Object.freeze({
-    runCleanupBatch(
-      limit: number,
+    runCleanup(
       budget = {
         deadlineAt: Date.parse('2026-07-19T01:05:30.000Z'),
       },
     ) {
-      return cleanupService.runCleanupBatch(limit, budget);
+      return cleanupService.runCleanupById(ids.batch, budget);
     },
   });
 }
 
 describe('Workshop publication cleanup service', () => {
-  it('keeps the maximum Blob work inside the route work window', () => {
+  it('keeps the maximum Blob work inside one delivery window', () => {
     expect(WORKSHOP_PUBLICATION_CLEANUP_EXECUTION_POLICY).toMatchObject({
-      batchConcurrency: 2,
       itemConcurrency: 2,
       itemTimeoutMs: 45_000,
       itemsPerBatchClaim: 4,
-      maxBatchClaims: 4,
       settleReserveMs: 15_000,
-      maxBlobTimeMs: 180_000,
+      maxBlobTimeMs: 90_000,
     });
   });
 
@@ -393,16 +391,33 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([]);
     const blobs = blobPlatform(false);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4, {
+    await expect(service(port, blobs.platform).runCleanup({
       deadlineAt: Date.parse('2026-07-19T01:02:44.999Z'),
-    })).resolves.toEqual({
-      claimedCount: 0,
-      completedCount: 0,
-      failedCount: 0,
-      hasMore: true,
-      deadlineReached: true,
-    });
-    expect(port.claimWork).not.toHaveBeenCalled();
+    })).rejects.toThrow('bounded execution deadline');
+    expect(port.claimBatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ kind: 'completed' as const }, { status: 'completed' as const }],
+    [{ kind: 'terminal' as const }, { status: 'terminal' as const }],
+    [
+      { kind: 'not_due' as const, nextAttemptAt: '2026-07-19T02:00:00.000Z' },
+      { status: 'not_due' as const, nextAttemptAt: '2026-07-19T02:00:00.000Z' },
+    ],
+    [
+      { kind: 'lease_held' as const, retryAt: '2026-07-19T01:06:00.000Z' },
+      { status: 'lease_held' as const, retryAt: '2026-07-19T01:06:00.000Z' },
+    ],
+  ])('returns the targeted authority result without touching Blob storage', async (claim, result) => {
+    const port = persistence([claim]);
+    const blobs = blobPlatform(false);
+
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual(result);
+    expect(port.claimBatch).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ cleanupBatchId: ids.batch }),
+    );
+    expect(port.assertItemDeletable).not.toHaveBeenCalled();
   });
 
   it('bounds each durable claim and renews its timestamp fence before Blob work', async () => {
@@ -410,13 +425,13 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = blobPlatform(false);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(16)).resolves.toMatchObject({
-      completedCount: 1,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
-    expect(port.claimWork).toHaveBeenCalledWith(
+    expect(port.claimBatch).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({
-        limit: 4,
+        cleanupBatchId: ids.batch,
         maxItemsPerBatch: 4,
         maxWorkflowRunsPerBatch: 4,
       }),
@@ -435,12 +450,9 @@ describe('Workshop publication cleanup service', () => {
     port.renewBatchClaim = vi.fn(async () => null);
     const blobs = blobPlatform(true);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      claimedCount: 1,
-      completedCount: 0,
-      failedCount: 1,
-      hasMore: true,
-    });
+    await expect(service(port, blobs.platform).runCleanup()).rejects.toThrow(
+      'no longer owns its claim',
+    );
     expect(port.assertItemDeletable).not.toHaveBeenCalled();
     expect(blobs.head).not.toHaveBeenCalled();
     expect(port.recordBatchFailure).not.toHaveBeenCalled();
@@ -472,22 +484,33 @@ describe('Workshop publication cleanup service', () => {
         },
       } as WorkshopBlobPlatformPort;
 
-      const cleanup = service(port, stalledPlatform).runCleanupBatch(4);
+      const cleanup = service(port, stalledPlatform).runCleanup();
       await vi.advanceTimersByTimeAsync(
         WORKSHOP_PUBLICATION_CLEANUP_EXECUTION_POLICY.itemTimeoutMs,
       );
 
       await expect(cleanup).resolves.toMatchObject({
-        claimedCount: 1,
-        completedCount: 0,
-        failedCount: 1,
-        hasMore: true,
+        status: 'retryable',
+        nextAttemptAt: '2026-07-19T01:02:00.000Z',
       });
       expect(port.recordItemFailure).toHaveBeenCalledOnce();
       expect(port.recordBatchFailure).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('throws when retryable item failure settlement loses its fence', async () => {
+    const item = pendingItem({ destination });
+    const port = persistence([cleanupClaim([item])]);
+    port.recordItemFailure = vi.fn(async () => false);
+    const blobs = blobPlatform(true);
+    blobs.deleteObject.mockRejectedValueOnce(new Error('R2 unavailable'));
+
+    await expect(service(port, blobs.platform).runCleanup()).rejects.toThrow(
+      'no longer owns its claim',
+    );
+    expect(port.recordBatchFailure).not.toHaveBeenCalled();
   });
 
   it('releases a partial item slice as retryable instead of leaving it running', async () => {
@@ -498,12 +521,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([claim]);
     const blobs = blobPlatform(false);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
-      hasMore: true,
-      deadlineReached: false,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'continue',
     });
     expect(port.completeBatch).not.toHaveBeenCalled();
     expect(port.recordBatchFailure).toHaveBeenCalledWith(
@@ -525,14 +544,15 @@ describe('Workshop publication cleanup service', () => {
     });
     const blobs = blobPlatform(true);
 
-    await expect(service(firstPort, blobs.platform).runCleanupBatch(4)).resolves
-      .toMatchObject({ failedCount: 1, hasMore: true });
+    await expect(service(firstPort, blobs.platform).runCleanup()).rejects.toThrow(
+      'settlement is uncertain',
+    );
     expect(blobs.deleteObject).toHaveBeenCalledOnce();
 
     const retryItem = deletingItem(initial);
     const retryPort = persistence([cleanupClaim([retryItem])]);
-    await expect(service(retryPort, blobs.platform).runCleanupBatch(4)).resolves
-      .toMatchObject({ completedCount: 1, failedCount: 0 });
+    await expect(service(retryPort, blobs.platform).runCleanup()).resolves
+      .toEqual({ status: 'completed' });
     expect(retryPort.recordItemDeleted).toHaveBeenCalledOnce();
     expect(blobs.deleteObject).toHaveBeenCalledOnce();
   });
@@ -542,7 +562,6 @@ describe('Workshop publication cleanup service', () => {
       ['completed-run', 'completed'],
       ['failed-run', 'failed'],
       ['cancelled-run', 'cancelled'],
-      ['pending-run', 'pending'],
       ['running-run', 'running'],
     ]);
     const claim: PublicationCleanupClaim = {
@@ -559,12 +578,9 @@ describe('Workshop publication cleanup service', () => {
       port,
       blobs.platform,
       async (runId) => statuses.get(runId),
-    ).runCleanupBatch(4)).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
-      hasMore: true,
-      deadlineReached: false,
+    ).runCleanup()).resolves.toEqual({
+      status: 'workflow_wait',
+      nextAttemptAt: '2026-07-19T03:01:00.000Z',
     });
     expect(port.recordWorkflowRunsTerminal).toHaveBeenCalledWith(
       transaction,
@@ -572,6 +588,23 @@ describe('Workshop publication cleanup service', () => {
         workflowRunIds: ['completed-run', 'failed-run', 'cancelled-run'],
       }),
     );
+  });
+
+  it('continues immediately after a terminal Workflow page', async () => {
+    const port = persistence([{
+      kind: 'waiting',
+      cleanupBatchId: ids.batch,
+      claimUpdatedAt: '2026-07-19T01:00:01.000Z',
+      workflowRuns: [{ workflowRunId: 'completed-run' }],
+      hasMoreRuns: true,
+    }]);
+    const blobs = blobPlatform(false);
+
+    await expect(service(
+      port,
+      blobs.platform,
+      async () => 'completed',
+    ).runCleanup()).resolves.toEqual({ status: 'continue' });
   });
 
   it('keeps Workflow runs active when getRun status lookup fails', async () => {
@@ -586,7 +619,7 @@ describe('Workshop publication cleanup service', () => {
 
     await expect(service(port, blobs.platform, async () => {
       throw new Error('provider unavailable');
-    }).runCleanupBatch(4)).resolves.toMatchObject({ failedCount: 1 });
+    }).runCleanup()).rejects.toThrow('provider unavailable');
     expect(port.recordWorkflowRunsTerminal).not.toHaveBeenCalled();
   });
 
@@ -595,12 +628,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = blobPlatform(false);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toEqual({
-      claimedCount: 1,
-      completedCount: 1,
-      failedCount: 0,
-      hasMore: false,
-      deadlineReached: false,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(port.recordItemDeleted).toHaveBeenCalledWith(
       transaction,
@@ -615,8 +644,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = blobPlatform(true);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      completedCount: 1,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(blobs.get).toHaveBeenCalled();
     expect(port.freezeItemDestination).toHaveBeenCalledWith(
@@ -635,8 +664,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = blobPlatform(true);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      completedCount: 1,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(port.beginItemDeletion).toHaveBeenCalledWith(
       transaction,
@@ -658,9 +687,8 @@ describe('Workshop publication cleanup service', () => {
       },
     );
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(blobs.deleteObject).toHaveBeenCalledWith(
       releaseDocumentPathname,
@@ -673,9 +701,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = privateBlobPlatform();
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(blobs.get).toHaveBeenCalledOnce();
     expect(blobs.deleteObject).toHaveBeenCalledWith(
@@ -700,9 +727,8 @@ describe('Workshop publication cleanup service', () => {
       },
     );
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      completedCount: 1,
-      failedCount: 0,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'completed',
     });
     expect(port.freezeItemDestination).toHaveBeenCalledWith(
       transaction,
@@ -720,8 +746,8 @@ describe('Workshop publication cleanup service', () => {
     const port = persistence([cleanupClaim([item])]);
     const blobs = blobPlatform(true, `https://wrong.example/${pathname}`);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      failedCount: 1,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'terminal',
     });
     expect(port.freezeItemDestination).not.toHaveBeenCalled();
     expect(blobs.get).not.toHaveBeenCalled();
@@ -740,8 +766,8 @@ describe('Workshop publication cleanup service', () => {
     const mismatched = Buffer.alloc(bytes.byteLength, 0x78);
     const blobs = blobPlatform(true, url, mismatched);
 
-    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
-      failedCount: 1,
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({
+      status: 'terminal',
     });
     expect(blobs.get).toHaveBeenCalled();
     expect(port.freezeItemDestination).not.toHaveBeenCalled();

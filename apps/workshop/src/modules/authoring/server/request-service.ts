@@ -20,6 +20,7 @@ import {
   ResourceReferenceRewriteError,
   rewriteDraftResourceReferences,
 } from '@/modules/content/server';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server';
 import { requireWorkshopCapability } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
@@ -27,6 +28,10 @@ import {
 } from '@/modules/identity/server';
 import { findPostgresError } from '@/platform/database/server';
 
+import type {
+  DeletedDraftAssetMutation,
+  DeletedUnpublishedPackageMutation,
+} from './persistence';
 import type { WorkshopAuthoringService } from './service';
 
 const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
@@ -171,7 +176,23 @@ function mapRequestMutationError(error: unknown): never {
 export function createWorkshopAuthoringRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   authoring: WorkshopAuthoringService<Transaction>,
+  deferCleanupOutbox: (
+    outboxId: string,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => void = deferWorkshopCleanupOutbox,
 ): WorkshopAuthoringRequestService {
+  function deferCommittedCleanupOutboxes(
+    outboxIds: readonly string[],
+    environment: Readonly<Record<string, string | undefined>> | undefined,
+  ): void {
+    for (const outboxId of outboxIds) {
+      try {
+        deferCleanupOutbox(outboxId, environment ?? process.env);
+      } catch {
+        // A committed domain mutation remains successful if request-side publishing is unavailable.
+      }
+    }
+  }
   async function withMutation<Result>(
     request: Request,
     environment: Readonly<Record<string, string | undefined>> | undefined,
@@ -470,13 +491,15 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         toPath: null,
       });
-      return withMutation<DeletedDraftAsset>(
+      const mutation = await withMutation<DeletedDraftAssetMutation>(
         request,
         environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteAsset(actor, transaction, command, references),
         ),
       );
+      deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
+      return mutation.response;
     },
     async deleteCover(request, rawCommand, environment) {
       const command = deleteDraftCoverCommandSchemaV1.parse(rawCommand);
@@ -490,24 +513,30 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         toPath: null,
       });
-      return withMutation<DeletedDraftAsset>(
+      const mutation = await withMutation<DeletedDraftAssetMutation>(
         request,
         environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteCover(actor, transaction, command, references),
         ),
       );
+      deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
+      return mutation.response;
     },
-    deleteUnpublishedPackage: (
+    async deleteUnpublishedPackage(
       request,
       command,
       environment,
-    ) => withMutation<DeletedUnpublishedPackage>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.deleteUnpublishedPackage(actor, transaction, command),
-      ),
-    ),
+    ) {
+      const mutation = await withMutation<DeletedUnpublishedPackageMutation>(
+        request,
+        environment,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await authoring.deleteUnpublishedPackage(actor, transaction, command),
+        ),
+      );
+      deferCommittedCleanupOutboxes(mutation.cleanupOutboxIds, environment);
+      return mutation.response;
+    },
   });
 }

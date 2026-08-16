@@ -91,7 +91,39 @@ export type DeleteUnpublishedPackageRecord = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
   cleanupBatchId: string;
+  cleanupOutboxId: string;
   requestedAt: string;
+}>;
+
+export type PrivateImageGcHandoff = Readonly<{
+  privateObjectId: string;
+  availableAt: Date;
+}>;
+
+export type SchedulePrivateImageGcHandoffRecord = PrivateImageGcHandoff & Readonly<{
+  outboxId: string;
+}>;
+
+export type PersistedDraftAssetMutation = (
+  RenamedDraftAsset | DeletedDraftAsset
+) & Readonly<{
+  gcHandoffs: readonly PrivateImageGcHandoff[];
+}>;
+
+export type DeletedDraftAssetMutation = Readonly<{
+  response: DeletedDraftAsset;
+  cleanupOutboxIds: readonly string[];
+}>;
+
+export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
+  response: DeletedUnpublishedPackage;
+  cleanupOutboxId: string | null;
+  gcHandoffs: readonly PrivateImageGcHandoff[];
+}>;
+
+export type DeletedUnpublishedPackageMutation = Readonly<{
+  response: DeletedUnpublishedPackage;
+  cleanupOutboxIds: readonly string[];
 }>;
 
 export type PreparedDraftAssetReferenceRewrite = Readonly<{
@@ -140,9 +172,13 @@ export interface WorkshopAuthoringPersistence<Transaction> {
   mutateAsset(
     transaction: Transaction,
     record: MutateDraftAssetRecord,
-  ): Promise<PersistenceResult<RenamedDraftAsset | DeletedDraftAsset>>;
+  ): Promise<PersistenceResult<PersistedDraftAssetMutation>>;
   deleteUnpublishedPackage(
     transaction: Transaction,
     record: DeleteUnpublishedPackageRecord,
-  ): Promise<PersistenceResult<DeletedUnpublishedPackage>>;
+  ): Promise<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>>;
+  schedulePrivateImageGcHandoffs(
+    transaction: Transaction,
+    records: readonly SchedulePrivateImageGcHandoffRecord[],
+  ): Promise<readonly string[]>;
 }

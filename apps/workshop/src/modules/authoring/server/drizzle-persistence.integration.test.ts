@@ -78,12 +78,15 @@ const publicationBuildId = '01890d57-02d8-7cc1-98a1-123456789ae1';
 const cleanupBatchId = '01890d57-02d8-7cc1-98a1-123456789ad8';
 const cleanupItemId = '01890d57-02d8-7cc1-98a1-123456789ad9';
 const cleanupRunId = '01890d57-02d8-7cc1-98a1-123456789ada';
+const cleanupOutboxId = '01890d57-02d8-7cc1-98a1-123456789adb';
 const plannedReleaseId = '01890d57-02d8-7cc1-98a1-123456789adf';
 const cleanupAssetId = '01890d57-02d8-7cc1-98a1-123456789ae0';
 const registryRequestId = '01890d57-02d8-7cc1-98a1-123456789ae2';
 const registryObjectId = '01890d57-02d8-7cc1-98a1-123456789ae3';
 const registrySnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae4';
 const registryIndexObjectId = '01890d57-02d8-7cc1-98a1-123456789ae5';
+const assetGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae6';
+const packageGcOutboxId = '01890d57-02d8-7cc1-98a1-123456789ae7';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -135,6 +138,7 @@ beforeEach(async () => {
     draftId,
     entryId.slice('entry_'.length),
     variantId.slice('variant_'.length),
+    assetGcOutboxId,
   ][Symbol.iterator]();
   persistence = createDrizzleAuthoringPersistence();
   service = createWorkshopAuthoringService(
@@ -1505,20 +1509,26 @@ describe('Drizzle Workshop authoring persistence', () => {
     })).resolves.toEqual({ ok: false, code: 'DRAFT_REVISION_CONFLICT' });
     await expect(readPrivateAssetState()).resolves.toEqual(beforeStaleDelete);
 
-    await expect(mutateAsset({
-      actor,
-      draftId,
-      assetId,
-      expectedRevision: 3,
-      references: {
+    const deleteReferences = {
         sourcePath: 'assets/winter.webp',
         readme: '![Snow]()\n',
         styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
+    };
+    const deletionService = createWorkshopAuthoringService(
+      persistence,
+      () => assetGcOutboxId,
+    );
+    await expect(inTransaction((transaction) => deletionService.deleteAsset(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: { draftId, assetId, expectedRevision: 3 },
       },
-      operation: { kind: 'delete' },
-    })).resolves.toMatchObject({
-      ok: true,
-      value: { draftId, revision: 4, changed: true, assetId },
+      deleteReferences,
+    ))).resolves.toMatchObject({
+      response: { draftId, revision: 4, changed: true, assetId },
+      cleanupOutboxIds: [assetGcOutboxId],
     });
 
     const deletedDraft = await readDraft();
@@ -1538,13 +1548,31 @@ describe('Drizzle Workshop authoring persistence', () => {
         },
       },
     });
-    await expect(readPrivateAssetState()).resolves.toMatchObject({
+    const deletedPrivateAsset = await readPrivateAssetState();
+    expect(deletedPrivateAsset).toMatchObject({
       revision: 4,
       unpublishedPrivateBlobBytes: 0,
       referenceCount: 0,
       unreferencedAt: expect.any(Date),
       quotaReleasedAt: expect.any(Date),
       referenceRows: 0,
+    });
+    await expect(database.query<{
+      outbox_id: string;
+      aggregate_id: string;
+      available_at: Date;
+    }>(`
+      select outbox_id, aggregate_id, available_at
+      from workshop_cleanup_outbox
+      where outbox_id = $1 and topic = 'asset_gc'
+    `, [assetGcOutboxId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        outbox_id: assetGcOutboxId,
+        aggregate_id: privateObjectId,
+        available_at: new Date(
+          deletedPrivateAsset.unreferencedAt!.getTime() + 24 * 60 * 60 * 1_000,
+        ),
+      }],
     });
     await expect(database.query(
       'select asset_id from workshop_package_asset_identities where asset_id = $1',
@@ -1977,10 +2005,13 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
     ))).resolves.toEqual({
-      packageRecordId,
-      releasedSlug: true,
-      reclaimedDraftBytes: expect.any(Number),
-      cleanupBatchIds: [],
+      response: {
+        packageRecordId,
+        releasedSlug: true,
+        reclaimedDraftBytes: expect.any(Number),
+        cleanupBatchIds: [],
+      },
+      cleanupOutboxIds: [],
     });
     await expect(database.query('select 1 from workshop_packages')).resolves.toMatchObject({
       rows: [],
@@ -2003,6 +2034,59 @@ describe('Drizzle Workshop authoring persistence', () => {
     ))).resolves.toMatchObject({ packageId: before.packageId });
   });
 
+  it('schedules GC for private images orphaned by an unpublished package cascade', async () => {
+    await createInitialDraft();
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          assets: { [assetId]: createDraftAsset() },
+        },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [assetId],
+          deletedAssetIds: [],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({ ok: true });
+    await seedActivePrivateAssetReference();
+    const generatedIds = [cleanupBatchId, cleanupOutboxId, packageGcOutboxId][Symbol.iterator]();
+    const deletionService = createWorkshopAuthoringService(
+      persistence,
+      () => generatedIds.next().value!,
+    );
+
+    await expect(inTransaction((transaction) => deletionService.deleteUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+    ))).resolves.toMatchObject({ cleanupOutboxIds: [packageGcOutboxId] });
+
+    const [orphaned] = (await database.query<{
+      package_record_id: string | null;
+      reference_count: number;
+      unreferenced_at: Date;
+      outbox_id: string;
+      available_at: Date;
+    }>(`
+      select o.package_record_id, o.reference_count, o.unreferenced_at,
+        x.outbox_id, x.available_at
+      from workshop_private_image_objects o
+      join workshop_cleanup_outbox x on x.aggregate_id = o.private_object_id
+      where o.private_object_id = $1 and x.topic = 'asset_gc'
+    `, [privateObjectId], { rowMode: 'object' })).rows;
+    expect(orphaned).toMatchObject({
+      package_record_id: null,
+      reference_count: 0,
+      outbox_id: packageGcOutboxId,
+      available_at: new Date(orphaned!.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000),
+    });
+  });
+
   it.each([
     { requestStatus: 'pending', snapshotStatus: undefined },
     { requestStatus: 'failed', snapshotStatus: 'building' },
@@ -2012,9 +2096,10 @@ describe('Drizzle Workshop authoring persistence', () => {
     async (fixture) => {
       await createInitialDraft();
       await seedRegistryReservation(fixture);
+      const cleanupLifecycleIds = [cleanupBatchId, cleanupOutboxId][Symbol.iterator]();
       const reservationCleanupService = createWorkshopAuthoringService(
         createDrizzleAuthoringPersistence(() => cleanupItemId),
-        () => cleanupBatchId,
+        () => cleanupLifecycleIds.next().value!,
       );
 
       await expect(inTransaction((transaction) => (
@@ -2024,8 +2109,11 @@ describe('Drizzle Workshop authoring persistence', () => {
           { schemaVersion: 1, data: { packageRecordId } },
         )
       ))).resolves.toMatchObject({
-        packageRecordId,
-        cleanupBatchIds: [cleanupBatchId],
+        response: {
+          packageRecordId,
+          cleanupBatchIds: [cleanupBatchId],
+        },
+        cleanupOutboxIds: [cleanupOutboxId],
       });
       await expect(database.query(`
         select
@@ -2033,14 +2121,32 @@ describe('Drizzle Workshop authoring persistence', () => {
           (select count(*)::int from workshop_registry_snapshots) snapshots,
           (select count(*)::int from workshop_registry_objects) objects,
           (select count(*)::int from workshop_packages) packages,
-          (select count(*)::int from workshop_blob_cleanup_items) cleanup_items
+          (select count(*)::int from workshop_blob_cleanup_sources) cleanup_sources,
+          (select count(*)::int from workshop_blob_cleanup_items) cleanup_items,
+          (select count(*)::int from workshop_cleanup_outbox) cleanup_outbox
       `, [], { rowMode: 'object' })).resolves.toMatchObject({
         rows: [{
           requests: 0,
           snapshots: 0,
           objects: 0,
           packages: 0,
+          cleanup_sources: 1,
           cleanup_items: 1,
+          cleanup_outbox: 1,
+        }],
+      });
+      await expect(database.query(`
+        select outbox_id, topic, aggregate_id,
+          payload -> 'data' ->> 'outboxId' payload_outbox_id,
+          payload -> 'data' ->> 'cleanupBatchId' payload_cleanup_batch_id
+        from workshop_cleanup_outbox
+      `, [], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          outbox_id: cleanupOutboxId,
+          topic: 'publication_cleanup',
+          aggregate_id: cleanupBatchId,
+          payload_outbox_id: cleanupOutboxId,
+          payload_cleanup_batch_id: cleanupBatchId,
         }],
       });
       await expect(database.query(`
@@ -2073,7 +2179,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       actor,
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
-    ))).resolves.toMatchObject({ cleanupBatchIds: [cleanupBatchId] });
+    ))).resolves.toMatchObject({
+      response: { cleanupBatchIds: [cleanupBatchId] },
+      cleanupOutboxIds: [cleanupBatchId],
+    });
     await expect(database.query(`
       select batch.status, batch.source_publication_count, batch.item_count,
         item.kind, item.source_object_id, item.source_object_status, item.ordinal,
@@ -2109,34 +2218,29 @@ describe('Drizzle Workshop authoring persistence', () => {
       [registryRequestId],
     )).resolves.toMatchObject({ rows: [] });
     const runtimeCleanup = createDrizzleWorkshopPublicationCleanupPersistence();
-    const claimPage = await inTransaction((transaction) => runtimeCleanup.claimWork(
+    const claim = await inTransaction((transaction) => runtimeCleanup.claimBatch(
       transaction,
       {
+        cleanupBatchId,
         environment: 'preview',
-        limit: 1,
         maxItemsPerBatch: 4,
         maxWorkflowRunsPerBatch: 4,
         claimedAt: '2030-01-01T00:00:00.000Z',
         staleBefore: '2029-12-31T23:55:00.000Z',
-        pollBefore: '2029-12-31T23:59:00.000Z',
-        retryBefore: '2029-12-31T23:59:00.000Z',
       },
     ));
-    expect(claimPage).toMatchObject({
-      claims: [{
-        kind: 'cleanup',
-        cleanupBatchId,
-        items: [{
-          sourceObjectId: registryObjectId,
-          object: {
-            kind: 'registry_release_document',
-            mediaType: 'application/json',
-          },
-        }],
+    expect(claim).toMatchObject({
+      kind: 'cleanup',
+      cleanupBatchId,
+      items: [{
+        sourceObjectId: registryObjectId,
+        object: {
+          kind: 'registry_release_document',
+          mediaType: 'application/json',
+        },
       }],
     });
-    const claim = claimPage.claims[0];
-    if (claim?.kind !== 'cleanup') {
+    if (claim.kind !== 'cleanup') {
       throw new Error('Expected a cleanup claim');
     }
     const renewedAt = await inTransaction((transaction) => (
@@ -2150,6 +2254,20 @@ describe('Drizzle Workshop authoring persistence', () => {
     if (renewedAt === null) {
       throw new Error('Expected the cleanup heartbeat to renew its fence');
     }
+    await expect(inTransaction((transaction) => runtimeCleanup.claimBatch(
+      transaction,
+      {
+        cleanupBatchId,
+        environment: 'preview',
+        maxItemsPerBatch: 4,
+        maxWorkflowRunsPerBatch: 4,
+        claimedAt: '2030-01-01T00:01:00.000Z',
+        staleBefore: '2029-12-31T23:56:00.000Z',
+      },
+    ))).resolves.toEqual({
+      kind: 'lease_held',
+      retryAt: '2030-01-01T00:05:01.000Z',
+    });
     await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
       transaction,
       {
@@ -2157,7 +2275,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         claimUpdatedAt: claim.claimUpdatedAt,
         completedAt: '2030-01-01T00:00:02.000Z',
       },
-    ))).resolves.toBe(false);
+    ))).resolves.toBe('fence_lost');
     await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
       transaction,
       {
@@ -2165,7 +2283,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         claimUpdatedAt: renewedAt,
         completedAt: '2030-01-01T00:00:02.000Z',
       },
-    ))).resolves.toBe(false);
+    ))).resolves.toBe('incomplete');
     await expect(database.query(
       'select status from workshop_blob_cleanup_batches where cleanup_batch_id = $1',
       [cleanupBatchId],
@@ -2280,8 +2398,11 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
     ))).resolves.toMatchObject({
-      packageRecordId,
-      cleanupBatchIds: [cleanupBatchId],
+      response: {
+        packageRecordId,
+        cleanupBatchIds: [cleanupBatchId],
+      },
+      cleanupOutboxIds: [cleanupBatchId],
     });
 
     await expect(database.query(`
@@ -2397,7 +2518,10 @@ describe('Drizzle Workshop authoring persistence', () => {
         actor,
         transaction,
         { schemaVersion: 1, data: { packageRecordId } },
-      ))).resolves.toMatchObject({ cleanupBatchIds: [cleanupBatchId] });
+      ))).resolves.toMatchObject({
+        response: { cleanupBatchIds: [cleanupBatchId] },
+        cleanupOutboxIds: [cleanupBatchId],
+      });
 
       const result = await database.query<{
         kind: string;
@@ -2459,7 +2583,10 @@ describe('Drizzle Workshop authoring persistence', () => {
       actor,
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
-    ))).resolves.toMatchObject({ cleanupBatchIds: [cleanupBatchId] });
+    ))).resolves.toMatchObject({
+      response: { cleanupBatchIds: [cleanupBatchId] },
+      cleanupOutboxIds: [cleanupBatchId],
+    });
     await expect(database.query(`
       select batch.status, batch.source_publication_count, batch.item_count, batch.run_count,
         source.source_release_publication_id, run.cleanup_run_id, run.source_attempt_id,
@@ -2556,7 +2683,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       actor,
       transaction,
       { schemaVersion: 1, data: { packageRecordId } },
-    ))).resolves.toMatchObject({ packageRecordId });
+    ))).resolves.toMatchObject({ response: { packageRecordId } });
 
     const usage = await database.query<{ unpublished_private_blob_bytes: bigint }>(
       'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',

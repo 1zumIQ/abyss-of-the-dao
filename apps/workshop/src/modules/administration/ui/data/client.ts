@@ -2,7 +2,16 @@
 
 import {
   cardManifestAdministrationResponseCodec,
+  workshopPrivateObjectCleanupListResponseCodec,
+  workshopPublicationCleanupListResponseCodec,
+  workshopUploadCleanupListResponseCodec,
   type CardManifestAdministrationViewV1,
+  type ListWorkshopPrivateObjectCleanupQueryV1,
+  type ListWorkshopPublicationCleanupQueryV1,
+  type ListWorkshopUploadCleanupQueryV1,
+  type WorkshopPrivateObjectCleanupReadModelV1,
+  type WorkshopPublicationCleanupReadModelV1,
+  type WorkshopUploadCleanupReadModelV1,
 } from '@/modules/administration/domain';
 import {
   requestWorkshopData,
@@ -196,5 +205,66 @@ export async function getAdministrationCardManifest(
   return (await requestWorkshopData(
     withSearch('/workshop/api/admin/card-manifests', search),
     cardManifestAdministrationResponseCodec.decodedSchema,
+  )).data;
+}
+
+function uploadCleanupPath(query: ListWorkshopUploadCleanupQueryV1): string {
+  const search = new URLSearchParams();
+  if (query.cursor) {
+    search.set('cursorPlannedAt', query.cursor.plannedAt);
+    search.set('cursorUploadIntentId', query.cursor.uploadIntentId);
+  }
+  if (query.limit !== 30) search.set('limit', String(query.limit));
+  return withSearch('/workshop/api/admin/uploads', search);
+}
+
+function privateObjectCleanupPath(
+  query: ListWorkshopPrivateObjectCleanupQueryV1,
+): string {
+  const search = new URLSearchParams();
+  if (query.cursor) {
+    search.set('cursorPlannedAt', query.cursor.plannedAt);
+    search.set('cursorPrivateObjectId', query.cursor.privateObjectId);
+  }
+  if (query.limit !== 30) search.set('limit', String(query.limit));
+  return withSearch('/workshop/api/admin/private-objects', search);
+}
+
+function publicationCleanupPath(
+  query: ListWorkshopPublicationCleanupQueryV1,
+): string {
+  const search = new URLSearchParams();
+  if (query.cursor) {
+    search.set('cursorPlannedAt', query.cursor.plannedAt);
+    search.set('cursorCleanupBatchId', query.cursor.cleanupBatchId);
+  }
+  if (query.limit !== 30) search.set('limit', String(query.limit));
+  return withSearch('/workshop/api/admin/publication-cleanups', search);
+}
+
+export async function getAdministrationUploadCleanup(
+  query: ListWorkshopUploadCleanupQueryV1,
+): Promise<WorkshopUploadCleanupReadModelV1> {
+  return (await requestWorkshopData(
+    uploadCleanupPath(query),
+    workshopUploadCleanupListResponseCodec.decodedSchema,
+  )).data;
+}
+
+export async function getAdministrationPrivateObjectCleanup(
+  query: ListWorkshopPrivateObjectCleanupQueryV1,
+): Promise<WorkshopPrivateObjectCleanupReadModelV1> {
+  return (await requestWorkshopData(
+    privateObjectCleanupPath(query),
+    workshopPrivateObjectCleanupListResponseCodec.decodedSchema,
+  )).data;
+}
+
+export async function getAdministrationPublicationCleanup(
+  query: ListWorkshopPublicationCleanupQueryV1,
+): Promise<WorkshopPublicationCleanupReadModelV1> {
+  return (await requestWorkshopData(
+    publicationCleanupPath(query),
+    workshopPublicationCleanupListResponseCodec.decodedSchema,
   )).data;
 }

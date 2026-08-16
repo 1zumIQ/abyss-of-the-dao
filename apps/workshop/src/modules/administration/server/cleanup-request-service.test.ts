@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  WorkshopCleanupAdministrationPersistence,
+} from './cleanup-administration-persistence';
+import { createWorkshopCleanupAdministrationRequestService } from './cleanup-request-service';
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server';
+
+type Transaction = Readonly<{ name: 'transaction' }>;
+
+const transaction: Transaction = { name: 'transaction' };
+const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
+const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac39602';
+const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39603';
+const outboxId = '019b1022-8a8e-7a86-96e8-3d458ac39604';
+const environment = Object.freeze({ DAOYUAN_ENVIRONMENT: 'preview' });
+
+function actor(roles: WorkshopActor['roles']): WorkshopActor {
+  return {
+    profileId,
+    publisherId: `pub_v1_${'a'.repeat(32)}`,
+    status: 'active',
+    roles: [...roles],
+  };
+}
+
+function identity(currentActor: WorkshopActor): WorkshopRequestIdentity<Transaction> {
+  return {
+    readActor: vi.fn(async () => currentActor),
+    withExistingActor: vi.fn(async (_request, callback) => ({
+      actor: currentActor,
+      created: false as const,
+      lookupKeyRotated: false,
+      result: await callback(currentActor, transaction),
+    })),
+    withMutationActor: vi.fn(async (_request, mutation) => {
+      const decision = await mutation(currentActor, transaction);
+      if (decision.status === 'rollback') throw decision.error;
+      return {
+        actor: currentActor,
+        created: false,
+        lookupKeyRotated: false,
+        result: decision.value,
+      };
+    }),
+  };
+}
+
+function persistence(): WorkshopCleanupAdministrationPersistence<Transaction> {
+  return {
+    listUploadCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
+    listPrivateObjectCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
+    listPublicationCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
+    reprocessUploadCleanup: vi.fn(async () => ({
+      data: { result: 'reprocessing_scheduled' as const, view: null },
+      createdOutboxId: outboxId,
+    })),
+    reprocessPrivateObjectCleanup: vi.fn(async () => ({
+      data: { result: 'already_scheduled' as const, view: null },
+      createdOutboxId: null,
+    })),
+    reprocessPublicationCleanup: vi.fn(async () => ({
+      data: { result: 'completed' as const, view: null },
+      createdOutboxId: null,
+    })),
+  };
+}
+
+describe('Workshop cleanup administration request service', () => {
+  it('keeps cleanup administration admin-only', async () => {
+    const storage = persistence();
+    const service = createWorkshopCleanupAdministrationRequestService({
+      identity: identity(actor(['moderator'])),
+      persistence: storage,
+    });
+    await expect(service.listUploadCleanup(
+      new Request('https://daoyuan.example/workshop/api/admin/uploads'),
+      { cursor: null, limit: 30 },
+      environment,
+    )).rejects.toMatchObject({
+      name: 'WorkshopIdentityError',
+      code: 'FORBIDDEN',
+    } satisfies Partial<WorkshopIdentityError>);
+    expect(storage.listUploadCleanup).not.toHaveBeenCalled();
+  });
+
+  it('publishes only the exact newly-created Outbox after commit', async () => {
+    const deferOutbox = vi.fn();
+    const storage = persistence();
+    const service = createWorkshopCleanupAdministrationRequestService({
+      identity: identity(actor(['admin'])),
+      persistence: storage,
+      generateOutboxId: () => outboxId,
+      now: () => new Date('2026-08-16T04:00:00.000Z'),
+      deferOutbox,
+    });
+    const outcome = await service.reprocessUploadCleanup(
+      new Request('https://daoyuan.example/workshop/api/admin/uploads'),
+      uploadIntentId,
+      { schemaVersion: 1, data: { clientRequestId } },
+      environment,
+    );
+    expect(outcome).toEqual({
+      created: true,
+      data: { result: 'reprocessing_scheduled', view: null },
+    });
+    expect(storage.reprocessUploadCleanup).toHaveBeenCalledWith(
+      transaction,
+      uploadIntentId,
+      expect.objectContaining({
+        actor: expect.objectContaining({ profileId }),
+        clientRequestId,
+        outboxId,
+        environment: 'preview',
+        now: new Date('2026-08-16T04:00:00.000Z'),
+      }),
+    );
+    expect(deferOutbox).toHaveBeenCalledWith(outboxId, environment);
+    expect(outcome.data).not.toHaveProperty('outboxId');
+  });
+
+  it('does not publish replayed or no-op results', async () => {
+    const deferOutbox = vi.fn();
+    const storage = persistence();
+    const service = createWorkshopCleanupAdministrationRequestService({
+      identity: identity(actor(['admin'])),
+      persistence: storage,
+      deferOutbox,
+    });
+    const outcome = await service.reprocessPrivateObjectCleanup(
+      new Request('https://daoyuan.example/workshop/api/admin/private-objects'),
+      uploadIntentId,
+      { schemaVersion: 1, data: { clientRequestId } },
+      environment,
+    );
+    expect(outcome.created).toBe(false);
+    expect(outcome.data.result).toBe('already_scheduled');
+    expect(deferOutbox).not.toHaveBeenCalled();
+  });
+});

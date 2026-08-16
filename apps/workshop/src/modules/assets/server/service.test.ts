@@ -141,6 +141,7 @@ function serviceWith(
   maintenanceItemTimeoutMs?: number,
   normalizationComputeTimeoutMs?: number,
   deferTask?: (task: () => Promise<void>) => void,
+  deferCleanupOutbox?: (outboxId: string) => void,
 ) {
   return createWorkshopImageAssetService({
     persistence: {
@@ -156,6 +157,7 @@ function serviceWith(
     maintenanceItemTimeoutMs,
     normalizationComputeTimeoutMs,
     deferTask,
+    deferCleanupOutbox,
   });
 }
 
@@ -257,6 +259,7 @@ describe('Workshop reserved upload reconciliation', () => {
 
 describe('Workshop image normalization lease fencing', () => {
   it('finalizes an attested canonical write without a preflight or readback', async () => {
+    const gcOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac37209';
     const planNormalizedImage = vi.fn(async () => ({
       ok: true as const,
       value: plannedObject,
@@ -267,7 +270,7 @@ describe('Workshop image normalization lease fencing', () => {
     }));
     const finalizeNormalization = vi.fn(async () => ({
       ok: true as const,
-      value: normalizedMetadata,
+      value: { metadata: normalizedMetadata, gcOutboxId },
     }));
     const put = vi.fn(async () => ({
       pathname: canonicalPathname,
@@ -279,6 +282,7 @@ describe('Workshop image normalization lease fencing', () => {
     }));
     const deferred: Array<() => Promise<void>> = [];
     const deferTask = vi.fn((task: () => Promise<void>) => { deferred.push(task); });
+    const deferCleanupOutbox = vi.fn();
     const blob = blobPlatform({ put });
     const service = serviceWith(
       {
@@ -287,7 +291,7 @@ describe('Workshop image normalization lease fencing', () => {
         finalizeNormalization,
         failNormalization: vi.fn(async () => ({
           ok: true as const,
-          value: undefined,
+          value: { gcOutboxId: null },
         })),
       },
       blob.platform,
@@ -295,6 +299,7 @@ describe('Workshop image normalization lease fencing', () => {
       undefined,
       undefined,
       deferTask,
+      deferCleanupOutbox,
     );
 
     await expect(service.completeNormalization(claim)).resolves.toMatchObject({
@@ -310,6 +315,7 @@ describe('Workshop image normalization lease fencing', () => {
     expect(blob.privateStore.head).not.toHaveBeenCalled();
     expect(blob.privateStore.delete).not.toHaveBeenCalled();
     expect(deferTask).toHaveBeenCalledOnce();
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(gcOutboxId);
     expect(deferred).toHaveLength(1);
 
     await deferred[0]!();
@@ -335,7 +341,7 @@ describe('Workshop image normalization lease fencing', () => {
     }));
     const finalizeNormalization = vi.fn(async () => ({
       ok: true as const,
-      value: normalizedMetadata,
+      value: { metadata: normalizedMetadata, gcOutboxId: null },
     }));
     const canonicalRead = {
       metadata: {
@@ -444,9 +450,11 @@ describe('Workshop image normalization lease fencing', () => {
   it('defers deterministic raw cleanup to the leased maintenance consumer', async () => {
     const failNormalization = vi.fn(async () => ({
       ok: true as const,
-      value: undefined,
+      value: { gcOutboxId: null },
     }));
-    const completeExpiredUpload = vi.fn(async () => true);
+    const completeExpiredUpload = vi.fn(async () => Object.freeze({
+      status: 'completed' as const,
+    }));
     const releaseNormalization = vi.fn(async () => undefined);
     const blob = blobPlatform();
     const service = serviceWith(
@@ -477,7 +485,7 @@ describe('Workshop image normalization lease fencing', () => {
     async () => {
       const failNormalization = vi.fn(async () => ({
         ok: true as const,
-        value: undefined,
+        value: { gcOutboxId: null },
       }));
       const planNormalizedImage = vi.fn();
       const renewNormalizationLease = vi.fn();
@@ -507,11 +515,12 @@ describe('Workshop image normalization lease fencing', () => {
         code: 'NORMALIZATION_FAILED',
         message: expect.stringContaining('LQIP'),
       });
-      expect(failNormalization).toHaveBeenCalledWith(undefined, {
+      expect(failNormalization).toHaveBeenCalledWith(undefined, expect.objectContaining({
         claim,
         failureCode: 'NORMALIZATION_FAILED',
         failedAt: new Date('2029-01-01T00:00:00.000Z'),
-      });
+        gcOutboxId: expect.any(String),
+      }));
       expect(planNormalizedImage).not.toHaveBeenCalled();
       expect(renewNormalizationLease).not.toHaveBeenCalled();
       expect(finalizeNormalization).not.toHaveBeenCalled();
@@ -837,64 +846,59 @@ describe('Workshop image preview streaming', () => {
 });
 
 describe('Workshop image maintenance liveness', () => {
-  it('starts one bounded p-map batch and shares each item signal across delete and HEAD', async () => {
-    const candidates = [1, 2, 3, 4].map(expiredCleanupCandidate);
-    const deleteSignals = new Map<string, AbortSignal | undefined>();
-    const headSignals = new Map<string, AbortSignal | undefined>();
-    let startedCount = 0;
-    let resolveStarted!: () => void;
-    const allStarted = new Promise<void>((resolve) => { resolveStarted = resolve; });
-    let releaseDeletes!: () => void;
-    const deleteGate = new Promise<void>((resolve) => { releaseDeletes = resolve; });
+  it('claims one exact upload identity and shares its deadline across delete and HEAD', async () => {
+    const candidate = expiredCleanupCandidate(1);
+    let deleteSignal: AbortSignal | undefined;
+    let headSignal: AbortSignal | undefined;
     const blob = blobPlatform({
       delete: vi.fn(async (
-        pathname: ServerOwnedBlobPathname,
+        _pathname: ServerOwnedBlobPathname,
         options?: Readonly<{ signal?: AbortSignal }>,
       ) => {
-        deleteSignals.set(pathname, options?.signal);
-        startedCount += 1;
-        if (startedCount === candidates.length) resolveStarted();
-        await deleteGate;
+        deleteSignal = options?.signal;
       }),
       head: vi.fn(async (
-        pathname: ServerOwnedBlobPathname,
+        _pathname: ServerOwnedBlobPathname,
         options?: Readonly<{ signal?: AbortSignal }>,
       ) => {
-        headSignals.set(pathname, options?.signal);
+        headSignal = options?.signal;
         return null;
       }),
     });
-    const completeExpiredUpload = vi.fn(async () => true);
+    const claimExpiredUpload = vi.fn(async () => Object.freeze({
+      status: 'claimed' as const,
+      cleanup: candidate,
+      gcOutboxId: null,
+    }));
+    const completeExpiredUpload = vi.fn(async () => Object.freeze({
+      status: 'completed' as const,
+    }));
     const service = serviceWith(
       {
-        claimExpiredUploads: async () => candidates,
+        claimExpiredUpload,
         completeExpiredUpload,
-        failExpiredUpload: async () => true,
       },
       blob.platform,
       async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
     );
 
-    const resultPromise = service.runExpiryBatch(4);
-    await allStarted;
-    expect(startedCount).toBe(4);
-    releaseDeletes();
-
-    await expect(resultPromise).resolves.toEqual({
-      claimedCount: 4,
-      completedCount: 4,
-      failedCount: 0,
+    await expect(service.runExpiryCleanup(candidate.uploadIntentId)).resolves.toEqual({
+      status: 'completed',
     });
-    expect(completeExpiredUpload).toHaveBeenCalledTimes(4);
-    for (const candidate of candidates) {
-      const deleteSignal = deleteSignals.get(candidate.quarantinePathname);
-      expect(deleteSignal).toBeInstanceOf(AbortSignal);
-      expect(headSignals.get(candidate.quarantinePathname)).toBe(deleteSignal);
-    }
+    expect(claimExpiredUpload).toHaveBeenCalledWith(undefined, expect.objectContaining({
+      uploadIntentId: candidate.uploadIntentId,
+    }));
+    expect(blob.privateStore.delete).toHaveBeenCalledWith(
+      candidate.quarantinePathname,
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(deleteSignal).toBeInstanceOf(AbortSignal);
+    expect(headSignal).toBe(deleteSignal);
+    expect(completeExpiredUpload).toHaveBeenCalledOnce();
   });
 
-  it('aborts slow provider work within the item budget and durably backs off failures', async () => {
-    const candidates = [1, 2, 3, 4].map(expiredCleanupCandidate);
+  it('returns provider retry only after the failure settlement commits', async () => {
+    const candidate = expiredCleanupCandidate(1);
     const observedSignals: AbortSignal[] = [];
     const blob = blobPlatform({
       delete: vi.fn((
@@ -910,11 +914,17 @@ describe('Workshop image maintenance liveness', () => {
     });
     const failExpiredUpload = vi.fn<
       WorkshopImageAssetPersistence<void>['failExpiredUpload']
-    >(async () => true);
+    >(async (_transaction, record) => Object.freeze({
+      status: 'retryable' as const,
+      retryAt: record.nextAttemptAt,
+    }));
     const service = serviceWith(
       {
-        claimExpiredUploads: async () => candidates,
-        completeExpiredUpload: async () => true,
+        claimExpiredUpload: async () => Object.freeze({
+          status: 'claimed' as const,
+          cleanup: candidate,
+          gcOutboxId: null,
+        }),
         failExpiredUpload,
       },
       blob.platform,
@@ -923,24 +933,95 @@ describe('Workshop image maintenance liveness', () => {
     );
     const startedAt = performance.now();
 
-    await expect(service.runExpiryBatch(4)).resolves.toEqual({
-      claimedCount: 4,
-      completedCount: 0,
-      failedCount: 4,
+    await expect(service.runExpiryCleanup(candidate.uploadIntentId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt: new Date('2029-01-01T00:01:00.000Z'),
+      reason: 'provider_failure',
     });
 
     expect(performance.now() - startedAt).toBeLessThan(1_000);
-    expect(observedSignals).toHaveLength(4);
+    expect(observedSignals).toHaveLength(1);
     expect(observedSignals.every((signal) => signal.aborted)).toBe(true);
     expect(blob.privateStore.head).not.toHaveBeenCalled();
-    expect(failExpiredUpload).toHaveBeenCalledTimes(4);
-    for (const [transaction, record] of failExpiredUpload.mock.calls) {
-      expect(transaction).toBeUndefined();
-      expect(record).toMatchObject({
-        failureCode: 'BLOB_DELETE_FAILED',
-        failedAt: new Date('2029-01-01T00:00:00.000Z'),
-        nextAttemptAt: new Date('2029-01-01T00:01:00.000Z'),
-      });
-    }
+    expect(failExpiredUpload).toHaveBeenCalledWith(undefined, expect.objectContaining({
+      failureCode: 'BLOB_DELETE_FAILED',
+      failedAt: new Date('2029-01-01T00:00:00.000Z'),
+      nextAttemptAt: new Date('2029-01-01T00:01:00.000Z'),
+    }));
+  });
+
+  it('throws when provider failure or successful deletion cannot be settled', async () => {
+    const candidate = expiredCleanupCandidate(1);
+    const failedBlob = blobPlatform({
+      delete: vi.fn(async () => { throw new Error('provider unavailable'); }),
+    });
+    const failedService = serviceWith(
+      {
+        claimExpiredUpload: async () => Object.freeze({
+          status: 'claimed' as const,
+          cleanup: candidate,
+          gcOutboxId: null,
+        }),
+        failExpiredUpload: async () => null,
+      },
+      failedBlob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+    await expect(failedService.runExpiryCleanup(candidate.uploadIntentId))
+      .rejects.toThrow('provider unavailable');
+
+    const deletedBlob = blobPlatform();
+    const deletedService = serviceWith(
+      {
+        claimExpiredUpload: async () => Object.freeze({
+          status: 'claimed' as const,
+          cleanup: candidate,
+          gcOutboxId: null,
+        }),
+        completeExpiredUpload: async () => null,
+      },
+      deletedBlob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+    await expect(deletedService.runExpiryCleanup(candidate.uploadIntentId))
+      .rejects.toThrow('settlement is uncertain');
+  });
+
+  it('runs GC only for the claimed database pathname and exposes continuation time', async () => {
+    const retryAt = new Date('2029-01-01T01:00:00.000Z');
+    const cleanup = Object.freeze({
+      privateObjectId: claim.privateObjectId,
+      leaseId: claim.leaseId,
+      pathname: canonicalPathname,
+      state: 'abandoning' as const,
+      deleteAttemptCount: 1,
+      pendingDeleteAt: new Date('2029-01-01T00:00:00.000Z'),
+      reconcileUntilAt: new Date('2029-01-01T00:30:00.000Z'),
+    });
+    const blob = blobPlatform();
+    const service = serviceWith(
+      {
+        claimPrivateImageGc: async () => Object.freeze({
+          status: 'claimed' as const,
+          cleanup,
+        }),
+        completePrivateImageGc: async () => Object.freeze({
+          status: 'retryable' as const,
+          retryAt,
+        }),
+      },
+      blob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+
+    await expect(service.runGcCleanup(cleanup.privateObjectId)).resolves.toEqual({
+      status: 'retryable',
+      retryAt,
+      reason: 'continuation',
+    });
+    expect(blob.privateStore.delete).toHaveBeenCalledWith(
+      canonicalPathname,
+      { signal: expect.any(AbortSignal) },
+    );
   });
 });

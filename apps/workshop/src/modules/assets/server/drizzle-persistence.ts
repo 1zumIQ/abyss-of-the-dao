@@ -22,6 +22,10 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  scheduleAssetExpiryCleanup,
+  scheduleAssetGcCleanup,
+} from '@/modules/cleanup/server';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {
   workshopAuthoringDrafts,
@@ -43,7 +47,6 @@ import {
   gt,
   gte,
   inArray,
-  isNotNull,
   isNull,
   lte,
   or,
@@ -55,14 +58,18 @@ import type {
   AttachImageRecord,
   BeginImageUploadRecord,
   CancelImageUploadRecord,
-  ClaimExpiredUploadsRecord,
+  ClaimExpiredUploadRecord,
+  ClaimPrivateImageGcRecord,
   DraftAssetPreviewDescriptor,
   ExpiredUploadCleanup,
+  ExpiredUploadClaimResult,
   NormalizeImageClaim,
+  PersistedAttachedImage,
   PersistedPrivateImageObject,
   PersistedUploadIntent,
   PlanNormalizedImageRecord,
   PrivateImageGcClaim,
+  PrivateImageGcClaimResult,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
   RecordUploadCallbackRecord,
@@ -75,6 +82,7 @@ import type {
 import {
   WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
   WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
+  WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
 } from './retention-policy';
 
 type PackageType = 'dlc' | 'mod';
@@ -538,51 +546,103 @@ function updateLockedUsage(
   ledgers.set(profileId, Object.freeze({ profileId, ...next }));
 }
 
-function isExpiredUploadEligible(
-  intent: UploadIntentRow,
-  record: ClaimExpiredUploadsRecord,
-): boolean {
-  if (intent.environment !== record.environment) return false;
-  if (
-    intent.expiresAt <= record.now
-    && ['reserved', 'uploaded', 'ready'].includes(intent.state)
-  ) return true;
-  if (intent.state === 'processing') {
-    return intent.expiresAt <= record.now
-      && (intent.leaseExpiresAt === null || intent.leaseExpiresAt <= record.now);
-  }
-  if (!['ready', 'attached', 'failed', 'expired'].includes(intent.state)) return false;
-  return intent.rawReconciledAt === null
-    && intent.cleanupNextAttemptAt !== null
-    && intent.cleanupNextAttemptAt <= record.now
-    && (
-      intent.cleanupLeaseExpiresAt === null
-      || intent.cleanupLeaseExpiresAt <= record.now
-    );
+function earlierDate(left: Date | null, right: Date | null): Date | null {
+  if (left === null) return right;
+  if (right === null) return left;
+  return left <= right ? left : right;
 }
 
-function isPrivateImageGcEligible(
+function laterDate(left: Date, right: Date): Date {
+  return left >= right ? left : right;
+}
+
+function uploadCleanupDueAt(intent: UploadIntentRow): Date | null {
+  switch (intent.state) {
+    case 'reserved':
+    case 'uploaded':
+    case 'processing':
+      return intent.expiresAt;
+    case 'ready':
+      return intent.rawReconciledAt === null
+        ? earlierDate(intent.expiresAt, intent.cleanupNextAttemptAt)
+        : intent.expiresAt;
+    case 'attached':
+    case 'failed':
+    case 'expired':
+      return intent.rawReconciledAt === null ? intent.cleanupNextAttemptAt : null;
+  }
+}
+
+function classifyExpiredUpload(
+  intent: UploadIntentRow,
+  record: ClaimExpiredUploadRecord,
+): Exclude<ExpiredUploadClaimResult, Readonly<{ status: 'claimed' | 'completed' }>>
+  | Readonly<{ status: 'due' }> {
+  if (intent.environment !== record.environment) return Object.freeze({ status: 'terminal' });
+  const dueAt = uploadCleanupDueAt(intent);
+  if (dueAt === null) return Object.freeze({ status: 'terminal' });
+  if (dueAt > record.now) return Object.freeze({ status: 'not_due', retryAt: dueAt });
+  if (
+    intent.state === 'processing'
+    && intent.leaseExpiresAt !== null
+    && intent.leaseExpiresAt > record.now
+  ) {
+    return Object.freeze({ status: 'lease_held', retryAt: intent.leaseExpiresAt });
+  }
+  if (
+    intent.cleanupLeaseExpiresAt !== null
+    && intent.cleanupLeaseExpiresAt > record.now
+  ) {
+    return Object.freeze({ status: 'lease_held', retryAt: intent.cleanupLeaseExpiresAt });
+  }
+  return Object.freeze({ status: 'due' });
+}
+
+function classifyPrivateImageGc(
   object: PrivateObjectRow,
-  environment: 'preview' | 'production',
-  now: Date,
-  orphanedBefore: Date,
-  abandoningBefore: Date,
-): boolean {
-  if (object.environment !== environment || object.referenceCount !== 0) return false;
+  record: ClaimPrivateImageGcRecord,
+): Exclude<PrivateImageGcClaimResult, Readonly<{ status: 'claimed' }>>
+  | Readonly<{ status: 'due' }>
+  | Readonly<{ status: 'awaiting_quota' }> {
+  if (
+    object.environment !== record.environment
+    || object.referenceCount !== 0
+    || object.state === 'planned'
+    || object.state === 'deleted'
+    || (object.state === 'abandoned' && object.reconciledAt !== null)
+  ) {
+    return Object.freeze({ status: 'terminal' });
+  }
+  if (
+    object.deleteLeaseExpiresAt !== null
+    && object.deleteLeaseExpiresAt > record.now
+  ) {
+    return Object.freeze({ status: 'lease_held', retryAt: object.deleteLeaseExpiresAt });
+  }
   if (object.state === 'active') {
-    return object.unreferencedAt !== null
-      && object.unreferencedAt <= orphanedBefore
-      && object.quotaReleasedAt !== null;
+    if (object.unreferencedAt === null) return Object.freeze({ status: 'terminal' });
+    const dueAt = new Date(
+      object.unreferencedAt.getTime() + WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+    );
+    if (dueAt > record.now) return Object.freeze({ status: 'not_due', retryAt: dueAt });
+    return object.quotaReleasedAt === null
+      ? Object.freeze({ status: 'awaiting_quota' })
+      : Object.freeze({ status: 'due' });
   }
-  const retryDue = object.deleteNextAttemptAt !== null
-    && object.deleteNextAttemptAt <= now
-    && (object.deleteLeaseExpiresAt === null || object.deleteLeaseExpiresAt <= now);
-  if (!retryDue) return false;
-  if (object.state === 'abandoning') {
-    return object.pendingDeleteAt !== null && object.pendingDeleteAt <= abandoningBefore;
+  if (object.deleteNextAttemptAt === null || object.pendingDeleteAt === null) {
+    return Object.freeze({ status: 'terminal' });
   }
-  if (object.state === 'abandoned') return object.reconciledAt === null;
-  return object.state === 'pending_delete';
+  const dueAt = object.state === 'abandoning'
+    ? laterDate(
+        object.deleteNextAttemptAt,
+        new Date(
+          object.pendingDeleteAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+        ),
+      )
+    : object.deleteNextAttemptAt;
+  return dueAt > record.now
+    ? Object.freeze({ status: 'not_due', retryAt: dueAt })
+    : Object.freeze({ status: 'due' });
 }
 
 function mapReadyClaim(
@@ -633,11 +693,7 @@ function hasSameReferenceOwner(
 async function readAttachmentReplay(
   transaction: WorkshopDatabaseTransaction,
   record: AttachImageRecord,
-): Promise<WorkshopImagePersistenceResult<{
-  draftId: string;
-  assetId: string;
-  revision: number;
-}> | null> {
+): Promise<WorkshopImagePersistenceResult<PersistedAttachedImage> | null> {
   const [intent] = await transaction
     .select({
       state: workshopImageUploadIntents.state,
@@ -661,11 +717,14 @@ async function readAttachmentReplay(
   ) {
     return failure('UPLOAD_INTENT_STATE_CONFLICT');
   }
-  return success({
-    draftId: record.draftId,
-    assetId: `asset_${intent.attachedAssetId}`,
-    revision: intent.attachedDraftRevision,
-  });
+  return success(Object.freeze({
+    attachment: Object.freeze({
+      draftId: record.draftId,
+      assetId: `asset_${intent.attachedAssetId}`,
+      revision: intent.attachedDraftRevision,
+    }),
+    gcOutboxId: null,
+  }));
 }
 
 export function createDrizzleWorkshopImageAssetPersistence(
@@ -701,7 +760,10 @@ export function createDrizzleWorkshopImageAssetPersistence(
           && existing.expiresAt > record.createdAt
           && exactIntentReplay(existing, record, scope.packageRecordId)
         ) {
-          return success(mapped);
+          return success(Object.freeze({
+            intent: mapped,
+            expiryOutboxId: null,
+          }));
         }
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
@@ -738,8 +800,19 @@ export function createDrizzleWorkshopImageAssetPersistence(
         privateBlobReservedBytes: usage.privateBlobReservedBytes + record.reservedBytes,
         updatedAt: record.createdAt,
       }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+      const expiryHandoff = await scheduleAssetExpiryCleanup(transaction, {
+        outboxId: record.expiryOutboxId,
+        uploadIntentId: record.uploadIntentId,
+        availableAt: new Date(Math.min(
+          record.expiresAt.getTime(),
+          record.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+        )),
+      });
+      if (!expiryHandoff.created) {
+        throw new Error('New Workshop upload collided with an existing expiry handoff');
+      }
 
-      return success(Object.freeze({
+      const intent = Object.freeze({
         uploadIntentId: record.uploadIntentId,
         privateObjectId: record.privateObjectId,
         ownerProfileId: record.actor.profileId,
@@ -752,6 +825,10 @@ export function createDrizzleWorkshopImageAssetPersistence(
         reservedBytes: record.reservedBytes,
         uploadTokenExpiresAt: record.uploadTokenExpiresAt,
         expiresAt: record.expiresAt,
+      });
+      return success(Object.freeze({
+        intent,
+        expiryOutboxId: expiryHandoff.outboxId,
       }));
     },
 
@@ -1358,7 +1435,17 @@ export function createDrizzleWorkshopImageAssetPersistence(
       if (!releasedPermit) {
         throw new Error('Workshop normalization finalization lost its permit');
       }
-      return success(mapPrivateObject(activated).metadata);
+      const gcHandoff = await scheduleAssetGcCleanup(transaction, {
+        outboxId: record.gcOutboxId,
+        privateObjectId: activated.privateObjectId,
+        availableAt: new Date(
+          record.completedAt.getTime() + WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+        ),
+      });
+      return success(Object.freeze({
+        metadata: mapPrivateObject(activated).metadata,
+        gcOutboxId: gcHandoff.created ? gcHandoff.outboxId : null,
+      }));
     },
 
     async failNormalization(transaction, record) {
@@ -1416,20 +1503,31 @@ export function createDrizzleWorkshopImageAssetPersistence(
           eq(workshopPrivateImageObjects.referenceCount, 0),
         ))
         .for('update');
+      let gcOutboxId: string | null = null;
       if (plannedObject) {
-        await transaction.update(workshopPrivateImageObjects).set({
+        const deleteNextAttemptAt = new Date(
+          record.failedAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+        );
+        const [abandoning] = await transaction.update(workshopPrivateImageObjects).set({
           state: 'abandoning',
           pendingDeleteAt: record.failedAt,
-          deleteNextAttemptAt: new Date(
-            record.failedAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-          ),
+          deleteNextAttemptAt,
           updatedAt: record.failedAt,
         }).where(and(
           eq(workshopPrivateImageObjects.privateObjectId, plannedObject.privateObjectId),
           eq(workshopPrivateImageObjects.state, 'planned'),
-        ));
+        )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+        if (!abandoning) {
+          throw new Error('Workshop normalization failure lost its planned object');
+        }
+        const gcHandoff = await scheduleAssetGcCleanup(transaction, {
+          outboxId: record.gcOutboxId,
+          privateObjectId: abandoning.privateObjectId,
+          availableAt: deleteNextAttemptAt,
+        });
+        gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
       }
-      return success(undefined);
+      return success(Object.freeze({ gcOutboxId }));
     },
 
     async attachImage(transaction, record) {
@@ -1437,6 +1535,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       if (replay) return replay;
 
       const assetRecordId = record.operation.assetId.slice('asset_'.length);
+      let gcOutboxId: string | null = null;
       /*
        * Discover the existing owner without a lock so the shared Draft primitive can acquire every
        * quota ledger in the global package -> usage order. The locked re-read below is authoritative;
@@ -1647,6 +1746,34 @@ export function createDrizzleWorkshopImageAssetPersistence(
               packageRecordId: lockedDraft.packageRecordId,
               createdAt: record.attachedAt,
             });
+            if (oldReference) {
+              const [oldObject] = await writeTransaction.select({
+                state: workshopPrivateImageObjects.state,
+                referenceCount: workshopPrivateImageObjects.referenceCount,
+                unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+              }).from(workshopPrivateImageObjects).where(eq(
+                workshopPrivateImageObjects.privateObjectId,
+                oldReference.privateObjectId,
+              )).for('update');
+              if (!oldObject) {
+                throw new Error('Replaced Workshop private image object is missing');
+              }
+              if (
+                oldObject.state === 'active'
+                && oldObject.referenceCount === 0
+                && oldObject.unreferencedAt !== null
+              ) {
+                const gcHandoff = await scheduleAssetGcCleanup(writeTransaction, {
+                  outboxId: record.gcOutboxId,
+                  privateObjectId: oldReference.privateObjectId,
+                  availableAt: new Date(
+                    oldObject.unreferencedAt.getTime()
+                      + WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+                  ),
+                });
+                gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
+              }
+            }
             const [attached] = await writeTransaction.update(workshopImageUploadIntents).set({
               state: 'attached',
               attachmentFingerprint: record.mutationFingerprint,
@@ -1673,11 +1800,14 @@ export function createDrizzleWorkshopImageAssetPersistence(
         const committedReplay = await readAttachmentReplay(transaction, record);
         return committedReplay ?? mapAuthoringFailure(mutation.code);
       }
-      return success({
-        draftId: record.draftId,
-        assetId: mutation.value.result.assetId,
-        revision: mutation.value.savedDraft.revision,
-      });
+      return success(Object.freeze({
+        attachment: Object.freeze({
+          draftId: record.draftId,
+          assetId: mutation.value.result.assetId,
+          revision: mutation.value.savedDraft.revision,
+        }),
+        gcOutboxId,
+      }));
     },
 
     async getPreviewDescriptor(transaction, record) {
@@ -1906,207 +2036,159 @@ export function createDrizzleWorkshopImageAssetPersistence(
       } satisfies DraftAssetPreviewDescriptor));
     },
 
-    async claimExpiredUploads(transaction, record) {
-      // Candidate discovery is intentionally unlocked. All shared ledgers are locked in
-      // their global order before the candidate intent/object rows are re-read and locked.
-      const preliminaryIntents = await transaction
+    async claimExpiredUpload(transaction, record) {
+      const [preliminaryIntent] = await transaction
         .select()
         .from(workshopImageUploadIntents)
         .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
           eq(workshopImageUploadIntents.environment, record.environment),
-          or(
-            and(
-              lte(workshopImageUploadIntents.expiresAt, record.now),
-              or(
-                inArray(workshopImageUploadIntents.state, [
-                  'reserved',
-                  'uploaded',
-                  'ready',
-                ]),
-                and(
-                  eq(workshopImageUploadIntents.state, 'processing'),
-                  or(
-                    isNull(workshopImageUploadIntents.leaseExpiresAt),
-                    lte(workshopImageUploadIntents.leaseExpiresAt, record.now),
-                  ),
-                ),
-              ),
-            ),
-            and(
-              inArray(workshopImageUploadIntents.state, [
-                'ready',
-                'attached',
-                'failed',
-                'expired',
-              ]),
-              isNull(workshopImageUploadIntents.rawReconciledAt),
-              lte(workshopImageUploadIntents.cleanupNextAttemptAt, record.now),
-              or(
-                isNull(workshopImageUploadIntents.cleanupLeaseExpiresAt),
-                lte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.now),
-              ),
-            ),
-          ),
-        ))
-        .orderBy(
-          asc(sql`case
-            when ${workshopImageUploadIntents.state}
-              in ('ready', 'attached', 'failed', 'expired')
-              and ${workshopImageUploadIntents.rawReconciledAt} is null
-              then ${workshopImageUploadIntents.cleanupNextAttemptAt}
-            else ${workshopImageUploadIntents.expiresAt}
-          end`),
-          asc(workshopImageUploadIntents.uploadIntentId),
-        )
-        .limit(record.limit);
-      if (preliminaryIntents.length === 0) return Object.freeze([]);
+        ));
+      if (!preliminaryIntent) return Object.freeze({ status: 'terminal' as const });
 
       const ledgers = await lockMaintenanceLedgers(
         transaction,
-        preliminaryIntents
-          .map((intent) => intent.packageRecordId)
-          .filter((packageRecordId): packageRecordId is string => packageRecordId !== null),
-        preliminaryIntents.map((intent) => intent.ownerProfileId),
+        preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
+        [preliminaryIntent.ownerProfileId],
       );
-      const candidateIntentIds = preliminaryIntents
-        .map((intent) => intent.uploadIntentId)
-        .sort();
-      const intents = await transaction
+      const [intent] = await transaction
         .select()
         .from(workshopImageUploadIntents)
-        .where(inArray(workshopImageUploadIntents.uploadIntentId, candidateIntentIds))
-        .orderBy(asc(workshopImageUploadIntents.uploadIntentId))
-        .for('update', { skipLocked: true });
-      const candidateObjectIds = intents.map((intent) => intent.privateObjectId).sort();
-      const objects = candidateObjectIds.length === 0
-        ? []
-        : await transaction
-            .select()
-            .from(workshopPrivateImageObjects)
-            .where(inArray(workshopPrivateImageObjects.privateObjectId, candidateObjectIds))
-            .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-            .for('update');
-      const objectsById = new Map(objects.map((object) => [object.privateObjectId, object]));
-      const candidates: ExpiredUploadCleanup[] = [];
-      for (const intent of intents) {
-        const object = objectsById.get(intent.privateObjectId);
-        if (!isExpiredUploadEligible(intent, record)) continue;
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ))
+        .for('update');
+      if (!intent) return Object.freeze({ status: 'terminal' as const });
+      const eligibility = classifyExpiredUpload(intent, record);
+      if (eligibility.status !== 'due') return eligibility;
 
-        const shouldExpire = intent.expiresAt <= record.now
-          && ['reserved', 'uploaded', 'processing', 'ready'].includes(intent.state)
-          && (
-            intent.state !== 'processing'
-            || intent.leaseExpiresAt === null
-            || intent.leaseExpiresAt <= record.now
-          );
-        let effectiveIntentState = intent.state;
-        if (shouldExpire) {
-          await transaction.update(workshopImageUploadIntents).set({
-            state: 'expired',
-            expiredAt: record.now,
-            leaseId: null,
-            leaseAcquiredAt: null,
-            leaseExpiresAt: null,
-            cleanupNextAttemptAt: intent.rawReconciledAt === null ? record.now : null,
-            updatedAt: record.now,
-          }).where(eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId));
-          await transaction.delete(workshopImageNormalizationPermits).where(
-            eq(
-              workshopImageNormalizationPermits.uploadIntentId,
-              intent.uploadIntentId,
-            ),
-          );
-          effectiveIntentState = 'expired';
-        }
-
-        if (
-          shouldExpire
-          &&
-          object?.state === 'active'
-          && object.referenceCount === 0
-          && object.quotaReleasedAt === null
-        ) {
-          const usage = ledgers.get(object.ownerProfileId);
-          if (!usage || usage.unpublishedPrivateBlobBytes < object.byteLength) {
-            throw new Error('Workshop private image usage ledger is inconsistent');
-          }
-          const nextPrivateBlobBytes = usage.unpublishedPrivateBlobBytes - object.byteLength;
-          await transaction.update(workshopProfileUsage).set({
-            unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
-            updatedAt: record.now,
-          }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
-          updateLockedUsage(ledgers, object.ownerProfileId, {
-            unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
-            privateBlobReservedBytes: usage.privateBlobReservedBytes,
-          });
-          await transaction.update(workshopPrivateImageObjects).set({
-            quotaReleasedAt: record.now,
-            updatedAt: record.now,
-          }).where(eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId));
-        }
-
-        let cleanupState = object?.state;
-        if (
-          object?.state === 'planned'
-          && (effectiveIntentState === 'failed' || effectiveIntentState === 'expired')
-        ) {
-          await transaction.update(workshopPrivateImageObjects).set({
-            state: 'abandoning',
-            pendingDeleteAt: record.now,
-            deleteNextAttemptAt: new Date(
-              record.now.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
-            ),
-            updatedAt: record.now,
-          }).where(and(
-            eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
-            eq(workshopPrivateImageObjects.state, 'planned'),
-            eq(workshopPrivateImageObjects.referenceCount, 0),
-          ));
-          cleanupState = 'abandoning';
-        }
-
-        const cleanupLeaseId = record.cleanupLeaseId;
-        const cleanupAttemptCount = intent.cleanupAttemptCount + 1;
-        const [claimed] = await transaction.update(workshopImageUploadIntents).set({
-          cleanupLeaseId,
-          cleanupLeaseAcquiredAt: record.now,
-          cleanupLeaseExpiresAt: record.cleanupLeaseExpiresAt,
-          cleanupAttemptCount,
-          cleanupFailureCode: null,
+      const [object] = await transaction
+        .select()
+        .from(workshopPrivateImageObjects)
+        .where(eq(workshopPrivateImageObjects.privateObjectId, intent.privateObjectId))
+        .for('update');
+      const shouldExpire = intent.expiresAt <= record.now
+        && ['reserved', 'uploaded', 'processing', 'ready'].includes(intent.state);
+      let effectiveIntentState = intent.state;
+      if (shouldExpire) {
+        const [expired] = await transaction.update(workshopImageUploadIntents).set({
+          state: 'expired',
+          expiredAt: record.now,
+          leaseId: null,
+          leaseAcquiredAt: null,
+          leaseExpiresAt: null,
+          cleanupNextAttemptAt: intent.rawReconciledAt === null ? record.now : null,
           updatedAt: record.now,
         }).where(and(
           eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-          inArray(workshopImageUploadIntents.state, [
-            'ready',
-            'attached',
-            'failed',
-            'expired',
-          ]),
-          isNull(workshopImageUploadIntents.rawReconciledAt),
-          lte(workshopImageUploadIntents.cleanupNextAttemptAt, record.now),
-          or(
-            isNull(workshopImageUploadIntents.cleanupLeaseExpiresAt),
-            lte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.now),
-          ),
+          eq(workshopImageUploadIntents.state, intent.state),
         )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-        if (!claimed) continue;
-
-        candidates.push(Object.freeze({
-          uploadIntentId: intent.uploadIntentId,
-          cleanupLeaseId,
-          cleanupAttemptCount,
-          ownerProfileId: intent.ownerProfileId,
-          quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
-          privateObject: object
-            ? Object.freeze({
-                privateObjectId: object.privateObjectId,
-                state: cleanupState ?? object.state,
-                pathname: asServerOwnedPathname(object.pathname),
-              })
-            : null,
-        }));
+        if (!expired) throw new Error('Workshop upload expiry lost its intent lock');
+        await transaction.delete(workshopImageNormalizationPermits).where(
+          eq(workshopImageNormalizationPermits.uploadIntentId, intent.uploadIntentId),
+        );
+        effectiveIntentState = 'expired';
       }
-      return Object.freeze(candidates);
+
+      if (
+        shouldExpire
+        && object?.state === 'active'
+        && object.referenceCount === 0
+        && object.quotaReleasedAt === null
+      ) {
+        const usage = ledgers.get(object.ownerProfileId);
+        if (!usage || usage.unpublishedPrivateBlobBytes < object.byteLength) {
+          throw new Error('Workshop private image usage ledger is inconsistent');
+        }
+        const nextPrivateBlobBytes = usage.unpublishedPrivateBlobBytes - object.byteLength;
+        await transaction.update(workshopProfileUsage).set({
+          unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
+          updatedAt: record.now,
+        }).where(eq(workshopProfileUsage.profileId, object.ownerProfileId));
+        updateLockedUsage(ledgers, object.ownerProfileId, {
+          unpublishedPrivateBlobBytes: nextPrivateBlobBytes,
+          privateBlobReservedBytes: usage.privateBlobReservedBytes,
+        });
+        await transaction.update(workshopPrivateImageObjects).set({
+          quotaReleasedAt: record.now,
+          updatedAt: record.now,
+        }).where(eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId));
+      }
+
+      let cleanupState = object?.state;
+      let gcOutboxId: string | null = null;
+      if (
+        object?.state === 'planned'
+        && (effectiveIntentState === 'failed' || effectiveIntentState === 'expired')
+      ) {
+        const deleteNextAttemptAt = new Date(
+          record.now.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+        );
+        const [abandoning] = await transaction.update(workshopPrivateImageObjects).set({
+          state: 'abandoning',
+          pendingDeleteAt: record.now,
+          deleteNextAttemptAt,
+          updatedAt: record.now,
+        }).where(and(
+          eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
+          eq(workshopPrivateImageObjects.state, 'planned'),
+          eq(workshopPrivateImageObjects.referenceCount, 0),
+        )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+        if (!abandoning) throw new Error('Workshop upload expiry lost its planned object');
+        const gcHandoff = await scheduleAssetGcCleanup(transaction, {
+          outboxId: record.gcOutboxId,
+          privateObjectId: abandoning.privateObjectId,
+          availableAt: deleteNextAttemptAt,
+        });
+        gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
+        cleanupState = 'abandoning';
+      }
+
+      if (intent.rawReconciledAt !== null) {
+        return Object.freeze({ status: 'completed' as const, gcOutboxId });
+      }
+
+      const cleanupAttemptCount = intent.cleanupAttemptCount + 1;
+      const [claimed] = await transaction.update(workshopImageUploadIntents).set({
+        cleanupLeaseId: record.cleanupLeaseId,
+        cleanupLeaseAcquiredAt: record.now,
+        cleanupLeaseExpiresAt: record.cleanupLeaseExpiresAt,
+        cleanupAttemptCount,
+        cleanupFailureCode: null,
+        updatedAt: record.now,
+      }).where(and(
+        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+        inArray(workshopImageUploadIntents.state, [
+          'ready',
+          'attached',
+          'failed',
+          'expired',
+        ]),
+        isNull(workshopImageUploadIntents.rawReconciledAt),
+        lte(workshopImageUploadIntents.cleanupNextAttemptAt, record.now),
+        or(
+          isNull(workshopImageUploadIntents.cleanupLeaseExpiresAt),
+          lte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.now),
+        ),
+      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+      if (!claimed) throw new Error('Workshop upload expiry could not claim the due intent');
+
+      const cleanup: ExpiredUploadCleanup = Object.freeze({
+        uploadIntentId: intent.uploadIntentId,
+        cleanupLeaseId: record.cleanupLeaseId,
+        cleanupAttemptCount,
+        ownerProfileId: intent.ownerProfileId,
+        quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
+        privateObject: object
+          ? Object.freeze({
+              privateObjectId: object.privateObjectId,
+              state: cleanupState ?? object.state,
+              pathname: asServerOwnedPathname(object.pathname),
+            })
+          : null,
+      });
+      return Object.freeze({ status: 'claimed' as const, cleanup, gcOutboxId });
     },
 
     async completeExpiredUpload(transaction, record) {
@@ -2125,7 +2207,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
           eq(workshopImageUploadIntents.cleanupLeaseId, record.cleanupLeaseId),
           gte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.completedAt),
         ));
-      if (!preliminaryIntent) return false;
+      if (!preliminaryIntent) return null;
       const ledgers = await lockMaintenanceLedgers(
         transaction,
         preliminaryIntent.packageRecordId === null ? [] : [preliminaryIntent.packageRecordId],
@@ -2147,7 +2229,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
           gte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.completedAt),
         ))
         .for('update');
-      if (!intent) return false;
+      if (!intent) return null;
       const [object] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
@@ -2156,7 +2238,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       const mustRetainReservation = object?.state === 'planned'
         || object?.state === 'abandoning';
       const usage = ledgers.get(intent.ownerProfileId);
-      if (!usage) return false;
+      if (!usage) return null;
       if (record.completedAt < intent.rawReconcileUntilAt) {
         const nextAttemptAt = new Date(Math.min(
           record.nextAttemptAt.getTime(),
@@ -2175,15 +2257,17 @@ export function createDrizzleWorkshopImageAssetPersistence(
           gte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.completedAt),
           isNull(workshopImageUploadIntents.rawReconciledAt),
         )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-        return swept !== undefined;
+        return swept
+          ? Object.freeze({ status: 'retryable' as const, retryAt: nextAttemptAt })
+          : null;
       }
 
       const nextIntentReservedBytes = mustRetainReservation
         ? WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
         : 0;
-      if (intent.reservedBytes < nextIntentReservedBytes) return false;
+      if (intent.reservedBytes < nextIntentReservedBytes) return null;
       const releasedReservationBytes = intent.reservedBytes - nextIntentReservedBytes;
-      if (usage.privateBlobReservedBytes < releasedReservationBytes) return false;
+      if (usage.privateBlobReservedBytes < releasedReservationBytes) return null;
       if (releasedReservationBytes > 0) {
         const nextReservedBytes = usage.privateBlobReservedBytes - releasedReservationBytes;
         await transaction.update(workshopProfileUsage).set({
@@ -2212,7 +2296,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
         gte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.completedAt),
         isNull(workshopImageUploadIntents.rawReconciledAt),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      return completed !== undefined;
+      return completed ? Object.freeze({ status: 'completed' as const }) : null;
     },
 
     async failExpiredUpload(transaction, record) {
@@ -2235,113 +2319,89 @@ export function createDrizzleWorkshopImageAssetPersistence(
         eq(workshopImageUploadIntents.cleanupLeaseId, record.cleanupLeaseId),
         gte(workshopImageUploadIntents.cleanupLeaseExpiresAt, record.failedAt),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      return failed !== undefined;
+      return failed
+        ? Object.freeze({ status: 'retryable' as const, retryAt: record.nextAttemptAt })
+        : null;
     },
 
     async claimPrivateImageGc(transaction, record) {
-      const preliminaryObjects = await transaction
+      const [preliminaryObject] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
         .where(and(
+          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
           eq(workshopPrivateImageObjects.environment, record.environment),
-          eq(workshopPrivateImageObjects.referenceCount, 0),
-          or(
-            and(
-              eq(workshopPrivateImageObjects.state, 'active'),
-              lte(workshopPrivateImageObjects.unreferencedAt, record.orphanedBefore),
-              isNotNull(workshopPrivateImageObjects.quotaReleasedAt),
-            ),
-            and(
-              or(
-                eq(workshopPrivateImageObjects.state, 'pending_delete'),
-                and(
-                  eq(workshopPrivateImageObjects.state, 'abandoning'),
-                  lte(workshopPrivateImageObjects.pendingDeleteAt, record.abandoningBefore),
-                ),
-                and(
-                  eq(workshopPrivateImageObjects.state, 'abandoned'),
-                  isNull(workshopPrivateImageObjects.reconciledAt),
-                ),
-              ),
-              lte(workshopPrivateImageObjects.deleteNextAttemptAt, record.now),
-              or(
-                isNull(workshopPrivateImageObjects.deleteLeaseExpiresAt),
-                lte(workshopPrivateImageObjects.deleteLeaseExpiresAt, record.now),
-              ),
-            ),
-          ),
-        ))
-        .orderBy(
-          asc(sql`case
-            when ${workshopPrivateImageObjects.state} = 'active'
-              then ${workshopPrivateImageObjects.unreferencedAt} + interval '24 hours'
-            else ${workshopPrivateImageObjects.deleteNextAttemptAt}
-          end`),
-          asc(workshopPrivateImageObjects.privateObjectId),
-        )
-        .limit(record.limit);
-      if (preliminaryObjects.length === 0) return Object.freeze([]);
+        ));
+      if (!preliminaryObject) return Object.freeze({ status: 'terminal' as const });
       await lockMaintenanceLedgers(
         transaction,
-        preliminaryObjects
-          .map((object) => object.packageRecordId)
-          .filter((packageRecordId): packageRecordId is string => packageRecordId !== null),
+        preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
         [],
       );
-      const candidateObjectIds = preliminaryObjects
-        .map((object) => object.privateObjectId)
-        .sort();
-      const objects = await transaction
+      const [object] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
-        .where(inArray(workshopPrivateImageObjects.privateObjectId, candidateObjectIds))
-        .orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-        .for('update', { skipLocked: true });
-      const claims: PrivateImageGcClaim[] = [];
-      for (const object of objects) {
-        if (!isPrivateImageGcEligible(
-          object,
-          record.environment,
-          record.now,
-          record.orphanedBefore,
-          record.abandoningBefore,
-        )) continue;
-        let claimedState: PrivateImageGcClaim['state'];
-        if (object.state === 'active') {
-          claimedState = 'pending_delete';
-        } else if (
-          object.state === 'pending_delete'
-          || object.state === 'abandoning'
-          || object.state === 'abandoned'
-        ) {
-          claimedState = object.state;
-        } else {
-          continue;
-        }
-        const pendingDeleteAt = object.pendingDeleteAt ?? record.now;
-        const deleteAttemptCount = object.deleteAttemptCount + 1;
-        await transaction.update(workshopPrivateImageObjects).set({
-          state: claimedState,
-          pendingDeleteAt,
-          deleteNextAttemptAt: object.deleteNextAttemptAt ?? record.now,
-          deleteLeaseId: record.leaseId,
-          deleteLeaseAcquiredAt: record.now,
-          deleteLeaseExpiresAt: record.leaseExpiresAt,
-          deleteAttemptCount,
-          deleteFailureCode: null,
-          updatedAt: record.now,
-        }).where(eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId));
-        claims.push(Object.freeze({
-          privateObjectId: object.privateObjectId,
-          leaseId: record.leaseId,
-          pathname: asServerOwnedPathname(object.pathname),
-          state: claimedState,
-          deleteAttemptCount,
-          pendingDeleteAt,
-          reconcileUntilAt: object.reconcileUntilAt,
-        }));
+        .where(and(
+          eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId),
+          eq(workshopPrivateImageObjects.environment, record.environment),
+        ))
+        .for('update');
+      if (!object) return Object.freeze({ status: 'terminal' as const });
+      const eligibility = classifyPrivateImageGc(object, record);
+      if (eligibility.status === 'awaiting_quota') {
+        const [intent] = await transaction.select().from(workshopImageUploadIntents).where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, object.sourceUploadIntentId),
+          eq(workshopImageUploadIntents.environment, record.environment),
+        ));
+        if (!intent) throw new Error('Workshop private image source intent is missing');
+        const retryAt = intent.cleanupLeaseExpiresAt !== null
+          && intent.cleanupLeaseExpiresAt > record.now
+          ? intent.cleanupLeaseExpiresAt
+          : uploadCleanupDueAt(intent) ?? intent.expiresAt;
+        return Object.freeze({ status: 'not_due' as const, retryAt });
       }
-      return Object.freeze(claims);
+      if (eligibility.status !== 'due') return eligibility;
+
+      let claimedState: PrivateImageGcClaim['state'];
+      if (object.state === 'active') {
+        claimedState = 'pending_delete';
+      } else if (
+        object.state === 'pending_delete'
+        || object.state === 'abandoning'
+        || object.state === 'abandoned'
+      ) {
+        claimedState = object.state;
+      } else {
+        return Object.freeze({ status: 'terminal' as const });
+      }
+      const pendingDeleteAt = object.pendingDeleteAt ?? record.now;
+      const deleteAttemptCount = object.deleteAttemptCount + 1;
+      const [claimed] = await transaction.update(workshopPrivateImageObjects).set({
+        state: claimedState,
+        pendingDeleteAt,
+        deleteNextAttemptAt: object.deleteNextAttemptAt ?? record.now,
+        deleteLeaseId: record.leaseId,
+        deleteLeaseAcquiredAt: record.now,
+        deleteLeaseExpiresAt: record.leaseExpiresAt,
+        deleteAttemptCount,
+        deleteFailureCode: null,
+        updatedAt: record.now,
+      }).where(and(
+        eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
+        eq(workshopPrivateImageObjects.state, object.state),
+        eq(workshopPrivateImageObjects.referenceCount, 0),
+      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
+      if (!claimed) throw new Error('Workshop private image GC could not claim the due object');
+      const cleanup: PrivateImageGcClaim = Object.freeze({
+        privateObjectId: object.privateObjectId,
+        leaseId: record.leaseId,
+        pathname: asServerOwnedPathname(object.pathname),
+        state: claimedState,
+        deleteAttemptCount,
+        pendingDeleteAt,
+        reconcileUntilAt: object.reconcileUntilAt,
+      });
+      return Object.freeze({ status: 'claimed' as const, cleanup });
     },
 
     async completePrivateImageGc(transaction, record) {
@@ -2354,7 +2414,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
         })
         .from(workshopPrivateImageObjects)
         .where(eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId));
-      if (!preliminaryObject) return false;
+      if (!preliminaryObject) return null;
       const ledgers = await lockMaintenanceLedgers(
         transaction,
         preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
@@ -2388,7 +2448,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
           ),
         ))
         .for('update');
-      if (!object || object.pendingDeleteAt === null) return false;
+      if (!object || object.pendingDeleteAt === null) return null;
       const nextIntentReservedBytes = intent?.rawReconciledAt === null
         ? intent.declaredByteLength
         : 0;
@@ -2402,7 +2462,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
       if (
         releaseReservation
         && (!usage || usage.privateBlobReservedBytes < releasedReservationBytes)
-      ) return false;
+      ) return null;
       const reconcilesLateWrites = object.state === 'abandoning'
         || object.state === 'abandoned';
       const reconcileUntilAt = reconcilesLateWrites
@@ -2433,7 +2493,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
         eq(workshopPrivateImageObjects.referenceCount, 0),
         eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
       )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      if (!completed) return false;
+      if (!completed) return null;
       if (releaseReservation && usage && intent) {
         await transaction.update(workshopProfileUsage).set({
           privateBlobReservedBytes:
@@ -2450,7 +2510,9 @@ export function createDrizzleWorkshopImageAssetPersistence(
           gt(workshopImageUploadIntents.reservedBytes, nextIntentReservedBytes),
         ));
       }
-      return true;
+      return nextAttemptAt === null
+        ? Object.freeze({ status: 'completed' as const })
+        : Object.freeze({ status: 'retryable' as const, retryAt: nextAttemptAt });
     },
 
     async failPrivateImageGc(transaction, record) {
@@ -2458,7 +2520,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
         .select({ packageRecordId: workshopPrivateImageObjects.packageRecordId })
         .from(workshopPrivateImageObjects)
         .where(eq(workshopPrivateImageObjects.privateObjectId, record.privateObjectId));
-      if (!preliminaryObject) return false;
+      if (!preliminaryObject) return null;
       await lockMaintenanceLedgers(
         transaction,
         preliminaryObject.packageRecordId === null ? [] : [preliminaryObject.packageRecordId],
@@ -2482,7 +2544,7 @@ export function createDrizzleWorkshopImageAssetPersistence(
           ),
         ))
         .for('update');
-      if (!object) return false;
+      if (!object) return null;
       const reconcileUntilAt = object.state === 'abandoning'
         && object.pendingDeleteAt !== null
         ? new Date(
@@ -2508,7 +2570,9 @@ export function createDrizzleWorkshopImageAssetPersistence(
         eq(workshopPrivateImageObjects.referenceCount, 0),
         eq(workshopPrivateImageObjects.deleteLeaseId, record.leaseId),
       )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      return failed !== undefined;
+      return failed
+        ? Object.freeze({ status: 'retryable' as const, retryAt: nextAttemptAt })
+        : null;
     },
   } satisfies WorkshopImageAssetPersistence<WorkshopDatabaseTransaction>);
 }

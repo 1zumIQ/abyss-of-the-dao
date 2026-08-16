@@ -504,6 +504,8 @@ function cloudflareCollectionFailure(
       publicationWorkflowName: contract.publicationWorkflowName,
       deploymentCompatibilityTag: contract.deploymentCompatibilityTag,
       crons: contract.crons,
+      development: contract.development,
+      queues: contract.queues,
     }),
     provider: null,
     failure: Object.freeze({ code: failureCode }),
@@ -854,6 +856,8 @@ export async function runWorkshopRebaseline(
                   deploymentCompatibilityTag:
                     contract.deploymentCompatibilityTag,
                   crons: contract.crons,
+                  development: contract.development,
+                  queues: contract.queues,
                 }),
                 provider: Object.freeze({
                   account: cloudflareProvider.account,
@@ -862,6 +866,7 @@ export async function runWorkshopRebaseline(
                   workflows: cloudflareProvider.workflows,
                   activeWorkflowCount: cloudflareProvider.activeWorkflowCount,
                   deployment: cloudflareProvider.deployment,
+                  queues: cloudflareProvider.queues,
                   schedules: cloudflareProvider.schedules,
                   providerReadbackExact: cloudflareReadbackExact,
                 }),
@@ -872,6 +877,7 @@ export async function runWorkshopRebaseline(
             cloudflareBucketNames: contract.counterpart.bucketNames,
             cloudflareHyperdriveId: contract.counterpart.hyperdriveId,
             cloudflareWorkflowNames: contract.counterpart.workflowNames,
+            cloudflareQueues: contract.counterpart.queues,
             neonProjectIdentityCollision: counterpartIdentityCollision,
           }),
         }),

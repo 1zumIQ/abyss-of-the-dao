@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  assetExpiryMessageCodec,
+  assetGcMessageCodec,
+  publicationCleanupMessageCodec,
+} from '@/modules/cleanup/domain';
+import type { WorkshopImageAssetMaintenanceService } from '@/modules/assets/server';
+import type { WorkshopPublicationCleanupService } from '@/modules/publication/server';
+
+import {
+  handleAssetExpiryBatch,
+  handleAssetGcBatch,
+  handlePublicationCleanupBatch,
+  retryUntil,
+  routeWorkshopCleanupQueueBatch,
+  type WorkshopCleanupQueueBatch,
+  type WorkshopCleanupQueueMessage,
+} from './cleanup-consumers';
+
+const now = Date.parse('2026-08-16T12:00:00.000Z');
+const ids = Object.freeze({
+  outbox: '019b1022-8a8e-7a86-96e8-3d458ac31001',
+  uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac31002',
+  otherUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac31003',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac31004',
+  cleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac31005',
+  otherCleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac31006',
+});
+
+type QueueDecision =
+  | Readonly<{ kind: 'ack' }>
+  | Readonly<{ kind: 'retry'; delaySeconds?: number }>;
+
+function queueMessage(body: unknown) {
+  const decisions: QueueDecision[] = [];
+  const message = {
+    body,
+    ack: () => decisions.push({ kind: 'ack' }),
+    retry: (options?: Readonly<{ delaySeconds?: number }>) => decisions.push({
+      kind: 'retry',
+      ...(options?.delaySeconds === undefined
+        ? {}
+        : { delaySeconds: options.delaySeconds }),
+    }),
+  } satisfies WorkshopCleanupQueueMessage;
+  return Object.freeze({ message, decisions });
+}
+
+function queueBatch(
+  queue: string,
+  messages: readonly WorkshopCleanupQueueMessage[],
+): WorkshopCleanupQueueBatch {
+  return {
+    queue,
+    messages,
+  };
+}
+
+function assetService(
+  overrides: Partial<WorkshopImageAssetMaintenanceService>,
+): WorkshopImageAssetMaintenanceService {
+  return {
+    runExpiryCleanup: async () => ({ status: 'completed' }),
+    runGcCleanup: async () => ({ status: 'completed' }),
+    ...overrides,
+  };
+}
+
+describe('Workshop Cloudflare cleanup Queue consumers', () => {
+  it('rounds and clamps authoritative retry times to the Queue delay range', () => {
+    expect(retryUntil(new Date(now - 1), now)).toBe(1);
+    expect(retryUntil(new Date(now + 1_001), now)).toBe(2);
+    expect(retryUntil(new Date(now + 48 * 60 * 60 * 1_000), now)).toBe(86_400);
+    expect(() => retryUntil('not-a-date', now)).toThrow(
+      'Workshop cleanup retry time is invalid',
+    );
+  });
+
+  it('settles each expiry message once and keeps poison messages out of the domain', async () => {
+    const completed = queueMessage(assetExpiryMessageCodec.encode({
+      outboxId: ids.outbox,
+      uploadIntentId: ids.uploadIntent,
+    }));
+    const notDue = queueMessage(assetExpiryMessageCodec.encode({
+      outboxId: ids.outbox,
+      uploadIntentId: ids.otherUploadIntent,
+    }));
+    const poison = queueMessage({ schemaVersion: 2, data: {} });
+    const handled: string[] = [];
+    const service = assetService({
+      runExpiryCleanup: async (uploadIntentId) => {
+        handled.push(uploadIntentId);
+        return uploadIntentId === ids.uploadIntent
+          ? { status: 'completed' }
+          : { status: 'not_due', retryAt: new Date(now + 1_001) };
+      },
+    });
+
+    await handleAssetExpiryBatch(
+      queueBatch('expiry', [completed.message, notDue.message, poison.message]),
+      () => service,
+      () => now,
+    );
+
+    expect(handled).toEqual([ids.uploadIntent, ids.otherUploadIntent]);
+    expect(completed.decisions).toEqual([{ kind: 'ack' }]);
+    expect(notDue.decisions).toEqual([{ kind: 'retry', delaySeconds: 2 }]);
+    expect(poison.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+  });
+
+  it('uses the GC lease expiry without sharing the expiry message contract', async () => {
+    const message = queueMessage(assetGcMessageCodec.encode({
+      outboxId: ids.outbox,
+      privateObjectId: ids.privateObject,
+    }));
+
+    await handleAssetGcBatch(
+      queueBatch('gc', [message.message]),
+      () => assetService({
+        runGcCleanup: async () => ({
+          status: 'lease_held',
+          retryAt: new Date(now + 2_001),
+        }),
+      }),
+      () => now,
+    );
+
+    expect(message.decisions).toEqual([{ kind: 'retry', delaySeconds: 3 }]);
+  });
+
+  it('keeps publication continuation immediate and Workflow waiting delayed', async () => {
+    const continuation = queueMessage(publicationCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      cleanupBatchId: ids.cleanupBatch,
+    }));
+    const workflowWait = queueMessage(publicationCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      cleanupBatchId: ids.otherCleanupBatch,
+    }));
+    const service: WorkshopPublicationCleanupService = {
+      runCleanupById: async (cleanupBatchId) => cleanupBatchId === ids.cleanupBatch
+        ? { status: 'continue' }
+        : {
+            status: 'workflow_wait',
+            nextAttemptAt: new Date(now + 2 * 60 * 60 * 1_000).toISOString(),
+          },
+    };
+
+    await handlePublicationCleanupBatch(
+      queueBatch('publication', [continuation.message, workflowWait.message]),
+      () => service,
+      () => now,
+    );
+
+    expect(continuation.decisions).toEqual([{ kind: 'retry' }]);
+    expect(workflowWait.decisions).toEqual([{
+      kind: 'retry',
+      delaySeconds: 2 * 60 * 60,
+    }]);
+  });
+
+  it('uses the short retry when publication settlement is uncertain', async () => {
+    const uncertain = queueMessage(publicationCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      cleanupBatchId: ids.cleanupBatch,
+    }));
+    const poison = queueMessage({ schemaVersion: 1, data: { outboxId: 'invalid' } });
+    let calls = 0;
+
+    await handlePublicationCleanupBatch(
+      queueBatch('publication', [uncertain.message, poison.message]),
+      () => ({
+        runCleanupById: async () => {
+          calls += 1;
+          throw new Error('settlement uncertain');
+        },
+      }),
+      () => now,
+    );
+
+    expect(calls).toBe(1);
+    expect(uncertain.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+    expect(poison.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+  });
+
+  it('caps expiry work at four messages per invocation wave', async () => {
+    let active = 0;
+    let maxActive = 0;
+    let release!: () => void;
+    let saturated!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fourActive = new Promise<void>((resolve) => {
+      saturated = resolve;
+    });
+    const messages = Array.from({ length: 5 }, (_, index) => queueMessage(
+      assetExpiryMessageCodec.encode({
+        outboxId: ids.outbox,
+        uploadIntentId: index === 0 ? ids.uploadIntent : ids.otherUploadIntent,
+      }),
+    ));
+    const service = assetService({
+      runExpiryCleanup: async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        if (active === 4) saturated();
+        await blocked;
+        active -= 1;
+        return { status: 'completed' };
+      },
+    });
+
+    const handling = handleAssetExpiryBatch(
+      queueBatch('expiry', messages.map(({ message }) => message)),
+      () => service,
+      () => now,
+    );
+    await fourActive;
+    expect(active).toBe(4);
+    release();
+    await handling;
+
+    expect(maxActive).toBe(4);
+    expect(messages.every(({ decisions }) => decisions.length === 1)).toBe(true);
+  });
+
+  it('routes only an exact physical source in a deployed environment', async () => {
+    const dependencies = {
+      getAssetService: () => assetService({}),
+      getPublicationService: (): WorkshopPublicationCleanupService => ({
+        runCleanupById: async () => ({ status: 'completed' }),
+      }),
+      now: () => now,
+    };
+
+    await expect(routeWorkshopCleanupQueueBatch(
+      queueBatch('daoyuan-workshop-preview-asset-expiry', []),
+      { DAOYUAN_ENVIRONMENT: 'preview' },
+      dependencies,
+    )).resolves.toBeUndefined();
+    await expect(routeWorkshopCleanupQueueBatch(
+      queueBatch('daoyuan-workshop-asset-expiry', []),
+      { DAOYUAN_ENVIRONMENT: 'preview' },
+      dependencies,
+    )).rejects.toThrow('Workshop cleanup Queue source is invalid');
+    await expect(routeWorkshopCleanupQueueBatch(
+      queueBatch('daoyuan-workshop-preview-asset-expiry', []),
+      { DAOYUAN_ENVIRONMENT: 'development' },
+      dependencies,
+    )).rejects.toThrow('Workshop cleanup Queue consumer environment is invalid');
+  });
+});

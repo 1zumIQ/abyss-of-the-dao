@@ -1411,6 +1411,27 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'server',
   },
   {
+    id: 'workshop.cleanup.domain',
+    sourceRoot: 'apps/workshop/src/modules/cleanup/domain',
+    entryFile: 'apps/workshop/src/modules/cleanup/domain/index.ts',
+    importPath: '@/modules/cleanup/domain',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'workshop.cleanup.server',
+    sourceRoot: 'apps/workshop/src/modules/cleanup/server',
+    entryFile: 'apps/workshop/src/modules/cleanup/server/index.ts',
+    importPath: '@/modules/cleanup/server',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/cleanup/server/publisher.ts',
+        importPath: '@/modules/cleanup/server/publisher',
+      },
+    ],
+    runtimeKind: 'server',
+  },
+  {
     id: 'workshop.dymod.domain',
     sourceRoot: 'apps/workshop/src/modules/dymod/domain',
     entryFile: 'apps/workshop/src/modules/dymod/domain/index.ts',
@@ -1480,6 +1501,23 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/administration/server/http-access-error.ts',
         importPath: '@/modules/administration/server/http-access-error',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/administration/server/drizzle-cleanup-administration.ts',
+        importPath:
+          '@/modules/administration/server/drizzle-cleanup-administration',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/administration/server/cleanup-request-service.ts',
+        importPath:
+          '@/modules/administration/server/cleanup-request-service',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/administration/server/cleanup-runtime.ts',
+        importPath: '@/modules/administration/server/cleanup-runtime',
       },
     ],
     runtimeKind: 'server',
@@ -2730,6 +2768,16 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/cleanup-queues.ts',
+        importPath: '#workshop/provider/cleanup-queues',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts',
+        importPath: '@/platform/providers/cloudflare/cleanup-consumers',
+      },
+      {
+        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/database.ts',
         importPath: '#workshop/provider/database',
       },
@@ -3540,6 +3588,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.assets.server', to: 'workshop.database.server' },
   { from: 'workshop.assets.server', to: 'workshop.identity.domain' },
   { from: 'workshop.assets.server', to: 'workshop.identity.server' },
+  { from: 'workshop.assets.server', to: 'workshop.cleanup.server' },
   { from: 'workshop.authoring.domain', to: 'workshop.content.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.authoring.domain', to: 'workshop.dymod.domain' },
@@ -3567,6 +3616,12 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.authoring.server', to: 'workshop.resolution.server' },
   { from: 'workshop.authoring.server', to: 'workshop.validation.server' },
+  { from: 'workshop.authoring.server', to: 'workshop.cleanup.server' },
+  { from: 'workshop.cleanup.server', to: 'workshop.cleanup.domain' },
+  { from: 'workshop.cleanup.server', to: 'workshop.database.schema' },
+  { from: 'workshop.cleanup.server', to: 'workshop.database.server' },
+  { from: 'workshop.cleanup.server', to: 'workshop.observability.server' },
+  { from: 'workshop.cleanup.server', to: 'workshop.providers.server' },
   { from: 'workshop.content-diff.server', to: 'workshop.database.schema' },
   { from: 'workshop.content-diff.domain', to: 'workshop.content.domain' },
   {
@@ -3691,6 +3746,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.panel', to: 'ui.mobile-shell' },
   { from: 'workshop.local-preview.panel', to: 'workshop.shell.ui' },
   { from: 'workshop.administration.routes', to: 'workshop.content.domain' },
+  { from: 'workshop.administration.routes', to: 'workshop.administration.domain' },
   { from: 'workshop.administration.routes', to: 'workshop.moderation.domain' },
   { from: 'workshop.administration.ui', to: 'ui.badge' },
   { from: 'workshop.administration.ui', to: 'ui.mobile-shell' },
@@ -3722,6 +3778,11 @@ const catalogDataAllowedEdges = [
   },
   { from: 'workshop.administration.server', to: 'workshop.identity.domain' },
   { from: 'workshop.administration.server', to: 'workshop.identity.server' },
+  { from: 'workshop.administration.server', to: 'workshop.cleanup.server' },
+  { from: 'workshop.administration.server', to: 'workshop.database.schema' },
+  { from: 'workshop.administration.server', to: 'workshop.database.server' },
+  { from: 'workshop.administration.server', to: 'workshop.publication.domain' },
+  { from: 'workshop.administration.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.identity.server', to: 'workshop.identity.domain' },
   { from: 'workshop.identity.server', to: 'workshop.content.domain' },
   { from: 'workshop.identity.server', to: 'workshop.database.schema' },
@@ -3931,6 +3992,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },
   { from: 'workshop.providers.server', to: 'workshop.assets.server' },
+  { from: 'workshop.providers.server', to: 'workshop.cleanup.domain' },
   { from: 'workshop.providers.server', to: 'workshop.blob.server' },
   { from: 'workshop.providers.server', to: 'workshop.database.contract' },
   { from: 'workshop.providers.server', to: 'workshop.database.schema' },
@@ -3953,6 +4015,7 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.publication.server', to: 'workshop.workflow-dispatch' },
   { from: 'workshop.publication.server', to: 'workshop.providers.server' },
   { from: 'workshop.publication.server', to: 'workshop.runtime-environment' },
+  { from: 'workshop.publication.server', to: 'workshop.cleanup.server' },
   { from: 'workshop.registry.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.providers.server' },
   { from: 'workshop.review.server', to: 'workshop.workflow-dispatch' },
