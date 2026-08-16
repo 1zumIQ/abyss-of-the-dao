@@ -60,7 +60,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(9);
+    expect(migrations.rows[0]?.count).toBe(3);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -677,7 +677,7 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
-    `)).rejects.toThrow('Workshop private image quota is exhausted');
+    `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
     await database.exec(`
       update workshop_profile_usage set private_blob_reserved_bytes = 1024
       where profile_id = '${profileId}';
@@ -768,7 +768,7 @@ describe('Workshop PostgreSQL foundation', () => {
       set unpublished_private_blob_bytes = 134217728,
           private_blob_reserved_bytes = 1
       where profile_id = '${profileId}'
-    `)).rejects.toThrow('Workshop private image quota is exhausted');
+    `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
   });
 
   it('enforces bounded upload retention and immutable reservation facts', async () => {

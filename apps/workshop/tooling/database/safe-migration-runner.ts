@@ -59,6 +59,7 @@ export const workshopMigrationTimeouts: Readonly<Record<
   backfill: Object.freeze({ statement: '2min', transaction: '5min' }),
   validate: Object.freeze({ statement: '5min', transaction: '10min' }),
   contract: Object.freeze({ statement: '60s', transaction: '3min' }),
+  rebaseline: Object.freeze({ statement: '5min', transaction: '15min' }),
 });
 
 const advisoryLockKeys = [1_768_199_543, 1_297_501_266] as const;

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   WorkshopAuthoringError,
   createBlankAuthoringDraft,
   workshopAuthoringCanonicalDocumentByteLength,
@@ -911,7 +911,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       returns trigger language plpgsql as $$
       begin
         update workshop_profile_usage
-        set unpublished_content_bytes = ${WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES}
+        set unpublished_content_bytes = ${WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES}
         where profile_id = new.owner_profile_id;
         return new;
       end;

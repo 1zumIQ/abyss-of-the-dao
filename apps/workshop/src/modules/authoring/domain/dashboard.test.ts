@@ -34,31 +34,21 @@ describe('unprovisioned authoring dashboard', () => {
     });
   });
 
-  it('migrates the supported V1 usage envelope and rejects unknown future versions', () => {
+  it('accepts only the current Dashboard usage envelope', () => {
     const current = createUnprovisionedAuthoringDashboard();
-    const legacyEnvelope = {
-      schemaVersion: 1,
-      data: {
-        ...current,
-        usage: {
-          mutableDraftBytes: 1024,
-          mutableDraftQuotaBytes: current.usage.unpublishedContentQuotaBytes,
-          privateBlobBytes: 2048,
-          privateBlobReservedBytes: 4096,
-          privateBlobUsedBytes: 6144,
-          privateBlobQuotaBytes: current.usage.privateBlobQuotaBytes,
-        },
-      },
+    const currentEnvelope = {
+      schemaVersion: 2,
+      data: current,
     };
 
-    expect(workshopAuthoringDashboardEnvelopeReaderSchema.parse(legacyEnvelope).usage)
-      .toMatchObject({
-        unpublishedContentBytes: 1024,
-        unpublishedPrivateBlobBytes: 2048,
-        privateBlobUsedBytes: 6144,
-      });
+    expect(workshopAuthoringDashboardEnvelopeReaderSchema.parse(currentEnvelope))
+      .toEqual(current);
     expect(workshopAuthoringDashboardEnvelopeReaderSchema.safeParse({
-      ...legacyEnvelope,
+      ...currentEnvelope,
+      schemaVersion: 1,
+    }).success).toBe(false);
+    expect(workshopAuthoringDashboardEnvelopeReaderSchema.safeParse({
+      ...currentEnvelope,
       schemaVersion: 3,
     }).success).toBe(false);
   });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import {
-  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   createBlankAuthoringDraft,
   createDraftEntry,
   projectRejectedSubmissionToAuthoringDraft,
@@ -830,7 +830,7 @@ describe('rejected submission authoring revision persistence', () => {
 
   it('transfers the same rejected work while content and image quota are fully occupied', async () => {
     await seedRejectedSubmission({
-      unpublishedContentBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+      unpublishedContentBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
       privateBlobReservedBytes:
         WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES - privateByteLength,
     });
