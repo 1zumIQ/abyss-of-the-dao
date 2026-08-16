@@ -1,14 +1,42 @@
 ---
 feature: workshop-development-queue-transport-isolation
-status: in-progress
+status: delivered
 updated: 2026-08-17
 branch: dev-cf
-commits:
+commits: d301b7585f7e27c393cf980a96a97408da15c532..c8088274078a9433e9105a398b0306dd199e2e29
 ---
 
 # Workshop Development Queue Transport Isolation
 
 ## Report
+
+**What was built** — Workshop Cloudflare Development 不再声明本地 Queue binding，而是在构建期把既有
+cleanup Queue provider 入口解析到独立 HTTP transport；Preview/Production 继续只使用原生
+`Queue.send()`。部署构建同时具备 Development 模块图门禁、凭据排除和源 Wrangler Queue topology
+readback，Development 凭据仅通过既有短生命周期 `0600` `.dev.vars` 投影。没有新增依赖、运行时
+fallback 或平行业务入口。
+
+**Verification** — Development provider 定向测试 4/4、原生 Worker provider 3/3、Workshop 单测
+3589/3589、Workflow 8/8、Workers 15/15、typecheck、lint、`pnpm check`、3392 个生产源模块边界、
+`pnpm build:cloudflare` 根构建以及 Workshop Development/Preview/Production Cloudflare artifact 构建
+均通过。Production 输出未包含 Development provider 路径、Queue REST URL 或 Development 凭据变量；
+本地运行时的 Registry pointer、`/workshop` 和 configurations 均返回 200，且没有 R2 503。验证未部署、
+未 rebaseline、未写入真实 Queue；独立审查在修复响应错误净化缺口后得到 A/B/C 全部 PASS、无可操作
+发现。
+
+**Journey log**
+
+1. Wrangler 接受 Queue producer 的 `remote: true`，但 Miniflare 当前会忽略 remote connection 并接入
+   本地 broker；它与远程 R2 同时存在时复现了 Registry R2 503，因此 Development HTTP transport 是
+   针对该平台缺口的构建期例外，不是部署 fallback。
+2. 仅在原生 provider 内增加运行时环境分支无法证明部署 bundle 干净；最终使用 exact build-time alias
+   加 Rollup 模块元数据门禁，把 Development 代码从模块解析边界隔离。
+3. Vinext 会把省略的 Development `queues` 规范化为空 `producers`/`consumers` 数组；artifact 校验因此
+   判断实际 binding 是否非空，而不是要求生成 JSON 完全没有空容器。
+4. 共享 Queue topology 是 `server-only` runtime 模块，Node deployment tooling 不跨边界导入它；部署
+   校验改为结构化比较生成 artifact 与源 `wrangler.jsonc` named environment，保留单一部署事实源。
+5. 初次独立审查发现 2xx 非法 JSON 的原生解析错误可能携带正文摘录；统一 HTTP helper 现在净化
+   Headers、fetch、状态和 JSON 解码异常，并用含敏感标记的 200 非法正文建立回归测试。
 
 ## [S1] Problem
 
@@ -97,7 +125,7 @@ Queue 写消息；真实远程 Queue smoke 仍是独立外部写入授权。
 
 ## Tasks
 
-- [ ] T1: 建立构建期 provider 选择与 Development-only 模块图门禁 — acceptance: Development exact alias 解析到 HTTP provider；Preview/Production 解析到无运行时分支的原生 provider，且任一 deployment chunk 引入 Development provider 都会使构建失败 (covers: S2, S4)
-- [ ] T2: 实现无本地 Queue binding 的 Development HTTP transport — acceptance: 根级 Wrangler 配置无 `queues`；HTTP provider 以严格解码的临时凭据和 Preview topology 完成 Queue ID discovery 与 JSON push，保留 delay 和失败时的 Outbox 语义，且没有模块级可变 I/O 状态或新依赖 (covers: S1, S3, S4; depends: T1)
-- [ ] T3: 对齐配置 readback、生成类型与既有 cleanup 规格 — acceptance: Development contract 明确为 HTTP API，Preview/Production artifact 仍具有精确原生 Queue bindings/consumers，失效的 `remote: true` 设计说明被修正 (covers: S3, S4; depends: T1, T2)
-- [ ] T4: 证明两个部署构建与本地故障路径 — acceptance: 定向 unit/config tests、Workshop typecheck/lint/module-boundary checks、Preview 和 Production Cloudflare builds 通过；Development 下 Registry pointer 与 `/workshop` 返回 200，且验证过程未写入真实 Queue (covers: S1, S2, S4, S5, S6; depends: T1, T2, T3)
+- [x] T1: 建立构建期 provider 选择与 Development-only 模块图门禁 — acceptance: Development exact alias 解析到 HTTP provider；Preview/Production 解析到无运行时分支的原生 provider，且任一 deployment chunk 引入 Development provider 都会使构建失败 (covers: S2, S4)
+- [x] T2: 实现无本地 Queue binding 的 Development HTTP transport — acceptance: 根级 Wrangler 配置无 `queues`；HTTP provider 以严格解码的临时凭据和 Preview topology 完成 Queue ID discovery 与 JSON push，保留 delay 和失败时的 Outbox 语义，且没有模块级可变 I/O 状态或新依赖 (covers: S1, S3, S4; depends: T1)
+- [x] T3: 对齐配置 readback、生成类型与既有 cleanup 规格 — acceptance: Development contract 明确为 HTTP API，Preview/Production artifact 仍具有精确原生 Queue bindings/consumers，失效的 `remote: true` 设计说明被修正 (covers: S3, S4; depends: T1, T2)
+- [x] T4: 证明两个部署构建与本地故障路径 — acceptance: 定向 unit/config tests、Workshop typecheck/lint/module-boundary checks、Preview 和 Production Cloudflare builds 通过；Development 下 Registry pointer 与 `/workshop` 返回 200，且验证过程未写入真实 Queue (covers: S1, S2, S4, S5, S6; depends: T1, T2, T3)
