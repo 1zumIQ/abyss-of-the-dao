@@ -570,6 +570,10 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/catalog/modal/client/modal-media',
       },
       {
+        entryFile: 'apps/wiki/src/modules/catalog/modal/client/after-next-paint.ts',
+        importPath: '@/modules/catalog/modal/client/after-next-paint',
+      },
+      {
         entryFile: 'apps/wiki/src/modules/catalog/modal/client/modal-page-scroll-lock.ts',
         importPath: '@/modules/catalog/modal/client/modal-page-scroll-lock',
       }
