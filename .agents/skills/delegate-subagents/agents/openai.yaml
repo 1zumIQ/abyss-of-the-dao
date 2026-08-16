@@ -1,0 +1,7 @@
+interface:
+  display_name: "Delegate Subagents"
+  short_description: "Explicit delegation for bounded project work"
+  default_prompt: "Use $delegate-subagents to split this task into bounded subagent work, wait for every requested result, and synthesize verified findings."
+
+policy:
+  allow_implicit_invocation: false
