@@ -1,16 +1,51 @@
 ---
 feature: workshop-dashboard-thumbnail-preview
-status: in-progress
+status: delivered
 updated: 2026-08-16
 branch: preview-cf
-commits: fed648fe6..fed648fe6
+commits: fed648fe6..e96092607
 ---
 
 # Workshop Dashboard Thumbnail Preview
 
 ## Report
 
-待实现与验证后回填。
+### Delivered
+
+创作中心作品卡片现已接入当前创作版本的真实图片预览。Dashboard read model 会按 Draft
+生命周期选择权威内容：可变阶段读取当前物化 Draft，冻结阶段读取与当前 work item、package、
+Draft、revision 和版本精确绑定的不可变 Submission candidate；提交快照在投影前重新校验规范
+JSON 哈希、字节数并经版本化 codec 解码。候选图片统一按 `assets/cover.webp`、二进制顺序最小
+asset ID、标题首字占位符的顺序选择，损坏或未知的可选提交内容只让单张卡片回退占位符。
+
+Dashboard DTO 复用编辑器的 Draft asset preview target，仅暴露 Draft ID 与 asset ID。卡片复用
+既有 `ThumbnailImage` 和受鉴权的 Draft preview URL，以浏览器同源 cookie 直取图片；没有新增端点、
+恢复草稿引用、复制对象或改变上传、提交、审核和发布数据。现有 4:3 卡片几何、工作流状态、操作
+入口和可访问名称保持不变，图片请求或解码失败时仍显示标题首字。
+
+### Verification
+
+- 测试先行的三个相关测试文件共 26 个测试通过；Workshop 完整单元测试 458 个文件、3513 个
+  测试通过。
+- `pnpm --dir apps/workshop typecheck`、`pnpm --dir apps/workshop lint`、
+  `pnpm --dir apps/workshop build:cloudflare` 与 `git diff --check` 均通过；构建仅保留既有的 chunk
+  size 与 route classification 提示。
+- 使用 Preview 数据启动本地 Cloudflare runtime 后，同一个 `awaiting_review` 作品加载了真实封面；
+  鉴权 preview 请求返回 200，图片自然尺寸为 1138×1300，控制台无错误且卡片布局保持。
+- 实现提交的 pre-commit gate 共 42/42 个 Turbo 任务通过，模块边界检查覆盖 3359 个 production
+  sources 并通过。
+- fresh reviewer 对 `fed648fe6..e96092607` 做只读审查，规格符合性、正确性和代码库一致性均为
+  PASS，未发现任何 Critical、High、Medium 或 Low 级别的可复现缺陷。
+
+### Journey
+
+1. 在线 Preview DOM 只有标题首字 `<span>`，网络中没有任何封面请求，确认根因是 Dashboard
+   DTO 与卡片尚未接入图片，而不是现有预览端点 404 后降级。
+2. 将当前工作流定义为展示对象：可变 Draft 读取物化内容，冻结 Draft 读取不可变 Submission，
+   避免回退旧发布版本或复活已交接的草稿引用。
+3. 先建立 read model 与 UI 失败回归，再抽取共享 preview target 契约并完成最小实现。
+4. 通过完整测试、类型、lint、Cloudflare 构建以及同一真实 Preview 数据的浏览器回归验证交付。
+5. 固定实现提交后由 fresh reviewer 独立核对权限、身份绑定、生命周期、性能与测试质量，无阻断项。
 
 ## [S1] Problem
 
@@ -76,8 +111,8 @@ Dashboard 展示的是作者当前创作工作流。可变阶段的图片权威�
 
 ## Tasks
 
-- [ ] T1: 建立 Dashboard 缩略图领域与 read model 回归 — acceptance: 可变 Draft、冻结 Submission、显式封面、稳定首图、空/无效内容的可观察 DTO 结果均被覆盖（covers: S2）
-- [ ] T2: 实现生命周期感知的安全缩略图投影 — acceptance: Dashboard 仅下发复用的 Draft asset preview target，并从对应阶段的权威内容按统一规则选图（covers: S2; depends: T1）
-- [ ] T3: 接入卡片图片渲染和错误降级 — acceptance: 有目标时加载既有鉴权 preview URL，无目标或加载失败时显示标题首字，布局与操作保持不变（covers: S2; depends: T2）
-- [ ] T4: 完成相关测试、类型、lint、构建及浏览器回归 — acceptance: 窄层测试先通过，Workshop 相关 gate 与本地真实页面行为有明确证据（covers: S2; depends: T3）
-- [ ] T5: 完成独立审查和交付记录 — acceptance: fresh reviewer 确认规格符合性、权限边界、生命周期正确性、测试质量和代码库一致性，无未解决 correctness finding（covers: S2; depends: T4）
+- [x] T1: 建立 Dashboard 缩略图领域与 read model 回归 — acceptance: 可变 Draft、冻结 Submission、显式封面、稳定首图、空/无效内容的可观察 DTO 结果均被覆盖（covers: S2）
+- [x] T2: 实现生命周期感知的安全缩略图投影 — acceptance: Dashboard 仅下发复用的 Draft asset preview target，并从对应阶段的权威内容按统一规则选图（covers: S2; depends: T1）
+- [x] T3: 接入卡片图片渲染和错误降级 — acceptance: 有目标时加载既有鉴权 preview URL，无目标或加载失败时显示标题首字，布局与操作保持不变（covers: S2; depends: T2）
+- [x] T4: 完成相关测试、类型、lint、构建及浏览器回归 — acceptance: 窄层测试先通过，Workshop 相关 gate 与本地真实页面行为有明确证据（covers: S2; depends: T3）
+- [x] T5: 完成独立审查和交付记录 — acceptance: fresh reviewer 确认规格符合性、权限边界、生命周期正确性、测试质量和代码库一致性，无未解决 correctness finding（covers: S2; depends: T4）
