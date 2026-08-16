@@ -4,6 +4,8 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchemaV1,
 } from '@/modules/content/domain';
+import { applyDraftUpdate } from '@/modules/authoring/server';
+import { createDrizzleWorkshopImageAssetPersistence } from '@/modules/assets/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -62,6 +64,12 @@ const unusedLeaseId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const actor: WorkshopActor = {
   profileId,
   publisherId,
+  status: 'active',
+  roles: [],
+};
+const otherActor: WorkshopActor = {
+  profileId: '01890d57-02d8-7cc1-98a1-123456789abe',
+  publisherId: `pub_v1_${'b'.repeat(32)}`,
   status: 'active',
   roles: [],
 };
@@ -1071,7 +1079,7 @@ describe('Drizzle Workshop validation persistence', () => {
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
   });
 
-  it('freezes only used private assets and atomically releases mutable references', async () => {
+  it('freezes used private assets, releases mutable quota, and preserves author previews', async () => {
     await installActivePrivateAsset({
       assetId: usedAssetId,
       privateObjectId: usedObjectId,
@@ -1261,5 +1269,37 @@ describe('Drizzle Workshop validation persistence', () => {
     ]);
     expect(state.usage.mutableDraftBytes).toBe(0);
     expect(state.usage.privateBlobBytes).toBe(0);
+
+    const imagePersistence = createDrizzleWorkshopImageAssetPersistence({
+      apply: applyDraftUpdate,
+    });
+    await expect(inTransaction((transaction) => (
+      imagePersistence.getDraftAssetPreviewDescriptor(transaction, {
+        actor,
+        environment: 'preview',
+        draftId: validationTestIds.draftId,
+        assetId: usedAssetKey,
+      })
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        store: 'private',
+        blobId: `sha256:${'f'.repeat(64)}`,
+        sha256: 'f'.repeat(64),
+        mimeType: 'image/webp',
+        width: 64,
+        height: 64,
+        byteLength: 4096,
+        etag: `etag-${usedAssetId}`,
+      },
+    });
+    await expect(inTransaction((transaction) => (
+      imagePersistence.getDraftAssetPreviewDescriptor(transaction, {
+        actor: otherActor,
+        environment: 'preview',
+        draftId: validationTestIds.draftId,
+        assetId: usedAssetKey,
+      })
+    ))).resolves.toEqual({ ok: false, code: 'ASSET_NOT_FOUND' });
   });
 });
