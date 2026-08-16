@@ -118,4 +118,44 @@ describe('unprovisioned authoring dashboard', () => {
       }],
     }).success).toBe(false);
   });
+
+  it('decodes an additive private thumbnail preview target without exposing storage identity', () => {
+    const draftId = '019b1022-8a8e-7a86-96e8-3d458ac39004';
+    const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac39005';
+    const basePackage = {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+      packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
+      packageType: 'mod' as const,
+      createdByProfileId: null,
+      slug: 'snow',
+      displayName: 'Snow',
+      stage: 'draft' as const,
+      version: '1.0.0',
+      isReadOnly: false,
+      removedAt: null,
+      latestRelease: null,
+      actions: [],
+      lastChangedAt: '2026-07-19T01:00:00.000Z',
+    };
+
+    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [basePackage],
+    });
+    expect(legacy.packages[0]?.thumbnailPreview).toBeNull();
+
+    const dashboard = workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{
+        ...basePackage,
+        thumbnailPreview: { kind: 'draft_asset', draftId, assetId },
+      }],
+    });
+    expect(dashboard.packages[0]?.thumbnailPreview).toEqual({
+      kind: 'draft_asset',
+      draftId,
+      assetId,
+    });
+    expect(JSON.stringify(dashboard)).not.toMatch(/privateObjectId|blobId|pathname/iu);
+  });
 });

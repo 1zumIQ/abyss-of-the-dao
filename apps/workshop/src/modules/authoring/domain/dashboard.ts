@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  workshopDraftAssetPreviewTargetSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
@@ -87,6 +88,8 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   isReadOnly: z.boolean(),
   removedAt: timestampSchema.nullable(),
   latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
+  // Same-version additive field: absent in older responses, readers default it to null.
+  thumbnailPreview: workshopDraftAssetPreviewTargetSchemaV1.nullable().default(null),
   // Same-version additive field: absent in older responses, readers default it to null.
   latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable().default(null),
   actions: z.array(workshopAuthoringDashboardActionSchemaV1).max(2),

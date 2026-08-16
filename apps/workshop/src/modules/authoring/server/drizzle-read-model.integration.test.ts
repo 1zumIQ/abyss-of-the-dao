@@ -5,7 +5,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 
 import {
   authoringDraftDataSchemaV1,
+  type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -15,10 +17,12 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/modules/identity/server';
 import {
+  projectAuthoringDraftToSubmissionContent,
   validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
   createStaticWorkshopValidationCatalogPort,
+  encodeSubmissionContent,
   encodeValidatedSnapshotSubmissionCandidate,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
@@ -95,6 +99,12 @@ const admin: WorkshopActor = {
 };
 const bannedOwner: WorkshopActor = { ...owner, status: 'banned' };
 const assetId = `asset_${ids.asset}`;
+const fallbackAssetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac39028';
+const alternateAssetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac39029';
+const coverAssetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac3902a';
+const fallbackPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3902b';
+const alternatePrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3902c';
+const coverPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3902d';
 const entryId = `entry_${ids.entry}`;
 const assetSha256 = 'd'.repeat(64);
 const assetBlobId = `sha256:${assetSha256}`;
@@ -272,10 +282,130 @@ async function insertDraft(
   ]);
 }
 
+function privateDraftAsset(
+  label: string,
+  path: string,
+  privateObjectId: string,
+  sha256: string,
+) {
+  const blobId = `sha256:${sha256}` as const;
+  return {
+    label,
+    path,
+    blobId,
+    source: { kind: 'draft_private' as const, privateObjectId, blobId },
+  };
+}
+
+async function replaceActiveDraftAssets(
+  assets: AuthoringDraftDataV1['assets'],
+): Promise<void> {
+  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV1.parse({
+    ...createValidationFixtureDraft(),
+    displayName: 'Active',
+    assets,
+  }));
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      update workshop_authoring_drafts set
+        content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
+        base_content_hash = $2, base_payload_bytes = $3
+      where draft_id = $4
+    `, [
+      JSON.stringify(encoded.envelope),
+      encoded.contentHash,
+      encoded.payloadBytes,
+      ids.activeDraft,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+async function submitActiveWorkflowWithCover(): Promise<void> {
+  const coverSha256 = '9'.repeat(64);
+  const coverBlobId = `sha256:${coverSha256}` as const;
+  const submittedDraft = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV1.parse({
+    ...createValidationFixtureDraft(),
+    displayName: 'Submitted Snow',
+    assets: {
+      [coverAssetId]: privateDraftAsset(
+        'Submitted cover',
+        WORKSHOP_COVER_ASSET_PATH,
+        coverPrivateObjectId,
+        coverSha256,
+      ),
+    },
+  }));
+  const projected = projectAuthoringDraftToSubmissionContent({
+    packageId: `mod:${ownerPublisherId}.snow`,
+    packageType: 'mod',
+    baseReleaseId: null,
+    draft: submittedDraft.envelope,
+    assetSources: {
+      [coverAssetId]: {
+        kind: 'draft_private',
+        environment: 'preview',
+        privateObjectId: coverPrivateObjectId,
+        blobId: coverBlobId,
+        sha256: coverSha256,
+        mimeType: 'image/webp',
+        normalizerVersion: 'sharp-static-webp-v1',
+        width: 1_600,
+        height: 900,
+        byteLength: 4_096,
+      },
+    },
+  });
+  if (!projected.success) {
+    throw new Error('Expected valid submitted content');
+  }
+  const candidate = encodeSubmissionContent(projected.data);
+  const rejection = reviewDecisionDetailsCodec.encode({
+    outcome: 'rejected',
+    reason: 'Fixture decision removed before reading the awaiting-review card.',
+    feedback: [],
+  });
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(
+      'delete from workshop_authoring_drafts where draft_id = $1',
+      [ids.activeDraft],
+    );
+    await database.query(
+      'delete from workshop_package_version_workflows where work_item_id = $1',
+      [ids.activeWorkItem],
+    );
+    await insertRejectedSubmissionEvidence({
+      detailsEnvelope: rejection,
+      detailsHash: sha256CanonicalJson(rejection).sha256,
+      contentEnvelope: candidate.envelope,
+      contentHash: candidate.contentHash,
+      payloadBytes: candidate.payloadBytes,
+    });
+    await database.query(
+      'delete from workshop_review_decisions where decision_id = $1',
+      [ids.decision],
+    );
+    await database.query(`
+      update workshop_package_version_workflows set
+        status = 'awaiting_review', completed_at = null,
+        updated_at = '2026-07-19T02:00:01Z'
+      where work_item_id = $1
+    `, [ids.terminalWorkItem]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
 async function insertRejectedSubmissionEvidence(input: Readonly<{
   detailsEnvelope: unknown;
   detailsHash: string;
+  contentEnvelope?: unknown;
   contentHash: string;
+  payloadBytes?: number;
 }>): Promise<void> {
   const frozenSnapshot = {
     schemaVersion: 1,
@@ -316,7 +446,7 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
     ) values (
       $1, $2, 'authoring-read-v1', 'completed', null, $3, 1, 1,
       '2026-07-19T02:00:00Z', $4::jsonb, $5, 0, 0, 0,
-      $4::jsonb, $5, 1, $6, '2026-07-19T02:00:00Z',
+      $6::jsonb, $5, $7, $8, '2026-07-19T02:00:00Z',
       '2026-07-19T02:01:00Z', '2026-07-19T02:00:00Z',
       '2026-07-19T02:00:01Z', '2026-07-19T02:00:01Z'
     )
@@ -326,6 +456,8 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
     ids.validationClaim,
     JSON.stringify(validationResult),
     input.contentHash,
+    JSON.stringify(input.contentEnvelope ?? validationResult),
+    input.payloadBytes ?? 1,
     ids.owner,
   ]);
   await database.query(`
@@ -550,6 +682,99 @@ afterEach(async () => {
 });
 
 describe('Workshop authoring private read models', () => {
+  it('selects an explicit cover or stable first image from the current Draft', async () => {
+    await replaceActiveDraftAssets({
+      [fallbackAssetId]: privateDraftAsset(
+        'Fallback',
+        'assets/fallback.webp',
+        fallbackPrivateObjectId,
+        '7'.repeat(64),
+      ),
+      [coverAssetId]: privateDraftAsset(
+        'Cover',
+        WORKSHOP_COVER_ASSET_PATH,
+        coverPrivateObjectId,
+        '9'.repeat(64),
+      ),
+    });
+
+    let dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview)
+      .toEqual({
+        kind: 'draft_asset',
+        draftId: ids.activeDraft,
+        assetId: coverAssetId,
+      });
+
+    await replaceActiveDraftAssets({
+      [alternateAssetId]: privateDraftAsset(
+        'Alternate',
+        'assets/alternate.webp',
+        alternatePrivateObjectId,
+        '8'.repeat(64),
+      ),
+      [fallbackAssetId]: privateDraftAsset(
+        'Fallback',
+        'assets/fallback.webp',
+        fallbackPrivateObjectId,
+        '7'.repeat(64),
+      ),
+    });
+    dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview)
+      .toEqual({
+        kind: 'draft_asset',
+        draftId: ids.activeDraft,
+        assetId: fallbackAssetId,
+      });
+
+    await replaceActiveDraftAssets({});
+    dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview)
+      .toBeNull();
+  });
+
+  it('uses immutable Submission content after freeze and ignores an invalid snapshot', async () => {
+    await submitActiveWorkflowWithCover();
+
+    let dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
+      stage: 'awaiting_review',
+      thumbnailPreview: {
+        kind: 'draft_asset',
+        draftId: ids.terminalDraft,
+        assetId: coverAssetId,
+      },
+    });
+    expect(JSON.stringify(dashboard)).not.toMatch(
+      /privateObjectId|blobId|sha256|pathname/iu,
+    );
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_validation_runs set
+          submission_candidate_envelope = '{"schemaVersion":2,"data":{}}'::jsonb
+        where validation_run_id = $1
+      `, [ids.validationRun]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+    dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    expect(dashboard.packages.find(({ slug }) => slug === 'snow')?.thumbnailPreview)
+      .toBeNull();
+  });
+
   it('builds one card per accessible package with active-first workflow selection', async () => {
     const queries: QueryLogEntry[] = [];
     const dashboard = await inLoggedTransaction(

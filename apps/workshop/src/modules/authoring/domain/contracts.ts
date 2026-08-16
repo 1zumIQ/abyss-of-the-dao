@@ -1,5 +1,6 @@
 import {
   AuthoringDraftSchemaVersion,
+  assetIdSchema,
   authoringDraftDataSchemaV1,
   packageTitleInputSchema,
   packageTitleSchema,
@@ -15,6 +16,11 @@ export const WorkshopAuthoringCommandSchemaVersion = 1 as const;
 export const workshopDraftIdSchema = z.uuidv7();
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
+export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
+  kind: z.literal('draft_asset'),
+  draftId: workshopDraftIdSchema,
+  assetId: assetIdSchema,
+});
 export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
 export const workshopWorkItemStatusSchema = z.enum([
   'draft',
@@ -146,6 +152,9 @@ export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 export type LoadedAuthoringDraft = z.infer<typeof loadedAuthoringDraftSchemaV1>;
 export type AuthoringPackageListItem = z.infer<typeof authoringPackageListItemSchemaV1>;
 export type DeletedUnpublishedPackage = z.infer<typeof deletedUnpublishedPackageSchemaV1>;
+export type WorkshopDraftAssetPreviewTargetV1 = z.infer<
+  typeof workshopDraftAssetPreviewTargetSchemaV1
+>;
 
 export const workshopAuthoringErrorCodeSchema = z.enum([
   'DRAFT_NOT_FOUND',

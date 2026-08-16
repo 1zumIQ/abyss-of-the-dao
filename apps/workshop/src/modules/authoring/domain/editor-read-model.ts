@@ -25,6 +25,7 @@ import { z } from 'zod';
 
 import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
 import {
+  workshopDraftAssetPreviewTargetSchemaV1,
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
@@ -52,11 +53,7 @@ export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
   width: z.number().int().positive().safe(),
   height: z.number().int().positive().safe(),
   byteLength: z.number().int().positive().safe(),
-  previewTarget: z.strictObject({
-    kind: z.literal('draft_asset'),
-    draftId: workshopDraftIdSchema,
-    assetId: assetIdSchema,
-  }),
+  previewTarget: workshopDraftAssetPreviewTargetSchemaV1,
 });
 
 const validationIdentityShapeV1 = {
