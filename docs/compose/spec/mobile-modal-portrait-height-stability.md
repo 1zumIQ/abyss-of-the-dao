@@ -1,9 +1,9 @@
 ---
 feature: mobile-modal-portrait-height-stability
-status: delivered
-updated: 2026-08-16
+status: in-progress
+updated: 2026-08-17
 branch: preview-cf
-commits: 1cdc377db9b34df9de54de9729b2e7dde9af8ea2..a5aedcf1398af154a0c148a2972cfad136f21c3e
+commits:
 ---
 
 # 移动端画像切换弹窗合成稳定性
@@ -13,56 +13,6 @@ commits: 1cdc377db9b34df9de54de9729b2e7dde9af8ea2..a5aedcf1398af154a0c148a2972cf
 > “已修复”结论；已经修复的首次 route modal Gallery 清空不在本轮重开范围内。
 
 ## Report
-
-**实现结果** — loading 画像消失回归已从高度所有权边界上修复。移动端
-`.c-character-modal` 仍是 `--modal-mobile-active-media-height` 的唯一 owner；modal 直属 media 与
-detail wrapper 内的 resolved media 都是合法 consumer，wrapper 只透传一次。modal 的其他直属分支、
-detail 的非 media 分支以及 media 的动态后代仍立即重置该属性，避免高度插值让无关深层子树逐帧重算。
-既有比例公式、`dvh` cap、expanded/collapsed 轨道、桌面规则和 Android 合成边界均未改动。
-
-loading modal 继续复用 `getModalMediaStyle`、`ProgressiveImage`、opening image handoff 与同一个静态
-portrait skeleton。有 decoded handoff 时直接显示 Gallery 已解码画像；无 handoff、无 portrait 元数据或
-请求失败时，skeleton/fallback 占满同一非零画像区域。resolved 接管使用同一高度来源，未增加第二套尺寸
-计算、同步动画轨道或 loading 专用硬编码。
-
-**回归门禁** — delayed-route E2E 在原坏实现上先以 `clientHeight = 0` 失败。最终门禁分别验证 loading
-media 非零几何、handoff/后续图片对截图像素的真实贡献、pending/失败/no-metadata skeleton 的真实绘制，
-并要求 resolved media 与 loading 区域重叠、画像非零且实际贡献最终像素后才允许通过。no-metadata 场景
-使用 `/v52` 背景到 v53-only 人物的既有版本化 share pending-target 协议，不解析 RSC，也不依赖私有 BEM、
-DOM 层级、`data-image-layer`、自定义属性精确值或设计尺寸。
-
-**验证** —
-
-- 定向 Vitest：6 files / 80 tests 通过，覆盖 loading state、route session、resolved portrait、share
-  handoff、`ProgressiveImage` 与 Cloudflare image provider。
-- 根级 TypeScript、Wiki TypeScript 与修改文件 ESLint 通过；`git diff --check` 通过。
-- `e2e/modal-paint-stability.spec.ts` 的 `chromium-mobile` 6/6 通过，覆盖 decoded handoff、无 handoff、
-  无 metadata、请求失败、画像 presented pixels 与 Gallery 防越层；相关 opening/layout/portrait-switch
-  移动端 E2E 7/7 通过。
-- 实现提交的 pre-commit gate 42/42 tasks 通过；Wiki 全量 231 files / 1560 tests 通过，34 个 provider
-  tests 按环境跳过；3359 个 production sources module boundaries 通过。
-- 复用现有 `3000` Wiki dev server 在 `/v53` 完成实际移动 viewport 检查：390×844 下 handoff、skeleton、
-  resolved 接管均可见；360×640 受限高度下 modal 位于 viewport 内、画像保持自然裁切，没有大片空白、
-  skeleton 坍缩、Gallery 越层或 modal 裁切。
-- fresh reviewer 对固定范围 `1cdc377d..a5aedcf1` 完成独立只读复核，结论为 Critical 0 / Major 0 /
-  Minor 0。
-
-**证据边界** — `adb devices -l` 本轮为空，因此没有重跑 Android Chrome 原生 display 录屏或真实
-TauriTavern WebView PTS 门禁。S5 既有 Pixel 10 Chrome/WebView 模拟器证据仍保留，但不能替代本次 loading
-takeover 在目标 Android GPU/驱动上的实机签署。没有执行 Cloudflare build，因为修改局限于移动端 CSS、
-React 测试 harness 与 E2E，未跨部署边界；未部署、发布或推送。
-
-**Journey log**
-
-1. 核对当前树后确认 `ProgressiveImage`、portrait 与 handoff 均仍存在；注册属性的 `initial-value: 0px`
-   与按旧 DOM 假设编写的继承截断共同将 loading direct media 压成零高。
-2. 先扩展 delayed-route paint 测试；保留坏选择器时，画像 surface 的非零几何断言稳定失败。
-3. 将语义边界收敛为“modal owner → direct media 或 detail relay → resolved media”，同时在无关内容和
-   media 动态后代前继续截断继承。
-4. 两轮审查先后补齐 no-metadata、失败 fallback、resolved takeover 像素 oracle，并以公开 share storage
-   contract 替换私有 RSC 文本与重复 key。
-5. 真实移动 viewport 截图确认 handoff、skeleton、resolved 和受限高度布局；Android runner 不可用的边界
-   被明确保留，没有用桌面 Chromium 结果冒充目标设备验收。
 
 ## [S1] Problem
 
@@ -244,6 +194,38 @@ wrapper 的 modal 直系子节点”全部重置为注册属性初始值，因�
   thumbnail backing、variant/index 状态或 Android presented-pixel 门禁。
 - 不机械回滚 `af7451419` 或 `3f2a88dc6`，不改变 resolved modal、Gallery、路由或公开组件契约。
 
+## [S9] 2026-08-17 Immediate Tap Preview Amendment
+
+移动端 tap preview 原本是画像选择后的轻量反馈，但 8 月 15 日性能修复把它重新解释为主画像完成后的
+装饰层：`CrossfadingPortraitImage` 在离场层被 `animationend` 或 `1000ms` fallback 清除后上报
+presentation sequence，`CharacterPortraitMedia` 为此维护额外状态，`ModalPortraitControls` 再匹配目标
+URL 并延迟三个 paint。该链路让输入反馈继承了主画像 `280ms` presentation、动画事件与 fallback 的尾延迟，
+也让 crossfade owner 承担了不属于图片生命周期的 controls 调度职责。
+
+本次把 tap preview 重新定义为即时交互反馈，并保持主画像工作优先：
+
+- portrait index 与 variant 点击继续先同步提交 urgent 画像、geometry、URL 与 variant 更新。preview 不与
+  这次提交同批挂载，而是复用现有 `afterNextPaint`，只等待 urgent UI 完整绘制一帧，随后通过
+  `startTransition` 挂载正确目标；不得等待主画像 presentation、`animationend`、presentation 后额外 paint
+  或 crossfade fallback。
+- 每次 tap 都必须同步取消上一调度、自动退出 timer 与已挂载 tap preview，再为当前目标建立唯一的
+  next-paint 调度。取消句柄同时覆盖两个 rAF；卸载也执行同一清理。快速连续输入只能由最后一个未取消目标
+  挂载 preview，迟到的 rAF 或退出事件不得恢复或卸载较新的反馈。
+- 删除 presentation-preview 专用信号链：`CrossfadingPortraitImage` 不再向 controls 上报完成回调，
+  `CharacterPortraitMedia` 不再维护 presentation sequence，`ModalPortraitControls` 不再接收完成 prop、保存
+  pending URL 或监听完成 effect。crossfade 仍独立拥有离场层 `animationend`/fallback、`640px` backing、
+  presented/decode LRU 与 settle 后低优先级预热；preview 不改变这些图片职责。
+- hover preview、桌面 click、触摸拖动提交与退出、reduced-motion 的既有 next-paint 边界、`1100ms` 自动退出、
+  退出动画、稳定态 UI/layout、画像 URL/质量和可访问语义保持不变。本次不修改 CSS、动画视觉或控件结构。
+
+## [S10] 2026-08-17 Amendment Out of Scope
+
+- 不改变 S5–S8 的共享高度时间线、静态 dimmer、media/content opaque backing、画像 owner 隔离、滚动锁、
+  有界图片复用/预热、loading takeover 或 presented-pixel oracle。
+- 不增加 timer、多个全尺寸图片层、View Transition、并行实现、依赖或任何平台、设备、浏览器特判。
+- 不重新签署 Gallery 越层或 WebView 目标设备性能；桌面 Chromium 组件/E2E 只证明应用侧回归边界，不能替代
+  原失败 Android 真机或真实 TauriTavern 的 display/PTS 验收。
+
 ## Tasks
 
 - [x] T1: 以用户录屏重新建立根因与回归边界 — acceptance: 规格记录可定位的底层瓦片证据，并删除会强制改变正确动效的伪回归 (covers: S2)
@@ -261,3 +243,6 @@ wrapper 的 modal 直系子节点”全部重置为注册属性初始值，因�
 - [x] T13: 建立 loading portrait 可观察回归门禁 — acceptance: delayed route 在当前坏实现上因零高度失败，并分别证明 decoded handoff 实际绘制、无 handoff/失败 fallback 占据可见区域、resolved 接管完成 (covers: S7)
 - [x] T14: 收敛 modal 高度继承所有权边界 — acceptance: direct 与 detail-wrapped media 都消费同一 active height，只有无关内容和动态后代停止继承，expanded/collapsed、viewport cap、桌面与 Android 合成修复不变 (covers: S5, S7, S8; depends: T13)
 - [x] T15: 完成分层验证与独立审查 — acceptance: 定向单元、typecheck、lint、受影响移动 E2E、`/v53` 真实截图检查和可用 Android 路径通过，fresh reviewer 无 critical finding；不可用环境明确记录 (covers: S7, S8; depends: T14)
+- [ ] T16: 重写即时 tap preview 回归契约 — acceptance: portrait 与 variant 点击在一次完整绘制边界后、主画像 presentation 完成前显示正确反馈；后续输入立即清除旧反馈，快速输入只有最后目标可出现 (covers: S9)
+- [ ] T17: 解耦 preview 与主画像 presentation — acceptance: controls 只拥有 latest-wins next-paint 调度，presentation callback/state/prop/effect 被删除；主画像 urgent 更新与 S5–S8 图片、合成、布局职责不变 (covers: S9, S10; depends: T16)
+- [ ] T18: 完成窄范围验证与独立审查 — acceptance: 相关组件测试、既有 modal portrait/paint E2E、相关 typecheck/lint 与 `git diff --check` 通过，fresh reviewer 无 critical finding；未执行目标设备验证被明确记录 (covers: S9, S10; depends: T17)

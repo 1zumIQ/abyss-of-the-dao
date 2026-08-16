@@ -32,7 +32,6 @@ type CrossfadingPortraitImageProps = {
   className: string;
   fallback?: ReactNode;
   onError?: () => void;
-  onPresentationComplete?: (source: PortraitAsset) => void;
 };
 
 function schedulePortraitWarmup(callback: () => void) {
@@ -70,7 +69,6 @@ export function CrossfadingPortraitImage({
   className,
   fallback,
   onError,
-  onPresentationComplete,
 }: CrossfadingPortraitImageProps) {
   const [transitionState, setTransitionState] = useState<PortraitTransitionState>(() => ({
     renderedSource: source,
@@ -226,11 +224,6 @@ export function CrossfadingPortraitImage({
   const currentSource = source?.url === transition.renderedSource?.url
     ? source
     : transition.renderedSource;
-  useEffect(() => {
-    if (!transition.leavingSource && currentSource) {
-      onPresentationComplete?.(currentSource);
-    }
-  }, [currentSource, onPresentationComplete, transition.leavingSource]);
   const layers = [
     transition.leavingSource
       ? {

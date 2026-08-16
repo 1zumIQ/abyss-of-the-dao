@@ -9,6 +9,7 @@ import {
   PortraitIndexToggle,
   PortraitVariantToggle,
 } from '@/modules/catalog/character/ui';
+import { afterNextPaint } from '@/modules/catalog/modal/client/after-next-paint';
 import {
   ModalPortraitPreview,
   type ModalPortraitPreviewPresentation,
@@ -27,11 +28,6 @@ type PreviewState = {
   phase: 'visible' | 'exiting';
 };
 
-export type CompletedPortraitPresentation = Readonly<{
-  sequence: number;
-  sourceUrl: string;
-}>;
-
 /** How long a tap-confirmed portrait preview stays visible before auto-dismissing. */
 const TAP_PREVIEW_DURATION_MS = 1_100;
 
@@ -41,7 +37,6 @@ type ModalPortraitControlsProps = {
   activeVariant: PortraitVariant;
   alternateVariant?: 'female' | 'special';
   isMobileViewport?: boolean;
-  completedPresentation?: CompletedPortraitPresentation;
   onIndexChange?: (index: number) => void;
   onVariantChange?: (variant: PortraitVariant) => void;
 };
@@ -52,18 +47,12 @@ export function ModalPortraitControls({
   activeVariant,
   alternateVariant,
   isMobileViewport = false,
-  completedPresentation,
   onIndexChange,
   onVariantChange,
 }: ModalPortraitControlsProps) {
   const [previewState, setPreviewState] = useState<PreviewState | null>(null);
   const tapPreviewTimerRef = useRef<number | null>(null);
   const tapPreviewScheduleCleanupRef = useRef<(() => void) | null>(null);
-  const pendingTapPreviewRef = useRef<{
-    afterSequence: number;
-    sourceUrl: string;
-    show: () => void;
-  } | null>(null);
   const portraits = portraitGroups[activeVariant];
   const vertical = isMobileViewport && portraits.length > 4;
 
@@ -96,7 +85,6 @@ export function ModalPortraitControls({
   const clearTapPreviewSchedule = useCallback(() => {
     tapPreviewScheduleCleanupRef.current?.();
     tapPreviewScheduleCleanupRef.current = null;
-    pendingTapPreviewRef.current = null;
   }, []);
 
   useEffect(() => () => {
@@ -135,69 +123,15 @@ export function ModalPortraitControls({
   const scheduleTapPreview = useCallback((target: PreviewTarget) => {
     clearTapPreviewSchedule();
     clearTapPreviewTimer();
-    // A rapid follow-up selection must release the previous decorative layer
-    // before the new portrait starts animating. Its replacement is mounted
-    // only after the newly selected portrait reports presentation complete.
+    // Release stale feedback synchronously, let the urgent portrait selection
+    // paint once, then mount only the latest decorative preview as non-urgent
+    // work. The paint boundary also remains unchanged for reduced motion.
     setPreviewState(null);
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const show = () => {
-      clearTapPreviewSchedule();
+    tapPreviewScheduleCleanupRef.current = afterNextPaint(() => {
+      tapPreviewScheduleCleanupRef.current = null;
       startTransition(() => showTapPreview(target));
-    };
-
-    if (reducedMotion) {
-      let secondFrame = 0;
-      const firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(show);
-      });
-      tapPreviewScheduleCleanupRef.current = () => {
-        window.cancelAnimationFrame(firstFrame);
-        if (secondFrame) window.cancelAnimationFrame(secondFrame);
-      };
-      return;
-    }
-
-    const targetPortrait = portraitGroups[target.variant][target.index];
-    if (!targetPortrait || !completedPresentation) {
-      show();
-      return;
-    }
-    pendingTapPreviewRef.current = {
-      afterSequence: completedPresentation.sequence,
-      sourceUrl: targetPortrait.url,
-      show,
-    };
-  }, [
-    clearTapPreviewSchedule,
-    clearTapPreviewTimer,
-    completedPresentation,
-    portraitGroups,
-    showTapPreview,
-  ]);
-
-  useEffect(() => {
-    const pending = pendingTapPreviewRef.current;
-    if (
-      !pending
-      || !completedPresentation
-      || pending.sourceUrl !== completedPresentation.sourceUrl
-      || completedPresentation.sequence <= pending.afterSequence
-    ) {
-      return;
-    }
-    let secondFrame = 0;
-    let thirdFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        thirdFrame = window.requestAnimationFrame(pending.show);
-      });
     });
-    tapPreviewScheduleCleanupRef.current = () => {
-      window.cancelAnimationFrame(firstFrame);
-      if (secondFrame) window.cancelAnimationFrame(secondFrame);
-      if (thirdFrame) window.cancelAnimationFrame(thirdFrame);
-    };
-  }, [completedPresentation]);
+  }, [clearTapPreviewSchedule, clearTapPreviewTimer, showTapPreview]);
 
   const previewIndex = useCallback((index: number | null) => {
     if (index === null) {
@@ -223,9 +157,6 @@ export function ModalPortraitControls({
   }, [exitPreview, showPreview]);
   const tapIndex = useCallback((index: number) => {
     if (!isMobileViewport || index === activeIndex) return;
-    // The selected portrait and frame resize are urgent. Schedule the
-    // decorative preview after their first paint, then commit it as
-    // non-urgent work so constrained WebViews never batch both render costs.
     scheduleTapPreview({ kind: 'index', variant: activeVariant, index });
   }, [activeIndex, activeVariant, isMobileViewport, scheduleTapPreview]);
   const tapVariant = useCallback((variant: PortraitVariant) => {
