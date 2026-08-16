@@ -22,7 +22,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type WindowListener = (event: MessageEvent<unknown> | PageTransitionEvent) => void;
+type WindowEvent = MessageEvent<unknown> | PageTransitionEvent | KeyboardEvent;
+type WindowListener = (event: WindowEvent) => void;
 
 function createWindowHarness() {
   const parent = { postMessage: vi.fn() } as unknown as Window;
@@ -42,7 +43,7 @@ function createWindowHarness() {
   return {
     parent,
     target: target as unknown as Window,
-    dispatch(type: string, event: MessageEvent<unknown> | PageTransitionEvent) {
+    dispatch(type: string, event: WindowEvent) {
       for (const listener of listeners.get(type) ?? []) listener(event);
     },
     listenerCount(type: string) {
@@ -302,6 +303,68 @@ describe('Workshop Tavern iframe bridge', () => {
       });
 
     disconnect();
+    channel.port2.close();
+  });
+
+  it('routes ready-frame Escape through trusted modal control', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(false),
+    } as unknown as MessageEvent<unknown>);
+    const lockedEscape = Object.assign(
+      new Event('keydown', { cancelable: true }),
+      { key: 'Escape' },
+    ) as KeyboardEvent;
+    harness.dispatch('keydown', lockedEscape);
+    expect(lockedEscape.defaultPrevented).toBe(false);
+    expect(harness.parent.postMessage).not.toHaveBeenCalled();
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [],
+      data: modalState(true),
+    } as unknown as MessageEvent<unknown>);
+    const readyEscape = Object.assign(
+      new Event('keydown', { cancelable: true }),
+      { key: 'Escape' },
+    ) as KeyboardEvent;
+    harness.dispatch('keydown', readyEscape);
+
+    expect(readyEscape.defaultPrevented).toBe(true);
+    expect(harness.parent.postMessage).toHaveBeenCalledOnce();
+    const [dismissEnvelope] = vi.mocked(harness.parent.postMessage).mock.calls[0]!;
+    expect(workshopTavernFrameMessageCodec.decode(dismissEnvelope).data)
+      .toMatchObject({
+        type: 'dismiss-modal',
+        actionId: 'connect_0123456789',
+      });
+
+    disconnect();
+    expect(harness.listenerCount('keydown')).toBe(0);
     channel.port2.close();
   });
 

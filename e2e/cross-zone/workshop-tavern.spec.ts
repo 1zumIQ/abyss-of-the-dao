@@ -690,6 +690,7 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(button).toBeFocused();
   await button.click();
   await expect(modal).toBeVisible();
+  await expect(pageCloseButton).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
   await expect(button).toBeFocused();
