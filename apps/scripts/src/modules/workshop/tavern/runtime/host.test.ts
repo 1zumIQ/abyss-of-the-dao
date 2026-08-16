@@ -225,9 +225,10 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps every close path disabled while Tavern mutation is active', async () => {
+  it('keeps every close path disabled until the matching apply is terminal', async () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    let finishMutation: (() => void) | undefined;
     const handle = vi.spyOn(WorkshopTavernController.prototype, 'handle')
       .mockImplementation(async (input, emit) => {
         const message = input as WorkshopTavernFrameMessage;
@@ -252,12 +253,18 @@ describe('Workshop Tavern parent host', () => {
               pageOwnedChrome: true,
             },
           });
-        } else if (message.type === 'capture-snapshot') {
+        } else if (message.type === 'apply-prepared') {
           emit({
             ...base,
             type: 'apply-state',
             state: 'mutating',
             dismissible: false,
+          });
+          finishMutation = () => emit({
+            ...base,
+            type: 'result',
+            snapshotId: 'snapshot_terminal_0123456789',
+            partial: false,
           });
         } else if (message.type === 'cancel') {
           emit({
@@ -285,8 +292,9 @@ describe('Workshop Tavern parent host', () => {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: offer.channelId,
         sessionNonce: offer.sessionNonce,
-        type: 'capture-snapshot',
+        type: 'apply-prepared',
         actionId: 'action_mutating_0123456789',
+        previewId: 'preview_mutating_0123456789',
       }));
       await vi.waitFor(() => {
         expect(vi.mocked(frameWindow.postMessage).mock.calls.some(([message]) => {
@@ -309,6 +317,25 @@ describe('Workshop Tavern parent host', () => {
         type: 'cancel',
         actionId: 'action_cancel_0123456789',
       }));
+      await vi.waitFor(() => {
+        expect(handle.mock.calls.some(([input]) => (
+          (input as WorkshopTavernFrameMessage).type === 'cancel'
+        ))).toBe(true);
+        const states = vi.mocked(frameWindow.postMessage).mock.calls
+          .flatMap(([message]) => {
+            const decoded = workshopTavernHostMessageCodec.safeDecode(message);
+            return decoded.success && decoded.data.data.type === 'modal-state'
+              ? [decoded.data.data]
+              : [];
+          });
+        expect(states.at(-1)).toMatchObject({ dismissible: false });
+      });
+      dispatchFrameMessage(frameWindow, dismissEnvelope);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(modal.hidden).toBe(false);
+
+      finishMutation?.();
       await vi.waitFor(() => {
         const states = vi.mocked(frameWindow.postMessage).mock.calls
           .flatMap(([message]) => {
