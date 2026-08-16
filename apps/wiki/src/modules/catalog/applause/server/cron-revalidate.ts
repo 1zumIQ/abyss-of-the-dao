@@ -1,13 +1,10 @@
 import 'server-only';
 
 import { revalidatePath } from 'next/cache';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning/policy';
-import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 
 export const APPLAUSE_CRON_TOKEN_ENV = 'APPLAUSE_CRON_TOKEN';
 export const APPLAUSE_CRON_TOKEN_HEADER = 'x-applause-cron-token';
 export const APPLAUSE_CRON_ROUTE_PATH = '/api/cron/applause-revalidate';
-export const APPLAUSE_RANKINGS_BOARD_PATH = '/applause/rankings';
 const DEFAULT_WIKI_ORIGIN = 'https://daoyuan.mayuworld.com';
 
 /**
@@ -80,16 +77,13 @@ export async function dispatchWeeklyCronRevalidation(
 }
 
 /**
- * Invalidates every published Gallery version page (their previous-week
- * Top N changes exactly at the Beijing Monday boundary) and the rankings
- * board layout subtree so board pages — closed periods and the open
- * year-to-date — regenerate on demand. Closed periods render identical
- * content and simply re-fill.
+ * Invalidates the shared Gallery page route (whose previous-week Top N
+ * changes at the Beijing Monday boundary) and the rankings layout subtree.
+ * Matching cached pages regenerate on demand; closed periods render
+ * identical content and simply re-fill.
  */
 export function revalidateWeeklyApplausePages(): number {
-  for (const version of PUBLISHED_VERSION_KEYS) {
-    revalidatePath(versionPath(version), 'page');
-  }
-  revalidatePath(APPLAUSE_RANKINGS_BOARD_PATH, 'layout');
-  return PUBLISHED_VERSION_KEYS.length + 1;
+  revalidatePath('/(route-modal)/[version]/(gallery)', 'page');
+  revalidatePath('/(route-modal)/applause/rankings', 'layout');
+  return 2;
 }

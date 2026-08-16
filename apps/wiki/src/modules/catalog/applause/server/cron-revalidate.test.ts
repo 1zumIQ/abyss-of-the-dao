@@ -3,8 +3,6 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 
 const revalidatePathMock = vi.fn();
 
@@ -16,7 +14,6 @@ import {
   APPLAUSE_CRON_ROUTE_PATH,
   APPLAUSE_CRON_TOKEN_ENV,
   APPLAUSE_CRON_TOKEN_HEADER,
-  APPLAUSE_RANKINGS_BOARD_PATH,
   buildWeeklyCronRequest,
   dispatchWeeklyCronRevalidation,
   isAuthorizedCronRequest,
@@ -29,14 +26,13 @@ describe('weekly applause cron revalidation', () => {
     vi.unstubAllEnvs();
   });
 
-  it('invalidates every published Gallery version page and the rankings board layout', () => {
+  it('invalidates the Gallery page pattern and rankings layout subtree', () => {
     const count = revalidateWeeklyApplausePages();
 
-    expect(count).toBe(PUBLISHED_VERSION_KEYS.length + 1);
-    for (const version of PUBLISHED_VERSION_KEYS) {
-      expect(revalidatePathMock).toHaveBeenCalledWith(versionPath(version), 'page');
-    }
-    expect(revalidatePathMock).toHaveBeenCalledWith(APPLAUSE_RANKINGS_BOARD_PATH, 'layout');
+    expect(count).toBe(2);
+    expect(revalidatePathMock).toHaveBeenCalledTimes(2);
+    expect(revalidatePathMock).toHaveBeenCalledWith('/(route-modal)/[version]/(gallery)', 'page');
+    expect(revalidatePathMock).toHaveBeenCalledWith('/(route-modal)/applause/rankings', 'layout');
   });
 
   it('guards the cron route with the deployment token, failing closed when unconfigured', () => {
