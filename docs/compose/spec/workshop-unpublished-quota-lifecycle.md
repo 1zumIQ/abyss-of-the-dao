@@ -1,14 +1,74 @@
 ---
 feature: workshop-unpublished-quota-lifecycle
-status: in-progress
+status: delivered
 updated: 2026-08-16
 branch: codex/workshop-unpublished-quota-lifecycle
-commits: cae4de6d9..cae4de6d9
+commits: cae4de6d92f9209e2682484a91b1035ab8ccbe35..35fa6902791ba74fb0779a49e8926b674e0269e4
 ---
 
 # Workshop Unpublished Quota Lifecycle
 
 ## Report
+
+### Delivered
+
+- 以 package 级 `workshop_unpublished_quota_allocations` 作为当前未发布工作项的唯一额度归属，
+  以 `workshop_unpublished_private_image_allocations` 去重持有私有图片；Draft、Submission 引用
+  只表达内容闭包、Blob 存活与审计关系。内容与图片从草稿、审核、驳回待修订、批准、发布中到
+  发布失败全程连续计费，转换只改变权威 holder，不重复增加或提前释放。
+- Draft → Submission promotion 在同一事务和稳定锁顺序下校验 candidate、额度与精确图片闭包，
+  冻结不可变 Submission 后收敛引用；提交后作者仍可通过原 Draft asset URL 读取该 Submission
+  的精确资产，越权或关系不匹配继续失败关闭。candidate 比 Draft 增长时使用
+  `current usage - old allocation + candidate bytes` 做写前 admission，超额稳定返回既有
+  `MUTABLE_DRAFT_QUOTA_EXCEEDED` / HTTP 413，失败不产生 Submission 或冻结 Draft，并可安全重试。
+- rejected revision 原子把同一个 allocation 转移到唯一 successor workflow 并重建 Draft refs；
+  review、publication failure/retry 不改用量。只有 publication success finalization、未发布
+  package 硬删除或真正放弃未发布资源时删除 allocation 并释放一次，immutable Submission 与
+  应保留的 private Blob 审计关系继续存在。
+- 账本由 PostgreSQL 触发器和 deferred commit validators 统一维护并核对 allocation、active
+  private object 和 upload-intent reservation 明细。`workshop_image_upload_intents` 的
+  INSERT/UPDATE/DELETE 也在提交期验证 `sum(reserved_bytes)` 与 profile usage 完全一致，应用遗漏、
+  直接 SQL 旁路和并发竞争均 fail closed。
+- Dashboard 只读写当前 Envelope V2，字段和文案收敛为未发布内容、未发布私有图片与上传预留；
+  旧 URL、API、鉴权、Submission/Release wire 和稳定错误码保持不变。
+- Drizzle 在既有 baseline、integrity 之后只新增
+  `20260816073706_rebaseline_unpublished_quota_lifecycle` 一条原子 phased migration 和一份最终
+  snapshot。migration 在任何 DDL 前要求所有 Workshop 业务表为空，再按最终 Schema、约束/关系、
+  生命周期函数、触发器与 deferred validators 的依赖顺序完成；没有旧数据 backfill、grandfather、
+  渐进约束、旧 reader 或滚动发布兼容分支。
+
+### Verification
+
+- 修复后定向生命周期回归：4 个关键 integration/API 文件、39 tests PASS；独立 reviewer 又对
+  精确修复增量重跑 5 个受影响文件、77 tests，全部 PASS。
+- 最终 implementation commit 的 pre-commit 门禁：42/42 affected tasks PASS；Workshop 单元/
+  集成测试 458 files、3520 tests PASS；durable workflow 8/8 PASS；Workers 5 files、12 tests
+  PASS；模块边界验证覆盖 3360 个 production sources 并通过。
+- Workshop `typecheck`、`lint`、`db:check` 与 `git diff --check` 均 PASS；Drizzle check 确认
+  journal 恰为 baseline、integrity、rebaseline 三条。
+- 真实 PostgreSQL 17 current-lineage/concurrency 验证 PASS：隔离容器禁用网络且不暴露宿主端口；
+  current/replica 首次各应用 3 条 migration、重复执行各应用 0 条；PGlite/current/replica catalog
+  精确一致，最终为 44 tables、572 columns、478 validated constraints、205 valid-ready indexes、
+  93 hardened invoker functions、102 enabled triggers。Draft CAS、80 MiB upload reservation、
+  last-admin 与 Registry takeover 并发均严格一胜一负，reservation 明细总和与 usage ledger 同为
+  83,886,080 bytes。
+- 最终独立审查对 `45aae0044..35fa69027` 的 17 文件修复增量逐项复核，确认上一轮发现的两项
+  Critical 均按根因关闭，未引入新回归；Spec compliance、Correctness、Codebase consistency
+  全部 PASS，Critical/High/Medium/Low findings 均为 0。
+- 全部验证仅使用本地代码、临时数据库和本地容器；没有部署、推送或连接/修改远程数据库。
+
+### Journey
+
+1. 初始生命周期把“mutable Draft reference”误当作额度 owner，promotion 删除 Draft refs 时连带
+   释放额度；最终模型将计费归属提升为独立 package allocation，使引用生命周期与计费生命周期解耦。
+2. 用户明确 Workshop 可直接重建后，删除了为历史数据和渐进发布设计的多段 migration、backfill、
+   grandfather 与兼容测试，收敛为一个空库 preflight 后形成最终状态的 phased migration。
+3. 全 package latest-workflow selector 先确定唯一当前 workflow，再判断 unrevised rejected 是否应
+   持有 allocation，避免旧 rejected 在后续独立 workflow 或发布后被重新“复活”计费。
+4. 第一轮独立审查发现 upload intent reservation 未进入数据库对账，以及 Submission candidate
+   正向增长只依赖最终 CHECK、没有稳定业务错误投影；两处均在权威锁/提交边界修复并补充真实回归。
+5. 最终复核确认原 Draft asset URL、不可变 Submission、持续计费、原子释放、并发/重放与失败回滚
+   共同闭环，且没有残留的 pre-launch 兼容层。
 
 ## [S1] Problem
 
@@ -131,11 +191,11 @@ Workshop 尚未上线，数据库可直接清空并按当前 lineage 重建。�
 
 ## Tasks
 
-- [ ] T1: 建立最终未发布额度 allocation Schema 与单一 phased migration — acceptance: 既有 baseline/integrity 后只新增一条原子 migration 和一份 final snapshot，空库形成唯一 current allocation 模型、精确图片闭包、硬额度约束与 deferred validators，非空业务库失败关闭且无 backfill/grandfather/过渡结构（covers: S2）
-- [ ] T2: 统一 Draft 创建、保存和 private image attach/detach 的 allocation 写路径 — acceptance: 内容/图片增长受账户总额度限制，缩减与释放可用，所有 Draft 写路径不再各自手写重复账本转换（covers: S2; depends: T1）
-- [ ] T3: 实现 Draft → Submission 连续计费 — acceptance: used 内容/图片提交后用量连续且只计一次，unused 图片释放，冻结预览与权限契约保持不变（covers: S2; depends: T2）
-- [ ] T4: 实现 rejected Submission → revision allocation 原子转移 — acceptance: 满额账号可恢复同一工作项且用量不跳变，并发、replay 或事务失败都只保留一个权威 allocation（covers: S2; depends: T3）
-- [ ] T5: 将唯一释放点接入 publication success 与 unpublished hard delete — acceptance: review、publish failure/retry 不释放；成功 finalization 和硬删除各自原子释放一次并保留应有审计 refs（covers: S2; depends: T3）
-- [ ] T6: 收敛 Dashboard 当前用量 contract、文案和 quota-specific 反馈 — acceptance: 当前 Envelope 唯一读写未发布内容与图片用量，不保留 V1 usage reader，审核/发布中计费和不同 413 原因对用户准确可见（covers: S2; depends: T1）
-- [ ] T7: 完成最终生命周期与 fresh-lineage 验证 — acceptance: 定向集成测试、Workshop 数据库门禁、typecheck、lint、完整相关测试及 PostgreSQL 17 current-lineage/concurrency 验证通过，且未执行远端写入（covers: S2; depends: T3, T4, T5, T6）
-- [ ] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性且无 critical finding，feature 文档记录最终验证范围（covers: S2; depends: T7）
+- [x] T1: 建立最终未发布额度 allocation Schema 与单一 phased migration — acceptance: 既有 baseline/integrity 后只新增一条原子 migration 和一份 final snapshot，空库形成唯一 current allocation 模型、精确图片闭包、硬额度约束与 deferred validators，非空业务库失败关闭且无 backfill/grandfather/过渡结构（covers: S2）
+- [x] T2: 统一 Draft 创建、保存和 private image attach/detach 的 allocation 写路径 — acceptance: 内容/图片增长受账户总未发布用量限制，缩减与释放可用，所有 Draft 写路径不再各自手写重复账本转换（covers: S2; depends: T1）
+- [x] T3: 实现 Draft → Submission 连续计费 — acceptance: used 内容/图片提交后用量连续且只计一次，unused 图片释放，冻结预览与权限契约保持不变（covers: S2; depends: T2）
+- [x] T4: 实现 rejected Submission → revision allocation 原子转移 — acceptance: 满额账号可恢复同一工作项且用量不跳变，并发、replay 或事务失败都只保留一个权威 allocation（covers: S2; depends: T3）
+- [x] T5: 将唯一释放点接入 publication success 与 unpublished hard delete — acceptance: review、publish failure/retry 不释放；成功 finalization 和硬删除各自原子释放一次并保留应有审计 refs（covers: S2; depends: T3）
+- [x] T6: 收敛 Dashboard 当前用量 contract、文案和 quota-specific 反馈 — acceptance: 当前 Envelope 唯一读写未发布内容与图片用量，不保留 V1 usage reader，审核/发布中计费和不同 413 原因对用户准确可见（covers: S2; depends: T1）
+- [x] T7: 完成最终生命周期与 fresh-lineage 验证 — acceptance: 定向集成测试、Workshop 数据库门禁、typecheck、lint、完整相关测试及 PostgreSQL 17 current-lineage/concurrency 验证通过，且未执行远端写入（covers: S2; depends: T3, T4, T5, T6）
+- [x] T8: 完成独立审查与交付记录 — acceptance: reviewer 分别确认规格符合性、正确性和代码库一致性且无 critical finding，feature 文档记录最终验证范围（covers: S2; depends: T7）
