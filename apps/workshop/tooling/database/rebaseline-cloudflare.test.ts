@@ -139,12 +139,6 @@ function wranglerFixture() {
   const preview = deployedEnvironmentFixture('preview');
   return {
     name: 'daoyuan-workshop-local',
-    queues: {
-      producers: preview.queues.producers.map((producer) => ({
-        ...producer,
-        remote: true,
-      })),
-    },
     vars: {
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -289,14 +283,14 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
       rebaselineTarget('production'),
     );
 
-    expect(preview.development.producers).toHaveLength(3);
-    expect(preview.development.producers).toEqual(
+    expect(preview.development.queueTargets).toHaveLength(3);
+    expect(preview.development.queueTargets).toEqual(
       preview.queues.map((queue) => ({
         bindingName: queue.bindingName,
         queueName: queue.queueName,
-        remote: true,
       })),
     );
+    expect(preview.development.transport).toBe('cloudflare_queue_http_api');
     expect(preview.queues).toHaveLength(3);
     expect(preview.queues.map((queue) => [
       queue.queueName,
@@ -317,25 +311,22 @@ describe('Workshop rebaseline Cloudflare Queue contract', () => {
     ]);
     expect(preview.counterpart.queues).toEqual(production.queues);
     expect(production.counterpart.queues).toEqual(preview.queues);
-    expect(production.development.producers).toEqual(
-      preview.development.producers,
+    expect(production.development.queueTargets).toEqual(
+      preview.development.queueTargets,
     );
   });
 
-  it('rejects a Development consumer or non-remote producer', () => {
-    const withConsumer = wranglerFixture();
-    Object.assign(withConsumer.queues, {
-      consumers: withConsumer.env.preview.queues.consumers,
-    });
+  it('rejects Development Queue bindings that Wrangler cannot proxy remotely', () => {
+    const withDevelopmentQueues = {
+      ...wranglerFixture(),
+      queues: {
+        producers: deployedEnvironmentFixture('preview').queues.producers.map(
+          (producer) => ({ ...producer, remote: true }),
+        ),
+      },
+    };
     expect(() => decodeWorkshopRebaselineCloudflareContract(
-      withConsumer,
-      rebaselineTarget('preview'),
-    )).toThrow();
-
-    const nonRemote = wranglerFixture();
-    nonRemote.queues.producers[0]!.remote = false;
-    expect(() => decodeWorkshopRebaselineCloudflareContract(
-      nonRemote,
+      withDevelopmentQueues,
       rebaselineTarget('preview'),
     )).toThrow();
   });

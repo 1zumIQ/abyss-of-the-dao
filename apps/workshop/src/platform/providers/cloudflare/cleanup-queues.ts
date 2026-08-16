@@ -8,14 +8,23 @@ type CleanupQueueSendOptions = Readonly<{
   delaySeconds?: number;
 }>;
 
+function requireQueueBinding(
+  queue: Queue<unknown> | undefined,
+): Queue<unknown> {
+  if (queue === undefined) {
+    throw new Error('Workshop cleanup Queue binding is unavailable');
+  }
+  return queue;
+}
+
 function queueForTopic(topic: WorkshopCleanupOutboxTopic): Queue<unknown> {
   switch (topic) {
     case 'asset_expiry':
-      return env.WORKSHOP_ASSET_EXPIRY_QUEUE;
+      return requireQueueBinding(env.WORKSHOP_ASSET_EXPIRY_QUEUE);
     case 'asset_gc':
-      return env.WORKSHOP_ASSET_GC_QUEUE;
+      return requireQueueBinding(env.WORKSHOP_ASSET_GC_QUEUE);
     case 'publication_cleanup':
-      return env.WORKSHOP_PUBLICATION_CLEANUP_QUEUE;
+      return requireQueueBinding(env.WORKSHOP_PUBLICATION_CLEANUP_QUEUE);
   }
 }
 

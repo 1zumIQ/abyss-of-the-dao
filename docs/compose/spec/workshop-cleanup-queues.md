@@ -133,16 +133,20 @@ Cron”的最终架构替代旧方案。
   可以按来源选择窄 handler，而不需要跨领域 message union。
 - 每条 Queue 可以独立配置 batch、timeout、retry、DLQ 和 `max_concurrency`；这正是分离三条 lane 的
   主要收益。
-- Wrangler 4.115.0 的 producer binding 支持本地 `remote`，但 Queue consumer 是绑定到已部署 Worker
-  的 trigger；最终 development runtime 不配置本地 consumer。三个 handler 的本地验证属于隔离测试，
-  不是共享 Preview Outbox 的第二个执行面。
+- Wrangler 4.115.0 虽接受 Queue producer 的 `remote: true`，Miniflare 实际会忽略该 remote proxy
+  connection 并连接本地 broker。Development 因而不声明 Queue binding，改由仅 Development 构建可达的
+  HTTP provider 写 Preview Queue；三个 handler 的本地验证仍属于隔离测试，不是共享 Preview Outbox 的
+  第二个执行面。详见
+  [`workshop-development-queue-transport-isolation.md`](./workshop-development-queue-transport-isolation.md)。
 
 官方事实源：
 [How Queues works](https://developers.cloudflare.com/queues/reference/how-queues-works/)、
 [Delivery guarantees](https://developers.cloudflare.com/queues/reference/delivery-guarantees/)、
 [Configure Queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)、
 [Batching, retries and delays](https://developers.cloudflare.com/queues/configuration/batching-retries/)、
-[Supported bindings per development mode](https://developers.cloudflare.com/workers/local-development/bindings-per-env/)。
+[Supported bindings per development mode](https://developers.cloudflare.com/workers/local-development/bindings-per-env/)、
+[Publish directly via HTTP](https://developers.cloudflare.com/queues/examples/publish-to-a-queue-via-http/) 与
+[workers-sdk #13727](https://github.com/cloudflare/workers-sdk/issues/13727)。
 
 ## [S1] Outcome
 
@@ -241,8 +245,8 @@ handler 各自从 `unknown` 解码自己的 schema；不导出或持久化统一
 `WorkshopMaintenanceMessage` union。未知 Queue 来源必须 fail closed，并且不能把消息猜成任一领域
 格式。
 
-只有已部署的 Preview/Production Worker 配置 Queue consumer。Development 顶层配置不声明
-`queues.consumers`；即使本地代码包含同一个顶层 adapter，也不能把 Development 运行时当作 Preview
+只有已部署的 Preview/Production Worker 配置 Queue producer binding 与 consumer。Development 顶层
+配置完全省略 `queues`，并在构建期解析到独立 HTTP producer；它不能把 Development 运行时当作 Preview
 Queue 的第二个 consumer。
 
 ### Runtime ownership
@@ -250,39 +254,16 @@ Queue 的第二个 consumer。
 | 能力 | Local Development | Preview deployment | Production deployment |
 | --- | --- | --- | --- |
 | 业务 transaction 写 Outbox | 是，写 Preview Neon | 是，写 Preview Neon | 是，写 Production Neon |
-| commit 后发布当前请求的 Outbox | 是，remote-send Preview Queue | 是，send Preview Queue | 是，send Production Queue |
+| commit 后发布当前请求的 Outbox | 是，HTTP Push Preview Queue | 是，native binding send Preview Queue | 是，native binding send Production Queue |
 | 周期扫描/补发表中现存 Outbox | 否 | 是，仅 Preview Cron | 是，仅 Production Cron |
 | Queue consumer | 否 | 是，仅部署后的 Preview Worker | 是，仅部署后的 Production Worker |
 | 自动 R2 cleanup/publication cleanup | 否 | 是 | 是 |
 | Registry maintenance | 否 | 是，仅 Preview Cron | 是，仅 Production Cron |
 
-Development 顶层 Wrangler 配置只声明三个 `remote: true` producer：
-
-```jsonc
-{
-  "queues": {
-    "producers": [
-      {
-        "binding": "WORKSHOP_ASSET_EXPIRY_QUEUE",
-        "queue": "daoyuan-workshop-preview-asset-expiry",
-        "remote": true
-      },
-      {
-        "binding": "WORKSHOP_ASSET_GC_QUEUE",
-        "queue": "daoyuan-workshop-preview-asset-gc",
-        "remote": true
-      },
-      {
-        "binding": "WORKSHOP_PUBLICATION_CLEANUP_QUEUE",
-        "queue": "daoyuan-workshop-preview-publication-cleanup",
-        "remote": true
-      }
-    ]
-  }
-}
-```
-
-不声明空 `consumers` 数组，直接省略该配置。Preview/Production named environment 各自声明三组
+Development 顶层 Wrangler 配置不声明 `queues`。业务代码仍只导入同一个 provider specifier，但 Vite
+在 `DAOYUAN_ENVIRONMENT=development` 时把它解析到只调用 Cloudflare Queue HTTP Push API 的开发实现；
+Preview/Production 则解析到只调用原生 `Queue.send()` 的实现。非 Development 构建以模块图门禁拒绝
+任何 Development provider 进入输出 chunk。Preview/Production named environment 继续各自声明三组
 producer 与三组 consumer，并把每个 consumer 指向本环境独立 DLQ。Development 没有 Cron trigger；
 scheduled maintenance runtime 也必须对 development fail closed，防止手工触发本地 `scheduled()` 后
 扫描共享 Preview Outbox。

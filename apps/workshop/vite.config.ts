@@ -19,6 +19,11 @@ resolvePlatformProvider(
 // Registry trust material must be inlined by the transform pipeline instead
 // of resolved at runtime.
 const registryBuildTrustRoot = readRegistryBuildTrustRoot();
+const isCloudflareDevelopment = process.env.DAOYUAN_ENVIRONMENT === 'development';
+const cloudflareDevelopmentProviderRoot = fileURLToPath(new URL(
+  './src/platform/providers/cloudflare/development',
+  import.meta.url,
+));
 
 function inlineRegistryBuildTrustRoot(): Plugin {
   const replacements = new Map([
@@ -46,18 +51,25 @@ function inlineRegistryBuildTrustRoot(): Plugin {
   };
 }
 
+function cloudflareProviderTarget(target: unknown): string | null {
+  if (typeof target !== 'object' || target === null || Array.isArray(target)) {
+    return null;
+  }
+  const variants = target as Readonly<Record<string, unknown>>;
+  const selected = isCloudflareDevelopment
+    ? variants['cloudflare-development'] ?? variants.cloudflare
+    : variants.cloudflare;
+  return typeof selected === 'string' ? selected : null;
+}
+
 const cloudflareProviderAliases = Object.fromEntries(
   Object.entries(workshopPackage.imports).flatMap(([specifier, target]) => {
-    if (
-      !specifier.startsWith('#workshop/provider/')
-      || typeof target !== 'object'
-      || target === null
-      || !('cloudflare' in target)
-      || typeof target.cloudflare !== 'string'
-    ) return [];
+    if (!specifier.startsWith('#workshop/provider/')) return [];
+    const selected = cloudflareProviderTarget(target);
+    if (selected === null) return [];
     return [[
       specifier,
-      fileURLToPath(new URL(target.cloudflare, import.meta.url)),
+      fileURLToPath(new URL(selected, import.meta.url)),
     ]];
   }),
 );
@@ -65,6 +77,31 @@ const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
   './src/platform/providers/cloudflare/shared-runtime-environment.ts',
   import.meta.url,
 ));
+
+function enforceDevelopmentProviderBoundary(): Plugin {
+  return {
+    name: 'enforce-development-provider-boundary',
+    generateBundle(_options, bundle) {
+      if (isCloudflareDevelopment) return;
+      const developmentPrefix = `${cloudflareDevelopmentProviderRoot}/`;
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue;
+        const bundledDevelopmentModule = Object.keys(output.modules).find(
+          (moduleId) => {
+            const cleanModuleId = moduleId.split('?', 1)[0]!;
+            return cleanModuleId === cloudflareDevelopmentProviderRoot
+              || cleanModuleId.startsWith(developmentPrefix);
+          },
+        );
+        if (bundledDevelopmentModule !== undefined) {
+          throw new Error(
+            'Cloudflare deployment build contains a Development-only provider',
+          );
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig({
   resolve: {
@@ -89,6 +126,7 @@ export default defineConfig({
   },
   plugins: [
     inlineRegistryBuildTrustRoot(),
+    enforceDevelopmentProviderBoundary(),
     vinext({
       cache: {
         cdn: cdnAdapter(),

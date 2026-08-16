@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { sendWorkshopCleanupQueueMessage } from './cleanup-queues';
+
+const accountId = 'a'.repeat(32);
+
+function configureDevelopmentQueue(): void {
+  vi.stubEnv('DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID', accountId);
+  vi.stubEnv('DAOYUAN_WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN', 'queue-token');
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('Cloudflare development cleanup Queue HTTP transport', () => {
+  it('discovers the Preview Queue and pushes a JSON message', async () => {
+    configureDevelopmentQueue();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        success: true,
+        result: [{
+          queue_id: 'preview-expiry-id',
+          queue_name: 'daoyuan-workshop-preview-asset-expiry',
+        }],
+        result_info: { page: 1, total_pages: 1 },
+      }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { schemaVersion: 1, data: { outboxId: 'example' } },
+      { delaySeconds: 30 },
+    );
+
+    const [inventoryUrl, inventoryInit] = fetchMock.mock.calls[0] ?? [];
+    expect(String(inventoryUrl)).toBe(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/queues?per_page=1000`,
+    );
+    expect(inventoryInit).toMatchObject({ method: 'GET', redirect: 'error' });
+    expect(new Headers(inventoryInit?.headers).get('Authorization'))
+      .toBe('Bearer queue-token');
+
+    const [pushUrl, pushInit] = fetchMock.mock.calls[1] ?? [];
+    expect(String(pushUrl)).toBe(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}`
+        + '/queues/preview-expiry-id/messages',
+    );
+    expect(pushInit).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(JSON.parse(String(pushInit?.body))).toEqual({
+      body: { schemaVersion: 1, data: { outboxId: 'example' } },
+      content_type: 'json',
+      delay_seconds: 30,
+    });
+  });
+
+  it('fails closed when the exact Preview Queue cannot be discovered', async () => {
+    configureDevelopmentQueue();
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+      success: true,
+      result: [],
+      result_info: { page: 1, total_pages: 1 },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    )).rejects.toThrow('Cloudflare development Queue is unavailable');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not expose provider response details when push fails', async () => {
+    configureDevelopmentQueue();
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        success: true,
+        result: [{
+          queue_id: 'preview-expiry-id',
+          queue_name: 'daoyuan-workshop-preview-asset-expiry',
+        }],
+      }))
+      .mockResolvedValueOnce(Response.json(
+        { success: false, errors: [{ message: 'provider-secret-detail' }] },
+        { status: 403 },
+      ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const failure = sendWorkshopCleanupQueueMessage(
+      'asset_expiry',
+      { private: 'payload' },
+    );
+    await expect(failure).rejects.toThrow('Cloudflare Queue API request failed');
+    await expect(failure).rejects.not.toThrow(/provider-secret-detail|payload/u);
+  });
+});

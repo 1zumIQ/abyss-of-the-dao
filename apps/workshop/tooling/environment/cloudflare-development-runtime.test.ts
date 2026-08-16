@@ -4,13 +4,21 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { cloudflareRuntimeVariableNames } from './cloudflare-environment';
+import {
+  cloudflareRuntimeVariableNames,
+  WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE,
+  WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE,
+} from './cloudflare-environment';
 import { withCloudflareDevelopmentVariables } from './cloudflare-development-runtime';
 
 function developmentEnvironment(): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    cloudflareRuntimeVariableNames.preview.map((name) => [name, `${name}-value`]),
-  );
+  return {
+    ...Object.fromEntries(
+      cloudflareRuntimeVariableNames.preview.map((name) => [name, `${name}-value`]),
+    ),
+    [WORKSHOP_DEVELOPMENT_QUEUE_ACCOUNT_ID_VARIABLE]: 'a'.repeat(32),
+    [WORKSHOP_DEVELOPMENT_QUEUE_API_TOKEN_VARIABLE]: 'queue-token',
+  };
 }
 
 describe('Cloudflare development runtime', () => {

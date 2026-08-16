@@ -199,9 +199,6 @@ const queueConsumerConfigurationSchema = z.strictObject({
   dead_letter_queue: queueNameSchema,
   max_concurrency: z.number().int().positive().safe(),
 });
-const developmentQueuesSchema = z.strictObject({
-  producers: z.array(queueProducerSchema).length(workshopQueueLanes.length),
-});
 const deployedQueuesSchema = z.strictObject({
   producers: z.array(queueProducerSchema).length(workshopQueueLanes.length),
   consumers: z.array(queueConsumerConfigurationSchema)
@@ -304,7 +301,7 @@ const wranglerEnvironmentSchema = z.object({
 }).passthrough();
 const wranglerSchema = z.object({
   name: z.string().min(1).max(255),
-  queues: developmentQueuesSchema,
+  queues: z.never().optional(),
   vars: z.object({
     DAOYUAN_ENVIRONMENT: z.literal('development'),
     DAOYUAN_WORKSHOP_ZONE_ENABLED: z.literal('true'),
@@ -343,10 +340,10 @@ export type WorkshopRebaselineCloudflareContract = Readonly<{
   crons: readonly string[];
   development: Readonly<{
     workerName: string;
-    producers: readonly Readonly<{
+    transport: 'cloudflare_queue_http_api';
+    queueTargets: readonly Readonly<{
       bindingName: string;
       queueName: string;
-      remote: true;
     }>[];
   }>;
   queues: readonly WorkshopRebaselineCloudflareQueueContract[];
@@ -511,25 +508,16 @@ function queueContractsForEnvironment(
   }));
 }
 
-function developmentQueueProducers(
-  producers: z.output<typeof developmentQueuesSchema>['producers'],
+function developmentQueueTargets(
   previewQueues: readonly WorkshopRebaselineCloudflareQueueContract[],
 ): readonly Readonly<{
   bindingName: string;
   queueName: string;
-  remote: true;
 }>[] {
-  return Object.freeze(previewQueues.map((queue) => {
-    const producer = byBinding(producers, queue.bindingName);
-    if (producer.queue !== queue.queueName || producer.remote !== true) {
-      throw new Error('Workshop rebaseline Cloudflare configuration is invalid');
-    }
-    return Object.freeze({
-      bindingName: queue.bindingName,
-      queueName: queue.queueName,
-      remote: true as const,
-    });
-  }));
+  return Object.freeze(previewQueues.map((queue) => Object.freeze({
+    bindingName: queue.bindingName,
+    queueName: queue.queueName,
+  })));
 }
 
 export function decodeWorkshopRebaselineCloudflareContract(
@@ -551,8 +539,7 @@ export function decodeWorkshopRebaselineCloudflareContract(
   const previewQueues = target.environment === 'preview'
     ? selectedQueues
     : counterpartQueues;
-  const developmentProducers = developmentQueueProducers(
-    document.queues.producers,
+  const developmentTargets = developmentQueueTargets(
     previewQueues,
   );
   const selectedQueueNames = selectedQueues.flatMap(
@@ -618,7 +605,8 @@ export function decodeWorkshopRebaselineCloudflareContract(
     crons: Object.freeze([...selected.triggers.crons].sort()),
     development: Object.freeze({
       workerName: document.name,
-      producers: developmentProducers,
+      transport: 'cloudflare_queue_http_api' as const,
+      queueTargets: developmentTargets,
     }),
     queues: selectedQueues,
     counterpart: Object.freeze({

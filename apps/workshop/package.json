@@ -19,6 +19,7 @@
       "default": "./src/platform/providers/vercel/cache-headers.ts"
     },
     "#workshop/provider/cleanup-queues": {
+      "cloudflare-development": "./src/platform/providers/cloudflare/development/cleanup-queues.ts",
       "cloudflare": "./src/platform/providers/cloudflare/cleanup-queues.ts",
       "default": "./src/platform/providers/vercel/cleanup-queues.ts"
     },
