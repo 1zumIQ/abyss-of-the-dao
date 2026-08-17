@@ -497,6 +497,45 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
   });
 
+  it('keeps a late Registry failure after a newer action succeeds', async () => {
+    let rejectStart!: (reason: unknown) => void;
+    const start = vi.fn(() => new Promise<typeof READY_STATE>((_resolve, reject) => {
+      rejectStart = reject;
+    }));
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const session = createTestPreviewSessionPort({
+      start,
+      importTavernSnapshot,
+      getRegistrySnapshotSource: () => null,
+    });
+    render(
+      <WorkshopPreviewSessionBoundary createSession={() => session}>
+        <RegistryFailurePersistenceProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'start unavailable registry',
+    }));
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
+    await waitFor(() => expect(importTavernSnapshot).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      rejectStart(new WorkshopPreviewBootstrapError('registry-load', {
+        registryFailureReason: 'INDEX_INTEGRITY_INVALID',
+      }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('registry-status'))
+      .toHaveTextContent('unavailable'));
+    expect(screen.getByTestId('registry-error')).toHaveTextContent(
+      '公开目录内容校验未通过',
+    );
+    expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
+  });
+
   it('clears Registry unavailability only after an accepted retry', async () => {
     let source: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
     let attempts = 0;
