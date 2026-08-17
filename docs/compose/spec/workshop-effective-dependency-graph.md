@@ -1,13 +1,47 @@
 ---
 feature: workshop-effective-dependency-graph
-status: in-progress
+status: delivered
 updated: 2026-08-18
 branch: codex/workshop-effective-dependency-tree
+commits: 5cec6d06bba37f5e28d360f53081d7e5d5517ddd..fee7c5c4bb4cff01142ae5d7b9a2867efe9c4804
 ---
 
 # Workshop 有效依赖图
 
 ## Report
+
+**What was built** — 本地配置预览的默认依赖图改为 proposed-selected 的通用有效依赖闭包：
+所有活动 CardComponent、DLC 与 MOD 都能成为根，并只沿活动 dependency 传递展开；conflict
+不再把孤儿拉入图，直接失败目标与缺失关系仍保留诊断证据，actual-only 的已移除/被替换节点
+不再反向污染当前图。无 package 时，当前活动的普通组件和原版角色池注入仍显示，停用的
+`Workshop 角色池注入` 进入画布左下角默认关闭的“未启用组件”折叠区；package 解析并选中
+Workshop 实现后，package、Workshop 注入及其传递依赖进入主图，原版注入退出主图并进入折叠区。
+折叠区为只读名称/版本清单，不参与主图布局、统计或诊断高亮；完整统一差异继续保留主图外的
+变化。投影 Schema 约束主图/折叠区互斥，并允许未变化的停用组件不出现在只表达变化的 unified
+diff 中；若存在对应差异项，则严格核对组件类型、标题与调整后版本。实现未增加角色池 ID 特判、
+组件启用接口、resolver 行为或新的持久化/跨进程契约。
+
+**Verification** — PASS — test-first 证明旧实现会在无 package 时错误返回空图；角色池无 package
+与 package 替换回归、直接失败目标、transitive dependency、fold 展开/统计、空态、Schema 与
+可访问摘要均通过。PASS — `src/modules/local-preview` 全套 48 文件/458 测试；审查修复 focused
+2 文件/19 测试；配置页 13 测试。PASS — Workshop typecheck、改动文件 ESLint、diff check。
+PASS — 最终 pre-commit 42/42 tasks，其中 Workshop unit 473 文件/3642 测试、
+workflow 8/8、Cloudflare workers 15/15；module boundaries 覆盖 3406 个 production sources。
+PASS — 第二轮 fresh reviewer 对规格符合性、正确性与代码库一致性均无 critical/major/minor
+发现。未执行真实浏览器响应式视觉检查；本次也未部署、推送、发布 Registry 或修改数据库/远端对象。
+
+**Journey log** —
+
+1. 最初的完整 CardManifest 投影把未选中的 Workshop 替代实现当成当前依赖；随后只从 package
+   出发的收窄又误伤了无 package 时实际生效的普通 CardComponent。最终统一为 proposed 活动根
+   与 dependency 闭包，不再按 package 或组件 ID 推断意图。
+2. 为保留已知但未启用的替代组件，新增独立折叠投影而不是把库存混入主图；同一 proposed 状态
+   同时决定主图与折叠区，Schema 保证两者不重叠。
+3. 第一次独立审查发现 cross-model Schema 错把折叠库存等同于 unified diff，导致未变化的停用
+   组件在完整 Worker 投影路径被拒绝。修复后，preserved inactive 无需差异项，changed inactive
+   才与差异项核对，并增加完整 `createLocalPreviewProjectionV1` 回归。
+4. Registry 不可用的最终静态核对发现折叠项线性摘要可能播报内部 owner ID；改为复用通用可访问
+   标题 fallback，并把折叠项纳入“所有可访问播报不含机器 ID”的行为测试。
 
 ## [S1] Problem
 
@@ -60,17 +94,17 @@ Registry/CardManifest、条目正文、Tavern apply plan 和统一差异契约�
 
 ## Tasks
 
-- [ ] T1: 锁定无 package 与角色池孤儿行为 — acceptance: 无活动 package 时仍显示当前活动
+- [x] T1: 锁定无 package 与角色池孤儿行为 — acceptance: 无活动 package 时仍显示当前活动
   CardComponent；未选中的 Workshop 注入不显示，当前选中的原版注入显示 (covers: S2)
-- [ ] T2: 锁定 package 驱动的实现替换 — acceptance: package 解析并选中 Workshop 注入后，
+- [x] T2: 锁定 package 驱动的实现替换 — acceptance: package 解析并选中 Workshop 注入后，
   默认图显示 package、Workshop 注入及其有效依赖，不显示已被替换的原版注入；完整差异仍保留
   替换信息 (covers: S2)
-- [ ] T3: 实现 proposed-selected 通用闭包投影 — acceptance: package/CardComponent 使用相同
+- [x] T3: 实现 proposed-selected 通用闭包投影 — acceptance: package/CardComponent 使用相同
   活动根与传递 dependency 规则，conflict-only 孤儿不可见，直接失败目标与 unresolved relation
   仍可诊断，actual-only 节点不进入默认图 (covers: S2; depends: T1, T2)
-- [ ] T4: 增加通用未启用组件折叠区 — acceptance: 不在主图中的明确停用 CardComponent 在画布
+- [x] T4: 增加通用未启用组件折叠区 — acceptance: 不在主图中的明确停用 CardComponent 在画布
   边角默认折叠展示，展开后可读名称与版本；进入主图后不重复，折叠区不改变主图统计
   (covers: S2; depends: T3)
-- [ ] T5: 同步架构语义并完成验证 — acceptance: 架构文档与最终行为一致；聚焦单测、Workshop
+- [x] T5: 同步架构语义并完成验证 — acceptance: 架构文档与最终行为一致；聚焦单测、Workshop
   local-preview 测试、typecheck、改动文件 lint、diff 检查与仓库级相关门禁通过
   (covers: S2; depends: T4)
