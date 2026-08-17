@@ -16,7 +16,10 @@ import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
 import type { LocalPreviewResolutionRequestV1 } from '../proposal';
 import { createLocalPreviewResolverV1 } from './adapter';
-import { createJsonLocalPreviewSolverKernelV1 } from './kernel';
+import {
+  createJsonLocalPreviewSolverKernelV1,
+  LocalPreviewSolverFailureError,
+} from './kernel';
 
 const CORE_ID = 'daoyuan.core';
 const A_ID = 'dlc:daoyuan.a';
@@ -417,7 +420,7 @@ describe('local PubGrub resolver adapter', () => {
     expect(result).toMatchObject({ status: 'resolved', packages: [{ packageId: A_ID }] });
   });
 
-  it('maps cancellation and malformed kernel output to no-verdict states', async () => {
+  it('keeps domain cancellation separate from invalid solver infrastructure output', async () => {
     const packages = [{ packageId: A_ID, releases: [release('1.0.0')] }];
     await expect(resolver(packages, { isCancelled: () => true }).resolve(request({
       packages: [{ packageId: A_ID }],
@@ -435,14 +438,11 @@ describe('local PubGrub resolver adapter', () => {
         memoryByteLength: () => null,
       },
     });
-    await expect(invalid.resolve(request({
+    const failure = await invalid.resolve(request({
       packages: [{ packageId: A_ID }],
-    }))).resolves.toEqual({
-      status: 'incomplete',
-      packages: [],
-      diagnosticCodes: ['RESOLUTION_RESULT_INVALID'],
-      reason: 'resolution-incomplete',
-    });
+    })).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(LocalPreviewSolverFailureError);
+    expect(failure).toMatchObject({ stage: 'output-validation' });
   });
 
   it('is independent of package, request, and relation insertion order', async () => {

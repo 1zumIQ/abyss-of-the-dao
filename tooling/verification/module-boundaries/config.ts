@@ -4024,6 +4024,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.image.components', to: 'workshop.image.client' },
   { from: 'workshop.dymod.server', to: 'workshop.runtime-environment' },
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
+  {
+    from: 'workshop.local-preview.session',
+    to: 'workshop.observability.client',
+  },
   { from: 'workshop.local-preview.session', to: 'workshop.providers.client' },
   { from: 'workshop.providers.client', to: 'workshop.blob.client' },
   {

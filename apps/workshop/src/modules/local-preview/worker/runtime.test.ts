@@ -9,6 +9,7 @@ import {
 
 import {
   createJsonLocalPreviewSolverKernelV1,
+  LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
 } from '@/modules/local-preview/domain';
 
@@ -30,7 +31,7 @@ import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerResponseV5,
 } from './protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -411,9 +412,9 @@ function createHarness(options: Readonly<{
   acceptance?: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel?: LocalPreviewSolverKernelV1;
   onFirstCardMerge?: () => void | Promise<void>;
-  onResponse?(response: WorkshopPreviewWorkerResponseV4): void;
+  onResponse?(response: WorkshopPreviewWorkerResponseV5): void;
 }>) {
-  const responses: WorkshopPreviewWorkerResponseV4[] = [];
+  const responses: WorkshopPreviewWorkerResponseV5[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
       const response = decodeWorkshopPreviewWorkerResponse(message);
@@ -436,7 +437,7 @@ function createHarness(options: Readonly<{
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
-    ): Promise<WorkshopPreviewWorkerResponseV4[]> {
+    ): Promise<WorkshopPreviewWorkerResponseV5[]> {
       responses.length = 0;
       revision += 1;
       await runtime.handleMessage(encodeWorkshopPreviewWorkerRequest({
@@ -469,7 +470,7 @@ type WorkerRequestPayload =
       : never
     : never;
 
-function finalState(responses: readonly WorkshopPreviewWorkerResponseV4[]) {
+function finalState(responses: readonly WorkshopPreviewWorkerResponseV5[]) {
   const response = [...responses].reverse().find(({ kind }) => kind === 'state');
   if (!response || response.kind !== 'state') throw new TypeError('Expected state');
   return response.state;
@@ -551,7 +552,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(replacementProgress.state.projection).toEqual(firstState.projection);
     expect(failedReplacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'CARD_INVALID',
+      failure: expect.objectContaining({ code: 'CARD_INVALID' }),
     }));
 
     const nextImport = await harness.send({
@@ -801,6 +802,39 @@ describe('Workshop preview Worker runtime', () => {
     ]));
   });
 
+  it('reports resolver infrastructure failures separately from domain diagnostics', async () => {
+    const fixture = await createSignedFixture(1, '', true);
+    const harness = createHarness({
+      fixture,
+      resolverKernel: {
+        solve: async () => {
+          throw new LocalPreviewSolverFailureError('wasm-initialization');
+        },
+        memoryByteLength: () => null,
+      },
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes('ALPHA', true),
+    });
+
+    const responses = await harness.send({ kind: 'repair' });
+
+    expect(responses.at(-1)).toEqual(expect.objectContaining({
+      kind: 'error',
+      failure: {
+        category: 'resolver',
+        code: 'RESOLVER_FAILED',
+        stage: 'wasm-initialization',
+      },
+    }));
+  });
+
   it('keeps direct removal package-level until ReleaseDocument verification', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
@@ -864,7 +898,9 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(rejected.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      failure: expect.objectContaining({
+        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      }),
     }));
 
     const afterUndo = finalState(await harness.send({ kind: 'undo' }));
@@ -941,7 +977,9 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(rejected.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      failure: expect.objectContaining({
+        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      }),
     }));
 
     const afterRemoval = finalState(await harness.send({
@@ -968,7 +1006,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(bootstrap.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'REGISTRY_INVALID',
+      failure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
     }));
 
     const imported = await harness.send({
@@ -1020,7 +1058,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(acceptance).toHaveBeenCalledOnce();
     expect(responses.at(-1)).toMatchObject({
       kind: 'error',
-      code: 'REGISTRY_INVALID',
+      failure: { category: 'registry', code: 'REGISTRY_INVALID', stage: null },
     });
   });
 
@@ -1090,7 +1128,7 @@ describe('Workshop preview Worker runtime', () => {
     ]));
     expect(incompletePlan.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'PACKAGE_SELECTION_INVALID',
+      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID' }),
     }));
     const planResponses = await harness.send({
       kind: 'prepare-release-documents',
@@ -1125,7 +1163,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(replay.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'PACKAGE_SELECTION_INVALID',
+      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID' }),
     }));
 
     observedAt = Date.parse(expiresAt);
@@ -1154,7 +1192,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(afterClockRollback.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'READ_ONLY',
+      failure: expect.objectContaining({ code: 'READ_ONLY' }),
     }));
   });
 
@@ -1187,7 +1225,10 @@ describe('Workshop preview Worker runtime', () => {
     });
     expect(crossedExpiry).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'snapshot-expired' }),
-      expect.objectContaining({ kind: 'error', code: 'READ_ONLY' }),
+      expect.objectContaining({
+        kind: 'error',
+        failure: expect.objectContaining({ code: 'READ_ONLY' }),
+      }),
     ]));
 
     observedAt = Date.parse(createdAt);
@@ -1378,7 +1419,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(progress.state.closure).toEqual(expired.state.closure);
     expect(replacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      code: 'READ_ONLY',
+      failure: expect.objectContaining({ code: 'READ_ONLY' }),
     }));
   });
 

@@ -1,11 +1,13 @@
-import type {
-  LocalPreviewSolverInputV1,
-  LocalPreviewSolverKernelV1,
+import {
+  LocalPreviewSolverCancelledError,
+  LocalPreviewSolverFailureError,
+  type LocalPreviewSolverInputV1,
+  type LocalPreviewSolverKernelV1,
 } from '@/modules/local-preview/domain';
 
 import {
-  decodeWorkshopResolverWorkerResponseV1,
-  encodeWorkshopResolverWorkerRequestV1,
+  decodeWorkshopResolverWorkerResponseV2,
+  encodeWorkshopResolverWorkerRequestV2,
 } from './resolver-worker-protocol';
 
 type ResolverWorkerMessageListener = (event: MessageEvent<unknown>) => void;
@@ -32,21 +34,11 @@ export type WorkshopResolverWorkerLike = Readonly<{
   terminate(): void;
 }>;
 
-export class WorkshopResolverSolveCancelledError extends Error {
-  readonly code = 'WORKSHOP_RESOLVER_SOLVE_CANCELLED' as const;
-
+export class WorkshopResolverSolveCancelledError
+  extends LocalPreviewSolverCancelledError {
   constructor() {
-    super('Workshop resolver solve was superseded');
+    super();
     this.name = 'WorkshopResolverSolveCancelledError';
-  }
-}
-
-export class WorkshopResolverWorkerError extends Error {
-  readonly code = 'WORKSHOP_RESOLVER_WORKER_FAILED' as const;
-
-  constructor() {
-    super('Workshop resolver Worker failed');
-    this.name = 'WorkshopResolverWorkerError';
   }
 }
 
@@ -68,8 +60,8 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
   const detachAndTerminateWorker = (): void => {
     if (!worker) return;
     worker.removeEventListener('message', onMessage);
-    worker.removeEventListener('error', onWorkerFailure);
-    worker.removeEventListener('messageerror', onWorkerFailure);
+    worker.removeEventListener('error', onWorkerError);
+    worker.removeEventListener('messageerror', onWorkerMessageError);
     worker.terminate();
     worker = null;
   };
@@ -80,24 +72,35 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     active?.reject(reason);
   };
 
-  const onWorkerFailure = (): void => {
-    rejectPending(new WorkshopResolverWorkerError());
+  const failWorker = (
+    stage: ConstructorParameters<typeof LocalPreviewSolverFailureError>[0],
+  ): void => {
+    rejectPending(new LocalPreviewSolverFailureError(stage));
     detachAndTerminateWorker();
   };
+
+  const onWorkerError = (event: Event): void => failWorker(
+    typeof ErrorEvent !== 'undefined'
+      && event instanceof ErrorEvent
+      && event.error !== null
+      ? 'worker-runtime'
+      : 'worker-load',
+  );
+  const onWorkerMessageError = (): void => failWorker('worker-communication');
 
   const onMessage = (event: MessageEvent<unknown>): void => {
     let response;
     try {
-      response = decodeWorkshopResolverWorkerResponseV1(event.data);
+      response = decodeWorkshopResolverWorkerResponseV2(event.data);
     } catch {
-      onWorkerFailure();
+      failWorker('worker-communication');
       return;
     }
     if (!pending || response.requestId !== pending.requestId) return;
     const active = pending;
     pending = null;
     if (response.kind === 'error') {
-      active.reject(new WorkshopResolverWorkerError());
+      active.reject(new LocalPreviewSolverFailureError(response.stage));
       detachAndTerminateWorker();
       return;
     }
@@ -109,8 +112,8 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     if (worker) return worker;
     const created = options.workerFactory();
     created.addEventListener('message', onMessage);
-    created.addEventListener('error', onWorkerFailure);
-    created.addEventListener('messageerror', onWorkerFailure);
+    created.addEventListener('error', onWorkerError);
+    created.addEventListener('messageerror', onWorkerMessageError);
     worker = created;
     return created;
   };
@@ -123,22 +126,37 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
 
   return Object.freeze({
     solve(input: LocalPreviewSolverInputV1): Promise<unknown> {
-      if (disposed) return Promise.reject(new WorkshopResolverWorkerError());
+      if (disposed) {
+        return Promise.reject(
+          new LocalPreviewSolverFailureError('worker-communication'),
+        );
+      }
       cancelCurrent();
-      const activeWorker = ensureWorker();
+      let activeWorker: WorkshopResolverWorkerLike;
+      try {
+        activeWorker = ensureWorker();
+      } catch (error) {
+        return Promise.reject(new LocalPreviewSolverFailureError(
+          'worker-construction',
+          { cause: error },
+        ));
+      }
       nextRequestId = nextRequestId === Number.MAX_SAFE_INTEGER
         ? 1
         : nextRequestId + 1;
       return new Promise((resolve, reject) => {
         pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
         try {
-          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV1({
+          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV2({
             kind: 'solve',
             requestId: nextRequestId,
             input,
           }));
-        } catch {
-          rejectPending(new WorkshopResolverWorkerError());
+        } catch (error) {
+          rejectPending(new LocalPreviewSolverFailureError(
+            'worker-communication',
+            { cause: error },
+          ));
           detachAndTerminateWorker();
         }
       });

@@ -163,6 +163,7 @@ RegistrySnapshot wire/publication。命中仍须属于同一 pinned Index 的当
 | Workshop ReleaseDocument | strict canonical v1 codec、raw length/hash verifier 与 Index release cross-check；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
 | Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
+| Workshop Local Preview Worker / resolver Worker `postMessage` | Preview Envelope v6（结构化 failure）；resolver Envelope v2（稳定 solver stage） | Preview reader 显式迁移 Envelope v1-v5；resolver 与同一构建原子切换，不读取历史版本 | `local-preview/worker/protocol.ts` / `resolver-worker-protocol.ts` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 

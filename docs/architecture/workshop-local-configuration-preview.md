@@ -458,7 +458,7 @@ Daoyuan V1 只有“一个 package 选择一个 version”、硬合取 SemVer de
 
 固定 Registry snapshot 被接受后，adapter 只编译一次静态 package/component catalog；每次操作只叠加 request overlay，并把从当前 roots 可达的依赖/冲突闭包编码到求解 wire，不能为每次点击重复遍历或复制完整 Index。内层 resolver Worker 在连续求解间复用已加载 WASM；初始化 Promise 失败后必须按 identity 清除，使下一次操作可以重新初始化。Worker 被终止或会话销毁时，其 WASM memory 也随 realm 一并回收。
 
-现有 `semver` 继续负责严格范围解析与比较，`@dagrejs/graphlib` 继续负责已选版本的最终图、循环和拓扑排序。求解器记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并使用迭代数、deadline、取消与 Worker 生命周期作为 operational watchdog。用户取消、Worker 终止、资源耗尽或 malformed output 统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
+现有 `semver` 继续负责严格范围解析与比较，`@dagrejs/graphlib` 继续负责已选版本的最终图、循环和拓扑排序。求解器记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并使用迭代数、deadline、取消与 Worker 生命周期作为 operational watchdog。领域层的取消或资源耗尽返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`；Worker 构造/装载/通信、WASM 初始化、求解执行和 malformed output 属于基础设施失败，必须中断当前 action 并沿 Worker failure contract 上报，不得改写成依赖诊断。
 
 ### 7.3 浏览器交互会话与 Worker 边界
 
@@ -492,6 +492,7 @@ ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。
 - Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
 - Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 pre-launch rebaseline v1 只转移 `snapshotBytes`，不读取或迁移旧对象 wire。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
+- 外层 Preview Worker 使用当前 Envelope v6 返回按 `registry / lifecycle / input / action / resolver / internal` 分类的 failure；resolver failure 只携带稳定 stage，不携带 URL、异常正文或本地内容。内层 resolver Worker 使用同构 Envelope v2，并以 `worker-construction / worker-load / worker-runtime / worker-communication / wasm-initialization / solver-execution / output-validation` 区分基础设施阶段。浏览器会话将该安全身份交给统一 UI policy 和 Workshop client observability；只有领域可恢复结果才能进入 graph diagnostic/no-verdict 投影。
 - `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。
 - V1 重新选择角色卡时，Worker 先使全部进行中结果失效，再清除 `actual/proposed`、pin/exclusion、action provenance 与撤销历史，然后从新文件完整重建；不能把旧卡调整迁移过去。

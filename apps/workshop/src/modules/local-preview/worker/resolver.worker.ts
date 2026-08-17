@@ -1,7 +1,10 @@
-import type { LocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain';
 import {
-  decodeWorkshopResolverWorkerRequestV1,
-  encodeWorkshopResolverWorkerResponseV1,
+  asLocalPreviewSolverFailureError,
+  type LocalPreviewSolverKernelV1,
+} from '@/modules/local-preview/domain';
+import {
+  decodeWorkshopResolverWorkerRequestV2,
+  encodeWorkshopResolverWorkerResponseV2,
 } from './resolver-worker-protocol';
 
 type ResolverWorkerMessageListener = (event: MessageEvent<unknown>) => void;
@@ -19,23 +22,28 @@ export function attachWorkshopResolverWorker(
   const onMessage = (event: MessageEvent<unknown>): void => {
     let request;
     try {
-      request = decodeWorkshopResolverWorkerRequestV1(event.data);
+      request = decodeWorkshopResolverWorkerRequestV2(event.data);
     } catch {
       return;
     }
     void kernel.solve(request.input).then(
       (output) => {
-        host.postMessage(encodeWorkshopResolverWorkerResponseV1({
+        host.postMessage(encodeWorkshopResolverWorkerResponseV2({
           kind: 'result',
           requestId: request.requestId,
           output,
           memoryByteLength: kernel.memoryByteLength(),
         }));
       },
-      () => {
-        host.postMessage(encodeWorkshopResolverWorkerResponseV1({
+      (error) => {
+        const failure = asLocalPreviewSolverFailureError(
+          error,
+          'solver-execution',
+        );
+        host.postMessage(encodeWorkshopResolverWorkerResponseV2({
           kind: 'error',
           requestId: request.requestId,
+          stage: failure.stage,
         }));
       },
     );

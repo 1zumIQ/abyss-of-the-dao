@@ -2,7 +2,7 @@
 
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
-  WorkshopPreviewWorkerErrorCodeV2,
+  WorkshopPreviewWorkerFailureV1,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
 
@@ -10,6 +10,9 @@ export const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
   'session-create': 'SESSION_CREATE_FAILED',
   'worker-construction': 'WORKER_CONSTRUCTION_FAILED',
+  'worker-load': 'WORKER_LOAD_FAILED',
+  'worker-runtime': 'WORKER_RUNTIME_FAILED',
+  'worker-communication': 'WORKER_COMMUNICATION_FAILED',
   'registry-load': 'REGISTRY_LOAD_FAILED',
   'worker-bootstrap': 'WORKER_BOOTSTRAP_FAILED',
 } as const);
@@ -25,14 +28,17 @@ export type WorkshopPreviewBootstrapFailureCode =
 const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
   'session-module-load': true,
   'session-create': true,
-  'worker-construction': false,
+  'worker-construction': true,
+  'worker-load': true,
+  'worker-runtime': true,
+  'worker-communication': true,
   'registry-load': true,
-  'worker-bootstrap': false,
+  'worker-bootstrap': true,
 } satisfies Record<WorkshopPreviewBootstrapStage, boolean>);
 
 /**
- * Privacy-safe client bootstrap diagnostic. It deliberately has no `cause`
- * and never retains the caught exception, URL, Registry bytes, or message.
+ * Privacy-safe client bootstrap diagnostic. Raw causes stay at the boundary
+ * that observed them; only a stable Worker failure identity may cross realms.
  */
 export class WorkshopPreviewBootstrapError extends Error {
   readonly code: WorkshopPreviewBootstrapFailureCode;
@@ -40,7 +46,7 @@ export class WorkshopPreviewBootstrapError extends Error {
 
   constructor(
     readonly stage: WorkshopPreviewBootstrapStage,
-    readonly workerCode: WorkshopPreviewWorkerErrorCodeV2 | null = null,
+    readonly workerFailure: WorkshopPreviewWorkerFailureV1 | null = null,
   ) {
     super('Workshop preview bootstrap could not be completed');
     this.name = 'WorkshopPreviewBootstrapError';
@@ -70,7 +76,7 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
 export class WorkshopPreviewWorkerActionError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopPreviewWorkerErrorCodeV2) {
+  constructor(readonly failure: WorkshopPreviewWorkerFailureV1) {
     super('Workshop preview check could not be completed');
     this.name = 'WorkshopPreviewWorkerActionError';
   }
@@ -82,6 +88,25 @@ export class WorkshopPreviewWorkerProtocolError extends Error {
   constructor() {
     super('Workshop preview Worker returned an invalid message');
     this.name = 'WorkshopPreviewWorkerProtocolError';
+  }
+}
+
+export const workshopPreviewWorkerRuntimeStages = [
+  'worker-load',
+  'worker-runtime',
+  'worker-communication',
+] as const;
+
+export type WorkshopPreviewWorkerRuntimeStage =
+  typeof workshopPreviewWorkerRuntimeStages[number];
+
+export class WorkshopPreviewWorkerRuntimeError extends Error {
+  readonly code = 'WORKSHOP_PREVIEW_WORKER_RUNTIME_FAILED' as const;
+  readonly retryable = true;
+
+  constructor(readonly stage: WorkshopPreviewWorkerRuntimeStage) {
+    super('Workshop preview Worker runtime failed');
+    this.name = 'WorkshopPreviewWorkerRuntimeError';
   }
 }
 

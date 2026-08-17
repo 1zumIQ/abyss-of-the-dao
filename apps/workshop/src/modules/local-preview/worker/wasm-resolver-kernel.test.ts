@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { LocalPreviewSolverInputV1 } from '@/modules/local-preview/domain';
+import {
+  LocalPreviewSolverFailureError,
+  type LocalPreviewSolverInputV1,
+} from '@/modules/local-preview/domain';
 
 const resolverWasm = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -22,8 +25,8 @@ import {
   type WorkshopResolverWorkerLike,
 } from './wasm-resolver-kernel';
 import {
-  decodeWorkshopResolverWorkerRequestV1,
-  encodeWorkshopResolverWorkerResponseV1,
+  decodeWorkshopResolverWorkerRequestV2,
+  encodeWorkshopResolverWorkerResponseV2,
 } from './resolver-worker-protocol';
 
 const solverInput: LocalPreviewSolverInputV1 = {
@@ -54,8 +57,12 @@ describe('browser local Preview WASM resolver kernel', () => {
     expect(resolverWasm.initialize).toHaveBeenCalledTimes(1);
 
     rejectFirstInitialization(new Error('WASM initialization failed'));
-    await expect(failedFirst).rejects.toThrow('WASM initialization failed');
-    await expect(failedSecond).rejects.toThrow('WASM initialization failed');
+    await expect(failedFirst).rejects.toMatchObject({
+      stage: 'wasm-initialization',
+    });
+    await expect(failedSecond).rejects.toMatchObject({
+      stage: 'wasm-initialization',
+    });
 
     await expect(directBrowserLocalPreviewSolverKernelV1.solve(solverInput))
       .resolves.toEqual({ status: 'resolved' });
@@ -90,7 +97,7 @@ describe('browser local Preview WASM resolver kernel', () => {
       readonly messages = new Set<(event: MessageEvent<unknown>) => void>();
       readonly errors = new Set<(event: Event) => void>();
       readonly requests: ReturnType<
-        typeof decodeWorkshopResolverWorkerRequestV1
+        typeof decodeWorkshopResolverWorkerRequestV2
       >[] = [];
       terminated = false;
 
@@ -117,7 +124,7 @@ describe('browser local Preview WASM resolver kernel', () => {
       }
 
       postMessage(message: unknown): void {
-        this.requests.push(decodeWorkshopResolverWorkerRequestV1(message));
+        this.requests.push(decodeWorkshopResolverWorkerRequestV2(message));
       }
 
       terminate(): void {
@@ -128,7 +135,7 @@ describe('browser local Preview WASM resolver kernel', () => {
         const request = this.requests.at(-1);
         if (!request) throw new TypeError('Expected resolver request');
         const event = new MessageEvent('message', {
-          data: encodeWorkshopResolverWorkerResponseV1({
+          data: encodeWorkshopResolverWorkerResponseV2({
             kind: 'result',
             requestId: request.requestId,
             output,
@@ -168,4 +175,44 @@ describe('browser local Preview WASM resolver kernel', () => {
     subject.dispose?.();
     expect(workers[1]?.terminated).toBe(true);
   });
+
+  it.each([
+    ['error', 'worker-load'],
+    ['messageerror', 'worker-communication'],
+  ] as const)(
+    'classifies a nested Worker %s without exposing its browser event',
+    async (eventType, stage) => {
+      class FailingWorker {
+        readonly listeners = new Map<string, Set<(event: Event) => void>>();
+
+        addEventListener(type: string, listener: (event: Event) => void): void {
+          const listeners = this.listeners.get(type) ?? new Set();
+          listeners.add(listener);
+          this.listeners.set(type, listeners);
+        }
+
+        removeEventListener(type: string, listener: (event: Event) => void): void {
+          this.listeners.get(type)?.delete(listener);
+        }
+
+        postMessage(): void {
+          for (const listener of this.listeners.get(eventType) ?? []) {
+            listener(new Event(eventType));
+          }
+        }
+
+        terminate(): void {}
+      }
+
+      const subject = createTerminableLocalPreviewSolverKernelV1({
+        workerFactory: () => new FailingWorker() as unknown as WorkshopResolverWorkerLike,
+      });
+
+      const failure = await subject.solve(solverInput).catch(
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(LocalPreviewSolverFailureError);
+      expect(failure).toMatchObject({ stage });
+    },
+  );
 });
