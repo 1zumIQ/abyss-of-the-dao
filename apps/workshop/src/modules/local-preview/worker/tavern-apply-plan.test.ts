@@ -1,20 +1,701 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createLocalSnapshotFromWorkshopTavern,
-  deepFreezeLocalPreviewValue,
-  type LocalPreviewProposalStateV1,
-} from '@/modules/local-preview/domain';
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  projectWorkshopTavernRegexObservableV1,
+  type WorkshopTavernInstallationSummaryV1,
+  type WorkshopTavernRegexV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type {
+  CardManifestDataV2,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 
+import {
+  createLocalPreviewActualStateV1,
+  deepFreezeLocalPreviewValue,
+  createLocalPreviewProposalStateV1,
+  createLocalSnapshotFromWorkshopTavern,
+  executeLocalPreviewProposalActionV1,
+  evaluateLocalPreviewVerdictV1,
+  type LocalCardManifestBindingV1,
+  type HydratedReleaseDocumentClosureV1,
+  type LocalPreviewProposalStateV1,
+  type LocalRegexImplementationGroupBindingV1,
+} from '@/modules/local-preview/domain';
+import {
+  encodeRegistryCanonicalJson,
+  releaseDocumentWireSchemaV1,
+} from '@/modules/registry/domain';
 import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
 
+const SOURCE_COMPONENT_ID =
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
+const TARGET_COMPONENT_ID =
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+
+function regex(index: number, replaceString: string): WorkshopTavernRegexV1 {
+  return {
+    id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
+    scriptName: `Character pool ${index + 1}`,
+    enabled: index % 2 === 0,
+    findRegex: `CHARACTER_POOL_${index + 1}`,
+    replaceString,
+    trimStrings: [],
+    source: {
+      userInput: true,
+      aiOutput: false,
+      slashCommand: false,
+      worldInfo: false,
+      reasoning: false,
+    },
+    destination: { display: false, prompt: true },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+
+function regexContent(value: WorkshopTavernRegexV1) {
+  const observable = projectWorkshopTavernRegexObservableV1(value);
+  if (observable.kind !== 'regex') {
+    throw new TypeError('Expected Regex observable fixture');
+  }
+  return observable.content;
+}
+
+function completeClosure(): HydratedReleaseDocumentClosureV1 {
+  return {
+    status: 'complete',
+    registryIndexIdentity: {
+      sha256: 'a'.repeat(64),
+      byteLength: 1,
+    },
+    releases: [],
+    withdrawn: [],
+    usage: {
+      releases: 0,
+      releaseDocumentBytes: 0,
+      entries: 0,
+    },
+  };
+}
+
+const CHARACTER_PACKAGE_ID = 'dlc:daoyuan.character_name_fixture';
+const CHARACTER_VERSION = '1.0.0';
+const CHARACTER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000101';
+const CHARACTER_ARTIFACT_HASH = 'd'.repeat(64);
+const CHARACTER_DOCUMENT_HASH = 'e'.repeat(64);
+const CHARACTER_DISPLAY_NAME = 'Reviewed Character';
+
+function characterWorldbookSource() {
+  return {
+    id: 12,
+    keys: ['DaoYuan'],
+    secondary_keys: [],
+    comment: 'Character fixture',
+    content: 'Character fixture body',
+    constant: false,
+    selective: true,
+    insertion_order: 100,
+    enabled: true,
+    position: 'before_char',
+    use_regex: true,
+    extensions: {
+      position: 0,
+      exclude_recursion: false,
+      display_index: 0,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: false,
+      match_character_personality: false,
+      match_character_depth_prompt: false,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: [],
+      ignore_budget: false,
+    },
+  };
+}
+
+function characterReleaseFixture() {
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
+    package: {
+      type: 'dlc',
+      id: CHARACTER_PACKAGE_ID,
+      name: 'daoyuan.character_name_fixture',
+      version: CHARACTER_VERSION,
+      displayName: 'Character name fixture',
+    },
+    summary: 'Character name transfer fixture',
+    artifact: {
+      sha256: CHARACTER_ARTIFACT_HASH,
+      byteLength: 1_024,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [CHARACTER_ENTRY_ID]: {
+        type: 'character',
+        defaultEnabled: true,
+        content: {
+          displayName: CHARACTER_DISPLAY_NAME,
+          worldbook: characterWorldbookSource(),
+          portraitVariants: [],
+        },
+      },
+    },
+    ordering: {
+      worldbookOrder: [CHARACTER_ENTRY_ID],
+      regexOrder: [],
+      styleOrder: [],
+    },
+    readme: null,
+    styles: {},
+    assets: {},
+  });
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
+  const exactRelease = {
+    packageId: CHARACTER_PACKAGE_ID,
+    packageType: 'dlc' as const,
+    version: CHARACTER_VERSION,
+    artifactSha256: CHARACTER_ARTIFACT_HASH,
+    entries: [{
+      entryId: CHARACTER_ENTRY_ID,
+      kind: 'character' as const,
+      defaultEnabled: true,
+    }],
+  };
+  const indexPackage = {
+    packageId: CHARACTER_PACKAGE_ID,
+    type: 'dlc' as const,
+    availability: 'available' as const,
+    publisher: null,
+    releases: [{
+      version: CHARACTER_VERSION,
+      availability: 'available' as const,
+      displayName: 'Character name fixture',
+      summary: 'Character name transfer fixture',
+      publishedAt: '2026-08-17T00:00:00.000Z',
+      counts: {
+        dependencies: 1,
+        conflicts: 0,
+        worldbookEntries: 0,
+        characterEntries: 1,
+        regexEntries: 0,
+        styles: 0,
+        assets: 0,
+      },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: {},
+      thumbnail: null,
+      artifact: document.artifact,
+      releaseDocument: {
+        pathname: 'packages/character-name-fixture/release-document.json',
+        sha256: CHARACTER_DOCUMENT_HASH,
+        byteLength: encoded.byteLength,
+        mediaType: 'application/json' as const,
+      },
+    }],
+  };
+  const hydrated = {
+    packageId: CHARACTER_PACKAGE_ID,
+    version: CHARACTER_VERSION,
+    availability: 'available' as const,
+    document,
+    canonicalBytes: encoded.bytes,
+  };
+  return { exactRelease, hydrated, indexPackage };
+}
+
+function installationWithCharacterName(
+  displayName: string | undefined,
+): WorkshopTavernInstallationSummaryV1 {
+  return {
+    installationId: '01890d57-02d8-4cc1-98a1-123456789999',
+    revision: 1,
+    registry: {
+      trustDomain: 'preview',
+      generation: '1',
+      indexSha256: 'a'.repeat(64),
+    },
+    planHash: 'f'.repeat(64),
+    packages: [{
+      packageId: CHARACTER_PACKAGE_ID,
+      version: CHARACTER_VERSION,
+      artifactSha256: CHARACTER_ARTIFACT_HASH,
+      releaseDocumentSha256: CHARACTER_DOCUMENT_HASH,
+      entries: [{
+        entryId: CHARACTER_ENTRY_ID,
+        kind: 'character',
+        ...(displayName === undefined ? {} : { displayName }),
+      }],
+    }],
+  };
+}
+
+function fixture(
+  applicable = true,
+  installation: WorkshopTavernInstallationSummaryV1 | null = null,
+) {
+  const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
+    regex(index, `legacy-${index}`)
+  ));
+  const targetRegexes = Array.from({ length: 8 }, (_, index) => (
+    regex(index, `workshop-${index}`)
+  ));
+  const currentRegexes = Array.from({ length: 8 }, (_, index) => (
+    regex(index, `custom-${index}`)
+  ));
+  const sourceEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+    ({ sourceEntryId }) => sourceEntryId,
+  );
+  const targetEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+    ({ generatedEntryId }) => generatedEntryId,
+  );
+  const sourceEntries = sourceRegexes.map((tavernRegex, index) => ({
+    entryId: sourceEntryIds[index]!,
+    kind: 'regex' as const,
+    provenance: 'source-backed' as const,
+    defaultEnabled: false,
+    sourceBinding: {
+      sourceType: 'regex' as const,
+      sourceId: tavernRegex.id,
+      sourceName: tavernRegex.scriptName,
+      contentHash: `sha256:${String(index + 1).repeat(64)}`,
+    },
+    tavernRegex,
+  }));
+  const targetEntries = targetRegexes.map((tavernRegex, index) => ({
+    entryId: targetEntryIds[index]!,
+    kind: 'regex' as const,
+    provenance: 'build-generated' as const,
+    defaultEnabled: false,
+    derivedFromEntryId: sourceEntryIds[index]!,
+    tavernRegex,
+  }));
+  const manifest = {
+    coreVersion: '5.2.0',
+    source: {
+      catalogVersion: 'v52',
+      formalName: 'Pool plan fixture',
+      aliases: [],
+      contentHash: `sha256:${'b'.repeat(64)}`,
+    },
+    components: [{
+      id: SOURCE_COMPONENT_ID,
+      displayName: 'Legacy character pools',
+      description: '',
+      required: false,
+      memberEntryIds: sourceEntryIds,
+      dependencies: {},
+      conflicts: { [TARGET_COMPONENT_ID]: '^5.2.0' },
+    }, {
+      id: TARGET_COMPONENT_ID,
+      displayName: 'Workshop character pools',
+      description: '',
+      required: false,
+      memberEntryIds: targetEntryIds,
+      dependencies: {},
+      conflicts: { [SOURCE_COMPONENT_ID]: '^5.2.0' },
+    }],
+    entries: [...sourceEntries, ...targetEntries],
+  } as CardManifestDataV2;
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_pool_apply_plan',
+    cardName: manifest.source.formalName,
+    installation,
+    worldbookEntries: [],
+    regexes: currentRegexes.map((current, index) => ({
+      sourceId: `regex-source-${index + 1}`,
+      managed: null,
+      regex: current,
+    })),
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  const members = sourceEntryIds.map((sourceEntryId, index) => ({
+    sourceEntryId,
+    generatedEntryId: targetEntryIds[index]!,
+    sourceIndex: applicable || index > 0 ? index : null,
+    enabled: applicable || index > 0 ? currentRegexes[index]!.enabled : null,
+    currentContent: applicable || index > 0
+      ? regexContent(currentRegexes[index]!)
+      : null,
+    contentSelection: 'unrecognized' as const,
+  })) as LocalRegexImplementationGroupBindingV1['members'];
+  const group: LocalRegexImplementationGroupBindingV1 = {
+    sourceComponentId: SOURCE_COMPONENT_ID,
+    generatedComponentId: TARGET_COMPONENT_ID,
+    selectedComponentId: null,
+    selection: 'unrecognized',
+    applicable,
+    members,
+    diagnostics: [{
+      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+    }],
+  };
+  const entries = sourceEntryIds.flatMap((sourceEntryId, index) => {
+    const sourceIndex = members[index]!.sourceIndex;
+    const base = sourceIndex === null
+      ? {
+          status: 'unmatched' as const,
+          sourceIndex: null,
+          enabled: null,
+        }
+      : {
+          status: 'modified' as const,
+          sourceIndex,
+          enabled: currentRegexes[index]!.enabled,
+        };
+    const diagnostics = [{
+      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' as const,
+    }];
+    return [{
+      ...base,
+      entryId: sourceEntryId,
+      kind: 'regex' as const,
+      implementation: {
+        sourceComponentId: SOURCE_COMPONENT_ID,
+        generatedComponentId: TARGET_COMPONENT_ID,
+        role: 'source' as const,
+        peerEntryId: targetEntryIds[index]!,
+      },
+      diagnostics,
+    }, {
+      ...base,
+      entryId: targetEntryIds[index]!,
+      kind: 'regex' as const,
+      implementation: {
+        sourceComponentId: SOURCE_COMPONENT_ID,
+        generatedComponentId: TARGET_COMPONENT_ID,
+        role: 'generated' as const,
+        peerEntryId: sourceEntryId,
+      },
+      diagnostics,
+    }];
+  });
+  const binding = {
+    status: 'exact',
+    coverage: snapshot.coverage,
+    coreVersion: manifest.coreVersion,
+    cardManifestHash: `sha256:${'c'.repeat(64)}`,
+    matchedNameKind: 'formal',
+    manifest,
+    entries,
+    regexImplementationGroups: [group],
+    diagnostics: [{
+      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+    }],
+  } as LocalCardManifestBindingV1;
+  const recognition = { markerCount: 0, releases: [] } as const;
+  const closure = completeClosure();
+  const actual = createLocalPreviewActualStateV1({
+    snapshot,
+    binding,
+    recognition,
+    closure,
+  });
+  return {
+    binding,
+    closure,
+    currentRegexes,
+    manifest,
+    recognition,
+    snapshot,
+    targetRegexes,
+    actual,
+  };
+}
+
+function actionPorts() {
+  return {
+    resolver: {
+      resolve: async () => ({
+        status: 'resolved' as const,
+        packages: [],
+        diagnosticCodes: [],
+      }),
+    },
+    releaseDefaults: {
+      hydrate: async () => ({
+        status: 'complete' as const,
+        releases: [],
+      }),
+    },
+  };
+}
+
+function planInput(
+  input: ReturnType<typeof fixture>,
+  proposal: LocalPreviewProposalStateV1,
+) {
+  return {
+    requestId: 'request_pool_apply_plan',
+    snapshotId: input.snapshot.tavern!.snapshotId,
+    sessionRevision: 1,
+    descriptor: {
+      schemaVersion: 1 as const,
+      trustDomain: 'preview' as const,
+      generation: '1',
+      createdAt: '2026-08-17T00:00:00.000Z',
+      expiresAt: '2026-08-18T00:00:00.000Z',
+      contentBaseUrl: 'https://workshop-content.example/',
+      indexPath: 'workshop-static/registry/v1/index.json',
+      indexSha256: 'a'.repeat(64),
+      indexByteLength: 1,
+      signature: {
+        algorithm: 'Ed25519' as const,
+        keyId: 'workshop-preview-v1',
+        value: 'A'.repeat(86),
+      },
+    },
+    index: {
+      schemaVersion: 3 as const,
+      cardManifests: [input.manifest],
+      packages: [],
+    },
+    binding: input.binding,
+    snapshot: input.snapshot,
+    recognition: input.recognition,
+    proposal,
+    closure: input.closure,
+  };
+}
+
+describe('Workshop Tavern built-in Regex replacement plan', () => {
+  it('turns an explicit repair of uniquely located custom pools into a null-source intent', async () => {
+    const input = fixture();
+    const baseline = createLocalPreviewProposalStateV1(input.actual);
+
+    expect(evaluateLocalPreviewVerdictV1({
+      state: baseline,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+      diagnosticCodes: ['CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED'],
+    });
+
+    const proposal = await executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'select-workshop-character-pools',
+      action: {
+        kind: 'set-node-enabled',
+        target: { kind: 'component', id: TARGET_COMPONENT_ID },
+        enabled: true,
+      },
+      ...actionPorts(),
+    });
+
+    expect(proposal.resolution.status).toBe('resolved');
+    expect(evaluateLocalPreviewVerdictV1({
+      state: proposal,
+      phase: 'complete',
+      closureComplete: true,
+    })).toEqual({
+      status: 'verdict',
+      verdict: 'valid',
+      reason: null,
+      diagnosticCodes: [],
+    });
+
+    const result = createWorkshopTavernApplyPlanDraft(planInput(input, proposal));
+
+    expect(result.plan).toMatchObject({
+      packages: [],
+      regexes: [],
+      primarySwitches: [],
+      builtinRegexReplacements: [{
+        sourceComponentId: null,
+        targetComponentId: TARGET_COMPONENT_ID,
+      }],
+    });
+    const replacement = result.plan.builtinRegexReplacements[0]!;
+    expect(replacement.members).toHaveLength(8);
+    expect(replacement.members.map(({ sourceEntryId, targetEntryId }) => ({
+      sourceEntryId,
+      targetEntryId,
+    }))).toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((member) => ({
+      sourceEntryId: member.sourceEntryId,
+      targetEntryId: member.generatedEntryId,
+    })));
+    expect(replacement.members.map(({ sourceId }) => sourceId)).toEqual(
+      Array.from({ length: 8 }, (_, index) => `regex-source-${index + 1}`),
+    );
+    expect(replacement.members.map(({ initialContent }) => initialContent)).toEqual(
+      input.currentRegexes.map(regexContent),
+    );
+    expect(replacement.members.map(({ targetContent }) => targetContent)).toEqual(
+      input.targetRegexes.map(regexContent),
+    );
+  });
+
+  it('does not allow a missing or ambiguous locator group to become a target', async () => {
+    const input = fixture(false);
+
+    await expect(executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'reject-unlocated-character-pools',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'component', id: TARGET_COMPONENT_ID },
+          enabled: true,
+        },
+        ...actionPorts(),
+      },
+    )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
+  });
+
+  it('rejects a forged implementation group at the plan boundary', async () => {
+    const input = fixture();
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'select-workshop-before-forged-plan',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'component', id: TARGET_COMPONENT_ID },
+          enabled: true,
+        },
+        ...actionPorts(),
+      },
+    );
+    if (input.binding.status !== 'exact') throw new TypeError('Expected exact fixture');
+    const reviewedGroup = input.binding.regexImplementationGroups[0]!;
+    const forgedBinding: LocalCardManifestBindingV1 = {
+      ...input.binding,
+      regexImplementationGroups: [{
+        ...reviewedGroup,
+        sourceComponentId: 'daoyuan.regex.alternate_legacy',
+      }],
+    };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...planInput(input, proposal),
+      binding: forgedBinding,
+    })).toThrow('Workshop Tavern Regex implementation is not reviewed');
+  });
+
+  it.each([
+    [undefined, 1],
+    ['Stale Character', 1],
+    [CHARACTER_DISPLAY_NAME, 0],
+  ] as const)(
+    'requires a verified transfer when the installed Character name is %s',
+    async (installedDisplayName, expectedTransfers) => {
+      const release = characterReleaseFixture();
+      const input = fixture(
+        true,
+        installationWithCharacterName(installedDisplayName),
+      );
+      const withTarget = await executeLocalPreviewProposalActionV1(
+        createLocalPreviewProposalStateV1(input.actual),
+        {
+          actionId: 'select-workshop-for-character-name',
+          action: {
+            kind: 'set-node-enabled',
+            target: { kind: 'component', id: TARGET_COMPONENT_ID },
+            enabled: true,
+          },
+          ...actionPorts(),
+        },
+      );
+      const proposal = await executeLocalPreviewProposalActionV1(withTarget, {
+        actionId: 'select-character-name-release',
+        action: { kind: 'select-exact-release', release: release.exactRelease },
+        resolver: {
+          resolve: async () => ({
+            status: 'resolved' as const,
+            packages: [{
+              packageId: CHARACTER_PACKAGE_ID,
+              packageType: 'dlc' as const,
+              version: CHARACTER_VERSION,
+              artifactSha256: CHARACTER_ARTIFACT_HASH,
+            }],
+            diagnosticCodes: [],
+          }),
+        },
+        releaseDefaults: {
+          hydrate: async () => ({
+            status: 'complete' as const,
+            releases: [release.exactRelease],
+          }),
+        },
+      });
+      const closure: HydratedReleaseDocumentClosureV1 = {
+        ...completeClosure(),
+        releases: [release.hydrated],
+        usage: {
+          releases: 1,
+          releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+          entries: 1,
+        },
+      };
+      const basePlanInput = planInput(input, proposal);
+      const result = createWorkshopTavernApplyPlanDraft({
+        ...basePlanInput,
+        index: {
+          ...basePlanInput.index,
+          packages: [release.indexPackage],
+        },
+        closure,
+      });
+
+      expect(result.plan.packages[0]?.entries).toEqual([{
+        entryId: CHARACTER_ENTRY_ID,
+        kind: 'character',
+        enabled: true,
+        displayName: CHARACTER_DISPLAY_NAME,
+      }]);
+      expect(result.releaseDocuments).toHaveLength(expectedTransfers);
+    },
+  );
+});
 const CORE_ID = 'daoyuan.core';
 const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
 const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
 const SNAPSHOT_ID = 'snapshot_0123456789';
 const SOURCE_ID = 'primary_0123456789';
 
-function worldbookEntry(enabled: boolean) {
+function structuralCoreWorldbookEntry(enabled: boolean) {
   return {
     uid: 154,
     name: '人物详情：桃幽',
@@ -42,7 +723,7 @@ function worldbookEntry(enabled: boolean) {
   };
 }
 
-function proposal(peachEnabled: boolean): LocalPreviewProposalStateV1 {
+function structuralCoreProposal(peachEnabled: boolean): LocalPreviewProposalStateV1 {
   return deepFreezeLocalPreviewValue({
     actual: null,
     components: [{
@@ -81,7 +762,7 @@ function proposal(peachEnabled: boolean): LocalPreviewProposalStateV1 {
   }) as LocalPreviewProposalStateV1;
 }
 
-function plan(peachEnabled: boolean) {
+function structuralCorePlan(peachEnabled: boolean) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
@@ -90,7 +771,7 @@ function plan(peachEnabled: boolean) {
       sourceId: SOURCE_ID,
       source: 'primary',
       managed: null,
-      entry: worldbookEntry(true),
+      entry: structuralCoreWorldbookEntry(true),
     }],
     regexes: [],
     externalRegexes: [],
@@ -178,7 +859,7 @@ function plan(peachEnabled: boolean) {
     },
     snapshot,
     recognition: { markerCount: 0, releases: [] },
-    proposal: proposal(peachEnabled),
+    proposal: structuralCoreProposal(peachEnabled),
     closure: {
       status: 'complete',
       registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
@@ -190,12 +871,12 @@ function plan(peachEnabled: boolean) {
   return createWorkshopTavernApplyPlanDraft(input).plan;
 }
 
-describe('Workshop Tavern apply plan', () => {
+describe('Workshop Tavern structural-component apply plan', () => {
   it('writes only the changed 桃幽 switch for a v5.3 structural core', () => {
-    expect(plan(false).primarySwitches).toEqual([{
+    expect(structuralCorePlan(false).primarySwitches).toEqual([{
       sourceId: SOURCE_ID,
       enabled: false,
     }]);
-    expect(plan(true).primarySwitches).toEqual([]);
+    expect(structuralCorePlan(true).primarySwitches).toEqual([]);
   });
 });

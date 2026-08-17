@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
+
+import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardManifestDataSchemaV2,
   externalResolverNodeIdSchema,
@@ -13,6 +17,9 @@ import {
   hasDependencyPath,
   type DependencyGraphNode,
 } from './dependency-graph';
+import {
+  WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+} from './character-pool-contract';
 
 const externalResolverNodeBaseSchemaV1 = z.strictObject({
   id: externalResolverNodeIdSchema,
@@ -137,6 +144,128 @@ function parseExternalNodes(
   );
 }
 
+function hasExactRelations(
+  actual: Readonly<Record<string, string>>,
+  expected: Readonly<Record<string, string>>,
+): boolean {
+  const actualEntries = Object.entries(actual);
+  const expectedEntries = Object.entries(expected);
+  return actualEntries.length === expectedEntries.length
+    && expectedEntries.every(([id, range]) => actual[id] === range);
+}
+
+function validateWorkshopCharacterRegexContract(
+  manifest: CardManifestDataV2,
+): void {
+  const {
+    componentIds,
+    coreVersions,
+    members,
+  } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const componentsById = new Map(
+    manifest.components.map((component) => [component.id, component] as const),
+  );
+  const entriesById = new Map(
+    manifest.entries.map((entry) => [entry.entryId, entry] as const),
+  );
+  const reviewedEntryIds = new Set<string>(
+    members.flatMap(({ generatedEntryId, sourceEntryId }) => [
+      sourceEntryId,
+      generatedEntryId,
+    ]),
+  );
+  const generatedEntries = manifest.entries.filter(
+    (entry) => entry.provenance === 'build-generated',
+  );
+  const hasReviewedSurface = componentsById.has(componentIds.legacy)
+    || componentsById.has(componentIds.workshop)
+    || generatedEntries.length > 0
+    || manifest.entries.some(({ entryId }) => reviewedEntryIds.has(entryId));
+  if (!hasReviewedSurface) return;
+
+  if (
+    !(coreVersions as readonly string[]).includes(manifest.coreVersion)
+    || (
+    manifest.source.catalogVersion !== 'v52'
+    && manifest.source.catalogVersion !== 'v53'
+    )
+  ) {
+    throw new CardManifestCatalogIntegrityError(
+      'Workshop character Regex implementations use an unsupported core or catalog version',
+    );
+  }
+
+  const legacyComponent = componentsById.get(componentIds.legacy);
+  const workshopComponent = componentsById.get(componentIds.workshop);
+  if (!legacyComponent || !workshopComponent) {
+    throw new CardManifestCatalogIntegrityError(
+      'Workshop character Regex implementations require both reviewed components',
+    );
+  }
+
+  const dependency = { 'daoyuan.core': WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE };
+  const expectedComponents = [
+    {
+      component: legacyComponent,
+      memberEntryIds: members.map(({ sourceEntryId }) => sourceEntryId),
+      conflicts: {
+        [componentIds.workshop]: WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+      },
+    },
+    {
+      component: workshopComponent,
+      memberEntryIds: members.map(({ generatedEntryId }) => generatedEntryId),
+      conflicts: {
+        [componentIds.legacy]: WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+      },
+    },
+  ] as const;
+  for (const expected of expectedComponents) {
+    if (
+      expected.component.required
+      || JSON.stringify(expected.component.memberEntryIds)
+        !== JSON.stringify(expected.memberEntryIds)
+      || !hasExactRelations(expected.component.dependencies, dependency)
+      || !hasExactRelations(expected.component.conflicts, expected.conflicts)
+    ) {
+      throw new CardManifestCatalogIntegrityError(
+        `CardComponent ${expected.component.id} does not match its reviewed ownership and relations`,
+      );
+    }
+  }
+
+  const expectedGeneratedIds = new Set<string>(
+    members.map(({ generatedEntryId }) => generatedEntryId),
+  );
+  if (
+    generatedEntries.length !== members.length
+    || generatedEntries.some(({ entryId }) => !expectedGeneratedIds.has(entryId))
+  ) {
+    throw new CardManifestCatalogIntegrityError(
+      'CardManifest may build-generate only the eight reviewed character Regex entries',
+    );
+  }
+
+  for (const { generatedEntryId, sourceEntryId } of members) {
+    const sourceEntry = entriesById.get(sourceEntryId);
+    const generatedEntry = entriesById.get(generatedEntryId);
+    if (
+      !sourceEntry
+      || sourceEntry.kind !== 'regex'
+      || sourceEntry.provenance !== 'source-backed'
+      || !sourceEntry.tavernRegex
+      || !generatedEntry
+      || generatedEntry.kind !== 'regex'
+      || generatedEntry.provenance !== 'build-generated'
+      || generatedEntry.derivedFromEntryId !== sourceEntryId
+    ) {
+      throw new CardManifestCatalogIntegrityError(
+        `CardManifest character Regex relation is not reviewed: ${sourceEntryId}`,
+      );
+    }
+  }
+}
+
 /**
  * Validates the structural and referential part of a CardManifest catalog.
  *
@@ -151,6 +280,7 @@ export function validateCardManifestCatalogTargetIntegrity(
   externalNodeInventoryInput: unknown = [],
 ): CardManifestCatalogTargets {
   const manifest = parseManifest(manifestInput);
+  validateWorkshopCharacterRegexContract(manifest);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
     ...manifest.components,

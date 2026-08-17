@@ -246,6 +246,7 @@ async function createSignedFixture(
       entries: [{
         entryId: 'daoyuan.worldbook.core_lore',
         kind: 'worldbook',
+        provenance: 'source-backed',
         defaultEnabled: true,
         sourceBinding: {
           sourceType: 'worldbook',

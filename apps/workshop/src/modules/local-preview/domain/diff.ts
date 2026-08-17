@@ -11,8 +11,14 @@ import type {
 
 export type LocalPreviewEntryDiffV1 = Readonly<{
   entryId: string;
+  beforeEntryId?: string | null;
   kind: string;
-  change: 'unchanged' | 'added' | 'removed' | 'enabled-changed';
+  change:
+    | 'unchanged'
+    | 'added'
+    | 'removed'
+    | 'enabled-changed'
+    | 'content-changed';
   beforeEnabled: boolean | null;
   afterEnabled: boolean | null;
   beforeDefaultEnabled: boolean | null;
@@ -31,6 +37,9 @@ export type LocalPreviewNodeDiffV1 = Readonly<{
   hardPinned: boolean;
   hardExcluded: boolean;
   provenance: LocalPreviewPackageProvenanceV1 | null;
+  replacementFromId?: string | null;
+  replacementToId?: string | null;
+  replacementFromUnrecognized?: boolean;
   entries: readonly LocalPreviewEntryDiffV1[];
 }>;
 
@@ -50,6 +59,7 @@ type ComparableEntry = Readonly<{
   kind: string;
   enabled: boolean | null;
   defaultEnabled: boolean | null;
+  implementationPeerEntryId: string | null;
 }>;
 
 type ComparableNode = Readonly<{
@@ -59,6 +69,12 @@ type ComparableNode = Readonly<{
   enabled: boolean | null;
   entries: readonly ComparableEntry[];
   provenance: LocalPreviewPackageProvenanceV1 | null;
+  implementation: Readonly<{
+    sourceComponentId: string;
+    generatedComponentId: string;
+    selection: 'selected' | 'alternative' | 'unrecognized';
+    applicable: boolean;
+  }> | null;
 }>;
 
 function compareBinaryText(left: string, right: string): number {
@@ -77,6 +93,7 @@ function actualEntry(entry: LocalPreviewActualEntryV1): ComparableEntry {
     kind: entry.kind,
     enabled: entry.enabled,
     defaultEnabled: entry.defaultEnabled,
+    implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
   };
 }
 
@@ -86,6 +103,7 @@ function proposedEntry(entry: LocalPreviewProposedEntryV1): ComparableEntry {
     kind: entry.kind,
     enabled: entry.enabled,
     defaultEnabled: entry.defaultEnabled,
+    implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
   };
 }
 
@@ -99,6 +117,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       enabled: component.enabled,
       entries: component.entries.map(actualEntry),
       provenance: null,
+      implementation: component.implementation ?? null,
     })),
     ...actual.packages.map((pkg): ComparableNode => ({
       kind: 'package',
@@ -107,6 +126,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       enabled: pkg.enabled,
       entries: pkg.entries.map(actualEntry),
       provenance: 'actual',
+      implementation: null,
     })),
   ];
 }
@@ -120,6 +140,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       enabled: component.enabled,
       entries: component.entries.map(proposedEntry),
       provenance: null,
+      implementation: component.implementation ?? null,
     })),
     ...state.packages.map((pkg): ComparableNode => ({
       kind: 'package',
@@ -128,6 +149,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       enabled: pkg.enabled,
       entries: pkg.entries.map(proposedEntry),
       provenance: pkg.provenance,
+      implementation: null,
     })),
   ];
 }
@@ -151,6 +173,7 @@ function entryDiff(
           : 'unchanged' as const;
     return Object.freeze({
       entryId,
+      beforeEntryId: beforeEntry?.entryId ?? null,
       kind: afterEntry?.kind ?? beforeEntry?.kind ?? 'unknown',
       change,
       beforeEnabled: beforeEntry?.enabled ?? null,
@@ -159,6 +182,41 @@ function entryDiff(
       afterDefaultEnabled: afterEntry?.defaultEnabled ?? null,
     });
   }));
+}
+
+function implementationGroupKey(
+  implementation: ComparableNode['implementation'],
+): string | null {
+  return implementation === null
+    ? null
+    : `${implementation.sourceComponentId}\u0000${implementation.generatedComponentId}`;
+}
+
+function replacementEntryDiff(
+  beforeNode: ComparableNode | undefined,
+  afterNode: ComparableNode,
+): readonly LocalPreviewEntryDiffV1[] {
+  const beforeEntries = new Map((beforeNode?.entries ?? []).map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  return Object.freeze([...afterNode.entries]
+    .sort((left, right) => compareBinaryText(left.entryId, right.entryId))
+    .map((afterEntry): LocalPreviewEntryDiffV1 => {
+      const beforeEntry = beforeEntries.get(afterEntry.entryId)
+        ?? (afterEntry.implementationPeerEntryId === null
+          ? undefined
+          : beforeEntries.get(afterEntry.implementationPeerEntryId));
+      return Object.freeze({
+        entryId: afterEntry.entryId,
+        beforeEntryId: beforeEntry?.entryId ?? null,
+        kind: afterEntry.kind,
+        change: 'content-changed',
+        beforeEnabled: beforeEntry?.enabled ?? null,
+        afterEnabled: afterEntry.enabled,
+        beforeDefaultEnabled: beforeEntry?.defaultEnabled ?? null,
+        afterDefaultEnabled: afterEntry.defaultEnabled,
+      });
+    }));
 }
 
 /** Creates the one deterministic actual-to-proposed diff used by graph and detail UI. */
@@ -184,6 +242,26 @@ export function createLocalPreviewDiffV1(
     const kind = afterNode?.kind ?? beforeNode?.kind;
     const id = afterNode?.id ?? beforeNode?.id;
     if (!kind || !id) throw new TypeError('Local preview diff node invariant failed');
+    const beforeGroupKey = implementationGroupKey(beforeNode?.implementation ?? null);
+    const afterGroupKey = implementationGroupKey(afterNode?.implementation ?? null);
+    const replacementFrom = afterNode?.implementation?.selection === 'selected'
+      && beforeNode?.implementation?.selection !== 'selected'
+      && afterGroupKey !== null
+      ? [...before.values()].find((candidate) => (
+          candidate.kind === 'component'
+          && implementationGroupKey(candidate.implementation) === afterGroupKey
+          && candidate.implementation?.selection === 'selected'
+        ))
+      : undefined;
+    const replacementTo = beforeNode?.implementation?.selection === 'selected'
+      && afterNode?.implementation?.selection !== 'selected'
+      && beforeGroupKey !== null
+      ? [...after.values()].find((candidate) => (
+          candidate.kind === 'component'
+          && implementationGroupKey(candidate.implementation) === beforeGroupKey
+          && candidate.implementation?.selection === 'selected'
+        ))
+      : undefined;
     return Object.freeze({
       kind,
       id,
@@ -198,7 +276,18 @@ export function createLocalPreviewDiffV1(
       hardPinned: kind === 'package' && pins.has(id),
       hardExcluded: kind === 'package' && exclusions.has(id),
       provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
-      entries: entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []),
+      replacementFromId: replacementFrom?.id ?? null,
+      replacementToId: replacementTo?.id ?? null,
+      replacementFromUnrecognized:
+        beforeNode?.implementation?.selection === 'unrecognized'
+        && afterNode?.implementation?.selection === 'selected',
+      entries: replacementFrom !== undefined
+        || (
+          afterNode?.implementation?.selection === 'selected'
+          && beforeNode?.implementation?.selection === 'unrecognized'
+        )
+        ? replacementEntryDiff(replacementFrom ?? beforeNode, afterNode!)
+        : entryDiff(beforeNode?.entries ?? [], afterNode?.entries ?? []),
     });
   }));
 

@@ -418,16 +418,17 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
 const diffEntryItemSchema = z.object({
   entryId: ownerIdSchema,
   kind: z.string().min(1).max(64),
-  change: z.enum(['added', 'removed', 'enabled-changed']),
+  change: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
   beforeEnabled: optionalBooleanSchema,
   afterEnabled: optionalBooleanSchema,
   beforeDefaultEnabled: optionalBooleanSchema,
   afterDefaultEnabled: optionalBooleanSchema,
   contentChangedFromInstalled: z.boolean().default(false),
+  componentReplacement: z.boolean().default(false),
   accessibleText: nonEmptyViewModelTextSchema,
 });
 const diffEntryGroupSchema = z.object({
-  groupId: z.enum(['added', 'removed', 'enabled-changed']),
+  groupId: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
   label: viewModelLabelSchema,
   items: boundedArray(
     diffEntryItemSchema,
@@ -458,7 +459,7 @@ const diffNodeItemSchema = z.object({
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
-  entryGroups: boundedArray(diffEntryGroupSchema, 3, 'Entry diff groups'),
+  entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
   statusLabel: viewModelLabelSchema,
   accessibleText: nonEmptyViewModelTextSchema,
 }).superRefine((item, context) => {

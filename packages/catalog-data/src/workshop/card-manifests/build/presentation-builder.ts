@@ -5,6 +5,7 @@ import {
   cardManifestPresentationCodec,
   createSafeEntryPreview,
   deriveBuiltinEntryManagementPath,
+  type BuiltinEntryPresentationV1,
   type CardManifestPresentationEnvelopeV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
@@ -76,7 +77,9 @@ export function buildCardManifestPresentationFromSource(
     regexById.set(entry.id, entry);
   }
 
-  const entries = manifest.entries.map((entry) => {
+  const entries: BuiltinEntryPresentationV1[] = [];
+  for (const entry of manifest.entries) {
+    if (entry.provenance === 'build-generated') continue;
     const binding = entry.sourceBinding;
     if (binding.sourceType === 'worldbook') {
       const sourceEntry = worldbooksById.get(binding.sourceId);
@@ -87,12 +90,13 @@ export function buildCardManifestPresentationFromSource(
       if (computeCardSourceRecordHash(sourceEntry) !== binding.contentHash) {
         sourceMismatch(entry.entryId, 'source Worldbook content hash changed');
       }
-      return {
+      entries.push({
         entryId: entry.entryId,
         sourceBinding: binding,
         managementPath: deriveBuiltinEntryManagementPath(binding),
         safePreview: createSafeEntryPreview(sourceEntry.content),
-      };
+      });
+      continue;
     }
 
     const sourceEntry = regexById.get(binding.sourceId);
@@ -103,15 +107,15 @@ export function buildCardManifestPresentationFromSource(
     if (computeCardSourceRecordHash(sourceEntry) !== binding.contentHash) {
       sourceMismatch(entry.entryId, 'source Regex content hash changed');
     }
-    return {
+    entries.push({
       entryId: entry.entryId,
       sourceBinding: binding,
       managementPath: deriveBuiltinEntryManagementPath(binding),
       safePreview: createSafeEntryPreview(
         `${sourceEntry.findRegex} → ${sourceEntry.replaceString}`,
       ),
-    };
-  });
+    });
+  }
 
   return cardManifestPresentationCodec.encode({
     coreVersion: manifest.coreVersion,

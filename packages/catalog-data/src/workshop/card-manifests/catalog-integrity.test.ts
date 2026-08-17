@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
+
+import {
   CardManifestCatalogIntegrityError,
   CardManifestNameConflictError,
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
   validateCardManifestCatalogTargetIntegrity,
 } from './catalog-integrity';
+import {
+  cardManifestCodec,
+  type CardManifestDataV2,
+} from './contracts';
+import publishedV52Manifest from './published-manifests/v52';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 const bridgeNode = {
@@ -53,12 +62,128 @@ function manifestForCatalog(
   };
 }
 
+function reviewedV52Manifest(): CardManifestDataV2 {
+  return structuredClone(cardManifestCodec.decode(publishedV52Manifest).data);
+}
+
+function requireComponent(
+  manifest: CardManifestDataV2,
+  componentId: string,
+): CardManifestDataV2['components'][number] {
+  const component = manifest.components.find(({ id }) => id === componentId);
+  if (!component) throw new Error(`Missing test component ${componentId}`);
+  return component;
+}
+
 describe('CardManifest frozen-catalog integrity', () => {
   it('accepts a complete built-in graph', () => {
     expect(validateCardManifestCatalogIntegrity(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
     )).toEqual(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data);
+    expect(validateCardManifestCatalogIntegrity(reviewedV52Manifest()))
+      .toEqual(reviewedV52Manifest());
   });
+
+  it.each([
+    ['alternate source entry ID', (manifest: CardManifestDataV2) => {
+      const relation = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+      const alternateSourceId = `${relation.sourceEntryId}.alternate`;
+      const source = manifest.entries.find(
+        ({ entryId }) => entryId === relation.sourceEntryId,
+      );
+      const generated = manifest.entries.find(
+        ({ entryId }) => entryId === relation.generatedEntryId,
+      );
+      if (!source || !generated || generated.provenance !== 'build-generated') {
+        throw new Error('Missing reviewed test relation');
+      }
+      source.entryId = alternateSourceId;
+      generated.derivedFromEntryId = alternateSourceId;
+      const legacy = requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+      );
+      legacy.memberEntryIds = legacy.memberEntryIds.map((entryId) => (
+        entryId === relation.sourceEntryId ? alternateSourceId : entryId
+      ));
+    }],
+    ['ninth generated entry', (manifest: CardManifestDataV2) => {
+      const relation = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+      const generated = manifest.entries.find(
+        ({ entryId }) => entryId === relation.generatedEntryId,
+      );
+      if (!generated || generated.provenance !== 'build-generated') {
+        throw new Error('Missing reviewed generated test entry');
+      }
+      const ninth = {
+        ...structuredClone(generated),
+        entryId: `${relation.generatedEntryId}.extra`,
+      };
+      manifest.entries.push(ninth);
+      requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+      ).memberEntryIds.push(ninth.entryId);
+    }],
+    ['missing component member', (manifest: CardManifestDataV2) => {
+      requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+      ).memberEntryIds.pop();
+    }],
+    ['wrong component owner', (manifest: CardManifestDataV2) => {
+      const sourceEntryId =
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId;
+      const legacy = requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+      );
+      legacy.memberEntryIds = legacy.memberEntryIds.filter(
+        (entryId) => entryId !== sourceEntryId,
+      );
+      requireComponent(manifest, 'daoyuan.regex.core')
+        .memberEntryIds.push(sourceEntryId);
+    }],
+    ['crossed source/generated relation', (manifest: CardManifestDataV2) => {
+      const [firstRelation, secondRelation] =
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
+      const firstGenerated = manifest.entries.find(
+        ({ entryId }) => entryId === firstRelation.generatedEntryId,
+      );
+      const secondGenerated = manifest.entries.find(
+        ({ entryId }) => entryId === secondRelation.generatedEntryId,
+      );
+      if (!firstGenerated || !secondGenerated) {
+        throw new Error('Missing generated test entries');
+      }
+      firstGenerated.entryId = secondRelation.generatedEntryId;
+      secondGenerated.entryId = firstRelation.generatedEntryId;
+    }],
+    ['wrong dependency range', (manifest: CardManifestDataV2) => {
+      requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+      ).dependencies = { 'daoyuan.core': '>=5.0.0 <6.0.0' };
+    }],
+    ['non-mutual conflict', (manifest: CardManifestDataV2) => {
+      requireComponent(
+        manifest,
+        WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+      ).conflicts = {};
+    }],
+    ['unsupported core version', (manifest: CardManifestDataV2) => {
+      manifest.coreVersion = '5.4.0';
+    }],
+  ] as const)(
+    'rejects a Workshop character Regex catalog with %s',
+    (_label, mutate) => {
+      const manifest = reviewedV52Manifest();
+      mutate(manifest);
+
+      expect(() => validateCardManifestCatalogIntegrity(manifest))
+        .toThrow(CardManifestCatalogIntegrityError);
+    },
+  );
 
   it('fails closed on package edges unless the frozen inventory supplies them', () => {
     const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {

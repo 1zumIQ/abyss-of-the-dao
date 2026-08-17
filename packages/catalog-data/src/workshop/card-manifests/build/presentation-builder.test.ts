@@ -113,6 +113,7 @@ const plan: CardManifestSourcePlan = {
   entries: [{
     entryId: 'daoyuan.worldbook.mvu_update',
     kind: 'worldbook',
+    provenance: 'source-backed',
     sourceLocator: {
       sourceType: 'worldbook',
       sourceId: 227,
@@ -121,6 +122,7 @@ const plan: CardManifestSourcePlan = {
   }, {
     entryId: 'daoyuan.regex.mvu_statusbar',
     kind: 'regex',
+    provenance: 'source-backed',
     sourceLocator: {
       sourceType: 'regex',
       sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
@@ -133,18 +135,21 @@ describe('CardManifest presentation builder', () => {
   it('derives previews from the exact source records bound by the manifest', () => {
     const manifest = buildCardManifestFromSource(source, plan);
     const presentation = buildCardManifestPresentationFromSource(source, manifest);
+    const sourceEntries = manifest.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
 
     expect(presentation.data).toEqual({
       coreVersion: '5.2.0',
       sourceContentHash: manifest.data.source.contentHash,
       entries: [{
         entryId: 'daoyuan.worldbook.mvu_update',
-        sourceBinding: manifest.data.entries[0]!.sourceBinding,
+        sourceBinding: sourceEntries[0]!.sourceBinding,
         managementPath: 'source.json#data.character_book.entries[id=227]',
         safePreview: 'protocol text',
       }, {
         entryId: 'daoyuan.regex.mvu_statusbar',
-        sourceBinding: manifest.data.entries[1]!.sourceBinding,
+        sourceBinding: sourceEntries[1]!.sourceBinding,
         managementPath: expect.stringContaining(
           '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
         ),

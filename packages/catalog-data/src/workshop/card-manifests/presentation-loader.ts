@@ -95,16 +95,19 @@ export function createPublishedCardManifestPresentationLoader(
         const decoded = cardManifestPresentationCodec.decode(await source()).data;
         const manifestSnapshot = await manifestLoader.loadSnapshot(coreVersion);
         const manifest = manifestSnapshot.manifest;
+        const sourceBackedManifestEntries = manifest.entries.filter(
+          (entry) => entry.provenance === 'source-backed',
+        );
 
         if (
           decoded.coreVersion !== coreVersion
           || decoded.sourceContentHash !== manifest.source.contentHash
-          || decoded.entries.length !== manifest.entries.length
+          || decoded.entries.length !== sourceBackedManifestEntries.length
         ) {
           throw new Error('Presentation identity does not match CardManifest');
         }
 
-        for (const [index, manifestEntry] of manifest.entries.entries()) {
+        for (const [index, manifestEntry] of sourceBackedManifestEntries.entries()) {
           const presentationEntry = decoded.entries[index];
           if (
             !presentationEntry

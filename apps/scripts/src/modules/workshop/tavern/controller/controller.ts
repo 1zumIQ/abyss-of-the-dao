@@ -2,6 +2,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   encodeWorkshopTavernSnapshotBytesV1,
+  projectWorkshopTavernRegexObservableV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernFrameMessageDataSchemaV1,
@@ -63,6 +64,7 @@ export type WorkshopTavernControllerOptions = Readonly<{
   generation: number;
   createOpaqueId?: () => string;
   createInstallationId?: () => string;
+  onApplySucceeded?: () => Promise<void>;
 }>;
 
 type ManagedWorldbook = Readonly<{
@@ -130,6 +132,14 @@ function isControlEntry(entry: WorkshopTavernHostWorldbookEntryV1): boolean {
 
 function sameJson(left: unknown, right: unknown): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
+}
+
+function regexObservableContent(regex: WorkshopTavernRegexV1) {
+  const observable = projectWorkshopTavernRegexObservableV1(regex);
+  if (observable.kind !== 'regex') {
+    throw new TypeError('Expected a Regex observable projection');
+  }
+  return observable.content;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -307,6 +317,7 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedgerV1) {
     entryId: string;
     kind: 'worldbook' | 'character' | 'regex';
     regexId?: string;
+    displayName?: string;
   }>>();
   let duplicate = false;
   for (const pkg of ledger.packages) {
@@ -409,6 +420,51 @@ function validateExistingInventory(
   }
   return observed.size === entries.size
     && [...entries.keys()].every((key) => observed.has(key));
+}
+
+export async function readWorkshopTavernRuntimeCharacterNames(
+  adapter: WorkshopTavernAdapter,
+): Promise<readonly string[]> {
+  const scan = await adapter.scanOwnership();
+  const ownership = inspectManagedWorldbook(scan);
+  const managed = ownership.blocked ? null : ownership.managed;
+  if (!managed) return Object.freeze([]);
+  const [worldbook, regexes] = await Promise.all([
+    adapter.readWorldbook(managed.name),
+    adapter.readCharacterRegexes(),
+  ]);
+  const state: CapturedWorkshopTavernState = Object.freeze({
+    ...scan,
+    worldbooks: Object.freeze([worldbook]),
+    regexes: Object.freeze([...regexes]),
+    externalRegexes: Object.freeze([]),
+    environment: Object.freeze({ runtime: null, extensions: [] }),
+    coverage: Object.freeze({
+      primaryWorldbook: false,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: false,
+      presetRegexes: false,
+      runtime: false,
+      extensions: false,
+    }),
+  });
+  if (!validateExistingInventory(state, managed)) return Object.freeze([]);
+
+  const { entries } = inventoryMaps(managed.ledger);
+  const displayNames = new Set<string>();
+  for (const entry of worldbook.entries) {
+    if (!entry.enabled || isControlEntry(entry)) continue;
+    const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
+    if (!identity || identity.kind !== 'character') continue;
+    const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
+    if (inventory?.kind === 'character' && inventory.displayName !== undefined) {
+      displayNames.add(inventory.displayName);
+    }
+  }
+  return Object.freeze([...displayNames].sort((left, right) => (
+    left < right ? -1 : left > right ? 1 : 0
+  )));
 }
 
 function appendSource(
@@ -591,6 +647,45 @@ function assertPlanClosure(
     }
     switched.add(item.sourceId);
   }
+
+  const packageRegexIds = new Set(plan.regexes.map(({ regex }) => regex.id));
+  const installedPackageRegexIds = new Set(
+    prepared.managedWorldbook?.ledger.packages.flatMap((pkg) => (
+      pkg.entries.flatMap((entry) => (
+        entry.kind === 'regex' && entry.regexId !== undefined
+          ? [entry.regexId]
+          : []
+      ))
+    )) ?? [],
+  );
+  for (const replacement of plan.builtinRegexReplacements) {
+    for (const member of replacement.members) {
+      const source = prepared.sources.get(member.sourceId);
+      const idMatches = prepared.state.regexes.filter(
+        (regex) => regex.id === member.sourceIdentity.id,
+      );
+      const nameMatches = prepared.state.regexes.filter(
+        (regex) => regex.scriptName === member.sourceIdentity.scriptName,
+      );
+      const match = idMatches[0];
+      if (
+        !source
+        || source.kind !== 'regex'
+        || source.regexId !== member.sourceIdentity.id
+        || idMatches.length !== 1
+        || nameMatches.length !== 1
+        || match.scriptName !== member.sourceIdentity.scriptName
+        || !sameJson(regexObservableContent(match), member.initialContent)
+        || sameJson(member.initialContent, member.targetContent)
+        || packageRegexIds.has(member.sourceIdentity.id)
+        || installedPackageRegexIds.has(member.sourceIdentity.id)
+      ) {
+        throw new TypeError(
+          'Built-in Regex replacement does not match the captured group',
+        );
+      }
+    }
+  }
 }
 
 function sameRelease(
@@ -625,9 +720,20 @@ function assertArtifactSet(
   for (const pkg of plan.packages) {
     const key = releaseKey(pkg.release.packageId, pkg.release.version);
     const installed = existing.get(key);
+    const installedEntries = new Map(installed?.entries.map((entry) => [
+      entry.entryId,
+      entry,
+    ]) ?? []);
+    const characterNamesReusable = pkg.entries.every((entry) => {
+      if (entry.kind !== 'character') return true;
+      const existing = installedEntries.get(entry.entryId);
+      return existing?.kind === 'character'
+        && existing.displayName === entry.displayName;
+    });
     const unchanged = installed !== undefined
       && installed.artifactSha256 === pkg.release.artifact.sha256
-      && installed.releaseDocumentSha256 === pkg.release.releaseDocumentSha256;
+      && installed.releaseDocumentSha256 === pkg.release.releaseDocumentSha256
+      && characterNamesReusable;
     const transfer = transfers.get(key);
     if (!unchanged && (!transfer || !sameRelease(transfer.release, pkg.release))) {
       throw new TypeError('Changed release is missing verified artifact bytes');
@@ -675,6 +781,9 @@ function buildLedger(
         entryId: entry.entryId,
         kind: entry.kind,
         ...(entry.regexId === undefined ? {} : { regexId: entry.regexId }),
+        ...(entry.displayName === undefined
+          ? {}
+          : { displayName: entry.displayName }),
       })),
     })),
   };
@@ -723,7 +832,23 @@ function buildManagedWorldbook(
   ]);
 }
 
-function buildTargetRegexes(prepared: PreparedRecord): readonly WorkshopTavernRegexV1[] {
+function builtinRegexTargetContent(
+  prepared: PreparedRecord,
+): ReadonlyMap<string, WorkshopTavernApplyPlanV1[
+  'builtinRegexReplacements'
+][number]['members'][number]> {
+  return new Map(prepared.plan.builtinRegexReplacements.flatMap(
+    (replacement) => replacement.members.map((member) => [
+      member.sourceIdentity.id,
+      member,
+    ] as const),
+  ));
+}
+
+function buildTargetRegexes(
+  prepared: PreparedRecord,
+  fresh: CaptureRecord,
+): readonly WorkshopTavernRegexV1[] {
   const managedRegexIds = new Set(
     prepared.capture.managedWorldbook?.ledger.packages.flatMap(
       (pkg) => pkg.entries
@@ -731,13 +856,63 @@ function buildTargetRegexes(prepared: PreparedRecord): readonly WorkshopTavernRe
         .map((entry) => entry.regexId!),
     ) ?? [],
   );
-  const uncontrolled = prepared.capture.state.regexes.filter(
-    (regex) => !managedRegexIds.has(regex.id),
-  );
+  const builtinTargets = builtinRegexTargetContent(prepared);
+  const uncontrolled = fresh.state.regexes
+    .filter((regex) => !managedRegexIds.has(regex.id))
+    .map((regex) => {
+      const target = builtinTargets.get(regex.id);
+      if (!target) return regex;
+      if (regex.scriptName !== target.sourceIdentity.scriptName) {
+        throw new TypeError('Built-in Regex identity changed before write');
+      }
+      return Object.freeze({
+        id: regex.id,
+        scriptName: regex.scriptName,
+        enabled: regex.enabled,
+        ...target.targetContent,
+      });
+    });
   return Object.freeze([
     ...uncontrolled,
     ...prepared.plan.regexes.map(({ regex }) => regex),
   ]);
+}
+
+function normalizedPreflightState(
+  capture: CaptureRecord,
+  plan: WorkshopTavernApplyPlanV1,
+): CapturedWorkshopTavernState {
+  const enabledDriftIdentities = new Map(
+    plan.builtinRegexReplacements.flatMap(
+      (replacement) => replacement.members.map(({ sourceIdentity }) => ([
+        sourceIdentity.id,
+        sourceIdentity.scriptName,
+      ] as const)),
+    ),
+  );
+  if (enabledDriftIdentities.size === 0) return capture.state;
+  return Object.freeze({
+    ...capture.state,
+    regexes: Object.freeze(capture.state.regexes.map((regex) => (
+      enabledDriftIdentities.get(regex.id) === regex.scriptName
+        ? Object.freeze({ ...regex, enabled: false })
+        : regex
+    ))),
+  });
+}
+
+function preflightMatches(
+  prepared: PreparedRecord,
+  preflight: CaptureRecord,
+): boolean {
+  if (prepared.plan.builtinRegexReplacements.length === 0) {
+    return preflight.snapshotHash === prepared.capture.snapshotHash;
+  }
+  return preflight.installationId === prepared.capture.installationId
+    && sameJson(
+      normalizedPreflightState(preflight, prepared.plan),
+      normalizedPreflightState(prepared.capture, prepared.plan),
+    );
 }
 
 function primaryWorldbookTargets(
@@ -780,6 +955,7 @@ export class WorkshopTavernController {
   readonly #generation: number;
   readonly #createOpaqueId: () => string;
   readonly #createInstallationId: () => string;
+  readonly #onApplySucceeded: () => Promise<void>;
   #capture: CaptureRecord | null = null;
   #prepared: PreparedRecord | null = null;
   #applyingInstallationId: string | null = null;
@@ -796,6 +972,7 @@ export class WorkshopTavernController {
     this.#generation = options.generation;
     this.#createOpaqueId = options.createOpaqueId ?? randomToken;
     this.#createInstallationId = options.createInstallationId ?? randomUuidV4;
+    this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
   }
 
   invalidate(): void {
@@ -1157,7 +1334,7 @@ export class WorkshopTavernController {
       );
       if (
         preflight.characterId !== prepared.capture.characterId
-        || preflight.snapshotHash !== prepared.capture.snapshotHash
+        || !preflightMatches(prepared, preflight)
         || preflight.expectedRevision !== prepared.capture.expectedRevision
       ) {
         const outcome: ApplyOutcome = {
@@ -1185,8 +1362,8 @@ export class WorkshopTavernController {
       });
       if (this.#closed) throw new TypeError('Controller session was invalidated');
 
-      const targetRegexes = buildTargetRegexes(prepared);
-      if (!sameJson(targetRegexes, prepared.capture.state.regexes)) {
+      const targetRegexes = buildTargetRegexes(prepared, preflight);
+      if (!sameJson(targetRegexes, preflight.state.regexes)) {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         mutated = true;
         await this.#adapter.replaceCharacterRegexes(targetRegexes);
@@ -1281,6 +1458,12 @@ export class WorkshopTavernController {
         throw new TypeError('Final installation verification failed');
       }
       this.#capture = finalCapture;
+      try {
+        await this.#onApplySucceeded();
+      } catch {
+        // The durable apply is authoritative; runtime refresh fails closed
+        // independently and must not turn a verified installation into partial.
+      }
       const outcome: ApplyOutcome = {
         kind: 'result',
         snapshotId: finalCapture.snapshot.snapshotId,

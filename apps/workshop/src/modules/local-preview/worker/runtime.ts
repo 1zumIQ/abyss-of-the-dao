@@ -1497,7 +1497,9 @@ export class WorkshopPreviewWorkerRuntime {
       ambiguous: 0,
       unmatched: 0,
     };
-    for (const entry of this.#binding?.entries ?? []) entryCounts[entry.status] += 1;
+    for (const entry of this.#binding?.entries ?? []) {
+      if (entry.status !== 'alternative') entryCounts[entry.status] += 1;
+    }
 
     const card: WorkshopPreviewWorkerViewStateV4['card'] = this.#snapshot === null
       ? null

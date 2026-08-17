@@ -65,9 +65,35 @@ type VerifierFixture = Readonly<{
   releaseDocument: WorkshopReleaseDocumentV1;
 }>;
 
-async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
+async function createVerifierFixture(
+  assetCount = 0,
+  character = false,
+): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
-  const built = await buildDymodArchive(source.input, source.options);
+  const characterContent = {
+    displayName: 'Snow Character',
+    worldbook: createDymodTestWorldbook(),
+    portraitVariants: [],
+  };
+  const buildInput = character
+    ? {
+      manifestPayloadSource: {
+        ...source.input.manifestPayloadSource,
+        entries: {
+          [dymodTestEntryId]: {
+            type: 'character' as const,
+            path: `characters/${dymodTestEntryId}.json` as const,
+            defaultEnabled: true,
+          },
+        },
+      },
+      files: [{
+        path: `characters/${dymodTestEntryId}.json`,
+        bytes: canonicalBytes(characterContent),
+      }],
+    }
+    : source.input;
+  const built = await buildDymodArchive(buildInput, source.options);
   const artifact = {
     sha256: built.artifactSha256,
     byteLength: built.artifactBytes.byteLength,
@@ -95,7 +121,7 @@ async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
       height: blob.height,
     }] as const;
   }));
-  const readmeFile = source.input.files.find(({ path }) => path === 'README.md');
+  const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocumentV1 = {
     schemaVersion: 1,
     package: source.packageIdentity,
@@ -103,13 +129,21 @@ async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
     artifact,
     dependencies: source.input.manifestPayloadSource.dependencies,
     conflicts: source.input.manifestPayloadSource.conflicts,
-    entries: {
-      [dymodTestEntryId]: {
-        type: 'worldbook',
-        defaultEnabled: true,
-        content: createDymodTestWorldbook(),
+    entries: character
+      ? {
+        [dymodTestEntryId]: {
+          type: 'character',
+          defaultEnabled: true,
+          content: characterContent,
+        },
+      }
+      : {
+        [dymodTestEntryId]: {
+          type: 'worldbook',
+          defaultEnabled: true,
+          content: createDymodTestWorldbook(),
+        },
       },
-    },
     ordering: source.input.manifestPayloadSource.ordering,
     readme: readmeFile
       ? new TextDecoder().decode(readmeFile.bytes)
@@ -143,8 +177,9 @@ async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
       release,
       entries: [{
         entryId: dymodTestEntryId,
-        kind: 'worldbook',
+        kind: character ? 'character' : 'worldbook',
         enabled: true,
+        ...(character ? { displayName: characterContent.displayName } : {}),
       }],
     }],
     worldbookEntries: [{
@@ -153,7 +188,7 @@ async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
         version: source.packageIdentity.version,
         artifactSha256: artifact.sha256,
         entryId: dymodTestEntryId,
-        kind: 'worldbook',
+        kind: character ? 'character' : 'worldbook',
       },
       entry: projectWorkshopDymodWorldbookToTavernV1(
         createDymodTestWorldbook(),
@@ -162,6 +197,7 @@ async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
       ),
     }],
     regexes: [],
+    builtinRegexReplacements: [],
     primarySwitches: [],
   });
   return {
@@ -201,11 +237,13 @@ function withReleaseDocument(
 describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let fixture: VerifierFixture;
   let assetFixture: VerifierFixture;
+  let characterFixture: VerifierFixture;
 
   beforeAll(async () => {
-    [fixture, assetFixture] = await Promise.all([
+    [fixture, assetFixture, characterFixture] = await Promise.all([
       createVerifierFixture(),
       createVerifierFixture(1),
+      createVerifierFixture(0, true),
     ]);
   });
 
@@ -286,6 +324,21 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     await expect(createWorkshopDymodTransportVerifier(registry()).verify({
       plan: tamperedPlan,
       artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('binds Character displayName to the signed ReleaseDocument', async () => {
+    const verifier = createWorkshopDymodTransportVerifier(registry());
+    await expect(verifier.verify({
+      plan: characterFixture.plan,
+      artifacts: [characterFixture.transfer],
+    })).resolves.toBeUndefined();
+
+    const tamperedPlan = structuredClone(characterFixture.plan);
+    tamperedPlan.packages[0]!.entries[0]!.displayName = 'Forged Character';
+    await expect(verifier.verify({
+      plan: tamperedPlan,
+      artifacts: [characterFixture.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
   });
 

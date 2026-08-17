@@ -4,7 +4,7 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-08-14
+> 最近更新：2026-08-17
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -12,7 +12,7 @@
 >
 > 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
-> 当前角色卡输入：[`source.json`](../../packages/catalog-data/data/catalog/versions/v52/source.json)
+> 当前角色卡输入：[`source.json`](../../packages/catalog-data/data/catalog/versions/v53/source.json)
 
 本文专门定义 DaoYuan 角色卡内置内容如何在构建期划分为 `CardComponent`，以及浏览器如何把真实本地条目匹配回这些稳定身份。V1 的分类、成员、身份、官方默认、开关、依赖链和加载顺序均已确认；运行期只允许匹配与降级，不得现场创造组件。完整本地快照、Registry Index 和统一差异视图以本地配置预览专项为准。
 
@@ -44,6 +44,10 @@
 - `daoyuan.worldbook.core.mvu` 表示角色卡内置的 MVU 数据与更新协议 Worldbook 组件。
 - `daoyuan.worldbook.core` 表示未被人工划入专项组件的内置 Worldbook 兜底集合。
 - `daoyuan.regex.core` 表示未被人工划入其它 Regex 组件的内置基础 Regex 集合。
+- `daoyuan.regex.legacy_character_injection` 表示角色卡原有的八条随机人物名单
+  Regex；`daoyuan.regex.workshop_character_injection` 表示 CardManifest 为同一
+  core 构建的 Workshop 注入实现。两者继承相同 core 版本、使用相同 core 依赖并
+  双向冲突。
 - `daoyuan.regex.core.mvu.statusbar` 表示角色卡内置的 MVU 状态栏 Regex 组件。
 - `daoyuan.core` 是唯一不可关闭的组件；其它所有 `CardComponent` 均允许用户关闭。
 
@@ -76,9 +80,9 @@ CharacterEntry
 
 ## 4. 当前源数据事实
 
-以 `packages/catalog-data/data/catalog/versions/v52/source.json` 为当前分析输入：
+以 `packages/catalog-data/data/catalog/versions/v53/source.json` 为当前分析输入：
 
-- Worldbook 位于 `data.character_book.entries`，共 307 条。
+- Worldbook 位于 `data.character_book.entries`，共 319 条。
 - Regex 位于 `data.extensions.regex_scripts`，共 17 条。
 - Worldbook 使用 `enabled` 表示源默认状态。
 - Regex 使用 `disabled`，Workshop 归一化为 `enabled = !disabled`。
@@ -150,13 +154,28 @@ daoyuan.regex.core.mvu.statusbar
 
 ### 6.5 Regex 基础组件
 
-在 v52 中，Regex `MVU状态栏` 已唯一归属 `daoyuan.regex.core.mvu.statusbar`；其余 16 个 Regex 条目全部归属：
+历史 V1 清单把除专项状态栏外的其它 Regex 全部归入 `daoyuan.regex.core`。角色卡
+随机人物集成收敛后，八条 legacy 名单 Regex 从该兜底组拆出，并由每个 core 的
+CardManifest 构建器同时生成一个互斥的 Workshop 实现：
+
+```text
+daoyuan.regex.legacy_character_injection
+└── 八条 RANDOM_* legacy 注入 Regex
+
+daoyuan.regex.workshop_character_injection
+└── 八条 Workshop 随机人物注入 Regex
+```
+
+其余未被人工划入专项组件的基础 Regex 继续归属：
 
 ```text
 daoyuan.regex.core
 ```
 
-该组件默认开启并进入依赖图。开启总开关时，每个 Regex 分别读取源 `disabled`，并按 `enabled = !disabled` 归一化，而不是全部设为启用。因此 `daoyuan.regex.core` 可以在图中，同时内部条目摘要为 `mixed`；关闭总开关时全部 Regex 关闭。
+两个组件使用相同 core 依赖并双向冲突。包含 Character 的 MOD/DLC 是否依赖
+Workshop 组件，由发布者手动声明；resolver 不扫描 package 内容生成隐式依赖。
+两套实现对应同八条稳定角色 Regex，不能同时存在；组件切换保留当前 `disabled`，
+Workshop 版仍兼容配置助手对玄天界/仙界成员开关的控制。
 
 ### 6.6 Worldbook 兜底组件
 
@@ -517,19 +536,27 @@ type BlobRef = string; // manifest 中的 sha256:<64位小写十六进制>
 - 状态：已确认
 - Worldbook：在已确定 Manifest 内，以该版本 binding 的源数字 `id` 与原始 `comment` 共同定位；两者一致且唯一时才建立稳定候选。
 - Regex：在已确定 Manifest 内，以该版本 binding 的 UUID `id` 定位，并校验原始 `scriptName`；结果必须唯一。
+- Workshop inject Regex：通过构建期显式关联的原版 `entryId` 定位同一组角色 Regex，
+  再以整组规范内容区分原版、Workshop 版或未可靠识别；不得现场推断关联。
 - 内容修改：定位唯一后，正文、当前开关、注入深度和其它非定位字段变化不会丢失稳定身份；该条目标记为 `modified` 并继续保留真实内容。
 - 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不单独承担定位身份。
 - 失败处理：多个候选或定位证据矛盾时为 `ambiguous`，没有可靠候选时为 `unmatched`。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。
 - 候选提示：名称或正文相似度只能向用户展示人工确认候选；未经确认不能转换为官方身份。
 
-### D25：内置条目临时调整只拥有开关
+### D25：内置条目默认只拥有开关；inject component 是窄例外
 
 - 状态：已确认
 - V1 内存投影：`proposed` 对每个可靠匹配的内置条目只引用稳定 `entryId` 和归一化 `enabled`；真实完整条目仍只存在于只读 `LocalSnapshot`，不会复制进持久配置。
 - V1 非目标：第一版不把调整应用回角色卡，也没有服务端或浏览器持久化 writer。
 - V2 Worldbook 边界：未来插件只允许切换安全匹配的主世界书条目 `enabled`；不得新增、改写或删除主世界书条目。
 - V2 Regex 边界：插件只安装和管理自己拥有的角色级 MOD Regex；角色中其它既有 Regex、全局 Regex 和预设 Regex 只参与预览与冲突检查，不得被插件修改或删除。
-- 禁止覆盖：任何阶段都不得写入既有条目的原始名称、正文、注入深度、位置、触发词、排序或其它非受控设置；用户修改必须保留。
+- inject 例外：精确 CardManifest 可以为八条 legacy 随机人物 Regex 发布原版与
+  Workshop 两个互斥组件实现。组件切换必须保留 UUID、名称、行为字段和当前
+  `disabled`；CardManifest 不使用字段级 override 或任意 JSON Patch。
+- 例外闭包：允许的 core、两个组件 ID、slot 顺序与八对 source/generated entry
+  由共享 reviewed contract 唯一登记；catalog integrity、LocalSnapshot admission 与
+  apply-plan decoder 均拒绝第九项、替代 ID、错误 owner 或其它 build-generated Regex。
+- 禁止覆盖：除用户确认的 inject component 切换外，任何阶段都不得写入既有条目的原始名称、正文、注入深度、位置、触发词、排序或其它非受控设置；用户修改必须保留。
 - 预览：条目正文优先读取用户实际快照；官方 `source.json` 只提供默认值和官方参考视图，不覆盖用户内容。
 
 ```ts
@@ -679,8 +706,10 @@ type BuiltinEntryConfig = {
 ### D40：组件语义只在构建期定义，现场只匹配与降级
 
 - 状态：已确认
-- 构建期：`CardComponent.id`、成员 `entryId`、SourceBinding、官方默认、依赖、冲突和版本成员变化由受评审 registry 定义，并由 `build:data`/CardManifest 生成门禁验证。
+- 构建期：`CardComponent.id`、成员 `entryId`、SourceBinding、官方默认、依赖、冲突和版本成员变化由受评审 registry 定义，并由 `build:data`/CardManifest 生成门禁验证。legacy 随机人物专项在同一阶段生成原版与 Workshop 两个互斥组件、规范内容及显式条目关联。
 - 运行期组件边界：浏览器只能把真实内置条目标记为 `exact | modified | ambiguous | unmatched`，不得根据名称、正文、目录、相似度或当前包选择创造新 CardComponent、依赖或冲突。
+- resolver 边界：包含 Character 的 MOD/DLC 是否依赖 Workshop inject component，
+  由发布者显式声明；resolver 不读取条目类型，也不生成隐式依赖。
 - PackageRelease 例外：严格安装名称只负责定位 Registry 已发布的 `packageId + exact version + artifactSha256 + entryId`，不会创造新的 package、组件语义或关系；宽松名称与正文相似度仍不得产生管理身份。
 - 局部降级：单个条目或组件匹配失败不使整份角色卡失效；可靠匹配的其它组件继续预览与求解，失败内容原样保留并显示 warning 或 blocking error。
 - Manifest 失败：正式名称或登记 alias 精确匹配失败时进入 `unsupported-card`，仍提供通用 JSON 只读预览，并对严格 marker 已识别的精确 PackageRelease 运行 package-to-package 历史诊断；core/component 边为 `core-unverified`，候选搜索、完整求解和未来应用能力停用。不得使用 SourceBinding 或正文反向推断 Manifest。

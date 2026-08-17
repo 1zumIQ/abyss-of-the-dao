@@ -81,6 +81,7 @@ export const V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE = {
     {
       entryId: 'daoyuan.worldbook.mvu_update',
       kind: 'worldbook',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'worldbook',
         sourceId: 227,
@@ -90,6 +91,7 @@ export const V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE = {
     {
       entryId: 'daoyuan.character.桃幽',
       kind: 'character',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'worldbook',
         sourceId: 293,
@@ -99,6 +101,7 @@ export const V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE = {
     {
       entryId: 'daoyuan.regex.mvu_statusbar',
       kind: 'regex',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'regex',
         sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',

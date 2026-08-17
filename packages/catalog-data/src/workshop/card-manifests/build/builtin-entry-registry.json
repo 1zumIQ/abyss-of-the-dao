@@ -6339,7 +6339,7 @@
     {
       "entryId": "daoyuan.regex.玄天界低阶随机npc注入",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6356,7 +6356,7 @@
     {
       "entryId": "daoyuan.regex.玄天界高阶随机npc注入",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6373,7 +6373,7 @@
     {
       "entryId": "daoyuan.regex.仙界低阶随机npc注入",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6390,7 +6390,7 @@
     {
       "entryId": "daoyuan.regex.仙界高阶随机npc注入",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6407,7 +6407,7 @@
     {
       "entryId": "daoyuan.regex.玄天界绝色榜人物注入1",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6424,7 +6424,7 @@
     {
       "entryId": "daoyuan.regex.玄天界绝色榜人物注入2",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6441,7 +6441,7 @@
     {
       "entryId": "daoyuan.regex.仙界绝色榜人物注入1",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [
@@ -6458,7 +6458,7 @@
     {
       "entryId": "daoyuan.regex.仙界绝色榜人物注入2",
       "kind": "regex",
-      "componentId": "daoyuan.regex.core",
+      "componentId": "daoyuan.regex.legacy_character_injection",
       "bindings": [
         {
           "catalogVersions": [

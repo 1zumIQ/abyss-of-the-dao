@@ -1,5 +1,8 @@
 import {
   decodeWorkshopTavernSnapshotBytesV1,
+  projectWorkshopTavernRegexObservableV1,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   type WorkshopTavernApplyPlanV1,
@@ -21,10 +24,14 @@ import { WorkshopTavernAdapterError } from '../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  createWorkshopTavernControlEntry,
   decodeWorkshopTavernLedgerEntry,
   type WorkshopTavernHostWorldbookEntryV1,
 } from '../domain';
-import { WorkshopTavernController } from './controller';
+import {
+  WorkshopTavernController,
+  readWorkshopTavernRuntimeCharacterNames,
+} from './controller';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -37,6 +44,38 @@ const packageId = 'mod:publisher.example';
 const upgradedArtifactSha256 = 'd'.repeat(64);
 const upgradedReleaseDocumentSha256 = 'e'.repeat(64);
 const uncontrolledRegexId = '123e4567-e89b-42d3-a456-426614174001';
+
+function builtinRegex(
+  index: number,
+  replaceString: string,
+  enabled = true,
+): WorkshopTavernRegexV1 {
+  return {
+    id: `123e4567-e89b-42d3-a456-42661417401${index}`,
+    scriptName: `Built-in random pool ${index}`,
+    enabled,
+    findRegex: `/\\[RANDOM_${index}\\]/gu`,
+    replaceString,
+    trimStrings: [],
+    source: {
+      userInput: true,
+      aiOutput: true,
+      slashCommand: false,
+      worldInfo: true,
+      reasoning: false,
+    },
+    destination: { display: true, prompt: true },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+
+function regexContent(regex: WorkshopTavernRegexV1) {
+  const observable = projectWorkshopTavernRegexObservableV1(regex);
+  if (observable.kind !== 'regex') throw new TypeError('Expected Regex content');
+  return observable.content;
+}
 
 function clone<Value>(value: Value): Value {
   return structuredClone(value);
@@ -217,6 +256,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
 function createHarness(adapter = new FakeAdapter()) {
   let nextId = 0;
   const verify = vi.fn(async () => undefined);
+  const onApplySucceeded = vi.fn(async () => undefined);
   const controller = new WorkshopTavernController({
     adapter,
     artifactVerifier: { verify },
@@ -226,12 +266,20 @@ function createHarness(adapter = new FakeAdapter()) {
     generation: 1,
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
     createInstallationId: () => installationId,
+    onApplySucceeded,
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const send = async (message: WorkshopTavernFrameMessage) => {
     await controller.handle(message, (event) => emitted.push(event));
   };
-  return { adapter, controller, emitted, send, verify };
+  return {
+    adapter,
+    controller,
+    emitted,
+    send,
+    verify,
+    onApplySucceeded,
+  };
 }
 
 function frameBase() {
@@ -269,6 +317,7 @@ function plan(
       packages: [],
       worldbookEntries: [],
       regexes: [],
+      builtinRegexReplacements: [],
       primarySwitches: [],
     };
   }
@@ -307,6 +356,7 @@ function plan(
       entry: entry({ version, sha256, enabled }),
     }],
     regexes: [],
+    builtinRegexReplacements: [],
     primarySwitches: [],
   };
 }
@@ -322,6 +372,27 @@ function artifactTransfer(
     releaseDocumentBytes: new Uint8Array([1, 2, 3]),
     artifactBytes: new Uint8Array([4, 5, 6, 7]),
   };
+}
+
+function characterPlan(
+  snapshotId: string,
+  displayName = '林雪',
+): WorkshopTavernApplyPlanV1 {
+  const selectedPlan = plan(snapshotId);
+  selectedPlan.packages[0].entries[0] = {
+    entryId,
+    kind: 'character',
+    enabled: true,
+    displayName,
+  };
+  selectedPlan.worldbookEntries[0] = {
+    ...selectedPlan.worldbookEntries[0],
+    identity: {
+      ...selectedPlan.worldbookEntries[0].identity,
+      kind: 'character',
+    },
+  };
+  return selectedPlan;
 }
 
 async function capture(harness: ReturnType<typeof createHarness>) {
@@ -508,11 +579,13 @@ describe('Workshop Tavern controller', () => {
       'rebind',
     ]);
     expect(harness.verify).toHaveBeenCalledOnce();
+    expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
     const callCount = harness.adapter.calls.length;
 
     await harness.send(applyMessage);
     expect(harness.emitted.at(-1)?.type).toBe('result');
     expect(harness.adapter.calls).toHaveLength(callCount);
+    expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
   });
 
   it('keeps one owned integration across upgrade, downgrade, toggle, and uninstall', async () => {
@@ -614,6 +687,85 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.state.worldbooks).toHaveLength(1);
   });
 
+  it('reads enabled Character display names only from valid current ownership', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = characterPlan(snapshot.snapshotId);
+    await apply(harness, selectedPlan, 'action_apply_character_01');
+
+    expect(await readWorkshopTavernRuntimeCharacterNames(adapter))
+      .toEqual(['林雪']);
+
+    const unchangedSnapshot = await capture(harness);
+    await expect(prepare(
+      harness,
+      characterPlan(unchangedSnapshot.snapshotId),
+      [],
+    )).resolves.toMatchObject({ type: 'prepared' });
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_character_tampered_01',
+      plan: characterPlan(unchangedSnapshot.snapshotId, '伪造姓名'),
+      artifacts: [],
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+    });
+
+    const managed = adapter.state.worldbooks[0];
+    const ledgerEntryIndex = managed.entries.findIndex(
+      ({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+    );
+    const ledger = managedLedger(adapter);
+    const oldLedger = {
+      ...ledger,
+      packages: ledger.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map(({ displayName: _displayName, ...item }) => item),
+      })),
+    };
+    adapter.state = {
+      ...adapter.state,
+      worldbooks: [{
+        ...managed,
+        entries: managed.entries.map((candidate, index) => (
+          index === ledgerEntryIndex
+            ? createWorkshopTavernControlEntry(
+              'ledger',
+              candidate.uid,
+              oldLedger,
+            )
+            : candidate
+        )),
+      }],
+    };
+
+    expect(await readWorkshopTavernRuntimeCharacterNames(adapter)).toEqual([]);
+    const oldLedgerSnapshot = await capture(harness);
+    const reverifiedPlan = characterPlan(oldLedgerSnapshot.snapshotId);
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_character_old_ledger_01',
+      plan: reverifiedPlan,
+      artifacts: [],
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+    });
+    await expect(prepare(
+      harness,
+      reverifiedPlan,
+      [artifactTransfer(reverifiedPlan)],
+    )).resolves.toMatchObject({ type: 'prepared' });
+  });
+
   it('changes an exact primary switch without rewriting uncontrolled content', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {
@@ -690,6 +842,141 @@ describe('Workshop Tavern controller', () => {
     }]);
     expect(adapter.state.regexes).toEqual([uncontrolledRegex]);
     expect(adapter.calls).not.toContain('regex');
+  });
+
+  it('atomically replaces the exact built-in group from the fresh Regex list', async () => {
+    const adapter = new FakeAdapter();
+    const legacyRegexes = Array.from({ length: 8 }, (_, index) => (
+      builtinRegex(index, `legacy-${index}`)
+    ));
+    const unrelated = builtinRegex(9, 'unrelated');
+    adapter.state = {
+      ...adapter.state,
+      regexes: [legacyRegexes[0], unrelated, ...legacyRegexes.slice(1)],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      builtinRegexReplacements: [{
+        sourceComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+        targetComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+        members: legacyRegexes.map((regex, index) => {
+          const source = snapshot.regexes.find(
+            ({ regex: candidate }) => candidate.id === regex.id,
+          );
+          if (!source) throw new TypeError('Expected captured source');
+          return {
+            sourceId: source.sourceId,
+            sourceEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+              .members[index].sourceEntryId,
+            targetEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+              .members[index].generatedEntryId,
+            sourceIdentity: {
+              id: regex.id,
+              scriptName: regex.scriptName,
+            },
+            initialContent: regexContent(regex),
+            targetContent: regexContent({
+              ...regex,
+              replaceString: `workshop-${index}`,
+            }),
+          };
+        }) as WorkshopTavernApplyPlanV1[
+          'builtinRegexReplacements'
+        ][number]['members'],
+      }],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    adapter.state = {
+      ...adapter.state,
+      regexes: adapter.state.regexes.map((regex) => (
+        regex.id === legacyRegexes[3].id
+          ? { ...regex, enabled: false }
+          : regex
+      )),
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_builtin_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)?.type).toBe('result');
+    expect(adapter.calls.filter((call) => call === 'regex')).toHaveLength(1);
+    expect(adapter.state.regexes.map(({ id }) => id)).toEqual([
+      legacyRegexes[0].id,
+      unrelated.id,
+      ...legacyRegexes.slice(1).map(({ id }) => id),
+    ]);
+    expect(adapter.state.regexes.find(({ id }) => id === unrelated.id))
+      .toEqual(unrelated);
+    expect(adapter.state.regexes
+      .filter(({ id }) => legacyRegexes.some((legacy) => legacy.id === id))
+      .map(({ replaceString }) => replaceString))
+      .toEqual(Array.from({ length: 8 }, (_, index) => `workshop-${index}`));
+    expect(adapter.state.regexes.find(
+      ({ id }) => id === legacyRegexes[3].id,
+    )?.enabled).toBe(false);
+    expect(managedLedger(adapter).packages).toEqual([]);
+  });
+
+  it('rejects built-in content drift before the first mutation', async () => {
+    const adapter = new FakeAdapter();
+    const legacyRegexes = Array.from({ length: 8 }, (_, index) => (
+      builtinRegex(index, `legacy-${index}`)
+    ));
+    adapter.state = { ...adapter.state, regexes: legacyRegexes };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan: WorkshopTavernApplyPlanV1 = {
+      ...plan(snapshot.snapshotId, { installed: false }),
+      builtinRegexReplacements: [{
+        sourceComponentId: null,
+        targetComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+        members: legacyRegexes.map((regex, index) => ({
+          sourceId: snapshot.regexes[index].sourceId,
+          sourceEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+            .members[index].sourceEntryId,
+          targetEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+            .members[index].generatedEntryId,
+          sourceIdentity: { id: regex.id, scriptName: regex.scriptName },
+          initialContent: regexContent(regex),
+          targetContent: regexContent({
+            ...regex,
+            replaceString: `workshop-${index}`,
+          }),
+        })) as WorkshopTavernApplyPlanV1[
+          'builtinRegexReplacements'
+        ][number]['members'],
+      }],
+    };
+    const prepared = await prepare(harness, selectedPlan, []);
+    adapter.state = {
+      ...adapter.state,
+      regexes: adapter.state.regexes.map((regex, index) => (
+        index === 0 ? { ...regex, findRegex: '/custom/u' } : regex
+      )),
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_builtin_drift_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
   });
 
   it('rejects preflight drift before the first mutation', async () => {

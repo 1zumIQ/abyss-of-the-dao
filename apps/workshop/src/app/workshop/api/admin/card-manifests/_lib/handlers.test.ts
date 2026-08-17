@@ -123,9 +123,10 @@ describe('Card Manifest administration GET', () => {
 
   it('returns 200 through the real server projector for richer catalog snapshots', async () => {
     const snapshot = await loadPublishedCardManifestSnapshot('5.1.0');
-    expect(snapshot.manifest.entries.some(
-      ({ sourceBinding }) => sourceBinding.tavernObservableHash !== undefined,
-    )).toBe(true);
+    expect(snapshot.manifest.entries.some((entry) => (
+      entry.provenance === 'source-backed'
+      && entry.sourceBinding.tavernObservableHash !== undefined
+    ))).toBe(true);
     const handlers = createWorkshopCardManifestAdminHttpHandlers({
       environment,
       requireAccess: vi.fn(async () => undefined),

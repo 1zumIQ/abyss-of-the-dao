@@ -16,6 +16,8 @@ export const V1_CARD_COMPONENT_IDS = [
   'daoyuan.worldbook.core.mvu',
   'daoyuan.regex.core',
   'daoyuan.regex.core.mvu.statusbar',
+  'daoyuan.regex.legacy_character_injection',
+  'daoyuan.regex.workshop_character_injection',
   'daoyuan.聚宝乾坤',
   'daoyuan.桃花灼灼',
 ] as const;

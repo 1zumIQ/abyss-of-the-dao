@@ -35,6 +35,7 @@ const view = {
       entries: [{
         entryId: 'daoyuan.worldbook.core',
         kind: 'worldbook' as const,
+        provenance: 'source-backed' as const,
         defaultEnabled: true,
         sourceBinding: {
           sourceType: 'worldbook' as const,
@@ -51,10 +52,14 @@ const view = {
 describe('CardManifest administration response codec', () => {
   it('writes only the current Envelope and projects undeclared fields out', () => {
     const encoded = cardManifestAdministrationResponseCodec.encode(view);
+    const entry = encoded.data.selected.components[0]?.entries[0];
 
     expect(encoded.schemaVersion).toBe(1);
-    expect(encoded.data.selected.components[0]?.entries[0]?.sourceBinding)
-      .toEqual({
+    expect(entry?.provenance).toBe('source-backed');
+    if (entry?.provenance !== 'source-backed') {
+      throw new Error('Expected a source-backed administration entry');
+    }
+    expect(entry.sourceBinding).toEqual({
         sourceType: 'worldbook',
         sourceId: 0,
         sourceName: 'Core',
@@ -76,6 +81,38 @@ describe('CardManifest administration response codec', () => {
     expect(decoded).toEqual(
       cardManifestAdministrationResponseCodec.encode(view),
     );
+  });
+
+  it('accepts build-generated Regex entries without inventing a source binding', () => {
+    const generatedView = {
+      ...view,
+      selected: {
+        ...view.selected,
+        components: [{
+          ...view.selected.components[0],
+          entries: [{
+            entryId: 'daoyuan.regex.generated',
+            kind: 'regex' as const,
+            provenance: 'build-generated' as const,
+            defaultEnabled: true,
+            derivedFromEntryId: 'daoyuan.regex.source',
+            targetIdentity: {
+              id: 'a6165a82-343c-478f-8307-b89717b05373',
+              scriptName: 'Workshop Character Injection',
+            },
+          }],
+        }],
+      },
+    };
+
+    const encoded = cardManifestAdministrationResponseCodec.encode(generatedView);
+
+    expect(encoded.data.selected.components[0]?.entries[0]).toMatchObject({
+      provenance: 'build-generated',
+      derivedFromEntryId: 'daoyuan.regex.source',
+    });
+    expect(encoded.data.selected.components[0]?.entries[0])
+      .not.toHaveProperty('sourceBinding');
   });
 
   it('migrates the explicitly supported flat view v1 reader shape', () => {
