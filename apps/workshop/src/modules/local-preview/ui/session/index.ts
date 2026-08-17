@@ -5,6 +5,11 @@ export {
 } from '@/modules/local-preview/client/workshop-preview-errors';
 
 export {
+  WorkshopPreviewFailureNotices,
+  type WorkshopPreviewFailureNoticesProps,
+} from './WorkshopPreviewFailureNotices';
+
+export {
   WorkshopPreviewProvider,
   useWorkshopPreview,
   useWorkshopPreviewClient,
@@ -19,6 +24,7 @@ export {
   type WorkshopPreviewPackageSelection,
   type WorkshopPreviewReleaseSelections,
   type WorkshopPreviewRepairOutcome,
+  type WorkshopPreviewRegistryAvailability,
   type WorkshopPreviewUiError,
   type WorkshopPreviewUiErrorCode,
 } from './WorkshopPreviewProvider';

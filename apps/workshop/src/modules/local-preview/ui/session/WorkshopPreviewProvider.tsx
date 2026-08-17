@@ -122,11 +122,28 @@ export type WorkshopLocalPreviewDetailsClient = Readonly<{
 export type WorkshopPreviewContextValue = Readonly<{
   state: WorkshopPreviewWorkerViewStateV4;
   revision: number;
-  registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
-  error: WorkshopPreviewUiError | null;
+  registry: WorkshopPreviewRegistryAvailability;
+  actionError: WorkshopPreviewUiError | null;
   actions: WorkshopPreviewActions;
   localDetails: WorkshopLocalPreviewDetailsClient;
 }>;
+
+export type WorkshopPreviewRegistryAvailability =
+  | Readonly<{
+      status: 'idle';
+      source: null;
+      error: null;
+    }>
+  | Readonly<{
+      status: 'available';
+      source: WorkshopPreviewRegistrySnapshotSourceV1;
+      error: null;
+    }>
+  | Readonly<{
+      status: 'unavailable';
+      source: null;
+      error: WorkshopPreviewUiError;
+    }>;
 
 export type WorkshopPreviewClient = Readonly<{
   actions: WorkshopPreviewActions;
@@ -249,7 +266,8 @@ Object.freeze(INITIAL_PREVIEW_STATE);
 type WorkshopPreviewReactSnapshot = Readonly<{
   state: WorkshopPreviewWorkerViewStateV4;
   revision: number;
-  registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
+  registry: WorkshopPreviewRegistryAvailability;
+  actionError: WorkshopPreviewUiError | null;
 }>;
 
 type WorkshopTavernStoredPreparation = Readonly<{
@@ -260,10 +278,18 @@ type WorkshopTavernStoredPreparation = Readonly<{
   bridge: WorkshopTavernBridgeClient;
 }>;
 
+const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
+  Object.freeze({
+    status: 'idle',
+    source: null,
+    error: null,
+  });
+
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   state: INITIAL_PREVIEW_STATE,
   revision: 0,
-  registrySnapshotSource: null,
+  registry: IDLE_REGISTRY_AVAILABILITY,
+  actionError: null,
 });
 
 const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
@@ -284,7 +310,6 @@ const UNSUPPORTED_EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection =
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
-  readonly #setError: (error: WorkshopPreviewUiError | null) => void;
   readonly #artifactAuthorization:
     WorkshopPreviewArtifactAuthorizationPort | null;
   readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
@@ -313,12 +338,10 @@ class WorkshopPreviewReactStore {
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
-    setError: (error: WorkshopPreviewUiError | null) => void,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
     lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
   ) {
     this.#createSession = createSession;
-    this.#setError = setError;
     this.#artifactAuthorization = artifactAuthorization;
     this.#lifecycleTarget = lifecycleTarget;
     this.actions = Object.freeze({
@@ -552,10 +575,24 @@ class WorkshopPreviewReactStore {
     const state = session.getSnapshot();
     const revision = session.getRevision();
     const registrySnapshotSource = session.getRegistrySnapshotSource();
+    let registry = this.#snapshot.registry;
+    if (
+      registrySnapshotSource !== null
+      && (
+        registry.status !== 'available'
+        || registry.source !== registrySnapshotSource
+      )
+    ) {
+      registry = Object.freeze({
+        status: 'available',
+        source: registrySnapshotSource,
+        error: null,
+      });
+    }
     if (
       this.#snapshot.state === state
       && this.#snapshot.revision === revision
-      && this.#snapshot.registrySnapshotSource === registrySnapshotSource
+      && this.#snapshot.registry === registry
     ) {
       return { changed: false, changedPackageIds: [] };
     }
@@ -563,7 +600,8 @@ class WorkshopPreviewReactStore {
     this.#snapshot = Object.freeze({
       state,
       revision,
-      registrySnapshotSource,
+      registry,
+      actionError: this.#snapshot.actionError,
     });
     return { changed: true, changedPackageIds };
   }
@@ -663,6 +701,27 @@ class WorkshopPreviewReactStore {
     for (const listener of this.#listeners) listener();
   }
 
+  #setActionError(error: WorkshopPreviewUiError | null): void {
+    if (this.#snapshot.actionError === error) return;
+    this.#snapshot = Object.freeze({
+      ...this.#snapshot,
+      actionError: error,
+    });
+    this.#notify();
+  }
+
+  #setRegistryUnavailable(error: WorkshopPreviewUiError): void {
+    this.#snapshot = Object.freeze({
+      ...this.#snapshot,
+      registry: Object.freeze({
+        status: 'unavailable',
+        source: null,
+        error,
+      }),
+    });
+    this.#notify();
+  }
+
   #notifyPackageSelections(packageIds: readonly string[]): void {
     for (const packageId of packageIds) {
       for (const listener of this.#packageListeners.get(packageId) ?? []) {
@@ -688,19 +747,25 @@ class WorkshopPreviewReactStore {
     const disposition = classifyWorkshopPreviewFailure(error);
     if (disposition.report !== null) {
       captureWorkshopClientFailure(disposition.report.error, {
-        subsystem: 'session',
+        subsystem: disposition.ui?.target === 'registry'
+          ? 'registry'
+          : 'session',
         operation: `local_preview_${operation}`,
-        retryable: disposition.error?.retryable,
+        retryable: disposition.ui?.error.retryable,
         errorProjection: disposition.report.projection,
       });
     }
     if (
-      disposition.error !== null
+      disposition.ui !== null
       && this.#mounted
       && this.#pageActive
       && this.#actionGeneration === generation
     ) {
-      this.#setError(disposition.error);
+      if (disposition.ui.target === 'registry') {
+        this.#setRegistryUnavailable(disposition.ui.error);
+      } else {
+        this.#setActionError(disposition.ui.error);
+      }
     }
   }
 
@@ -715,7 +780,7 @@ class WorkshopPreviewReactStore {
       cancelPrepared: true,
     });
     const generation = ++this.#actionGeneration;
-    if (this.#mounted && this.#pageActive) this.#setError(null);
+    if (this.#mounted && this.#pageActive) this.#setActionError(null);
     try {
       const session = await this.#getSession();
       this.#assertActionCurrent(generation, session);
@@ -740,7 +805,7 @@ class WorkshopPreviewReactStore {
       cancelPrepared: true,
     });
     const generation = ++this.#actionGeneration;
-    if (this.#mounted && this.#pageActive) this.#setError(null);
+    if (this.#mounted && this.#pageActive) this.#setActionError(null);
     try {
       const session = await this.#getSession();
       this.#assertActionCurrent(generation, session);
@@ -764,7 +829,7 @@ class WorkshopPreviewReactStore {
       || !('snapshotBytes' in snapshotInput)
       || !(snapshotInput.snapshotBytes instanceof Uint8Array)
     ) {
-      if (this.#mounted) this.#setError(UI_ERRORS.cardInvalid);
+      if (this.#mounted) this.#setActionError(UI_ERRORS.cardInvalid);
       return false;
     }
     const snapshot: WorkshopTavernCapturedSnapshotV1 = Object.freeze({
@@ -789,12 +854,12 @@ class WorkshopPreviewReactStore {
     const snapshotId = this.#tavernSnapshotId;
     if (!snapshotId) {
       if (this.#mounted && this.#pageActive) {
-        this.#setError(UI_ERRORS.checkIncomplete);
+        this.#setActionError(UI_ERRORS.checkIncomplete);
       }
       return null;
     }
     if (!this.#mounted || !this.#pageActive) return null;
-    this.#setError(null);
+    this.#setActionError(null);
     const controller = new AbortController();
     this.#artifactAbortController = controller;
     let bridge: WorkshopTavernBridgeClient | null = null;
@@ -948,11 +1013,11 @@ class WorkshopPreviewReactStore {
         cancelPrepared: true,
       });
       if (this.#mounted && this.#pageActive) {
-        this.#setError(UI_ERRORS.checkIncomplete);
+        this.#setActionError(UI_ERRORS.checkIncomplete);
       }
       return false;
     }
-    this.#setError(null);
+    this.#setActionError(null);
     const bridge = prepared.bridge;
     this.#activeTavernBridge = bridge;
     try {
@@ -1126,10 +1191,8 @@ export function WorkshopPreviewSessionBoundary({
   artifactAuthorization,
   lifecycleTarget,
 }: WorkshopPreviewSessionBoundaryProps) {
-  const [error, setError] = useState<WorkshopPreviewUiError | null>(null);
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
-    setError,
     artifactAuthorization ?? null,
     lifecycleTarget === undefined
       ? (
@@ -1149,12 +1212,12 @@ export function WorkshopPreviewSessionBoundary({
 
   const value = useMemo<WorkshopPreviewContextValue>(() => Object.freeze({
     actions: store.actions,
-    error,
+    actionError: snapshot.actionError,
     localDetails: store.localDetails,
     revision: snapshot.revision,
-    registrySnapshotSource: snapshot.registrySnapshotSource,
+    registry: snapshot.registry,
     state: snapshot.state,
-  }), [error, snapshot, store]);
+  }), [snapshot, store]);
   const client = useMemo<WorkshopPreviewClient>(() => Object.freeze({
     actions: store.actions,
     localDetails: store.localDetails,
