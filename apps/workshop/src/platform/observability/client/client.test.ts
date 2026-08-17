@@ -68,4 +68,28 @@ describe('Workshop client failure capture', () => {
 
     expect(sentry.captureException).not.toHaveBeenCalled();
   });
+
+  it('fingerprints a projected safe reason ahead of a generic error code', () => {
+    const error = new Error('private Registry verifier detail');
+
+    captureWorkshopClientFailure(error, {
+      subsystem: 'registry',
+      operation: 'local_preview_start',
+      errorProjection: {
+        kind: 'WorkshopPreviewFailure',
+        code: 'REGISTRY_LOAD_FAILED',
+        reason: 'INDEX_INTEGRITY_INVALID',
+        classification: 'registry',
+        phase: 'registry-load',
+        retryable: true,
+      },
+    });
+
+    expect(sentry.scope.setFingerprint).toHaveBeenCalledWith([
+      'workshop',
+      'registry',
+      'local_preview_start',
+      'INDEX_INTEGRITY_INVALID',
+    ]);
+  });
 });

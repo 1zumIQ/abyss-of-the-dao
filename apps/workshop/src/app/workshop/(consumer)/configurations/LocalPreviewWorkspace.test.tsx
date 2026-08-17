@@ -155,7 +155,7 @@ let cardState: WorkshopPreviewWorkerViewStateV4;
 
 function createPreview(
   state = INITIAL_STATE,
-  source: WorkshopPreviewContextValue['registrySnapshotSource'] = 'current',
+  source: 'current' | 'last-known-good' = 'current',
 ) {
   const actions = {
     activateTavernBridge: vi.fn(async () => undefined),
@@ -184,9 +184,13 @@ function createPreview(
           throw new Error('No preview entry is selected by this fixture');
         }),
       },
-      error: null,
+      actionError: null,
       revision: 1,
-      registrySnapshotSource: source,
+      registry: {
+        status: 'available',
+        source,
+        error: null,
+      },
       state,
     } satisfies WorkshopPreviewContextValue,
   };
@@ -251,6 +255,38 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByRole('region', { name: '本地配置预览' }))
       .toBeInTheDocument();
     expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
+  });
+
+  it('shows Registry and action failures independently', () => {
+    const preview = createPreview();
+    const degradedPreview = {
+      ...preview.value,
+      registry: {
+        status: 'unavailable' as const,
+        source: null,
+        error: {
+          code: 'registry-unavailable' as const,
+          category: 'registry' as const,
+          message: '公开目录内容校验未通过。',
+          retryable: true,
+          stage: 'registry-load' as const,
+        },
+      },
+      actionError: {
+        code: 'check-engine-failed' as const,
+        category: 'resolver' as const,
+        message: '自动检查引擎运行异常。',
+        retryable: true,
+        stage: 'worker-runtime' as const,
+      },
+    } satisfies WorkshopPreviewContextValue;
+
+    render(<LocalPreviewWorkspaceView preview={degradedPreview} />);
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    expect(screen.getByText('公开目录内容校验未通过。')).toBeInTheDocument();
+    expect(screen.getByText('自动检查引擎运行异常。')).toBeInTheDocument();
   });
 
   it('passes the selected File directly to the shared local session', async () => {

@@ -40,7 +40,7 @@ export function captureWorkshopClientFailure(
         'workshop',
         failure.subsystem,
         failure.operation,
-        failure.error.code ?? failure.error.kind,
+        failure.error.reason ?? failure.error.code ?? failure.error.kind,
       ]);
       Sentry.captureException(error);
     });

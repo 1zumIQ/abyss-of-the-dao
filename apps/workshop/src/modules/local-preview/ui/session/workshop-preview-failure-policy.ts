@@ -14,6 +14,12 @@ import {
 import {
   localPreviewAnalysisPresentationV1,
 } from '@/modules/local-preview/ui/view-model';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@/modules/registry/client';
+import {
+  presentWorkshopRegistryFailure,
+} from '@/modules/registry/ui/client/registry-failure-presentation';
 
 export type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailureV1['category'];
@@ -44,13 +50,21 @@ export type WorkshopPreviewUiError = Readonly<{
   stage: WorkshopPreviewFailureStage | null;
 }>;
 
+export type WorkshopPreviewFailureUiTarget = 'registry' | 'action';
+
+export type WorkshopPreviewFailureUi = Readonly<{
+  target: WorkshopPreviewFailureUiTarget;
+  error: WorkshopPreviewUiError;
+}>;
+
 export type WorkshopPreviewFailureDisposition = Readonly<{
-  error: WorkshopPreviewUiError | null;
+  ui: WorkshopPreviewFailureUi | null;
   report: Readonly<{
     error: Error;
     projection: Readonly<{
       kind: 'WorkshopPreviewFailure';
       code: string;
+      reason?: WorkshopRegistrySnapshotFailureReason;
       classification: WorkshopPreviewFailureCategory;
       phase?: WorkshopPreviewFailureStage;
       retryable: boolean;
@@ -60,6 +74,7 @@ export type WorkshopPreviewFailureDisposition = Readonly<{
 
 const CHECK_INCOMPLETE_PRESENTATION =
   localPreviewAnalysisPresentationV1['check-incomplete'];
+const UNKNOWN_REGISTRY_PRESENTATION = presentWorkshopRegistryFailure(null);
 
 export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   cardInvalid: Object.freeze({
@@ -72,7 +87,7 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
   registryUnavailable: Object.freeze({
     code: 'registry-unavailable',
     category: 'registry',
-    message: '暂时无法加载公开目录，仍可查看角色卡中的已安装内容。',
+    message: `${UNKNOWN_REGISTRY_PRESENTATION.title}。${UNKNOWN_REGISTRY_PRESENTATION.description}`,
     retryable: true,
     stage: null,
   }),
@@ -149,6 +164,7 @@ function withFailure(
   presentation: WorkshopPreviewUiError,
   input: Readonly<{
     category?: WorkshopPreviewFailureCategory;
+    message?: string;
     retryable?: boolean;
     stage?: WorkshopPreviewFailureStage | null;
   }>,
@@ -156,14 +172,24 @@ function withFailure(
   return Object.freeze({ ...presentation, ...input });
 }
 
+function registryFailurePresentation(
+  reason: WorkshopRegistrySnapshotFailureReason | null,
+): WorkshopPreviewUiError {
+  const presentation = presentWorkshopRegistryFailure(reason);
+  return withFailure(WORKSHOP_PREVIEW_UI_ERRORS.registryUnavailable, {
+    message: `${presentation.title}。${presentation.description}`,
+  });
+}
+
 function presentationForWorkerFailure(
   failure: WorkshopPreviewWorkerFailureV1,
+  registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
 ): WorkshopPreviewUiError {
   if (failure.category === 'input') {
     return WORKSHOP_PREVIEW_UI_ERRORS.cardInvalid;
   }
   if (failure.category === 'registry') {
-    return WORKSHOP_PREVIEW_UI_ERRORS.registryUnavailable;
+    return registryFailurePresentation(registryFailureReason);
   }
   if (failure.category === 'lifecycle') {
     return WORKSHOP_PREVIEW_UI_ERRORS.snapshotExpired;
@@ -186,17 +212,37 @@ function reportableDisposition(
   error: Error,
   presentation: WorkshopPreviewUiError,
   code: string,
+  options: Readonly<{
+    target?: WorkshopPreviewFailureUiTarget;
+    reason?: WorkshopRegistrySnapshotFailureReason | null;
+  }> = {},
 ): WorkshopPreviewFailureDisposition {
   const projection = Object.freeze({
     kind: 'WorkshopPreviewFailure',
     code,
+    ...(options.reason === undefined || options.reason === null
+      ? {}
+      : { reason: options.reason }),
     classification: presentation.category,
     ...(presentation.stage === null ? {} : { phase: presentation.stage }),
     retryable: presentation.retryable,
   });
   return Object.freeze({
-    error: presentation,
+    ui: Object.freeze({
+      target: options.target ?? 'action',
+      error: presentation,
+    }),
     report: Object.freeze({ error, projection }),
+  });
+}
+
+function uiOnlyDisposition(
+  error: WorkshopPreviewUiError,
+  target: WorkshopPreviewFailureUiTarget = 'action',
+): WorkshopPreviewFailureDisposition {
+  return Object.freeze({
+    ui: Object.freeze({ target, error }),
+    report: null,
   });
 }
 
@@ -207,7 +253,10 @@ function dispositionForWorkerFailure(
   return error.failure.category === 'resolver'
       || error.failure.category === 'internal'
     ? reportableDisposition(error, presentation, error.failure.code)
-    : Object.freeze({ error: presentation, report: null });
+    : uiOnlyDisposition(
+        presentation,
+        error.failure.category === 'registry' ? 'registry' : 'action',
+      );
 }
 
 function isApplyOutcomeUnknown(error: unknown): boolean {
@@ -223,7 +272,7 @@ export function classifyWorkshopPreviewFailure(
   error: unknown,
 ): WorkshopPreviewFailureDisposition {
   if (error instanceof WorkshopPreviewActionSupersededError) {
-    return Object.freeze({ error: null, report: null });
+    return Object.freeze({ ui: null, report: null });
   }
   if (isApplyOutcomeUnknown(error)) {
     const presentation = WORKSHOP_PREVIEW_UI_ERRORS.applyOutcomeUnknown;
@@ -237,18 +286,37 @@ export function classifyWorkshopPreviewFailure(
     return dispositionForWorkerFailure(error);
   }
   if (error instanceof WorkshopPreviewBootstrapError) {
+    const registryFailure = error.stage === 'registry-load'
+      || error.workerFailure?.category === 'registry'
+      || error.workerFailure?.code === 'SNAPSHOT_EXPIRED';
     const workerPresentation = error.workerFailure === null
       ? null
-      : presentationForWorkerFailure(error.workerFailure);
-    const base = workerPresentation
-      ?? presentationForBootstrapStage(error.stage);
+      : presentationForWorkerFailure(
+          error.workerFailure,
+          error.registryFailureReason,
+        );
+    const base = registryFailure
+      ? registryFailurePresentation(error.registryFailureReason)
+      : workerPresentation ?? presentationForBootstrapStage(error.stage);
     const presentation = withFailure(base, {
-      category: workerPresentation?.category
+      category: registryFailure
+        ? 'registry'
+        : workerPresentation?.category
         ?? (isSolverBootstrapStage(error.stage) ? 'resolver' : 'internal'),
       retryable: error.retryable,
       stage: error.workerFailure?.stage ?? error.stage,
     });
-    return reportableDisposition(error, presentation, error.code);
+    return reportableDisposition(
+      error,
+      presentation,
+      registryFailure
+        ? error.workerFailure?.code ?? error.code
+        : error.code,
+      {
+        target: registryFailure ? 'registry' : 'action',
+        reason: error.registryFailureReason,
+      },
+    );
   }
   if (error instanceof WorkshopPreviewWorkerRuntimeError) {
     const presentation = withFailure(
@@ -267,10 +335,7 @@ export function classifyWorkshopPreviewFailure(
     return reportableDisposition(error, presentation, error.code);
   }
   if (error instanceof WorkshopPreviewSessionTerminatedError) {
-    return Object.freeze({
-      error: WORKSHOP_PREVIEW_UI_ERRORS.sessionEnded,
-      report: null,
-    });
+    return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.sessionEnded);
   }
   const presentation = withFailure(
     WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed,

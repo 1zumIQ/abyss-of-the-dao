@@ -1,6 +1,6 @@
 ---
 feature: workshop-preview-registry-degradation
-status: designed
+status: in-progress
 updated: 2026-08-17
 branch: codex/workshop-preview-registry-degradation
 commits:

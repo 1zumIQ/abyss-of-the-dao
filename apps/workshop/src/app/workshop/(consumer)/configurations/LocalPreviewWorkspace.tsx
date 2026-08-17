@@ -23,10 +23,12 @@ import {
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
+  WorkshopPreviewFailureNotices,
+} from '@/modules/local-preview/ui/session';
+import {
   useWorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
@@ -85,6 +87,8 @@ function LocalPreviewWorkspaceLayout({
   const repairFeedback = useRepairFeedback();
   const { projection } = preview.state;
   const hasSetupContent = setup !== null && setup !== undefined;
+  const hasFailure = preview.registry.status === 'unavailable'
+    || preview.actionError !== null;
   const setupBarContent = repairFeedback.message === null ? setup : (
     <p className={styles.setupBarMessage} role="status">
       {repairFeedback.message}
@@ -122,11 +126,12 @@ function LocalPreviewWorkspaceLayout({
             {setupBarContent}
           </div>
         ) : null}
-        {preview.error ? (
+        {hasFailure ? (
           <div className={styles.noticeColumn}>
-            <WorkshopNotice role="alert" tone="warning">
-              {preview.error.message}
-            </WorkshopNotice>
+            <WorkshopPreviewFailureNotices
+              actionError={preview.actionError}
+              registry={preview.registry}
+            />
           </div>
         ) : null}
         {/* 诊断卡收进抽屉后,主区以隐藏 live 区继续播报检查结论变化。 */}

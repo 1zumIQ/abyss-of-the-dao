@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
@@ -503,20 +504,29 @@ describe('Workshop preview client session', () => {
       'expired snapshot',
       new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_EXPIRED'),
       'SNAPSHOT_EXPIRED',
+      'DESCRIPTOR_EXPIRED',
     ],
     [
       'not-yet-valid snapshot',
       new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_NOT_YET_VALID'),
       'REGISTRY_INVALID',
+      'DESCRIPTOR_NOT_YET_VALID',
+    ],
+    [
+      'integrity failure',
+      new WorkshopRegistrySnapshotUnavailableError('INDEX_INTEGRITY_INVALID'),
+      'REGISTRY_INVALID',
+      'INDEX_INTEGRITY_INVALID',
     ],
     [
       'unknown bootstrap failure',
       new Error('private-generation-and-hash-must-not-leak'),
       'REGISTRY_INVALID',
+      'UNKNOWN',
     ],
   ] as const)(
     'maps an %s to the narrow public Worker code',
-    async (_label, bootstrapError, expectedCode) => {
+    async (_label, bootstrapError, expectedCode, expectedReason) => {
       const fake = createFakeWorker();
       const fixture = createSessionOptions(fake);
       const session = new WorkshopPreviewSession({
@@ -537,6 +547,7 @@ describe('Workshop preview client session', () => {
         stage: 'registry-load',
         retryable: true,
         workerFailure: expect.objectContaining({ code: expectedCode }),
+        registryFailureReason: expectedReason,
       });
       expect((error as Error).message).not.toContain(bootstrapError.message);
       expect(fake.requests).toHaveLength(0);

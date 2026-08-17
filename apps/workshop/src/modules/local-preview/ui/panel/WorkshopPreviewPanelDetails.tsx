@@ -7,7 +7,9 @@ import type {
   WorkshopPreviewContextValue,
   WorkshopPreviewRepairOutcome,
 } from '@/modules/local-preview/ui/session';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import {
+  WorkshopPreviewFailureNotices,
+} from '@/modules/local-preview/ui/session';
 
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
 import styles from './workshop-preview-panel.module.css';
@@ -25,11 +27,10 @@ export function WorkshopPreviewPanelDetails({
 }: WorkshopPreviewPanelDetailsProps) {
   return (
     <>
-      {preview.error ? (
-        <WorkshopNotice role="alert" tone="warning">
-          {preview.error.message}
-        </WorkshopNotice>
-      ) : null}
+      <WorkshopPreviewFailureNotices
+        actionError={preview.actionError}
+        registry={preview.registry}
+      />
       <WorkshopPreviewGraphExplorer
         compact
         graphClassName={graphClassName}

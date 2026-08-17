@@ -246,6 +246,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
     expect(error).toMatchObject({
       stage: 'worker-bootstrap',
       workerFailure: expect.objectContaining({ code: 'SNAPSHOT_EXPIRED' }),
+      registryFailureReason: 'DESCRIPTOR_EXPIRED',
     });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();
