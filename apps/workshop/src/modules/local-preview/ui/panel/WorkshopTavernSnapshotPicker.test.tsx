@@ -94,6 +94,19 @@ function createApplicablePreview(): WorkshopPreviewContextValue {
         verdict: 'valid',
         reason: null,
       },
+      projection: {
+        ...preview.state.projection,
+        diff: {
+          groups: [],
+          summary: {
+            hasChanges: true,
+            changedNodes: 2,
+            changedEntries: 2,
+            unchangedNodes: 1,
+            accessibleText: '共 2 项调整，其中 2 个条目发生变化',
+          },
+        },
+      },
     },
   } as WorkshopPreviewContextValue;
 }
@@ -220,6 +233,13 @@ describe('WorkshopTavernSnapshotPicker', () => {
       previewId: 'preview_0123456789',
       planHash: 'a'.repeat(64),
     });
+    vi.spyOn(preview.actions, 'applyTavernPrepared').mockImplementation(
+      async (_previewId, onState) => {
+        if (!onState) throw new Error('Expected apply state observer');
+        onState({ state: 'verifying', dismissible: false });
+        return true;
+      },
+    );
 
     render(
       <WorkshopTavernSnapshotPicker preview={preview}>
@@ -254,6 +274,25 @@ describe('WorkshopTavernSnapshotPicker', () => {
     expect(within(headerActions).getAllByRole('button').at(-1))
       .toHaveAccessibleName('确认应用');
     expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
-      .toHaveTextContent('已锁定本次预览');
+      .toHaveTextContent('共 2 项调整，其中 2 个条目发生变化');
+
+    fireEvent.click(within(headerActions).getByRole('button', {
+      name: '确认应用',
+    }));
+    await waitFor(() => {
+      expect(within(headerActions).getByRole('button', {
+        name: '准备应用到 Tavern',
+      })).toBeEnabled();
+    });
+
+    fireEvent.click(within(headerActions).getByRole('button', {
+      name: '准备应用到 Tavern',
+    }));
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
+        .toHaveTextContent('共 2 项调整，其中 2 个条目发生变化');
+    });
+    expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
+      .not.toHaveTextContent('正在核对写入结果');
   });
 });

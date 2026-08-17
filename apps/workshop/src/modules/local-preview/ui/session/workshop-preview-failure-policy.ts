@@ -5,6 +5,7 @@ import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
+  WorkshopTavernApplyPlanError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
@@ -32,7 +33,8 @@ export type WorkshopPreviewUiErrorCode =
   | 'apply-outcome-unknown'
   | 'check-incomplete'
   | 'check-engine-unavailable'
-  | 'check-engine-failed';
+  | 'check-engine-failed'
+  | 'tavern-plan-invalid';
 
 export type WorkshopPreviewFailureStage =
   | WorkshopPreviewBootstrapStage
@@ -130,6 +132,13 @@ export const WORKSHOP_PREVIEW_UI_ERRORS = Object.freeze({
     code: 'check-engine-failed',
     category: 'resolver',
     message: '自动检查引擎运行异常，本次调整尚未应用；请重试。',
+    retryable: true,
+    stage: null,
+  }),
+  tavernPlanInvalid: Object.freeze({
+    code: 'tavern-plan-invalid',
+    category: 'action',
+    message: '当前角色卡条目无法形成精确的 Tavern 修改计划；请重新读取角色后检查重复或已变化的条目。',
     retryable: true,
     stage: null,
   }),
@@ -326,6 +335,23 @@ export function classifyWorkshopPreviewFailure(
       { stage: error.stage },
     );
     return reportableDisposition(error, presentation, error.code);
+  }
+  if (error instanceof WorkshopTavernApplyPlanError) {
+    if (error.workerCode !== 'plan-invalid') {
+      return uiOnlyDisposition(WORKSHOP_PREVIEW_UI_ERRORS.checkIncomplete);
+    }
+    const reason = error.workerReason ?? 'plan-contract-invalid';
+    const internal = reason === 'plan-contract-invalid';
+    return reportableDisposition(
+      error,
+      internal
+        ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
+            category: 'internal',
+          })
+        : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid,
+      `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
+      { target: 'action' },
+    );
   }
   if (error instanceof WorkshopPreviewWorkerProtocolError) {
     const presentation = withFailure(

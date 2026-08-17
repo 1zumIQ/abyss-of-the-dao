@@ -11,6 +11,7 @@ import {
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
 const CONTROLLER_READY_POLL_MS = 50;
+const WORLD_INFO_COMMIT_TIMEOUT_MS = 20_000;
 
 type BootstrapOptions = Readonly<{
   sourceWindow: Window;
@@ -43,6 +44,73 @@ type TavernEventSubscription = Readonly<{
   stop(): void;
 }>;
 
+type TavernEventOn = (
+  event: string,
+  listener: (...args: unknown[]) => void,
+) => unknown;
+
+function subscribeTavernEvent(
+  sourceWindow: Window,
+  eventOn: TavernEventOn,
+  event: string,
+  listener: (...args: unknown[]) => void,
+): TavernEventSubscription {
+  const subscription = eventOn.call(sourceWindow, event, listener);
+  if (
+    typeof subscription !== 'object'
+    || subscription === null
+    || typeof (subscription as { stop?: unknown }).stop !== 'function'
+  ) {
+    throw new TypeError('JS-Slash-Runner event subscription is incompatible');
+  }
+  return Object.freeze({
+    stop: (subscription as { stop(): void }).stop.bind(subscription),
+  });
+}
+
+function durableWorldbookWriter(
+  sourceWindow: Window,
+  eventOn: TavernEventOn,
+  write: (...args: unknown[]) => unknown,
+): (...args: unknown[]) => Promise<unknown> {
+  return async (...args: unknown[]): Promise<unknown> => {
+    const worldbookName = args[0];
+    if (typeof worldbookName !== 'string') {
+      throw new TypeError('Workshop Worldbook name is invalid');
+    }
+    let commit: (() => void) | undefined;
+    const committed = new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    const subscription = subscribeTavernEvent(
+      sourceWindow,
+      eventOn,
+      'worldinfo_updated',
+      (updatedName) => {
+        if (updatedName === worldbookName) commit?.();
+      },
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        (async () => {
+          const result = await write.apply(sourceWindow, args);
+          await committed;
+          return result;
+        })(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('SillyTavern Worldbook commit timed out'));
+          }, WORLD_INFO_COMMIT_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      subscription.stop();
+    }
+  };
+}
+
 function findParent(sourceWindow: Window): Window | undefined {
   return findAccessibleParentWindow(
     sourceWindow,
@@ -68,29 +136,35 @@ export function createWorkshopTavernBridge(
       bridge[name] = candidate.bind(sourceWindow);
     }
   }
-  const eventOn = source.eventOn;
-  if (typeof eventOn !== 'function') {
+  const eventOnCandidate = source.eventOn;
+  if (typeof eventOnCandidate !== 'function') {
     throw new TypeError('JS-Slash-Runner capability is missing: eventOn');
   }
+  const eventOn = eventOnCandidate as TavernEventOn;
+  const createOrReplaceWorldbookCandidate = source.createOrReplaceWorldbook;
+  if (typeof createOrReplaceWorldbookCandidate !== 'function') {
+    throw new TypeError(
+      'JS-Slash-Runner capability is missing: createOrReplaceWorldbook',
+    );
+  }
+  const createOrReplaceWorldbook = createOrReplaceWorldbookCandidate as (
+    ...args: unknown[]
+  ) => unknown;
+  bridge.createOrReplaceWorldbook = durableWorldbookWriter(
+    sourceWindow,
+    eventOn,
+    createOrReplaceWorldbook,
+  );
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop chat listener must be a function');
     }
-    const subscription: unknown = eventOn.call(
+    return subscribeTavernEvent(
       sourceWindow,
+      eventOn,
       'chat_id_changed',
-      listener,
+      listener as (...args: unknown[]) => void,
     );
-    if (
-      typeof subscription !== 'object'
-      || subscription === null
-      || typeof (subscription as { stop?: unknown }).stop !== 'function'
-    ) {
-      throw new TypeError('JS-Slash-Runner event subscription is incompatible');
-    }
-    return Object.freeze({
-      stop: (subscription as { stop(): void }).stop.bind(subscription),
-    });
   };
   return Object.freeze(bridge);
 }

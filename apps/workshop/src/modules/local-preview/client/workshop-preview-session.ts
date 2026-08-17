@@ -1151,7 +1151,10 @@ export class WorkshopPreviewSession {
       ) {
         pending.reject(new WorkshopPreviewActionSupersededError());
       } else if (tavernResponse.type === 'error') {
-        pending.reject(new WorkshopTavernApplyPlanError(tavernResponse.code));
+        pending.reject(new WorkshopTavernApplyPlanError(
+          tavernResponse.code,
+          tavernResponse.reason,
+        ));
       } else {
         pending.resolve(tavernResponse);
       }

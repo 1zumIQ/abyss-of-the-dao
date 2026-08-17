@@ -63,4 +63,43 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(getTavernVersion).toHaveBeenCalledOnce();
     expect(bridge).not.toHaveProperty('eventOn');
   });
+
+  it('waits for the exact Worldbook persistence event before completing a write', async () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const stop = vi.fn();
+    const eventOn = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+      return { stop };
+    });
+    const write = vi.fn(async () => false);
+    const source = {
+      eventOn,
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      replaceTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: write,
+      rebindCharWorldbooks: vi.fn(),
+    } as unknown as Window;
+    const bridge = createWorkshopTavernBridge(source);
+    let settled = false;
+
+    const pending = (
+      bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
+    )('Primary', [], { render: 'none' }).then((result) => {
+      settled = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    listeners.get('worldinfo_updated')?.('Other', {});
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    listeners.get('worldinfo_updated')?.('Primary', {});
+    await expect(pending).resolves.toBe(false);
+    expect(stop).toHaveBeenCalledOnce();
+  });
 });

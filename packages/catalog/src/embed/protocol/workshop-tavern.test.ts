@@ -282,7 +282,7 @@ describe('Workshop Tavern protocol codecs', () => {
     })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
   });
 
-  it('accepts only one exact eight-member built-in Regex replacement', () => {
+  it('accepts ordinary switches and one exact eight-member implementation change', () => {
     const content = (replaceString: string) => ({
       findRegex: '/foo/g',
       replaceString,
@@ -299,10 +299,7 @@ describe('Workshop Tavern protocol codecs', () => {
       minDepth: null,
       maxDepth: null,
     });
-    const replacement = {
-      sourceComponentId: null,
-      targetComponentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-      members: Array.from({ length: 8 }, (_, index) => ({
+    const implementationChanges = Array.from({ length: 8 }, (_, index) => ({
         sourceId: `source_${String(index).padStart(8, '0')}`,
         sourceEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
           .members[index].sourceEntryId,
@@ -312,10 +309,14 @@ describe('Workshop Tavern protocol codecs', () => {
           id: `123e4567-e89b-42d3-a456-42661417400${index}`,
           scriptName: `Random pool ${index}`,
         },
-        initialContent: content(`legacy-${index}`),
-        targetContent: content(`workshop-${index}`),
-      })),
-    } as const;
+        initial: { enabled: index % 2 === 0, content: content(`legacy-${index}`) },
+        target: { enabled: index % 2 === 0, content: content(`workshop-${index}`) },
+        implementation: {
+          sourceComponentId: null,
+          targetComponentId:
+            WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+        },
+      }));
     const plan = {
       snapshotId: 'snapshot_0123456789',
       registry: {
@@ -326,44 +327,41 @@ describe('Workshop Tavern protocol codecs', () => {
       packages: [],
       worldbookEntries: [],
       regexes: [],
-      builtinRegexReplacements: [replacement],
+      builtinRegexChanges: implementationChanges,
       primarySwitches: [],
     };
 
     expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexReplacements: [replacement, replacement],
+      builtinRegexChanges: implementationChanges.map((change, index) => (
+        index === 1
+          ? { ...change, sourceIdentity: implementationChanges[0].sourceIdentity }
+          : change
+      )),
     }).success).toBe(false);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexReplacements: [{
-        ...replacement,
-        members: [replacement.members[0], ...replacement.members.slice(0, 7)],
-      }],
+      builtinRegexChanges: implementationChanges.slice(0, 7),
     }).success).toBe(false);
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexReplacements: [{
-        ...replacement,
-        members: replacement.members.map((member, index) => (
-          index === 0
-            ? { ...member, targetEntryId: member.sourceEntryId }
-            : member
-        )),
-      }],
+      builtinRegexChanges: implementationChanges.map((change, index) => (
+        index === 0 ? { ...change, targetEntryId: change.sourceEntryId } : change
+      )),
     }).success).toBe(false);
+
     expect(workshopTavernApplyPlanSchemaV1.safeParse({
       ...plan,
-      builtinRegexReplacements: [{
-        ...replacement,
-        members: replacement.members.map((member, index) => (
-          index === 0
-            ? { ...member, sourceEntryId: replacement.members[1].sourceEntryId }
-            : member
-        )),
+      builtinRegexChanges: [{
+        ...implementationChanges[0],
+        sourceEntryId: 'daoyuan.regex.ordinary',
+        targetEntryId: 'daoyuan.regex.ordinary',
+        initial: { ...implementationChanges[0].initial, enabled: true },
+        target: { ...implementationChanges[0].initial, enabled: false },
+        implementation: null,
       }],
-    }).success).toBe(false);
+    }).success).toBe(true);
   });
 
   it('requires current Character plans to carry displayName while reading old ledgers', () => {

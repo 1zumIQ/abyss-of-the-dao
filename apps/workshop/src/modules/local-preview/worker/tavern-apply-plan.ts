@@ -3,7 +3,7 @@ import {
   projectWorkshopTavernRegexObservableV1,
   formatWorkshopManagedEntryMarkerV1,
   workshopTavernApplyPlanSchemaV1,
-  type WorkshopTavernBuiltinRegexReplacementV1,
+  type WorkshopTavernBuiltinRegexChangeV1,
   type WorkshopTavernApplyPlanV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -29,6 +29,7 @@ import type {
 
 import {
   workshopTavernApplyPlanWorkerResponseSchemaV1,
+  type WorkshopTavernApplyPlanFailureReasonV1,
   type WorkshopTavernApplyPlanWorkerResponseV1,
 } from './tavern-apply-protocol';
 
@@ -44,6 +45,29 @@ type TavernPlanInput = Readonly<{
   proposal: LocalPreviewProposalStateV1;
   closure: HydratedReleaseDocumentClosureV1;
 }>;
+
+export class WorkshopTavernApplyPlanFailure extends Error {
+  constructor(readonly reason: WorkshopTavernApplyPlanFailureReasonV1) {
+    super('Workshop Tavern apply plan is invalid');
+    this.name = 'WorkshopTavernApplyPlanFailure';
+  }
+}
+
+function planFailure(reason: WorkshopTavernApplyPlanFailureReasonV1): never {
+  throw new WorkshopTavernApplyPlanFailure(reason);
+}
+
+function withPlanFailureReason<Result>(
+  reason: WorkshopTavernApplyPlanFailureReasonV1,
+  create: () => Result,
+): Result {
+  try {
+    return create();
+  } catch (error) {
+    if (error instanceof WorkshopTavernApplyPlanFailure) throw error;
+    return planFailure(reason);
+  }
+}
 
 function releaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
@@ -189,10 +213,10 @@ function assertReviewedRegexImplementation(
   }
 }
 
-function builtinRegexReplacements(
+function builtinRegexImplementationChanges(
   input: TavernPlanInput,
   installedRegexIds: ReadonlyMap<string, string>,
-): readonly WorkshopTavernBuiltinRegexReplacementV1[] {
+): readonly WorkshopTavernBuiltinRegexChangeV1[] {
   if (input.binding.status !== 'exact') {
     throw new TypeError('Workshop Tavern CardManifest binding is unavailable');
   }
@@ -210,23 +234,10 @@ function builtinRegexReplacements(
     [component.id, component] as const
   )));
   const packageRegexIds = new Set(installedRegexIds.values());
-  const replacements: WorkshopTavernBuiltinRegexReplacementV1[] = [];
+  const changes: WorkshopTavernBuiltinRegexChangeV1[] = [];
   const groups = input.binding.regexImplementationGroups ?? [];
-  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  const hasImplementationSurface = input.binding.manifest.entries.some(
-    ({ provenance }) => provenance === 'build-generated',
-  ) || input.binding.manifest.components.some(({ id }) => (
-    id === reviewed.componentIds.legacy || id === reviewed.componentIds.workshop
-  ));
-  if (
-    (hasImplementationSurface && groups.length !== 1)
-    || (!hasImplementationSurface && groups.length !== 0)
-  ) {
-    throw new TypeError('Workshop Tavern Regex implementation group is incomplete');
-  }
 
   for (const group of groups) {
-    assertReviewedRegexImplementation(input, group);
     const sourceProposal = proposalComponents.get(group.sourceComponentId);
     const generatedProposal = proposalComponents.get(group.generatedComponentId);
     const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
@@ -237,11 +248,22 @@ function builtinRegexReplacements(
     }
     const targetComponent = selectedTargets[0]!;
     if (group.selectedComponentId === targetComponent.id) continue;
+    assertReviewedRegexImplementation(input, group);
     if (!group.applicable || group.members.length !== 8) {
       throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
     }
 
     const targetUsesSource = targetComponent.id === group.sourceComponentId;
+    const implementation = {
+      sourceComponentId: group.selectedComponentId as
+        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
+          'sourceComponentId'
+        ],
+      targetComponentId: targetComponent.id as
+        NonNullable<WorkshopTavernBuiltinRegexChangeV1['implementation']>[
+          'targetComponentId'
+        ],
+    };
     const members = group.members.map((member) => {
       const sourceDefinition = definitions.get(member.sourceEntryId);
       const targetDefinition = definitions.get(
@@ -261,6 +283,7 @@ function builtinRegexReplacements(
         || targetDefinition.tavernRegex === undefined
         || !projection?.locator
         || !source
+        || member.enabled === null
         || member.currentContent === null
         || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
         || projection.locator.sourceName !== sourceDefinition.sourceBinding.sourceName
@@ -284,19 +307,137 @@ function builtinRegexReplacements(
           id: projection.locator.sourceId,
           scriptName: projection.locator.sourceName,
         },
-        initialContent: member.currentContent,
-        targetContent: targetObservable.content,
+        initial: {
+          enabled: member.enabled,
+          content: member.currentContent,
+        },
+        target: {
+          enabled: member.enabled,
+          content: targetObservable.content,
+        },
+        implementation,
       };
     });
-    replacements.push({
-      sourceComponentId: group.selectedComponentId as
-        WorkshopTavernBuiltinRegexReplacementV1['sourceComponentId'],
-      targetComponentId: targetComponent.id as
-        WorkshopTavernBuiltinRegexReplacementV1['targetComponentId'],
-      members,
-    });
+    changes.push(...members);
   }
-  return Object.freeze(replacements);
+  return Object.freeze(changes);
+}
+
+function createBuiltinCardChanges(
+  input: TavernPlanInput,
+  installedRegexIds: ReadonlyMap<string, string>,
+): Readonly<{
+  builtinRegexChanges: readonly WorkshopTavernBuiltinRegexChangeV1[];
+  primarySwitches: readonly WorkshopTavernApplyPlanV1['primarySwitches'][number][];
+}> {
+  if (input.binding.status !== 'exact') {
+    return planFailure('card-recognition-invalid');
+  }
+  const tavern = input.snapshot.tavern;
+  const definitions = new Map(input.binding.manifest.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const bindings = new Map(input.binding.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const proposals = new Map(input.proposal.components.map((component) => (
+    [component.id, component] as const
+  )));
+  const installedPhysicalRegexIds = new Set(installedRegexIds.values());
+  const builtinRegexChanges: WorkshopTavernBuiltinRegexChangeV1[] = [];
+  const primarySwitches: WorkshopTavernApplyPlanV1[
+    'primarySwitches'
+  ][number][] = [];
+  const sourceIds = new Set<string>();
+
+  for (const component of input.binding.manifest.components) {
+    const proposed = proposals.get(component.id);
+    if (!proposed) return planFailure('card-recognition-invalid');
+    const targets = new Map(proposed.entries.map((entry) => (
+      [entry.entryId, entry.enabled] as const
+    )));
+    for (const entryId of component.memberEntryIds) {
+      const binding = bindings.get(entryId);
+      if (binding?.implementation !== undefined) continue;
+      const targetEnabled = targets.get(entryId);
+      if (binding?.enabled === targetEnabled) continue;
+      if (
+        !binding
+        || binding.status !== 'exact'
+        || typeof binding.sourceIndex !== 'number'
+        || typeof binding.enabled !== 'boolean'
+        || typeof targetEnabled !== 'boolean'
+      ) {
+        return planFailure('card-recognition-invalid');
+      }
+
+      if (binding.kind === 'regex') {
+        const definition = definitions.get(entryId);
+        const projection = input.snapshot.projection.regexes[binding.sourceIndex];
+        const source = tavern?.regexSources[binding.sourceIndex];
+        const observable = projection?.contentIdentity.kind === 'tavern-observable'
+          ? projection.contentIdentity.value
+          : null;
+        if (
+          definition?.provenance !== 'source-backed'
+          || definition.kind !== 'regex'
+          || definition.sourceBinding.sourceType !== 'regex'
+          || !projection?.locator
+          || observable?.kind !== 'regex'
+          || !source
+          || projection.locator.sourceId !== definition.sourceBinding.sourceId
+          || projection.locator.sourceName !== definition.sourceBinding.sourceName
+          || installedPhysicalRegexIds.has(projection.locator.sourceId)
+          || sourceIds.has(source.sourceId)
+        ) {
+          return planFailure('builtin-regex-change-invalid');
+        }
+        sourceIds.add(source.sourceId);
+        builtinRegexChanges.push({
+          sourceId: source.sourceId,
+          sourceEntryId: entryId,
+          targetEntryId: entryId,
+          sourceIdentity: {
+            id: projection.locator.sourceId,
+            scriptName: projection.locator.sourceName,
+          },
+          initial: {
+            enabled: binding.enabled,
+            content: observable.content,
+          },
+          target: {
+            enabled: targetEnabled,
+            content: observable.content,
+          },
+          implementation: null,
+        });
+        continue;
+      }
+
+      const source = tavern?.worldbookSources[binding.sourceIndex];
+      if (
+        !source
+        || source.source !== 'primary'
+        || sourceIds.has(source.sourceId)
+      ) {
+        return planFailure('primary-switch-change-invalid');
+      }
+      sourceIds.add(source.sourceId);
+      primarySwitches.push({ sourceId: source.sourceId, enabled: targetEnabled });
+    }
+  }
+
+  const implementationChanges = withPlanFailureReason(
+    'builtin-regex-change-invalid',
+    () => builtinRegexImplementationChanges(input, installedRegexIds),
+  );
+  return Object.freeze({
+    builtinRegexChanges: Object.freeze([
+      ...builtinRegexChanges,
+      ...implementationChanges,
+    ]),
+    primarySwitches: Object.freeze(primarySwitches),
+  });
 }
 
 /**
@@ -307,14 +448,22 @@ function builtinRegexReplacements(
 export function createWorkshopTavernApplyPlanDraft(
   input: TavernPlanInput,
 ): WorkshopTavernApplyPlanWorkerResponseV1 {
-  if (
-    input.binding.status !== 'exact'
-    || input.closure.status !== 'complete'
-    || input.proposal.resolution.status !== 'resolved'
-  ) {
-    throw new TypeError('Workshop Tavern apply input is not complete');
+  if (input.binding.status !== 'exact') {
+    return planFailure('card-recognition-invalid');
   }
-  const installedRegexIds = currentRegexIds(input);
+  if (
+    input.proposal.resolution.status !== 'resolved'
+    && input.proposal.resolution.status !== 'unchecked'
+  ) {
+    return planFailure('proposal-plan-invalid');
+  }
+  if (input.closure.status !== 'complete') {
+    return planFailure('package-plan-invalid');
+  }
+  const installedRegexIds = withPlanFailureReason(
+    'card-recognition-invalid',
+    () => currentRegexIds(input),
+  );
 
   const indexPackages = new Map(input.index.packages.map((pkg) => [
     pkg.packageId,
@@ -330,7 +479,8 @@ export function createWorkshopTavernApplyPlanDraft(
   const releaseDocuments:
     WorkshopTavernApplyPlanWorkerResponseV1['releaseDocuments'][number][] = [];
 
-  for (const proposed of input.proposal.packages) {
+  withPlanFailureReason('package-plan-invalid', () => {
+    for (const proposed of input.proposal.packages) {
     if (
       proposed.version === null
       || proposed.artifactSha256 === null
@@ -444,58 +594,12 @@ export function createWorkshopTavernApplyPlanDraft(
         bytes: hydrated.canonicalBytes,
       });
     }
-  }
-
-  const proposalComponents = new Map(input.proposal.components.map(
-    (component) => [component.id, component],
-  ));
-  const primarySwitches: WorkshopTavernApplyPlanV1['primarySwitches'][number][]
-    = [];
-  const sourceIds = new Set<string>();
-  for (const component of input.binding.manifest.components) {
-    const proposed = proposalComponents.get(component.id);
-    if (!proposed) throw new TypeError('Workshop Tavern component is missing');
-    const enabledByEntryId = new Map(proposed.entries.map((entry) => [
-      entry.entryId,
-      entry.enabled,
-    ]));
-    for (const entryId of component.memberEntryIds) {
-      const binding = input.binding.entries.find(
-        (candidate) => candidate.entryId === entryId,
-      );
-      const enabled = enabledByEntryId.get(entryId);
-      if (binding?.implementation !== undefined) continue;
-      if (
-        !binding
-        || binding.kind === 'regex'
-        || binding.status !== 'exact'
-        || typeof binding.sourceIndex !== 'number'
-        || typeof binding.enabled !== 'boolean'
-        || typeof enabled !== 'boolean'
-      ) {
-        throw new TypeError('Workshop Tavern primary switch is not exact');
-      }
-      if (binding.enabled !== enabled) {
-        const source = input.snapshot.tavern?.worldbookSources[
-          binding.sourceIndex
-        ];
-        if (
-          !source
-          || source.source !== 'primary'
-          || sourceIds.has(source.sourceId)
-        ) {
-          throw new TypeError('Workshop Tavern primary switch is not exact');
-        }
-        sourceIds.add(source.sourceId);
-        primarySwitches.push({
-          sourceId: source.sourceId,
-          enabled,
-        });
-      }
     }
-  }
+  });
 
-  const plan = workshopTavernApplyPlanSchemaV1.parse({
+  const cardChanges = createBuiltinCardChanges(input, installedRegexIds);
+  const plan = withPlanFailureReason('plan-contract-invalid', () => (
+    workshopTavernApplyPlanSchemaV1.parse({
     snapshotId: input.snapshotId,
     registry: {
       trustDomain: input.descriptor.trustDomain,
@@ -505,16 +609,19 @@ export function createWorkshopTavernApplyPlanDraft(
     packages,
     worldbookEntries,
     regexes,
-    builtinRegexReplacements: builtinRegexReplacements(input, installedRegexIds),
-    primarySwitches,
-  });
+    builtinRegexChanges: cardChanges.builtinRegexChanges,
+    primarySwitches: cardChanges.primarySwitches,
+    })
+  ));
 
-  return workshopTavernApplyPlanWorkerResponseSchemaV1.parse({
+  return withPlanFailureReason('plan-contract-invalid', () => (
+    workshopTavernApplyPlanWorkerResponseSchemaV1.parse({
     source: 'daoyuan-workshop-tavern-apply-worker',
     type: 'apply-plan',
     requestId: input.requestId,
     sessionRevision: input.sessionRevision,
     plan,
     releaseDocuments,
-  });
+    })
+  ));
 }
