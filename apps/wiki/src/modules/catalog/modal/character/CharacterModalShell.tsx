@@ -267,7 +267,7 @@ function CharacterModalShellContent({
   const portrait = characterPrimaryPortraitFor(character, portraitState.activeVariant, 0);
   const sharePortraitVariant = portraitState.explicitVariant;
   const startPortraitThumbnailPrefetch = useEffectEvent(() => (
-    prefetchCharacterPortraitThumbnails(character.portraits, portrait?.url)
+    prefetchCharacterPortraitThumbnails(character.portraits)
   ));
   useEffect(() => {
     return startPortraitThumbnailPrefetch();

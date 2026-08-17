@@ -4,11 +4,8 @@ import { type AnimationEvent, type CSSProperties, useEffect, useLayoutEffect, us
 import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
-import {
-  getImageRequest,
-  Image,
-  progressiveImageThumbnailDimensions,
-} from '@/platform/image/client';
+import { Image } from '@/platform/image/client';
+import { resolvePortraitPreviewImage } from './portrait-preview-image';
 
 const MAX_VISIBLE_PORTRAITS = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_PORTRAITS / 2);
@@ -164,13 +161,8 @@ export function ModalPortraitPreview({
           <div ref={railRef} className="c-modal-portrait-preview__rail">
             {visiblePortraits.map((portrait, offset) => {
               const portraitIndex = startIndex + offset;
-              const dimensions = progressiveImageThumbnailDimensions(portrait);
-              if (!dimensions) return null;
-
-              const resourceUrl = getImageRequest({
-                src: portrait.url,
-                ...dimensions,
-              }).src;
+              const previewImage = resolvePortraitPreviewImage(portrait);
+              if (!previewImage) return null;
               const distance = Math.abs(portraitIndex - previewIndex);
 
               return (
@@ -190,8 +182,9 @@ export function ModalPortraitPreview({
                 >
                   <Image
                     data-testid="modal-portrait-preview-image"
-                    {...dimensions}
-                    src={resourceUrl}
+                    width={previewImage.width}
+                    height={previewImage.height}
+                    src={previewImage.resourceUrl}
                     alt=""
                     className="c-modal-portrait-preview__image"
                     placeholder="blur"
@@ -201,8 +194,8 @@ export function ModalPortraitPreview({
                     decoding="async"
                     onLoad={(event) => {
                       recordDecodedImageHandoff(
-                        portrait.url,
-                        event.currentTarget.currentSrc || resourceUrl,
+                        previewImage.sourceUrl,
+                        event.currentTarget.currentSrc || previewImage.resourceUrl,
                       );
                     }}
                   />
