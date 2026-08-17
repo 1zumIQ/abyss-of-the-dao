@@ -34,6 +34,9 @@ const ADDED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.added';
 const REMOVED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.removed';
 const MISSING_ID = 'dlc:daoyuan.missing';
 const CONTEXT_ID = 'dlc:daoyuan.context';
+const LEGACY_INJECTION_ID = 'daoyuan.regex.legacy_character_injection';
+const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
+const CHARACTER_PACKAGE_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.characters';
 const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
 
@@ -236,6 +239,95 @@ function dependencyChainIndex(): VerifiedPinnedRegistryIndexV1 {
   });
 }
 
+function characterImplementationState(
+  selected: 'legacy' | 'workshop',
+): LocalPreviewProposalStateV1 {
+  const actualComponents = [
+    { id: CORE_ID, required: true, enabled: true },
+    { id: LEGACY_INJECTION_ID, required: false, enabled: true },
+    { id: WORKSHOP_INJECTION_ID, required: false, enabled: false },
+  ].map((component) => ({
+    kind: 'component' as const,
+    version: '5.3.0',
+    entries: [],
+    diagnostics: [],
+    ...component,
+  }));
+  const proposedComponents = actualComponents.map(({ diagnostics: _diagnostics, ...component }) => ({
+    ...component,
+    enabled: component.id === LEGACY_INJECTION_ID
+      ? selected === 'legacy'
+      : component.id === WORKSHOP_INJECTION_ID
+        ? selected === 'workshop'
+        : component.enabled,
+  }));
+  return deepFreezeLocalPreviewValue({
+    actual: {
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+      cardContext: 'exact',
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'e'.repeat(64)}`,
+      closureStatus: 'complete',
+      components: actualComponents,
+      packages: [],
+      diagnostics: [],
+    },
+    components: proposedComponents,
+    packages: selected === 'workshop' ? [{
+      kind: 'package',
+      id: CHARACTER_PACKAGE_ID,
+      packageType: 'mod',
+      version: '1.0.0',
+      artifactSha256: 'c'.repeat(64),
+      availability: 'available',
+      enabled: true,
+      entries: [],
+      provenance: 'user',
+    }] : [],
+    hardPins: [],
+    hardExclusions: [],
+    resolution: {
+      status: 'resolved',
+      diagnosticCodes: [],
+      incompleteReason: null,
+    },
+    sessionRevision: 0,
+    usedActionIds: [],
+    undoStack: [],
+  }) as LocalPreviewProposalStateV1;
+}
+
+function characterImplementationIndex(): VerifiedPinnedRegistryIndexV1 {
+  return pinIndexFixture({
+    cardManifests: [{
+      coreVersion: '5.3.0',
+      components: [{
+        id: CORE_ID,
+        displayName: '道源核心',
+        dependencies: {},
+        conflicts: {},
+      }, {
+        id: LEGACY_INJECTION_ID,
+        displayName: '原版角色池注入',
+        dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
+        conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
+      }, {
+        id: WORKSHOP_INJECTION_ID,
+        displayName: 'Workshop 角色池注入',
+        dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
+        conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
+      }],
+    }],
+    packages: [{
+      packageId: CHARACTER_PACKAGE_ID,
+      availability: 'available',
+      releases: [release('1.0.0', {
+        [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0',
+      })],
+    }],
+  });
+}
+
 function cyclicRangeIndex(): VerifiedPinnedRegistryIndexV1 {
   const current = verifiedIndex();
   return pinIndexFixture({
@@ -350,33 +442,74 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
-  it('keeps the dependency graph empty when no active package anchors it', () => {
-    const baseline = state();
-    const proposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      actual: { ...baseline.actual!, packages: [] },
-      packages: [],
-      hardPins: [],
-      hardExclusions: [],
-    }) as LocalPreviewProposalStateV1;
+  it('keeps active card components visible without a package and folds inactive alternatives', () => {
+    const proposal = characterImplementationState('legacy');
     const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
-      registryIndex: verifiedIndex(),
+      registryIndex: characterImplementationIndex(),
     });
 
-    expect(graph.nodes).toEqual([]);
-    expect(graph.edges).toEqual([]);
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual([
+      CORE_ID,
+      LEGACY_INJECTION_ID,
+    ]);
+    expect(graph.nodes.find(({ ownerId }) => (
+      ownerId === WORKSHOP_INJECTION_ID
+    ))).toBeUndefined();
+    expect(graph).toHaveProperty('inactiveComponents', [expect.objectContaining({
+      ownerId: WORKSHOP_INJECTION_ID,
+      title: 'Workshop 角色池注入',
+    })]);
+    expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual([
+      `dependency:component:${LEGACY_INJECTION_ID}->component:${CORE_ID}`,
+    ]);
     expect(graph.unresolvedRelations).toEqual([]);
     expect(graph.summary).toMatchObject({
-      nodeCount: 0,
-      edgeCount: 0,
+      nodeCount: 2,
+      edgeCount: 1,
       unresolvedRelations: 0,
     });
   });
 
-  it('keeps an active package root without pulling in conflict-only components', () => {
+  it('shows only the proposed Workshop implementation after a package selects it', () => {
+    const proposal = characterImplementationState('workshop');
+    const diff = createLocalPreviewDiffV1(proposal);
+    const registryIndex = characterImplementationIndex();
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff,
+      verdict,
+      registryIndex,
+    });
+
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual(expect.arrayContaining([
+      CORE_ID,
+      WORKSHOP_INJECTION_ID,
+      CHARACTER_PACKAGE_ID,
+    ]));
+    expect(graph.nodes.find(({ ownerId }) => (
+      ownerId === LEGACY_INJECTION_ID
+    ))).toBeUndefined();
+    expect(graph).toHaveProperty('inactiveComponents', [expect.objectContaining({
+      ownerId: LEGACY_INJECTION_ID,
+      title: '原版角色池注入',
+    })]);
+    expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
+      `dependency:package:${CHARACTER_PACKAGE_ID}->component:${WORKSHOP_INJECTION_ID}`,
+      `dependency:component:${WORKSHOP_INJECTION_ID}->component:${CORE_ID}`,
+    ]));
+    expect(createLocalPreviewUnifiedDiffViewModelV1({
+      diff,
+      graph,
+      registryIndex,
+    }).groups.flatMap(({ items }) => items).find(({ ownerId }) => (
+      ownerId === LEGACY_INJECTION_ID
+    ))).toMatchObject({ title: '原版角色池注入' });
+  });
+
+  it('keeps active component and package roots with conflicts between visible endpoints', () => {
     const baseline = contextState('pending');
     const proposal = deepFreezeLocalPreviewValue({
       ...baseline,
@@ -417,8 +550,15 @@ describe('local preview UI view models', () => {
       registryIndex,
     });
 
-    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual([CONTEXT_ID]);
-    expect(graph.edges).toEqual([]);
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual([
+      CORE_ID,
+      CONTEXT_ID,
+    ]);
+    expect(graph.edges).toEqual([
+      expect.objectContaining({
+        edgeId: `conflict:component:${CORE_ID}<->package:${CONTEXT_ID}`,
+      }),
+    ]);
   });
 
   it('keeps transitive CardComponent dependencies of an active package', () => {
@@ -474,7 +614,7 @@ describe('local preview UI view models', () => {
     });
   });
 
-  it('builds one deterministic union graph with readable non-color states', () => {
+  it('builds one deterministic proposed-selected graph with readable non-color states', () => {
     const proposal = state();
     const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
@@ -492,11 +632,7 @@ describe('local preview UI view models', () => {
       statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
       statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
     });
-    expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toMatchObject({
-      membership: { actual: true, proposed: false },
-      change: 'removed',
-      statusTokens: expect.arrayContaining(['actual', 'removed']),
-    });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toBeUndefined();
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
       versions: { actual: '1.0.0', proposed: '2.0.0' },
       change: 'version-changed',
@@ -505,6 +641,9 @@ describe('local preview UI view models', () => {
       blocked: true,
     });
     expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
+    expect(graph.inactiveComponents).toEqual([
+      expect.objectContaining({ ownerId: OPTIONAL_ID, title: '可选组件' }),
+    ]);
     expect(graph.edges.some(({ kind, attention }) => (
       kind === 'conflict' && attention === 'conflict'
     ))).toBe(true);

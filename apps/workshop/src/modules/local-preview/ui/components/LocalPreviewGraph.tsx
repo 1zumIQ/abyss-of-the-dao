@@ -27,6 +27,7 @@ import {
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphInactiveComponentV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
@@ -110,6 +111,33 @@ function validSelection(
     return selection;
   }
   return null;
+}
+
+function LocalPreviewInactiveComponents({
+  components,
+}: Readonly<{
+  components: readonly LocalPreviewGraphInactiveComponentV1[];
+}>) {
+  if (components.length === 0) return null;
+  return (
+    <details
+      aria-label="未启用组件"
+      className={styles.previewGraph__inactiveComponents}
+    >
+      <summary>
+        <span>未启用组件</span>
+        <Badge variant="outline">{components.length}</Badge>
+      </summary>
+      <ul aria-label="未启用组件列表">
+        {components.map((component) => (
+          <li key={component.nodeId}>
+            <span>{component.title}</span>
+            <small>v{component.version}</small>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 function LocalPreviewGraphCanvas({
@@ -282,6 +310,7 @@ function LocalPreviewGraphCanvas({
             </ControlButton>
           </Controls>
         </ReactFlow>
+        <LocalPreviewInactiveComponents components={graph.inactiveComponents} />
       </div>
     </>
   );
@@ -305,6 +334,16 @@ function LocalPreviewGraphLinearSummary({
           <li key={relation.relationId}>{relation.accessibleText}</li>
         ))}
       </ul>
+      {graph.inactiveComponents.length > 0 ? (
+        <>
+          <h4>未启用组件</h4>
+          <ul>
+            {graph.inactiveComponents.map((component) => (
+              <li key={component.nodeId}>{component.accessibleText}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -357,8 +396,9 @@ export function LocalPreviewGraph({
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
-          <h3>暂无内容</h3>
-          <p>加入扩展后，这里会显示它与当前配置之间的依赖关系。</p>
+          <h3>暂无有效依赖</h3>
+          <p>当前配置中没有已启用的依赖内容。</p>
+          <LocalPreviewInactiveComponents components={graph.inactiveComponents} />
         </div>
       ) : (
         <ReactFlowProvider>

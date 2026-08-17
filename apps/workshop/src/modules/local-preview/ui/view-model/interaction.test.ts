@@ -87,6 +87,7 @@ function graph(
     }],
     edges: [],
     unresolvedRelations: [],
+    inactiveComponents: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,

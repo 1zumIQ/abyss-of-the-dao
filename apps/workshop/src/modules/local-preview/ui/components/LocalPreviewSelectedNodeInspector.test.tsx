@@ -44,6 +44,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
     }],
     edges: [],
     unresolvedRelations: [],
+    inactiveComponents: [],
     verdict: {
       status: 'no-verdict',
       verdict: null,

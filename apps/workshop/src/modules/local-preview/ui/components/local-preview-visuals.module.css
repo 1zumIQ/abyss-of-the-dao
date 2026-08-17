@@ -151,6 +151,72 @@
   background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
 }
 
+.previewGraph__inactiveComponents {
+  position: absolute;
+  z-index: 6;
+  inset-block-end: var(--space-2);
+  inset-inline-start: var(--space-2);
+  width: min(20rem, calc(100% - 2 * var(--space-4)));
+  overflow: hidden;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel-raised) 94%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+
+.previewGraph__inactiveComponents summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.previewGraph__inactiveComponents[open] summary {
+  border-block-end: 0.0625rem solid var(--line);
+}
+
+.previewGraph__inactiveComponents ul {
+  display: grid;
+  max-height: min(12rem, 32dvh);
+  gap: var(--space-1);
+  padding: var(--space-2);
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.previewGraph__inactiveComponents li {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel-soft);
+  font-size: var(--text-xs);
+}
+
+.previewGraph__inactiveComponents li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewGraph__inactiveComponents li small {
+  flex: none;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
 .previewGraph__empty,
 .unifiedDiff__empty {
   display: grid;
@@ -162,6 +228,10 @@
   border: 0.0625rem dashed var(--line-strong);
   border-radius: var(--radius-lg);
   text-align: center;
+}
+
+.previewGraph__empty {
+  position: relative;
 }
 
 .previewGraph__empty h3,
