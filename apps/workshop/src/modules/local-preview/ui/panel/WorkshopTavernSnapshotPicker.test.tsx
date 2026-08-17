@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -75,6 +81,21 @@ function createPreview(
       cancelTavernPrepared: vi.fn(async () => undefined),
     },
   } as unknown as WorkshopPreviewContextValue;
+}
+
+function createApplicablePreview(): WorkshopPreviewContextValue {
+  const preview = createPreview(undefined, true);
+  return {
+    ...preview,
+    state: {
+      ...preview.state,
+      analysis: {
+        status: 'verdict',
+        verdict: 'valid',
+        reason: null,
+      },
+    },
+  } as WorkshopPreviewContextValue;
 }
 
 function renderPicker(preview: WorkshopPreviewContextValue) {
@@ -189,5 +210,50 @@ describe('WorkshopTavernSnapshotPicker', () => {
       .toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tavern 当前角色' }))
       .not.toBeInTheDocument();
+  });
+
+  it('keeps the highlighted Tavern apply flow at the end of the preview actions', async () => {
+    testState.bridge = createBridge(vi.fn());
+    const preview = createApplicablePreview();
+    vi.spyOn(preview.actions, 'prepareTavernApply').mockResolvedValue({
+      snapshotId: 'snapshot_0123456789',
+      previewId: 'preview_0123456789',
+      planHash: 'a'.repeat(64),
+    });
+
+    render(
+      <WorkshopTavernSnapshotPicker preview={preview}>
+        {({ action, details, previewAction }) => (
+          <>
+            <div aria-label="预览页头操作">
+              {action}
+              {previewAction}
+            </div>
+            <div aria-label="预览状态">{details}</div>
+          </>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    const headerActions = screen.getByLabelText('预览页头操作');
+    expect(within(headerActions).getAllByRole('button').map((button) => (
+      button.textContent
+    ))).toEqual(['重新加载', '准备应用到 Tavern']);
+    expect(screen.queryByRole('region', { name: 'Tavern 应用状态' }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(within(headerActions).getByRole('button', {
+      name: '准备应用到 Tavern',
+    }));
+
+    await waitFor(() => {
+      expect(within(headerActions).getAllByRole('button').map((button) => (
+        button.textContent
+      ))).toEqual(['重新加载', '取消', '确认应用']);
+    });
+    expect(within(headerActions).getAllByRole('button').at(-1))
+      .toHaveAccessibleName('确认应用');
+    expect(screen.getByRole('region', { name: 'Tavern 应用状态' }))
+      .toHaveTextContent('已锁定本次预览');
   });
 });

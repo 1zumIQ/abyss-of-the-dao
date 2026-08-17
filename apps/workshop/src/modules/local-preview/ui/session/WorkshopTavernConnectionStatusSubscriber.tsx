@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { useThemeMode } from '@daoyuan/ui/theme';
+
 import {
   getBrowserWorkshopTavernBridgeClient,
 } from '@/modules/local-preview/client/tavern-bridge';
@@ -22,6 +24,13 @@ export function WorkshopTavernConnectionStatusSubscriber() {
     bridge.getSnapshot,
     bridge.getServerSnapshot,
   );
+  const { setMode: setThemeMode } = useThemeMode();
+  const inheritedTheme = state.status === 'ready' ? state.theme : undefined;
+  useEffect(() => {
+    if (inheritedTheme) {
+      setThemeMode(inheritedTheme);
+    }
+  }, [inheritedTheme, setThemeMode]);
   const dismissible = state.status === 'ready' || state.status === 'invalidated'
     ? state.dismissible
     : undefined;

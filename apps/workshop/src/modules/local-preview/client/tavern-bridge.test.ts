@@ -103,6 +103,17 @@ function modalState(
   });
 }
 
+function theme(themeMode: 'light' | 'dark', actionId = 'connect_0123456789') {
+  return workshopTavernHostMessageCodec.encode({
+    source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+    type: 'theme',
+    actionId,
+    theme: themeMode,
+  });
+}
+
 function snapshot(actionId: string) {
   const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
     snapshotId: 'snapshot_0123456789',
@@ -238,6 +249,47 @@ describe('Workshop Tavern iframe bridge', () => {
         actionId: 'connect_0123456789',
         capabilities: { pageOwnedChrome: true },
       });
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('publishes trusted host theme changes without reconnecting', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    channel.port2.postMessage(theme('light'));
+    await vi.waitFor(() => {
+      expect(bridge.getSnapshot()).toMatchObject({
+        status: 'ready',
+        theme: 'light',
+      });
+    });
+
+    channel.port2.postMessage(theme('dark'));
+    await vi.waitFor(() => {
+      expect(bridge.getSnapshot()).toMatchObject({
+        status: 'ready',
+        theme: 'dark',
+      });
+    });
+
     disconnect();
     channel.port2.close();
   });

@@ -9,6 +9,7 @@ import {
   type WorkshopTavernFailureDiagnosticV1,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
 import {
   cancelGlobalTimeout,
@@ -27,6 +28,7 @@ export type WorkshopTavernBridgeState =
     releaseId: string;
     generation: number;
     dismissible: boolean;
+    theme?: EmbedTheme;
   }>
   | Readonly<{
     status: 'failed';
@@ -198,6 +200,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           state.releaseId === next.releaseId
           && state.generation === next.generation
           && state.dismissible === next.dismissible
+          && state.theme === next.theme
         )
       )
       && (
@@ -347,6 +350,14 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         reason: message.reason,
         dismissible: modalControl?.dismissible ?? false,
       });
+      return;
+    }
+    if (message.type === 'theme') {
+      if (message.actionId !== active.attemptId) {
+        failConnection();
+        return;
+      }
+      publish({ ...state, theme: message.theme });
       return;
     }
     if (message.type === 'modal-state') {

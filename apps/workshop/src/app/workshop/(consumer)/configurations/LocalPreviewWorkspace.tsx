@@ -61,21 +61,22 @@ function LocalPreviewPageHeader({
 }
 
 /**
- * Both deployment surfaces yield the same two slots: the header action
- * (Tavern bridge capture / local JSON file trigger) and a slim setup-bar
- * strip (apply actions / file status). Rendering stays uniform regardless
- * of which picker is driving the session.
+ * Both deployment surfaces share the capture/file action and setup status
+ * slots. Tavern can additionally supply a trailing primary preview action,
+ * keeping its apply flow beside the other page-level preview controls.
  */
 function LocalPreviewWorkspaceLayout({
   headerAction,
   mobileAction,
   preview,
+  previewAction,
   selection,
   setup,
 }: Readonly<{
   headerAction?: ReactNode;
   mobileAction?: ReactNode;
   preview: WorkshopPreviewContextValue;
+  previewAction?: ReactNode;
   selection: EphemeralWorkshopPreviewFileSelection;
   setup?: ReactNode;
 }>) {
@@ -100,6 +101,7 @@ function LocalPreviewWorkspaceLayout({
               onRepairFeedback={repairFeedback.report}
               preview={preview}
             />
+            {previewAction}
           </>
         )}
       />
@@ -183,15 +185,18 @@ export function LocalPreviewWorkspaceView({
     action,
     details,
     mobileAction,
+    previewAction,
   }: Readonly<{
     action: ReactNode;
     details: ReactNode;
     mobileAction: ReactNode;
+    previewAction?: ReactNode;
   }>) => (
     <LocalPreviewWorkspaceLayout
       headerAction={action}
       mobileAction={mobileAction}
       preview={preview}
+      previewAction={previewAction}
       selection={selection}
       setup={details}
     />

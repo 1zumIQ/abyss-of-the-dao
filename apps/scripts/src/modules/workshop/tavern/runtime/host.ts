@@ -4,10 +4,15 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  withEmbedThemeQuery,
+  type EmbedTheme,
+} from '@daoyuan/catalog/embed/protocol/theme';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { WorkshopTavernController } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
+import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_HOST_API_KEY,
@@ -81,6 +86,8 @@ type HostState = {
   bridge: unknown;
   deferredBridge: DeferredBridge | null;
   lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
+  theme: EmbedTheme;
+  stopThemeObserver: (() => void) | null;
 };
 
 type WorkshopTavernLifecycleBridge = Readonly<{
@@ -162,6 +169,14 @@ function ensureStyles(document: Document): void {
       box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 25%);
       cursor: pointer;
       font: inherit;
+    }
+    .daoyuan-workshop-host-button[data-theme='light'],
+    .daoyuan-workshop-host-modal[data-theme='light'] {
+      color-scheme: light;
+    }
+    .daoyuan-workshop-host-button[data-theme='dark'],
+    .daoyuan-workshop-host-modal[data-theme='dark'] {
+      color-scheme: dark;
     }
     .daoyuan-workshop-host-modal {
       position: fixed;
@@ -248,6 +263,7 @@ function createModal(document: Document, state: HostState): ModalElements {
   const root = document.createElement('div');
   root.id = WORKSHOP_TAVERN_MODAL_ID;
   root.className = 'daoyuan-workshop-host-modal';
+  root.dataset.theme = state.theme;
   root.hidden = true;
 
   const dialog = document.createElement('div');
@@ -352,6 +368,7 @@ function ensureButton(document: Document, state: HostState): HTMLButtonElement {
   button.id = WORKSHOP_TAVERN_BUTTON_ID;
   button.type = 'button';
   button.className = 'daoyuan-workshop-host-button';
+  button.dataset.theme = state.theme;
   button.textContent = 'Workshop';
   button.addEventListener('click', () => {
     state.opener = button;
@@ -446,6 +463,32 @@ function postModalState(state: HostState): void {
   } catch {
     failConnection(state, session);
   }
+}
+
+function postTheme(state: HostState): void {
+  const session = state.active;
+  const attempt = session?.attempt;
+  if (!session || !attempt || session.phase !== 'handshake-confirmed') return;
+  try {
+    attempt.port.postMessage(workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId: attempt.channelId,
+      sessionNonce: attempt.sessionNonce,
+      type: 'theme',
+      actionId: attempt.attemptId,
+      theme: state.theme,
+    }));
+  } catch {
+    failConnection(state, session);
+  }
+}
+
+function applyHostTheme(state: HostState, theme: EmbedTheme): void {
+  state.theme = theme;
+  state.modal?.root.setAttribute('data-theme', theme);
+  document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.setAttribute('data-theme', theme);
+  state.active?.iframe.setAttribute('data-theme', theme);
+  postTheme(state);
 }
 
 function updateDismissibilityControls(
@@ -779,6 +822,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       session.deadlineTimer = null;
       if (state.modal) revealFrame(state.modal, session.iframe);
       postModalState(state);
+      postTheme(state);
       return;
     }
     if (update === 'recovered-terminal') {
@@ -907,6 +951,7 @@ function startSession(state: HostState): void {
   iframe.title = 'DaoYuan Workshop';
   iframe.referrerPolicy = 'no-referrer';
   iframe.allow = 'clipboard-write; storage-access';
+  iframe.dataset.theme = state.theme;
   isolateFrame(iframe);
 
   const session: ActiveSession = {
@@ -934,8 +979,10 @@ function startSession(state: HostState): void {
   iframe.addEventListener('error', () => failConnection(state, session), {
     once: true,
   });
-  iframe.src = `${state.registration.workshopOrigin}`
-    + '/workshop/configurations?tavernSurface=1';
+  iframe.src = withEmbedThemeQuery(
+    `${state.registration.workshopOrigin}/workshop/configurations?tavernSurface=1`,
+    state.theme,
+  );
   modal.frameSlot.replaceChildren(iframe);
 }
 
@@ -943,6 +990,7 @@ function createApi(
   initial: WorkshopTavernRuntimeRegistration,
   publicKeyRegistry: unknown,
 ): WorkshopTavernHostApi {
+  const themeObserver = getHostThemeObserver(document);
   const state: HostState = {
     registration: normalizeRegistration(initial),
     publicKeyRegistry,
@@ -955,10 +1003,27 @@ function createApi(
     bridge: undefined,
     deferredBridge: null,
     lifecycleListener: null,
+    theme: themeObserver.getTheme(),
+    stopThemeObserver: null,
   };
+
+  const ensureThemeObservation = (): void => {
+    if (state.stopThemeObserver !== null) return;
+    state.stopThemeObserver = themeObserver.subscribe((theme) => {
+      applyHostTheme(state, theme);
+    });
+    applyHostTheme(state, themeObserver.getTheme());
+  };
+
+  const stopThemeObservation = (): void => {
+    state.stopThemeObserver?.();
+    state.stopThemeObserver = null;
+  };
+
   ensureStyles(document);
   ensureButton(document, state);
   ensureLifecycleListener(state);
+  ensureThemeObservation();
 
   return Object.freeze({
     registerBridge(registration: WorkshopTavernRuntimeRegistration): void {
@@ -978,6 +1043,7 @@ function createApi(
       ensureStyles(document);
       ensureButton(document, state);
       ensureLifecycleListener(state);
+      ensureThemeObservation();
       const mutation = state.mutation;
       if (mutation !== null) {
         state.deferredBridge = Object.freeze({ bridge });
@@ -1007,6 +1073,7 @@ function createApi(
       state.modal?.root.remove();
       state.modal = null;
       removeLifecycleListener(state);
+      stopThemeObservation();
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },

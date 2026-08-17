@@ -244,6 +244,7 @@ afterEach(() => {
   document.getElementById(buttonId)?.remove();
   document.getElementById(modalId)?.remove();
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
+  document.documentElement.removeAttribute('data-theme');
   delete (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_HOST_API_KEY
   ];
@@ -253,6 +254,41 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern parent host', () => {
+  it('inherits the host theme for the modal, frame URL, and live session', async () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    try {
+      document.documentElement.dataset.theme = 'light';
+      installBridge();
+      installWorkshopTavernHost(registration('release-1'));
+
+      const button = document.getElementById(buttonId)!;
+      expect(button.getAttribute('data-theme')).toBe('light');
+      button.click();
+      const modalBeforeConnection = document.getElementById(modalId)!;
+      const frameBeforeConnection = modalBeforeConnection.querySelector('iframe')!;
+      expect(modalBeforeConnection.getAttribute('data-theme')).toBe('light');
+      expect(new URL(frameBeforeConnection.src).searchParams.get('theme')).toBe('light');
+
+      const { modal, childPort } = await connectOpenModal();
+      const receivedThemes: string[] = [];
+      childPort.addEventListener('message', (event) => {
+        const decoded = workshopTavernHostMessageCodec.decode(
+          (event as MessageEvent<unknown>).data,
+        ).data;
+        if (decoded.type === 'theme') receivedThemes.push(decoded.theme);
+      });
+
+      document.documentElement.dataset.theme = 'dark';
+      await vi.waitFor(() => {
+        expect(modal.getAttribute('data-theme')).toBe('dark');
+        expect(receivedThemes).toContain('dark');
+      });
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
   it('isolates the frame behind compact host recovery until ready', () => {
     const originalMessageChannel = globalThis.MessageChannel;
     Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
@@ -630,8 +666,9 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('keeps one button across repeated bootstrap registration', () => {
+  it('restores the singleton UI and theme inheritance after reinstall', async () => {
     installBridge();
+    document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
     const second = installWorkshopTavernHost(registration('release-2'));
 
@@ -642,6 +679,16 @@ describe('Workshop Tavern parent host', () => {
     expect(document.getElementById(buttonId)).toBeNull();
     first.registerBridge(registration('release-3'));
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
+
+    document.documentElement.dataset.theme = 'dark';
+    await vi.waitFor(() => {
+      expect(document.getElementById(buttonId)?.getAttribute('data-theme'))
+        .toBe('dark');
+    });
+
+    first.open();
+    const frame = document.getElementById(modalId)?.querySelector('iframe');
+    expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
   });
 
   it('keeps the loaded controller identity across bootstrap hot reload', () => {
