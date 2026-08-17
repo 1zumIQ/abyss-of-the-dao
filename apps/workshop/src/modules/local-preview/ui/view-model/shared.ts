@@ -1,4 +1,7 @@
-import { deepFreezeLocalPreviewValue } from '@/modules/local-preview/domain';
+import {
+  deepFreezeLocalPreviewValue,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
 
 export type LocalPreviewViewModelNodeKindV1 = 'component' | 'package';
 
@@ -20,6 +23,25 @@ export function localPreviewViewModelNodeKey(
   id: string,
 ): string {
   return `${kind}\u0000${id}`;
+}
+
+export function localPreviewViewModelNodeTitle(
+  kind: LocalPreviewViewModelNodeKindV1,
+  ownerId: string,
+  version: string | null,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): string {
+  if (!index) return ownerId;
+  if (kind === 'component') {
+    return index.current.cardManifests
+      .find(({ coreVersion }) => coreVersion === version)
+      ?.components.find(({ id }) => id === ownerId)
+      ?.displayName ?? ownerId;
+  }
+  const pkg = index.current.packages.find(({ packageId }) => packageId === ownerId);
+  if (!pkg || pkg.availability !== 'available') return ownerId;
+  return pkg.releases.find(({ version: releaseVersion }) => releaseVersion === version)
+    ?.displayName ?? ownerId;
 }
 
 export function uniqueSortedViewModelText(
