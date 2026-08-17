@@ -441,7 +441,7 @@ function inactiveComponents(
         ownerId: node.ownerId,
         title,
         version: node.version,
-        accessibleText: `${title}，版本 ${node.version}，未启用`,
+        accessibleText: `${accessibleNodeTitle(node, index)}，版本 ${node.version}，未启用`,
       };
     });
 }
