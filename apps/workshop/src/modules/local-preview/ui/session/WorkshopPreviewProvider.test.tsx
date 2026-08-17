@@ -130,24 +130,26 @@ function createRespondingWorker() {
 
 function PreviewProbe({ location }: Readonly<{ location: string }>) {
   const preview = useWorkshopPreview();
+  const error = preview.actionError ?? preview.registry.error;
   return (
     <div>
       <output data-testid="location">{location}</output>
       <output data-testid="reason">{preview.state.analysis.reason}</output>
       <output data-testid="registry-source">
-        {preview.registrySnapshotSource ?? 'none'}
+        {preview.registry.source ?? 'none'}
       </output>
-      <output data-testid="error-code">{preview.error?.code ?? 'none'}</output>
-      <output data-testid="error-stage">{preview.error?.stage ?? 'none'}</output>
+      <output data-testid="registry-status">{preview.registry.status}</output>
+      <output data-testid="error-code">{error?.code ?? 'none'}</output>
+      <output data-testid="error-stage">{error?.stage ?? 'none'}</output>
       <output data-testid="error-retryable">
-        {preview.error?.retryable === undefined
+        {error?.retryable === undefined
           ? 'none'
-          : String(preview.error.retryable)}
+          : String(error.retryable)}
       </output>
       <button type="button" onClick={() => void preview.actions.start()}>
         start preview
       </button>
-      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+      {error ? <p role="alert">{error.message}</p> : null}
     </div>
   );
 }
@@ -166,7 +168,49 @@ function PreviewIntentProbe() {
       >
         add package
       </button>
-      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+      {preview.actionError ? (
+        <p role="alert">{preview.actionError.message}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function RegistryFailurePersistenceProbe() {
+  const preview = useWorkshopPreview();
+  return (
+    <div>
+      <button type="button" onClick={() => void preview.actions.start()}>
+        start unavailable registry
+      </button>
+      <button
+        type="button"
+        onClick={() => void preview.actions.importTavernSnapshot({
+          snapshotId: 'snapshot_after_registry_failure',
+          snapshotBytes: new Uint8Array([1]),
+        })}
+      >
+        import generic card
+      </button>
+      <button
+        type="button"
+        onClick={() => void preview.actions.setPackageIntent(
+          'dlc:daoyuan.failure',
+          { operation: 'add-unlocked' },
+        )}
+      >
+        run failing action
+      </button>
+      <output data-testid="registry-status">{preview.registry.status}</output>
+      {preview.registry.error ? (
+        <p data-testid="registry-error" role="alert">
+          {preview.registry.error.message}
+        </p>
+      ) : null}
+      {preview.actionError ? (
+        <p data-testid="action-error" role="alert">
+          {preview.actionError.message}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -185,7 +229,9 @@ function RepairOutcomeProbe() {
         repair preview
       </button>
       <output data-testid="repair-outcome">{outcome ?? 'none'}</output>
-      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+      {preview.actionError ? (
+        <p role="alert">{preview.actionError.message}</p>
+      ) : null}
     </div>
   );
 }
@@ -376,7 +422,7 @@ describe('Workshop preview React session boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        '暂时无法加载公开目录',
+        '公开目录暂时无法加载',
       );
     });
     expect(document.body).not.toHaveTextContent(privateDetail);
@@ -385,6 +431,153 @@ describe('Workshop preview React session boundary', () => {
     );
     expect(screen.getByTestId('error-stage')).toHaveTextContent('registry-load');
     expect(screen.getByTestId('error-retryable')).toHaveTextContent('true');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('仍可查看角色卡中的已安装内容');
+  });
+
+  it('keeps Registry unavailability after a successful generic card import', async () => {
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const session = createTestPreviewSessionPort({
+      start: async () => {
+        throw new WorkshopPreviewBootstrapError('registry-load', {
+          workerFailure: {
+            category: 'registry',
+            code: 'REGISTRY_INVALID',
+            stage: null,
+          },
+          registryFailureReason: 'INDEX_INTEGRITY_INVALID',
+        });
+      },
+      importTavernSnapshot,
+      setPackageIntent: async () => {
+        throw new WorkshopPreviewWorkerActionError({
+          category: 'resolver',
+          code: 'RESOLVER_FAILED',
+          stage: 'worker-runtime',
+        });
+      },
+      getRegistrySnapshotSource: () => null,
+    });
+    render(
+      <WorkshopPreviewSessionBoundary createSession={() => session}>
+        <RegistryFailurePersistenceProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'start unavailable registry',
+    }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+      '公开目录内容校验未通过',
+    ));
+    expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(WorkshopPreviewBootstrapError),
+      expect.objectContaining({
+        subsystem: 'registry',
+        errorProjection: expect.objectContaining({
+          code: 'REGISTRY_INVALID',
+          reason: 'INDEX_INTEGRITY_INVALID',
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'run failing action' }));
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(screen.getByTestId('registry-error')).toBeInTheDocument();
+    expect(screen.getByTestId('action-error')).toHaveTextContent(
+      '自动检查引擎运行异常',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
+    await waitFor(() => expect(importTavernSnapshot).toHaveBeenCalledOnce());
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByTestId('registry-error')).toHaveTextContent(
+      '公开目录内容校验未通过',
+    );
+    expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('registry-status')).toHaveTextContent('unavailable');
+  });
+
+  it('keeps a late Registry failure after a newer action succeeds', async () => {
+    let rejectStart!: (reason: unknown) => void;
+    const start = vi.fn(() => new Promise<typeof READY_STATE>((_resolve, reject) => {
+      rejectStart = reject;
+    }));
+    const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const session = createTestPreviewSessionPort({
+      start,
+      importTavernSnapshot,
+      getRegistrySnapshotSource: () => null,
+    });
+    render(
+      <WorkshopPreviewSessionBoundary createSession={() => session}>
+        <RegistryFailurePersistenceProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'start unavailable registry',
+    }));
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole('button', { name: 'import generic card' }));
+    await waitFor(() => expect(importTavernSnapshot).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      rejectStart(new WorkshopPreviewBootstrapError('registry-load', {
+        registryFailureReason: 'INDEX_INTEGRITY_INVALID',
+      }));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('registry-status'))
+      .toHaveTextContent('unavailable'));
+    expect(screen.getByTestId('registry-error')).toHaveTextContent(
+      '公开目录内容校验未通过',
+    );
+    expect(screen.queryByTestId('action-error')).not.toBeInTheDocument();
+  });
+
+  it('clears Registry unavailability only after an accepted retry', async () => {
+    let source: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
+    let attempts = 0;
+    const listeners = new Set<() => void>();
+    const session = createTestPreviewSessionPort({
+      getRegistrySnapshotSource: () => source,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      start: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new WorkshopPreviewBootstrapError('registry-load', {
+            workerFailure: {
+              category: 'registry',
+              code: 'REGISTRY_INVALID',
+              stage: null,
+            },
+            registryFailureReason: 'INDEX_INTEGRITY_INVALID',
+          });
+        }
+        source = 'current';
+        for (const listener of listeners) listener();
+        return READY_STATE;
+      },
+    });
+    render(
+      <WorkshopPreviewSessionBoundary createSession={() => session}>
+        <PreviewProbe location="retry" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+    await waitFor(() => expect(screen.getByTestId('registry-status'))
+      .toHaveTextContent('unavailable'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
+    await waitFor(() => expect(screen.getByTestId('registry-status'))
+      .toHaveTextContent('available'));
+    expect(screen.getByTestId('registry-source')).toHaveTextContent('current');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -427,8 +620,8 @@ describe('Workshop preview React session boundary', () => {
       'registry-load',
       'REGISTRY_LOAD_FAILED',
       true,
-      'check-incomplete',
-      '检查没有完成',
+      'registry-unavailable',
+      '公开目录暂时无法加载',
     ],
     [
       'worker-bootstrap',
@@ -473,7 +666,7 @@ describe('Workshop preview React session boundary', () => {
       expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({
-          subsystem: 'session',
+          subsystem: stage === 'registry-load' ? 'registry' : 'session',
           operation: 'local_preview_start',
           retryable,
           errorProjection: expect.objectContaining({

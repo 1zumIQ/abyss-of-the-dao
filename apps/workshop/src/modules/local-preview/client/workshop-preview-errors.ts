@@ -5,6 +5,9 @@ import type {
   WorkshopPreviewWorkerFailureV1,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
+import type {
+  WorkshopRegistrySnapshotFailureReason,
+} from '@/modules/registry/client';
 
 export const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
@@ -25,6 +28,11 @@ export type WorkshopPreviewBootstrapFailureCode =
     WorkshopPreviewBootstrapStage
   ];
 
+export type WorkshopPreviewBootstrapErrorOptions = Readonly<{
+  workerFailure?: WorkshopPreviewWorkerFailureV1 | null;
+  registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
+}>;
+
 const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
   'session-module-load': true,
   'session-create': true,
@@ -43,15 +51,19 @@ const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
 export class WorkshopPreviewBootstrapError extends Error {
   readonly code: WorkshopPreviewBootstrapFailureCode;
   readonly retryable: boolean;
+  readonly workerFailure: WorkshopPreviewWorkerFailureV1 | null;
+  readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
 
   constructor(
     readonly stage: WorkshopPreviewBootstrapStage,
-    readonly workerFailure: WorkshopPreviewWorkerFailureV1 | null = null,
+    options: WorkshopPreviewBootstrapErrorOptions = {},
   ) {
     super('Workshop preview bootstrap could not be completed');
     this.name = 'WorkshopPreviewBootstrapError';
     this.code = WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[stage];
     this.retryable = WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY[stage];
+    this.workerFailure = options.workerFailure ?? null;
+    this.registryFailureReason = options.registryFailureReason ?? null;
   }
 }
 
