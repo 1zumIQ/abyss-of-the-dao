@@ -111,6 +111,7 @@ export type WorkshopRebaselineMode = 'apply' | 'dry-run';
 
 export type WorkshopRebaselineCommand = Readonly<{
   mode: WorkshopRebaselineMode;
+  allowRegistryUnready: boolean;
 }>;
 
 export type WorkshopRebaselineLineage =
@@ -204,13 +205,23 @@ export function parseWorkshopRebaselineArguments(
     ? arguments_.slice(1)
     : arguments_;
   if (commandArguments.length === 0) {
-    return Object.freeze({ mode: 'dry-run' });
+    return Object.freeze({ mode: 'dry-run', allowRegistryUnready: false });
   }
   if (commandArguments.length === 1 && commandArguments[0] === '--apply') {
-    return Object.freeze({ mode: 'apply' });
+    return Object.freeze({ mode: 'apply', allowRegistryUnready: false });
+  }
+  if (
+    environment === 'production'
+    && commandArguments.length === 2
+    && commandArguments[0] === '--apply'
+    && commandArguments[1] === '--allow-registry-unready'
+  ) {
+    return Object.freeze({ mode: 'apply', allowRegistryUnready: true });
   }
   throw new Error(
-    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply]`,
+    `Usage: pnpm workshop:db:rebaseline:${environment} [--apply${
+      environment === 'production' ? ' [--allow-registry-unready]' : ''
+    }]`,
   );
 }
 
