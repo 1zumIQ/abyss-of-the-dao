@@ -5,16 +5,23 @@ import type {
   PortraitAsset,
 } from '@daoyuan/catalog/character/domain';
 import {
-  getImageRequest,
-  progressiveImageThumbnailDimensions,
-} from '@/platform/image/client';
-import {
   decodedImageHandoffFor,
   recordDecodedImageHandoff,
 } from '@daoyuan/ui/image/handoff';
+import { resolvePortraitPreviewImage } from './portrait-preview-image';
 
 const pendingThumbnails = new Map<string, HTMLImageElement>();
 const prefetchedThumbnails = new Set<string>();
+
+function isSameBrowserResource(
+  resourceUrl: string | undefined,
+  expectedResourceUrl: string,
+) {
+  if (!resourceUrl) return false;
+
+  return new URL(resourceUrl, window.location.href).href
+    === new URL(expectedResourceUrl, window.location.href).href;
+}
 
 function uniqueCharacterPortraits(portraits: CharacterPortraits) {
   const uniquePortraits = new Map<string, PortraitAsset>();
@@ -31,42 +38,40 @@ function uniqueCharacterPortraits(portraits: CharacterPortraits) {
 
 export function prefetchCharacterPortraitThumbnails(
   portraits: CharacterPortraits,
-  activeOriginalUrl?: string,
 ) {
   if (typeof window === 'undefined') return;
-  const activeUrl = activeOriginalUrl?.trim();
   const queue = Array.from(uniqueCharacterPortraits(portraits));
   let cancelled = false;
-  let current: { url: string; image: HTMLImageElement } | undefined;
+  let current: { resourceUrl: string; image: HTMLImageElement } | undefined;
 
   const startNextThumbnailPrefetch = () => {
     if (cancelled) return;
 
-    let next: PortraitAsset | undefined;
+    let next: ReturnType<typeof resolvePortraitPreviewImage>;
     while (!next && queue.length > 0) {
       const candidate = queue.shift()!;
-      const candidateUrl = candidate.url.trim();
+      const previewImage = resolvePortraitPreviewImage(candidate);
+      if (!previewImage) continue;
       if (
-        candidateUrl !== activeUrl
-        && !decodedImageHandoffFor(candidateUrl)
-        && !prefetchedThumbnails.has(candidateUrl)
-        && !pendingThumbnails.has(candidateUrl)
-        && progressiveImageThumbnailDimensions(candidate)
+        !isSameBrowserResource(
+          decodedImageHandoffFor(previewImage.sourceUrl),
+          previewImage.resourceUrl,
+        )
+        && !prefetchedThumbnails.has(previewImage.resourceUrl)
+        && !pendingThumbnails.has(previewImage.resourceUrl)
       ) {
-        next = candidate;
+        next = previewImage;
       }
     }
     if (!next) return;
 
-    const url = next.url.trim();
-    const dimensions = progressiveImageThumbnailDimensions(next)!;
+    const { sourceUrl, resourceUrl } = next;
     const image = new window.Image();
-    const request = getImageRequest({ src: url, ...dimensions });
     const settle = (loaded: boolean) => {
-      if (pendingThumbnails.get(url) !== image) return;
-      pendingThumbnails.delete(url);
+      if (pendingThumbnails.get(resourceUrl) !== image) return;
+      pendingThumbnails.delete(resourceUrl);
       current = undefined;
-      if (loaded) prefetchedThumbnails.add(url);
+      if (loaded) prefetchedThumbnails.add(resourceUrl);
       queueMicrotask(startNextThumbnailPrefetch);
     };
 
@@ -81,15 +86,15 @@ export function prefetchCharacterPortraitThumbnails(
             // A loaded thumbnail remains cacheable when eager decode is unavailable.
           }
         }
-        if (pendingThumbnails.get(url) !== image) return;
-        recordDecodedImageHandoff(url, image.currentSrc || image.src);
+        if (pendingThumbnails.get(resourceUrl) !== image) return;
+        recordDecodedImageHandoff(sourceUrl, image.currentSrc || image.src);
         settle(true);
       })();
     };
     image.onerror = () => settle(false);
-    current = { url, image };
-    pendingThumbnails.set(url, image);
-    image.src = request.src;
+    current = { resourceUrl, image };
+    pendingThumbnails.set(resourceUrl, image);
+    image.src = resourceUrl;
   };
 
   startNextThumbnailPrefetch();
@@ -98,9 +103,9 @@ export function prefetchCharacterPortraitThumbnails(
     cancelled = true;
     queue.length = 0;
     if (!current) return;
-    const { url, image } = current;
+    const { resourceUrl, image } = current;
     current = undefined;
-    if (pendingThumbnails.get(url) === image) pendingThumbnails.delete(url);
+    if (pendingThumbnails.get(resourceUrl) === image) pendingThumbnails.delete(resourceUrl);
     image.onload = null;
     image.onerror = null;
     image.src = '';

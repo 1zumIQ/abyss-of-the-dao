@@ -91,14 +91,66 @@ describe('character portrait thumbnail prefetch', () => {
     expect(createdImages).toHaveLength(1);
   });
 
-  it('skips portraits already available through the decoded handoff registry', () => {
+  it('prefetches every Preview resource when another decoded size exists', async () => {
     vi.stubGlobal('Image', FakeImage);
-    const recordedPortraitUrl = portraitUrl.replace('0123456789', 'recorded01');
+    const firstPortraitUrl = portraitUrl.replace('0123456789', '0a1b2c3d4e');
+    const secondPortraitUrl = portraitUrl.replace('0123456789', 'abcdef0123');
+    const thirdPortraitUrl = portraitUrl.replace('0123456789', '123456789a');
+    const recordedPortraits: CharacterPortraits = {
+      ...portraits,
+      default: [
+        { ...portraits.default[0]!, url: firstPortraitUrl },
+        { ...portraits.default[0]!, url: secondPortraitUrl },
+        { ...portraits.default[0]!, url: thirdPortraitUrl },
+      ],
+    };
+    const previewResources = recordedPortraits.default.map((portrait) => getImageRequest({
+      src: portrait.url,
+      width: 256,
+      height: 384,
+    }).src);
+    const otherDecodedResource = getImageRequest({
+      src: firstPortraitUrl,
+      width: 384,
+      height: 576,
+    }).src;
+    const absoluteOtherDecodedResource = new URL(
+      otherDecodedResource,
+      window.location.href,
+    ).href;
+    expect(absoluteOtherDecodedResource).not.toBe(
+      new URL(previewResources[0]!, window.location.href).href,
+    );
+    recordDecodedImageHandoff(firstPortraitUrl, absoluteOtherDecodedResource);
+
+    prefetchCleanups.push(prefetchCharacterPortraitThumbnails(recordedPortraits)!);
+
+    for (const [index, expectedResource] of previewResources.entries()) {
+      const image = createdImages[index];
+      expect(image?.src).toBe(expectedResource);
+      image!.currentSrc = expectedResource;
+      image!.onload?.(new Event('load'));
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  });
+
+  it('skips a portrait only when its exact Preview resource is decoded', () => {
+    vi.stubGlobal('Image', FakeImage);
+    const recordedPortraitUrl = portraitUrl.replace('0123456789', 'aabbcc1122');
     const recordedPortraits: CharacterPortraits = {
       ...portraits,
       default: [{ ...portraits.default[0]!, url: recordedPortraitUrl }],
     };
-    recordDecodedImageHandoff(recordedPortraitUrl, '/decoded-thumbnail.webp');
+    const previewResource = getImageRequest({
+      src: recordedPortraitUrl,
+      width: 256,
+      height: 384,
+    }).src;
+    recordDecodedImageHandoff(
+      recordedPortraitUrl,
+      new URL(previewResource, window.location.href).href,
+    );
 
     prefetchCleanups.push(prefetchCharacterPortraitThumbnails(recordedPortraits)!);
 
