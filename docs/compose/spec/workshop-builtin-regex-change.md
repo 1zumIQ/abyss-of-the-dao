@@ -1,14 +1,41 @@
 ---
 feature: workshop-builtin-regex-change
-status: in-progress
+status: delivered
 updated: 2026-08-18
 branch: dev-cf
-commits:
+commits: abc07e745..5f46a7a0e
 ---
 
 # Workshop Built-in Regex Change
 
 ## Report
+
+### What shipped
+
+- 将 Tavern apply plan 原子重基线为可复用的 `builtinRegexChanges`，统一表达普通角色卡 Regex
+  开关与八成员角色池实现切换；完整识别继续验证所有条目，计划只为实际变化生成写入。
+- Scripts Controller 对点名 Regex 完成唯一物理身份、prepare 初态、整表 CAS、一次性 apply 和完整
+  readback；计划失败拆分为稳定且不泄露条目数据的 reason，准备界面复用统一 diff 摘要。
+- Worldbook 写入确认与本次原始目标精确关联，忽略首次创建空事件和写后同名旧事件，并在目标事件后
+  绕过 cache 做服务端非 2xx 与原始 JSON 校验，继续保持 fail-closed。
+
+### Verification
+
+- 相关协议、Workshop 计划/摘要及 Scripts Controller/持久化共 58 个回归测试通过；新增覆盖 0 项、
+  桃幽、普通 Regex、组合变化、Regex 漂移、重复身份、角色池双向切换及 Worldbook 并发事件。
+- `pnpm check` 通过（43/43 tasks；Scripts 45 files / 410 tests；Workshop 476 files / 3652 tests，
+  另含 8 个 workflow 与 15 个 Workers 测试）；module boundaries 通过 3406 个 production sources。
+- `pnpm build:cloudflare` 与 `pnpm build:vercel` 均通过（各 5/5 tasks）。
+- Chrome/SillyTavern v5.3 真实流程完成启用桃幽、整页重载确认、停用桃幽、再次整页重载确认；最终
+  桃幽停用，普通 Regex 两页状态未被意外修改，0 项准备显示准确摘要。独立复核 critical 清零。
+
+### Journey
+
+- 根因不是桃幽本身，而是计划器在统一变化判断前拒绝未变化的普通 Regex，且协议没有普通 Regex
+  变更类型；修复收敛到既有识别、绑定、计划和 Controller 边界。
+- 独立复核进一步发现 Worldbook 首次创建事件、非 2xx 假事件及写后同名旧事件可能导致假成功；
+  最终以宿主 cache 中本次转换后原始目标关联事件，再用服务端直读完成持久化确认。
+- 未引入通用 mutation 框架、兼容适配器或无关重构，也未 push、部署或发布任何产物。
 
 ## [S1] Problem
 
