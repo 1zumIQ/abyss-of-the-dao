@@ -47,6 +47,11 @@ const PRODUCTION_SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
 ]);
 
+const NON_AUTHORITATIVE_SOURCE_DIRECTORIES = new Set([
+  'dist',
+  'generated',
+]);
+
 const catalogSourceNameSchema = z.object({
   data: z.object({
     name: z.string(),
@@ -315,7 +320,7 @@ export function validateProductionVersionFacts(
     if (!fs.existsSync(absoluteRoot)) continue;
     for (const pathname of listProductionSourceFiles(absoluteRoot)) {
       const relative = slash(path.relative(projectRoot, pathname));
-      if (isVersionFactOwnerOrGenerated(relative)) continue;
+      if (isVersionFactOwner(relative)) continue;
 
       const text = fs.readFileSync(pathname, 'utf8');
       const sourceFile = ts.createSourceFile(
@@ -459,7 +464,11 @@ function listProductionSourceFiles(root: string): string[] {
   const results: string[] = [];
   const visit = (directory: string): void => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      if (
+        entry.name.startsWith('.')
+        || entry.name === 'node_modules'
+        || (entry.isDirectory() && NON_AUTHORITATIVE_SOURCE_DIRECTORIES.has(entry.name))
+      ) continue;
       const pathname = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         visit(pathname);
@@ -475,9 +484,8 @@ function listProductionSourceFiles(root: string): string[] {
   return results;
 }
 
-function isVersionFactOwnerOrGenerated(relative: string): boolean {
-  return relative.startsWith('packages/catalog-data/generated/')
-    || relative === 'packages/catalog/src/versioning/registry.ts'
+function isVersionFactOwner(relative: string): boolean {
+  return relative === 'packages/catalog/src/versioning/registry.ts'
     || relative === 'packages/catalog/src/versioning/policy.ts';
 }
 
