@@ -1,14 +1,55 @@
 ---
 feature: workshop-effective-dependency-graph
-status: in-progress
+status: delivered
 updated: 2026-08-17
 branch: codex/workshop-effective-dependency-graph
-commits:
+commits: 1669995621bdb29e884d8afa6a1e96e59767a11c..c79124d31885ddc9f3b939f5f524bcf773cca61e
 ---
 
 # Workshop 有效依赖图
 
 ## Report
+
+### What shipped
+
+- 默认依赖图改为按 actual/proposed 分侧计算的 package-rooted 活动 dependency 闭包，再取
+  两侧节点并集。活动 package 根始终保留；无活动 package 时，节点、关系、未解析关系与统计
+  全部为空，单独读取角色卡不会再展示 core、Workshop 角色池或其它无关 CardComponent。
+- 依赖目标即使停用、缺失或待确认，仍能作为活动依赖证据显示，但其非活动声明不会继续扩张；
+  conflict 不参与闭包扩张，仅在两个端点均已可见时进入图。完整 actual/proposed 状态、resolver、
+  Registry/CardManifest、Tavern apply plan 与统一差异保持完整。
+- graph 被明确收敛为完整 unified diff 的投影视图；两者复用同一个 Registry/CardManifest 标题
+  解析器，因此图外但已识别的组件仍在完整差异中显示可读名称，而不会退化为内部 ID。
+- 空态文案同步为 package 语义：“加入扩展后，这里会显示它与当前配置之间的依赖关系。”
+
+### Verification
+
+- 测试先行证明旧实现会在没有活动 package 时仍显示 CardComponent，并会显示未被 package 依赖
+  的 optional component；实现后聚焦 view-model 测试 PASS，1 file / 15 tests。
+- `pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/local-preview`
+  — PASS，48 files / 455 tests，覆盖无 package、零依赖 package 根、conflict-only 组件、传递
+  CardComponent、待确认目标、unresolved、cycle、完整 diff 超集及图外组件展示名。
+- `pnpm --filter @daoyuan/workshop typecheck`、改动文件 ESLint、`git diff --check` — PASS；
+  `pnpm validate:module-boundaries` — PASS，3406 production sources。
+- 两个实现提交的 affected pre-commit gate 均 PASS；最终门禁为 42/42 tasks、Workshop
+  473 files / 3639 tests、Workflow 8/8、Workers 15/15、module boundaries 3406。
+- 本地浏览器在 `127.0.0.1:3001/workshop/configurations` 验证未加载状态显示 0 项内容、0 条关系
+  与新空态文案；角色卡文件上传需要交互确认，因此“已加载角色卡但无 package”由 view-model
+  回归与完整 local-preview 套件证明，未把未执行的上传冒充为浏览器验收。
+- 独立 reviewer 检查完整 reviewed range；其发现的图外 diff 展示名 Minor 已修复并复审关闭。
+  最终 Spec compliance、Correctness、Codebase consistency 均 PASS，无剩余 finding。
+
+### Journey log
+
+1. 旧图直接枚举完整配置节点，把 CardManifest 库存误当成 package 的当前依赖；回归先锁定无
+   package 为空及无关组件不可见。
+2. 闭包在 actual/proposed 两侧独立求值，允许依赖目标进入图，但只有活动声明能够继续展开；
+   conflict 只做可见端点间的关系投影。
+3. graph schema 从“与 diff 节点全集相等”调整为“graph 变化必须存在于完整 diff”，使 diff 能
+   保留图外配置变化，同时继续校验两者交集的一致性。
+4. 独立审查发现 unified diff 仍借 graph 解析标题；抽出纯展示解析器后，graph 与 diff 在保持
+   投影独立的同时共享相同 Registry 身份语义。
+5. 本次没有部署、推送、发布 Registry 或修改任何远端数据库、R2 与 Cloudflare 状态。
 
 ## [S1] Problem
 
@@ -47,11 +88,11 @@ commits:
 
 ## Tasks
 
-- [ ] T1: 锁定 package-rooted 默认图行为 — acceptance: 无活动 package 时图为空；活动
+- [x] T1: 锁定 package-rooted 默认图行为 — acceptance: 无活动 package 时图为空；活动
   package 只带入其传递活动 dependency，且无关 CardComponent 和 conflict-only 节点不出现
   (covers: S2)
-- [ ] T2: 实现按 actual/proposed 分侧的活动依赖闭包投影 — acceptance: 默认图保留 package
+- [x] T2: 实现按 actual/proposed 分侧的活动依赖闭包投影 — acceptance: 默认图保留 package
   根、传递依赖、两侧 added/removed 语义及可见源节点的 unresolved dependency，完整领域状态
   不被裁剪 (covers: S2; depends: T1)
-- [ ] T3: 同步稳定架构语义并完成验证 — acceptance: 架构文档不再承诺默认展示完整组件库存；
+- [x] T3: 同步稳定架构语义并完成验证 — acceptance: 架构文档不再承诺默认展示完整组件库存；
   聚焦单测、Workshop typecheck、改动文件 lint 与 diff 检查通过 (covers: S2; depends: T2)
