@@ -649,18 +649,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     });
   }
 
-  if (
-    projection.diff.summary.changedNodes
-      + projection.diff.summary.unchangedNodes
-      !== projection.graph.summary.nodeCount
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['diff', 'summary'],
-      message: 'Diff changed and unchanged counts must cover the projected graph',
-    });
-  }
-
   const graphNodesById = new Map(projection.graph.nodes.map((node) => (
     [node.nodeId, node] as const
   )));
@@ -670,13 +658,12 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     .map(({ nodeId }) => nodeId));
   const diffNodeIds = new Set(diffNodeItems.map(({ nodeId }) => nodeId));
   if (
-    changedGraphNodeIds.size !== diffNodeIds.size
-    || [...changedGraphNodeIds].some((nodeId) => !diffNodeIds.has(nodeId))
+    [...changedGraphNodeIds].some((nodeId) => !diffNodeIds.has(nodeId))
   ) {
     context.addIssue({
       code: 'custom',
       path: ['diff', 'groups'],
-      message: 'Every changed graph node must have exactly one diff item',
+      message: 'Every changed graph node must have a diff item',
     });
   }
   projection.diff.groups.forEach((group, groupIndex) => {
@@ -833,17 +820,6 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
         message: 'Projection references must resolve inside the same graph',
       });
     }
-  });
-  projection.diff.groups.forEach((group, groupIndex) => {
-    group.items.forEach((item, itemIndex) => {
-      if (!nodeIds.has(item.nodeId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'nodeId'],
-          message: 'Diff nodes must exist in the projected graph',
-        });
-      }
-    });
   });
   projection.overlay.items.forEach((item, itemIndex) => {
     addDanglingIssues(item.nodeIds, nodeIds, ['overlay', 'items', itemIndex, 'nodeIds']);

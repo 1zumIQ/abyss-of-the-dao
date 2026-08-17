@@ -220,6 +220,22 @@ function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
   });
 }
 
+function dependencyChainIndex(): VerifiedPinnedRegistryIndexV1 {
+  const index = verifiedIndex();
+  return pinIndexFixture({
+    ...index.current,
+    packages: index.current.packages.map((pkg) => pkg.packageId === BLOCKED_ID
+      ? {
+          ...pkg,
+          releases: pkg.releases.map((candidate) => ({
+            ...candidate,
+            dependencies: { [OPTIONAL_ID]: '^5.2.0' },
+          })),
+        }
+      : pkg),
+  });
+}
+
 function cyclicRangeIndex(): VerifiedPinnedRegistryIndexV1 {
   const current = verifiedIndex();
   return pinIndexFixture({
@@ -334,6 +350,58 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
+  it('keeps the dependency graph empty when no active package anchors it', () => {
+    const baseline = state();
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      actual: { ...baseline.actual!, packages: [] },
+      packages: [],
+      hardPins: [],
+      hardExclusions: [],
+    }) as LocalPreviewProposalStateV1;
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+
+    expect(graph.nodes).toEqual([]);
+    expect(graph.edges).toEqual([]);
+    expect(graph.unresolvedRelations).toEqual([]);
+    expect(graph.summary).toMatchObject({
+      nodeCount: 0,
+      edgeCount: 0,
+      unresolvedRelations: 0,
+    });
+  });
+
+  it('keeps transitive CardComponent dependencies of an active package', () => {
+    const baseline = state();
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      components: baseline.components.map((component) => (
+        component.id === OPTIONAL_ID ? { ...component, enabled: true } : component
+      )),
+    }) as LocalPreviewProposalStateV1;
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: dependencyChainIndex(),
+    });
+
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual(expect.arrayContaining([
+      BLOCKED_ID,
+      OPTIONAL_ID,
+      CORE_ID,
+    ]));
+    expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
+      `dependency:package:${BLOCKED_ID}->component:${OPTIONAL_ID}`,
+      `dependency:component:${OPTIONAL_ID}->component:${CORE_ID}`,
+    ]));
+  });
+
   it('keeps a structural component aggregate unknown while projecting active graph participation', () => {
     const baseline = state();
     const proposal = deepFreezeLocalPreviewValue({
@@ -391,10 +459,7 @@ describe('local preview UI view models', () => {
       attention: 'conflict',
       blocked: true,
     });
-    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
-      change: 'settings-changed',
-      activity: { actual: 'active', proposed: 'inactive' },
-    });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
     expect(graph.edges.some(({ kind, attention }) => (
       kind === 'conflict' && attention === 'conflict'
     ))).toBe(true);
@@ -607,7 +672,7 @@ describe('local preview UI view models', () => {
     });
   });
 
-  it('keeps unresolved dependencies warning-only while the source is unverified', () => {
+  it('does not expand dependencies from an unverified reached package', () => {
     const proposal = state();
     const unverifiedProposal = deepFreezeLocalPreviewValue({
       ...proposal,
@@ -622,12 +687,12 @@ describe('local preview UI view models', () => {
       registryIndex: verifiedIndex(),
     });
 
+    expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
+      activity: { actual: 'absent', proposed: 'unverified' },
+    });
     expect(graph.unresolvedRelations.find(
       ({ targetOwnerId }) => targetOwnerId === MISSING_ID,
-    )).toMatchObject({
-      verification: 'verified',
-      attention: 'warning',
-    });
+    )).toBeUndefined();
   });
 
   it.each([
@@ -780,6 +845,10 @@ describe('local preview UI view models', () => {
       overlay,
     };
 
+    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
+    expect(unified.groups.flatMap(({ items }) => items).find(
+      ({ ownerId }) => ownerId === OPTIONAL_ID,
+    )).toBeDefined();
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
@@ -792,17 +861,6 @@ describe('local preview UI view models', () => {
         highlightedNodeIds: ['package:missing'],
       },
     })).toThrow();
-    expect(() => localPreviewProjectionSchemaV1.parse({
-      ...resolved,
-      diff: {
-        ...unified,
-        summary: {
-          ...unified.summary,
-          unchangedNodes: unified.summary.unchangedNodes + 1,
-        },
-      },
-    })).toThrow();
-
     const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
     if (!nodeGroup) throw new TypeError('Expected a node diff group');
     const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
