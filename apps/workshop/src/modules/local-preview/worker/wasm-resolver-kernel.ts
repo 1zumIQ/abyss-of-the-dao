@@ -153,11 +153,3 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     },
   });
 }
-
-export const browserLocalPreviewSolverKernelV1 =
-  createTerminableLocalPreviewSolverKernelV1({
-    workerFactory: () => new Worker(
-      new URL('./resolver.worker.ts', import.meta.url),
-      { name: 'workshop-preview-resolver', type: 'module' },
-    ),
-  });

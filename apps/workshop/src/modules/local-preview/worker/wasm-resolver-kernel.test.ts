@@ -12,7 +12,10 @@ vi.mock('#resolver-wasm', () => ({
   solve_json: resolverWasm.solveJson,
 }));
 
-import { directBrowserLocalPreviewSolverKernelV1 } from './direct-wasm-resolver-kernel';
+import {
+  createDirectBrowserLocalPreviewSolverKernelV1,
+  directBrowserLocalPreviewSolverKernelV1,
+} from './direct-wasm-resolver-kernel';
 import {
   createTerminableLocalPreviewSolverKernelV1,
   WorkshopResolverSolveCancelledError,
@@ -63,6 +66,23 @@ describe('browser local Preview WASM resolver kernel', () => {
     expect(resolverWasm.solveJson).toHaveBeenCalledTimes(2);
     expect(directBrowserLocalPreviewSolverKernelV1.memoryByteLength())
       .toBe(memory.buffer.byteLength);
+  });
+
+  it('initializes the disposable kernel from a provider-owned WASM URL', async () => {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    resolverWasm.initialize.mockResolvedValue({ memory });
+    resolverWasm.solveJson.mockReturnValue('{"status":"resolved"}');
+    const wasmModuleUrl = 'http://127.0.0.1:3001/resolver.wasm';
+    const subject = createDirectBrowserLocalPreviewSolverKernelV1({
+      wasmModuleUrl,
+    });
+
+    await expect(subject.solve(solverInput)).resolves.toEqual({
+      status: 'resolved',
+    });
+    expect(resolverWasm.initialize).toHaveBeenLastCalledWith({
+      module_or_path: wasmModuleUrl,
+    });
   });
 
   it('terminates a superseded synchronous solve and dispatches the newest epoch immediately', async () => {

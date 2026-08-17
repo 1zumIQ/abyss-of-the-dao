@@ -1,4 +1,4 @@
-import { directBrowserLocalPreviewSolverKernelV1 } from './direct-wasm-resolver-kernel';
+import type { LocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain';
 import {
   decodeWorkshopResolverWorkerRequestV1,
   encodeWorkshopResolverWorkerResponseV1,
@@ -14,6 +14,7 @@ export type WorkshopResolverWorkerHost = Readonly<{
 
 export function attachWorkshopResolverWorker(
   host: WorkshopResolverWorkerHost,
+  kernel: LocalPreviewSolverKernelV1,
 ): () => void {
   const onMessage = (event: MessageEvent<unknown>): void => {
     let request;
@@ -22,14 +23,13 @@ export function attachWorkshopResolverWorker(
     } catch {
       return;
     }
-    void directBrowserLocalPreviewSolverKernelV1.solve(request.input).then(
+    void kernel.solve(request.input).then(
       (output) => {
         host.postMessage(encodeWorkshopResolverWorkerResponseV1({
           kind: 'result',
           requestId: request.requestId,
           output,
-          memoryByteLength:
-            directBrowserLocalPreviewSolverKernelV1.memoryByteLength(),
+          memoryByteLength: kernel.memoryByteLength(),
         }));
       },
       () => {
@@ -43,7 +43,3 @@ export function attachWorkshopResolverWorker(
   host.addEventListener('message', onMessage);
   return () => host.removeEventListener('message', onMessage);
 }
-
-attachWorkshopResolverWorker(
-  globalThis as unknown as WorkshopResolverWorkerHost,
-);
