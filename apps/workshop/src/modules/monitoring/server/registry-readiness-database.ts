@@ -5,19 +5,16 @@ import { sql } from 'drizzle-orm';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import {
+  withWorkshopDb,
+  type WorkshopDatabaseExecutor,
+} from '@/platform/database/server/client';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   headSnapshotId: string;
-  headEnvironment: 'preview' | 'production';
   headTrustDomain: string;
-  headGeneration: string;
-  headIndexPathname: string;
-  headIndexSha256: string;
-  headDescriptorHash: string;
-  headCurrentEtag: string;
   snapshotId: string;
   snapshotIndexObjectId: string;
   snapshotEnvironment: 'preview' | 'production';
@@ -29,7 +26,7 @@ type RegistryReadinessDatabaseRow = Readonly<{
   snapshotStatus: string;
   snapshotDescriptorEnvelope: unknown;
   snapshotDescriptorHash: string | null;
-  snapshotCurrentEtag: string | null;
+  snapshotPublishedPointerEtag: string | null;
   indexObjectId: string;
   indexObjectEnvironment: 'preview' | 'production';
   indexObjectTrustDomain: string;
@@ -53,13 +50,7 @@ function safePositiveInteger(value: string): number {
 export type WorkshopRegistryReadinessDurableState = Readonly<{
   head: Readonly<{
     snapshotId: string;
-    environment: 'preview' | 'production';
     trustDomain: string;
-    generation: string;
-    indexPathname: string;
-    indexSha256: string;
-    descriptorHash: string;
-    currentEtag: string;
   }>;
   snapshot: Readonly<{
     snapshotId: string;
@@ -73,7 +64,7 @@ export type WorkshopRegistryReadinessDurableState = Readonly<{
     status: string;
     descriptorEnvelope: unknown;
     descriptorHash: string | null;
-    currentEtag: string | null;
+    publishedPointerEtag: string | null;
   }>;
   indexObject: Readonly<{
     objectId: string;
@@ -103,21 +94,16 @@ export type WorkshopRegistryReadinessDatabasePort = Readonly<{
  */
 export function createDrizzleRegistryReadinessDatabasePort(
   runtimeEnvironment: WorkshopMonitoringEnvironment,
+  execute: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopRegistryReadinessDatabasePort {
   const config = resolveWorkshopRuntimeDatabaseConfig(runtimeEnvironment);
   return Object.freeze({
     environment: config.environment,
-    readCurrentState: async () => withWorkshopDb(async (database) => {
+    readCurrentState: async () => execute(async (database) => {
       const result = await database.execute<RegistryReadinessDatabaseRow>(sql`
         select
           head.snapshot_id as "headSnapshotId",
-          head.environment as "headEnvironment",
           head.trust_domain as "headTrustDomain",
-          head.generation::text as "headGeneration",
-          head.index_pathname as "headIndexPathname",
-          head.index_sha256 as "headIndexSha256",
-          head.descriptor_hash as "headDescriptorHash",
-          head.current_etag as "headCurrentEtag",
           snapshot.snapshot_id as "snapshotId",
           snapshot.index_object_id as "snapshotIndexObjectId",
           snapshot.environment as "snapshotEnvironment",
@@ -129,7 +115,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           snapshot.status as "snapshotStatus",
           snapshot.descriptor_envelope as "snapshotDescriptorEnvelope",
           snapshot.descriptor_hash as "snapshotDescriptorHash",
-          snapshot.current_etag as "snapshotCurrentEtag",
+          snapshot.published_pointer_etag as "snapshotPublishedPointerEtag",
           index_object.object_id as "indexObjectId",
           index_object.environment as "indexObjectEnvironment",
           index_object.trust_domain as "indexObjectTrustDomain",
@@ -145,7 +131,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           on snapshot.snapshot_id = head.snapshot_id
         inner join public.workshop_registry_objects as index_object
           on index_object.object_id = snapshot.index_object_id
-        where head.environment = ${config.environment}
+        where head.trust_domain = ${config.environment}
         limit 2
       `);
 
@@ -156,13 +142,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
       return Object.freeze({
         head: Object.freeze({
           snapshotId: row.headSnapshotId,
-          environment: row.headEnvironment,
           trustDomain: row.headTrustDomain,
-          generation: row.headGeneration,
-          indexPathname: row.headIndexPathname,
-          indexSha256: row.headIndexSha256,
-          descriptorHash: row.headDescriptorHash,
-          currentEtag: row.headCurrentEtag,
         }),
         snapshot: Object.freeze({
           snapshotId: row.snapshotId,
@@ -176,7 +156,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           status: row.snapshotStatus,
           descriptorEnvelope: row.snapshotDescriptorEnvelope,
           descriptorHash: row.snapshotDescriptorHash,
-          currentEtag: row.snapshotCurrentEtag,
+          publishedPointerEtag: row.snapshotPublishedPointerEtag,
         }),
         indexObject: Object.freeze({
           objectId: row.indexObjectId,
