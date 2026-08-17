@@ -196,7 +196,7 @@ export function sanitizeWorkshopSentryEvent(
         'workshop',
         safeFailure?.subsystem ?? 'framework',
         safeFailure?.operation ?? 'uncaught',
-        projected.code ?? projected.kind,
+        projected.reason ?? projected.code ?? projected.kind,
       ],
       tags: {
         'workshop.failure_id': safeFailure?.failureId ?? 'framework-owned',
