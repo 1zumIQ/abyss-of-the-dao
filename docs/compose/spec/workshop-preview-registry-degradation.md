@@ -1,14 +1,51 @@
 ---
 feature: workshop-preview-registry-degradation
-status: in-progress
+status: delivered
 updated: 2026-08-17
 branch: codex/workshop-preview-registry-degradation
-commits:
+commits: d14c9b6e956409ad3a968bd48ab1422763ec3072..a0a9f4eb5eeb616842068647c2fcc74f198c8467
 ---
 
 # Workshop Preview Registry Degradation
 
 ## Report
+
+### What shipped
+
+- 将 local-preview 的 Registry availability 建模为 `idle | available | unavailable`，与一次性
+  action failure 分开保存；Registry 故障按 session 生命周期保留，不会被成功 action 或已过期
+  action 覆盖，只有 accepted Registry source 才恢复为 available。
+- Registry bootstrap 保留既有隐私安全 reason，failure policy 分别产生 Registry/action UI 投影和
+  report 投影。UI 复用五类 Registry presentation，不显示精确 reason 或原始异常，也不再承诺无
+  Registry 时能够查看已安装版本。
+- workspace 与 dock/panel 复用同一个 failure notices 组件，可同时展示 Registry warning 和当前
+  action failure。Sentry client reporter 与最终 `beforeSend` privacy gate 均按
+  `reason -> code -> kind` 细分 fingerprint。
+
+### Verification
+
+- `pnpm --filter @daoyuan/workshop exec vitest run src/modules/local-preview src/platform/observability/client`
+  — PASS，49 files / 455 tests；其中一次并行运行出现既有 Tavern lazy-load 调度抖动，单文件复现和
+  随后的顺序完整重跑均通过，未修改或削弱该测试。
+- `pnpm --filter @daoyuan/workshop exec vitest run src/platform/observability/sentry-privacy.test.ts src/platform/observability/client/client.test.ts`
+  — PASS，2 files / 6 tests，覆盖最终 Sentry privacy boundary 的 same-code/different-reason 分组。
+- `pnpm --filter @daoyuan/workshop typecheck` 与 `pnpm --filter @daoyuan/workshop lint` — PASS。
+- `pnpm --filter @daoyuan/workshop build:cloudflare` — PASS，仅有既有 chunk size warning；
+  `pnpm --filter @daoyuan/workshop build:vercel` — PASS。
+- 最终实现提交的 affected pre-commit gate — PASS：42/42 tasks；Workshop 473 files / 3636 tests；
+  workflow 8/8；Workers 15/15；module boundaries 3406 production sources。
+- 独立 reviewer 检查完整 reviewed range，并在修复最终 fingerprint override 后复核：Spec compliance、
+  Correctness、Codebase consistency 均通过，无剩余 critical finding。
+
+### Journey log
+
+1. 回归测试先证明旧实现会丢失 Registry reason、输出不实降级文案，并在成功导入后清除 warning。
+2. Registry availability 的所有权从 action 生命周期中拆出；并发回归进一步证明晚到的 Registry
+   故障也不能被更新 action 抑制。
+3. 既有 Registry failure presentation 成为 UI 分类的唯一语义来源，避免 local-preview 复制分类。
+4. 独立审查发现 client fingerprint 会被最终 `beforeSend` 覆盖；修复后在最终出站边界验证 reason
+   分组，而不只检查中间 mock。
+5. 远程 Registry 重新生成、rebaseline、上传和发布保持在本次范围外，未执行任何外部写入。
 
 ## [S1] Problem
 
@@ -83,7 +120,7 @@ bootstrap 把它压缩成通用 `REGISTRY_INVALID` / `REGISTRY_LOAD_FAILED`。UI
 
 ## Tasks
 
-- [ ] T1: 保留 Registry 安全 reason 并拆分 UI/report failure projection — acceptance: Registry bootstrap error 保留稳定 reason；report 以 reason 细分，UI 只呈现安全类别且不泄露原始异常 (covers: S3)
-- [ ] T2: 建立独立的 Registry availability 与 action failure 状态 — acceptance: Registry unavailable 跨成功 action 保持，accepted source 才恢复 available，action failure 可独立清除 (covers: S2; depends: T1)
-- [ ] T3: 复用 failure notices 并迁移完整 workspace 与 dock/panel — acceptance: 两个 surface 使用同一组件；Registry 与 action failure 同时存在时均可见，且 Registry 文案不承诺已安装内容可用 (covers: S4; depends: T2)
-- [ ] T4: 完成回归、静态检查和必要 build 验证 — acceptance: focused tests、Workshop typecheck/lint 通过或有明确 pre-existing blocker，并完成独立 review (covers: S5; depends: T1, T2, T3)
+- [x] T1: 保留 Registry 安全 reason 并拆分 UI/report failure projection — acceptance: Registry bootstrap error 保留稳定 reason；report 以 reason 细分，UI 只呈现安全类别且不泄露原始异常 (covers: S3)
+- [x] T2: 建立独立的 Registry availability 与 action failure 状态 — acceptance: Registry unavailable 跨成功 action 保持，accepted source 才恢复 available，action failure 可独立清除 (covers: S2; depends: T1)
+- [x] T3: 复用 failure notices 并迁移完整 workspace 与 dock/panel — acceptance: 两个 surface 使用同一组件；Registry 与 action failure 同时存在时均可见，且 Registry 文案不承诺已安装内容可用 (covers: S4; depends: T2)
+- [x] T4: 完成回归、静态检查和必要 build 验证 — acceptance: focused tests、Workshop typecheck/lint 通过或有明确 pre-existing blocker，并完成独立 review (covers: S5; depends: T1, T2, T3)
