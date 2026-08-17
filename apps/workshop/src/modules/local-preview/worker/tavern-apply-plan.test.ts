@@ -137,7 +137,17 @@ function plan(peachEnabled: boolean) {
       dependencies: { [CORE_ID]: '>=4.9.0 <6.0.0' },
       conflicts: {},
     }],
-    entries: [],
+    entries: [{
+      entryId: PEACH_ENTRY_ID,
+      kind: 'character',
+      defaultEnabled: true,
+      sourceBinding: {
+        sourceType: 'worldbook',
+        sourceId: 154,
+        sourceName: '人物详情：桃幽',
+        contentHash: `sha256:${'e'.repeat(64)}`,
+      },
+    }],
   };
   const input = {
     requestId: 'request_0123456789',

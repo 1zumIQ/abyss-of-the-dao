@@ -21,6 +21,7 @@ import {
   type LocalPreviewProposalSnapshotV1,
   type LocalPreviewResolverPortV1,
 } from './proposal';
+import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
 const PACKAGE_ID = 'dlc:daoyuan.actual';
 const DEPENDENCY_ID = 'dlc:daoyuan.dependency';
@@ -32,6 +33,15 @@ const HASH_B = 'b'.repeat(64);
 const HASH_C = 'c'.repeat(64);
 const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
 const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
+const COMPLETE_TAVERN_COVERAGE = Object.freeze({
+  primaryWorldbook: true,
+  managedWorldbooks: true,
+  characterRegexes: true,
+  globalRegexes: true,
+  presetRegexes: true,
+  runtime: true,
+  extensions: true,
+});
 
 function actual(options: Readonly<{
   packageVersion?: string;
@@ -147,6 +157,7 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
 function actualWithStructuralCore(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     ...actual({ includePackage: false }),
+    coverage: COMPLETE_TAVERN_COVERAGE,
     coreVersion: '5.3.0',
     components: [{
       kind: 'component',
@@ -172,6 +183,35 @@ function actualWithStructuralCore(): LocalPreviewActualStateV1 {
       }],
       diagnostics: [],
     }],
+  }) as LocalPreviewActualStateV1;
+}
+
+function actualWithUnknownRequiredComponent(): LocalPreviewActualStateV1 {
+  const baseline = actualWithStructuralCore();
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    components: [baseline.components[0], {
+      kind: 'component',
+      id: 'daoyuan.worldbook.core',
+      version: '5.3.0',
+      required: true,
+      enabled: null,
+      entries: [{
+        entryId: 'daoyuan.worldbook.core',
+        kind: 'worldbook',
+        enabled: null,
+        defaultEnabled: true,
+        bindingStatus: 'ambiguous',
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+          effect: 'warning',
+        }],
+      }],
+      diagnostics: [{
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+        effect: 'warning',
+      }],
+    }, baseline.components[1]],
   }) as LocalPreviewActualStateV1;
 }
 
@@ -264,6 +304,11 @@ describe('local preview proposal state', () => {
       }],
     }));
     expect(result.resolution.status).toBe('resolved');
+    expect(evaluateLocalPreviewVerdictV1({
+      state: result,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({ status: 'verdict', verdict: 'valid' });
     expect(result.components.find(({ id }) => id === 'daoyuan.core'))
       .toMatchObject({ enabled: null, entries: [] });
     const undone = undoLocalPreviewProposalActionV1(result);
@@ -274,6 +319,40 @@ describe('local preview proposal state', () => {
         enabled: true,
         entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true })],
       });
+  });
+
+  it('keeps a required component with an unknown member fail-closed', async () => {
+    const resolve = vi.fn(async () => ({
+      status: 'incomplete' as const,
+      packages: [],
+      diagnosticCodes: [],
+      reason: 'resolution-incomplete' as const,
+    }));
+    const result = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithUnknownRequiredComponent()),
+      {
+        actionId: 'disable-peach-with-unknown-required-component',
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'component', id: PEACH_COMPONENT_ID },
+          entryId: PEACH_ENTRY_ID,
+          enabled: false,
+        },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      components: expect.arrayContaining([expect.objectContaining({
+        componentId: 'daoyuan.worldbook.core',
+        enabled: null,
+      })]),
+    }));
+    expect(result.resolution).toMatchObject({
+      status: 'incomplete',
+      incompleteReason: 'resolution-incomplete',
+    });
   });
 
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
