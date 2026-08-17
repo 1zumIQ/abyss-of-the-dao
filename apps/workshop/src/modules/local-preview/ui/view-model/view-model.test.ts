@@ -376,6 +376,51 @@ describe('local preview UI view models', () => {
     });
   });
 
+  it('keeps an active package root without pulling in conflict-only components', () => {
+    const baseline = contextState('pending');
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      components: [{
+        kind: 'component',
+        id: CORE_ID,
+        version: '5.2.0',
+        required: true,
+        enabled: true,
+        entries: [],
+      }],
+    }) as LocalPreviewProposalStateV1;
+    const registryIndex = pinIndexFixture({
+      cardManifests: [{
+        coreVersion: '5.2.0',
+        components: [{
+          id: CORE_ID,
+          displayName: '道源核心',
+          dependencies: {},
+          conflicts: {},
+        }],
+      }],
+      packages: [{
+        packageId: CONTEXT_ID,
+        availability: 'available',
+        releases: [release('1.0.0', {}, { [CORE_ID]: '^5.2.0' })],
+      }],
+    });
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'pending-card-context',
+        diagnosticCodes: [],
+      },
+      registryIndex,
+    });
+
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual([CONTEXT_ID]);
+    expect(graph.edges).toEqual([]);
+  });
+
   it('keeps transitive CardComponent dependencies of an active package', () => {
     const baseline = state();
     const proposal = deepFreezeLocalPreviewValue({
@@ -827,13 +872,18 @@ describe('local preview UI view models', () => {
   it('accepts the reserved resolved variant and rejects cross-model drift', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
+    const registryIndex = verifiedIndex();
     const graph = createLocalPreviewGraphViewModelV1({
       state: proposal,
       diff,
       verdict,
-      registryIndex: verifiedIndex(),
+      registryIndex,
     });
-    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      diff,
+      graph,
+      registryIndex,
+    });
     const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
       verdict,
@@ -848,7 +898,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toBeUndefined();
     expect(unified.groups.flatMap(({ items }) => items).find(
       ({ ownerId }) => ownerId === OPTIONAL_ID,
-    )).toBeDefined();
+    )).toMatchObject({ title: '可选组件' });
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,

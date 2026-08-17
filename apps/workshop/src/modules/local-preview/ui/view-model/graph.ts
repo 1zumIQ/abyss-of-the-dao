@@ -26,6 +26,7 @@ import {
   localPreviewEnabledLabel,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeKey,
+  localPreviewViewModelNodeTitle,
   uniqueSortedViewModelText,
   type LocalPreviewViewModelNodeKindV1,
 } from './shared';
@@ -323,17 +324,12 @@ function nodeTitle(
   node: GraphSideNode,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): string {
-  if (!index) return node.ownerId;
-  if (node.kind === 'component') {
-    return index.current.cardManifests
-      .find(({ coreVersion }) => coreVersion === node.version)
-      ?.components.find(({ id }) => id === node.ownerId)
-      ?.displayName ?? node.ownerId;
-  }
-  const pkg = index.current.packages.find(({ packageId }) => packageId === node.ownerId);
-  if (!pkg || pkg.availability !== 'available') return node.ownerId;
-  return pkg.releases.find(({ version }) => version === node.version)?.displayName
-    ?? node.ownerId;
+  return localPreviewViewModelNodeTitle(
+    node.kind,
+    node.ownerId,
+    node.version,
+    index,
+  );
 }
 
 function accessibleNodeTitle(
