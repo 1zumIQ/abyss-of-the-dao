@@ -108,9 +108,13 @@ function createPreview(
         throw new Error('No preview entry is selected by this panel fixture');
       }),
     },
-    error: null,
+    actionError: null,
     revision: 1,
-    registrySnapshotSource: 'current',
+    registry: {
+      status: 'available',
+      source: 'current',
+      error: null,
+    },
     state: workshopPreviewWorkerViewStateSchemaV4.parse({
       analysis: {
         status: 'no-verdict',

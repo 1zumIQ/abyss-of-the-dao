@@ -3,6 +3,7 @@ import type {
   LocalPreviewEntryDiffV1,
   LocalPreviewPackageContentInventoryV1,
   LocalPreviewNodeDiffV1,
+  VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
@@ -12,6 +13,7 @@ import {
   freezeLocalPreviewViewModel,
   localPreviewEnabledLabel,
   localPreviewViewModelNodeId,
+  localPreviewViewModelNodeTitle,
 } from './shared';
 
 export const localPreviewUnifiedDiffGroupOrderV1 = [
@@ -91,6 +93,7 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
 export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
   graph?: LocalPreviewGraphViewModelV1 | null;
+  registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
 
@@ -268,7 +271,12 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const groupId = nodeGroupId(node, hasContentChanges);
     if (groupId === null) return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
-    const title = titleByNodeId.get(nodeId) ?? node.id;
+    const title = titleByNodeId.get(nodeId) ?? localPreviewViewModelNodeTitle(
+      node.kind,
+      node.id,
+      node.afterVersion ?? node.beforeVersion,
+      input.registryIndex,
+    );
     const accessibleTitle = title === node.id
       ? node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件'
       : title;

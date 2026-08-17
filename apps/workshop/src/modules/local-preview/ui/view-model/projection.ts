@@ -454,6 +454,7 @@ function assembleProjection(
     diff: createLocalPreviewUnifiedDiffViewModelV1({
       diff,
       graph,
+      registryIndex,
       packageContent,
     }),
     overlay: createLocalPreviewDiagnosticOverlayViewModelV1({

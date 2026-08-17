@@ -5,6 +5,10 @@ import { z } from 'zod';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import {
+  WorkshopRegistrySnapshotUnavailableError,
+  type WorkshopRegistrySnapshotFailureReason,
+} from '@/modules/registry/client';
+import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
   type TimeoutCanceller,
@@ -122,6 +126,28 @@ export type WorkshopPreviewSessionOptions = Readonly<{
 export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
 
 class WorkshopPreviewReleaseDocumentDeadlineError extends Error {}
+
+function registryFailureReasonFromError(
+  error: unknown,
+): WorkshopRegistrySnapshotFailureReason {
+  if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
+    return error.reason;
+  }
+  if (error instanceof RegistrySnapshotFreshnessError) {
+    return error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
+      ? 'DESCRIPTOR_EXPIRED'
+      : 'DESCRIPTOR_NOT_YET_VALID';
+  }
+  return 'UNKNOWN';
+}
+
+function registryFailureReasonFromWorkerFailure(
+  failure: WorkshopPreviewWorkerFailureV1 | null,
+): WorkshopRegistrySnapshotFailureReason | null {
+  if (failure?.category === 'registry') return 'UNKNOWN';
+  if (failure?.code === 'SNAPSHOT_EXPIRED') return 'DESCRIPTOR_EXPIRED';
+  return null;
+}
 
 export type WorkshopPreviewCardFile = Readonly<{
   size: number;
@@ -952,10 +978,13 @@ export class WorkshopPreviewSession {
     } catch (error) {
       throw new WorkshopPreviewBootstrapError(
         'registry-load',
-        error instanceof RegistrySnapshotFreshnessError
-          && error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
-          ? legacyWorkerFailure('SNAPSHOT_EXPIRED')
-          : legacyWorkerFailure('REGISTRY_INVALID'),
+        {
+          workerFailure: error instanceof RegistrySnapshotFreshnessError
+            && error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
+            ? legacyWorkerFailure('SNAPSHOT_EXPIRED')
+            : legacyWorkerFailure('REGISTRY_INVALID'),
+          registryFailureReason: registryFailureReasonFromError(error),
+        },
       );
     }
     if (this.#terminated || worker !== this.#worker) {
@@ -981,12 +1010,15 @@ export class WorkshopPreviewSession {
       if (error instanceof WorkshopPreviewWorkerProtocolError) {
         throw new WorkshopPreviewBootstrapError('worker-communication');
       }
-      throw new WorkshopPreviewBootstrapError(
-        'worker-bootstrap',
-        error instanceof WorkshopPreviewWorkerActionError
-          ? error.failure
-          : null,
-      );
+      const workerFailure = error instanceof WorkshopPreviewWorkerActionError
+        ? error.failure
+        : null;
+      throw new WorkshopPreviewBootstrapError('worker-bootstrap', {
+        workerFailure,
+        registryFailureReason: registryFailureReasonFromWorkerFailure(
+          workerFailure,
+        ),
+      });
     }
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();

@@ -342,7 +342,7 @@ daoyuan.聚宝乾坤
 - 状态：已确认
 - 条目摘要：组件按成员条目的有效开关汇总为 `enabled`、`mixed` 或 `disabled`；分别表示全部启用、部分启用和全部禁用。
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
-- 构图：有效求解与加载图不存在 `inactive` 节点。浏览器本地 resolver 读取当前 `proposed` 的组件总开关，只把 `daoyuan.core`、总开关为开的组件及其依赖闭包加入该图；总开关为关的组件缺席。面向用户的合并预览图是 `actual + proposed` 并集，仍弱化展示关闭组件及其非活动边，不能与有效求解图混为一谈。
+- 构图：有效求解与加载图不存在 `inactive` 节点。浏览器本地 resolver 读取当前 `proposed` 的组件总开关，只把 `daoyuan.core`、总开关为开的组件及其依赖闭包加入该图；总开关为关的组件缺席。面向用户的默认预览图分别从 `actual` 与 `proposed` 的活动 package 出发沿活动 dependency 展开，再取两侧并集；与 package 无关的 CardComponent 不显示，活动 dependency 指向的停用目标只作为阻断证据出现且不继续扩张。
 - 初始总开关：导入后，可靠匹配成员的实际摘要为 `enabled` 或 `mixed` 时组件开启，为 `disabled` 时组件关闭；`daoyuan.core` 无条件开启。目标定位不唯一时，该组件保持原始内容并降级为不可调整，而不是猜测开关。
 - 存储：组件集合只存在于当前 Workshop 消费者标签页会话的临时筛选结果，不进入服务端或浏览器持久存储。
 - 冲突：总开关为开且摘要为 `mixed` 的组件正常参与依赖与冲突解析，不能因部分条目关闭而绕过组件级关系。
@@ -745,7 +745,7 @@ type BuiltinEntryConfig = {
 - Registry 所有权：浏览器首次进入消费者界面时自行读取、验签并固定 RegistrySnapshot；水合后的目录、详情、交互与预览都按这份 Index 统一投影。公开 SSR 可以读取另一代首屏事实，但不能在客户端接管后继续形成第二套交互状态；不使用 URL generation、Cookie、服务端 session 或页面 Lease 强制共享。
 - 目录快捷动作：每个 package 卡片使用 split `+`。主按钮以 latest 偏好加入但不锁定；下拉只列当前 Index 中最新三个 `available` exact versions，选择后形成 hard pin。已经安装或已选择时显示对应状态，不用 `+` 暗示重复加入或升级。
 - 精确详情动作：package 详情切换到固定 `available` release 后只显示普通 `+`；加入该 exact release 会 hard-pin。已安装其它版本时显示“切换到 vX.Y.Z”，同版本则显示“已安装”或“已选择”。锁定/取消锁定与移除可从 release/package 详情、预览图节点详情和配置详情显式执行，目录卡片不以 `+` 承担移除；`yanked` release 只有撤回与历史状态，没有新增、切换或锁定入口。
-- 预览图：可展开的“预览”面板直接展示解析后的单一合并有向图，而不是 package 候选集合。每个 `packageId` 或已识别 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时展示当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然表达。节点/边区分已安装、保留、新增、更换、移除、停用等状态，停用节点和非活动边保留并弱化。图使用确定性只读布局，可平移、缩放、聚焦和选择，但不能拖拽节点或编辑依赖关系；键盘和非颜色状态提示属于必须能力。
+- 预览图：可展开的“预览”面板直接展示解析后的单一 package-rooted 合并有向图，而不是 package 候选或 CardManifest 组件库存。每个可达 `packageId` 或 CardComponent（含按 dependency 可达的 `daoyuan.core`）只出现一个可视节点；package 节点同时展示当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然表达。没有活动 package 时图为空；conflict 不扩张闭包。节点/边区分已安装、保留、新增、更换、移除、停用等状态。图使用确定性只读布局，可平移、缩放、聚焦和选择，但不能拖拽节点或编辑依赖关系；键盘和非颜色状态提示属于必须能力。
 - Card 上下文：未选择且精确匹配 CardManifest 的本地角色卡时，仍可展示 package-to-package 分析，但必须用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡，正文不出浏览器。V1 首次选择会与此前加入的 package 合并，更换则重建。
 - 视图边界：配置详情是同一安装状态与图的展开视图，不建立第二份状态、第二个窗口或当前/拟议双面板；原始值与拟议值在同一节点或条目详情中展示差异。
 - 生命周期：固定 snapshot 到期后不静默续签；求解与变更能力停用、既有公共内容和结果只读，完整刷新后建立新会话。

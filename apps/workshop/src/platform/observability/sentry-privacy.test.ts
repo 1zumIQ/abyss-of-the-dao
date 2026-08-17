@@ -4,6 +4,45 @@ import { describe, expect, it } from 'vitest';
 import { sanitizeWorkshopSentryEvent } from './sentry-privacy';
 
 describe('Workshop Sentry privacy gate', () => {
+  it('keeps safe Registry reasons distinct in the outgoing fingerprint', () => {
+    const reasons = [
+      'INDEX_INTEGRITY_INVALID',
+      'DESCRIPTOR_SIGNATURE_INVALID',
+    ] as const;
+    const sanitized = reasons.map(reason => sanitizeWorkshopSentryEvent({
+      type: undefined,
+      contexts: {
+        workshop: {
+          schemaVersion: 1,
+          event: 'workshop.failure',
+          failureId: '00000000-0000-4000-8000-000000000000',
+          level: 'error',
+          runtime: 'browser',
+          environment: 'test',
+          boundary: 'react',
+          subsystem: 'registry',
+          operation: 'local_preview_start',
+          retryable: true,
+          error: {
+            kind: 'WorkshopPreviewFailure',
+            code: 'REGISTRY_INVALID',
+            reason,
+            classification: 'registry',
+            phase: 'registry-load',
+            retryable: true,
+          },
+        },
+      },
+    }, {
+      originalException: new Error('private Registry verifier detail'),
+    }));
+
+    expect(sanitized.map(event => event?.fingerprint)).toEqual([
+      ['workshop', 'registry', 'local_preview_start', reasons[0]],
+      ['workshop', 'registry', 'local_preview_start', reasons[1]],
+    ]);
+  });
+
   it('removes request, user, extras, breadcrumbs, and unsafe frame data', () => {
     const error = Object.assign(new Error('database://user:secret@example'), {
       name: 'WorkshopDatabaseConfigurationError',
