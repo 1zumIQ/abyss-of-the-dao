@@ -18,6 +18,18 @@ export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
 export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
+export const workshopTavernApplyPlanFailureReasonsV1 = [
+  'card-recognition-invalid',
+  'proposal-plan-invalid',
+  'package-plan-invalid',
+  'builtin-regex-change-invalid',
+  'primary-switch-change-invalid',
+  'plan-contract-invalid',
+] as const;
+
+export type WorkshopTavernApplyPlanFailureReasonV1 =
+  typeof workshopTavernApplyPlanFailureReasonsV1[number];
+
 const requestIdSchema = z.string()
   .min(8)
   .max(128)
@@ -40,11 +52,6 @@ export const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   requestId: requestIdSchema,
   snapshotId: snapshotIdSchema,
   sessionRevision: sessionRevisionSchema,
-});
-
-export const workshopTavernPrimarySwitchDraftSchemaV1 = z.strictObject({
-  sourceIndex: z.number().int().nonnegative().safe(),
-  enabled: z.boolean(),
 });
 
 export const workshopTavernReleaseDocumentTransferSchemaV1 = z.strictObject({
@@ -73,14 +80,6 @@ const releaseDocumentTransfersSchemaV1 = z.unknown().superRefine(
     .max(REGISTRY_PREVIEW_MAX_RELEASES),
 );
 
-export const workshopTavernApplyPlanDraftSchemaV1 =
-  workshopTavernApplyPlanSchemaV1
-  .omit({ primarySwitches: true })
-  .extend({
-    primarySwitches: z.array(workshopTavernPrimarySwitchDraftSchemaV1)
-      .max(4_096),
-  });
-
 export const workshopTavernApplyPlanWorkerResponseSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('apply-plan'),
@@ -101,6 +100,15 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
     'snapshot-invalid',
     'plan-invalid',
   ]),
+  reason: z.enum(workshopTavernApplyPlanFailureReasonsV1).optional(),
+}).superRefine((response, context) => {
+  if ((response.code === 'plan-invalid') !== (response.reason !== undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['reason'],
+      message: 'Plan-invalid responses must carry one safe reason',
+    });
+  }
 });
 
 export const workshopTavernApplyWorkerResponseDataSchemaV1 =
@@ -139,9 +147,6 @@ export type WorkshopTavernApplyWorkerRequestV1 = z.infer<
 >;
 export type WorkshopTavernApplyWorkerResponseV1 = z.infer<
   typeof workshopTavernApplyWorkerResponseDataSchemaV1
->;
-export type WorkshopTavernApplyPlanDraftV1 = z.infer<
-  typeof workshopTavernApplyPlanDraftSchemaV1
 >;
 export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
   WorkshopTavernApplyWorkerResponseV1,

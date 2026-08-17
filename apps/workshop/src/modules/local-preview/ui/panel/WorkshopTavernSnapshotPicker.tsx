@@ -83,6 +83,7 @@ export function WorkshopTavernSnapshotPicker({
   async function prepare(): Promise<void> {
     if (state.status !== 'ready' || preparing || applying) return;
     setActionError(null);
+    setApplyState(null);
     setPreparing(true);
     try {
       const next = await preview.actions.prepareTavernApply();
@@ -275,7 +276,7 @@ export function WorkshopTavernSnapshotPicker({
                 : applyState.state === 'mutating'
                   ? '正在写入 Tavern，请勿关闭'
                   : '正在核对写入结果'
-              : `已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
+              : `${preview.state.projection.diff.summary.accessibleText}；已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
           </span>
         </section>
       ) : null}

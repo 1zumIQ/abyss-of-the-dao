@@ -90,7 +90,10 @@ import {
   type WorkshopPreviewPackageIntent,
   type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
-import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
+import {
+  createWorkshopTavernApplyPlanDraft,
+  WorkshopTavernApplyPlanFailure,
+} from './tavern-apply-plan';
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
@@ -447,13 +450,16 @@ export class WorkshopPreviewWorkerRuntime {
             buffer instanceof ArrayBuffer
           )),
       );
-    } catch {
+    } catch (error) {
       this.#emitTavernApply({
         source: request.source,
         type: 'error',
         requestId: request.requestId,
         sessionRevision: request.sessionRevision,
         code: 'plan-invalid',
+        reason: error instanceof WorkshopTavernApplyPlanFailure
+          ? error.reason
+          : 'plan-contract-invalid',
       });
     }
     return true;

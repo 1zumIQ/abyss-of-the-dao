@@ -557,7 +557,7 @@ const workshopTavernRegexPlanEntrySchemaV1 = z.strictObject({
   regex: workshopTavernRegexSchemaV1,
 });
 
-export const workshopTavernBuiltinRegexReplacementSchemaV1 = z.strictObject({
+const workshopTavernBuiltinRegexImplementationSchemaV1 = z.strictObject({
   sourceComponentId: z.enum([
     WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
     WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
@@ -566,68 +566,125 @@ export const workshopTavernBuiltinRegexReplacementSchemaV1 = z.strictObject({
     WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
     WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
   ]),
-  members: z.array(z.strictObject({
-    sourceId: opaqueIdSchema,
-    sourceEntryId: boundedIdentifierSchema,
-    targetEntryId: boundedIdentifierSchema,
-    sourceIdentity: z.strictObject({
-      id: lowercaseUuidV4Schema,
-      scriptName: z.string().min(1).max(1_024),
-    }),
-    initialContent: workshopTavernRegexObservableContentSchemaV1,
-    targetContent: workshopTavernRegexObservableContentSchemaV1,
-  })).length(8),
-}).superRefine((replacement, context) => {
-  if (replacement.sourceComponentId === replacement.targetComponentId) {
+});
+
+const workshopTavernBuiltinRegexStateSchemaV1 = z.strictObject({
+  enabled: z.boolean(),
+  content: workshopTavernRegexObservableContentSchemaV1,
+});
+
+export const workshopTavernBuiltinRegexChangeSchemaV1 = z.strictObject({
+  sourceId: opaqueIdSchema,
+  sourceEntryId: boundedIdentifierSchema,
+  targetEntryId: boundedIdentifierSchema,
+  sourceIdentity: z.strictObject({
+    id: lowercaseUuidV4Schema,
+    scriptName: z.string().min(1).max(1_024),
+  }),
+  initial: workshopTavernBuiltinRegexStateSchemaV1,
+  target: workshopTavernBuiltinRegexStateSchemaV1,
+  implementation: workshopTavernBuiltinRegexImplementationSchemaV1.nullable(),
+}).superRefine((change, context) => {
+  const contentUnchanged = canonicalizeJson(change.initial.content)
+    === canonicalizeJson(change.target.content);
+  if (
+    change.initial.enabled === change.target.enabled
+    && contentUnchanged
+  ) {
     context.addIssue({
       code: 'custom',
-      path: ['targetComponentId'],
-      message: 'Built-in Regex replacement must switch implementation',
+      path: ['target'],
+      message: 'Built-in Regex change must not be a no-op',
     });
   }
-  const sourceIds = new Set<string>();
-  const regexIds = new Set<string>();
-  const scriptNames = new Set<string>();
-  for (const [index, member] of replacement.members.entries()) {
-    const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index];
-    if (!reviewed) {
-      context.addIssue({
-        code: 'custom',
-        path: ['members', index],
-        message: 'Built-in Regex replacement has an unexpected member',
-      });
-      continue;
-    }
-    const expectedTargetEntryId = replacement.targetComponentId
-      === WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy
-      ? reviewed.sourceEntryId
-      : reviewed.generatedEntryId;
+  if (change.implementation === null) {
     if (
-      member.sourceEntryId !== reviewed.sourceEntryId
-      || member.targetEntryId !== expectedTargetEntryId
+      change.sourceEntryId !== change.targetEntryId
+      || !contentUnchanged
+      || change.initial.enabled === change.target.enabled
     ) {
       context.addIssue({
         code: 'custom',
-        path: ['members', index, 'sourceEntryId'],
-        message: 'Built-in Regex replacement must use the reviewed relation',
+        path: ['implementation'],
+        message: 'Ordinary built-in Regex change must only change enabled',
       });
     }
+    return;
+  }
+  if (
+    change.implementation.sourceComponentId
+      === change.implementation.targetComponentId
+    || change.initial.enabled !== change.target.enabled
+    || contentUnchanged
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['implementation'],
+      message: 'Built-in Regex implementation change is invalid',
+    });
+  }
+});
+
+function addDuplicateBuiltinRegexIdentityIssues(
+  changes: readonly z.infer<typeof workshopTavernBuiltinRegexChangeSchemaV1>[],
+  context: z.RefinementCtx,
+): void {
+  const sourceIds = new Set<string>();
+  const regexIds = new Set<string>();
+  const scriptNames = new Set<string>();
+  for (const [index, change] of changes.entries()) {
     for (const [set, value, path] of [
-      [sourceIds, member.sourceId, 'sourceId'],
-      [regexIds, member.sourceIdentity.id, 'sourceIdentity.id'],
-      [scriptNames, member.sourceIdentity.scriptName, 'sourceIdentity.scriptName'],
+      [sourceIds, change.sourceId, ['sourceId']],
+      [regexIds, change.sourceIdentity.id, ['sourceIdentity', 'id']],
+      [scriptNames, change.sourceIdentity.scriptName, ['sourceIdentity', 'scriptName']],
     ] as const) {
       if (set.has(value)) {
         context.addIssue({
           code: 'custom',
-          path: ['members', index, ...path.split('.')],
-          message: 'Built-in Regex replacement identities must be unique',
+          path: ['builtinRegexChanges', index, ...path],
+          message: 'Built-in Regex change identities must be unique',
         });
       }
       set.add(value);
     }
   }
-});
+}
+
+function addBuiltinRegexImplementationIssues(
+  changes: readonly z.infer<typeof workshopTavernBuiltinRegexChangeSchemaV1>[],
+  context: z.RefinementCtx,
+): void {
+  const implementationChanges = changes.filter(
+    (change) => change.implementation !== null,
+  );
+  if (implementationChanges.length === 0) return;
+  const implementation = implementationChanges[0]!.implementation!;
+  const sameImplementation = implementationChanges.every((change) => (
+    canonicalizeJson(change.implementation) === canonicalizeJson(implementation)
+  ));
+  const expectedMembers = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
+  const membersAreReviewed = expectedMembers.every((reviewed) => {
+    const expectedTargetEntryId = implementation.targetComponentId
+      === WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy
+      ? reviewed.sourceEntryId
+      : reviewed.generatedEntryId;
+    return implementationChanges.some((change) => (
+      change.sourceEntryId === reviewed.sourceEntryId
+      && change.targetEntryId === expectedTargetEntryId
+    ));
+  });
+  if (
+    implementationChanges.length !== expectedMembers.length
+    || !sameImplementation
+    || !membersAreReviewed
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['builtinRegexChanges'],
+      message: 'Built-in Regex implementation must use one reviewed group',
+    });
+  }
+}
 
 export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
@@ -638,13 +695,16 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   regexes: z.array(workshopTavernRegexPlanEntrySchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  builtinRegexReplacements: z.array(
-    workshopTavernBuiltinRegexReplacementSchemaV1,
-  ).max(1),
+  builtinRegexChanges: z.array(
+    workshopTavernBuiltinRegexChangeSchemaV1,
+  ).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   primarySwitches: z.array(z.strictObject({
     sourceId: opaqueIdSchema,
     enabled: z.boolean(),
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+}).superRefine((plan, context) => {
+  addDuplicateBuiltinRegexIdentityIssues(plan.builtinRegexChanges, context);
+  addBuiltinRegexImplementationIssues(plan.builtinRegexChanges, context);
 });
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
@@ -886,8 +946,8 @@ export type WorkshopTavernSnapshotV1 = z.infer<
 export type WorkshopTavernApplyPlanV1 = z.infer<
   typeof workshopTavernApplyPlanSchemaV1
 >;
-export type WorkshopTavernBuiltinRegexReplacementV1 = z.infer<
-  typeof workshopTavernBuiltinRegexReplacementSchemaV1
+export type WorkshopTavernBuiltinRegexChangeV1 = z.infer<
+  typeof workshopTavernBuiltinRegexChangeSchemaV1
 >;
 export type WorkshopTavernArtifactTransferV1 = z.infer<
   typeof workshopTavernArtifactTransferSchemaV1

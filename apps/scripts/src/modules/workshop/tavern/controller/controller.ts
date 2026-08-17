@@ -658,33 +658,31 @@ function assertPlanClosure(
       ))
     )) ?? [],
   );
-  for (const replacement of plan.builtinRegexReplacements) {
-    for (const member of replacement.members) {
-      const source = prepared.sources.get(member.sourceId);
+  for (const change of plan.builtinRegexChanges) {
+      const source = prepared.sources.get(change.sourceId);
       const idMatches = prepared.state.regexes.filter(
-        (regex) => regex.id === member.sourceIdentity.id,
+        (regex) => regex.id === change.sourceIdentity.id,
       );
       const nameMatches = prepared.state.regexes.filter(
-        (regex) => regex.scriptName === member.sourceIdentity.scriptName,
+        (regex) => regex.scriptName === change.sourceIdentity.scriptName,
       );
       const match = idMatches[0];
       if (
         !source
         || source.kind !== 'regex'
-        || source.regexId !== member.sourceIdentity.id
+        || source.regexId !== change.sourceIdentity.id
         || idMatches.length !== 1
         || nameMatches.length !== 1
-        || match.scriptName !== member.sourceIdentity.scriptName
-        || !sameJson(regexObservableContent(match), member.initialContent)
-        || sameJson(member.initialContent, member.targetContent)
-        || packageRegexIds.has(member.sourceIdentity.id)
-        || installedPackageRegexIds.has(member.sourceIdentity.id)
+        || match.scriptName !== change.sourceIdentity.scriptName
+        || match.enabled !== change.initial.enabled
+        || !sameJson(regexObservableContent(match), change.initial.content)
+        || packageRegexIds.has(change.sourceIdentity.id)
+        || installedPackageRegexIds.has(change.sourceIdentity.id)
       ) {
         throw new TypeError(
-          'Built-in Regex replacement does not match the captured group',
+          'Built-in Regex change does not match the captured source',
         );
       }
-    }
   }
 }
 
@@ -832,17 +830,15 @@ function buildManagedWorldbook(
   ]);
 }
 
-function builtinRegexTargetContent(
+function builtinRegexTargets(
   prepared: PreparedRecord,
 ): ReadonlyMap<string, WorkshopTavernApplyPlanV1[
-  'builtinRegexReplacements'
-][number]['members'][number]> {
-  return new Map(prepared.plan.builtinRegexReplacements.flatMap(
-    (replacement) => replacement.members.map((member) => [
-      member.sourceIdentity.id,
-      member,
-    ] as const),
-  ));
+  'builtinRegexChanges'
+][number]> {
+  return new Map(prepared.plan.builtinRegexChanges.map((change) => [
+    change.sourceIdentity.id,
+    change,
+  ] as const));
 }
 
 function buildTargetRegexes(
@@ -856,7 +852,7 @@ function buildTargetRegexes(
         .map((entry) => entry.regexId!),
     ) ?? [],
   );
-  const builtinTargets = builtinRegexTargetContent(prepared);
+  const builtinTargets = builtinRegexTargets(prepared);
   const uncontrolled = fresh.state.regexes
     .filter((regex) => !managedRegexIds.has(regex.id))
     .map((regex) => {
@@ -868,8 +864,8 @@ function buildTargetRegexes(
       return Object.freeze({
         id: regex.id,
         scriptName: regex.scriptName,
-        enabled: regex.enabled,
-        ...target.targetContent,
+        enabled: target.target.enabled,
+        ...target.target.content,
       });
     });
   return Object.freeze([
@@ -878,41 +874,29 @@ function buildTargetRegexes(
   ]);
 }
 
-function normalizedPreflightState(
-  capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
-): CapturedWorkshopTavernState {
-  const enabledDriftIdentities = new Map(
-    plan.builtinRegexReplacements.flatMap(
-      (replacement) => replacement.members.map(({ sourceIdentity }) => ([
-        sourceIdentity.id,
-        sourceIdentity.scriptName,
-      ] as const)),
-    ),
-  );
-  if (enabledDriftIdentities.size === 0) return capture.state;
-  return Object.freeze({
-    ...capture.state,
-    regexes: Object.freeze(capture.state.regexes.map((regex) => (
-      enabledDriftIdentities.get(regex.id) === regex.scriptName
-        ? Object.freeze({ ...regex, enabled: false })
-        : regex
-    ))),
-  });
-}
-
 function preflightMatches(
   prepared: PreparedRecord,
   preflight: CaptureRecord,
 ): boolean {
-  if (prepared.plan.builtinRegexReplacements.length === 0) {
-    return preflight.snapshotHash === prepared.capture.snapshotHash;
-  }
-  return preflight.installationId === prepared.capture.installationId
-    && sameJson(
-      normalizedPreflightState(preflight, prepared.plan),
-      normalizedPreflightState(prepared.capture, prepared.plan),
-    );
+  return preflight.snapshotHash === prepared.capture.snapshotHash;
+}
+
+function builtinRegexTargetsMatch(
+  capture: CaptureRecord,
+  plan: WorkshopTavernApplyPlanV1,
+): boolean {
+  return plan.builtinRegexChanges.every((change) => {
+    const matches = capture.state.regexes.filter((regex) => (
+      regex.id === change.sourceIdentity.id
+      || regex.scriptName === change.sourceIdentity.scriptName
+    ));
+    const match = matches[0];
+    return matches.length === 1
+      && match.id === change.sourceIdentity.id
+      && match.scriptName === change.sourceIdentity.scriptName
+      && match.enabled === change.target.enabled
+      && sameJson(regexObservableContent(match), change.target.content);
+  });
 }
 
 function primaryWorldbookTargets(
@@ -1454,6 +1438,7 @@ export class WorkshopTavernController {
         || finalManaged.ledger.revision !== prepared.capture.expectedRevision + 1
         || finalManaged.ledger.planHash !== prepared.planHash
         || !validateExistingInventory(finalCapture.state, finalManaged)
+        || !builtinRegexTargetsMatch(finalCapture, prepared.plan)
       ) {
         throw new TypeError('Final installation verification failed');
       }
@@ -1466,7 +1451,7 @@ export class WorkshopTavernController {
       }
       const outcome: ApplyOutcome = {
         kind: 'result',
-        snapshotId: finalCapture.snapshot.snapshotId,
+        snapshotId: prepared.capture.snapshot.snapshotId,
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#emit(emit, {

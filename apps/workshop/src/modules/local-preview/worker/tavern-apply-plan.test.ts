@@ -257,6 +257,7 @@ function installationWithCharacterName(
 function fixture(
   applicable = true,
   installation: WorkshopTavernInstallationSummaryV1 | null = null,
+  selection: 'unrecognized' | 'source' | 'generated' = 'unrecognized',
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
@@ -264,9 +265,13 @@ function fixture(
   const targetRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `workshop-${index}`)
   ));
-  const currentRegexes = Array.from({ length: 8 }, (_, index) => (
-    regex(index, `custom-${index}`)
-  ));
+  const currentRegexes = selection === 'source'
+    ? sourceRegexes
+    : selection === 'generated'
+      ? targetRegexes
+      : Array.from({ length: 8 }, (_, index) => (
+          regex(index, `custom-${index}`)
+        ));
   const sourceEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
     ({ sourceEntryId }) => sourceEntryId,
   );
@@ -358,18 +363,20 @@ function fixture(
     currentContent: applicable || index > 0
       ? regexContent(currentRegexes[index]!)
       : null,
-    contentSelection: 'unrecognized' as const,
+    contentSelection: selection,
   })) as LocalRegexImplementationGroupBindingV1['members'];
   const group: LocalRegexImplementationGroupBindingV1 = {
     sourceComponentId: SOURCE_COMPONENT_ID,
     generatedComponentId: TARGET_COMPONENT_ID,
-    selectedComponentId: null,
-    selection: 'unrecognized',
+    selectedComponentId: selection === 'source'
+      ? SOURCE_COMPONENT_ID
+      : selection === 'generated' ? TARGET_COMPONENT_ID : null,
+    selection,
     applicable,
     members,
-    diagnostics: [{
-      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-    }],
+    diagnostics: selection === 'unrecognized'
+      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' }]
+      : [],
   };
   const entries = sourceEntryIds.flatMap((sourceEntryId, index) => {
     const sourceIndex = members[index]!.sourceIndex;
@@ -380,13 +387,17 @@ function fixture(
           enabled: null,
         }
       : {
-          status: 'modified' as const,
+          status: selection === 'source'
+            ? 'exact' as const
+            : selection === 'generated'
+              ? 'alternative' as const
+              : 'modified' as const,
           sourceIndex,
           enabled: currentRegexes[index]!.enabled,
         };
-    const diagnostics = [{
-      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' as const,
-    }];
+    const diagnostics = selection === 'unrecognized'
+      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' as const }]
+      : [];
     return [{
       ...base,
       entryId: sourceEntryId,
@@ -420,9 +431,9 @@ function fixture(
     manifest,
     entries,
     regexImplementationGroups: [group],
-    diagnostics: [{
-      code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
-    }],
+    diagnostics: selection === 'unrecognized'
+      ? [{ code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED' }]
+      : [],
   } as LocalCardManifestBindingV1;
   const recognition = { markerCount: 0, releases: [] } as const;
   const closure = completeClosure();
@@ -542,30 +553,64 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       packages: [],
       regexes: [],
       primarySwitches: [],
-      builtinRegexReplacements: [{
-        sourceComponentId: null,
-        targetComponentId: TARGET_COMPONENT_ID,
-      }],
+      builtinRegexChanges: Array.from({ length: 8 }, () => ({
+        implementation: {
+          sourceComponentId: null,
+          targetComponentId: TARGET_COMPONENT_ID,
+        },
+      })),
     });
-    const replacement = result.plan.builtinRegexReplacements[0]!;
-    expect(replacement.members).toHaveLength(8);
-    expect(replacement.members.map(({ sourceEntryId, targetEntryId }) => ({
+    const changes = result.plan.builtinRegexChanges;
+    expect(changes.map(({ sourceEntryId, targetEntryId }) => ({
       sourceEntryId,
       targetEntryId,
     }))).toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((member) => ({
       sourceEntryId: member.sourceEntryId,
       targetEntryId: member.generatedEntryId,
     })));
-    expect(replacement.members.map(({ sourceId }) => sourceId)).toEqual(
+    expect(changes.map(({ sourceId }) => sourceId)).toEqual(
       Array.from({ length: 8 }, (_, index) => `regex-source-${index + 1}`),
     );
-    expect(replacement.members.map(({ initialContent }) => initialContent)).toEqual(
+    expect(changes.map(({ initial }) => initial.content)).toEqual(
       input.currentRegexes.map(regexContent),
     );
-    expect(replacement.members.map(({ targetContent }) => targetContent)).toEqual(
+    expect(changes.map(({ target }) => target.content)).toEqual(
       input.targetRegexes.map(regexContent),
     );
   });
+
+  it.each([
+    ['source', TARGET_COMPONENT_ID, SOURCE_COMPONENT_ID],
+    ['generated', SOURCE_COMPONENT_ID, TARGET_COMPONENT_ID],
+  ] as const)(
+    'plans the reviewed %s implementation switch in the opposite direction',
+    async (selection, targetComponentId, sourceComponentId) => {
+      const input = fixture(true, null, selection);
+      const proposal = await executeLocalPreviewProposalActionV1(
+        createLocalPreviewProposalStateV1(input.actual),
+        {
+          actionId: `switch-reviewed-${selection}-implementation`,
+          action: {
+            kind: 'set-node-enabled',
+            target: { kind: 'component', id: targetComponentId },
+            enabled: true,
+          },
+          ...actionPorts(),
+        },
+      );
+
+      const changes = createWorkshopTavernApplyPlanDraft(
+        planInput(input, proposal),
+      ).plan.builtinRegexChanges;
+
+      expect(changes).toHaveLength(8);
+      expect(changes.every((change) => (
+        change.implementation?.sourceComponentId === sourceComponentId
+        && change.implementation.targetComponentId === targetComponentId
+        && change.initial.enabled === change.target.enabled
+      ))).toBe(true);
+    },
+  );
 
   it('does not allow a missing or ambiguous locator group to become a target', async () => {
     const input = fixture(false);
@@ -611,7 +656,9 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...planInput(input, proposal),
       binding: forgedBinding,
-    })).toThrow('Workshop Tavern Regex implementation is not reviewed');
+    })).toThrow(expect.objectContaining({
+      reason: 'builtin-regex-change-invalid',
+    }));
   });
 
   it.each([
@@ -690,10 +737,14 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   );
 });
 const CORE_ID = 'daoyuan.core';
+const REGEX_COMPONENT_ID = 'daoyuan.regex.core';
 const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
 const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
+const REGEX_ENTRY_ID = 'daoyuan.regex.开局创造人物2';
 const SNAPSHOT_ID = 'snapshot_0123456789';
 const SOURCE_ID = 'primary_0123456789';
+const REGEX_SOURCE_ID = 'regex_0123456789';
+const REGEX_ID = '525b64bd-cb0c-4bc4-886d-fdd8d0a1c428';
 
 function structuralCoreWorldbookEntry(enabled: boolean) {
   return {
@@ -723,7 +774,33 @@ function structuralCoreWorldbookEntry(enabled: boolean) {
   };
 }
 
-function structuralCoreProposal(peachEnabled: boolean): LocalPreviewProposalStateV1 {
+function structuralCoreRegex(enabled: boolean): WorkshopTavernRegexV1 {
+  return {
+    id: REGEX_ID,
+    scriptName: '开局创造人物2',
+    enabled,
+    findRegex: '/fixture/u',
+    replaceString: 'fixture',
+    trimStrings: [],
+    source: {
+      userInput: false,
+      aiOutput: true,
+      slashCommand: false,
+      worldInfo: false,
+      reasoning: false,
+    },
+    destination: { display: true, prompt: false },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+
+function structuralCoreProposal(
+  peachEnabled: boolean,
+  regexEnabled: boolean,
+  resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
+): LocalPreviewProposalStateV1 {
   return deepFreezeLocalPreviewValue({
     actual: null,
     components: [{
@@ -747,12 +824,26 @@ function structuralCoreProposal(peachEnabled: boolean): LocalPreviewProposalStat
         editable: true,
         source: 'actual',
       }],
+    }, {
+      kind: 'component',
+      id: REGEX_COMPONENT_ID,
+      version: '5.3.0',
+      required: false,
+      enabled: regexEnabled,
+      entries: [{
+        entryId: REGEX_ENTRY_ID,
+        kind: 'regex',
+        enabled: regexEnabled,
+        defaultEnabled: true,
+        editable: true,
+        source: 'actual',
+      }],
     }],
     packages: [],
     hardPins: [],
     hardExclusions: [],
     resolution: {
-      status: 'resolved',
+      status: resolutionStatus,
       diagnosticCodes: [],
       incompleteReason: null,
     },
@@ -762,7 +853,11 @@ function structuralCoreProposal(peachEnabled: boolean): LocalPreviewProposalStat
   }) as LocalPreviewProposalStateV1;
 }
 
-function structuralCorePlan(peachEnabled: boolean) {
+function structuralCorePlan(
+  peachEnabled: boolean,
+  regexEnabled: boolean,
+  resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
+) {
   const snapshot = createLocalSnapshotFromWorkshopTavern({
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
@@ -773,7 +868,11 @@ function structuralCorePlan(peachEnabled: boolean) {
       managed: null,
       entry: structuralCoreWorldbookEntry(true),
     }],
-    regexes: [],
+    regexes: [{
+      sourceId: REGEX_SOURCE_ID,
+      managed: null,
+      regex: structuralCoreRegex(true),
+    }],
     externalRegexes: [],
     coverage: {
       primaryWorldbook: true,
@@ -810,6 +909,14 @@ function structuralCorePlan(peachEnabled: boolean) {
       dependencies: {},
       conflicts: {},
     }, {
+      id: REGEX_COMPONENT_ID,
+      displayName: '基础正则',
+      description: '',
+      required: false,
+      memberEntryIds: [REGEX_ENTRY_ID],
+      dependencies: { [CORE_ID]: '>=4.9.0 <6.0.0' },
+      conflicts: {},
+    }, {
       id: PEACH_COMPONENT_ID,
       displayName: '桃花灼灼',
       description: '',
@@ -827,6 +934,18 @@ function structuralCorePlan(peachEnabled: boolean) {
         sourceId: 154,
         sourceName: '人物详情：桃幽',
         contentHash: `sha256:${'e'.repeat(64)}`,
+      },
+    }, {
+      entryId: REGEX_ENTRY_ID,
+      kind: 'regex',
+      provenance: 'source-backed',
+      defaultEnabled: true,
+      sourceBinding: {
+        sourceType: 'regex',
+        sourceId: REGEX_ID,
+        sourceName: '开局创造人物2',
+        contentHash: `sha256:${'d'.repeat(64)}`,
+        tavernObservableHash: `sha256:${'c'.repeat(64)}`,
       },
     }],
   };
@@ -854,12 +973,24 @@ function structuralCorePlan(peachEnabled: boolean) {
         sourceIndex: 0,
         enabled: true,
         diagnostics: [],
+      }, {
+        entryId: REGEX_ENTRY_ID,
+        kind: 'regex',
+        status: 'exact',
+        sourceIndex: 0,
+        enabled: true,
+        diagnostics: [],
       }],
+      regexImplementationGroups: [],
       diagnostics: [],
     },
     snapshot,
     recognition: { markerCount: 0, releases: [] },
-    proposal: structuralCoreProposal(peachEnabled),
+    proposal: structuralCoreProposal(
+      peachEnabled,
+      regexEnabled,
+      resolutionStatus,
+    ),
     closure: {
       status: 'complete',
       registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
@@ -872,11 +1003,45 @@ function structuralCorePlan(peachEnabled: boolean) {
 }
 
 describe('Workshop Tavern structural-component apply plan', () => {
-  it('writes only the changed 桃幽 switch for a v5.3 structural core', () => {
-    expect(structuralCorePlan(false).primarySwitches).toEqual([{
+  it('creates no built-in writes for an unchanged v5.3-shaped card', () => {
+    const plan = structuralCorePlan(true, true, 'unchecked');
+
+    expect(plan.primarySwitches).toEqual([]);
+    expect(plan.builtinRegexChanges).toEqual([]);
+  });
+
+  it('writes only the changed 桃幽 switch', () => {
+    const plan = structuralCorePlan(false, true);
+
+    expect(plan.primarySwitches).toEqual([{
       sourceId: SOURCE_ID,
       enabled: false,
     }]);
-    expect(structuralCorePlan(true).primarySwitches).toEqual([]);
+    expect(plan.builtinRegexChanges).toEqual([]);
+  });
+
+  it('writes only the changed ordinary built-in Regex switch', () => {
+    const plan = structuralCorePlan(true, false);
+
+    expect(plan.primarySwitches).toEqual([]);
+    expect(plan.builtinRegexChanges).toEqual([expect.objectContaining({
+      sourceId: REGEX_SOURCE_ID,
+      sourceEntryId: REGEX_ENTRY_ID,
+      targetEntryId: REGEX_ENTRY_ID,
+      sourceIdentity: { id: REGEX_ID, scriptName: '开局创造人物2' },
+      implementation: null,
+      initial: expect.objectContaining({ enabled: true }),
+      target: expect.objectContaining({ enabled: false }),
+    })]);
+  });
+
+  it('keeps 桃幽 and ordinary Regex changes as two exact operations', () => {
+    const plan = structuralCorePlan(false, false);
+
+    expect(plan.primarySwitches).toEqual([{
+      sourceId: SOURCE_ID,
+      enabled: false,
+    }]);
+    expect(plan.builtinRegexChanges).toHaveLength(1);
   });
 });

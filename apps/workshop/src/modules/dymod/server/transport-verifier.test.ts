@@ -197,7 +197,7 @@ async function createVerifierFixture(
       ),
     }],
     regexes: [],
-    builtinRegexReplacements: [],
+    builtinRegexChanges: [],
     primarySwitches: [],
   });
   return {

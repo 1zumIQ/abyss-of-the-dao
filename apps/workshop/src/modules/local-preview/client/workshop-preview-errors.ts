@@ -125,10 +125,16 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
 export class WorkshopTavernApplyPlanError extends Error {
   readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
 
-  constructor(readonly workerCode: Extract<
-    WorkshopTavernApplyWorkerResponseV1,
-    { type: 'error' }
-  >['code']) {
+  constructor(
+    readonly workerCode: Extract<
+      WorkshopTavernApplyWorkerResponseV1,
+      { type: 'error' }
+    >['code'],
+    readonly workerReason?: Exclude<Extract<
+      WorkshopTavernApplyWorkerResponseV1,
+      { type: 'error' }
+    >['reason'], undefined>,
+  ) {
     super('Workshop Tavern apply plan could not be created');
     this.name = 'WorkshopTavernApplyPlanError';
   }
