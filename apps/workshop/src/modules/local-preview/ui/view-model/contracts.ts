@@ -712,11 +712,16 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
   }
   projection.graph.inactiveComponents.forEach((component, componentIndex) => {
     const diffItem = diffNodeItems.find(({ nodeId }) => nodeId === component.nodeId);
-    if (!diffItem || diffItem.kind !== 'component' || diffItem.title !== component.title) {
+    if (!diffItem) return;
+    if (
+      diffItem.kind !== 'component'
+      || diffItem.title !== component.title
+      || diffItem.afterVersion !== component.version
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['graph', 'inactiveComponents', componentIndex],
-        message: 'Inactive components must match the complete component diff',
+        message: 'Changed inactive components must match their component diff',
       });
     }
   });

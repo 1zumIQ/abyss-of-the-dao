@@ -22,6 +22,8 @@ const CORE_ID = 'daoyuan.core';
 const SOURCE_ID = 'dlc:daoyuan.history_source';
 const TARGET_ID = 'dlc:daoyuan.history_target';
 const MISSING_ID = 'dlc:daoyuan.history_missing';
+const LEGACY_INJECTION_ID = 'daoyuan.regex.legacy_character_injection';
+const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
 
 function actualPackage(id: string) {
   return {
@@ -57,6 +59,29 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
       code: 'CARD_MANIFEST_NAME_MISMATCH',
       effect: 'no-verdict',
     }],
+  }) as LocalPreviewActualStateV1;
+}
+
+function characterActual(): LocalPreviewActualStateV1 {
+  return deepFreezeLocalPreviewValue({
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    cardContext: 'exact',
+    coreVersion: '5.3.0',
+    cardManifestHash: `sha256:${'e'.repeat(64)}`,
+    closureStatus: 'complete',
+    components: [
+      { id: CORE_ID, required: true, enabled: true },
+      { id: LEGACY_INJECTION_ID, required: false, enabled: true },
+      { id: WORKSHOP_INJECTION_ID, required: false, enabled: false },
+    ].map((component) => ({
+      kind: 'component' as const,
+      version: '5.3.0',
+      entries: [],
+      diagnostics: [],
+      ...component,
+    })),
+    packages: [],
+    diagnostics: [],
   }) as LocalPreviewActualStateV1;
 }
 
@@ -99,7 +124,71 @@ function index(): VerifiedPinnedRegistryIndexV1 {
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
+function characterIndex(): VerifiedPinnedRegistryIndexV1 {
+  return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
+    identity: {
+      bytes: new Uint8Array([0x7b]),
+      byteLength: 1,
+      sha256: '2'.repeat(64),
+      canonicalJson: '{}',
+    },
+    current: {
+      schemaVersion: 2,
+      cardManifests: [{
+        coreVersion: '5.3.0',
+        components: [{
+          id: CORE_ID,
+          displayName: '道源核心',
+          dependencies: {},
+          conflicts: {},
+        }, {
+          id: LEGACY_INJECTION_ID,
+          displayName: '原版角色池注入',
+          dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
+          conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
+        }, {
+          id: WORKSHOP_INJECTION_ID,
+          displayName: 'Workshop 角色池注入',
+          dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
+          conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
+        }],
+      }],
+      packages: [],
+    },
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
 describe('local preview projection historical diagnostics', () => {
+  it('accepts an unchanged inactive component outside the unified diff', () => {
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual: characterActual(),
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: true,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.kind).toBe('actual-only');
+    expect(projection.graph.nodes.map(({ ownerId }) => ownerId)).toEqual([
+      CORE_ID,
+      LEGACY_INJECTION_ID,
+    ]);
+    expect(projection.graph.inactiveComponents).toEqual([
+      expect.objectContaining({
+        ownerId: WORKSHOP_INJECTION_ID,
+        title: 'Workshop 角色池注入',
+      }),
+    ]);
+    expect(projection.diff).toMatchObject({
+      groups: [],
+      summary: { hasChanges: false },
+    });
+  });
+
   it('keeps direct switch changes visible when the final verdict is unavailable', () => {
     const actual = deepFreezeLocalPreviewValue({
       ...unsupportedActual(),
