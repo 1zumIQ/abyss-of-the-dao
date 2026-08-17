@@ -257,6 +257,29 @@ describe('Catalog version validator', () => {
     ]);
   });
 
+  it('ignores derived source directories while retaining handwritten source checks', () => {
+    const root = createProject();
+    for (const pathname of [
+      'apps/wiki/dist/server.js',
+      'apps/wiki/src/generated/manifest.ts',
+    ]) {
+      const absolutePath = path.join(root, pathname);
+      fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+      fs.writeFileSync(absolutePath, 'export const versions = { v49: {}, v50: {} };\n');
+    }
+
+    const handwrittenPath = path.join(root, 'apps/wiki/src/catalog/versions.ts');
+    fs.mkdirSync(path.dirname(handwrittenPath), { recursive: true });
+    fs.writeFileSync(
+      handwrittenPath,
+      'export const versions = { v49: {}, v50: {} };\n',
+    );
+
+    expect(validateProductionVersionFacts(root, ['v49', 'v50'])).toEqual([
+      'apps/wiki/src/catalog/versions.ts duplicates the complete Catalog version map',
+    ]);
+  });
+
   it('rejects complete version maps declared as interfaces or type literals', () => {
     const root = createProject();
     fs.mkdirSync(path.join(root, 'packages', 'fixture', 'src', 'feature'), { recursive: true });
