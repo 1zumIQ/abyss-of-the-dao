@@ -31,6 +31,11 @@ fn main() -> Result<()> {
         .web(true)?
         .generate(&output_path)
         .with_context(|| format!("generate browser bindings from {}", wasm_path.display()))?;
+    fs::write(
+        output_path.join("workshop_resolver_url.ts"),
+        "import resolverWasmUrl from './workshop_resolver_bg.wasm?url';\n\nexport default resolverWasmUrl;\n",
+    )
+    .context("write Vite resolver URL entry")?;
 
     let generated_wasm = output_path.join("workshop_resolver_bg.wasm");
     let wasm_bytes = fs::read(&generated_wasm).context("read generated resolver artifact")?;

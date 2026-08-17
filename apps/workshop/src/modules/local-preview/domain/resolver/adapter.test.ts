@@ -10,6 +10,7 @@ vi.mock('@/modules/registry/domain', async (importOriginal) => {
 });
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
@@ -171,6 +172,42 @@ function resolver(packages: readonly PackageFixture[], options: Readonly<{
 }
 
 describe('local PubGrub resolver adapter', () => {
+  it('resolves the exact v5.3 component graph when every component participates', async () => {
+    const manifest = await loadPublishedCardManifest('5.3.0');
+    const registryIndex = deepFreezeLocalPreviewValue({
+      sourceSchemaVersion: 2,
+      identity: {
+        bytes: new Uint8Array([0x7b]),
+        byteLength: 1,
+        sha256: '1'.repeat(64),
+        canonicalJson: '{}',
+      },
+      current: {
+        schemaVersion: 2,
+        cardManifests: [manifest],
+        packages: [],
+      },
+    }) as unknown as VerifiedPinnedRegistryIndexV1;
+    const subject = createLocalPreviewResolverV1({
+      registryIndex,
+      kernel: kernel(),
+    });
+
+    await expect(subject.resolve({
+      schemaVersion: 1,
+      actionId: 'resolve-v53-components',
+      sessionRevision: 1,
+      operation: 'reconcile',
+      components: manifest.components.map((component) => ({
+        componentId: component.id,
+        version: manifest.coreVersion,
+        enabled: true,
+      })),
+      packages: [],
+      hardExclusions: [],
+    })).resolves.toMatchObject({ status: 'resolved' });
+  });
+
   it('keeps genuinely unknown component participation out of resolution', async () => {
     await expect(resolver([]).resolve(request({
       packages: [],

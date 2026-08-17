@@ -1036,6 +1036,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/generated/resolver',
     entryFile: 'apps/workshop/generated/resolver/workshop_resolver.js',
     importPath: '#resolver-wasm',
+    additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/generated/resolver/workshop_resolver_url.ts',
+        importPath: '#resolver-wasm-url',
+      },
+    ],
     runtimeKind: 'browser-safe',
   },
   {
@@ -1603,7 +1610,19 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
         importPath:
-          '@/modules/local-preview/worker/workshop-preview.worker?worker',
+          '@/modules/local-preview/worker/workshop-preview.worker',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/worker/resolver.worker.ts',
+        importPath:
+          '@/modules/local-preview/worker/resolver.worker',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/worker/direct-wasm-resolver-kernel.ts',
+        importPath:
+          '@/modules/local-preview/worker/direct-wasm-resolver-kernel',
       },
     ],
     runtimeKind: 'browser-safe',
@@ -4007,6 +4026,10 @@ const workshopProviderAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.monitoring.server', to: 'workshop.providers.server' },
   { from: 'workshop.local-preview.session', to: 'workshop.providers.client' },
   { from: 'workshop.providers.client', to: 'workshop.blob.client' },
+  {
+    from: 'workshop.providers.client',
+    to: 'workshop.local-preview.resolver-wasm',
+  },
   { from: 'workshop.providers.client', to: 'workshop.local-preview.worker' },
   { from: 'workshop.providers.server', to: 'workshop.access.server' },
   { from: 'workshop.providers.server', to: 'workshop.assets.domain' },

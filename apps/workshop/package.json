@@ -104,6 +104,7 @@
       "default": "./src/platform/providers/vercel/workflow-dispatch-provider.ts"
     },
     "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
+    "#resolver-wasm-url": "./generated/resolver/workshop_resolver_url.ts",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
   },
   "scripts": {
