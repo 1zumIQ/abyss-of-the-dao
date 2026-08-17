@@ -76,13 +76,14 @@ function proposedPackage(pkg: PackageFixture) {
 function proposalState(
   packages: readonly PackageFixture[],
   cardContext: LocalPreviewActualStateV1['cardContext'] = 'exact',
+  coreEnabled: boolean | null = true,
 ): LocalPreviewProposalStateV1 {
   const components = cardContext === 'exact' ? [{
     kind: 'component' as const,
     id: CORE_ID,
     version: '5.2.0',
     required: true,
-    enabled: true,
+    enabled: coreEnabled,
     entries: [],
     diagnostics: [],
   }] : [];
@@ -158,14 +159,31 @@ function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegis
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
-function analyze(packages: readonly PackageFixture[]): LocalPreviewHistoricalRelationAnalysisV1 {
+function analyze(
+  packages: readonly PackageFixture[],
+  coreEnabled: boolean | null = true,
+): LocalPreviewHistoricalRelationAnalysisV1 {
   return analyzeLocalPreviewHistoricalRelationsV1({
-    state: proposalState(packages),
+    state: proposalState(packages, 'exact', coreEnabled),
     registryIndex: registryIndex(packages),
   });
 }
 
 describe('local preview historical relation diagnostics', () => {
+  it('treats a required zero-member core as an active relation target', () => {
+    const result = analyze([{
+      id: RANGE_SOURCE_ID,
+      dependencies: { [CORE_ID]: '^5.2.0' },
+    }], null);
+
+    expect(result.actual.relations).toContainEqual(expect.objectContaining({
+      target: expect.objectContaining({ id: CORE_ID }),
+      activity: 'active',
+      satisfaction: 'satisfied',
+    }));
+    expect(result.proposed).toEqual(result.actual);
+  });
+
   it('proves exact missing, range, conflict, and cycle diagnostics without searching', () => {
     const packages: readonly PackageFixture[] = [{
       id: 'dlc:daoyuan.missing_source',

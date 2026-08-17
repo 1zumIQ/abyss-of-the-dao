@@ -80,6 +80,25 @@ export type LocalPreviewProposedComponentV1 = Readonly<{
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
+/**
+ * Projects the component's structural participation without changing its
+ * entry-derived aggregate. An exact required component with no manifest
+ * members is a participating graph node even though it has no switch state to
+ * aggregate.
+ */
+export function localPreviewComponentResolutionEnabled(
+  component: Readonly<{
+    required: boolean;
+    enabled: boolean | null;
+    entries: readonly unknown[];
+  }>,
+): boolean | null {
+  if (component.enabled !== null) return component.enabled;
+  return component.required && component.entries.length === 0
+    ? true
+    : null;
+}
+
 export type LocalPreviewPackageProvenanceV1 = 'actual' | 'user' | 'solver';
 
 export type LocalPreviewProposedPackageV1 = Readonly<{
@@ -1054,7 +1073,7 @@ function resolutionRequest(
     components: direct.components.map((component) => ({
       componentId: component.id,
       version: component.version,
-      enabled: component.enabled,
+      enabled: localPreviewComponentResolutionEnabled(component),
     })),
     packages: direct.packages.map((pkg) => ({
       packageId: pkg.id,

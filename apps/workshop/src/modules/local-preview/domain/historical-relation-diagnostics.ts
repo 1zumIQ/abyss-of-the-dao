@@ -5,7 +5,10 @@ import {
   requireVerifiedPinnedRegistryIndexV1,
   type VerifiedPinnedRegistryIndexV1,
 } from './pinned-registry';
-import type { LocalPreviewProposalStateV1 } from './proposal';
+import {
+  localPreviewComponentResolutionEnabled,
+  type LocalPreviewProposalStateV1,
+} from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
 export type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
@@ -105,7 +108,7 @@ function actualNodes(state: LocalPreviewProposalStateV1): readonly HistoricalRel
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: component.enabled,
+      enabled: localPreviewComponentResolutionEnabled(component),
       exactRelationAuthority: true,
     })),
     ...state.actual.packages.map((pkg): HistoricalRelationNode => ({
@@ -130,7 +133,7 @@ function proposedNodes(
       kind: 'component',
       id: component.id,
       version: component.version,
-      enabled: component.enabled,
+      enabled: localPreviewComponentResolutionEnabled(component),
       exactRelationAuthority: true,
     })),
     ...state.packages.map((pkg): HistoricalRelationNode => ({

@@ -30,6 +30,8 @@ const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
 const HASH_C = 'c'.repeat(64);
+const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
+const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
 
 function actual(options: Readonly<{
   packageVersion?: string;
@@ -142,6 +144,37 @@ function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
   }) as LocalPreviewActualStateV1;
 }
 
+function actualWithStructuralCore(): LocalPreviewActualStateV1 {
+  return deepFreezeLocalPreviewValue({
+    ...actual({ includePackage: false }),
+    coreVersion: '5.3.0',
+    components: [{
+      kind: 'component',
+      id: 'daoyuan.core',
+      version: '5.3.0',
+      required: true,
+      enabled: null,
+      entries: [],
+      diagnostics: [],
+    }, {
+      kind: 'component',
+      id: PEACH_COMPONENT_ID,
+      version: '5.3.0',
+      required: false,
+      enabled: true,
+      entries: [{
+        entryId: PEACH_ENTRY_ID,
+        kind: 'character',
+        enabled: true,
+        defaultEnabled: true,
+        bindingStatus: 'exact',
+        diagnostics: [],
+      }],
+      diagnostics: [],
+    }],
+  }) as LocalPreviewActualStateV1;
+}
+
 function release(options: Readonly<{
   packageId?: string;
   version?: string;
@@ -198,6 +231,51 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('resolves a v5.3 entry change with a required zero-member structural core', async () => {
+    const resolve = vi.fn(async () => ({
+      status: 'resolved' as const,
+      packages: [],
+      diagnosticCodes: [],
+    }));
+    const result = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actualWithStructuralCore()),
+      {
+        actionId: 'disable-peach-entry',
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'component', id: PEACH_COMPONENT_ID },
+          entryId: PEACH_ENTRY_ID,
+          enabled: false,
+        },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    );
+
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      components: [{
+        componentId: 'daoyuan.core',
+        version: '5.3.0',
+        enabled: true,
+      }, {
+        componentId: PEACH_COMPONENT_ID,
+        version: '5.3.0',
+        enabled: false,
+      }],
+    }));
+    expect(result.resolution.status).toBe('resolved');
+    expect(result.components.find(({ id }) => id === 'daoyuan.core'))
+      .toMatchObject({ enabled: null, entries: [] });
+    const undone = undoLocalPreviewProposalActionV1(result);
+    expect(undone.components.find(({ id }) => id === 'daoyuan.core'))
+      .toMatchObject({ enabled: null, entries: [] });
+    expect(undone.components.find(({ id }) => id === PEACH_COMPONENT_ID))
+      .toMatchObject({
+        enabled: true,
+        entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true })],
+      });
+  });
+
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
     const before = createLocalPreviewProposalStateV1(actual());
     const disabled = applyLocalPreviewDirectSwitchActionV1(before, {

@@ -334,6 +334,33 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
 }
 
 describe('local preview UI view models', () => {
+  it('keeps a structural component aggregate unknown while projecting active graph participation', () => {
+    const baseline = state();
+    const proposal = deepFreezeLocalPreviewValue({
+      ...baseline,
+      actual: {
+        ...baseline.actual!,
+        components: baseline.actual!.components.map((component) => (
+          component.id === CORE_ID ? { ...component, enabled: null } : component
+        )),
+      },
+      components: baseline.components.map((component) => (
+        component.id === CORE_ID ? { ...component, enabled: null } : component
+      )),
+    }) as LocalPreviewProposalStateV1;
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
+      enabled: { actual: null, proposed: null },
+      activity: { actual: 'active', proposed: 'active' },
+    });
+  });
+
   it('builds one deterministic union graph with readable non-color states', () => {
     const proposal = state();
     const graph = createLocalPreviewGraphViewModelV1({
