@@ -72,7 +72,9 @@ import {
   WorkshopRebaselineError,
   wrapWorkshopRebaselineError,
 } from './rebaseline-errors';
-import { readWorkshopRemoteCatalogSnapshot } from './remote-catalog-verifier';
+import {
+  readWorkshopRemoteCatalogSnapshotDuringRebaseline,
+} from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 
 const workshopRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -671,7 +673,7 @@ export async function runWorkshopRebaseline(
     );
     const catalog = await evidenceStage(
       'DATABASE_CATALOG_READBACK_FAILED',
-      () => readWorkshopRemoteCatalogSnapshot(session),
+      () => readWorkshopRemoteCatalogSnapshotDuringRebaseline(session),
     );
     const database = await evidenceStage(
       'DATABASE_OPERATIONAL_EVIDENCE_FAILED',
@@ -736,8 +738,16 @@ export async function runWorkshopRebaseline(
       contract,
       rowCounts: preflight.data.rowCounts,
     });
+    const registryRebuildCheckpointCertified = certifiedEmptyRegistry
+      && control !== null
+      && (
+        control.phase === 'registry-write-window'
+        || control.phase === 'registry-rebuilt'
+        || control.phase === 'verified'
+      );
     const currentInventoryIsControlSubset = control === null
-      || cloudflareProvider !== null
+      || registryRebuildCheckpointCertified
+      || (cloudflareProvider !== null
         && inventoryIsAuthorizedSubset(
           cloudflareProvider.buckets.public,
           control.initialStorage.public,
@@ -749,7 +759,7 @@ export async function runWorkshopRebaseline(
             control.r2WriteProbeKey,
             workshopRebaselineR2ProbeByteLength,
           ]]),
-        );
+        ));
     const businessRowCount = countWorkshopBusinessRows(
       preflight.data.rowCounts,
     );

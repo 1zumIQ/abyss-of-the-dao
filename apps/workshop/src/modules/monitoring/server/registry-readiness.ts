@@ -258,7 +258,7 @@ function assertDurableRegistryStateMatchesPointer(
     || durable.indexObject.trustDomain !== trustDomain
     || durable.head.snapshotId !== durable.snapshot.snapshotId
     || durable.snapshot.indexObjectId !== durable.indexObject.objectId
-    || durable.snapshot.status !== 'current'
+    || durable.snapshot.status !== 'published'
     || durable.indexObject.kind !== 'index'
     || durable.indexObject.status !== 'verified'
     || durable.head.generation !== descriptor.generation

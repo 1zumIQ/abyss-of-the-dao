@@ -212,7 +212,7 @@ function durableState(chain: SignedChain): WorkshopRegistryReadinessDurableState
       indexPathname: chain.descriptor.indexPath,
       indexSha256: chain.descriptor.indexSha256,
       indexByteLength: chain.descriptor.indexByteLength,
-      status: 'current',
+      status: 'published',
       descriptorEnvelope: chain.descriptor,
       descriptorHash: chain.descriptorHash,
       currentEtag: '"current"',
