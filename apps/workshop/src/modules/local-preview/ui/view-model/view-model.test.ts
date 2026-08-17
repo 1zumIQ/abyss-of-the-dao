@@ -1044,6 +1044,30 @@ describe('local preview UI view models', () => {
       ({ ownerId }) => ownerId === OPTIONAL_ID,
     )).toMatchObject({ title: '可选组件' });
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
+    const inactiveComponent = graph.inactiveComponents[0];
+    const inactiveDiffItem = unified.groups
+      .flatMap(({ items }) => items)
+      .find(({ nodeId }) => nodeId === inactiveComponent?.nodeId);
+    if (!inactiveComponent || !inactiveDiffItem) {
+      throw new TypeError('Expected a changed inactive component');
+    }
+    for (const invalidItem of [
+      { ...inactiveDiffItem, title: '错误组件标题' },
+      { ...inactiveDiffItem, afterVersion: '9.9.9' },
+    ]) {
+      expect(() => localPreviewProjectionSchemaV1.parse({
+        ...resolved,
+        diff: {
+          ...unified,
+          groups: unified.groups.map((group) => ({
+            ...group,
+            items: group.items.map((item) => (
+              item === inactiveDiffItem ? invalidItem : item
+            )),
+          })),
+        },
+      })).toThrow();
+    }
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,
       kind: 'actual-only',
