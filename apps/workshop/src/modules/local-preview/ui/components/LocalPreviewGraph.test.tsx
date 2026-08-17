@@ -287,5 +287,6 @@ describe('LocalPreviewGraph', () => {
     expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
       .not.toBeInTheDocument();
     expect(screen.getByText('暂无内容')).toBeInTheDocument();
+    expect(screen.getByText(/加入扩展后/)).toBeInTheDocument();
   });
 });

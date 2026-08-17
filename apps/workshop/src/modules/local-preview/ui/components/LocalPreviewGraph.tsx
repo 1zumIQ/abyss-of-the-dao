@@ -358,7 +358,7 @@ export function LocalPreviewGraph({
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
           <h3>暂无内容</h3>
-          <p>选择角色卡或加入扩展后，这里会显示它们之间的关系。</p>
+          <p>加入扩展后，这里会显示它与当前配置之间的依赖关系。</p>
         </div>
       ) : (
         <ReactFlowProvider>

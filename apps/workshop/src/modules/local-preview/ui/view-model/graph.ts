@@ -371,6 +371,65 @@ function relationFacts(
   ));
 }
 
+/**
+ * Finds the dependency subgraph owned by active packages on one proposal side.
+ * Disabled targets remain visible when an active dependency points at them, but
+ * their inactive declarations do not expand the closure any further.
+ */
+function packageRootedDependencyNodeIds(
+  nodes: ReadonlyMap<string, GraphSideNode>,
+  facts: readonly RelationFact[],
+): ReadonlySet<string> {
+  const visibleNodeIds = new Set<string>();
+  const pendingNodeIds: string[] = [];
+  for (const [nodeId, node] of nodes) {
+    if (node.kind === 'package' && sideActivity(node) === 'active') {
+      visibleNodeIds.add(nodeId);
+      pendingNodeIds.push(nodeId);
+    }
+  }
+
+  const dependenciesBySource = new Map<string, RelationFact[]>();
+  for (const fact of facts) {
+    if (fact.kind !== 'dependency' || fact.activity !== 'active') continue;
+    const dependencies = dependenciesBySource.get(fact.declaredByNodeId) ?? [];
+    dependencies.push(fact);
+    dependenciesBySource.set(fact.declaredByNodeId, dependencies);
+  }
+
+  for (let index = 0; index < pendingNodeIds.length; index += 1) {
+    const nodeId = pendingNodeIds[index]!;
+    for (const dependency of dependenciesBySource.get(nodeId) ?? []) {
+      if (
+        dependency.targetNodeId === null
+        || visibleNodeIds.has(dependency.targetNodeId)
+      ) {
+        continue;
+      }
+      visibleNodeIds.add(dependency.targetNodeId);
+      pendingNodeIds.push(dependency.targetNodeId);
+    }
+  }
+  return visibleNodeIds;
+}
+
+function visibleRelationFacts(
+  facts: readonly RelationFact[],
+  visibleNodeIds: ReadonlySet<string>,
+): readonly RelationFact[] {
+  return facts.filter((fact) => {
+    if (!visibleNodeIds.has(fact.declaredByNodeId)) return false;
+    if (fact.kind === 'dependency') {
+      return fact.activity === 'active'
+        && (
+          fact.targetNodeId === null
+          || visibleNodeIds.has(fact.targetNodeId)
+        );
+    }
+    return fact.targetNodeId !== null && visibleNodeIds.has(fact.targetNodeId);
+  });
+}
+
 function relationDeclaration(
   fact: RelationFact,
 ): LocalPreviewGraphRelationDeclarationV1 {
@@ -817,8 +876,8 @@ function proposedCycleRelationKeys(
 }
 
 function proposedRelationDiagnosticCodesByNodeId(
-  analysis: LocalPreviewHistoricalRelationAnalysisV1,
-  nodeIdByOwnerId: ReadonlyMap<string, string>,
+  facts: readonly RelationFact[],
+  cycleRelationKeys: ReadonlySet<string>,
 ): ReadonlyMap<string, readonly LocalPreviewHistoricalRelationDiagnosticCodeV1[]> {
   const codes = new Map<string, Set<LocalPreviewHistoricalRelationDiagnosticCodeV1>>();
   const add = (
@@ -831,14 +890,14 @@ function proposedRelationDiagnosticCodesByNodeId(
     codes.set(nodeId, nodeCodes);
   };
 
-  for (const relation of analysis.proposed.relations) {
-    if (relation.diagnosticCode === null) continue;
-    add(nodeIdByOwnerId.get(relation.declaredBy.id), relation.diagnosticCode);
-    add(nodeIdByOwnerId.get(relation.target.id), relation.diagnosticCode);
-  }
-  for (const cycle of analysis.proposed.cycles) {
-    for (const ownerId of cycle.nodeIds) {
-      add(nodeIdByOwnerId.get(ownerId), 'DEPENDENCY_CYCLE');
+  for (const fact of facts) {
+    if (fact.diagnosticCode !== null) {
+      add(fact.declaredByNodeId, fact.diagnosticCode);
+      add(fact.targetNodeId ?? undefined, fact.diagnosticCode);
+    }
+    if (cycleRelationKeys.has(relationFactKey(fact))) {
+      add(fact.declaredByNodeId, 'DEPENDENCY_CYCLE');
+      add(fact.targetNodeId ?? undefined, 'DEPENDENCY_CYCLE');
     }
   }
   return new Map([...codes].map(([nodeId, nodeCodes]) => (
@@ -866,8 +925,9 @@ function assertDiffCoversState(
 }
 
 /**
- * Projects one deterministic, layout-engine-independent actual∪proposed graph.
- * The verified Index supplies public relation facts; no local body enters it.
+ * Projects one deterministic, layout-engine-independent actual∪proposed graph
+ * rooted in each side's active packages. The verified Index supplies public
+ * relation facts; no local body enters it.
  */
 export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
@@ -901,14 +961,28 @@ export function createLocalPreviewGraphViewModelV1(
         registryIndex: input.registryIndex,
       })
     : null;
-  const actualFacts = relationFacts(
+  const allActualFacts = relationFacts(
     relationAnalysis?.actual.relations ?? [],
     nodeIdByOwnerId,
   );
-  const proposedFacts = relationFacts(
+  const allProposedFacts = relationFacts(
     relationAnalysis?.proposed.relations ?? [],
     nodeIdByOwnerId,
   );
+  const actualVisibleNodeIds = packageRootedDependencyNodeIds(
+    actualNodes,
+    allActualFacts,
+  );
+  const proposedVisibleNodeIds = packageRootedDependencyNodeIds(
+    proposedNodes,
+    allProposedFacts,
+  );
+  const visibleNodeIds = new Set([
+    ...actualVisibleNodeIds,
+    ...proposedVisibleNodeIds,
+  ]);
+  const actualFacts = visibleRelationFacts(allActualFacts, actualVisibleNodeIds);
+  const proposedFacts = visibleRelationFacts(allProposedFacts, proposedVisibleNodeIds);
   assertLocalPreviewViewModelProfileV1(
     'graphRelationFactsPerSide',
     actualFacts.length,
@@ -917,15 +991,22 @@ export function createLocalPreviewGraphViewModelV1(
     'graphRelationFactsPerSide',
     proposedFacts.length,
   );
-  const representativeByNodeId = new Map(actualNodes);
-  for (const [nodeId, node] of proposedNodes) representativeByNodeId.set(nodeId, node);
+  const representativeByNodeId = new Map(
+    [...actualNodes].filter(([nodeId]) => visibleNodeIds.has(nodeId)),
+  );
+  for (const [nodeId, node] of proposedNodes) {
+    if (visibleNodeIds.has(nodeId)) representativeByNodeId.set(nodeId, node);
+  }
   const accessibleTitleByNodeId = new Map([...representativeByNodeId].map(
     ([nodeId, node]) => [nodeId, accessibleNodeTitle(node, input.registryIndex)] as const,
   ));
+  const cycleRelationKeys = relationAnalysis
+    ? proposedCycleRelationKeys(relationAnalysis)
+    : new Set<string>();
   const edges = buildEdges(
     actualFacts,
     proposedFacts,
-    relationAnalysis ? proposedCycleRelationKeys(relationAnalysis) : new Set(),
+    cycleRelationKeys,
     accessibleTitleByNodeId,
   );
   const unresolvedRelations = buildUnresolvedRelations(
@@ -933,9 +1014,10 @@ export function createLocalPreviewGraphViewModelV1(
     proposedFacts,
     accessibleTitleByNodeId,
   );
-  const relationCodesByNodeId = relationAnalysis
-    ? proposedRelationDiagnosticCodesByNodeId(relationAnalysis, nodeIdByOwnerId)
-    : new Map<string, readonly LocalPreviewHistoricalRelationDiagnosticCodeV1[]>();
+  const relationCodesByNodeId = proposedRelationDiagnosticCodesByNodeId(
+    proposedFacts,
+    cycleRelationKeys,
+  );
   const incidentAttention = new Map<string, LocalPreviewGraphAttentionV1[]>();
   for (const edge of edges) {
     for (const nodeId of [edge.sourceNodeId, edge.targetNodeId]) {
@@ -950,7 +1032,9 @@ export function createLocalPreviewGraphViewModelV1(
     incidentAttention.set(relation.declaredByNodeId, values);
   }
 
-  const nodes = input.diff.nodes.map((diff): LocalPreviewGraphNodeViewModelV1 => {
+  const nodes = input.diff.nodes
+    .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
+    .map((diff): LocalPreviewGraphNodeViewModelV1 => {
     const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
     const actual = actualNodes.get(nodeId);
     const proposed = proposedNodes.get(nodeId);
@@ -1032,7 +1116,7 @@ export function createLocalPreviewGraphViewModelV1(
       statusLabels: labels,
       accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}，调整后${localPreviewEnabledLabel(proposed?.enabled ?? null)}`,
     };
-  });
+    });
   const summary = {
     nodeCount: nodes.length,
     edgeCount: edges.length,
