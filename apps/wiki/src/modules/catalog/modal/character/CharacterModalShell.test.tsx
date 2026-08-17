@@ -807,6 +807,10 @@ describe('CharacterModalShell', () => {
     expect(content.scrollTop).toBe(28);
     expect(window.location.search).toBe('?portrait=female');
     expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', hanFemalePortrait.url);
+    // Mobile tap feedback commits after the next paint; keep that update inside act.
+    await act(async () => {
+      await waitForAnimationFrames(2);
+    });
   });
 
   it('switches directly to the keyed portrait', async () => {
