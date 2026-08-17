@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import WebSocket from 'ws';
 
+import { workshopRegistrySnapshotStatus } from '@/platform/database/schema';
+
 import { readCloudflareEnvironment } from '../environment/cloudflare-environment';
 import {
   emptyCloudflareRegistryRebuildTableNames,
@@ -77,10 +79,10 @@ select
       + (select count(*) from public.workshop_registry_snapshots where not (
         environment::text = $1
         and trust_domain::text = $1
-        and status in ('current', 'superseded', 'failed')
+        and status = any($2::public.workshop_registry_snapshot_status[])
       ))
       + (select count(*) from public.workshop_registry_heads where not (
-        environment::text = $1 and trust_domain::text = $1
+        trust_domain::text = $1
       ))
     )::text
   ) as "invalidRegistryRows"
@@ -90,6 +92,12 @@ const databaseSummaryRowSchema = z.object({
   activeRegistryRows: z.string().regex(/^(0|[1-9][0-9]*)$/u),
   invalidRegistryRows: z.string().regex(/^(0|[1-9][0-9]*)$/u),
 });
+const rebuildableRegistrySnapshotStatuses = Object.freeze([
+  'published',
+  'failed',
+] as const satisfies readonly (
+  typeof workshopRegistrySnapshotStatus.enumValues[number]
+)[]);
 
 async function inspectDatabase(
   client: PoolClient,
@@ -116,7 +124,10 @@ async function inspectDatabase(
       count: countRowSchema.parse(countResult.rows[0]).count,
     }));
   }
-  const summaryResult = await client.query(registrySummarySql, [target]);
+  const summaryResult = await client.query(registrySummarySql, [
+    target,
+    rebuildableRegistrySnapshotStatuses,
+  ]);
   if (summaryResult.rows.length !== 1) {
     throw new Error('Workshop empty Registry rebuild evidence is invalid');
   }
