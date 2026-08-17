@@ -14,7 +14,10 @@ import type {
   LocalPreviewVerdictResultV1,
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
-import { analyzeLocalPreviewHistoricalRelationsV1 } from '@/modules/local-preview/domain';
+import {
+  analyzeLocalPreviewHistoricalRelationsV1,
+  localPreviewComponentResolutionEnabled,
+} from '@/modules/local-preview/domain';
 
 import { localPreviewDiagnosticPresentationV1 } from './diagnostic-overlay';
 import {
@@ -193,6 +196,7 @@ type GraphSideNode = Readonly<{
   ownerId: string;
   version: string | null;
   enabled: boolean | null;
+  activityEnabled: boolean | null;
   packageType: 'dlc' | 'mod' | null;
   availability: string | null;
   required: boolean;
@@ -242,6 +246,7 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       ownerId: component.id,
       version: component.version,
       enabled: component.enabled,
+      activityEnabled: localPreviewComponentResolutionEnabled(component),
       packageType: null,
       availability: null,
       required: component.required,
@@ -253,6 +258,7 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       ownerId: pkg.id,
       version: pkg.selectedRelease?.version ?? null,
       enabled: pkg.enabled,
+      activityEnabled: pkg.enabled,
       packageType: pkg.packageType,
       availability: pkg.selectedRelease?.availability ?? null,
       required: false,
@@ -269,6 +275,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       ownerId: component.id,
       version: component.version,
       enabled: component.enabled,
+      activityEnabled: localPreviewComponentResolutionEnabled(component),
       packageType: null,
       availability: null,
       required: component.required,
@@ -280,6 +287,7 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
       ownerId: pkg.id,
       version: pkg.version,
       enabled: pkg.enabled,
+      activityEnabled: pkg.enabled,
       packageType: pkg.packageType,
       availability: pkg.availability,
       required: false,
@@ -290,9 +298,9 @@ function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSi
 
 function sideActivity(node: GraphSideNode | undefined): LocalPreviewGraphSideActivityV1 {
   if (!node) return 'absent';
-  return node.enabled === true
+  return node.activityEnabled === true
     ? 'active'
-    : node.enabled === false
+    : node.activityEnabled === false
       ? 'inactive'
       : 'unverified';
 }

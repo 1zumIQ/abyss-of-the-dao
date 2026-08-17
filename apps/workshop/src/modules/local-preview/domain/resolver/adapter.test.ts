@@ -126,6 +126,7 @@ function request(options: Readonly<{
   }>[];
   hardExclusions?: readonly string[];
   withCard?: boolean;
+  componentEnabled?: boolean | null;
 }>): LocalPreviewResolutionRequestV1 {
   return {
     schemaVersion: 1,
@@ -135,7 +136,9 @@ function request(options: Readonly<{
     components: options.withCard === false ? [] : [{
       componentId: CORE_ID,
       version: '5.2.0',
-      enabled: true,
+      enabled: options.componentEnabled === undefined
+        ? true
+        : options.componentEnabled,
     }],
     packages: options.packages.map((pkg) => ({
       packageId: pkg.packageId,
@@ -168,6 +171,18 @@ function resolver(packages: readonly PackageFixture[], options: Readonly<{
 }
 
 describe('local PubGrub resolver adapter', () => {
+  it('keeps genuinely unknown component participation out of resolution', async () => {
+    await expect(resolver([]).resolve(request({
+      packages: [],
+      componentEnabled: null,
+    }))).resolves.toEqual({
+      status: 'incomplete',
+      packages: [],
+      diagnosticCodes: ['RESOLUTION_RESULT_INVALID'],
+      reason: 'resolution-incomplete',
+    });
+  });
+
   it('backtracks across versions instead of returning the fixed false UNSAT', async () => {
     const result = await resolver([{
       packageId: A_ID,

@@ -411,6 +411,49 @@ describe('LocalPreviewWorkspace', () => {
       .not.toBeInTheDocument();
   });
 
+  it('shows and clears auto-resolve feedback when Tavern has no idle detail', async () => {
+    vi.useFakeTimers();
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview({
+        ...cardState,
+        projection: {
+          ...cardState.projection,
+          graph: {
+            ...cardState.projection.graph,
+            verdict: {
+              status: 'no-verdict' as const,
+              verdict: null,
+              reason: 'resolution-incomplete' as const,
+              diagnosticCodes: [],
+            },
+          },
+        },
+      });
+      render(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '尝试自动处理' }));
+      });
+      expect(screen.getByText('已自动调整。')).toHaveAttribute('role', 'status');
+
+      act(() => vi.advanceTimersByTime(5_000));
+      expect(screen.queryByText('已自动调整。')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
+
+
   it('renders the mobile file action in MobileShell and delegates click to the file input', async () => {
     const preview = createPreview();
     const rendered = render(

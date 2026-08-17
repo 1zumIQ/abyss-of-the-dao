@@ -84,6 +84,12 @@ function LocalPreviewWorkspaceLayout({
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
   const { projection } = preview.state;
+  const hasSetupContent = setup !== null && setup !== undefined;
+  const setupBarContent = repairFeedback.message === null ? setup : (
+    <p className={styles.setupBarMessage} role="status">
+      {repairFeedback.message}
+    </p>
+  );
 
   return (
     <div className={styles.viewport}>
@@ -109,15 +115,11 @@ function LocalPreviewWorkspaceLayout({
         aria-labelledby="local-preview-page-title"
         className={styles.workspace}
       >
-        {setup ? (
+        {hasSetupContent || repairFeedback.message !== null ? (
           <div className={styles.setupBar}>
             {/* 状态行时分复用:自动处理反馈短暂替换 picker 的 detail/filestrip,
                 反馈消失后原内容恢复,不叠加也不延伸文档流。 */}
-            {repairFeedback.message === null ? setup : (
-              <p className={styles.setupBarMessage} role="status">
-                {repairFeedback.message}
-              </p>
-            )}
+            {setupBarContent}
           </div>
         ) : null}
         {preview.error ? (

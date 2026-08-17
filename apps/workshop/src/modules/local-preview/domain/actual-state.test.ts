@@ -186,6 +186,38 @@ function closure(): HydratedReleaseDocumentClosureV1 {
 }
 
 describe('local preview actual state', () => {
+  it('keeps a required zero-member component aggregate empty', () => {
+    const baseline = exactBinding();
+    if (baseline.status !== 'exact') throw new TypeError('Expected exact binding');
+    const binding = Object.freeze({
+      ...baseline,
+      manifest: Object.freeze({
+        ...baseline.manifest,
+        components: Object.freeze(baseline.manifest.components.map((component) => (
+          component.id === 'daoyuan.core'
+            ? Object.freeze({ ...component, memberEntryIds: Object.freeze([]) })
+            : component
+        ))),
+        entries: Object.freeze(baseline.manifest.entries.filter(
+          ({ entryId }) => entryId !== 'daoyuan.worldbook.core',
+        )),
+      }),
+      entries: Object.freeze(baseline.entries.filter(
+        ({ entryId }) => entryId !== 'daoyuan.worldbook.core',
+      )),
+    }) as LocalCardManifestBindingV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components.find(({ id }) => id === 'daoyuan.core'))
+      .toMatchObject({ required: true, enabled: null, entries: [] });
+  });
+
   it('projects exact imported versions and switches without changing local state', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
