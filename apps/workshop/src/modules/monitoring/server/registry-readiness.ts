@@ -250,8 +250,7 @@ function assertDurableRegistryStateMatchesPointer(
   }
 
   if (
-    durable.head.environment !== environment
-    || durable.head.trustDomain !== trustDomain
+    durable.head.trustDomain !== trustDomain
     || durable.snapshot.environment !== environment
     || durable.snapshot.trustDomain !== trustDomain
     || durable.indexObject.environment !== environment
@@ -261,17 +260,12 @@ function assertDurableRegistryStateMatchesPointer(
     || durable.snapshot.status !== 'published'
     || durable.indexObject.kind !== 'index'
     || durable.indexObject.status !== 'verified'
-    || durable.head.generation !== descriptor.generation
     || durable.snapshot.generation !== descriptor.generation
-    || durable.head.descriptorHash !== pointer.descriptorHash
     || durable.snapshot.descriptorHash !== pointer.descriptorHash
     || JSON.stringify(durableDescriptor) !== JSON.stringify(descriptor)
-    || durable.head.currentEtag !== pointer.currentEtag
-    || durable.snapshot.currentEtag !== pointer.currentEtag
-    || durable.head.indexPathname !== descriptor.indexPath
+    || durable.snapshot.publishedPointerEtag !== pointer.currentEtag
     || durable.snapshot.indexPathname !== descriptor.indexPath
     || durable.indexObject.pathname !== descriptor.indexPath
-    || durable.head.indexSha256 !== descriptor.indexSha256
     || durable.snapshot.indexSha256 !== descriptor.indexSha256
     || durable.indexObject.canonicalSha256 !== descriptor.indexSha256
     || durable.snapshot.indexByteLength !== descriptor.indexByteLength
