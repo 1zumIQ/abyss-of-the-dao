@@ -3,7 +3,7 @@ feature: workshop-daoyuan-character-pool-integration
 status: delivered
 updated: 2026-08-17
 branch: preview-cf
-commits: pending
+commits: faa3efea1
 ---
 
 # Workshop DaoYuan Character Pool Integration
