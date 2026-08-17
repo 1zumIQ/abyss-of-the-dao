@@ -107,6 +107,7 @@ type RuntimePreflightEvidence = Readonly<{
   readinessStatus: number | null;
   readinessFailureCode: string | null;
   readinessExpectedStatus: 204 | 404;
+  readinessOverrideApplied: boolean;
   blockers: readonly string[];
 }>;
 
@@ -323,6 +324,7 @@ async function canRebuildEmptyRegistry(): Promise<boolean> {
 async function readRuntimePreflightEvidence(
   target: WorkshopRebaselineTarget,
   environment: Readonly<Record<string, string | undefined>>,
+  allowRegistryUnready: boolean,
 ): Promise<RuntimePreflightEvidence> {
   const blockers: string[] = [];
   const origin = targetOrigins[target.environment];
@@ -403,7 +405,13 @@ async function readRuntimePreflightEvidence(
       : probeStatus('/workshop/api/readyz/registry'),
   ]);
   if (health.status !== 204) blockers.push('RUNTIME_HEALTH_PREFLIGHT_FAILED');
-  if (readiness.status !== readinessContract.expectedStatus) {
+  const readinessOverrideApplied = target.environment === 'production'
+    && allowRegistryUnready
+    && readiness.status === 503;
+  if (
+    readiness.status !== readinessContract.expectedStatus
+    && !readinessOverrideApplied
+  ) {
     blockers.push('REGISTRY_READINESS_PREFLIGHT_FAILED');
   }
   return Object.freeze({
@@ -415,6 +423,7 @@ async function readRuntimePreflightEvidence(
     readinessStatus: readiness.status,
     readinessFailureCode: readiness.failureCode,
     readinessExpectedStatus: readinessContract.expectedStatus,
+    readinessOverrideApplied,
     blockers: Object.freeze(blockers),
   });
 }
@@ -541,6 +550,7 @@ export async function runWorkshopRebaseline(
   const runtimePreflight = await readRuntimePreflightEvidence(
     target,
     environment,
+    command.allowRegistryUnready,
   );
   collectionBlockers.push(...runtimePreflight.blockers);
   const projectId = projectIdSchema.parse(requiredEnvironmentValue(
@@ -990,6 +1000,8 @@ export async function runWorkshopRebaseline(
             readinessFailureCode: runtimePreflight.readinessFailureCode,
             readinessExpectedStatus:
               runtimePreflight.readinessExpectedStatus,
+            readinessOverrideApplied:
+              runtimePreflight.readinessOverrideApplied,
           }),
           shutdownBoundary: Object.freeze({
             status: fence.databaseDefaultReadOnly === 'on'
