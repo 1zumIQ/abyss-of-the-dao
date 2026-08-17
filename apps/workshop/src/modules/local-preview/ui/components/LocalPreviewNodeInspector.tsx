@@ -30,6 +30,7 @@ import {
   LocalPreviewStatusPoint,
   type LocalPreviewStatusPointTone,
 } from './LocalPreviewStatusPoint';
+import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
 import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewNodeInspectorProps {
@@ -165,6 +166,8 @@ const NODE_INSPECTOR_RESERVE_PX = 16;
  * 仅当父列是固定高度容器(slack > 0)时上调;文档流/滚动容器
  * (slack ≤ 0)保持基准页大小与自然高度。条目总数变化时回到基准页
  * 大小再重新上调;无 ResizeObserver 环境(jsdom)时静默跳过。
+ * 只有完整页可作为上调容量的测量样本;末页余量只补留白,避免容量变化
+ * 反过来改变末页余数并形成反馈振荡。
  */
 function useEntryPageSize(totalEntries: number): Readonly<{
   sectionRef: RefObject<HTMLElement | null>;
@@ -207,28 +210,24 @@ function useEntryPageSize(totalEntries: number): Readonly<{
       const slack = columnHeight - natural - NODE_INSPECTOR_RESERVE_PX;
       const entries = entriesRef.current;
       const visible = entries?.children.length ?? 0;
-      const avgSlot = visible > 0 ? entries!.scrollHeight / visible : 0;
-      if (slack > 0 && avgSlot > 0) {
-        const next = Math.min(
-          pageSizeRef.current + Math.floor(slack / avgSlot),
-          Math.max(totalEntries, 1),
-        );
-        if (next > pageSizeRef.current) {
-          pageSizeRef.current = next;
-          setPageSize(next);
-          return;
-        }
-      } else if (slack < -NODE_INSPECTOR_RESERVE_PX && avgSlot > 0) {
+      const avgSlot = visible > 0 ? (entries?.scrollHeight ?? 0) / visible : 0;
+      let capacityDelta = 0;
+      if (avgSlot > 0 && slack > 0) {
+        capacityDelta = Math.floor(slack / avgSlot);
+      } else if (avgSlot > 0 && slack < -NODE_INSPECTOR_RESERVE_PX) {
         // 视口变矮后内容超高会被列裁剪且无恢复途径,收回页大小。
-        const next = Math.max(
-          1,
-          pageSizeRef.current - Math.ceil(-slack / avgSlot),
-        );
-        if (next < pageSizeRef.current) {
-          pageSizeRef.current = next;
-          setPageSize(next);
-          return;
-        }
+        capacityDelta = -Math.ceil(-slack / avgSlot);
+      }
+      const next = resolveLocalPreviewEntryPageSize({
+        currentPageSize: pageSizeRef.current,
+        visibleEntryCount: visible,
+        totalEntryCount: totalEntries,
+        capacityDelta,
+      });
+      if (next !== pageSizeRef.current) {
+        pageSizeRef.current = next;
+        setPageSize(next);
+        return;
       }
       const pad = Math.max(0, slack);
       if (Math.abs(pad - appliedPadRef.current) < 1) return;
