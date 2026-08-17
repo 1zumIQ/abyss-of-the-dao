@@ -195,13 +195,7 @@ function durableState(chain: SignedChain): WorkshopRegistryReadinessDurableState
   return {
     head: {
       snapshotId,
-      environment: 'preview',
       trustDomain: 'preview',
-      generation: chain.descriptor.generation,
-      indexPathname: chain.descriptor.indexPath,
-      indexSha256: chain.descriptor.indexSha256,
-      descriptorHash: chain.descriptorHash,
-      currentEtag: '"current"',
     },
     snapshot: {
       snapshotId,
@@ -212,10 +206,10 @@ function durableState(chain: SignedChain): WorkshopRegistryReadinessDurableState
       indexPathname: chain.descriptor.indexPath,
       indexSha256: chain.descriptor.indexSha256,
       indexByteLength: chain.descriptor.indexByteLength,
-      status: 'current',
+      status: 'published',
       descriptorEnvelope: chain.descriptor,
       descriptorHash: chain.descriptorHash,
-      currentEtag: '"current"',
+      publishedPointerEtag: '"current"',
     },
     indexObject: {
       objectId: indexObjectId,
@@ -377,10 +371,10 @@ describe('Workshop Registry production readiness composition', () => {
 
   it.each([
     {
-      name: 'head environment',
+      name: 'head trust domain',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
-        head: { ...state.head, environment: 'production' as const },
+        head: { ...state.head, trustDomain: 'production' },
       }),
     },
     {
@@ -394,7 +388,7 @@ describe('Workshop Registry production readiness composition', () => {
       name: 'generation',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
-        head: { ...state.head, generation: '2' },
+        snapshot: { ...state.snapshot, generation: '2' },
       }),
     },
     {
@@ -435,7 +429,7 @@ describe('Workshop Registry production readiness composition', () => {
       name: 'current ETag',
       drift: (state: WorkshopRegistryReadinessDurableState) => ({
         ...state,
-        head: { ...state.head, currentEtag: '"old"' },
+        snapshot: { ...state.snapshot, publishedPointerEtag: '"old"' },
       }),
     },
     {

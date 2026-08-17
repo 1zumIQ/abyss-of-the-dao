@@ -99,9 +99,18 @@ describe('Workshop rebaseline contract', () => {
   it('defaults to dry-run and accepts only the explicit apply flag', () => {
     expect(parseWorkshopRebaselineArguments('preview', [])).toEqual({
       mode: 'dry-run',
+      allowRegistryUnready: false,
     });
     expect(parseWorkshopRebaselineArguments('preview', ['--', '--apply']))
-      .toEqual({ mode: 'apply' });
+      .toEqual({ mode: 'apply', allowRegistryUnready: false });
+    expect(parseWorkshopRebaselineArguments('production', [
+      '--apply',
+      '--allow-registry-unready',
+    ])).toEqual({ mode: 'apply', allowRegistryUnready: true });
+    expect(() => parseWorkshopRebaselineArguments('preview', [
+      '--apply',
+      '--allow-registry-unready',
+    ])).toThrow();
     expect(() => parseWorkshopRebaselineArguments('preview', ['--force']))
       .toThrow('Usage: pnpm workshop:db:rebaseline:preview [--apply]');
     expect(() => parseWorkshopRebaselineArguments(
