@@ -920,7 +920,7 @@ describe('local preview UI view models', () => {
       state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
       verdict,
-      registryIndex: verifiedIndex(),
+      registryIndex: null,
     });
 
     for (const relation of [...graph.edges, ...graph.unresolvedRelations]) {
@@ -932,6 +932,11 @@ describe('local preview UI view models', () => {
     for (const node of graph.nodes) {
       expect(node.accessibleText).not.toContain(node.ownerId);
       expect(node.accessibleText).not.toMatch(/(?:package|component):/u);
+    }
+
+    for (const component of graph.inactiveComponents) {
+      expect(component.accessibleText).not.toContain(component.ownerId);
+      expect(component.accessibleText).not.toMatch(/(?:package|component):/u);
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
