@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { RotateCcw } from 'lucide-react';
+import { Check, RotateCcw, Upload, X } from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -33,6 +33,7 @@ export interface WorkshopTavernSnapshotPickerRenderProps {
   action: ReactNode;
   details: ReactNode;
   mobileAction: ReactNode;
+  previewAction: ReactNode;
 }
 
 export function WorkshopTavernSnapshotPicker({
@@ -158,87 +159,128 @@ export function WorkshopTavernSnapshotPicker({
     </Button>
   ) : null;
 
-  const mobileAction = state.status === 'ready' ? (
-    <button
-      aria-label={tavernActionLabel}
-      className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
-      disabled={actionDisabled}
-      onClick={() => {
-        void capture();
-      }}
-      title={tavernActionLabel}
-      type="button"
-    >
-      <RotateCcw aria-hidden="true" />
-    </button>
-  ) : null;
-
   const canPrepare = state.status === 'ready'
     && preview.state.analysis.status === 'verdict'
     && preview.state.analysis.verdict === 'valid'
     && preparedPreview === null;
-  const details = actionError || canPrepare || preparedPreview ? (
+
+  const previewAction = canPrepare ? (
+    <Button
+      disabled={capturing || preparing || applying}
+      onClick={() => {
+        void prepare();
+      }}
+      type="button"
+    >
+      {preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+    </Button>
+  ) : preparedPreview ? (
+    <>
+      {applyState?.dismissible !== false ? (
+        <Button
+          disabled={applying}
+          onClick={() => {
+            void cancel();
+          }}
+          type="button"
+          variant="outline"
+        >
+          取消
+        </Button>
+      ) : null}
+      <Button
+        disabled={applying}
+        onClick={() => {
+          void apply();
+        }}
+        type="button"
+      >
+        {applying ? '正在应用' : '确认应用'}
+      </Button>
+    </>
+  ) : null;
+
+  const mobileAction = state.status === 'ready' ? (
+    <>
+      <button
+        aria-label={tavernActionLabel}
+        className={`c-mobile-topbar__action${previewAction ? '' : ' c-mobile-topbar__action--highlight'}`}
+        disabled={actionDisabled}
+        onClick={() => {
+          void capture();
+        }}
+        title={tavernActionLabel}
+        type="button"
+      >
+        <RotateCcw aria-hidden="true" />
+      </button>
+      {canPrepare ? (
+        <button
+          aria-label={preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+          disabled={capturing || preparing || applying}
+          onClick={() => {
+            void prepare();
+          }}
+          title={preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
+          type="button"
+        >
+          <Upload aria-hidden="true" />
+        </button>
+      ) : null}
+      {preparedPreview && applyState?.dismissible !== false ? (
+        <button
+          aria-label="取消应用"
+          className="c-mobile-topbar__action"
+          disabled={applying}
+          onClick={() => {
+            void cancel();
+          }}
+          title="取消应用"
+          type="button"
+        >
+          <X aria-hidden="true" />
+        </button>
+      ) : null}
+      {preparedPreview ? (
+        <button
+          aria-label={applying ? '正在应用' : '确认应用到 Tavern'}
+          className="c-mobile-topbar__action c-mobile-topbar__action--highlight"
+          disabled={applying}
+          onClick={() => {
+            void apply();
+          }}
+          title={applying ? '正在应用' : '确认应用到 Tavern'}
+          type="button"
+        >
+          <Check aria-hidden="true" />
+        </button>
+      ) : null}
+    </>
+  ) : null;
+
+  const details = actionError || preparedPreview ? (
     <>
       {actionError ? (
         <WorkshopNotice role="alert" tone="warning">
           {actionError}
         </WorkshopNotice>
       ) : null}
-      {canPrepare || preparedPreview ? (
-        <section aria-label="Tavern 应用操作" className={styles.previewActions}>
-          <div className={styles.previewActions__buttons}>
-            {canPrepare ? (
-              <Button
-                disabled={capturing || preparing || applying}
-                onClick={() => {
-                  void prepare();
-                }}
-                type="button"
-              >
-                {preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
-              </Button>
-            ) : null}
-            {preparedPreview ? (
-              <>
-                <Button
-                  disabled={applying}
-                  onClick={() => {
-                    void apply();
-                  }}
-                  type="button"
-                >
-                  {applying ? '正在应用' : '确认应用'}
-                </Button>
-                {applyState?.dismissible !== false ? (
-                  <Button
-                    disabled={applying}
-                    onClick={() => {
-                      void cancel();
-                    }}
-                    type="button"
-                    variant="outline"
-                  >
-                    取消
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-          {preparedPreview ? (
-            <span aria-live="polite">
-              {applyState
-                ? applyState.state === 'preflight'
-                  ? '正在重新检查本地状态'
-                  : applyState.state === 'mutating'
-                    ? '正在写入 Tavern，请勿关闭'
-                    : '正在核对写入结果'
-                : `已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
-            </span>
-          ) : null}
+      {preparedPreview ? (
+        <section aria-label="Tavern 应用状态" className={styles.previewActions}>
+          <span aria-live="polite">
+            {applyState
+              ? applyState.state === 'preflight'
+                ? '正在重新检查本地状态'
+                : applyState.state === 'mutating'
+                  ? '正在写入 Tavern，请勿关闭'
+                  : '正在核对写入结果'
+              : `已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
+          </span>
         </section>
       ) : null}
     </>
   ) : null;
 
-  return children({ action, details, mobileAction });
+  return children({ action, details, mobileAction, previewAction });
 }

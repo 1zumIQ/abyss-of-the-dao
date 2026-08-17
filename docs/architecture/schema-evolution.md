@@ -77,8 +77,10 @@ Registry、Scripts release metadata 或其它 durable/public 契约的历史读�
 `ready` 必须原样回显同一个 `actionId + channelId + sessionNonce`，且 ready/handshake
 都必须声明 `pageOwnedChrome: true`；新 Tavern-specific source discriminant 让每一类
 旧消息在 codec 层直接失配。frame 的 modal dismiss 与 host 的 dismissibility
-状态使用相同 identity 走已验证 parent/frame window 通道；capture、prepare、apply 与
-transferable bytes 继续只走该 attempt 的 `MessagePort`。每次安全重试创建新的 attempt、
+状态使用相同 identity 走已验证 parent/frame window 通道。宿主主题在 iframe 首绘前经
+白名单 `theme=light|dark` 查询参数传入，连接闭环后再以相同 attempt identity 的 `theme`
+消息通过 `MessagePort` 同步运行时变化；capture、prepare、apply 与 transferable bytes
+也只走该 attempt 的 `MessagePort`。每次安全重试创建新的 attempt、
 channel/session 与 `MessageChannel`；旧 v1-v4、flat 输入、未知未来 Envelope、缺少
 capability、解码失败、`messageerror` 或 deadline 未闭环均失败关闭，只暴露固定的
 `controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。

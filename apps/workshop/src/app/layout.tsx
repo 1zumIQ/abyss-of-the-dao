@@ -3,7 +3,8 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
-import { ThemeProvider } from '@daoyuan/ui/theme';
+import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
+import { EmbedThemeBootstrap } from '@daoyuan/catalog/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import {
@@ -21,6 +22,7 @@ export default function WorkshopRootLayout({ children }: { children: ReactNode }
   return (
     <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
+        <EmbedThemeBootstrap storageKey={THEME_STORAGE_KEY} />
         <ThemeProvider>
           <NuqsAdapter>
             {children}

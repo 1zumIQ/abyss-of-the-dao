@@ -4,6 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
+import { EMBED_THEMES } from './embed-theme';
 
 // This protocol is the stable browser boundary shared by Workshop and Scripts.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
@@ -686,6 +687,12 @@ const workshopTavernHostModalStateMessageSchemaV1 = z.strictObject({
   actionId: connectionAttemptIdSchema,
   dismissible: z.boolean(),
 });
+const workshopTavernHostThemeMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('theme'),
+  actionId: connectionAttemptIdSchema,
+  theme: z.enum(EMBED_THEMES),
+});
 
 export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
   'type',
@@ -697,6 +704,7 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
     workshopTavernHostResultMessageSchema,
     workshopTavernHostSessionInvalidatedMessageSchema,
     workshopTavernHostModalStateMessageSchemaV1,
+    workshopTavernHostThemeMessageSchemaV1,
     z.strictObject({
       ...hostMessageBase,
       type: z.literal('failure'),
