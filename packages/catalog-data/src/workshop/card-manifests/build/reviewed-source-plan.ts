@@ -3,6 +3,8 @@ import {
 } from '@daoyuan/catalog/versioning';
 import {
   CARD_MANIFEST_CATALOG_VERSIONS,
+  WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   cardComponentSchemaV1,
   getCardManifestCatalogVersionLineage,
   type CardManifestCatalogVersion,
@@ -10,6 +12,7 @@ import {
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
+  buildWorkshopCharacterPoolArtifacts,
   type CardManifestSourcePlan,
   cardManifestSourcePlanSchema,
   cardSourceJsonSchema,
@@ -62,6 +65,28 @@ const COMPONENT_DEFINITIONS = {
     dependencies: { 'daoyuan.worldbook.core.mvu': '>=4.9.0 <6.0.0' },
     conflicts: {},
   },
+  [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy]: {
+    id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+    displayName: '原版角色池注入',
+    description: '使用角色卡内建的八组静态随机人物名单。',
+    required: false,
+    dependencies: { 'daoyuan.core': WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE },
+    conflicts: {
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]:
+        WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+    },
+  },
+  [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: {
+    id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+    displayName: 'Workshop 角色池注入',
+    description: '让八组随机人物注入读取 Workshop 已安装且启用的角色。',
+    required: false,
+    dependencies: { 'daoyuan.core': WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE },
+    conflicts: {
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy]:
+        WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
+    },
+  },
   'daoyuan.聚宝乾坤': {
     id: 'daoyuan.聚宝乾坤',
     displayName: '聚宝乾坤',
@@ -91,7 +116,11 @@ const BASE_COMPONENT_IDS = [
 const COMPONENT_IDS_INTRODUCED_BY_CATALOG_VERSION:
 Partial<Record<CardManifestCatalogVersion, readonly V1CardComponentId[]>> = {
   v50: ['daoyuan.聚宝乾坤'],
-  v52: ['daoyuan.桃花灼灼'],
+  v52: [
+    'daoyuan.桃花灼灼',
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+  ],
 };
 
 const REVIEWED_SOURCE_FORMAL_NAME_OVERRIDES:
@@ -242,19 +271,47 @@ export function createReviewedCardManifestSourcePlan(
     membersByComponent.get(entry.componentId)?.push(entry.entryId);
   }
 
+  const coreVersion = getCatalogVersionRegistration(catalogVersion).coreVersion;
+  const sourceRegexMappings = orderedMappings
+    .map(({ entry }) => ({
+      entryId: entry.entryId,
+      kind: entry.kind,
+      provenance: 'source-backed' as const,
+      sourceLocator: entry.sourceLocator,
+    }))
+    .filter((entry): entry is Extract<
+      CardManifestSourcePlan['entries'][number],
+      { kind: 'regex'; provenance: 'source-backed' }
+    > => entry.kind === 'regex');
+  const characterPoolArtifacts = catalogVersion === 'v52' || catalogVersion === 'v53'
+    ? buildWorkshopCharacterPoolArtifacts(source, coreVersion, sourceRegexMappings)
+    : null;
+  if (characterPoolArtifacts) {
+    membersByComponent.set(
+      WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+      WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+        ({ generatedEntryId }) => generatedEntryId,
+      ),
+    );
+  }
+
   const components = componentIds.map((componentId) => cardComponentSchemaV1.parse({
     ...COMPONENT_DEFINITIONS[componentId],
     memberEntryIds: membersByComponent.get(componentId) ?? [],
   }));
 
   return cardManifestSourcePlanSchema.parse({
-    coreVersion: getCatalogVersionRegistration(catalogVersion).coreVersion,
+    coreVersion,
     source: reviewedCardSource(catalogVersion),
     components,
-    entries: orderedMappings.map(({ entry }) => ({
-      entryId: entry.entryId,
-      kind: entry.kind,
-      sourceLocator: entry.sourceLocator,
-    })),
+    entries: [
+      ...orderedMappings.map(({ entry }) => ({
+        entryId: entry.entryId,
+        kind: entry.kind,
+        provenance: 'source-backed' as const,
+        sourceLocator: entry.sourceLocator,
+      })),
+      ...(characterPoolArtifacts?.generatedEntries ?? []),
+    ],
   });
 }

@@ -15,28 +15,16 @@ import {
 } from './contracts';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
-function legacyV1Fixture() {
-  const source = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.source;
-  return {
-    schemaVersion: 1 as const,
-    data: {
-      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-      source: {
-        catalogVersion: source.catalogVersion,
-        cardName: source.formalName,
-        contentHash: source.contentHash,
-      },
-    },
-  };
-}
-
 describe('CardManifest V2 contracts', () => {
-  it('migrates V1, writes only V2, and fails closed on additions or future versions', () => {
+  it('writes only the rebaselined V2 and fails closed on legacy, additions, or future versions', () => {
     const decoded = cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
     expect(decoded.schemaVersion).toBe(CARD_MANIFEST_SCHEMA_VERSION);
     expect(decoded.data.coreVersion).toBe('5.2.0');
-    expect(cardManifestCodec.decode(legacyV1Fixture())).toEqual(decoded);
+    expect(cardManifestCodec.safeDecode({
+      schemaVersion: 1,
+      data: decoded.data,
+    }).success).toBe(false);
     expect(cardManifestCodec.encode(decoded.data)).toEqual(decoded);
     expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
@@ -110,7 +98,10 @@ describe('CardManifest V2 contracts', () => {
   it('bounds every CardManifest value consumed by configuration presentation', () => {
     const manifest = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
     const component = manifest.components[0]!;
-    const entry = manifest.entries[0]!;
+    const entry = manifest.entries.find(
+      (candidate) => candidate.kind === 'worldbook'
+        && candidate.provenance === 'source-backed',
+    )!;
 
     expect(cardManifestCodec.safeDecode({
       schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
@@ -210,6 +201,7 @@ describe('CardManifest V2 contracts', () => {
     expect(managedEntryDefinitionSchemaV1.safeParse({
       entryId: 'daoyuan.character.桃幽',
       kind: 'character',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -221,6 +213,7 @@ describe('CardManifest V2 contracts', () => {
     expect(managedEntryDefinitionSchemaV1.safeParse({
       entryId: 'daoyuan.regex.桃幽',
       kind: 'character',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -232,6 +225,7 @@ describe('CardManifest V2 contracts', () => {
     expect(managedEntryDefinitionSchemaV1.safeParse({
       entryId: 'daoyuan.character.桃幽',
       kind: 'character',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'regex',

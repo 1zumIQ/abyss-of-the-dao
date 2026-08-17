@@ -276,6 +276,9 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
           source: entry.source,
         })
       ))),
+      regexSources: Object.freeze(snapshot.regexes.map(({ sourceId }) => (
+        Object.freeze({ sourceId })
+      ))),
     }),
   });
 }

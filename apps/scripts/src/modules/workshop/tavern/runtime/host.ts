@@ -10,15 +10,24 @@ import {
 } from '@daoyuan/catalog/embed/protocol/theme';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
-import { WorkshopTavernController } from '../controller';
+import {
+  WorkshopTavernController,
+  readWorkshopTavernRuntimeCharacterNames,
+} from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_HOST_API_KEY,
+  WORKSHOP_TAVERN_NAMESPACE_KEY,
   type WorkshopTavernHostApi,
   type WorkshopTavernRuntimeRegistration,
 } from './contracts';
+import {
+  createWorkshopCharacterRuntime,
+  type WorkshopCharacterRuntime,
+  type WorkshopCharacters,
+} from './characters';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
 const WORKSHOP_TAVERN_MODAL_ID = 'daoyuan-workshop-modal';
@@ -88,6 +97,10 @@ type HostState = {
   lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
   theme: EmbedTheme;
   stopThemeObserver: (() => void) | null;
+  characterRuntime: WorkshopCharacterRuntime;
+  characterNamespace: Readonly<{ characters: WorkshopCharacters }>;
+  characterRefreshGeneration: number;
+  stopCharacterRefresh: (() => void) | null;
 };
 
 type WorkshopTavernLifecycleBridge = Readonly<{
@@ -568,8 +581,75 @@ function enterSessionRecovery(
 }
 
 function activateBridge(state: HostState, bridge: unknown): void {
+  state.stopCharacterRefresh?.();
+  state.stopCharacterRefresh = null;
   state.bridge = bridge;
   state.generation += 1;
+  try {
+    const subscription = lifecycleBridge(bridge).onChatChanged(() => {
+      void refreshCharacterRuntime(state);
+    });
+    state.stopCharacterRefresh = () => subscription.stop();
+  } catch {
+    state.characterRefreshGeneration += 1;
+    state.characterRuntime.clear();
+    return;
+  }
+  void refreshCharacterRuntime(state);
+}
+
+async function refreshCharacterRuntime(state: HostState): Promise<void> {
+  const generation = ++state.characterRefreshGeneration;
+  state.characterRuntime.clear();
+  try {
+    const adapter = createSillyTavernWorkshopAdapter(state.bridge);
+    const displayNames = await readWorkshopTavernRuntimeCharacterNames(adapter);
+    if (generation !== state.characterRefreshGeneration) return;
+    state.characterRuntime.replaceInstalledCharacters(displayNames);
+  } catch {
+    if (generation !== state.characterRefreshGeneration) return;
+    state.characterRuntime.clear();
+  }
+}
+
+function installCharacterNamespace(
+  targetWindow: Window,
+  runtime: WorkshopCharacterRuntime,
+): Readonly<{ characters: WorkshopCharacters }> {
+  const target = targetWindow as Window & Record<string, unknown>;
+  if (target[WORKSHOP_TAVERN_NAMESPACE_KEY] !== undefined) {
+    throw new TypeError('Workshop character namespace is already owned');
+  }
+  const namespace = Object.freeze({ characters: runtime.characters });
+  target[WORKSHOP_TAVERN_NAMESPACE_KEY] = namespace;
+  return namespace;
+}
+
+function uninstallCharacterNamespace(state: HostState): void {
+  state.characterRefreshGeneration += 1;
+  try {
+    state.stopCharacterRefresh?.();
+  } catch {
+    // Continue clearing the published runtime even if host cleanup fails.
+  }
+  state.stopCharacterRefresh = null;
+  state.characterRuntime.clear();
+  const target = window as unknown as Window & Record<string, unknown>;
+  if (target[WORKSHOP_TAVERN_NAMESPACE_KEY] === state.characterNamespace) {
+    delete target[WORKSHOP_TAVERN_NAMESPACE_KEY];
+  }
+}
+
+function ensureCharacterNamespace(state: HostState): void {
+  const target = window as unknown as Window & Record<string, unknown>;
+  const current = target[WORKSHOP_TAVERN_NAMESPACE_KEY];
+  if (current === undefined) {
+    target[WORKSHOP_TAVERN_NAMESPACE_KEY] = state.characterNamespace;
+    return;
+  }
+  if (current !== state.characterNamespace) {
+    throw new TypeError('Workshop character namespace ownership changed');
+  }
 }
 
 function finishSessionRecovery(
@@ -733,6 +813,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       sessionNonce,
       releaseId: state.registration.releaseId,
       generation: state.generation,
+      onApplySucceeded: () => refreshCharacterRuntime(state),
     });
   } catch {
     portChannel.port1.close();
@@ -990,9 +1071,15 @@ function createApi(
   initial: WorkshopTavernRuntimeRegistration,
   publicKeyRegistry: unknown,
 ): WorkshopTavernHostApi {
+  const registration = normalizeRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
+  const characterRuntime = createWorkshopCharacterRuntime();
+  const characterNamespace = installCharacterNamespace(
+    window,
+    characterRuntime,
+  );
   const state: HostState = {
-    registration: normalizeRegistration(initial),
+    registration,
     publicKeyRegistry,
     generation: 0,
     active: null,
@@ -1005,6 +1092,10 @@ function createApi(
     lifecycleListener: null,
     theme: themeObserver.getTheme(),
     stopThemeObserver: null,
+    characterRuntime,
+    characterNamespace,
+    characterRefreshGeneration: 0,
+    stopCharacterRefresh: null,
   };
 
   const ensureThemeObservation = (): void => {
@@ -1044,6 +1135,7 @@ function createApi(
       ensureButton(document, state);
       ensureLifecycleListener(state);
       ensureThemeObservation();
+      ensureCharacterNamespace(state);
       const mutation = state.mutation;
       if (mutation !== null) {
         state.deferredBridge = Object.freeze({ bridge });
@@ -1074,6 +1166,7 @@ function createApi(
       state.modal = null;
       removeLifecycleListener(state);
       stopThemeObservation();
+      uninstallCharacterNamespace(state);
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },

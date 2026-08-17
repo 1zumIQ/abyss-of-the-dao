@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   decodeWorkshopTavernSnapshotBytesV1,
@@ -10,6 +12,9 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
+  workshopTavernApplyPlanSchemaV1,
+  workshopTavernInstallationSummarySchemaV1,
+  workshopTavernPlanPackageSchemaV1,
   workshopTavernSnapshotSchemaV1,
 } from './workshop-tavern';
 
@@ -275,6 +280,137 @@ describe('Workshop Tavern protocol codecs', () => {
       scriptName: 'Managed marker',
       enabled: false,
     })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
+  });
+
+  it('accepts only one exact eight-member built-in Regex replacement', () => {
+    const content = (replaceString: string) => ({
+      findRegex: '/foo/g',
+      replaceString,
+      trimStrings: [],
+      source: {
+        userInput: true,
+        aiOutput: false,
+        slashCommand: false,
+        worldInfo: false,
+        reasoning: false,
+      },
+      destination: { display: true, prompt: true },
+      runOnEdit: false,
+      minDepth: null,
+      maxDepth: null,
+    });
+    const replacement = {
+      sourceComponentId: null,
+      targetComponentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+      members: Array.from({ length: 8 }, (_, index) => ({
+        sourceId: `source_${String(index).padStart(8, '0')}`,
+        sourceEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+          .members[index].sourceEntryId,
+        targetEntryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+          .members[index].generatedEntryId,
+        sourceIdentity: {
+          id: `123e4567-e89b-42d3-a456-42661417400${index}`,
+          scriptName: `Random pool ${index}`,
+        },
+        initialContent: content(`legacy-${index}`),
+        targetContent: content(`workshop-${index}`),
+      })),
+    } as const;
+    const plan = {
+      snapshotId: 'snapshot_0123456789',
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      packages: [],
+      worldbookEntries: [],
+      regexes: [],
+      builtinRegexReplacements: [replacement],
+      primarySwitches: [],
+    };
+
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexReplacements: [replacement, replacement],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexReplacements: [{
+        ...replacement,
+        members: [replacement.members[0], ...replacement.members.slice(0, 7)],
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexReplacements: [{
+        ...replacement,
+        members: replacement.members.map((member, index) => (
+          index === 0
+            ? { ...member, targetEntryId: member.sourceEntryId }
+            : member
+        )),
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      builtinRegexReplacements: [{
+        ...replacement,
+        members: replacement.members.map((member, index) => (
+          index === 0
+            ? { ...member, sourceEntryId: replacement.members[1].sourceEntryId }
+            : member
+        )),
+      }],
+    }).success).toBe(false);
+  });
+
+  it('requires current Character plans to carry displayName while reading old ledgers', () => {
+    const release = {
+      packageId: 'mod:publisher.example',
+      version: '1.0.0',
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 1,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+      releaseDocumentSha256: 'b'.repeat(64),
+    } as const;
+    expect(workshopTavernPlanPackageSchemaV1.safeParse({
+      release,
+      entries: [{
+        entryId: 'character-entry',
+        kind: 'character',
+        enabled: true,
+        displayName: '林雪\n别名',
+      }],
+    }).success).toBe(true);
+    expect(workshopTavernPlanPackageSchemaV1.safeParse({
+      release,
+      entries: [{
+        entryId: 'character-entry',
+        kind: 'character',
+        enabled: true,
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      planHash: 'c'.repeat(64),
+      packages: [{
+        packageId: release.packageId,
+        version: release.version,
+        artifactSha256: release.artifact.sha256,
+        releaseDocumentSha256: release.releaseDocumentSha256,
+        entries: [{ entryId: 'character-entry', kind: 'character' }],
+      }],
+    }).success).toBe(true);
   });
 
   it('requires the complete current snapshot projection', () => {

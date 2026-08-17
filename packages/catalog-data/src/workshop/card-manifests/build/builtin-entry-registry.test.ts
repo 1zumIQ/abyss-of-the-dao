@@ -171,6 +171,83 @@ describe('reviewed built-in entry registry', () => {
     }
   });
 
+  it.each(['v52', 'v53'] as const)(
+    'builds exact mutually exclusive legacy and Workshop character pools for %s',
+    (catalogVersion) => {
+      const source = readSource(catalogVersion);
+      const manifest = buildCardManifestFromSource(
+        source,
+        createReviewedCardManifestSourcePlan(source, catalogVersion),
+      ).data;
+      const legacy = manifest.components.find(
+        ({ id }) => id === 'daoyuan.regex.legacy_character_injection',
+      );
+      const workshop = manifest.components.find(
+        ({ id }) => id === 'daoyuan.regex.workshop_character_injection',
+      );
+      expect(legacy?.memberEntryIds).toHaveLength(8);
+      expect(workshop?.memberEntryIds).toHaveLength(8);
+      expect(legacy?.conflicts).toHaveProperty(workshop!.id);
+      expect(workshop?.conflicts).toHaveProperty(legacy!.id);
+
+      const generatedEntries = manifest.entries.filter(
+        (entry) => entry.provenance === 'build-generated',
+      );
+      expect(generatedEntries).toHaveLength(8);
+      generatedEntries.forEach((generated, slotIndex) => {
+        const sourceEntry = manifest.entries.find(
+          (entry) => entry.entryId === generated.derivedFromEntryId,
+        );
+        expect(sourceEntry?.provenance).toBe('source-backed');
+        if (
+          !sourceEntry
+          || sourceEntry.kind !== 'regex'
+          || sourceEntry.provenance !== 'source-backed'
+          || !sourceEntry.tavernRegex
+        ) return;
+        const { replaceString: sourceReplaceString, ...sourceBehavior } =
+          sourceEntry.tavernRegex;
+        const { replaceString, ...generatedBehavior } = generated.tavernRegex;
+        expect(sourceReplaceString).toMatch(/^\{\{random::?/u);
+        expect(generatedBehavior).toEqual(sourceBehavior);
+        expect(replaceString).toContain(
+          `coreVersion: '${manifest.coreVersion}', chatId, turn: lastMessageId`,
+        );
+        expect(replaceString).toContain(`?.[${slotIndex}]`);
+      });
+    },
+  );
+
+  it('fails the whole build when a reviewed character pool cannot be parsed losslessly', () => {
+    const source = structuredClone(readSource('v52')) as {
+      data: { extensions: { regex_scripts: Array<{ id: string; replaceString: string }> } };
+    };
+    const target = source.data.extensions.regex_scripts.find(
+      ({ id }) => id === '50421786-fbde-475d-aa43-6ed546d1bbbc',
+    );
+    expect(target).toBeDefined();
+    target!.replaceString = '{{random::}}';
+
+    expect(() => createReviewedCardManifestSourcePlan(source, 'v52'))
+      .toThrow('empty or non-canonical name');
+  });
+
+  it('fails the whole build when eight legacy slots cannot choose unique names', () => {
+    const source = structuredClone(readSource('v52')) as {
+      data: { extensions: { regex_scripts: Array<{ id: string; findRegex: string; replaceString: string }> } };
+    };
+    const randomPoolRegexes = source.data.extensions.regex_scripts.filter(
+      ({ findRegex }) => findRegex.includes('RANDOM_'),
+    );
+    expect(randomPoolRegexes).toHaveLength(8);
+    randomPoolRegexes.forEach((regex) => {
+      regex.replaceString = '{{random::同名人物}}';
+    });
+
+    expect(() => createReviewedCardManifestSourcePlan(source, 'v52'))
+      .toThrow('cannot produce eight unique legacy names');
+  });
+
   it('retires identities when a Worldbook numeric ID changes semantic meaning', () => {
     const expected = [
       ['v49', 19, '灵石', 'daoyuan.worldbook.灵石'],
@@ -204,16 +281,23 @@ describe('reviewed built-in entry registry', () => {
       };
       const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
       const manifest = buildCardManifestFromSource(source, plan).data;
+      const sourceEntries = manifest.entries.filter(
+        (entry) => entry.provenance === 'source-backed',
+      );
+      const generatedEntryCount = catalogVersion === 'v52' || catalogVersion === 'v53'
+        ? 8
+        : 0;
 
       expect(manifest.entries).toHaveLength(
         source.data.character_book.entries.length
-        + source.data.extensions.regex_scripts.length,
+        + source.data.extensions.regex_scripts.length
+        + generatedEntryCount,
       );
-      expect(manifest.entries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
+      expect(sourceEntries.map(({ sourceBinding }) => sourceBinding.sourceId)).toEqual([
         ...source.data.character_book.entries.map(({ id }) => id),
         ...source.data.extensions.regex_scripts.map(({ id }) => id),
       ]);
-      expect(manifest.entries.map(({ defaultEnabled }) => defaultEnabled)).toEqual([
+      expect(sourceEntries.map(({ defaultEnabled }) => defaultEnabled)).toEqual([
         ...source.data.character_book.entries.map(({ enabled }) => enabled),
         ...source.data.extensions.regex_scripts.map(({ disabled }) => !disabled),
       ]);
@@ -240,21 +324,24 @@ describe('reviewed built-in entry registry', () => {
       manifest: typeof v53,
       sourceType: 'worldbook' | 'regex',
       sourceId: number | string,
-    ) => manifest.entries.find(({ sourceBinding }) => (
-      sourceBinding.sourceType === sourceType
-      && sourceBinding.sourceId === sourceId
+    ) => manifest.entries.find((entry) => (
+      entry.provenance === 'source-backed'
+      && entry.sourceBinding.sourceType === sourceType
+      && entry.sourceBinding.sourceId === sourceId
     ));
 
     expect(entryAt(v53, 'worldbook', 154)?.entryId)
       .toBe(entryAt(v52, 'worldbook', 154)?.entryId);
     expect(entryAt(v53, 'regex', '66a24597-17b6-4bd3-8650-642ee4d1099c')?.entryId)
       .toBe('daoyuan.regex.mvu_statusbar');
-    expect(v53.entries.filter(({ sourceBinding }) => (
-      sourceBinding.sourceType === 'worldbook'
-      && sourceBinding.sourceId >= 307
+    expect(v53.entries.filter((entry) => (
+      entry.provenance === 'source-backed'
+      && entry.sourceBinding.sourceType === 'worldbook'
+      && entry.sourceBinding.sourceId >= 307
     ))).toHaveLength(12);
-    expect(v53.entries.some(({ sourceBinding }) => (
-      sourceBinding.sourceName === '开局创造角色'
+    expect(v53.entries.some((entry) => (
+      entry.provenance === 'source-backed'
+      && entry.sourceBinding.sourceName === '开局创造角色'
     ))).toBe(false);
   });
 

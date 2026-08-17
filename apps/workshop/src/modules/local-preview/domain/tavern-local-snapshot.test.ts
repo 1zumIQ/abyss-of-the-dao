@@ -136,6 +136,9 @@ describe('Workshop Tavern local snapshot projection', () => {
       version: '4.8.19',
       upToDate: true,
     });
+    expect(local.tavern?.regexSources).toEqual([{
+      sourceId: 'regex-source_0123456789',
+    }]);
     expect(JSON.stringify(local.raw)).not.toContain('snapshot_0123456789');
     expect(JSON.stringify(local.raw)).not.toContain('source_0123456789');
   });

@@ -154,7 +154,11 @@ describe('published CardManifest loader', () => {
     expect(Object.isFrozen(first.manifest)).toBe(true);
     expect(Object.isFrozen(first.manifest.components)).toBe(true);
     expect(Object.isFrozen(first.manifest.components[1]!.dependencies)).toBe(true);
-    expect(Object.isFrozen(first.manifest.entries[0]!.sourceBinding)).toBe(true);
+    const firstSourceEntry = first.manifest.entries.find(
+      (entry) => entry.provenance === 'source-backed',
+    );
+    expect(firstSourceEntry).toBeDefined();
+    expect(Object.isFrozen(firstSourceEntry!.sourceBinding)).toBe(true);
     expect(() => Object.defineProperty(first.manifest.components[0], 'description', {
       value: 'mutated',
     })).toThrow(TypeError);
@@ -164,7 +168,7 @@ describe('published CardManifest loader', () => {
     expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     const publishedV52 = await loadPublishedCardManifest('5.2.0');
 
-    expect(publishedV52.entries).toHaveLength(324);
+    expect(publishedV52.entries).toHaveLength(332);
     expect(publishedV52.entries).not.toEqual(
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.entries,
     );

@@ -13,6 +13,7 @@ import {
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
+  type LocalPreviewComponentImplementationV1,
   type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
 import {
@@ -66,6 +67,7 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
   kind: LocalPreviewManagedEntryKindV1;
   enabled: boolean | null;
   defaultEnabled: boolean | null;
+  implementationPeerEntryId?: string | null;
   /** Whether this exact proposed entry can be changed without guessing a local source. */
   editable: boolean;
   source: 'actual' | 'release-default';
@@ -77,6 +79,7 @@ export type LocalPreviewProposedComponentV1 = Readonly<{
   version: string;
   required: boolean;
   enabled: boolean | null;
+  implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
@@ -479,6 +482,7 @@ function proposedEntryFromActual(
     kind: entry.kind,
     enabled: entry.enabled,
     defaultEnabled: entry.defaultEnabled,
+    implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
     editable,
     source: 'actual',
   });
@@ -493,6 +497,7 @@ function proposedComponentFromActual(
     version: component.version,
     required: component.required,
     enabled: component.enabled,
+    implementation: component.implementation ?? null,
     entries: Object.freeze(component.entries.map(proposedEntryFromActual)),
   });
 }
@@ -610,6 +615,7 @@ export function migrateLocalPreviewExactReleaseV1(
             ? currentEntry.enabled ?? entry.defaultEnabled
             : entry.defaultEnabled,
         defaultEnabled: entry.defaultEnabled,
+        implementationPeerEntryId: null,
         editable: true,
         source: carriesLocalSwitch
           ? currentEntry.source
@@ -720,6 +726,64 @@ function deriveProposedNodeEnabled(
   return null;
 }
 
+function proposedOwnerEnabled(
+  owner: LocalPreviewProposedComponentV1 | LocalPreviewProposedPackageV1,
+  entries: readonly LocalPreviewProposedEntryV1[],
+): boolean | null {
+  return owner.kind === 'component' && owner.implementation != null
+    ? owner.implementation.selection === 'selected'
+    : deriveProposedNodeEnabled(entries);
+}
+
+function selectComponentImplementation(
+  components: readonly LocalPreviewProposedComponentV1[],
+  target: LocalPreviewProposedComponentV1,
+): readonly LocalPreviewProposedComponentV1[] {
+  const implementation = target.implementation ?? null;
+  if (implementation === null || !implementation.applicable) {
+    fail('NODE_NOT_EDITABLE');
+  }
+  const groupIds = new Set([
+    implementation.sourceComponentId,
+    implementation.generatedComponentId,
+  ]);
+  const group = components.filter(({ id }) => groupIds.has(id));
+  if (
+    group.length !== 2
+    || group.some((component) => (
+      component.implementation == null
+      || component.implementation.sourceComponentId
+        !== implementation.sourceComponentId
+      || component.implementation.generatedComponentId
+        !== implementation.generatedComponentId
+      || !component.implementation.applicable
+    ))
+  ) {
+    fail('NODE_NOT_EDITABLE');
+  }
+  return Object.freeze(components.map((component) => {
+    if (!groupIds.has(component.id) || component.implementation == null) {
+      return component;
+    }
+    const selected = component.id === target.id;
+    return Object.freeze({
+      ...component,
+      enabled: selected,
+      entries: Object.freeze(component.entries.map((entry) => Object.freeze({
+        ...entry,
+        editable: selected
+          && entry.kind !== 'unknown'
+          && entry.enabled !== null
+          && entry.defaultEnabled !== null,
+      }))),
+      implementation: Object.freeze({
+        ...component.implementation,
+        selection: selected ? 'selected' as const : 'alternative' as const,
+      }),
+    });
+  }));
+}
+
 function requireEditableEntries(
   entries: readonly LocalPreviewProposedEntryV1[],
 ): void {
@@ -746,7 +810,7 @@ function replaceOwnerEntries(
   const entries = Object.freeze(update(current.entries));
   const replacement = Object.freeze({
     ...current,
-    enabled: deriveProposedNodeEnabled(entries),
+    enabled: proposedOwnerEnabled(current, entries),
     entries,
   });
   return owner.kind === 'component'
@@ -876,6 +940,14 @@ function applyDirectAction(
       if (action.target.kind === 'component') {
         const current = components.find(({ id }) => id === action.target.id);
         if (!current) fail('NODE_UNKNOWN');
+        if (current.implementation != null) {
+          if (!action.enabled) {
+            if (current.implementation.selection === 'selected') fail('NODE_REQUIRED');
+            break;
+          }
+          components = selectComponentImplementation(components, current);
+          break;
+        }
         if (current.required && !action.enabled) fail('NODE_REQUIRED');
         requireEditableEntries(current.entries);
         const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
@@ -885,7 +957,7 @@ function applyDirectAction(
         components = components.map((component) => component.id === current.id
           ? Object.freeze({
               ...component,
-              enabled: deriveProposedNodeEnabled(entries),
+              enabled: proposedOwnerEnabled(component, entries),
               entries,
             })
           : component);
@@ -926,7 +998,7 @@ function applyDirectAction(
         components = components.map((component) => component.id === owner.id
           ? Object.freeze({
               ...component,
-              enabled: deriveProposedNodeEnabled(updatedEntries),
+              enabled: proposedOwnerEnabled(component, updatedEntries),
               entries: updatedEntries,
             })
           : component);

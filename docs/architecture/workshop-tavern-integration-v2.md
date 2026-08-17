@@ -10,6 +10,8 @@
 >
 > Patch 1：[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)
 >
+> 《道渊》角色卡运行时增量设计：[`workshop-daoyuan-card-integration.md`](./workshop-daoyuan-card-integration.md)
+>
 > 上位规格：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-dymod-format.md`](./workshop-dymod-format.md)
 >
 > 认证事实源：[`discord-auth-spec.md`](./discord-auth-spec.md)
@@ -103,7 +105,10 @@ V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
 - 主世界书定位缺失、重复、歧义、漂移或内容身份不一致时，对应写入失败
   关闭；不得用名称相似、正文相似、数组位置或用户输入的任意 ID 猜测目标。
 - Package 自带 Regex 只写入当前角色级作用域并由脚本管理。其它角色级、
-  全局级和预设级 Regex 可以进入冲突检查，但不得由 V2 修改或删除。
+  全局级和预设级 Regex 可以进入冲突检查，原则上不得由 V2 修改或删除。唯一例外
+  是精确 CardManifest 构建的原版/Workshop 随机人物 inject components：controller
+  只可在已确认方案中将同八条稳定角色 Regex 切换到目标组件实现，必须保留 UUID、
+  名称、行为字段和当前 `disabled`；不使用字段级 override。
 - 应用动作必须绑定生成预览的同一次本地快照与同一个规范计划；应用前重新
   读取并验证完整 read set。发现角色切换、ownership/revision 变化或任何目标
   漂移时，首次写入前整次应用中止并要求重新预览，不自动 rebase。
@@ -298,7 +303,8 @@ controller、验证代码、配置公钥或其它同权限本地代码后，可�
 - 当前角色无主世界书、已有多个副世界书、名称碰撞与角色切换；
 - 全新安装、卸载、升级、降级、启停、撤销、依赖修复与无解；
 - apply 前漂移、apply 中断、Tavern API 失败和重启恢复；
-- 非受控世界书/Regex/主世界书正文零修改；
+- 非受控世界书/Regex/主世界书正文零修改；随机人物 inject component 只作用于
+  CardManifest 明确登记的八条角色 Regex；
 - 本地私有数据零网络、零日志、零遥测；
 - 当前、受支持历史、损坏、超限与未知未来协议版本。
 
@@ -323,6 +329,7 @@ controller、验证代码、配置公钥或其它同权限本地代码后，可�
 | D-013 | ledger 的 Registry 与 PackageRelease identity | 已确认 | Schema v1 保存顶层 Registry identity + 有序 exact release identity |
 | D-014 | ledger 的 controller-managed 资源 inventory | 已确认 | 最小 entry identity；Regex 额外保存 regexId |
 | D-015 | 跨 iframe 的本地 LocalSnapshot 内容边界 | 已确认 | 只传 V1 所需的有界版本化投影，并且只驻留 iframe/Worker 内存 |
+| D-016 | 随机人物 inject components | 方向已确认 | 原版/Workshop 两组件同步依赖 core、双向冲突；Character package 由发布者手动声明依赖 |
 
 ### 8.1 D-001：Workshop iframe 的功能边界
 
@@ -1309,3 +1316,34 @@ preview，不从 controller session 复活旧方案。
 已拒绝只传状态摘要或 controller 计算好的 diff，因为这会要求 controller
 复制 V1 的识别、内容检查和差异逻辑。也拒绝传递完整原始 Tavern 对象，因为
 它会暴露 Workshop 功能不需要的本地字段。
+
+### 8.28 D-016a：CardManifest 构建生成的互斥组件
+
+状态：**已实现；目标 Tavern 运行验收待完成**。
+
+每个受支持 core 的 CardManifest 从八条 legacy 随机人物 Regex 构建两个普通
+CardComponent：原版实现与 Workshop 实现。两者继承相同 `coreVersion`、使用相同
+core 依赖并双向冲突。包含 Character 的 MOD/DLC 是否依赖 Workshop inject
+component，由发布者手动声明；resolver 只处理已声明的依赖和冲突，不扫描 package
+内容生成隐式关系，也不提供自动切换建议。
+
+两套组件对应同八条稳定角色 Regex，不能同时存在。controller 切换组件时保留
+配置助手管理的 `disabled`，绑定精确 snapshot，并在写入后回读；混合、缺失、重复
+或漂移在首次写入前阻断整案。选择原版组件即恢复原版实现，不增加字段级 override、
+独立恢复状态或 package ledger ownership。详细规则以
+[`workshop-daoyuan-card-integration.md`](./workshop-daoyuan-card-integration.md)
+为准。
+
+实现只接受共享 `WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT` 锁定的 v5.2/v5.3、两个
+component ID 与八对 source/generated entry。CardManifest catalog、LocalSnapshot binder
+和 session plan decoder 分层验证同一闭包；第九项、替代 entryId、错误 owner 或额外
+build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 唯一且内容、开关
+可观测时，才能由用户显式选择目标并生成 `sourceComponentId: null` 的 repair；缺失、重复
+和不可观测状态不可应用。
+
+Controller 同时安装冻结的 `window.workshop.characters` runtime。Character 名称只从当前
+角色有效 Workshop managed Worldbook、binding 与 ledger 读取；名称在写入 ledger 前必须
+与签名 ReleaseDocument 精确绑定，相同 release 只有在既有 ledger 名称一致时才可免传
+artifact。`randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
+tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
+Scripts 发布前证据。

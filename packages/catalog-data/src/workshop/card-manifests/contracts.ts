@@ -1,5 +1,4 @@
 import {
-  createEnvelopeSchema,
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
@@ -8,7 +7,7 @@ import {
   REGISTERED_VERSION_KEYS,
   getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
-import { extractDaoYuanCoreVersion } from '@daoyuan/catalog/versioning/core-version';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -101,12 +100,6 @@ const regexEntryIdSchema = z.string().regex(
 
 export const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
-export const cardSourceDescriptorSchemaV1 = z.strictObject({
-  catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
-  cardName: cardSourceNameSchema,
-  contentHash: sourceContentHashSchema,
-});
-
 const cardSourceAliasSchemaV2 = z.array(cardSourceNameSchema)
   .superRefine((aliases, context) => {
     const seen = new Set<string>();
@@ -175,26 +168,65 @@ export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [
   regexSourceBindingSchemaV1,
 ]);
 
-export const managedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
+const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     entryId: worldbookEntryIdSchema,
     kind: z.literal('worldbook'),
+    provenance: z.literal('source-backed'),
     defaultEnabled: z.boolean(),
     sourceBinding: worldbookSourceBindingSchemaV1,
   }),
   z.strictObject({
     entryId: characterEntryIdSchema,
     kind: z.literal('character'),
+    provenance: z.literal('source-backed'),
     defaultEnabled: z.boolean(),
     sourceBinding: worldbookSourceBindingSchemaV1,
   }),
   z.strictObject({
     entryId: regexEntryIdSchema,
     kind: z.literal('regex'),
+    provenance: z.literal('source-backed'),
     defaultEnabled: z.boolean(),
     sourceBinding: regexSourceBindingSchemaV1,
+    tavernRegex: workshopTavernRegexSchemaV1.optional(),
   }),
 ]);
+
+export const managedEntryDefinitionSchemaV1 = z.union([
+  sourceBackedManagedEntryDefinitionSchemaV1,
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    kind: z.literal('regex'),
+    provenance: z.literal('build-generated'),
+    defaultEnabled: z.boolean(),
+    derivedFromEntryId: regexEntryIdSchema,
+    tavernRegex: workshopTavernRegexSchemaV1,
+  }),
+]).superRefine((entry, context) => {
+  if (entry.kind !== 'regex') return;
+  if (entry.tavernRegex && entry.defaultEnabled !== entry.tavernRegex.enabled) {
+    context.addIssue({
+      code: 'custom',
+      path: ['defaultEnabled'],
+      message: 'Regex default state must match its normalized Tavern target',
+    });
+  }
+  if (
+    entry.provenance === 'source-backed'
+    && entry.tavernRegex
+    && (
+      entry.tavernRegex.id !== entry.sourceBinding.sourceId
+      || entry.tavernRegex.scriptName !== entry.sourceBinding.sourceName
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['tavernRegex'],
+      message: 'Source-backed Regex target must preserve its exact source locator',
+    });
+  }
+});
 
 const semverRangeSchema = z.string().min(1).refine(
   (value) => semver.validRange(value) !== null,
@@ -260,17 +292,12 @@ export const cardComponentSchemaV1 = z.strictObject({
   }
 });
 
-const cardManifestDataBaseSchemaV1 = z.object({
-  coreVersion: cardCoreVersionSchema,
-  source: cardSourceDescriptorSchemaV1,
-  components: z.array(cardComponentSchemaV1),
-  entries: z.array(managedEntryDefinitionSchemaV1),
-});
-
-type CardManifestDataV1Base = z.infer<typeof cardManifestDataBaseSchemaV1>;
-type CardManifestDataForValidation = Omit<CardManifestDataV1Base, 'source'> & {
-  source: Pick<CardManifestDataV1Base['source'], 'catalogVersion'>;
-};
+type CardManifestDataForValidation = Readonly<{
+  coreVersion: z.infer<typeof cardCoreVersionSchema>;
+  source: Readonly<{ catalogVersion: (typeof REGISTERED_VERSION_KEYS)[number] }>;
+  components: readonly z.infer<typeof cardComponentSchemaV1>[];
+  entries: readonly z.infer<typeof managedEntryDefinitionSchemaV1>[];
+}>;
 
 function addCardManifestDataIssues(
   manifest: CardManifestDataForValidation,
@@ -385,6 +412,7 @@ function addCardManifestDataIssues(
       }
       entriesById.set(entry.entryId, index);
 
+      if (entry.provenance !== 'source-backed') return;
       const sourceKey = `${entry.sourceBinding.sourceType}:${entry.sourceBinding.sourceId}`;
       const existingSourceOwner = sourceOwners.get(sourceKey);
       if (existingSourceOwner) {
@@ -396,6 +424,59 @@ function addCardManifestDataIssues(
         return;
       }
       sourceOwners.set(sourceKey, entry.entryId);
+    });
+
+    const entriesByStableId = new Map(
+      manifest.entries.map((entry) => [entry.entryId, entry] as const),
+    );
+    const generatedOwners = new Map<string, string>();
+    manifest.entries.forEach((entry, index) => {
+      if (entry.provenance !== 'build-generated') return;
+      const sourceEntry = entriesByStableId.get(entry.derivedFromEntryId);
+      if (
+        !sourceEntry
+        || sourceEntry.kind !== 'regex'
+        || sourceEntry.provenance !== 'source-backed'
+        || !sourceEntry.tavernRegex
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'derivedFromEntryId'],
+          message: 'Generated Regex must derive from a source-backed Regex in the same manifest',
+        });
+        return;
+      }
+      const existingGeneratedOwner = generatedOwners.get(entry.derivedFromEntryId);
+      if (existingGeneratedOwner) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'derivedFromEntryId'],
+          message: `Source Regex already has generated implementation ${existingGeneratedOwner}`,
+        });
+      }
+      generatedOwners.set(entry.derivedFromEntryId, entry.entryId);
+
+      if (
+        entry.tavernRegex.id !== sourceEntry.tavernRegex.id
+        || entry.tavernRegex.scriptName !== sourceEntry.tavernRegex.scriptName
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'tavernRegex'],
+          message: 'Generated Regex must preserve its source UUID and script name',
+        });
+      }
+      const sourceComparable = {
+        ...sourceEntry.tavernRegex,
+        replaceString: entry.tavernRegex.replaceString,
+      };
+      if (JSON.stringify(sourceComparable) !== JSON.stringify(entry.tavernRegex)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'tavernRegex'],
+          message: 'Generated Regex may differ from its source only by replacement content',
+        });
+      }
     });
 
     const entryOwners = new Map<string, string>();
@@ -434,22 +515,6 @@ function addCardManifestDataIssues(
     });
 }
 
-export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
-  .superRefine((manifest, context) => {
-    const extractedCoreVersion = extractDaoYuanCoreVersion(manifest.source.cardName);
-    if (
-      !extractedCoreVersion.success
-      || extractedCoreVersion.coreVersion !== manifest.coreVersion
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['source', 'cardName'],
-        message: `Source card name must identify exact core ${manifest.coreVersion}`,
-      });
-    }
-    addCardManifestDataIssues(manifest, context);
-  });
-
 const cardManifestDataBaseSchemaV2 = z.strictObject({
   coreVersion: cardCoreVersionSchema,
   source: cardSourceDescriptorSchemaV2,
@@ -460,11 +525,6 @@ const cardManifestDataBaseSchemaV2 = z.strictObject({
 export const cardManifestDataSchemaV2 = cardManifestDataBaseSchemaV2
   .superRefine(addCardManifestDataIssues);
 
-export const cardManifestEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  cardManifestDataSchemaV1,
-);
-
 export const cardManifestEnvelopeSchemaV2 = z.strictObject({
   schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
   data: cardManifestDataSchemaV2,
@@ -473,39 +533,27 @@ export const cardManifestEnvelopeSchemaV2 = z.strictObject({
 export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
   dataSchema: cardManifestDataSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    cardManifestEnvelopeSchemaV1,
-    cardManifestEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        source: {
-          catalogVersion: persisted.data.source.catalogVersion,
-          formalName: persisted.data.source.cardName,
-          aliases: [],
-          contentHash: persisted.data.source.contentHash,
-        },
-      }
-    : persisted.data,
+  persistedSchema: cardManifestEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;
 export type CardComponentId = z.infer<typeof cardComponentIdSchema>;
 export type BuiltinEntryId = z.infer<typeof builtinEntryIdSchema>;
 export type SourceContentHash = z.infer<typeof sourceContentHashSchema>;
-export type CardSourceDescriptorV1 = z.infer<typeof cardSourceDescriptorSchemaV1>;
 export type CardSourceDescriptorV2 = z.infer<typeof cardSourceDescriptorSchemaV2>;
 export type WorldbookSourceBindingV1 = z.infer<typeof worldbookSourceBindingSchemaV1>;
 export type RegexSourceBindingV1 = z.infer<typeof regexSourceBindingSchemaV1>;
 export type SourceBindingV1 = z.infer<typeof sourceBindingSchemaV1>;
 export type ManagedEntryDefinitionV1 = z.infer<typeof managedEntryDefinitionSchemaV1>;
-export type CardComponentV1 = z.infer<typeof cardComponentSchemaV1>;
-export type CardManifestDataV1 = z.infer<typeof cardManifestDataSchemaV1>;
-export type CardManifestEnvelopeV1 = SchemaEnvelope<
-  1,
-  CardManifestDataV1
+export type SourceBackedManagedEntryDefinitionV1 = z.infer<
+  typeof sourceBackedManagedEntryDefinitionSchemaV1
 >;
+export type BuildGeneratedManagedEntryDefinitionV1 = Extract<
+  ManagedEntryDefinitionV1,
+  { provenance: 'build-generated' }
+>;
+export type CardComponentV1 = z.infer<typeof cardComponentSchemaV1>;
 export type CardManifestDataV2 = z.infer<typeof cardManifestDataSchemaV2>;
 export type CardManifestEnvelopeV2 = SchemaEnvelope<
   typeof CARD_MANIFEST_SCHEMA_VERSION,

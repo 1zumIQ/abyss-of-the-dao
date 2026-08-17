@@ -5,6 +5,7 @@ import {
   type LocalPreviewActualStateV1,
 } from './actual-state';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
+import { createLocalPreviewDiffV1 } from './diff';
 import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
@@ -109,6 +110,53 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
   }) as LocalPreviewActualStateV1;
 }
 
+function actualWithRegexImplementation(): LocalPreviewActualStateV1 {
+  const baseline = actual({ includePackage: false });
+  const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
+  const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
+  const switches = [false, true, false, true, false, true, false, true];
+  const component = (
+    id: string,
+    role: 'source' | 'generated',
+    selected: boolean,
+  ) => ({
+    kind: 'component' as const,
+    id,
+    version: '5.2.0',
+    required: false,
+    enabled: selected,
+    implementation: {
+      sourceComponentId,
+      generatedComponentId,
+      role,
+      selection: selected ? 'selected' as const : 'alternative' as const,
+      applicable: true,
+    },
+    entries: switches.map((enabled, index) => ({
+      entryId: role === 'source'
+        ? `daoyuan.regex.pool_${index + 1}`
+        : `daoyuan.regex.pool_${index + 1}.workshop`,
+      kind: 'regex' as const,
+      enabled,
+      defaultEnabled: false,
+      bindingStatus: selected ? 'exact' as const : 'alternative' as const,
+      implementationPeerEntryId: role === 'source'
+        ? `daoyuan.regex.pool_${index + 1}.workshop`
+        : `daoyuan.regex.pool_${index + 1}`,
+      diagnostics: [],
+    })),
+    diagnostics: [],
+  });
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    components: [
+      ...baseline.components,
+      component(sourceComponentId, 'source', true),
+      component(generatedComponentId, 'generated', false),
+    ],
+  }) as LocalPreviewActualStateV1;
+}
+
 function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
   const baseline = actual();
   return deepFreezeLocalPreviewValue({
@@ -198,6 +246,67 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('switches a Regex implementation component without changing its eight runtime switches', () => {
+    const before = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
+    const after = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'select-workshop-regex-implementation',
+      action: {
+        kind: 'set-node-enabled',
+        target: {
+          kind: 'component',
+          id: 'daoyuan.regex.workshop_character_injection',
+        },
+        enabled: true,
+      },
+    });
+
+    expect(after.components.find(({ id }) => (
+      id === 'daoyuan.regex.legacy_character_injection'
+    ))).toMatchObject({
+      enabled: false,
+      implementation: { selection: 'alternative' },
+    });
+    const selected = after.components.find(({ id }) => (
+      id === 'daoyuan.regex.workshop_character_injection'
+    ));
+    expect(selected).toMatchObject({
+      enabled: true,
+      implementation: { selection: 'selected' },
+    });
+    expect(selected?.entries.map(({ enabled }) => enabled)).toEqual([
+      false, true, false, true, false, true, false, true,
+    ]);
+    expect(selected?.entries.every(({ editable }) => editable)).toBe(true);
+    const diff = createLocalPreviewDiffV1(after);
+    const replacement = diff.nodes.find(({ id }) => (
+      id === 'daoyuan.regex.workshop_character_injection'
+    ));
+    expect(replacement).toMatchObject({
+      replacementFromId: 'daoyuan.regex.legacy_character_injection',
+      replacementToId: null,
+    });
+    expect(replacement?.entries).toHaveLength(8);
+    expect(replacement?.entries.every(({ change }) => (
+      change === 'content-changed'
+    ))).toBe(true);
+    expect(diff.nodes.find(({ id }) => (
+      id === 'daoyuan.regex.legacy_character_injection'
+    ))).toMatchObject({
+      replacementToId: 'daoyuan.regex.workshop_character_injection',
+    });
+    expect(() => applyLocalPreviewDirectSwitchActionV1(after, {
+      actionId: 'disable-selected-regex-implementation',
+      action: {
+        kind: 'set-node-enabled',
+        target: {
+          kind: 'component',
+          id: 'daoyuan.regex.workshop_character_injection',
+        },
+        enabled: false,
+      },
+    })).toThrowError(expect.objectContaining({ code: 'NODE_REQUIRED' }));
+  });
+
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
     const before = createLocalPreviewProposalStateV1(actual());
     const disabled = applyLocalPreviewDirectSwitchActionV1(before, {

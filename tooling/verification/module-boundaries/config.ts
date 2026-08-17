@@ -3532,6 +3532,14 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.term-summary-contract', to: 'schema.versioned-envelope' },
   { from: 'catalog-data.workshop-card-manifests', to: 'catalog.versioning' },
   {
+    from: 'catalog-data.workshop-card-manifests',
+    to: 'catalog.modal.embed.protocol',
+  },
+  {
+    from: 'catalog-data.workshop-character-pools',
+    to: 'catalog.modal.embed.protocol',
+  },
+  {
     from: 'catalog-data.workshop-card-manifest-build',
     to: 'catalog-data.workshop-card-manifests',
   },
@@ -4109,6 +4117,10 @@ const sharedAuthAllowedEdges = [
   {
     from: 'scripts.workshop.tavern',
     to: 'catalog.modal.embed.protocol',
+  },
+  {
+    from: 'scripts.workshop.tavern',
+    to: 'catalog-data.workshop-character-pools',
   },
   { from: 'scripts.workshop.tavern', to: 'catalog.embed' },
   { from: 'scripts.workshop.tavern', to: 'platform.embedded' },

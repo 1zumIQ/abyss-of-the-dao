@@ -186,6 +186,130 @@ function closure(): HydratedReleaseDocumentClosureV1 {
 }
 
 describe('local preview actual state', () => {
+  it('projects a recognized Regex implementation independently of all runtime switches', () => {
+    const baseline = exactBinding();
+    if (baseline.status !== 'exact') throw new TypeError('Expected exact fixture binding');
+    const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
+    const generatedComponentId = 'daoyuan.regex.workshop_character_injection';
+    const sourceEntryId = 'daoyuan.regex.character_pool';
+    const generatedEntryId = `${sourceEntryId}.workshop`;
+    const binding = Object.freeze({
+      ...baseline,
+      manifest: Object.freeze({
+        ...baseline.manifest,
+        components: Object.freeze([
+          ...baseline.manifest.components,
+          Object.freeze({
+            id: sourceComponentId,
+            displayName: 'Legacy pool',
+            description: '',
+            required: false,
+            memberEntryIds: Object.freeze([sourceEntryId]),
+            dependencies: Object.freeze({}),
+            conflicts: Object.freeze({}),
+          }),
+          Object.freeze({
+            id: generatedComponentId,
+            displayName: 'Workshop pool',
+            description: '',
+            required: false,
+            memberEntryIds: Object.freeze([generatedEntryId]),
+            dependencies: Object.freeze({}),
+            conflicts: Object.freeze({}),
+          }),
+        ]),
+        entries: Object.freeze([
+          ...baseline.manifest.entries,
+          Object.freeze({
+            entryId: sourceEntryId,
+            kind: 'regex',
+            provenance: 'source-backed',
+            defaultEnabled: false,
+            sourceBinding: Object.freeze({
+              sourceType: 'regex',
+              sourceId: '01890d57-02d8-4cc1-98a1-123456789abc',
+              sourceName: 'Pool',
+              contentHash: `sha256:${'e'.repeat(64)}`,
+            }),
+          }),
+          Object.freeze({
+            entryId: generatedEntryId,
+            kind: 'regex',
+            provenance: 'build-generated',
+            defaultEnabled: false,
+            derivedFromEntryId: sourceEntryId,
+          }),
+        ]),
+      }),
+      entries: Object.freeze([
+        ...baseline.entries,
+        Object.freeze({
+          entryId: sourceEntryId,
+          kind: 'regex',
+          status: 'exact',
+          sourceIndex: 0,
+          enabled: false,
+          implementation: Object.freeze({
+            sourceComponentId,
+            generatedComponentId,
+            role: 'source',
+            peerEntryId: generatedEntryId,
+          }),
+          diagnostics: Object.freeze([]),
+        }),
+        Object.freeze({
+          entryId: generatedEntryId,
+          kind: 'regex',
+          status: 'alternative',
+          sourceIndex: 0,
+          enabled: false,
+          implementation: Object.freeze({
+            sourceComponentId,
+            generatedComponentId,
+            role: 'generated',
+            peerEntryId: sourceEntryId,
+          }),
+          diagnostics: Object.freeze([]),
+        }),
+      ]),
+      regexImplementationGroups: Object.freeze([Object.freeze({
+        sourceComponentId,
+        generatedComponentId,
+        selectedComponentId: sourceComponentId,
+        selection: 'source',
+        applicable: true,
+        members: Object.freeze([]),
+        diagnostics: Object.freeze([]),
+      })]),
+    }) as unknown as LocalCardManifestBindingV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding,
+      recognition: { markerCount: 0, releases: [] },
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
+        releases: [],
+        withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
+    });
+
+    expect(actual.components.find(({ id }) => id === sourceComponentId))
+      .toMatchObject({
+        enabled: true,
+        implementation: { selection: 'selected' },
+        entries: [{ enabled: false, bindingStatus: 'exact' }],
+      });
+    expect(actual.components.find(({ id }) => id === generatedComponentId))
+      .toMatchObject({
+        enabled: false,
+        implementation: { selection: 'alternative' },
+        entries: [{ enabled: false, bindingStatus: 'alternative' }],
+      });
+  });
+
   it('projects exact imported versions and switches without changing local state', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),

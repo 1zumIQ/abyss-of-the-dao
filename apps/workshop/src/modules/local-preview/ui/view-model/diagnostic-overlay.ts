@@ -155,6 +155,12 @@ export const localPreviewDiagnosticPresentationV1 = {
     title: '无法读取条目开关',
     description: '请在 SillyTavern 中确认这一项。',
   },
+  CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED: {
+    category: 'matching',
+    severity: 'blocked',
+    title: '无法识别随机人物组件',
+    description: '八条随机人物 Regex 存在缺失、重复、混合或自定义内容，请明确选择要恢复的组件实现。',
+  },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     category: 'content',
     severity: 'blocked',

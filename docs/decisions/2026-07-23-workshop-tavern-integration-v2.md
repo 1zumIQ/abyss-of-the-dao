@@ -7,6 +7,8 @@
 > 详细规格：[`../architecture/workshop-tavern-integration-v2.md`](../architecture/workshop-tavern-integration-v2.md)
 >
 > Patch 1 ADR：[`2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md`](./2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md)
+>
+> 《道渊》角色卡运行时增量设计（讨论中）：[`../architecture/workshop-daoyuan-card-integration.md`](../architecture/workshop-daoyuan-card-integration.md)
 
 ## Context
 
@@ -169,6 +171,12 @@ V2 继续使用 `/workshop/configurations` 页面和 V1 availability/resolver，
     `snapshotHash`、无关 Tavern 字段与 Tavern capability 留在 controller。
     离开消费者路由或结束文档生命周期时沿用 V1 清除语义，不把快照暴露给
     authoring、review 或 admin。
+34. 每个受支持 core 的 CardManifest 为八条 legacy 随机人物 Regex 构建原版与
+    Workshop 两个 CardComponent。两者继承相同 core 版本、使用相同 core 依赖并
+    双向冲突。包含 Character 的 MOD/DLC 是否依赖 Workshop component，由发布者
+    手动声明；resolver 不扫描 package 内容生成隐式依赖，也不提供自动切换建议。
+    两套组件对应同八条稳定角色 Regex；切换保留配置助手管理的 `disabled`。选择
+    原版组件即恢复原版实现，CardManifest 不增加字段级 override。
 
 ## Consequences
 
@@ -462,6 +470,28 @@ D-011c 的已确认后果：
   关系/ledger Envelope；已有 installation 仍在其它目标写入与回读成功后提交
   ledger，首次安装服从 D-012a。
 - 没有业务变更时旧 Envelope 原样保留；无法迁移或未知未来版本继续失败关闭。
+
+D-016 的已确认后果：
+
+- legacy 随机人物 Regex 在 CardManifest 构建期形成原版与 Workshop 两个完整、
+  互斥的 CardComponent；两者有效版本同步继承当前 core。
+- 包含 Character 的 MOD/DLC 由发布者决定是否显式依赖 Workshop inject
+  component；resolver 只处理已经声明的依赖和双向冲突。
+- 两套组件对应同八条稳定角色 Regex，不能同时存在；配置助手继续管理其
+  `disabled`，组件切换保留当前开关。
+- LocalSnapshot 以精确 CardManifest + SourceBinding 识别原版、Workshop 版或混合
+  状态；组件替换绑定 snapshot CAS，写入后回读，不进入 package ledger。
+- 共享协议唯一登记 v5.2/v5.3 的两个 component ID 与八对 source/generated entry；
+  CardManifest catalog、binder 和 apply plan 分层拒绝额外、替代或错误归属的派生关系。
+- mixed/custom 组仅在八个 locator 唯一且内容、开关可观测时允许用户显式 repair，
+  plan 以空 source component 表示未识别来源；missing/duplicate 不可应用。
+- Character `displayName` 必须绑定签名 ReleaseDocument 后才进入 durable ledger 与
+  `window.workshop.characters`；未变 release 只能复用既有一致名称，旧 ledger 缺名时
+  必须重新验证 artifact。
+- `randLegacy()` 使用 core、chat、楼层和候选快照生成确定性八项唯一 tuple；本地 EJS
+  fixture 已执行生成产物，真实 Prompt Inspector 回读仍是 Scripts 发布前验收。
+- 选择原版组件即恢复原版实现。不自动扫描 package Character、不补隐式依赖、
+  不提供切换建议，也不增加 CardManifest 字段级 override 或独立恢复状态。
 
 ## Rejected options
 

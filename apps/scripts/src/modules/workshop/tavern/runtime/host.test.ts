@@ -11,6 +11,7 @@ import {
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
   WORKSHOP_TAVERN_HOST_API_KEY,
+  WORKSHOP_TAVERN_NAMESPACE_KEY,
 } from './contracts';
 import { WorkshopTavernController } from '../controller';
 import { installWorkshopTavernHost } from './host';
@@ -250,6 +251,9 @@ afterEach(() => {
   ];
   delete (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_BRIDGE_KEY
+  ];
+  delete (window as unknown as Record<string, unknown>)[
+    WORKSHOP_TAVERN_NAMESPACE_KEY
   ];
 });
 
@@ -671,14 +675,25 @@ describe('Workshop Tavern parent host', () => {
     document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
     const second = installWorkshopTavernHost(registration('release-2'));
+    const namespace = (window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_NAMESPACE_KEY
+    ] as { characters?: unknown };
 
     expect(second).toBe(first);
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
+    expect(Object.isFrozen(namespace)).toBe(true);
+    expect(Object.isFrozen(namespace.characters)).toBe(true);
 
     first.uninstall();
     expect(document.getElementById(buttonId)).toBeNull();
+    expect((window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_NAMESPACE_KEY
+    ]).toBeUndefined();
     first.registerBridge(registration('release-3'));
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
+    expect((window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_NAMESPACE_KEY
+    ]).toBe(namespace);
 
     document.documentElement.dataset.theme = 'dark';
     await vi.waitFor(() => {
@@ -768,7 +783,7 @@ describe('Workshop Tavern parent host', () => {
 
       api.registerBridge(registration('release-2'));
 
-      expect(stopped).toEqual(['stopped']);
+      expect(stopped).toEqual(['stopped', 'stopped']);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }

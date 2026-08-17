@@ -1,7 +1,13 @@
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
+  type WorkshopTavernObservableEntryV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  projectWorkshopDymodRegexObservableV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   cardManifestCodec,
   canonicalizeJson,
@@ -30,6 +36,7 @@ import {
 
 export const localManagedEntryBindingStatuses = [
   'exact',
+  'alternative',
   'modified',
   'unverified',
   'ambiguous',
@@ -46,6 +53,7 @@ export const localCardManifestBindingDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
+  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
 ] as const;
 
 export type LocalCardManifestBindingDiagnosticCode =
@@ -55,14 +63,51 @@ export type LocalCardManifestBindingDiagnostic = Readonly<{
   code: LocalCardManifestBindingDiagnosticCode;
 }>;
 
+export type LocalRegexImplementationSelectionV1 =
+  | 'source'
+  | 'generated'
+  | 'unrecognized';
+
+type LocalRegexObservableContentV1 = Extract<
+  WorkshopTavernObservableEntryV1,
+  Readonly<{ kind: 'regex' }>
+>['content'];
+
+export type LocalRegexImplementationMemberBindingV1 = Readonly<{
+  sourceEntryId: BuiltinEntryId;
+  generatedEntryId: BuiltinEntryId;
+  sourceIndex: number | null;
+  enabled: boolean | null;
+  currentContent: LocalRegexObservableContentV1 | null;
+  contentSelection: LocalRegexImplementationSelectionV1;
+}>;
+
+export type LocalRegexImplementationGroupBindingV1 = Readonly<{
+  sourceComponentId: string;
+  generatedComponentId: string;
+  selectedComponentId: string | null;
+  selection: LocalRegexImplementationSelectionV1;
+  applicable: boolean;
+  members: readonly LocalRegexImplementationMemberBindingV1[];
+  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
+}>;
+
+export type LocalManagedEntryImplementationV1 = Readonly<{
+  sourceComponentId: string;
+  generatedComponentId: string;
+  role: 'source' | 'generated';
+  peerEntryId: BuiltinEntryId;
+}>;
+
 type LocalManagedEntryBindingBaseV1 = Readonly<{
   entryId: BuiltinEntryId;
   kind: ManagedEntryDefinitionV1['kind'];
+  implementation?: LocalManagedEntryImplementationV1;
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
 export type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
-  status: 'exact' | 'modified' | 'unverified';
+  status: 'exact' | 'alternative' | 'modified' | 'unverified';
   sourceIndex: number;
   enabled: boolean | null;
 }>;
@@ -85,6 +130,7 @@ export type ExactLocalCardManifestBindingV1 = Readonly<{
   matchedNameKind: 'formal' | 'alias';
   manifest: CardManifestDataV2;
   entries: readonly LocalManagedEntryBindingV1[];
+  regexImplementationGroups: readonly LocalRegexImplementationGroupBindingV1[];
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
@@ -96,6 +142,7 @@ export type UnsupportedLocalCardManifestBindingV1 = Readonly<{
   matchedNameKind: null;
   manifest: null;
   entries: readonly LocalManagedEntryBindingV1[];
+  regexImplementationGroups: readonly LocalRegexImplementationGroupBindingV1[];
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
@@ -115,6 +162,33 @@ type LocalSourceCandidateIndex = Readonly<{
   byId: ReadonlyMap<number | string, readonly LocalSourceCandidate[]>;
   byName: ReadonlyMap<string, readonly LocalSourceCandidate[]>;
 }>;
+
+type SourceBackedManagedEntryDefinitionV1 = Extract<
+  ManagedEntryDefinitionV1,
+  Readonly<{ provenance: 'source-backed' }>
+>;
+
+type SourceBackedRegexDefinitionV1 = Extract<
+  SourceBackedManagedEntryDefinitionV1,
+  Readonly<{ kind: 'regex' }>
+>;
+
+type SourceBackedReplacementRegexDefinitionV1 =
+  SourceBackedRegexDefinitionV1
+  & Readonly<{
+    tavernRegex: NonNullable<SourceBackedRegexDefinitionV1['tavernRegex']>;
+  }>;
+
+type BuildGeneratedRegexDefinitionV1 = Extract<
+  ManagedEntryDefinitionV1,
+  Readonly<{ provenance: 'build-generated' }>
+>;
+
+function isReplacementSourceRegex(
+  definition: SourceBackedRegexDefinitionV1,
+): definition is SourceBackedReplacementRegexDefinitionV1 {
+  return definition.tavernRegex !== undefined;
+}
 
 const diagnostic = (
   code: LocalCardManifestBindingDiagnosticCode,
@@ -232,7 +306,7 @@ async function computeLocalIdentityHash(
 }
 
 function locateCandidate(
-  definition: ManagedEntryDefinitionV1,
+  definition: SourceBackedManagedEntryDefinitionV1,
   candidates: LocalSourceCandidateIndex,
 ): Readonly<{
   status: 'located';
@@ -262,7 +336,7 @@ function locateCandidate(
 }
 
 async function bindManagedEntry(
-  definition: ManagedEntryDefinitionV1,
+  definition: SourceBackedManagedEntryDefinitionV1,
   candidates: LocalSourceCandidateIndex,
 ): Promise<LocalManagedEntryBindingV1> {
   const located = locateCandidate(definition, candidates);
@@ -327,6 +401,295 @@ async function bindManagedEntry(
   });
 }
 
+function regexObservableContent(
+  identity: LocalEntryContentIdentityV1,
+): LocalRegexObservableContentV1 | null {
+  try {
+    const observable = identity.kind === 'tavern-observable'
+      ? identity.value
+      : projectWorkshopDymodRegexObservableV1(identity.value);
+    return observable.kind === 'regex' ? observable.content : null;
+  } catch {
+    return null;
+  }
+}
+
+function manifestRegexObservableContent(
+  definition:
+    | SourceBackedReplacementRegexDefinitionV1
+    | BuildGeneratedRegexDefinitionV1,
+): LocalRegexObservableContentV1 {
+  const observable = projectWorkshopTavernRegexObservableV1(
+    definition.tavernRegex,
+  );
+  if (observable.kind !== 'regex') {
+    throw new TypeError('CardManifest Regex observable projection invariant failed');
+  }
+  return observable.content;
+}
+
+function observableContentEqual(
+  left: LocalRegexObservableContentV1 | null,
+  right: LocalRegexObservableContentV1,
+): boolean {
+  return left !== null && canonicalizeJson(left) === canonicalizeJson(right);
+}
+
+function entryOwners(
+  manifest: CardManifestDataV2,
+): ReadonlyMap<BuiltinEntryId, readonly string[]> {
+  const owners = new Map<BuiltinEntryId, string[]>();
+  for (const component of manifest.components) {
+    for (const entryId of component.memberEntryIds) {
+      const entryOwners = owners.get(entryId) ?? [];
+      entryOwners.push(component.id);
+      owners.set(entryId, entryOwners);
+    }
+  }
+  return owners;
+}
+
+function hasExactMembers(
+  actual: readonly string[],
+  expected: readonly string[],
+): boolean {
+  return actual.length === expected.length
+    && new Set(actual).size === expected.length
+    && expected.every((entryId) => actual.includes(entryId));
+}
+
+function bindRegexImplementationGroups(input: Readonly<{
+  manifest: CardManifestDataV2;
+  sourceBindings: readonly LocalManagedEntryBindingV1[];
+  regexCandidates: readonly LocalSourceCandidate[];
+}>): Readonly<{
+  entries: readonly LocalManagedEntryBindingV1[];
+  groups: readonly LocalRegexImplementationGroupBindingV1[];
+  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
+}> {
+  const definitions = new Map(input.manifest.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const bindings = new Map(input.sourceBindings.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const candidates = new Map(input.regexCandidates.map((candidate) => (
+    [candidate.sourceIndex, candidate] as const
+  )));
+  const owners = entryOwners(input.manifest);
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const sourceComponentId = reviewed.componentIds.legacy;
+  const generatedComponentId = reviewed.componentIds.workshop;
+  const sourceComponent = input.manifest.components.find(
+    ({ id }) => id === sourceComponentId,
+  );
+  const generatedComponent = input.manifest.components.find(
+    ({ id }) => id === generatedComponentId,
+  );
+  const generatedDefinitions = input.manifest.entries.filter(
+    (entry): entry is BuildGeneratedRegexDefinitionV1 => (
+      entry.provenance === 'build-generated'
+    ),
+  );
+  const hasImplementationSurface = generatedDefinitions.length > 0
+    || sourceComponent !== undefined
+    || generatedComponent !== undefined;
+  if (!hasImplementationSurface) {
+    return Object.freeze({
+      entries: input.sourceBindings,
+      groups: Object.freeze([]),
+      diagnostics: Object.freeze([]),
+    });
+  }
+
+  const pairs: Array<Readonly<{
+    source: SourceBackedReplacementRegexDefinitionV1;
+    generated: BuildGeneratedRegexDefinitionV1;
+    sourceBinding: LocalManagedEntryBindingV1;
+  }>> = [];
+  for (const relation of reviewed.members) {
+    const source = definitions.get(relation.sourceEntryId);
+    const generated = definitions.get(relation.generatedEntryId);
+    const sourceBinding = bindings.get(relation.sourceEntryId);
+    if (
+      source?.provenance !== 'source-backed'
+      || source.kind !== 'regex'
+      || !isReplacementSourceRegex(source)
+      || generated?.provenance !== 'build-generated'
+      || generated.derivedFromEntryId !== relation.sourceEntryId
+      || !sourceBinding
+    ) {
+      continue;
+    }
+    pairs.push({ source, generated, sourceBinding });
+  }
+
+  const reviewedSourceEntryIds = reviewed.members.map(({ sourceEntryId }) => (
+    sourceEntryId
+  ));
+  const reviewedGeneratedEntryIds = reviewed.members.map(({ generatedEntryId }) => (
+    generatedEntryId
+  ));
+  const structureIsExact = sourceComponent !== undefined
+    && generatedComponent !== undefined
+    && hasExactMembers(sourceComponent.memberEntryIds, reviewedSourceEntryIds)
+    && hasExactMembers(generatedComponent.memberEntryIds, reviewedGeneratedEntryIds)
+    && hasExactMembers(
+      generatedDefinitions.map(({ entryId }) => entryId),
+      reviewedGeneratedEntryIds,
+    )
+    && reviewed.members.every(({ sourceEntryId, generatedEntryId }) => (
+      owners.get(sourceEntryId)?.length === 1
+      && owners.get(sourceEntryId)?.[0] === sourceComponentId
+      && owners.get(generatedEntryId)?.length === 1
+      && owners.get(generatedEntryId)?.[0] === generatedComponentId
+    ))
+    && pairs.length === reviewed.members.length;
+
+  const implementationBindings = new Map<BuiltinEntryId, LocalManagedEntryBindingV1>();
+  const members = pairs.map((pair): LocalRegexImplementationMemberBindingV1 => {
+    const located = typeof pair.sourceBinding.sourceIndex === 'number'
+      ? candidates.get(pair.sourceBinding.sourceIndex) ?? null
+      : null;
+    const currentContent = located === null
+      ? null
+      : regexObservableContent(located.contentIdentity);
+    const sourceContent = manifestRegexObservableContent(pair.source);
+    const generatedContent = manifestRegexObservableContent(pair.generated);
+    const contentSelection = observableContentEqual(currentContent, sourceContent)
+      ? 'source' as const
+      : observableContentEqual(currentContent, generatedContent)
+        ? 'generated' as const
+        : 'unrecognized' as const;
+    return Object.freeze({
+      sourceEntryId: pair.source.entryId,
+      generatedEntryId: pair.generated.entryId,
+      sourceIndex: located?.sourceIndex ?? null,
+      enabled: located?.enabled ?? null,
+      currentContent,
+      contentSelection,
+    });
+  });
+  const sourceIndexes = members.flatMap(({ sourceIndex }) => (
+    sourceIndex === null ? [] : [sourceIndex]
+  ));
+  const applicable = structureIsExact
+    && members.every(({ sourceIndex, currentContent, enabled }) => (
+      sourceIndex !== null && currentContent !== null && enabled !== null
+    ))
+    && new Set(sourceIndexes).size === reviewed.members.length;
+  const selection = applicable
+    && members.every(({ contentSelection }) => contentSelection === 'source')
+    ? 'source' as const
+    : applicable
+      && members.every(({ contentSelection }) => contentSelection === 'generated')
+      ? 'generated' as const
+      : 'unrecognized' as const;
+  const diagnostics = selection === 'unrecognized'
+    ? Object.freeze([diagnostic('CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED')])
+    : Object.freeze([]);
+  const selectedComponentId = selection === 'source'
+    ? sourceComponentId
+    : selection === 'generated' ? generatedComponentId : null;
+  const group = Object.freeze({
+    sourceComponentId,
+    generatedComponentId,
+    selectedComponentId,
+    selection,
+    applicable,
+    members: Object.freeze(members),
+    diagnostics,
+  });
+
+  if (structureIsExact) {
+    for (const [index, pair] of pairs.entries()) {
+      const member = members[index]!;
+      const locatedBase = member.sourceIndex === null
+        ? pair.sourceBinding
+        : Object.freeze({
+            entryId: pair.source.entryId,
+            kind: 'regex' as const,
+            status: selection === 'source'
+              ? 'exact' as const
+              : selection === 'generated'
+                ? 'alternative' as const
+                : 'modified' as const,
+            sourceIndex: member.sourceIndex,
+            enabled: member.enabled,
+            diagnostics: selection === 'unrecognized'
+              ? diagnostics
+              : member.enabled === null
+                ? Object.freeze([diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID')])
+                : Object.freeze([]),
+          });
+      const implementationBase = Object.freeze({
+        sourceComponentId,
+        generatedComponentId,
+      });
+      implementationBindings.set(pair.source.entryId, Object.freeze({
+        ...locatedBase,
+        implementation: Object.freeze({
+          ...implementationBase,
+          role: 'source' as const,
+          peerEntryId: pair.generated.entryId,
+        }),
+      }));
+      implementationBindings.set(pair.generated.entryId, member.sourceIndex === null
+        ? Object.freeze({
+            entryId: pair.generated.entryId,
+            kind: 'regex' as const,
+            status: pair.sourceBinding.status === 'ambiguous'
+              ? 'ambiguous' as const
+              : 'unmatched' as const,
+            sourceIndex: null,
+            enabled: null,
+            implementation: Object.freeze({
+              ...implementationBase,
+              role: 'generated' as const,
+              peerEntryId: pair.source.entryId,
+            }),
+            diagnostics,
+          })
+        : Object.freeze({
+            entryId: pair.generated.entryId,
+            kind: 'regex' as const,
+            status: selection === 'generated'
+              ? 'exact' as const
+              : selection === 'source'
+                ? 'alternative' as const
+                : 'modified' as const,
+            sourceIndex: member.sourceIndex,
+            enabled: member.enabled,
+            implementation: Object.freeze({
+              ...implementationBase,
+              role: 'generated' as const,
+              peerEntryId: pair.source.entryId,
+            }),
+            diagnostics,
+          }));
+    }
+  }
+
+  return Object.freeze({
+    entries: Object.freeze(input.manifest.entries.map((entry) => {
+      const implementation = implementationBindings.get(entry.entryId);
+      if (implementation) return implementation;
+      const source = bindings.get(entry.entryId);
+      if (source) return source;
+      return Object.freeze({
+        entryId: entry.entryId,
+        kind: 'regex' as const,
+        status: 'unmatched' as const,
+        sourceIndex: null,
+        enabled: null,
+        diagnostics,
+      });
+    })),
+    groups: Object.freeze([group]),
+    diagnostics,
+  });
+}
+
 function createUnsupportedCardBinding(
   snapshot: LocalSnapshotV1,
 ): UnsupportedLocalCardManifestBindingV1 {
@@ -338,6 +701,7 @@ function createUnsupportedCardBinding(
     matchedNameKind: null,
     manifest: null,
     entries: Object.freeze([]),
+    regexImplementationGroups: Object.freeze([]),
     diagnostics: Object.freeze([diagnostic('CARD_MANIFEST_NAME_MISMATCH')]),
   });
 }
@@ -362,21 +726,30 @@ export async function bindLocalSnapshotToCardManifest(
   ));
   if (!manifest) throw new TypeError('CardManifest exact-name index invariant failed');
 
-  const worldbookCandidates = indexCandidates(createWorldbookCandidates(
+  const worldbookCandidateList = createWorldbookCandidates(
     snapshot.projection.worldbooks,
-  ));
-  const regexCandidates = indexCandidates(createRegexCandidates(
+  );
+  const regexCandidateList = createRegexCandidates(
     snapshot.projection.regexes,
-  ));
-  const [cardManifestHash, entries] = await Promise.all([
+  );
+  const worldbookCandidates = indexCandidates(worldbookCandidateList);
+  const regexCandidates = indexCandidates(regexCandidateList);
+  const sourceEntries = manifest.entries.filter((entry): entry is
+    SourceBackedManagedEntryDefinitionV1 => entry.provenance === 'source-backed');
+  const [cardManifestHash, sourceBindings] = await Promise.all([
     computeCardManifestHash(cardManifestCodec.encode(manifest)),
-    Promise.all(manifest.entries.map((entry) => bindManagedEntry(
+    Promise.all(sourceEntries.map((entry) => bindManagedEntry(
       entry,
       entry.sourceBinding.sourceType === 'worldbook'
         ? worldbookCandidates
         : regexCandidates,
     ))),
   ]);
+  const implementationProjection = bindRegexImplementationGroups({
+    manifest,
+    sourceBindings,
+    regexCandidates: regexCandidateList,
+  });
 
   return Object.freeze({
     status: 'exact',
@@ -385,7 +758,8 @@ export async function bindLocalSnapshotToCardManifest(
     cardManifestHash,
     matchedNameKind: nameMatch.kind,
     manifest,
-    entries: Object.freeze(entries),
-    diagnostics: Object.freeze([]),
+    entries: implementationProjection.entries,
+    regexImplementationGroups: implementationProjection.groups,
+    diagnostics: implementationProjection.diagnostics,
   });
 }
