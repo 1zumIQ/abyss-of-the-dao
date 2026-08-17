@@ -755,17 +755,14 @@ class WorkshopPreviewReactStore {
         errorProjection: disposition.report.projection,
       });
     }
-    if (
-      disposition.ui !== null
-      && this.#mounted
-      && this.#pageActive
-      && this.#actionGeneration === generation
-    ) {
-      if (disposition.ui.target === 'registry') {
-        this.#setRegistryUnavailable(disposition.ui.error);
-      } else {
-        this.#setActionError(disposition.ui.error);
-      }
+    if (disposition.ui === null || !this.#mounted || !this.#pageActive) return;
+
+    if (disposition.ui.target === 'registry') {
+      // Registry capability belongs to the session lifetime, so a later action
+      // must not suppress a Registry failure from an earlier in-flight action.
+      this.#setRegistryUnavailable(disposition.ui.error);
+    } else if (this.#actionGeneration === generation) {
+      this.#setActionError(disposition.ui.error);
     }
   }
 
