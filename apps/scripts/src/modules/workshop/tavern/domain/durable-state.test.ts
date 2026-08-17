@@ -91,4 +91,44 @@ describe('Workshop Tavern durable state', () => {
       },
     })).toBeNull();
   });
+
+  it('keeps old Character inventory readable and preserves new display names', () => {
+    const ledger = {
+      kind: 'installation-ledger' as const,
+      installationId,
+      revision: 1,
+      registry: {
+        trustDomain: 'preview' as const,
+        generation: '1',
+        indexSha256: sha256,
+      },
+      planHash: sha256,
+      packages: [{
+        packageId: 'mod:publisher.example',
+        version: '1.0.0',
+        artifactSha256: sha256,
+        releaseDocumentSha256: sha256,
+        entries: [{
+          entryId: 'character-entry',
+          kind: 'character' as const,
+          displayName: '林雪\n别名',
+        }],
+      }],
+    };
+    const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
+    expect(decodeWorkshopTavernLedgerEntry(current)?.packages[0].entries[0])
+      .toMatchObject({ kind: 'character', displayName: '林雪\n别名' });
+
+    const old = createWorkshopTavernControlEntry('ledger', 11, {
+      ...ledger,
+      packages: ledger.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map(({ displayName: _displayName, ...entry }) => (
+          entry
+        )),
+      })),
+    });
+    expect(decodeWorkshopTavernLedgerEntry(old)?.packages[0].entries[0])
+      .toEqual({ entryId: 'character-entry', kind: 'character' });
+  });
 });

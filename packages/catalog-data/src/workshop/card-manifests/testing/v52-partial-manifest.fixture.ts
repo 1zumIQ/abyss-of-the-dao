@@ -100,6 +100,7 @@ export const V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE = cardManifestCodec.encode({
     {
       entryId: 'daoyuan.worldbook.mvu_update',
       kind: 'worldbook',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -111,6 +112,7 @@ export const V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE = cardManifestCodec.encode({
     {
       entryId: 'daoyuan.character.桃幽',
       kind: 'character',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -122,12 +124,32 @@ export const V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE = cardManifestCodec.encode({
     {
       entryId: 'daoyuan.regex.mvu_statusbar',
       kind: 'regex',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'regex',
         sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
         sourceName: 'MVU状态栏',
         contentHash: 'sha256:513152a92ed218861741906bf331cf405a371eeb014940f9bf691fc2b24dfc37',
+      },
+      tavernRegex: {
+        id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
+        scriptName: 'MVU状态栏',
+        enabled: true,
+        findRegex: '<state>',
+        replaceString: '<main />',
+        trimStrings: [],
+        source: {
+          userInput: true,
+          aiOutput: true,
+          slashCommand: false,
+          worldInfo: false,
+          reasoning: false,
+        },
+        destination: { display: true, prompt: true },
+        runOnEdit: false,
+        minDepth: null,
+        maxDepth: null,
       },
     },
   ],

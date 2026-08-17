@@ -42,12 +42,27 @@ const sourceBindingSchema = z.object({
   contentHash: sourceContentHashSchema,
 });
 
-const entrySchema = z.object({
+const entryIdentitySchema = z.object({
   entryId: z.string().min(1).max(512),
-  kind: z.enum(['worldbook', 'character', 'regex']),
   defaultEnabled: z.boolean(),
-  sourceBinding: sourceBindingSchema,
 });
+
+const entrySchema = z.discriminatedUnion('provenance', [
+  entryIdentitySchema.extend({
+    kind: z.enum(['worldbook', 'character', 'regex']),
+    provenance: z.literal('source-backed'),
+    sourceBinding: sourceBindingSchema,
+  }),
+  entryIdentitySchema.extend({
+    kind: z.literal('regex'),
+    provenance: z.literal('build-generated'),
+    derivedFromEntryId: z.string().min(1).max(512),
+    targetIdentity: z.object({
+      id: z.uuidv4(),
+      scriptName: z.string().min(1).max(1_024),
+    }),
+  }),
+]);
 
 const componentSchema = z.object({
   id: z.string().min(1).max(512),

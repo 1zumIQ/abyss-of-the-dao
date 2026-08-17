@@ -626,6 +626,12 @@ function assertPlanContent(
   for (const inventory of release.entries) {
     const entry = document.entries[inventory.entryId];
     if (!entry || entry.type !== inventory.kind) fail();
+    if (
+      entry.type === 'character'
+      && inventory.displayName !== entry.content.displayName
+    ) {
+      fail();
+    }
     if (entry.type === 'regex') {
       const target = regexTargets.get(inventory.entryId);
       if (

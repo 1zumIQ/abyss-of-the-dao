@@ -177,6 +177,27 @@ V1 不根据正文相似度猜测已安装 DLC/MOD。它只读取角色卡内 Wo
 
 withdrawn package 是唯一的内容验证降级：Index tombstone 仍可用 package/version/artifact 身份和历史 dependencies/conflicts 识别精确已安装节点并执行包级诊断，但故意不提供 ReleaseDocument locator，因此 entryId membership、完整条目闭包、正文差异和“还原原版”统一显示 `unverified-withdrawn`。该节点本身已经阻止有效 verdict；这项降级不能让它或缺少闭包验证的方案变为有效，也不放宽正常/yanked release 的上述完整性要求。
 
+### 4.6 CardManifest 构建生成组件
+
+每个受支持 core 的精确 CardManifest 为 legacy 随机人物 Regex 发布两个普通
+CardComponent：原版实现与 Workshop 实现。两者继承相同 core 版本、使用相同 core
+依赖并双向冲突。包含 Character 的 MOD/DLC 是否依赖 Workshop 组件，由发布者手动
+声明；resolver 不扫描 package 内容生成隐式依赖。CardManifest 不增加字段级
+override。
+
+LocalSnapshot 通过原版 SourceBinding 定位八条角色 Regex，再以 CardManifest 中的
+整组规范内容识别当前是原版、Workshop 版或未可靠识别；`disabled` 不参与实现身份。
+命中一套时另一套是未选择的替代组件，不产生条目缺失诊断。组件替换进入统一差异
+视图，apply 保留当前 `disabled`，并受同一 snapshot CAS 约束。详细规则以
+[`workshop-daoyuan-card-integration.md`](./workshop-daoyuan-card-integration.md)
+为准。
+
+构建生成能力只接纳共享 reviewed contract 的精确八对 relation 与精确组件 owner。
+八个 locator 唯一且内容、开关可观测但正文 mixed/custom 时，actual 仍显示 blocking
+unrecognized；用户显式选择目标后可生成来源为空的 repair，并在统一差异中呈现一个
+组件替换与八项内容变化。缺失、重复、定位矛盾、额外派生或不可观测状态一律
+`applicable=false`，不能由 UI 生成 apply intent。
+
 ## 5. 实际状态、官方默认与临时方案
 
 打开预览后的三类状态必须分开：

@@ -379,6 +379,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.npc人物生成规则",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -391,6 +392,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.秘境_遗迹生成",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -403,6 +405,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_林若悠",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -415,6 +418,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_宫银叶",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -427,6 +431,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界宗门生成",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -439,6 +444,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界关键人物",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -451,6 +457,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_慕欣心",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -463,6 +470,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界城市生成",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -475,6 +483,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.功法生成",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -487,6 +496,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.机遇",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -499,6 +509,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.境界",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -511,6 +522,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_青衣",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -523,6 +535,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.礼仪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -535,6 +548,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.战斗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -547,6 +561,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.神识",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -559,6 +574,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.器物",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -571,6 +587,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.状态栏",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -583,6 +600,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.具体数值",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -595,6 +613,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.灵根",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -607,6 +626,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界灵石体系",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -619,6 +639,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.黑暗森林",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -631,6 +652,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.时间",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -643,6 +665,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.合理性审查",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -655,6 +678,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界介绍",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -667,6 +691,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界主要势力与组织",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -679,6 +704,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界核心规则",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -691,6 +717,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界周期性秘境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -703,6 +730,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_中央神州",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -715,6 +743,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_广寒宫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -727,6 +756,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_天机阁",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -739,6 +769,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_太阳神宫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -751,6 +782,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_蜀山剑门",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -763,6 +795,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_血神宫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -775,6 +808,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_万魂殿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -787,6 +821,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_合欢宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -799,6 +834,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_尸魔宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -811,6 +847,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界关键人物",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -823,6 +860,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_幽悦",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -835,6 +873,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_凌月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -847,6 +886,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_阴罗长老",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -859,6 +899,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_晚絮长老",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -871,6 +912,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_瑶汐宫主",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -883,6 +925,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_林雪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -895,6 +938,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_白薇",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -907,6 +951,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_苏清雪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -919,6 +964,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_玄虚掌教",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -931,6 +977,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_陆雪琪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -943,6 +990,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_紫薇",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -955,6 +1003,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_曦和",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -967,6 +1016,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_血神_绯月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -979,6 +1029,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_天妤夫人",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -991,6 +1042,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_叶清",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1003,6 +1055,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_龙傲飞",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1015,6 +1068,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_苏沐雪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1027,6 +1081,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_叶冰",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1039,6 +1094,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_炎帝",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1051,6 +1107,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_秦心",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1063,6 +1120,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_红绡",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1075,6 +1133,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_苏琉璃",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1087,6 +1146,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_秦无夜",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1099,6 +1159,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_云舒窈",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1111,6 +1172,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_大衍长老",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1123,6 +1185,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_烈阳长老",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1135,6 +1198,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_构军",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1147,6 +1211,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_林欣",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1159,6 +1224,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_慧空",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1171,6 +1237,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_般若",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1183,6 +1250,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界天骄大比",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1195,6 +1263,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_韩月灵",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1207,6 +1276,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_林妙音",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1219,6 +1289,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_广慧",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1231,6 +1302,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_幽梦",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1243,6 +1315,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_噬魂长老",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1255,6 +1328,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.遁术",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1267,6 +1341,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.突破丹药",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1279,6 +1354,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.识海_神魂_精血",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1291,6 +1367,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界前期保护机制",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1303,6 +1380,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_大周仙朝",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1315,6 +1393,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_南梁古国",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1327,6 +1406,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.心魔劫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1339,6 +1419,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_冰凤",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1351,6 +1432,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_姬紫月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1363,6 +1445,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_苏媚",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1375,6 +1458,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_萧婉儿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1387,6 +1471,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_姬昊天",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1399,6 +1484,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_李牧",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1411,6 +1497,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详细_萧衍_梁王",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1423,6 +1510,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖兽化形取名",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1435,6 +1523,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_青练",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1447,6 +1536,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点_东极青木域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1459,6 +1549,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族势力_九尾天狐族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1471,6 +1562,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族势力_神猿族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1483,6 +1575,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族势力_蛟龙一族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1495,6 +1588,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.内容控制开关_玄天界_二选一",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1507,6 +1601,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族人物_敖凌霜",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1519,6 +1614,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族人物_袁琪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1531,6 +1627,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族势力_孔灵月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1543,6 +1640,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族人物_蛛心儿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1555,6 +1653,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.炼气期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1567,6 +1666,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.筑基期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1579,6 +1679,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.金丹期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1591,6 +1692,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.元婴期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1603,6 +1705,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.化神期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1615,6 +1718,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.炼虚期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1627,6 +1731,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.合体期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1639,6 +1744,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.大乘期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1651,6 +1757,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.苏千媚",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1663,6 +1770,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.渡劫期",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1675,6 +1783,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.雷劫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1687,6 +1796,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.恋爱",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1699,6 +1809,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.回忆",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1711,6 +1822,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.灵压",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1723,6 +1835,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.死亡",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1735,6 +1848,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_江楚楚",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1747,6 +1861,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_南离火洲",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1759,6 +1874,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_北冥雪原",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1771,6 +1887,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_苏灿灿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1783,6 +1900,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_苏辰",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1795,6 +1913,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详情人物_慕清弦",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1807,6 +1926,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详情人物_温月清",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1819,6 +1939,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详情人物_温小暖",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1831,6 +1952,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.困难模式",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1843,6 +1965,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.dc点数判定",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1855,6 +1978,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.真仙境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1867,6 +1991,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.金仙境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1879,6 +2004,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄仙境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1891,6 +2017,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙帝境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1903,6 +2030,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.超脱境",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1915,6 +2043,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界介绍",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1927,6 +2056,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界核心区域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1939,6 +2069,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界地点详情_钧天仙域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1951,6 +2082,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界地点详情_青华仙域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1963,6 +2095,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界地点详情_炎极仙域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1975,6 +2108,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界地点详情_太白仙域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1987,6 +2121,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界地点详情_玄冥仙域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -1999,6 +2134,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界人物详情_玖柒",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2011,6 +2147,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界势力详情_云上瑶池",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2023,6 +2160,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界特殊区域",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2035,6 +2173,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界飞升",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2047,6 +2186,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_韩立",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2059,6 +2199,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_南宫婉",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2071,6 +2212,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_银月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2083,6 +2225,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细物品_小绿瓶",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2095,6 +2238,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细物品_青竹蜂云剑",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2107,6 +2251,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_噬金虫群设定",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2119,6 +2264,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细物品_风雷翅",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2131,6 +2277,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细灵宠_啼魂兽",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2143,6 +2290,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细物品_虚天鼎",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2155,6 +2303,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细物品_辟邪神雷",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2167,6 +2316,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_石昊",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2179,6 +2329,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_白小纯",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2191,6 +2342,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_候小妹",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2203,6 +2355,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_古月方源",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2215,6 +2368,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_宋文",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2227,6 +2381,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物设定_商心慈",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2239,6 +2394,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.内容控制开关_仙界_二选一",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2251,6 +2407,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_血海地印",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2263,6 +2420,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_尸王转生决",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2275,6 +2433,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_九大天雷秘术",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2287,6 +2446,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_万毒混元身",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2299,6 +2459,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_疑神刺",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2311,6 +2472,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_血遁术",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2323,6 +2485,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_替死傀儡术",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2335,6 +2498,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_噬元噬魂诀",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2347,6 +2511,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_血祭术",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2359,6 +2524,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细_幽冥爪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2371,6 +2537,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_嫣雨烟",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2383,6 +2550,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_唐弎",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2395,6 +2563,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_银黎",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2407,6 +2576,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_红蝶",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2419,6 +2589,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_王林",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2431,6 +2602,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_楚星绾",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2443,6 +2615,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.防全知",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2455,6 +2628,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_灵玥",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2467,6 +2641,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_上官玥",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2479,6 +2654,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.秘境详情_蓬莱仙岛",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2491,6 +2667,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.道心值设定",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2503,6 +2680,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_幽林血沼",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2515,6 +2693,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_庚金剑冢",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2527,6 +2706,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_琉璃净月宫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2539,6 +2719,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_五行碎层",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2551,6 +2732,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_无垠沙海镜像",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2563,6 +2745,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_陨圣乱墟",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2575,6 +2758,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_黄泉冥河引",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2587,6 +2771,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_天渊起源地",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2599,6 +2784,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.种族实力对应",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2611,6 +2797,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.妖族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2623,6 +2810,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_秦浅月",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2635,6 +2823,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_昆仑道门",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2647,6 +2836,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细势力_万法宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2659,6 +2849,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_许千寻",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2671,6 +2862,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_玄清",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2683,6 +2875,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_柳依依",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2695,6 +2888,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_顾长枫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2707,6 +2901,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_萧玉寒",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2719,6 +2914,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_苏清禾",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2731,6 +2927,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_云糯糯",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2743,6 +2940,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_苏绾影",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2755,6 +2953,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_凌阮阮",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2767,6 +2966,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_叶倾心",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2779,6 +2979,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_汐怡",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2791,6 +2992,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_桃夭夭",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2803,6 +3005,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_顾幽梵",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2815,6 +3018,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_苏珞刹",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2827,6 +3031,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_霖仙怡",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2839,6 +3044,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_冥霜儿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2851,6 +3057,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_楚玉璃",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2863,6 +3070,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_白玖璃",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2875,6 +3083,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_青木璇",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2887,6 +3096,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_璃杏",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2899,6 +3109,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_杜月菲",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2911,6 +3122,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_慕容无尘",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2923,6 +3135,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_慕容初袖",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2935,6 +3148,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_慕容落羽",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2947,6 +3161,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_萌梦",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2959,6 +3174,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_钰仙儿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2971,6 +3187,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_青渝",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2983,6 +3200,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_齐天麟",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -2995,6 +3213,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_风梧音",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3007,6 +3226,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_秦汐雅",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3019,6 +3239,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_凌天辰",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3031,6 +3252,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_凌紫嫣",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3043,6 +3265,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_叶婷",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3055,6 +3278,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.修炼突破判定",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3067,6 +3291,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_舞弦琴",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3079,6 +3304,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.法则劫",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3091,6 +3317,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.仙界宗门生成",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3103,6 +3330,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.mvu_update",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3115,6 +3343,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.变量列表",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3127,6 +3356,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.mvu_update_变量输出格式",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3139,6 +3369,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.mvu_update_变量输出格式强调",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3151,6 +3382,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.initvar_初始",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3163,6 +3395,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_星宿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3175,6 +3408,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_红莲",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3187,6 +3421,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.半步超脱",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3199,6 +3434,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_南可熙",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3211,6 +3447,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_凤灵儿",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3223,6 +3460,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.详细人物_公孙清",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3235,6 +3473,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详细_星道宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3247,6 +3486,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.炼丹体系",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3259,6 +3499,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详细_大雷音寺",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3271,6 +3512,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.炼器体系",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3283,6 +3525,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_五色孔雀族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3295,6 +3538,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.地点详情_西漠佛国",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3307,6 +3551,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_柳蛇族",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3319,6 +3564,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_湮丹宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3331,6 +3577,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_灵墟宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3343,6 +3590,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_青玉宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3355,6 +3603,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_符韵门",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3367,6 +3616,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_阵天宗",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3379,6 +3629,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_斩仙盟",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3391,6 +3642,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_乔梦玉",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3403,6 +3655,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_元容",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3415,6 +3668,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_玄璃",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3427,6 +3681,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_阳宇",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3439,6 +3694,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_林寒绾",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3451,6 +3707,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_朱离",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3463,6 +3720,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_侯景",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3475,6 +3733,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.长孙镜华",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3487,6 +3746,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_柳青螭",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3499,6 +3759,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_希夷",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3511,6 +3772,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_辟易川",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3523,6 +3785,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_欧阳灵",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3535,6 +3798,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_黑姬结灯",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3547,6 +3811,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_李未晞",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3559,6 +3824,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_阴丽华",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3571,6 +3837,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_九歌",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3583,6 +3850,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_晏青",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3595,6 +3863,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_小d",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3607,6 +3876,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_白祈昼",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3619,6 +3889,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.玄天界宗门体系",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3631,6 +3902,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_璃宫花火",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3643,6 +3915,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_紫澪",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3655,6 +3928,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_万宝楼",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3667,6 +3941,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.势力详情_黑金阁",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3679,6 +3954,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.npc人物修行",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3691,6 +3967,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.character.金玉满",
         "kind": "character",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3703,6 +3980,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.character.小翠",
         "kind": "character",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3715,6 +3993,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.character.万金柝",
         "kind": "character",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3727,6 +4006,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.character.万璇玑",
         "kind": "character",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3739,6 +4019,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_叶焚渊",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3751,6 +4032,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_显宝",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3763,6 +4045,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_海伊",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3775,6 +4058,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_柳舞蝶",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3787,6 +4071,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.worldbook.人物详情_白疏影",
         "kind": "worldbook",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "worldbook",
@@ -3799,6 +4084,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.美化_变量更新中",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3811,6 +4097,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.不发送_去除变量更新",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3823,6 +4110,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.美化_完整变量更新",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3835,6 +4123,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.不输出思考",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3847,6 +4136,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.仅输出最后三条状态栏",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3859,6 +4149,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.mvu_statusbar",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3871,6 +4162,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.xml状态栏",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3883,6 +4175,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.开局创造人物2",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": true,
         "sourceBinding": {
           "sourceType": "regex",
@@ -3895,6 +4188,7 @@ const manifest: unknown = {
       {
         "entryId": "daoyuan.regex.开局创造角色",
         "kind": "regex",
+        "provenance": "source-backed",
         "defaultEnabled": false,
         "sourceBinding": {
           "sourceType": "regex",

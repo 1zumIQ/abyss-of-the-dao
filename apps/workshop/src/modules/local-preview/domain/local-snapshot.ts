@@ -127,6 +127,9 @@ export type LocalSnapshotV1 = Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';
     }>[];
+    regexSources: readonly Readonly<{
+      sourceId: string;
+    }>[];
   }> | null;
 }>;
 
