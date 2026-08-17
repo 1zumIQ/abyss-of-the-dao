@@ -532,7 +532,7 @@ describe('Workshop Registry maintenance', () => {
     expect(events).not.toContain('renew');
   });
 
-  it('does not renew an expired descriptor', async () => {
+  it('recovers an expired descriptor by renewing its verified Index', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
@@ -543,6 +543,30 @@ describe('Workshop Registry maintenance', () => {
         index.verifiedIndex,
         '2026-07-14T03:04:05.006Z',
       ),
+      drainResults: [{ status: 'empty' }, succeeded('snapshot_renewal')],
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      action: { kind: 'snapshot_renewal', generation: '2' },
+    });
+    expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a descriptor that is not valid yet', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-22T03:04:05.006Z',
+      ),
       drainResults: [{ status: 'empty' }],
     });
 
@@ -552,7 +576,7 @@ describe('Workshop Registry maintenance', () => {
       now: () => NOW,
     }).runMaintenance()).rejects.toMatchObject({
       code: 'REGISTRY_MAINTENANCE_CURRENT_INVALID',
-      cause: { code: 'REGISTRY_SNAPSHOT_EXPIRED' },
+      cause: { code: 'REGISTRY_SNAPSHOT_NOT_YET_VALID' },
     });
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });

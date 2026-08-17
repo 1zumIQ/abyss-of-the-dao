@@ -61,7 +61,9 @@ import {
   withWorkshopRebaselineRollback,
   withWorkshopRebaselineTransaction,
 } from './rebaseline-transaction';
-import { readWorkshopRemoteCatalogSnapshot } from './remote-catalog-verifier';
+import {
+  readWorkshopRemoteCatalogSnapshotDuringRebaseline,
+} from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 import { readWorkshopRebaselineDatabaseEvidence } from './rebaseline-database-evidence';
 
@@ -979,7 +981,7 @@ async function baselineDatabase(
     plan: readWorkshopMigrationPlan(),
   });
   const [catalog, preflight] = await Promise.all([
-    readWorkshopRemoteCatalogSnapshot(session),
+    readWorkshopRemoteCatalogSnapshotDuringRebaseline(session),
     readWorkshopRemoteDatabasePreflight(session, {
       target: input.target.environment,
       expectedDatabaseName: input.target.databaseName,
@@ -1458,7 +1460,7 @@ export async function executeWorkshopRebaseline(
       const [registry, probes, catalog] = await Promise.all([
         certifyRegistry(session, input),
         runRuntimeProbes(input),
-        readWorkshopRemoteCatalogSnapshot(session),
+        readWorkshopRemoteCatalogSnapshotDuringRebaseline(session),
       ]);
       if (
         catalog.manifestSha256

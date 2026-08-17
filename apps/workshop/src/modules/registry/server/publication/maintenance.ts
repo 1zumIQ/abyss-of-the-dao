@@ -16,6 +16,7 @@ import semver from 'semver';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
+  RegistrySnapshotFreshnessError,
   registryCardManifestSchemaV1,
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexBytesAgainstDescriptorV1,
@@ -149,15 +150,29 @@ function currentBaseError(error: unknown): WorkshopRegistryMaintenanceError {
   );
 }
 
+function assertMaintenanceBaseTime(
+  descriptor: RegistrySnapshotDescriptorWireV1,
+  observedAtEpochMilliseconds: number,
+): void {
+  try {
+    assertRegistrySnapshotDescriptorFreshAtV1(
+      descriptor,
+      observedAtEpochMilliseconds,
+    );
+  } catch (error) {
+    if (
+      !(error instanceof RegistrySnapshotFreshnessError)
+      || error.code !== 'REGISTRY_SNAPSHOT_EXPIRED'
+    ) throw error;
+  }
+}
+
 async function verifyCurrentMaintenanceBase(
   base: CurrentRegistryMaintenanceBaseV1,
   observedAtEpochMilliseconds: number,
 ): Promise<CurrentRegistryMaintenanceBaseV1> {
   try {
-    assertRegistrySnapshotDescriptorFreshAtV1(
-      base.descriptor,
-      observedAtEpochMilliseconds,
-    );
+    assertMaintenanceBaseTime(base.descriptor, observedAtEpochMilliseconds);
     const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
       base.descriptor,
       base.verifiedIndex.identity.bytes,

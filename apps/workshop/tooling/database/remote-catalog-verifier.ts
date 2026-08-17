@@ -14,6 +14,7 @@ import {
   normalizeWorkshopCatalogRuntimeOwnership,
   readWorkshopCatalog,
   summarizeWorkshopCatalog,
+  type WorkshopCatalog,
   type WorkshopCatalogQueryPort,
 } from '../testing/database-catalog';
 import {
@@ -73,6 +74,11 @@ const identitySchema = workshopTargetIdentitySchema.extend({
   databaseName: identity.currentDatabase,
 }));
 const journalStateSchema = z.object({ exists: z.boolean() }).strict();
+const catalogRowSchema = z.record(z.string(), z.unknown());
+const rebaselineGuardTriggerNames = new Set([
+  'workshop_rebaseline_dml_fence',
+  'workshop_rebaseline_truncate_fence',
+]);
 const journalRowSchema = z.object({
   id: z.string().regex(/^[1-9][0-9]*$/u),
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
@@ -299,8 +305,9 @@ function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
   });
 }
 
-export async function readWorkshopRemoteCatalogSnapshot(
+async function readWorkshopRemoteCatalogSnapshotInternal(
   session: RemoteCatalogSession,
+  projectManifestCatalog: (catalog: WorkshopCatalog) => WorkshopCatalog,
 ) {
   const [catalog, ownershipPolicy] = await Promise.all([
     readWorkshopCatalog(catalogPort(session)),
@@ -311,7 +318,7 @@ export async function readWorkshopRemoteCatalogSnapshot(
     ).then((result) => parseSingle(ownershipPolicySchema, result.rows)),
   ]);
   const manifest = createWorkshopCatalogManifest(
-    normalizeWorkshopCatalogRuntimeOwnership(catalog),
+    normalizeWorkshopCatalogRuntimeOwnership(projectManifestCatalog(catalog)),
   );
   return Object.freeze({
     catalog,
@@ -321,6 +328,33 @@ export async function readWorkshopRemoteCatalogSnapshot(
     ownershipPolicy: Object.freeze(ownershipPolicy),
     ownershipPolicySafe: isWorkshopRemoteOwnershipPolicySafe(ownershipPolicy),
   });
+}
+
+export function readWorkshopRemoteCatalogSnapshot(
+  session: RemoteCatalogSession,
+) {
+  return readWorkshopRemoteCatalogSnapshotInternal(session, catalog => catalog);
+}
+
+function excludeRebaselineGuardTriggers(
+  catalog: WorkshopCatalog,
+): WorkshopCatalog {
+  return {
+    ...catalog,
+    triggers: catalog.triggers.filter((canonicalRow) => {
+      const row = catalogRowSchema.parse(JSON.parse(canonicalRow) as unknown);
+      return !rebaselineGuardTriggerNames.has(String(row.trigger_name));
+    }),
+  };
+}
+
+export function readWorkshopRemoteCatalogSnapshotDuringRebaseline(
+  session: RemoteCatalogSession,
+) {
+  return readWorkshopRemoteCatalogSnapshotInternal(
+    session,
+    excludeRebaselineGuardTriggers,
+  );
 }
 
 export async function verifyWorkshopRemoteCatalog(
