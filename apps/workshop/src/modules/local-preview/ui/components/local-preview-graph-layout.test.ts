@@ -97,6 +97,7 @@ function fixture(): Readonly<{
         attention: 'blocked',
         accessibleText: '功能包的依赖关系指向未识别的依赖目标；需要处理',
       }],
+      inactiveComponents: [],
       verdict: {
         status: 'verdict',
         verdict: 'invalid',

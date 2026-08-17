@@ -232,7 +232,7 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .toBeInTheDocument();
     expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: '暂无内容' }))
+    expect(await screen.findByRole('heading', { name: /有效依赖/u }))
       .toBeInTheDocument();
     // 诊断卡与调整内容收进底部抽屉,打开后展示空态。
     fireEvent.click(screen.getByRole('button', { name: '打开检查与调整' }));

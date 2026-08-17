@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentType, KeyboardEvent, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphInactiveComponentV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/ui/view-model';
@@ -153,7 +154,10 @@ function node(
   };
 }
 
-function graphFixture(nodesOverride?: readonly LocalPreviewGraphNodeViewModelV1[]): LocalPreviewGraphViewModelV1 {
+function graphFixture(
+  nodesOverride?: readonly LocalPreviewGraphNodeViewModelV1[],
+  inactiveComponents: readonly LocalPreviewGraphInactiveComponentV1[] = [],
+): LocalPreviewGraphViewModelV1 {
   const nodes = nodesOverride ?? [
     node('component:daoyuan.core', 'component'),
     node('package:dlc:daoyuan.feature', 'package'),
@@ -183,6 +187,7 @@ function graphFixture(nodesOverride?: readonly LocalPreviewGraphNodeViewModelV1[
     nodes,
     edges,
     unresolvedRelations: [],
+    inactiveComponents,
     verdict: {
       status: 'no-verdict',
       verdict: null,
@@ -281,12 +286,37 @@ describe('LocalPreviewGraph', () => {
       .toHaveTextContent('功能包 已安装');
   });
 
+  it('keeps inactive components in a collapsed corner region outside graph counts', () => {
+    render(
+      <LocalPreviewGraph
+        graph={graphFixture(undefined, [{
+          nodeId: 'component:daoyuan.regex.workshop_character_injection',
+          ownerId: 'daoyuan.regex.workshop_character_injection',
+          title: 'Workshop 角色池注入',
+          version: '5.3.0',
+          accessibleText: 'Workshop 角色池注入，版本 5.3.0，未启用',
+        }])}
+        overlay={checkingOverlay()}
+      />,
+    );
+
+    const region = screen.getByRole('group', { name: '未启用组件' });
+    expect(region).not.toHaveAttribute('open');
+    expect(screen.getByText('2 项内容')).toBeInTheDocument();
+
+    fireEvent.click(within(region).getByText('未启用组件'));
+
+    expect(region).toHaveAttribute('open');
+    expect(within(region).getByText('Workshop 角色池注入')).toBeInTheDocument();
+    expect(within(region).getByText('v5.3.0')).toBeInTheDocument();
+  });
+
   it('renders an explicit empty state instead of an empty canvas', () => {
     render(<LocalPreviewGraph graph={graphFixture([])} overlay={checkingOverlay()} />);
 
     expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('暂无内容')).toBeInTheDocument();
-    expect(screen.getByText(/加入扩展后/)).toBeInTheDocument();
+    expect(screen.getByText('暂无有效依赖')).toBeInTheDocument();
+    expect(screen.getByText(/没有已启用的依赖内容/)).toBeInTheDocument();
   });
 });

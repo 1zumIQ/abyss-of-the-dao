@@ -34,6 +34,9 @@ export function createEmptyLocalPreviewProjectionV1(
     unresolvedRelations: emptyList<
       LocalPreviewProjectionV1['graph']['unresolvedRelations'][number]
     >(),
+    inactiveComponents: emptyList<
+      LocalPreviewProjectionV1['graph']['inactiveComponents'][number]
+    >(),
     verdict,
     summary: Object.freeze({
       nodeCount: 0,

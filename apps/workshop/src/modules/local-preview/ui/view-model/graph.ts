@@ -165,10 +165,19 @@ export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
   accessibleText: string;
 }>;
 
+export type LocalPreviewGraphInactiveComponentV1 = Readonly<{
+  nodeId: string;
+  ownerId: string;
+  title: string;
+  version: string;
+  accessibleText: string;
+}>;
+
 export type LocalPreviewGraphViewModelV1 = Readonly<{
   nodes: readonly LocalPreviewGraphNodeViewModelV1[];
   edges: readonly LocalPreviewGraphEdgeViewModelV1[];
   unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[];
+  inactiveComponents: readonly LocalPreviewGraphInactiveComponentV1[];
   verdict: LocalPreviewVerdictResultV1;
   summary: Readonly<{
     nodeCount: number;
@@ -368,18 +377,19 @@ function relationFacts(
 }
 
 /**
- * Finds the dependency subgraph owned by active packages on one proposal side.
- * Disabled targets remain visible when an active dependency points at them, but
- * their inactive declarations do not expand the closure any further.
+ * Finds the dependency subgraph selected on one proposal side. Every active
+ * package or component is a root. Disabled targets remain visible when an
+ * active dependency points at them, but their inactive declarations do not
+ * expand the closure any further.
  */
-function packageRootedDependencyNodeIds(
+function activeDependencyNodeIds(
   nodes: ReadonlyMap<string, GraphSideNode>,
   facts: readonly RelationFact[],
 ): ReadonlySet<string> {
   const visibleNodeIds = new Set<string>();
   const pendingNodeIds: string[] = [];
   for (const [nodeId, node] of nodes) {
-    if (node.kind === 'package' && sideActivity(node) === 'active') {
+    if (sideActivity(node) === 'active') {
       visibleNodeIds.add(nodeId);
       pendingNodeIds.push(nodeId);
     }
@@ -407,6 +417,33 @@ function packageRootedDependencyNodeIds(
     }
   }
   return visibleNodeIds;
+}
+
+function inactiveComponents(
+  nodes: ReadonlyMap<string, GraphSideNode>,
+  visibleNodeIds: ReadonlySet<string>,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): readonly LocalPreviewGraphInactiveComponentV1[] {
+  return [...nodes.values()]
+    .filter((node) => (
+      node.kind === 'component'
+      && sideActivity(node) === 'inactive'
+      && !visibleNodeIds.has(node.nodeId)
+    ))
+    .sort((left, right) => compareViewModelText(left.nodeId, right.nodeId))
+    .map((node) => {
+      if (node.version === null) {
+        throw new TypeError('A proposed CardComponent must have an exact version');
+      }
+      const title = nodeTitle(node, index);
+      return {
+        nodeId: node.nodeId,
+        ownerId: node.ownerId,
+        title,
+        version: node.version,
+        accessibleText: `${title}，版本 ${node.version}，未启用`,
+      };
+    });
 }
 
 function visibleRelationFacts(
@@ -921,9 +958,10 @@ function assertDiffCoversState(
 }
 
 /**
- * Projects one deterministic, layout-engine-independent actual∪proposed graph
- * rooted in each side's active packages. The verified Index supplies public
- * relation facts; no local body enters it.
+ * Projects one deterministic, layout-engine-independent graph from the
+ * proposed side's active package and component selection. Actual state only
+ * supplies before-values for proposed-visible nodes. The verified Index
+ * supplies public relation facts; no local body enters it.
  */
 export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
@@ -959,26 +997,18 @@ export function createLocalPreviewGraphViewModelV1(
     : null;
   const allActualFacts = relationFacts(
     relationAnalysis?.actual.relations ?? [],
-    nodeIdByOwnerId,
+    new Map([...actualNodes.values()].map((node) => [node.ownerId, node.nodeId])),
   );
   const allProposedFacts = relationFacts(
     relationAnalysis?.proposed.relations ?? [],
-    nodeIdByOwnerId,
+    new Map([...proposedNodes.values()].map((node) => [node.ownerId, node.nodeId])),
   );
-  const actualVisibleNodeIds = packageRootedDependencyNodeIds(
-    actualNodes,
-    allActualFacts,
-  );
-  const proposedVisibleNodeIds = packageRootedDependencyNodeIds(
+  const visibleNodeIds = activeDependencyNodeIds(
     proposedNodes,
     allProposedFacts,
   );
-  const visibleNodeIds = new Set([
-    ...actualVisibleNodeIds,
-    ...proposedVisibleNodeIds,
-  ]);
-  const actualFacts = visibleRelationFacts(allActualFacts, actualVisibleNodeIds);
-  const proposedFacts = visibleRelationFacts(allProposedFacts, proposedVisibleNodeIds);
+  const actualFacts = visibleRelationFacts(allActualFacts, visibleNodeIds);
+  const proposedFacts = visibleRelationFacts(allProposedFacts, visibleNodeIds);
   assertLocalPreviewViewModelProfileV1(
     'graphRelationFactsPerSide',
     actualFacts.length,
@@ -1113,6 +1143,11 @@ export function createLocalPreviewGraphViewModelV1(
       accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}，调整后${localPreviewEnabledLabel(proposed?.enabled ?? null)}`,
     };
     });
+  const projectedInactiveComponents = inactiveComponents(
+    proposedNodes,
+    visibleNodeIds,
+    input.registryIndex,
+  );
   const summary = {
     nodeCount: nodes.length,
     edgeCount: edges.length,
@@ -1130,6 +1165,7 @@ export function createLocalPreviewGraphViewModelV1(
     nodes,
     edges,
     unresolvedRelations,
+    inactiveComponents: projectedInactiveComponents,
     verdict: input.verdict,
     summary,
   }) as LocalPreviewGraphViewModelV1;

@@ -268,6 +268,22 @@ const graphUnresolvedRelationSchema = z.object({
   }
 });
 
+const graphInactiveComponentSchema = z.object({
+  nodeId: viewModelIdSchema,
+  ownerId: ownerIdSchema,
+  title: viewModelLabelSchema,
+  version: versionSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((component, context) => {
+  if (component.nodeId !== `component:${component.ownerId}`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['nodeId'],
+      message: 'Inactive component ID must match its owner ID',
+    });
+  }
+});
+
 const graphNodesSchema = boundedArray(
   graphNodeSchema,
   localPreviewViewModelProfileV1.graphNodes,
@@ -283,11 +299,17 @@ const graphUnresolvedRelationsSchema = boundedArray(
   localPreviewViewModelProfileV1.graphUnresolvedRelations,
   'Unresolved graph relations',
 );
+const graphInactiveComponentsSchema = boundedArray(
+  graphInactiveComponentSchema,
+  localPreviewViewModelProfileV1.graphNodes,
+  'Inactive graph components',
+);
 
 export const localPreviewGraphViewModelSchemaV1 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
+  inactiveComponents: graphInactiveComponentsSchema,
   verdict: localPreviewVerdictViewModelSchemaV1,
   summary: z.object({
     nodeCount: safeCountSchema,
@@ -326,6 +348,27 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     ['unresolvedRelations'],
     'Unresolved relation IDs must be unique',
   );
+  addUniqueTextIssues(
+    graph.inactiveComponents.map(({ nodeId }) => nodeId),
+    context,
+    ['inactiveComponents'],
+    'Inactive component IDs must be unique',
+  );
+  addUniqueTextIssues(
+    graph.inactiveComponents.map(({ ownerId }) => ownerId),
+    context,
+    ['inactiveComponents'],
+    'Inactive component owner IDs must be unique',
+  );
+  graph.inactiveComponents.forEach((component, componentIndex) => {
+    if (nodeIds.has(component.nodeId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['inactiveComponents', componentIndex, 'nodeId'],
+        message: 'Inactive components cannot also appear in the dependency graph',
+      });
+    }
+  });
 
   let actualRelationFacts = 0;
   let proposedRelationFacts = 0;
@@ -633,6 +676,7 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     projection.graph.nodes.length > 0
     || projection.graph.edges.length > 0
     || projection.graph.unresolvedRelations.length > 0
+    || projection.graph.inactiveComponents.length > 0
     || projection.diff.summary.hasChanges
   )) {
     context.addIssue({
@@ -666,6 +710,16 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
       message: 'Every changed graph node must have a diff item',
     });
   }
+  projection.graph.inactiveComponents.forEach((component, componentIndex) => {
+    const diffItem = diffNodeItems.find(({ nodeId }) => nodeId === component.nodeId);
+    if (!diffItem || diffItem.kind !== 'component' || diffItem.title !== component.title) {
+      context.addIssue({
+        code: 'custom',
+        path: ['graph', 'inactiveComponents', componentIndex],
+        message: 'Inactive components must match the complete component diff',
+      });
+    }
+  });
   projection.diff.groups.forEach((group, groupIndex) => {
     group.items.forEach((item, itemIndex) => {
       const graphNode = graphNodesById.get(item.nodeId);
