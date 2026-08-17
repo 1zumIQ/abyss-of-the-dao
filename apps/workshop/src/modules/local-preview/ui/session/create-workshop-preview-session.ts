@@ -9,11 +9,10 @@ import {
 export type WorkshopPreviewWorkerFactory = () => Worker;
 
 /**
- * The Worker factory must be supplied by a statically imported module: in the
- * dev server the dynamic chunk hosting this module resolves
- * `import.meta.url` to a `file://` path, which turns the Worker URL
- * cross-origin and fails construction. The caller passes a factory defined in
- * the main bundle.
+ * Worker asset ownership stays in the statically imported platform provider.
+ * That keeps each bundler responsible for emitting the asset and producing a
+ * browser-safe public URL instead of resolving it from this dynamic session
+ * chunk.
  */
 export function createBrowserWorkshopPreviewSession(
   registryBytes: WorkshopPreviewRegistryBytesPort,

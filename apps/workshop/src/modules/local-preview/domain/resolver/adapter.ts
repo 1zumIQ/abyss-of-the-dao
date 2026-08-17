@@ -31,7 +31,12 @@ import type {
   RegistryIndex,
 } from '@/modules/registry/domain';
 
-import type { LocalPreviewSolverKernelV1 } from './kernel';
+import {
+  asLocalPreviewSolverFailureError,
+  LocalPreviewSolverCancelledError,
+  LocalPreviewSolverFailureError,
+  type LocalPreviewSolverKernelV1,
+} from './kernel';
 import {
   LocalPreviewSolverWireSchemaVersion,
   decodeLocalPreviewSolverOutputV1,
@@ -742,10 +747,21 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       });
     }
 
+    let rawOutput: unknown;
     try {
-      const output = decodeLocalPreviewSolverOutputV1(
-        await input.kernel.solve(compiled.wire),
-      );
+      rawOutput = await input.kernel.solve(compiled.wire);
+    } catch (error) {
+      if (
+        error instanceof LocalPreviewSolverCancelledError
+        || error instanceof LocalPreviewSolverFailureError
+      ) {
+        throw error;
+      }
+      throw asLocalPreviewSolverFailureError(error, 'solver-execution');
+    }
+
+    try {
+      const output = decodeLocalPreviewSolverOutputV1(rawOutput);
       if (output.status === 'rejected') {
         return Object.freeze({
           result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
@@ -801,12 +817,14 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         reasons: Object.freeze([]),
         metrics,
       });
-    } catch {
-      return Object.freeze({
-        result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
-        reasons: Object.freeze([]),
-        metrics: null,
-      });
+    } catch (error) {
+      if (
+        error instanceof LocalPreviewSolverCancelledError
+        || error instanceof LocalPreviewSolverFailureError
+      ) {
+        throw error;
+      }
+      throw asLocalPreviewSolverFailureError(error, 'output-validation');
     }
   };
 

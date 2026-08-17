@@ -1,72 +1,86 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { localPreviewSolverInputSchemaV1 } from '@/modules/local-preview/domain';
+import {
+  localPreviewSolverFailureStages,
+  localPreviewSolverInputSchemaV1,
+} from '@/modules/local-preview/domain';
 
-export const WorkshopResolverWorkerProtocolSchemaVersion = 1 as const;
+export const WorkshopResolverWorkerProtocolSchemaVersion = 2 as const;
 
 const requestIdSchema = z.number().int().positive().safe();
+const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 
-const resolverWorkerRequestSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(WorkshopResolverWorkerProtocolSchemaVersion),
+const resolverWorkerRequestDataSchemaV2 = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
   input: localPreviewSolverInputSchemaV1,
 });
 
-const resolverWorkerResponseSchemaV1 = z.discriminatedUnion('kind', [
+const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
   z.strictObject({
-    schemaVersion: z.literal(WorkshopResolverWorkerProtocolSchemaVersion),
     kind: z.literal('result'),
     requestId: requestIdSchema,
     output: z.unknown(),
     memoryByteLength: z.number().int().nonnegative().safe().nullable(),
   }),
   z.strictObject({
-    schemaVersion: z.literal(WorkshopResolverWorkerProtocolSchemaVersion),
     kind: z.literal('error'),
     requestId: requestIdSchema,
+    stage: solverFailureStageSchema,
   }),
 ]);
 
-export type WorkshopResolverWorkerRequestV1 = z.infer<
-  typeof resolverWorkerRequestSchemaV1
+const requestCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
+  dataSchema: resolverWorkerRequestDataSchemaV2,
+  persistedSchema: createEnvelopeSchema(
+    WorkshopResolverWorkerProtocolSchemaVersion,
+    resolverWorkerRequestDataSchemaV2,
+  ),
+  migrate: ({ data }) => data,
+});
+
+const responseCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
+  dataSchema: resolverWorkerResponseDataSchemaV2,
+  persistedSchema: createEnvelopeSchema(
+    WorkshopResolverWorkerProtocolSchemaVersion,
+    resolverWorkerResponseDataSchemaV2,
+  ),
+  migrate: ({ data }) => data,
+});
+
+export type WorkshopResolverWorkerRequestV2 = z.infer<
+  typeof resolverWorkerRequestDataSchemaV2
 >;
-export type WorkshopResolverWorkerResponseV1 = z.infer<
-  typeof resolverWorkerResponseSchemaV1
+export type WorkshopResolverWorkerResponseV2 = z.infer<
+  typeof resolverWorkerResponseDataSchemaV2
 >;
-type WorkshopResolverWorkerResponsePayloadV1 =
-  WorkshopResolverWorkerResponseV1 extends infer Response
-    ? Response extends WorkshopResolverWorkerResponseV1
-      ? Omit<Response, 'schemaVersion'>
-      : never
-    : never;
 
-export function encodeWorkshopResolverWorkerRequestV1(
-  input: Omit<WorkshopResolverWorkerRequestV1, 'schemaVersion'>,
-): WorkshopResolverWorkerRequestV1 {
-  return resolverWorkerRequestSchemaV1.parse({
-    schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-    ...input,
-  });
+export function encodeWorkshopResolverWorkerRequestV2(
+  input: WorkshopResolverWorkerRequestV2,
+) {
+  return requestCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerRequestV1(
+export function decodeWorkshopResolverWorkerRequestV2(
   input: unknown,
-): WorkshopResolverWorkerRequestV1 {
-  return resolverWorkerRequestSchemaV1.parse(input);
+): WorkshopResolverWorkerRequestV2 {
+  return requestCodec.decode(input).data;
 }
 
-export function encodeWorkshopResolverWorkerResponseV1(
-  input: WorkshopResolverWorkerResponsePayloadV1,
-): WorkshopResolverWorkerResponseV1 {
-  return resolverWorkerResponseSchemaV1.parse({
-    schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-    ...input,
-  });
+export function encodeWorkshopResolverWorkerResponseV2(
+  input: WorkshopResolverWorkerResponseV2,
+) {
+  return responseCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerResponseV1(
+export function decodeWorkshopResolverWorkerResponseV2(
   input: unknown,
-): WorkshopResolverWorkerResponseV1 {
-  return resolverWorkerResponseSchemaV1.parse(input);
+): WorkshopResolverWorkerResponseV2 {
+  return responseCodec.decode(input).data;
 }

@@ -7,9 +7,16 @@ import {
 import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+const observability = vi.hoisted(() => ({
+  captureWorkshopClientFailure: vi.fn(),
+}));
+
+vi.mock('@/platform/observability/client', () => observability);
+
 import {
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSession,
+  WorkshopPreviewWorkerActionError,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
 } from '@/modules/local-preview/client';
@@ -17,7 +24,7 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerResponseV5,
 } from '@/modules/local-preview/worker';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -102,7 +109,7 @@ function createRespondingWorker() {
     postMessage(message) {
       const request = decodeWorkshopPreviewWorkerRequest(message);
       requests.push(request.kind);
-      const response: WorkshopPreviewWorkerResponseV4 = {
+      const response: WorkshopPreviewWorkerResponseV5 = {
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
@@ -381,14 +388,59 @@ describe('Workshop preview React session boundary', () => {
   });
 
   it.each([
-    ['session-module-load', 'SESSION_MODULE_LOAD_FAILED', true],
-    ['session-create', 'SESSION_CREATE_FAILED', true],
-    ['worker-construction', 'WORKER_CONSTRUCTION_FAILED', false],
-    ['registry-load', 'REGISTRY_LOAD_FAILED', true],
-    ['worker-bootstrap', 'WORKER_BOOTSTRAP_FAILED', false],
+    [
+      'session-module-load',
+      'SESSION_MODULE_LOAD_FAILED',
+      true,
+      'check-incomplete',
+      '检查没有完成',
+    ],
+    [
+      'session-create',
+      'SESSION_CREATE_FAILED',
+      true,
+      'check-incomplete',
+      '检查没有完成',
+    ],
+    [
+      'worker-construction',
+      'WORKER_CONSTRUCTION_FAILED',
+      true,
+      'check-engine-unavailable',
+      '自动检查引擎未能加载',
+    ],
+    [
+      'worker-load',
+      'WORKER_LOAD_FAILED',
+      true,
+      'check-engine-unavailable',
+      '自动检查引擎未能加载',
+    ],
+    [
+      'worker-communication',
+      'WORKER_COMMUNICATION_FAILED',
+      true,
+      'check-engine-failed',
+      '自动检查引擎运行异常',
+    ],
+    [
+      'registry-load',
+      'REGISTRY_LOAD_FAILED',
+      true,
+      'check-incomplete',
+      '检查没有完成',
+    ],
+    [
+      'worker-bootstrap',
+      'WORKER_BOOTSTRAP_FAILED',
+      true,
+      'check-incomplete',
+      '检查没有完成',
+    ],
   ] as const)(
-    'keeps the generic UI copy while exposing safe %s diagnostics',
-    async (stage, code, retryable) => {
+    'presents and reports safe %s diagnostics',
+    async (stage, code, retryable, uiCode, message) => {
+      observability.captureWorkshopClientFailure.mockClear();
       const privateDetail = `https://private.example/${stage}?secret=value`;
       const createSession = () => {
         throw new WorkshopPreviewBootstrapError(stage);
@@ -401,10 +453,10 @@ describe('Workshop preview React session boundary', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'start preview' }));
       await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
-        '检查没有完成',
+        message,
       ));
       expect(screen.getByTestId('error-code')).toHaveTextContent(
-        'check-incomplete',
+        uiCode,
       );
       expect(screen.getByTestId('error-stage')).toHaveTextContent(stage);
       expect(screen.getByTestId('error-retryable')).toHaveTextContent(
@@ -418,6 +470,18 @@ describe('Workshop preview React session boundary', () => {
       expect(String(new WorkshopPreviewBootstrapError(stage)))
         .not.toContain(privateDetail);
       expect(document.body).not.toHaveTextContent(privateDetail);
+      expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({
+          subsystem: 'session',
+          operation: 'local_preview_start',
+          retryable,
+          errorProjection: expect.objectContaining({
+            code,
+            phase: stage,
+          }),
+        }),
+      );
     },
   );
 
@@ -673,11 +737,16 @@ describe('Workshop preview React session boundary', () => {
     });
   });
 
-  it('reports repair as failed when the session rejects', async () => {
+  it('reports a failed resolver repair with its safe engine stage', async () => {
+    observability.captureWorkshopClientFailure.mockClear();
     const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => (
       createTestPreviewSessionPort({
         repair: async () => {
-          throw new Error('repair rejected');
+          throw new WorkshopPreviewWorkerActionError({
+            category: 'resolver',
+            code: 'RESOLVER_FAILED',
+            stage: 'wasm-initialization',
+          });
         },
       })
     ));
@@ -690,5 +759,19 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(screen.getByTestId('repair-outcome')).toHaveTextContent('failed');
     });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '自动检查引擎未能加载',
+    );
+    expect(observability.captureWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.any(WorkshopPreviewWorkerActionError),
+      expect.objectContaining({
+        operation: 'local_preview_repair',
+        errorProjection: expect.objectContaining({
+          code: 'RESOLVER_FAILED',
+          classification: 'resolver',
+          phase: 'wasm-initialization',
+        }),
+      }),
+    );
   });
 });

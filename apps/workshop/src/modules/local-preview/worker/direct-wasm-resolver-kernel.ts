@@ -4,6 +4,7 @@ import initialize, {
 } from '#resolver-wasm';
 
 import {
+  asLocalPreviewSolverFailureError,
   createJsonLocalPreviewSolverKernelV1,
   type LocalPreviewSolverKernelV1,
 } from '@/modules/local-preview/domain';
@@ -19,7 +20,11 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
   let memory: WebAssembly.Memory | null = null;
   const ensureInitialized = async (): Promise<void> => {
     if (initialization) {
-      await initialization;
+      try {
+        await initialization;
+      } catch (error) {
+        throw asLocalPreviewSolverFailureError(error, 'wasm-initialization');
+      }
       return;
     }
 
@@ -36,7 +41,7 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
       await pendingInitialization;
     } catch (error) {
       if (initialization === pendingInitialization) initialization = null;
-      throw error;
+      throw asLocalPreviewSolverFailureError(error, 'wasm-initialization');
     }
   };
   const jsonKernel = createJsonLocalPreviewSolverKernelV1({

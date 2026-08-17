@@ -18,6 +18,7 @@ import {
   isLocalSnapshotCoverageComplete,
   localPreviewProposalVisibleStateEqualV1,
   isLocalSnapshotDecodeError,
+  LocalPreviewSolverFailureError,
   LocalPreviewPackageContentInvariantError,
   LocalPreviewProposalInvariantError,
   prepareLocalPreviewProposalActionV1,
@@ -71,9 +72,9 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerErrorCodeV2,
+  type WorkshopPreviewWorkerFailureV1,
   type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerResponseV5,
   type WorkshopPreviewWorkerViewStateV4,
 } from './protocol';
 import {
@@ -374,7 +375,7 @@ export class WorkshopPreviewWorkerRuntime {
         kind: 'error',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
-        code: this.#classifyError(error),
+        failure: this.#classifyError(error),
       });
     }
     return true;
@@ -1624,40 +1625,89 @@ export class WorkshopPreviewWorkerRuntime {
     });
   }
 
-  #classifyError(error: unknown): WorkshopPreviewWorkerErrorCodeV2 {
-    if (error instanceof RegistryNotReadyError) return 'REGISTRY_NOT_READY';
-    if (error instanceof RegistryAcceptanceError) return 'REGISTRY_INVALID';
-    if (error instanceof RegistrySnapshotFreshnessError) return 'SNAPSHOT_EXPIRED';
-    if (error instanceof SnapshotReadOnlyError) return 'READ_ONLY';
-    if (isLocalSnapshotDecodeError(error)) return 'CARD_INVALID';
-    if (error instanceof CardAnalysisError) return 'CARD_ANALYSIS_INCOMPLETE';
-    if (error instanceof PackageSelectionError) return 'PACKAGE_SELECTION_INVALID';
+  #classifyError(error: unknown): WorkshopPreviewWorkerFailureV1 {
+    if (error instanceof RegistryNotReadyError) {
+      return { category: 'registry', code: 'REGISTRY_NOT_READY', stage: null };
+    }
+    if (error instanceof RegistryAcceptanceError) {
+      return { category: 'registry', code: 'REGISTRY_INVALID', stage: null };
+    }
+    if (error instanceof RegistrySnapshotFreshnessError) {
+      return { category: 'lifecycle', code: 'SNAPSHOT_EXPIRED', stage: null };
+    }
+    if (error instanceof SnapshotReadOnlyError) {
+      return { category: 'lifecycle', code: 'READ_ONLY', stage: null };
+    }
+    if (isLocalSnapshotDecodeError(error)) {
+      return { category: 'input', code: 'CARD_INVALID', stage: null };
+    }
+    if (error instanceof LocalPreviewSolverFailureError) {
+      return {
+        category: 'resolver',
+        code: 'RESOLVER_FAILED',
+        stage: error.stage,
+      };
+    }
+    if (error instanceof CardAnalysisError) {
+      return {
+        category: 'action',
+        code: 'CARD_ANALYSIS_INCOMPLETE',
+        stage: null,
+      };
+    }
+    if (error instanceof PackageSelectionError) {
+      return {
+        category: 'action',
+        code: 'PACKAGE_SELECTION_INVALID',
+        stage: null,
+      };
+    }
     if (error instanceof LocalPreviewProposalInvariantError) {
       return error.code === 'RESOLUTION_RESULT_INVALID'
         || error.code === 'ACTION_ID_REUSED'
-        ? 'INTERNAL'
-        : 'PACKAGE_SELECTION_INVALID';
+        ? { category: 'internal', code: 'INTERNAL', stage: null }
+        : {
+            category: 'action',
+            code: 'PACKAGE_SELECTION_INVALID',
+            stage: null,
+          };
     }
     if (error instanceof LocalPreviewPackageContentInvariantError) {
       return error.code === 'ENTRY_UNKNOWN' || error.code === 'ENTRY_UNAVAILABLE'
-        ? 'PACKAGE_SELECTION_INVALID'
-        : 'INTERNAL';
+        ? {
+            category: 'action',
+            code: 'PACKAGE_SELECTION_INVALID',
+            stage: null,
+          }
+        : { category: 'internal', code: 'INTERNAL', stage: null };
     }
-    if (error instanceof UndoUnavailableError) return 'UNDO_UNAVAILABLE';
-    if (error instanceof StaleActionCommitError) return 'INTERNAL';
+    if (error instanceof UndoUnavailableError) {
+      return { category: 'action', code: 'UNDO_UNAVAILABLE', stage: null };
+    }
+    if (error instanceof StaleActionCommitError) {
+      return { category: 'internal', code: 'INTERNAL', stage: null };
+    }
     if (error instanceof ReleaseDocumentClosureHydrationError) {
-      return 'RELEASE_DOCUMENT_CLOSURE_INVALID';
+      return {
+        category: 'action',
+        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+        stage: null,
+      };
     }
     if (
       error instanceof RegistryClientProfileLimitExceededError
       || error instanceof LocalPreviewViewModelProfileError
     ) {
-      return 'CLIENT_PROFILE_LIMIT_EXCEEDED';
+      return {
+        category: 'action',
+        code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        stage: null,
+      };
     }
-    return 'INTERNAL';
+    return { category: 'internal', code: 'INTERNAL', stage: null };
   }
 
-  #emit(response: WorkshopPreviewWorkerResponseV4): void {
+  #emit(response: WorkshopPreviewWorkerResponseV5): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }

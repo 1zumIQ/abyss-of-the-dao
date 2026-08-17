@@ -245,7 +245,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
     expect(error).toMatchObject({
       stage: 'worker-bootstrap',
-      workerCode: 'SNAPSHOT_EXPIRED',
+      workerFailure: expect.objectContaining({ code: 'SNAPSHOT_EXPIRED' }),
     });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();
@@ -280,7 +280,7 @@ describe('Workshop preview Session Registry transfer integration', () => {
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
     expect(error).toMatchObject({
       stage: 'worker-bootstrap',
-      workerCode: 'REGISTRY_INVALID',
+      workerFailure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
     });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();

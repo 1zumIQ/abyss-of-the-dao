@@ -12,7 +12,7 @@ import {
   type WorkshopLocalPreviewDetailResponseV1,
   workshopPreviewWorkerViewStateSchemaV4,
   type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerResponseV5,
   type WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
 
@@ -102,7 +102,7 @@ function createFakeWorker() {
     detailRequests,
     transferCounts,
     isTerminated: () => terminated,
-    emit(response: WorkshopPreviewWorkerResponseV4): void {
+    emit(response: WorkshopPreviewWorkerResponseV5): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
       });
@@ -152,7 +152,7 @@ function createLifecycleTarget() {
 function responseFor(
   request: WorkshopPreviewWorkerRequestV5,
   state: WorkshopPreviewWorkerViewStateV4 = viewState(),
-): WorkshopPreviewWorkerResponseV4 {
+): WorkshopPreviewWorkerResponseV5 {
   return {
     kind: 'state',
     sessionRevision: request.sessionRevision,
@@ -493,7 +493,7 @@ describe('Workshop preview client session', () => {
     expect(error).toMatchObject({
       code: 'WORKER_CONSTRUCTION_FAILED',
       stage: 'worker-construction',
-      retryable: false,
+      retryable: true,
     });
     expect(String(error)).not.toContain(privateDetail);
   });
@@ -536,7 +536,7 @@ describe('Workshop preview client session', () => {
         code: 'REGISTRY_LOAD_FAILED',
         stage: 'registry-load',
         retryable: true,
-        workerCode: expectedCode,
+        workerFailure: expect.objectContaining({ code: expectedCode }),
       });
       expect((error as Error).message).not.toContain(bootstrapError.message);
       expect(fake.requests).toHaveLength(0);
@@ -611,7 +611,11 @@ describe('Workshop preview client session', () => {
           kind: 'error',
           sessionRevision: bootstrap.sessionRevision,
           actionId: bootstrap.actionId,
-          code: 'REGISTRY_INVALID',
+          failure: {
+            category: 'registry',
+            code: 'REGISTRY_INVALID',
+            stage: null,
+          },
         }
         : {
           kind: 'stale',
@@ -1018,7 +1022,9 @@ describe('Workshop preview client session', () => {
 
     deadlines[0]();
     await expect(hydrate).rejects.toMatchObject({
-      workerCode: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      failure: expect.objectContaining({
+        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      }),
     });
     expect(cancelBody).toHaveBeenCalled();
     expect(cancelTimeout).toHaveBeenCalled();
@@ -1070,7 +1076,9 @@ describe('Workshop preview client session', () => {
     deadlines[0]();
     resolveFetch([new Uint8Array([1, 2, 3, 4])]);
     await expect(hydrate).rejects.toMatchObject({
-      workerCode: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      failure: expect.objectContaining({
+        code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      }),
     });
     expect(fake.requests).toHaveLength(2);
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
@@ -1316,8 +1324,12 @@ describe('Workshop preview client session', () => {
       else fake.emitInvalidMessage();
 
       await expect(start).rejects.toMatchObject({
-        code: 'WORKER_BOOTSTRAP_FAILED',
-        stage: 'worker-bootstrap',
+        code: failure === 'error'
+          ? 'WORKER_LOAD_FAILED'
+          : 'WORKER_COMMUNICATION_FAILED',
+        stage: failure === 'error'
+          ? 'worker-load'
+          : 'worker-communication',
       });
       expect(fake.isTerminated()).toBe(true);
       expect(session.getSnapshot().analysis.reason).toBe('ended-reload-required');

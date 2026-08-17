@@ -16,6 +16,7 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV5,
   decodeWorkshopPreviewWorkerRequest,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
@@ -86,6 +87,35 @@ describe('Workshop preview Worker message protocol', () => {
         reason: 'checking',
       },
     })).toThrow();
+  });
+
+  it('preserves resolver stages and migrates legacy flat Worker codes', () => {
+    const current = encodeWorkshopPreviewWorkerResponse({
+      kind: 'error',
+      sessionRevision: 7,
+      actionId: 'resolver_failure',
+      failure: {
+        category: 'resolver',
+        code: 'RESOLVER_FAILED',
+        stage: 'wasm-initialization',
+      },
+    });
+    expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
+
+    expect(decodeWorkshopPreviewWorkerResponse({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersionV5,
+      data: {
+        kind: 'error',
+        sessionRevision: 8,
+        actionId: 'legacy_internal',
+        code: 'INTERNAL',
+      },
+    })).toEqual({
+      kind: 'error',
+      sessionRevision: 8,
+      actionId: 'legacy_internal',
+      failure: { category: 'internal', code: 'INTERNAL', stage: null },
+    });
   });
 
   it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
