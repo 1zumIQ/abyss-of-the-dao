@@ -49,6 +49,8 @@ type TavernEventOn = (
   listener: (...args: unknown[]) => void,
 ) => unknown;
 
+type PersistedWorldbookReader = (worldbookName: string) => Promise<unknown>;
+
 function subscribeTavernEvent(
   sourceWindow: Window,
   eventOn: TavernEventOn,
@@ -68,26 +70,69 @@ function subscribeTavernEvent(
   });
 }
 
+function createPersistedWorldbookReader(
+  sourceWindow: Window,
+): PersistedWorldbookReader {
+  const source = sourceWindow as Window & Record<string, unknown>;
+  const sillyTavern = source.SillyTavern;
+  if (typeof sillyTavern !== 'object' || sillyTavern === null) {
+    throw new TypeError('SillyTavern context is unavailable');
+  }
+  const getContext = (sillyTavern as { getContext?: unknown }).getContext;
+  if (typeof getContext !== 'function') {
+    throw new TypeError('SillyTavern request context is unavailable');
+  }
+  return async (worldbookName): Promise<unknown> => {
+    const context = getContext.call(sillyTavern) as {
+      getRequestHeaders?: unknown;
+    } | null;
+    const getRequestHeaders = context?.getRequestHeaders;
+    if (typeof getRequestHeaders !== 'function') {
+      throw new TypeError('SillyTavern request headers are unavailable');
+    }
+    const response = await sourceWindow.fetch('/api/worldinfo/get', {
+      method: 'POST',
+      headers: getRequestHeaders.call(context) as HeadersInit,
+      body: JSON.stringify({ name: worldbookName }),
+      cache: 'no-cache',
+    });
+    if (!response.ok) {
+      throw new Error('SillyTavern Worldbook persistence read failed');
+    }
+    return await response.json();
+  };
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
+
 function durableWorldbookWriter(
   sourceWindow: Window,
   eventOn: TavernEventOn,
   write: (...args: unknown[]) => unknown,
+  readPersistedWorldbook: PersistedWorldbookReader,
 ): (...args: unknown[]) => Promise<unknown> {
   return async (...args: unknown[]): Promise<unknown> => {
     const worldbookName = args[0];
     if (typeof worldbookName !== 'string') {
       throw new TypeError('Workshop Worldbook name is invalid');
     }
-    let commit: (() => void) | undefined;
-    const committed = new Promise<void>((resolve) => {
+    let writeCompleted = false;
+    let commit: ((data: unknown) => void) | undefined;
+    const committed = new Promise<unknown>((resolve) => {
       commit = resolve;
     });
     const subscription = subscribeTavernEvent(
       sourceWindow,
       eventOn,
       'worldinfo_updated',
-      (updatedName) => {
-        if (updatedName === worldbookName) commit?.();
+      (updatedName, data) => {
+        if (writeCompleted && updatedName === worldbookName) commit?.(data);
       },
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +140,12 @@ function durableWorldbookWriter(
       return await Promise.race([
         (async () => {
           const result = await write.apply(sourceWindow, args);
-          await committed;
+          writeCompleted = true;
+          const committedData = await committed;
+          const persistedData = await readPersistedWorldbook(worldbookName);
+          if (!sameJson(persistedData, committedData)) {
+            throw new Error('SillyTavern Worldbook persistence mismatch');
+          }
           return result;
         })(),
         new Promise<never>((_resolve, reject) => {
@@ -154,6 +204,7 @@ export function createWorkshopTavernBridge(
     sourceWindow,
     eventOn,
     createOrReplaceWorldbook,
+    createPersistedWorldbookReader(sourceWindow),
   );
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {

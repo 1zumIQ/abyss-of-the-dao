@@ -48,6 +48,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: vi.fn(),
       rebindCharWorldbooks: vi.fn(),
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}) }),
+      },
     } as unknown as Window;
 
     const bridge = createWorkshopTavernBridge(source);
@@ -65,6 +68,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it('waits for the exact Worldbook persistence event before completing a write', async () => {
+    const persistedData = { entries: { 1: { uid: 1 } } };
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const stop = vi.fn();
     const eventOn = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
@@ -83,6 +87,15 @@ describe('Workshop Tavern lifecycle bridge', () => {
       replaceTavernRegexes: vi.fn(),
       createOrReplaceWorldbook: write,
       rebindCharWorldbooks: vi.fn(),
+      fetch: vi.fn(async () => ({
+        ok: true,
+        json: async () => persistedData,
+      })),
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({ 'X-CSRF-Token': 'test' }),
+        }),
+      },
     } as unknown as Window;
     const bridge = createWorkshopTavernBridge(source);
     let settled = false;
@@ -98,8 +111,98 @@ describe('Workshop Tavern lifecycle bridge', () => {
     await Promise.resolve();
     expect(settled).toBe(false);
 
-    listeners.get('worldinfo_updated')?.('Primary', {});
+    listeners.get('worldinfo_updated')?.('Primary', persistedData);
     await expect(pending).resolves.toBe(false);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('ignores an early same-name creation event and waits for the target save', async () => {
+    const createdData = { entries: {} };
+    const persistedData = { entries: { 1: { uid: 1 } } };
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const stop = vi.fn();
+    const eventOn = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+      return { stop };
+    });
+    const write = vi.fn(async () => {
+      listeners.get('worldinfo_updated')?.('Managed', createdData);
+      return true;
+    });
+    const source = {
+      eventOn,
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      replaceTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: write,
+      rebindCharWorldbooks: vi.fn(),
+      fetch: vi.fn(async () => ({
+        ok: true,
+        json: async () => persistedData,
+      })),
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}) }),
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernBridge(source);
+    let settled = false;
+
+    const pending = (
+      bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
+    )('Managed', [{ uid: 1 }], { render: 'none' }).then((result) => {
+      settled = true;
+      return result;
+    });
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    listeners.get('worldinfo_updated')?.('Managed', persistedData);
+    await expect(pending).resolves.toBe(true);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('fails closed when the persisted Worldbook cannot be read back', async () => {
+    const persistedData = { entries: { 1: { uid: 1 } } };
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const stop = vi.fn();
+    const eventOn = vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+      return { stop };
+    });
+    const write = vi.fn(async () => false);
+    const source = {
+      eventOn,
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      replaceTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: write,
+      rebindCharWorldbooks: vi.fn(),
+      fetch: vi.fn(async () => ({ ok: false })),
+      SillyTavern: {
+        getContext: () => ({ getRequestHeaders: () => ({}) }),
+      },
+    } as unknown as Window;
+    const bridge = createWorkshopTavernBridge(source);
+
+    const pending = (
+      bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
+    )('Primary', [], { render: 'none' });
+    const rejected = expect(pending).rejects.toThrow(
+      'Worldbook persistence read failed',
+    );
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    listeners.get('worldinfo_updated')?.('Primary', persistedData);
+
+    await rejected;
     expect(stop).toHaveBeenCalledOnce();
   });
 });

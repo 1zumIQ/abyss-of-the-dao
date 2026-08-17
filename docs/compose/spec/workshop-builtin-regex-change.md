@@ -68,10 +68,13 @@ snapshot ID 供 Workshop 关联本次动作，Controller 内部保留新 capture
 任一不一致继续按现有 partial/fail-closed 语义处理。
 
 Tavern Helper 的 Worldbook replace API 会先更新内存 cache、再延迟持久化；仅做立即 readback
-会产生可通过同会话校验、却在宿主重载后回退的假成功。bootstrap 在发起 Worldbook replace 前
-订阅精确书名的 `worldinfo_updated`，只有写入调用完成且收到该持久化事件后才让 Controller 进入
-readback；超时或订阅异常继续失败关闭。该确认只收紧既有 adapter 的提交边界，不改变写入顺序、
-Worldbook 内容模型或 mutation latch。
+会产生可通过同会话校验、却在宿主重载后回退的假成功。首次创建同名书时还会在目标内容保存前
+发出空书事件，宿主持久化函数也可能在写请求非 2xx 时照常发事件。bootstrap 因此在发起 replace
+前订阅精确书名的 `worldinfo_updated`，忽略写入调用完成前的早期事件；收到目标阶段事件后，再用
+SillyTavern 请求头绕过 cache 直接读取 `/api/worldinfo/get`，要求响应成功且服务端原始 JSON 与
+事件数据精确一致，才让 Controller 进入其既有规范化 readback。超时、非 2xx、订阅异常或内容
+不一致全部失败关闭。该确认只收紧既有 adapter 的提交边界，不改变写入顺序、Worldbook 内容模型
+或 mutation latch。
 
 Tavern apply Worker 保留顶层可控错误响应，但把 `plan-invalid` 补充为稳定的安全 reason：
 `card-recognition-invalid`、`proposal-plan-invalid`、`package-plan-invalid`、
@@ -107,6 +110,6 @@ Controller 或协议中维护第二份易漂移的 UI 计数。零项调整显�
 
 - [x] T1: 重基线共享 `builtinRegexChange` schema 与 codec — acceptance: 普通开关和八成员实现切换均可表达，no-op、非法关系及重复物理身份在协议边界失败关闭 (covers: S2.1)
 - [x] T2: 重构 Workshop 计划生成与安全 reason — acceptance: 只对实际变化分流；零项、桃幽、普通 Regex、组合变化和角色池双向切换生成精确计划；失败返回稳定且无敏感内容的 reason (covers: S2.2, S2.3; depends: T1)
-- [x] T3: 扩展 Scripts Controller 的 Regex prepare/CAS/apply/readback，并收紧 Worldbook 持久化确认 — acceptance: 只修改点名 Regex，重复 ID/脚本名与 prepare 后任意 Regex 漂移在首次写入前拒绝；Worldbook 写入等待精确持久化事件；最终读取与宿主重载后均精确一致 (covers: S2.3; depends: T1)
+- [x] T3: 扩展 Scripts Controller 的 Regex prepare/CAS/apply/readback，并收紧 Worldbook 持久化确认 — acceptance: 只修改点名 Regex，重复 ID/脚本名与 prepare 后任意 Regex 漂移在首次写入前拒绝；Worldbook 写入忽略首次创建早期事件，并在目标事件后通过服务端原始回读确认；最终读取与宿主重载后均精确一致 (covers: S2.3; depends: T1)
 - [x] T4: 在准备态显示统一 diff 摘要并改善错误提示 — acceptance: 成功准备显示准确的零项或多项摘要；计划识别失败不再冒充自动检查引擎故障且报告只含稳定 reason (covers: S2.3, S2.4; depends: T2)
 - [x] T5: 完成窄层、跨工作区与真实 Tavern 验收 — acceptance: 代表性回归、相关类型/静态检查通过；Chrome 中实际写入并重新读取证明桃幽、目标 Regex 与无关 Regex 状态精确 (covers: S2.4; depends: T2, T3, T4)
