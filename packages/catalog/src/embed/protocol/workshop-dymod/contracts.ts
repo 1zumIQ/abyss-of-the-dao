@@ -3,6 +3,9 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
+import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
+
+export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 
 export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
@@ -33,7 +36,7 @@ const labelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim());
 const displayTextSchema = normalizedTextSchema.max(256);
-const displayLabelSchema = labelSchema.max(256);
+const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
 const packageTitleSchema = labelSchema.max(120);
 const packageSummarySchema = labelSchema.max(120);
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);

@@ -8,6 +8,7 @@ import type {
   LocalCardManifestBindingDiagnosticCode,
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
+  LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
 import type {
   InstalledPackageRecognitionV1,
@@ -28,6 +29,7 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
+  'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
   'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
   'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
@@ -79,7 +81,16 @@ export type LocalPreviewActualEntryV1 = Readonly<{
     | 'recognized'
     | 'unverified-withdrawn'
     | 'unverified';
+  implementationPeerEntryId?: string | null;
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+export type LocalPreviewComponentImplementationV1 = Readonly<{
+  sourceComponentId: string;
+  generatedComponentId: string;
+  role: 'source' | 'generated';
+  selection: 'selected' | 'alternative' | 'unrecognized';
+  applicable: boolean;
 }>;
 
 export type LocalPreviewActualComponentV1 = Readonly<{
@@ -88,6 +99,7 @@ export type LocalPreviewActualComponentV1 = Readonly<{
   version: string;
   required: boolean;
   enabled: boolean | null;
+  implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewActualEntryV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
@@ -132,6 +144,7 @@ const actualDiagnosticEffects = {
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
+  CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED: 'blocking',
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -238,10 +251,25 @@ function componentStates(
   const bindings = new Map(binding.entries.map((entry) => (
     [entry.entryId, entry] as const
   )));
+  const implementationByComponentId = new Map<string, Readonly<{
+    group: LocalRegexImplementationGroupBindingV1;
+    role: 'source' | 'generated';
+  }>>();
+  for (const group of binding.regexImplementationGroups ?? []) {
+    implementationByComponentId.set(group.sourceComponentId, {
+      group,
+      role: 'source',
+    });
+    implementationByComponentId.set(group.generatedComponentId, {
+      group,
+      role: 'generated',
+    });
+  }
 
   return Object.freeze([...binding.manifest.components]
     .sort((left, right) => compareBinaryText(left.id, right.id))
     .map((component): LocalPreviewActualComponentV1 => {
+      const implementationProjection = implementationByComponentId.get(component.id);
       const entries = Object.freeze([...component.memberEntryIds]
         .sort(compareBinaryText)
         .map((entryId): LocalPreviewActualEntryV1 => {
@@ -254,6 +282,7 @@ function componentStates(
               enabled: null,
               defaultEnabled: definition?.defaultEnabled ?? null,
               bindingStatus: 'unverified',
+              implementationPeerEntryId: null,
               diagnostics: stableDiagnostics([
                 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
               ]),
@@ -265,21 +294,51 @@ function componentStates(
             enabled: localBinding.enabled,
             defaultEnabled: definition.defaultEnabled,
             bindingStatus: localBinding.status,
+            implementationPeerEntryId:
+              localBinding.implementation?.peerEntryId ?? null,
             diagnostics: stableDiagnostics(localBinding.diagnostics.map(({ code }) => (
               cardDiagnosticCode(code)
             ))),
           });
         }));
+      const implementation: LocalPreviewComponentImplementationV1 | null =
+        implementationProjection === undefined
+          ? null
+          : Object.freeze({
+              sourceComponentId:
+                implementationProjection.group.sourceComponentId,
+              generatedComponentId:
+                implementationProjection.group.generatedComponentId,
+              role: implementationProjection.role,
+              selection: implementationProjection.group.selection === 'unrecognized'
+                ? 'unrecognized' as const
+                : implementationProjection.group.selection
+                    === implementationProjection.role
+                  ? 'selected' as const
+                  : 'alternative' as const,
+              applicable: implementationProjection.group.applicable,
+            });
+      const diagnostics = stableDiagnostics([
+        ...entries.flatMap(({ diagnostics: entryDiagnostics }) => (
+          entryDiagnostics.map(({ code }) => code)
+        )),
+        ...(implementationProjection?.group.diagnostics ?? []).map(({ code }) => (
+          cardDiagnosticCode(code)
+        )),
+      ]);
       return Object.freeze({
         kind: 'component',
         id: component.id,
         version: binding.coreVersion,
         required: component.required,
-        enabled: deriveNodeEnabled(entries),
+        enabled: implementation === null
+          ? deriveNodeEnabled(entries)
+          : implementation.selection === 'selected'
+            ? true
+            : implementation.selection === 'alternative' ? false : null,
+        implementation,
         entries,
-        diagnostics: stableDiagnostics(entries.flatMap(({ diagnostics }) => (
-          diagnostics.map(({ code }) => code)
-        ))),
+        diagnostics,
       });
     }));
 }
@@ -352,6 +411,7 @@ function verifiedPackageEntries(
         enabled,
         defaultEnabled: definition.defaultEnabled,
         bindingStatus: 'recognized',
+        implementationPeerEntryId: null,
         diagnostics: stableDiagnostics(entryDiagnostics),
       });
     }));
@@ -380,6 +440,7 @@ function unverifiedPackageEntries(
       bindingStatus: recognition.status === 'withdrawn'
         ? 'unverified-withdrawn'
         : 'unverified',
+      implementationPeerEntryId: null,
       diagnostics: Object.freeze([]),
     });
   }));

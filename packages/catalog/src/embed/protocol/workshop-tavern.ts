@@ -5,6 +5,10 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { EMBED_THEMES } from './embed-theme';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
+import { workshopDymodDisplayLabelSchemaV1 } from './workshop-dymod/text-contracts';
+
+export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
 // This protocol is the stable browser boundary shared by Workshop and Scripts.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
@@ -258,6 +262,9 @@ const workshopTavernRegexObservableContentSchemaV1 =
     enabled: true,
   });
 
+export const WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS =
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
+
 export const workshopTavernObservableEntrySchemaV1 =
   z.discriminatedUnion('kind', [
     z.strictObject({
@@ -407,6 +414,28 @@ export type WorkshopTavernEnvironmentV1 = z.infer<
   typeof workshopTavernEnvironmentSchemaV1
 >;
 
+const workshopTavernLedgerInventoryEntrySchemaV1 = z.strictObject({
+  entryId: boundedIdentifierSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+  regexId: lowercaseUuidV4Schema.optional(),
+  displayName: workshopDymodDisplayLabelSchemaV1.optional(),
+}).superRefine((entry, context) => {
+  if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['regexId'],
+      message: 'Only Regex inventory entries carry regexId',
+    });
+  }
+  if (entry.kind !== 'character' && entry.displayName !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['displayName'],
+      message: 'Only Character inventory entries carry displayName',
+    });
+  }
+});
+
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
   revision: positiveSafeIntegerSchema,
@@ -417,11 +446,8 @@ export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
     version: boundedIdentifierSchema,
     artifactSha256: lowercaseSha256Schema,
     releaseDocumentSha256: lowercaseSha256Schema,
-    entries: z.array(z.strictObject({
-      entryId: boundedIdentifierSchema,
-      kind: z.enum(['worldbook', 'character', 'regex']),
-      regexId: lowercaseUuidV4Schema.optional(),
-    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    entries: z.array(workshopTavernLedgerInventoryEntrySchemaV1)
+      .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
 
@@ -490,14 +516,33 @@ export function decodeWorkshopTavernSnapshotBytesV1(
   return snapshot;
 }
 
+const workshopTavernPlanInventoryEntrySchemaV1 = z.strictObject({
+  entryId: boundedIdentifierSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+  enabled: z.boolean(),
+  regexId: lowercaseUuidV4Schema.optional(),
+  displayName: workshopDymodDisplayLabelSchemaV1.optional(),
+}).superRefine((entry, context) => {
+  if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['regexId'],
+      message: 'Only Regex inventory entries carry regexId',
+    });
+  }
+  if ((entry.kind === 'character') !== (entry.displayName !== undefined)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['displayName'],
+      message: 'Plan Character entries must exclusively carry displayName',
+    });
+  }
+});
+
 export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
-  entries: z.array(z.strictObject({
-    entryId: boundedIdentifierSchema,
-    kind: z.enum(['worldbook', 'character', 'regex']),
-    enabled: z.boolean(),
-    regexId: lowercaseUuidV4Schema.optional(),
-  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  entries: z.array(workshopTavernPlanInventoryEntrySchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
 const workshopTavernWorldbookPlanEntrySchemaV1 = z.strictObject({
@@ -512,6 +557,78 @@ const workshopTavernRegexPlanEntrySchemaV1 = z.strictObject({
   regex: workshopTavernRegexSchemaV1,
 });
 
+export const workshopTavernBuiltinRegexReplacementSchemaV1 = z.strictObject({
+  sourceComponentId: z.enum([
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+  ]).nullable(),
+  targetComponentId: z.enum([
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+  ]),
+  members: z.array(z.strictObject({
+    sourceId: opaqueIdSchema,
+    sourceEntryId: boundedIdentifierSchema,
+    targetEntryId: boundedIdentifierSchema,
+    sourceIdentity: z.strictObject({
+      id: lowercaseUuidV4Schema,
+      scriptName: z.string().min(1).max(1_024),
+    }),
+    initialContent: workshopTavernRegexObservableContentSchemaV1,
+    targetContent: workshopTavernRegexObservableContentSchemaV1,
+  })).length(8),
+}).superRefine((replacement, context) => {
+  if (replacement.sourceComponentId === replacement.targetComponentId) {
+    context.addIssue({
+      code: 'custom',
+      path: ['targetComponentId'],
+      message: 'Built-in Regex replacement must switch implementation',
+    });
+  }
+  const sourceIds = new Set<string>();
+  const regexIds = new Set<string>();
+  const scriptNames = new Set<string>();
+  for (const [index, member] of replacement.members.entries()) {
+    const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index];
+    if (!reviewed) {
+      context.addIssue({
+        code: 'custom',
+        path: ['members', index],
+        message: 'Built-in Regex replacement has an unexpected member',
+      });
+      continue;
+    }
+    const expectedTargetEntryId = replacement.targetComponentId
+      === WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy
+      ? reviewed.sourceEntryId
+      : reviewed.generatedEntryId;
+    if (
+      member.sourceEntryId !== reviewed.sourceEntryId
+      || member.targetEntryId !== expectedTargetEntryId
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['members', index, 'sourceEntryId'],
+        message: 'Built-in Regex replacement must use the reviewed relation',
+      });
+    }
+    for (const [set, value, path] of [
+      [sourceIds, member.sourceId, 'sourceId'],
+      [regexIds, member.sourceIdentity.id, 'sourceIdentity.id'],
+      [scriptNames, member.sourceIdentity.scriptName, 'sourceIdentity.scriptName'],
+    ] as const) {
+      if (set.has(value)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['members', index, ...path.split('.')],
+          message: 'Built-in Regex replacement identities must be unique',
+        });
+      }
+      set.add(value);
+    }
+  }
+});
+
 export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
   registry: workshopTavernRegistryIdentitySchemaV1,
@@ -521,6 +638,9 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   regexes: z.array(workshopTavernRegexPlanEntrySchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  builtinRegexReplacements: z.array(
+    workshopTavernBuiltinRegexReplacementSchemaV1,
+  ).max(1),
   primarySwitches: z.array(z.strictObject({
     sourceId: opaqueIdSchema,
     enabled: z.boolean(),
@@ -765,6 +885,9 @@ export type WorkshopTavernSnapshotV1 = z.infer<
 >;
 export type WorkshopTavernApplyPlanV1 = z.infer<
   typeof workshopTavernApplyPlanSchemaV1
+>;
+export type WorkshopTavernBuiltinRegexReplacementV1 = z.infer<
+  typeof workshopTavernBuiltinRegexReplacementSchemaV1
 >;
 export type WorkshopTavernArtifactTransferV1 = z.infer<
   typeof workshopTavernArtifactTransferSchemaV1

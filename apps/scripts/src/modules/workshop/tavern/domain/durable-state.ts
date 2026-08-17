@@ -5,6 +5,9 @@ import {
   type WorkshopTavernWorldbookEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
+  workshopDymodDisplayLabelSchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -43,12 +46,20 @@ export const workshopTavernLedgerEntryInventorySchemaV1 = z.strictObject({
   entryId: boundedIdentifierSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
   regexId: lowercaseUuidV4Schema.optional(),
+  displayName: workshopDymodDisplayLabelSchemaV1.optional(),
 }).superRefine((entry, context) => {
   if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
     context.addIssue({
       code: 'custom',
       path: ['regexId'],
       message: 'Only Regex inventory entries carry regexId',
+    });
+  }
+  if (entry.kind !== 'character' && entry.displayName !== undefined) {
+    context.addIssue({
+      code: 'custom',
+      path: ['displayName'],
+      message: 'Only Character inventory entries carry displayName',
     });
   }
 });

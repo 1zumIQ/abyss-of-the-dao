@@ -14,7 +14,8 @@
     "./term-summaries": "./src/terms/generate-term-summaries.ts",
     "./term-summary-contract": "./src/terms/term-summary-contract.ts",
     "./term-summary-prompt": "./src/terms/term-summary-prompt.ts",
-    "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts"
+    "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts",
+    "./workshop-character-pools": "./src/workshop/card-manifests/character-pools.ts"
   },
   "scripts": {
     "build": "pnpm build:data",

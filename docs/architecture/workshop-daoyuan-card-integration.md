@@ -1,0 +1,275 @@
+# Workshop 与《道渊》角色卡集成设计
+
+> 状态：已实现；目标 Tavern 运行验收待完成
+>
+> 日期：2026-08-17
+>
+> 当前基线：《道渊》v5.3
+>
+> 相关规格：[`workshop-tavern-integration-v2.md`](./workshop-tavern-integration-v2.md)
+>
+> 角色卡现状：[`daoyuan-v53-character-card-runtime.md`](./daoyuan-v53-character-card-runtime.md)
+
+本文定义 Workshop Character 如何接入角色卡的八个随机人物占位符。本文不讨论
+MVU 状态栏和 Wiki 脚本。
+
+## 1. 核心设计
+
+每个受支持 core 版本在构建 CardManifest 时生成两个互斥 CardComponent：
+
+```text
+daoyuan.core @ <coreVersion>
+├─ daoyuan.regex.legacy_character_injection
+└─ daoyuan.regex.workshop_character_injection
+
+legacy_character_injection
+  conflicts with workshop_character_injection
+
+workshop_character_injection
+  conflicts with legacy_character_injection
+```
+
+两个组件都：
+
+- 继承当前 `coreVersion`，不独立发版；
+- 使用相同的 `daoyuan.core` 依赖范围；
+- 双向声明冲突。
+
+原版组件包含角色卡当前的八条静态名单 Regex：
+
+```text
+RANDOM_NPC
+RANDOM_NPC_HIGH
+RANDOM_FAIRY_LOW
+RANDOM_FAIRY_HIGH
+RANDOM_BEAUTY
+RANDOM_JUESE
+RANDOM_XUAN
+RANDOM_XIAN
+```
+
+Workshop 组件由同一版本的 CardManifest builder 生成，使用该版本的 legacy 静态
+名单和 `window.parent.workshop.characters` runtime。
+
+不采用 CardManifest 字段级 override，不增加 `buildOverrides` 或单独的恢复状态。
+
+## 2. Character package 依赖
+
+包含 Character 的 MOD/DLC 是否接入 Workshop 随机池，由发布者手动声明：
+
+```text
+<package>
+  depends on daoyuan.regex.workshop_character_injection @ <compatible range>
+```
+
+发布者声明依赖后，resolver 按普通依赖引入 Workshop inject component，并通过组件
+冲突排除原版 inject component。发布者不声明时，Character 仍可作为 package 内容
+安装，但不会自动进入角色卡随机池。
+
+Workshop 不自动扫描 package 的 Character 来补依赖，也不提供自动切换建议；
+resolver 只处理发布者已经声明的版本、依赖和冲突。
+
+## 3. CardManifest build
+
+每个受支持 core 的构建流程必须：
+
+1. 通过受评审的 source identity 精确定位八条 legacy Regex；
+2. 验证八个占位符均存在且不重复；
+3. 解析该版本的八个 legacy 静态名单；
+4. 生成原版 inject component；
+5. 生成 Workshop inject component；
+6. 写入相同 core 依赖与双向冲突；
+7. 将两套规范内容与 hash 纳入不可变 CardManifest；
+8. 任一 Regex 缺失、重复或无法解析时使构建失败。
+
+CardManifest 只需补充表达该构建结果所需的两类成员：
+
+```text
+source-backed Regex
+  └─ 绑定 source.json 中的原版条目
+
+build-generated Regex
+  └─ 显式关联对应原版条目
+  └─ 携带完整的 Workshop 版规范内容
+```
+
+两类成员各自拥有唯一的 Manifest `entryId`；关联关系由构建结果明确给出，不在
+运行时按名称相似、正文相似或数组位置推断。当前只为这八条 Regex 支持构建生成
+成员，不抽象任意内建内容生成或通用 patch 框架。
+
+两个组件 ID、受支持 core、slot 顺序和八对 source/generated `entryId` 由共享的
+`WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT` 唯一声明。CardManifest catalog integrity
+必须精确验证两组件的成员归属、core dependency、双向 conflict 和八对派生关系；
+存在第九项、替代 entryId、错误 owner 或额外 build-generated Regex 时整份目录失败。
+
+Workshop 版的 UUID、`scriptName`、`findRegex`、placement、prompt scope、
+`runOnEdit` 和其它行为字段必须与原版一致；当前只有随机池实现不同。
+
+## 4. Tavern 中的组件切换
+
+原版和 Workshop 版是同八个稳定角色 Regex 的两套实现，不是同时安装的两组
+Regex。两组并存会竞争相同占位符，也会破坏配置助手按名称控制开关的契约。
+
+```text
+原版组件生效
+  八条角色 Regex 使用 source.json 实现
+
+Workshop 组件生效
+  同八条角色 Regex 使用 CardManifest 构建实现
+```
+
+apply plan 表达“选择并物化目标 CardComponent”，不表达字段级 override。底层
+writer 可以只写两套实现间实际变化的字段，但这不进入 resolver 模型。
+
+组件切换必须保留八条 Regex 当前的 `disabled`。配置助手继续负责：
+
+- 玄天界模式启用玄天界四条、关闭仙界四条；
+- 仙界模式启用仙界四条、关闭玄天界四条。
+
+切换实现后，配置助手仍按原名称控制同一组 Regex；UUID 也保持不变。
+
+选择原版组件就是恢复目标 core 的原版实现，不增加独立“恢复角色卡源版本”动作。
+
+## 5. resolver 边界
+
+resolver 只接收普通节点关系：
+
+```text
+legacy inject component
+  depends on core
+  conflicts with workshop inject component
+
+workshop inject component
+  depends on core
+  conflicts with legacy inject component
+
+Character package
+  optionally depends on workshop inject component
+```
+
+resolver 不：
+
+- 解析 legacy Regex；
+- 扫描 package 条目类型；
+- 判断某个 Worldbook 是否是 Character；
+- 自动添加 Workshop component 依赖；
+- 生成或应用 Regex 内容；
+- 维护原版/Workshop 内容状态。
+
+## 6. Workshop Character Registry
+
+Workshop host/controller 提供固定入口：
+
+```ts
+window.parent.workshop.characters
+```
+
+Workshop 只登记 MOD/DLC 自己声明的 Character，不扫描或分类角色卡原有世界书：
+
+```ts
+type RuntimeCharacter = {
+  entryId: string;
+  displayName: string;
+};
+
+type RuntimeCharacterSeed = {
+  coreVersion: string;
+  chatId: string;
+  turn: number;
+};
+
+interface WorkshopCharacters {
+  rand(seed: RuntimeCharacterSeed): Promise<string | null>;
+  randLegacy(seed: RuntimeCharacterSeed): Promise<readonly [
+    RANDOM_NPC: string,
+    RANDOM_NPC_HIGH: string,
+    RANDOM_FAIRY_LOW: string,
+    RANDOM_FAIRY_HIGH: string,
+    RANDOM_BEAUTY: string,
+    RANDOM_JUESE: string,
+    RANDOM_XUAN: string,
+    RANDOM_XIAN: string,
+  ] | null>;
+}
+```
+
+静态 legacy pools 随 CardManifest/core 版本确定；当前配置中已安装且启用的
+Workshop Character 动态加入所有 legacy slot。Workshop Character 暂不增加
+realm、tier 或 beauty eligibility 元数据。
+
+Character `displayName` 必须与签名 ReleaseDocument 中的 Character 内容精确一致后才
+能写入 durable ledger。相同 release 只有在现有 ledger 已保存同一名称时才可免传 artifact；
+旧 ledger 缺名或名称不同必须重新传输并验证 ReleaseDocument，不能信任 iframe plan
+单独提供的字符串。ReleaseDocument、session plan、ledger 与 runtime 共用同一名称 schema。
+
+`rand()` 从全部候选的去重并集中抽取；`randLegacy()` 返回八个 slot，并保证同一批
+可见姓名不重复。两者都以 `coreVersion + chatId + turn + 候选快照` 作为确定性输入；
+Workshop 版 Regex 从提示词模板生成期的 `chatId` 和 `lastMessageId` 传入 seed，因此
+同一聊天楼层的普通生成、regenerate 和 swipe 固定使用同一批角色，不依赖 Regex 调用
+顺序、wall clock 或 generation event 缓存。候选不足时整体返回 `null`，不能无限重试。
+
+SillyTavern 的 Tavern Regex 先于提示词模板处理，目标提示词模板又在生成期暴露
+`chatId`、`lastMessageId` 并支持 async EJS；这些事实足以确定构建契约。真实目标
+Tavern 仍须用 Prompt Inspector 回读八个 slot，作为 Scripts 发布前运行证据。
+
+## 7. 本地识别与预览
+
+LocalSnapshot 先通过原版 SourceBinding 的 UUID 与 `scriptName` 定位八条角色
+Regex，再比较 CardManifest 中两套规范内容：
+
+- 八条全部匹配原版：当前实现为原版组件；
+- 八条全部匹配 Workshop 版：当前实现为 Workshop 组件；
+- 混合或自定义，但八个物理 locator 仍唯一且正文、开关均可观测：当前实现未可靠
+  识别；只有用户显式选择目标组件后才形成可应用 repair；
+- 缺失、重复、定位矛盾或内容/开关不可观测：当前实现未可靠识别且不可应用。
+
+`disabled` 是运行配置，不参与两套实现的身份判断。命中一套实现时，另一组件是
+未选择的替代实现，不应因为 Tavern 中不存在第二组 Regex 而产生缺失诊断。
+
+未可靠识别时保留实际内容并显示阻断诊断。可应用的 mixed/custom 组在用户显式选择
+目标后，以 `sourceComponentId: null` 表示“不伪称当前属于任一组件”，并整体 supersede
+同一组诊断；missing/duplicate 等 non-applicable 状态不能生成选择意图。用户确认包含
+组件替换的方案后，统一差异视图显示组件变化，并可展开查看八条 Regex 的内容差异。
+
+## 8. Tavern apply
+
+应用组件替换时必须：
+
+- 命中精确 CardManifest；
+- 唯一定位八条目标 Regex；
+- 以八条 Regex 作为同一个组件替换意图；
+- 对每项携带共享契约限定的 source/target `entryId`、物理 UUID/名称、初始正文与目标正文；
+- 保留 apply 前最新且已验证的 `disabled`；
+- 写入后回读并确认八条均属于目标实现；
+- 角色、Regex 列表或目标内容漂移时，在首次写入前整案失败；
+- 不为内建 Regex 建立 package ledger ownership。
+
+如果 Tavern API 只能整组写入角色 Regex，controller 必须从 preflight 后的最新完整
+列表生成写入值，并原样保留所有无关 Regex；不得用陈旧 snapshot 覆盖配置助手的
+并发开关变化。
+
+## 9. 决策记录
+
+| ID | 决策 | 状态 | 当前结论 |
+| --- | --- | --- | --- |
+| DYI-001 | Workshop 是否识别上游人物 | 已确认 | 不识别，只理解 MOD/DLC Character |
+| DYI-002 | inject 组件 | 已确认 | 每个 core 构建原版与 Workshop 两个组件 |
+| DYI-003 | 组件关系 | 已确认 | 同步依赖 core，并互相冲突 |
+| DYI-004 | Character package 依赖 | 已确认 | 由 MOD/DLC 发布者手动声明 |
+| DYI-005 | resolver 职责 | 已确认 | 只处理已声明的依赖和冲突 |
+| DYI-006 | CardManifest 内容 | 已实现 | source-backed/build-generated 最终态只允许共享契约锁定的八对关系，不使用 override |
+| DYI-007 | 配置助手职责 | 已确认 | 继续管理八条 Regex 的 `disabled` |
+| DYI-008 | 恢复语义 | 已确认 | 选择原版组件即恢复原版实现 |
+| DYI-009 | legacy pools | 已确认 | 每个 core 静态构建，Workshop Character 动态加入 |
+| DYI-010 | prompt batch 边界 | 已实现，本地 fixture 通过；目标运行证据待实测 | `coreVersion + chatId + lastMessageId` 确定同楼层批次，八个 slot 不重复 |
+
+## 10. 不采用的方案
+
+- 自动识别“包含 Character 的 package”并补依赖；
+- 首次安装 Character 时建议或自动切换 Workshop 随机池；
+- 让 resolver 根据条目内容推断依赖或组件选择；
+- CardManifest 顶层 `buildOverrides` 或字段级 source/override/custom 状态；
+- 同时安装两组竞争相同占位符的 Regex；
+- 扫描角色卡世界书来识别上游 Character；
+- 给 Workshop Character 增加玄天界/仙界等适配字段；
+- 为内建 inject component 建立 package ledger ownership。

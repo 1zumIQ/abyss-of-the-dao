@@ -49,6 +49,7 @@ function fixture() {
     entries: [{
       entryId: 'daoyuan.worldbook.mvu_update',
       kind: 'worldbook',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding,
     }],

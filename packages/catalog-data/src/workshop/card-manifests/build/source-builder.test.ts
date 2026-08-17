@@ -146,6 +146,7 @@ const fullSourcePlan: CardManifestSourcePlan = {
     {
       entryId: 'daoyuan.worldbook.mvu_update',
       kind: 'worldbook',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'worldbook',
         sourceId: 227,
@@ -155,6 +156,7 @@ const fullSourcePlan: CardManifestSourcePlan = {
     {
       entryId: 'daoyuan.regex.mvu_statusbar',
       kind: 'regex',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'regex',
         sourceId: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
@@ -244,6 +246,9 @@ describe('CardManifest source builder', () => {
 
   it('hashes the full loose source record with JCS rather than a known-field projection', () => {
     const baseline = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
+    const baselineEntries = baseline.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
     const changedObservableField = structuredClone(fullSourceFixture);
     changedObservableField.data.character_book.entries[0]!.content = 'changed protocol';
     const changedUnobservableField = structuredClone(fullSourceFixture);
@@ -256,9 +261,9 @@ describe('CardManifest source builder', () => {
       Object.entries(originalEntry).reverse(),
     ) as typeof originalEntry;
 
-    const originalHash = baseline.data.entries[0]!.sourceBinding.contentHash;
+    const originalHash = baselineEntries[0]!.sourceBinding.contentHash;
     const originalObservableHash =
-      baseline.data.entries[0]!.sourceBinding.tavernObservableHash;
+      baselineEntries[0]!.sourceBinding.tavernObservableHash;
     const originalSourceHash = baseline.data.source.contentHash;
     const changedObservable = buildCardManifestFromSource(
       changedObservableField,
@@ -272,17 +277,26 @@ describe('CardManifest source builder', () => {
       reorderedFields,
       fullSourcePlan,
     );
+    const changedObservableEntries = changedObservable.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
+    const changedUnobservableEntries = changedUnobservable.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
+    const reorderedEntries = reordered.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
 
-    expect(changedObservable.data.entries[0]!.sourceBinding.contentHash)
+    expect(changedObservableEntries[0]!.sourceBinding.contentHash)
       .not.toBe(originalHash);
-    expect(changedObservable.data.entries[0]!.sourceBinding.tavernObservableHash)
+    expect(changedObservableEntries[0]!.sourceBinding.tavernObservableHash)
       .not.toBe(originalObservableHash);
     expect(changedObservable.data.source.contentHash).not.toBe(originalSourceHash);
-    expect(changedUnobservable.data.entries[0]!.sourceBinding.contentHash)
+    expect(changedUnobservableEntries[0]!.sourceBinding.contentHash)
       .not.toBe(originalHash);
-    expect(changedUnobservable.data.entries[0]!.sourceBinding.tavernObservableHash)
+    expect(changedUnobservableEntries[0]!.sourceBinding.tavernObservableHash)
       .toBe(originalObservableHash);
-    expect(reordered.data.entries[0]!.sourceBinding.contentHash).toBe(originalHash);
+    expect(reorderedEntries[0]!.sourceBinding.contentHash).toBe(originalHash);
     expect(reordered.data.source.contentHash).toBe(originalSourceHash);
   });
 
@@ -307,6 +321,7 @@ describe('CardManifest source builder', () => {
     const secondMapping = {
       entryId: 'daoyuan.worldbook.second',
       kind: 'worldbook',
+      provenance: 'source-backed',
       sourceLocator: {
         sourceType: 'worldbook',
         sourceId: 228,
@@ -409,12 +424,15 @@ describe('CardManifest source builder', () => {
       V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE,
     );
 
-    expect(built.data.entries.map(({ sourceBinding }) => sourceBinding.contentHash)).toEqual([
+    const sourceEntries = built.data.entries.filter(
+      (entry) => entry.provenance === 'source-backed',
+    );
+    expect(sourceEntries.map(({ sourceBinding }) => sourceBinding.contentHash)).toEqual([
       'sha256:05400ead5763d7cac363c1f92582a3ec001789f42cf72b935ae32ee1dacfa7ca',
       'sha256:8d590313e5690b3e427fbf41787d0ff6caa9c1348b6a491919429c2a099c2c21',
       'sha256:513152a92ed218861741906bf331cf405a371eeb014940f9bf691fc2b24dfc37',
     ]);
-    expect(built.data.entries.map(
+    expect(sourceEntries.map(
       ({ sourceBinding }) => sourceBinding.tavernObservableHash,
     )).toEqual([
       'sha256:87bbdb62b17751ed9520598f2bbcabcca0e8b1831d86894b56ae759c1c0129f3',

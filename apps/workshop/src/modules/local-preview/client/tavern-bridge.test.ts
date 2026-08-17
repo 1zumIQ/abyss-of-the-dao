@@ -177,6 +177,7 @@ function plan(): WorkshopTavernApplyPlanV1 {
     }],
     worldbookEntries: [],
     regexes: [],
+    builtinRegexReplacements: [],
     primarySwitches: [],
   };
 }

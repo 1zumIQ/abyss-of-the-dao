@@ -10,6 +10,9 @@ vi.mock('@/modules/registry/domain', async (importOriginal) => {
 });
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
@@ -175,7 +178,7 @@ function resolver(packages: readonly PackageFixture[], options: Readonly<{
 }
 
 describe('local PubGrub resolver adapter', () => {
-  it('resolves the exact v5.3 component graph when every component participates', async () => {
+  it('resolves the exact v5.3 graph with one Regex implementation selected', async () => {
     const manifest = await loadPublishedCardManifest('5.3.0');
     const registryIndex = deepFreezeLocalPreviewValue({
       sourceSchemaVersion: 2,
@@ -204,7 +207,9 @@ describe('local PubGrub resolver adapter', () => {
       components: manifest.components.map((component) => ({
         componentId: component.id,
         version: manifest.coreVersion,
-        enabled: true,
+        enabled: component.id !== (
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
+        ),
       })),
       packages: [],
       hardExclusions: [],

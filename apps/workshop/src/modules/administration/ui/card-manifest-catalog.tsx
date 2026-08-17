@@ -175,7 +175,11 @@ export function CardManifestCatalog({
                     {component.entries.map((entry) => (
                       <li className="c-admin-entry" key={entry.entryId}>
                         <div className="c-admin-entry__head">
-                          <strong>{entry.sourceBinding.sourceName}</strong>
+                          <strong>
+                            {entry.provenance === 'source-backed'
+                              ? entry.sourceBinding.sourceName
+                              : entry.targetIdentity.scriptName}
+                          </strong>
                           <Badge variant="outline">
                             {entry.defaultEnabled ? '默认启用' : '默认关闭'}
                           </Badge>
@@ -185,14 +189,22 @@ export function CardManifestCatalog({
                           {' · '}
                           {entry.kind}
                           {' · '}
-                          源 {String(entry.sourceBinding.sourceId)}
+                          {entry.provenance === 'source-backed'
+                            ? `源 ${String(entry.sourceBinding.sourceId)}`
+                            : `构建自 ${entry.derivedFromEntryId}`}
                         </p>
-                        <p
-                          className="c-admin-entry__hash c-mono c-truncate"
-                          title={entry.sourceBinding.contentHash}
-                        >
-                          校验值 {entry.sourceBinding.contentHash}
-                        </p>
+                        {entry.provenance === 'source-backed' ? (
+                          <p
+                            className="c-admin-entry__hash c-mono c-truncate"
+                            title={entry.sourceBinding.contentHash}
+                          >
+                            校验值 {entry.sourceBinding.contentHash}
+                          </p>
+                        ) : (
+                          <p className="c-admin-entry__hash c-mono c-truncate">
+                            目标 {entry.targetIdentity.id}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>

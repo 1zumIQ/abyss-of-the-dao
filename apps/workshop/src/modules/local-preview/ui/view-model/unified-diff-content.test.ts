@@ -71,6 +71,81 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
 }
 
 describe('local preview unified content diff', () => {
+  it('presents one component replacement with expandable Regex content changes', () => {
+    const diff = createLocalPreviewUnifiedDiffViewModelV1({
+      diff: {
+        nodes: [{
+          kind: 'component',
+          id: 'daoyuan.regex.workshop_character_injection',
+          change: 'unchanged',
+          beforeVersion: '5.2.0',
+          afterVersion: '5.2.0',
+          beforeEnabled: false,
+          afterEnabled: true,
+          enabledChanged: true,
+          hardPinned: false,
+          hardExcluded: false,
+          provenance: null,
+          replacementFromId: 'daoyuan.regex.legacy_character_injection',
+          replacementToId: null,
+          entries: [{
+            entryId: 'daoyuan.regex.pool_1.workshop',
+            beforeEntryId: 'daoyuan.regex.pool_1',
+            kind: 'regex',
+            change: 'content-changed',
+            beforeEnabled: false,
+            afterEnabled: false,
+            beforeDefaultEnabled: false,
+            afterDefaultEnabled: false,
+          }],
+        }, {
+          kind: 'component',
+          id: 'daoyuan.regex.legacy_character_injection',
+          change: 'unchanged',
+          beforeVersion: '5.2.0',
+          afterVersion: '5.2.0',
+          beforeEnabled: true,
+          afterEnabled: false,
+          enabledChanged: true,
+          hardPinned: false,
+          hardExcluded: false,
+          provenance: null,
+          replacementFromId: null,
+          replacementToId: 'daoyuan.regex.workshop_character_injection',
+          entries: [],
+        }],
+        summary: {
+          addedNodes: 0,
+          removedNodes: 0,
+          versionChangedNodes: 0,
+          enabledChangedNodes: 2,
+          changedEntries: 1,
+        },
+      },
+    });
+
+    expect(diff.groups).toMatchObject([{
+      groupId: 'settings-changed',
+      items: [{
+        ownerId: 'daoyuan.regex.workshop_character_injection',
+        statusLabel: expect.stringContaining(
+          'daoyuan.regex.legacy_character_injection',
+        ),
+        entryGroups: [{
+          groupId: 'content-changed',
+          items: [{
+            entryId: 'daoyuan.regex.pool_1.workshop',
+            componentReplacement: true,
+          }],
+        }],
+      }],
+    }]);
+    expect(diff.summary).toMatchObject({
+      changedNodes: 1,
+      changedEntries: 1,
+    });
+  });
+
   it('shows a content restore as one unified entry adjustment', () => {
     const diff = createLocalPreviewUnifiedDiffViewModelV1({
       diff: unchangedDiff(),

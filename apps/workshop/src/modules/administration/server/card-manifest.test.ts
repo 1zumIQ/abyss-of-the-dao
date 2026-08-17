@@ -16,9 +16,10 @@ describe('CardManifest administration projector', () => {
     );
     expect(selected).toBeDefined();
     if (!selected) throw new Error('Expected the published v5.1.0 CardManifest');
-    expect(selected.manifest.entries.some(
-      ({ sourceBinding }) => sourceBinding.tavernObservableHash !== undefined,
-    )).toBe(true);
+    expect(selected.manifest.entries.some((entry) => (
+      entry.provenance === 'source-backed'
+      && entry.sourceBinding.tavernObservableHash !== undefined
+    ))).toBe(true);
 
     const projected = projectCardManifestAdministrationView(
       selected,
@@ -29,8 +30,32 @@ describe('CardManifest administration projector', () => {
     expect(projected.selected.components.length).toBeGreaterThan(0);
     for (const component of projected.selected.components) {
       for (const entry of component.entries) {
-        expect(entry.sourceBinding).not.toHaveProperty('tavernObservableHash');
+        if (entry.provenance === 'source-backed') {
+          expect(entry.sourceBinding).not.toHaveProperty('tavernObservableHash');
+        }
       }
     }
+  });
+
+  it('projects generated Regex provenance without a fictional source binding', async () => {
+    const snapshots = await Promise.all(
+      publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+    );
+    const selected = snapshots.find(
+      ({ manifest }) => manifest.coreVersion === '5.3.0',
+    );
+    expect(selected).toBeDefined();
+    if (!selected) throw new Error('Expected the published v5.3.0 CardManifest');
+
+    const projected = projectCardManifestAdministrationView(selected, snapshots);
+    const generated = projected.selected.components.flatMap(
+      ({ entries }) => entries,
+    ).find((entry) => entry.provenance === 'build-generated');
+
+    expect(generated).toMatchObject({
+      provenance: 'build-generated',
+      kind: 'regex',
+    });
+    expect(generated).not.toHaveProperty('sourceBinding');
   });
 });

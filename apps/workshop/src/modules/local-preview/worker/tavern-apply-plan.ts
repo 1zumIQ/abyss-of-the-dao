@@ -1,6 +1,9 @@
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  projectWorkshopTavernRegexObservableV1,
   formatWorkshopManagedEntryMarkerV1,
   workshopTavernApplyPlanSchemaV1,
+  type WorkshopTavernBuiltinRegexReplacementV1,
   type WorkshopTavernApplyPlanV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -16,6 +19,7 @@ import type {
   InstalledPackageRecognitionV1,
   LocalCardManifestBindingV1,
   LocalPreviewProposalStateV1,
+  LocalRegexImplementationGroupBindingV1,
   LocalSnapshotV1,
 } from '@/modules/local-preview/domain';
 import type {
@@ -48,6 +52,7 @@ function releaseKey(packageId: string, version: string): string {
 function installationReleaseIsUnchanged(
   input: TavernPlanInput,
   release: WorkshopTavernApplyPlanV1['packages'][number]['release'],
+  proposedEntries: WorkshopTavernApplyPlanV1['packages'][number]['entries'],
 ): boolean {
   const installed = input.snapshot.tavern?.installation?.packages.find(
     (candidate) => (
@@ -55,9 +60,22 @@ function installationReleaseIsUnchanged(
       && candidate.version === release.version
     ),
   );
-  return installed !== undefined
-    && installed.artifactSha256 === release.artifact.sha256
-    && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
+  if (
+    installed === undefined
+    || installed.artifactSha256 !== release.artifact.sha256
+    || installed.releaseDocumentSha256 !== release.releaseDocumentSha256
+  ) {
+    return false;
+  }
+  return proposedEntries.every((entry) => {
+    if (entry.kind !== 'character') return true;
+    const installedEntries = installed.entries.filter(
+      ({ entryId }) => entryId === entry.entryId,
+    );
+    return installedEntries.length === 1
+      && installedEntries[0]?.kind === 'character'
+      && installedEntries[0].displayName === entry.displayName;
+  });
 }
 
 function currentRegexIds(input: TavernPlanInput): ReadonlyMap<string, string> {
@@ -84,6 +102,201 @@ function currentRegexIds(input: TavernPlanInput): ReadonlyMap<string, string> {
     }
   }
   return ids;
+}
+
+function hasExactMembers(
+  actual: readonly string[],
+  expected: readonly string[],
+): boolean {
+  return actual.length === expected.length
+    && new Set(actual).size === expected.length
+    && expected.every((entryId) => actual.includes(entryId));
+}
+
+function assertReviewedRegexImplementation(
+  input: TavernPlanInput,
+  group: LocalRegexImplementationGroupBindingV1,
+): void {
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const definitions = new Map(input.binding.status === 'exact'
+    ? input.binding.manifest.entries.map((entry) => [entry.entryId, entry] as const)
+    : []);
+  const sourceComponent = input.binding.status === 'exact'
+    ? input.binding.manifest.components.find(
+        ({ id }) => id === reviewed.componentIds.legacy,
+      )
+    : undefined;
+  const targetComponent = input.binding.status === 'exact'
+    ? input.binding.manifest.components.find(
+        ({ id }) => id === reviewed.componentIds.workshop,
+      )
+    : undefined;
+  const generatedDefinitions = input.binding.status === 'exact'
+    ? input.binding.manifest.entries.filter(
+        ({ provenance }) => provenance === 'build-generated',
+      )
+    : [];
+  const sourceEntryIds = reviewed.members.map(({ sourceEntryId }) => sourceEntryId);
+  const generatedEntryIds = reviewed.members.map(
+    ({ generatedEntryId }) => generatedEntryId,
+  );
+  const owners = new Map<string, string[]>();
+  if (input.binding.status === 'exact') {
+    for (const component of input.binding.manifest.components) {
+      for (const entryId of component.memberEntryIds) {
+        const entryOwners = owners.get(entryId) ?? [];
+        entryOwners.push(component.id);
+        owners.set(entryId, entryOwners);
+      }
+    }
+  }
+  const valid = group.sourceComponentId === reviewed.componentIds.legacy
+    && group.generatedComponentId === reviewed.componentIds.workshop
+    && (
+      group.selectedComponentId === null
+      || group.selectedComponentId === reviewed.componentIds.legacy
+      || group.selectedComponentId === reviewed.componentIds.workshop
+    )
+    && group.members.length === reviewed.members.length
+    && sourceComponent !== undefined
+    && targetComponent !== undefined
+    && hasExactMembers(sourceComponent.memberEntryIds, sourceEntryIds)
+    && hasExactMembers(targetComponent.memberEntryIds, generatedEntryIds)
+    && hasExactMembers(
+      generatedDefinitions.map(({ entryId }) => entryId),
+      generatedEntryIds,
+    )
+    && reviewed.members.every((relation, index) => {
+      const source = definitions.get(relation.sourceEntryId);
+      const generated = definitions.get(relation.generatedEntryId);
+      const member = group.members[index];
+      return source?.provenance === 'source-backed'
+        && source.kind === 'regex'
+        && source.tavernRegex !== undefined
+        && generated?.provenance === 'build-generated'
+        && generated.derivedFromEntryId === relation.sourceEntryId
+        && member?.sourceEntryId === relation.sourceEntryId
+        && member.generatedEntryId === relation.generatedEntryId
+        && owners.get(relation.sourceEntryId)?.length === 1
+        && owners.get(relation.sourceEntryId)?.[0]
+          === reviewed.componentIds.legacy
+        && owners.get(relation.generatedEntryId)?.length === 1
+        && owners.get(relation.generatedEntryId)?.[0]
+          === reviewed.componentIds.workshop;
+    });
+  if (!valid) {
+    throw new TypeError('Workshop Tavern Regex implementation is not reviewed');
+  }
+}
+
+function builtinRegexReplacements(
+  input: TavernPlanInput,
+  installedRegexIds: ReadonlyMap<string, string>,
+): readonly WorkshopTavernBuiltinRegexReplacementV1[] {
+  if (input.binding.status !== 'exact') {
+    throw new TypeError('Workshop Tavern CardManifest binding is unavailable');
+  }
+  const tavern = input.snapshot.tavern;
+  if (tavern === null) {
+    if ((input.binding.regexImplementationGroups ?? []).length > 0) {
+      throw new TypeError('Workshop Tavern Regex sources are unavailable');
+    }
+    return Object.freeze([]);
+  }
+  const definitions = new Map(input.binding.manifest.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const proposalComponents = new Map(input.proposal.components.map((component) => (
+    [component.id, component] as const
+  )));
+  const packageRegexIds = new Set(installedRegexIds.values());
+  const replacements: WorkshopTavernBuiltinRegexReplacementV1[] = [];
+  const groups = input.binding.regexImplementationGroups ?? [];
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const hasImplementationSurface = input.binding.manifest.entries.some(
+    ({ provenance }) => provenance === 'build-generated',
+  ) || input.binding.manifest.components.some(({ id }) => (
+    id === reviewed.componentIds.legacy || id === reviewed.componentIds.workshop
+  ));
+  if (
+    (hasImplementationSurface && groups.length !== 1)
+    || (!hasImplementationSurface && groups.length !== 0)
+  ) {
+    throw new TypeError('Workshop Tavern Regex implementation group is incomplete');
+  }
+
+  for (const group of groups) {
+    assertReviewedRegexImplementation(input, group);
+    const sourceProposal = proposalComponents.get(group.sourceComponentId);
+    const generatedProposal = proposalComponents.get(group.generatedComponentId);
+    const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
+      component?.implementation?.selection === 'selected'
+    ));
+    if (selectedTargets.length !== 1) {
+      throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
+    }
+    const targetComponent = selectedTargets[0]!;
+    if (group.selectedComponentId === targetComponent.id) continue;
+    if (!group.applicable || group.members.length !== 8) {
+      throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
+    }
+
+    const targetUsesSource = targetComponent.id === group.sourceComponentId;
+    const members = group.members.map((member) => {
+      const sourceDefinition = definitions.get(member.sourceEntryId);
+      const targetDefinition = definitions.get(
+        targetUsesSource ? member.sourceEntryId : member.generatedEntryId,
+      );
+      const projection = member.sourceIndex === null
+        ? undefined
+        : input.snapshot.projection.regexes[member.sourceIndex];
+      const source = member.sourceIndex === null
+        ? undefined
+        : tavern.regexSources[member.sourceIndex];
+      if (
+        sourceDefinition?.provenance !== 'source-backed'
+        || sourceDefinition.kind !== 'regex'
+        || sourceDefinition.tavernRegex === undefined
+        || targetDefinition?.kind !== 'regex'
+        || targetDefinition.tavernRegex === undefined
+        || !projection?.locator
+        || !source
+        || member.currentContent === null
+        || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
+        || projection.locator.sourceName !== sourceDefinition.sourceBinding.sourceName
+        || packageRegexIds.has(projection.locator.sourceId)
+      ) {
+        throw new TypeError('Workshop Tavern Regex replacement member is not exact');
+      }
+      const targetObservable = projectWorkshopTavernRegexObservableV1(
+        targetDefinition.tavernRegex,
+      );
+      if (targetObservable.kind !== 'regex') {
+        throw new TypeError('Workshop Tavern Regex target projection is invalid');
+      }
+      return {
+        sourceId: source.sourceId,
+        sourceEntryId: member.sourceEntryId,
+        targetEntryId: targetUsesSource
+          ? member.sourceEntryId
+          : member.generatedEntryId,
+        sourceIdentity: {
+          id: projection.locator.sourceId,
+          scriptName: projection.locator.sourceName,
+        },
+        initialContent: member.currentContent,
+        targetContent: targetObservable.content,
+      };
+    });
+    replacements.push({
+      sourceComponentId: group.selectedComponentId as
+        WorkshopTavernBuiltinRegexReplacementV1['sourceComponentId'],
+      targetComponentId: targetComponent.id as
+        WorkshopTavernBuiltinRegexReplacementV1['targetComponentId'],
+      members,
+    });
+  }
+  return Object.freeze(replacements);
 }
 
 /**
@@ -196,7 +409,14 @@ export function createWorkshopTavernApplyPlanDraft(
           ),
         });
       } else {
-        packageEntries.push({ entryId, kind: definition.type, enabled });
+        packageEntries.push(definition.type === 'character'
+          ? {
+              entryId,
+              kind: definition.type,
+              enabled,
+              displayName: definition.content.displayName,
+            }
+          : { entryId, kind: definition.type, enabled });
         const source = definition.type === 'character'
           ? definition.content.worldbook
           : definition.content;
@@ -218,7 +438,7 @@ export function createWorkshopTavernApplyPlanDraft(
       throw new TypeError('Workshop Tavern package inventory is not exact');
     }
     packages.push({ release, entries: packageEntries });
-    if (!installationReleaseIsUnchanged(input, release)) {
+    if (!installationReleaseIsUnchanged(input, release, packageEntries)) {
       releaseDocuments.push({
         release,
         bytes: hydrated.canonicalBytes,
@@ -244,6 +464,7 @@ export function createWorkshopTavernApplyPlanDraft(
         (candidate) => candidate.entryId === entryId,
       );
       const enabled = enabledByEntryId.get(entryId);
+      if (binding?.implementation !== undefined) continue;
       if (
         !binding
         || binding.kind === 'regex'
@@ -284,6 +505,7 @@ export function createWorkshopTavernApplyPlanDraft(
     packages,
     worldbookEntries,
     regexes,
+    builtinRegexReplacements: builtinRegexReplacements(input, installedRegexIds),
     primarySwitches,
   });
 

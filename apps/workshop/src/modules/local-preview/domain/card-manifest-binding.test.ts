@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernObservableHashPayloadV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
+  canonicalizeJson,
+  type CardManifestDataV2,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
@@ -70,6 +74,7 @@ function createManifest(options: Readonly<{
     entries: [{
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'worldbook',
@@ -80,12 +85,32 @@ function createManifest(options: Readonly<{
     }, {
       entryId: 'daoyuan.regex.core_filter',
       kind: 'regex',
+      provenance: 'source-backed',
       defaultEnabled: true,
       sourceBinding: {
         sourceType: 'regex',
         sourceId: regexId,
         sourceName: 'Core Regex',
         contentHash: regexHash,
+      },
+      tavernRegex: {
+        id: regexId,
+        scriptName: 'Core Regex',
+        enabled: true,
+        findRegex: 'official',
+        replaceString: '',
+        trimStrings: [],
+        source: {
+          userInput: true,
+          aiOutput: false,
+          slashCommand: false,
+          worldInfo: false,
+          reasoning: false,
+        },
+        destination: { display: true, prompt: true },
+        runOnEdit: false,
+        minDepth: null,
+        maxDepth: null,
       },
     }],
   };
@@ -219,7 +244,330 @@ function createTavernSnapshotFixture() {
   return { worldbook, regex, snapshot };
 }
 
+function poolRegex(index: number, replaceString: string, enabled = false) {
+  return {
+    id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
+    scriptName: `Random pool ${index + 1}`,
+    enabled,
+    findRegex: `RANDOM_POOL_${index + 1}`,
+    replaceString,
+    trimStrings: [],
+    source: {
+      userInput: true,
+      aiOutput: false,
+      slashCommand: false,
+      worldInfo: false,
+      reasoning: false,
+    },
+    destination: { display: false, prompt: true },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+}
+
+async function bindImplementationGroup(
+  mode: 'source' | 'generated' | 'mixed' | 'custom' | 'missing' | 'duplicate',
+  structure: 'canonical' | 'alternate' | 'ninth' | 'wrong-owner' | 'wrong-components'
+    = 'canonical',
+) {
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const sourceEntries = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+    const tavernRegex = poolRegex(index, `legacy-${index}`);
+    return {
+      entryId: reviewed.members[index]!.sourceEntryId,
+      kind: 'regex' as const,
+      provenance: 'source-backed' as const,
+      defaultEnabled: false,
+      sourceBinding: {
+        sourceType: 'regex' as const,
+        sourceId: tavernRegex.id,
+        sourceName: tavernRegex.scriptName,
+        contentHash: `sha256:${String(index + 1).repeat(64).slice(0, 64)}`,
+        tavernObservableHash: await observableHash(
+          projectWorkshopTavernRegexObservableV1(tavernRegex),
+        ),
+      },
+      tavernRegex,
+    };
+  }));
+  const generatedEntries = sourceEntries.map((source, index) => ({
+    entryId: reviewed.members[index]!.generatedEntryId,
+    kind: 'regex' as const,
+    provenance: 'build-generated' as const,
+    defaultEnabled: false,
+    derivedFromEntryId: source.entryId,
+    tavernRegex: poolRegex(index, `workshop-${index}`),
+  }));
+  let manifest: CardManifestDataV2 = {
+    coreVersion: '5.2.0',
+    source: {
+      catalogVersion: 'v52',
+      formalName: 'Pool fixture',
+      aliases: [],
+      contentHash: `sha256:${'a'.repeat(64)}`,
+    },
+    components: [{
+      id: 'daoyuan.core',
+      displayName: 'Core',
+      description: '',
+      required: true,
+      memberEntryIds: [],
+      dependencies: {},
+      conflicts: {},
+    }, {
+      id: reviewed.componentIds.legacy,
+      displayName: 'Legacy pool',
+      description: '',
+      required: false,
+      memberEntryIds: sourceEntries.map(({ entryId }) => entryId),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { [reviewed.componentIds.workshop]: '^5.2.0' },
+    }, {
+      id: reviewed.componentIds.workshop,
+      displayName: 'Workshop pool',
+      description: '',
+      required: false,
+      memberEntryIds: generatedEntries.map(({ entryId }) => entryId),
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: { [reviewed.componentIds.legacy]: '^5.2.0' },
+    }],
+    entries: [...sourceEntries, ...generatedEntries],
+  };
+  if (structure === 'alternate') {
+    const alternateSources = sourceEntries.map((entry, index) => ({
+      ...entry,
+      entryId: `daoyuan.regex.alternate_pool_${index + 1}`,
+    }));
+    const alternateGenerated = generatedEntries.map((entry, index) => ({
+      ...entry,
+      entryId: `daoyuan.regex.alternate_pool_${index + 1}.workshop`,
+      derivedFromEntryId: alternateSources[index]!.entryId,
+    }));
+    manifest = {
+      ...manifest,
+      components: manifest.components.map((component) => component.id
+        === reviewed.componentIds.legacy
+        ? { ...component, memberEntryIds: alternateSources.map(({ entryId }) => entryId) }
+        : component.id === reviewed.componentIds.workshop
+          ? {
+              ...component,
+              memberEntryIds: alternateGenerated.map(({ entryId }) => entryId),
+            }
+          : component),
+      entries: [...alternateSources, ...alternateGenerated],
+    };
+  }
+  if (structure === 'ninth') {
+    const ninthRegex = poolRegex(8, 'legacy-extra');
+    const ninthSource = {
+      ...sourceEntries[0]!,
+      entryId: 'daoyuan.regex.character_pool_extra',
+      sourceBinding: {
+        ...sourceEntries[0]!.sourceBinding,
+        sourceId: ninthRegex.id,
+        sourceName: ninthRegex.scriptName,
+      },
+      tavernRegex: ninthRegex,
+    };
+    const ninthGenerated = {
+      ...generatedEntries[0]!,
+      entryId: 'daoyuan.regex.character_pool_extra.workshop',
+      derivedFromEntryId: ninthSource.entryId,
+      tavernRegex: poolRegex(8, 'workshop-extra'),
+    };
+    manifest = {
+      ...manifest,
+      components: manifest.components.map((component) => component.id
+        === reviewed.componentIds.legacy
+        ? {
+            ...component,
+            memberEntryIds: [...component.memberEntryIds, ninthSource.entryId],
+          }
+        : component.id === reviewed.componentIds.workshop
+          ? {
+              ...component,
+              memberEntryIds: [...component.memberEntryIds, ninthGenerated.entryId],
+            }
+          : component),
+      entries: [...manifest.entries, ninthSource, ninthGenerated],
+    };
+  }
+  if (structure === 'wrong-owner') {
+    manifest = {
+      ...manifest,
+      components: manifest.components.map((component) => component.id
+        === reviewed.componentIds.legacy
+        ? { ...component, memberEntryIds: generatedEntries.map(({ entryId }) => entryId) }
+        : component.id === reviewed.componentIds.workshop
+          ? { ...component, memberEntryIds: sourceEntries.map(({ entryId }) => entryId) }
+          : component),
+    };
+  }
+  if (structure === 'wrong-components') {
+    manifest = {
+      ...manifest,
+      components: manifest.components.map((component) => component.id
+        === reviewed.componentIds.legacy
+        ? { ...component, id: 'daoyuan.regex.alternate_legacy' }
+        : component.id === reviewed.componentIds.workshop
+          ? { ...component, id: 'daoyuan.regex.alternate_workshop' }
+          : component),
+    };
+  }
+  const regexes = sourceEntries.map((source, index) => ({
+    sourceId: `regex-source-${index + 1}`,
+    managed: null,
+    regex: mode === 'source'
+      ? source.tavernRegex
+      : mode === 'generated'
+        ? generatedEntries[index]!.tavernRegex
+        : mode === 'mixed'
+          ? index % 2 === 0
+            ? source.tavernRegex
+            : generatedEntries[index]!.tavernRegex
+          : { ...source.tavernRegex, replaceString: `custom-${index}` },
+  }));
+  if (mode === 'missing') regexes.pop();
+  if (mode === 'duplicate') {
+    regexes.push({
+      sourceId: 'regex-source-duplicate',
+      managed: null,
+      regex: sourceEntries[0]!.tavernRegex,
+    });
+  }
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_pool_fixture',
+    cardName: 'Pool fixture',
+    installation: null,
+    worldbookEntries: [],
+    regexes,
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  const wire = decodeRegistryIndexWire({
+    schemaVersion: 1,
+    cardManifests: [manifest],
+    packages: [],
+  });
+  const encodedIndex = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, wire);
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
+  return bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+}
+
 describe('V1 exact local CardManifest binding', () => {
+  it.each([
+    ['source', 'source', 'daoyuan.regex.legacy_character_injection'],
+    ['generated', 'generated', 'daoyuan.regex.workshop_character_injection'],
+  ] as const)(
+    'recognizes the complete %s implementation independently of disabled switches',
+    async (mode, selection, selectedComponentId) => {
+      const result = await bindImplementationGroup(mode);
+
+      expect(result.regexImplementationGroups).toMatchObject([{
+        selection,
+        selectedComponentId,
+        applicable: true,
+        members: Array.from({ length: 8 }, () => ({ enabled: false })),
+        diagnostics: [],
+      }]);
+      expect(result.entries.filter(({ status }) => status === 'exact')).toHaveLength(8);
+      expect(result.entries.filter(({ status }) => status === 'alternative'))
+        .toHaveLength(8);
+    },
+  );
+
+  it.each(['mixed', 'custom'] as const)(
+    'blocks an applicable but unrecognized %s implementation without guessing',
+    async (mode) => {
+      const result = await bindImplementationGroup(mode);
+
+      expect(result.regexImplementationGroups).toMatchObject([{
+        selection: 'unrecognized',
+        selectedComponentId: null,
+        applicable: true,
+        diagnostics: [{
+          code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+        }],
+      }]);
+      expect(result.diagnostics).toEqual([{
+        code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+      }]);
+    },
+  );
+
+  it('blocks a missing implementation member and refuses replacement', async () => {
+    const result = await bindImplementationGroup('missing');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      selection: 'unrecognized',
+      selectedComponentId: null,
+      applicable: false,
+    }]);
+  });
+
+  it('blocks duplicate physical locators and refuses replacement', async () => {
+    const result = await bindImplementationGroup('duplicate');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      selection: 'unrecognized',
+      selectedComponentId: null,
+      applicable: false,
+    }]);
+    expect(result.entries).toContainEqual(expect.objectContaining({
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId,
+      status: 'ambiguous',
+    }));
+  });
+
+  it.each([
+    'alternate',
+    'ninth',
+    'wrong-owner',
+  ] as const)(
+    'blocks the non-reviewed %s implementation structure',
+    async (structure) => {
+      const result = await bindImplementationGroup('source', structure);
+
+      expect(result.regexImplementationGroups).toMatchObject([{
+        sourceComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
+        generatedComponentId:
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+        selection: 'unrecognized',
+        selectedComponentId: null,
+        applicable: false,
+        diagnostics: [{
+          code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+        }],
+      }]);
+      expect(result.diagnostics).toEqual([{
+        code: 'CARD_MANIFEST_REGEX_IMPLEMENTATION_UNRECOGNIZED',
+      }]);
+    },
+  );
+
+  it('rejects reviewed relations owned by non-canonical components', async () => {
+    await expect(bindImplementationGroup('source', 'wrong-components'))
+      .rejects.toThrow();
+  });
+
   it('rejects a merely decoded Registry Index as an identity authority', async () => {
     const bareIndex = decodeRegistryIndexWire({
       schemaVersion: 1,
@@ -379,6 +727,7 @@ describe('V1 exact local CardManifest binding', () => {
       matchedNameKind: null,
       manifest: null,
       entries: [],
+      regexImplementationGroups: [],
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH' }],
     });
   });

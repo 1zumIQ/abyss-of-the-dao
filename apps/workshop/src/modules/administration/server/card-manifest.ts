@@ -57,10 +57,25 @@ export function projectCardManifestAdministrationView(
           if (!entry) {
             throw new TypeError(`CardComponent references unknown entry: ${entryId}`);
           }
-          return {
+          const identity = {
             entryId: entry.entryId,
             kind: entry.kind,
             defaultEnabled: entry.defaultEnabled,
+          };
+          if (entry.provenance === 'build-generated') {
+            return {
+              ...identity,
+              provenance: entry.provenance,
+              derivedFromEntryId: entry.derivedFromEntryId,
+              targetIdentity: {
+                id: entry.tavernRegex.id,
+                scriptName: entry.tavernRegex.scriptName,
+              },
+            };
+          }
+          return {
+            ...identity,
+            provenance: entry.provenance,
             sourceBinding: {
               sourceType: entry.sourceBinding.sourceType,
               sourceId: entry.sourceBinding.sourceId,

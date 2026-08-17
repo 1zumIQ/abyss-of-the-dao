@@ -28,6 +28,7 @@ export const localPreviewUnifiedEntryDiffGroupOrderV1 = [
   'added',
   'removed',
   'enabled-changed',
+  'content-changed',
 ] as const;
 
 export type LocalPreviewUnifiedEntryDiffGroupIdV1 =
@@ -42,6 +43,7 @@ export type LocalPreviewUnifiedEntryDiffItemV1 = Readonly<{
   beforeDefaultEnabled: boolean | null;
   afterDefaultEnabled: boolean | null;
   contentChangedFromInstalled?: boolean;
+  componentReplacement?: boolean;
   accessibleText: string;
 }>;
 
@@ -103,12 +105,14 @@ const entryGroupLabels = {
   added: '新增条目',
   removed: '移除条目',
   'enabled-changed': '条目调整',
+  'content-changed': '组件正文替换',
 } as const satisfies Readonly<Record<LocalPreviewUnifiedEntryDiffGroupIdV1, string>>;
 
 function nodeGroupId(
   node: LocalPreviewNodeDiffV1,
   hasContentChanges: boolean,
 ): LocalPreviewUnifiedDiffGroupIdV1 | null {
+  if (node.replacementToId) return null;
   if (node.change !== 'unchanged') return node.change;
   return node.enabledChanged
     || hasContentChanges
@@ -140,6 +144,8 @@ function entryAccessibleText(
     : `${title}从${localPreviewEnabledLabel(entry.beforeEnabled)}调整为${localPreviewEnabledLabel(entry.afterEnabled)}`;
   const contentDescription = contentChangedFromInstalled
     ? `${title}正文已在本次预览中还原为原版`
+    : entry.change === 'content-changed'
+      ? `${title}正文将切换到所选组件实现`
     : null;
   return [switchDescription, contentDescription].filter(Boolean).join('，');
 }
@@ -178,6 +184,7 @@ function entryGroups(
       ))
       .map((entry): LocalPreviewUnifiedEntryDiffItemV1 => {
         const contentChangedFromInstalled = contentChanges.has(entry.entryId);
+        const componentReplacement = entry.change === 'content-changed';
         return {
           entryId: entry.entryId,
           kind: entry.kind,
@@ -187,6 +194,7 @@ function entryGroups(
           beforeDefaultEnabled: entry.beforeDefaultEnabled,
           afterDefaultEnabled: entry.afterDefaultEnabled,
           contentChangedFromInstalled,
+          componentReplacement,
           accessibleText: entryAccessibleText(
             entry,
             contentChangedFromInstalled,
@@ -211,6 +219,12 @@ function statusLabel(
   }
   if (groupId === 'version-changed') {
     return `将从 v${node.beforeVersion ?? '未知'} 更换为 v${node.afterVersion ?? '未知'}`;
+  }
+  if (node.replacementFromId) {
+    return `将从 ${node.replacementFromId} 切换到当前组件`;
+  }
+  if (node.replacementFromUnrecognized) {
+    return '将用当前组件替换未识别实现';
   }
   return node.enabledChanged
     ? `将从${localPreviewEnabledLabel(node.beforeEnabled)}调整为${localPreviewEnabledLabel(node.afterEnabled)}`
