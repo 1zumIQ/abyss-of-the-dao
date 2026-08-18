@@ -2,6 +2,7 @@
 
 import {
   act,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -19,6 +20,7 @@ import type {
   WorkshopTavernBridgeClient,
   WorkshopTavernBridgeState,
 } from '@/modules/local-preview/client/tavern-bridge';
+import { ThemeProvider, useThemeMode } from '@daoyuan/ui/theme';
 
 import { WorkshopTavernConnectionBadgeSlot } from './WorkshopTavernConnectionBadgeSlot';
 
@@ -91,6 +93,15 @@ function createBridgeFixture(): Readonly<{
   return { bridge, publish };
 }
 
+function ThemeControl() {
+  const { mode, toggleMode } = useThemeMode();
+  return (
+    <button type="button" onClick={toggleMode}>
+      当前主题：{mode}
+    </button>
+  );
+}
+
 describe('WorkshopTavernConnectionBadgeSlot', () => {
   beforeEach(() => {
     restoreWindowParent();
@@ -100,6 +111,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
 
   afterEach(() => {
     restoreWindowParent();
+    vi.unstubAllGlobals();
   });
 
   it('loads Tavern session controls only in embed mode', async () => {
@@ -147,5 +159,52 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
       });
     });
     expect(screen.getByText('Tavern 已失效')).toBeInTheDocument();
+  });
+
+  it('follows new Tavern themes without overriding local switches between them', async () => {
+    const fixture = createBridgeFixture();
+    testState.bridge = fixture.bridge;
+    setWindowParent({ postMessage: () => undefined });
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+    })));
+
+    render(
+      <ThemeProvider>
+        <ThemeControl />
+        <WorkshopTavernConnectionBadgeSlot />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(fixture.bridge.connect).toHaveBeenCalledTimes(1));
+    act(() => {
+      fixture.publish({
+        status: 'ready',
+        releaseId: 'release-1',
+        generation: 1,
+        dismissible: true,
+        theme: 'dark',
+      });
+    });
+    await screen.findByRole('button', { name: '当前主题：dark' });
+
+    fireEvent.click(screen.getByRole('button', { name: '当前主题：dark' }));
+    await screen.findByRole('button', { name: '当前主题：light' });
+
+    fireEvent.click(screen.getByRole('button', { name: '当前主题：light' }));
+    await screen.findByRole('button', { name: '当前主题：dark' });
+
+    act(() => {
+      fixture.publish({
+        status: 'ready',
+        releaseId: 'release-1',
+        generation: 1,
+        dismissible: true,
+        theme: 'light',
+      });
+    });
+    await screen.findByRole('button', { name: '当前主题：light' });
   });
 });
