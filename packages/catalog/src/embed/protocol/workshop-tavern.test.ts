@@ -406,6 +406,12 @@ describe('Workshop Tavern protocol codecs', () => {
 
     expect(workshopTavernPlanPackageSchemaV1.parse(currentPlanPackage))
       .toEqual(currentPlanPackage);
+    for (const displayName of ['名'.repeat(101), 'e\u0301', '名称\r别名']) {
+      expect(workshopTavernPlanPackageSchemaV1.safeParse({
+        ...currentPlanPackage,
+        entries: [{ ...characterEntry, displayName }, worldbookEntry],
+      }).success).toBe(false);
+    }
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
       entries: [{

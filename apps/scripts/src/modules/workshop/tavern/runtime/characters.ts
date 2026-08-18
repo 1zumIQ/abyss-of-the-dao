@@ -3,10 +3,8 @@ import {
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/catalog-data/workshop-character-pools';
 import {
-  workshopDymodDisplayLabelSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import {
   WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION,
+  workshopImageEntityNameSchema,
   workshopImageIndexSchemaV2,
   type WorkshopImageIndexV2,
   type WorkshopImageV2,
@@ -85,7 +83,7 @@ function validSeed(input: unknown): input is RuntimeCharacterSeed {
 
 function normalizedDisplayNames(input: readonly string[]): readonly string[] {
   const valid = input.flatMap((value) => {
-    const parsed = workshopDymodDisplayLabelSchemaV1.safeParse(value);
+    const parsed = workshopImageEntityNameSchema.safeParse(value);
     return parsed.success ? [parsed.data] : [];
   });
   return Object.freeze([...new Set(valid)].sort((left, right) => (
@@ -102,7 +100,7 @@ function createImageIndex(
     signatures: Set<string>;
   }>>();
   for (const entity of runtimeEntities) {
-    const displayName = workshopDymodDisplayLabelSchemaV1.parse(
+    const displayName = workshopImageEntityNameSchema.parse(
       entity.displayName,
     );
     if (entity.images.length === 0) continue;

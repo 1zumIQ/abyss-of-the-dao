@@ -359,6 +359,36 @@ describe('dymod content compiler', () => {
     expect(second.files[0]?.bytes[0]).toBe(firstByte);
   });
 
+  it('enforces the canonical image entity name before and after compilation', () => {
+    const content = createContent();
+    const worldbookEntry = content.entries[worldbookEntryId];
+    if (worldbookEntry?.type !== 'worldbook') {
+      throw new TypeError('Expected a Worldbook entry fixture');
+    }
+    const inputWithName = (displayName: string) => createInput({
+      ...content,
+      entries: {
+        ...content.entries,
+        [worldbookEntryId]: {
+          ...worldbookEntry,
+          content: { ...worldbookEntry.content, displayName },
+        },
+      },
+    });
+
+    const boundary = compileDymodContent(inputWithName('名'.repeat(100)));
+    expect(JSON.parse(fileSource(
+      boundary,
+      `worldbooks/${worldbookEntryId}.json`,
+    ))).toMatchObject({ displayName: '名'.repeat(100) });
+
+    for (const displayName of ['名'.repeat(101), 'e\u0301', '名称\r别名']) {
+      expect(() => compileDymodContent(inputWithName(displayName))).toThrow(
+        expect.objectContaining({ code: 'INPUT_INVALID' }),
+      );
+    }
+  });
+
   it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
     const unsupportedProfile = {
       ...DYMOD_CONTENT_COMPILER_PROFILE_V1,

@@ -6,8 +6,10 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
-import { workshopImageSchemaV2 } from './workshop-images';
-import { workshopDymodDisplayLabelSchemaV1 } from './workshop-dymod/text-contracts';
+import {
+  workshopImageEntityNameSchema,
+  workshopImageSchemaV2,
+} from './workshop-images';
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
 
@@ -417,7 +419,7 @@ export type WorkshopTavernEnvironmentV1 = z.infer<
 
 const workshopTavernEntityInventoryFieldsV1 = {
   entryId: boundedIdentifierSchema,
-  displayName: workshopDymodDisplayLabelSchemaV1,
+  displayName: workshopImageEntityNameSchema,
   images: z.array(workshopImageSchemaV2)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 } as const;

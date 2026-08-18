@@ -383,7 +383,7 @@ daoyuan.聚宝乾坤
 
 - 状态：已确认
 - 决策：Character 的底层类型仍是 Worldbook；Workshop 不建立与 Worldbook 平行的第三种源条目类型。
-- 结构：普通 Worldbook 与 Character 都直接包含 `displayName`、完整 `WorldbookEntry` 和同形 `images`；只有外层 discriminant 不同。实体名称与上游 Image entity key 共用 100 字、非空且无首尾空白的约束。
+- 结构：普通 Worldbook 与 Character 都直接包含 `displayName`、完整 `WorldbookEntry` 和同形 `images`；只有外层 discriminant 不同。实体名称全链复用同一个 Image entity name schema，取上游 key 的 100 字、非空、无首尾空白约束与 `.dymod` NFC/LF canonical text 约束的交集。
 - 容器：`CardComponent` 与 `WorkshopPackage` 都分别拥有 `worldbooks`、`characters`、`regex` 三个明确数组；不使用通用 `contentOwner`。
 - 组件：存在 `CharacterEntry` 不会自动生成或要求新的 `CardComponent`。
 - 角色池：只有 Character 的 `displayName` 参与 Workshop Regex 随机候选；普通 Worldbook 永不参与。
