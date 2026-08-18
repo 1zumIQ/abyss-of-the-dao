@@ -16,7 +16,7 @@ function TestLink({ href, children, ...props }: MobileShellLinkComponentProps) {
 function renderControls(
   dismissible: boolean | undefined,
   onDismiss = vi.fn(),
-  status: 'connecting' | 'ready' = 'ready',
+  status: 'connecting' | 'ready' | 'failed' = 'ready',
 ) {
   return {
     onDismiss,
@@ -66,11 +66,25 @@ describe('WorkshopTavernSessionControls', () => {
     })).toBeDisabled();
   });
 
-  it('shows status without a page close action before modal control is ready', () => {
+  it('keeps both close controls visible but unavailable until Tavern can close', async () => {
     renderControls(undefined, vi.fn(), 'connecting');
 
     expect(screen.getByText('连接 Tavern 中')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /关闭 Workshop/u }))
-      .not.toBeInTheDocument();
+    for (const closeControl of screen.getAllByRole('button', {
+      name: /暂不能关闭 Workshop/u,
+    })) {
+      expect(closeControl).toBeDisabled();
+    }
+  });
+
+  it('keeps both close controls visible when the Tavern connection fails', async () => {
+    renderControls(undefined, vi.fn(), 'failed');
+
+    expect(screen.getByText('Tavern 连接失败')).toBeInTheDocument();
+    for (const closeControl of screen.getAllByRole('button', {
+      name: /暂不能关闭 Workshop/u,
+    })) {
+      expect(closeControl).toBeDisabled();
+    }
   });
 });
