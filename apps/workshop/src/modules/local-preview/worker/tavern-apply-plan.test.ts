@@ -24,7 +24,7 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   encodeRegistryCanonicalJson,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
 } from '@/modules/registry/domain';
 import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
 
@@ -86,6 +86,19 @@ const CHARACTER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000101';
 const CHARACTER_ARTIFACT_HASH = 'd'.repeat(64);
 const CHARACTER_DOCUMENT_HASH = 'e'.repeat(64);
 const CHARACTER_DISPLAY_NAME = 'Reviewed Character';
+const CHARACTER_PORTRAIT_ASSET_ID =
+  'asset_018f0000-0000-7000-8000-000000000201';
+const CHARACTER_VARIANT_ASSET_ID =
+  'asset_018f0000-0000-7000-8000-000000000202';
+const CHARACTER_VARIANT_ID =
+  'variant_018f0000-0000-7000-8000-000000000301';
+const CHARACTER_PORTRAIT_HASH = '1'.repeat(64);
+const CHARACTER_VARIANT_HASH = '2'.repeat(64);
+const CHARACTER_CONTENT_BASE_URL = 'https://workshop-content.example/';
+const CHARACTER_PORTRAIT_PATHNAME =
+  `packages/018f0000-0000-7000-8000-000000000401/releases/1.0.0/assets/${CHARACTER_PORTRAIT_HASH}.webp`;
+const CHARACTER_VARIANT_PATHNAME =
+  `packages/018f0000-0000-7000-8000-000000000401/releases/1.0.0/assets/${CHARACTER_VARIANT_HASH}.webp`;
 
 function characterWorldbookSource() {
   return {
@@ -137,8 +150,8 @@ function characterWorldbookSource() {
 }
 
 function characterReleaseFixture() {
-  const document = releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+  const document = releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
     package: {
       type: 'dlc',
       id: CHARACTER_PACKAGE_ID,
@@ -161,7 +174,12 @@ function characterReleaseFixture() {
         content: {
           displayName: CHARACTER_DISPLAY_NAME,
           worldbook: characterWorldbookSource(),
-          portraitVariants: [],
+          portrait: CHARACTER_PORTRAIT_ASSET_ID,
+          portraitVariants: [{
+            id: CHARACTER_VARIANT_ID,
+            label: 'Winter portrait',
+            image: CHARACTER_VARIANT_ASSET_ID,
+          }],
         },
       },
     },
@@ -172,9 +190,36 @@ function characterReleaseFixture() {
     },
     readme: null,
     styles: {},
-    assets: {},
+    assets: {
+      [CHARACTER_PORTRAIT_ASSET_ID]: {
+        label: 'Default portrait',
+        path: 'assets/characters/default.webp',
+        pathname: CHARACTER_PORTRAIT_PATHNAME,
+        normalizerVersion: 'sharp-static-webp-v1',
+        blobId: `sha256:${CHARACTER_PORTRAIT_HASH}`,
+        sha256: CHARACTER_PORTRAIT_HASH,
+        byteLength: 1_024,
+        mediaType: 'image/webp',
+        width: 1_024,
+        height: 1_536,
+        blurDataURL: 'data:image/webp;base64,AAAA',
+      },
+      [CHARACTER_VARIANT_ASSET_ID]: {
+        label: 'Winter portrait',
+        path: 'assets/characters/winter.webp',
+        pathname: CHARACTER_VARIANT_PATHNAME,
+        normalizerVersion: 'sharp-static-webp-v1',
+        blobId: `sha256:${CHARACTER_VARIANT_HASH}`,
+        sha256: CHARACTER_VARIANT_HASH,
+        byteLength: 1_024,
+        mediaType: 'image/webp',
+        width: 1_024,
+        height: 1_536,
+        blurDataURL: 'data:image/webp;base64,AAAA',
+      },
+    },
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
   const exactRelease = {
     packageId: CHARACTER_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -204,7 +249,7 @@ function characterReleaseFixture() {
         characterEntries: 1,
         regexEntries: 0,
         styles: 0,
-        assets: 0,
+        assets: 2,
       },
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
       conflicts: {},
@@ -245,10 +290,24 @@ function installationWithCharacterName(
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       releaseDocumentSha256: CHARACTER_DOCUMENT_HASH,
+      imageAssets: displayName === undefined ? null : {
+        [CHARACTER_PORTRAIT_ASSET_ID]:
+          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
+        [CHARACTER_VARIANT_ASSET_ID]:
+          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
+      },
       entries: [{
         entryId: CHARACTER_ENTRY_ID,
         kind: 'character',
-        ...(displayName === undefined ? {} : { displayName }),
+        displayName: displayName ?? null,
+        images: displayName === undefined ? null : [{
+          assetId: CHARACTER_PORTRAIT_ASSET_ID,
+          theme: 'default',
+        }, {
+          assetId: CHARACTER_VARIANT_ASSET_ID,
+          theme: CHARACTER_VARIANT_ID,
+          comment: 'Winter portrait',
+        }],
       }],
     }],
   };
@@ -487,7 +546,7 @@ function planInput(
       generation: '1',
       createdAt: '2026-08-17T00:00:00.000Z',
       expiresAt: '2026-08-18T00:00:00.000Z',
-      contentBaseUrl: 'https://workshop-content.example/',
+      contentBaseUrl: CHARACTER_CONTENT_BASE_URL,
       indexPath: 'workshop-static/registry/v1/index.json',
       indexSha256: 'a'.repeat(64),
       indexByteLength: 1,
@@ -731,7 +790,21 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         kind: 'character',
         enabled: true,
         displayName: CHARACTER_DISPLAY_NAME,
+        images: [{
+          assetId: CHARACTER_PORTRAIT_ASSET_ID,
+          theme: 'default',
+        }, {
+          assetId: CHARACTER_VARIANT_ASSET_ID,
+          theme: CHARACTER_VARIANT_ID,
+          comment: 'Winter portrait',
+        }],
       }]);
+      expect(result.plan.packages[0]?.imageAssets).toEqual({
+        [CHARACTER_PORTRAIT_ASSET_ID]:
+          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
+        [CHARACTER_VARIANT_ASSET_ID]:
+          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
+      });
       expect(result.releaseDocuments).toHaveLength(expectedTransfers);
     },
   );

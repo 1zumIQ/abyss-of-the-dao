@@ -191,7 +191,7 @@ function workshopCharacterPoolReplaceString(
   coreVersion: string,
   slotIndex: number,
 ): string {
-  return '<%= (await window.parent.workshop.characters.randLegacy({ '
+  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
     + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
     + `}))?.[${slotIndex}] ?? '' %>`;
 }

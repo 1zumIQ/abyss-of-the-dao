@@ -1,4 +1,6 @@
 import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernInstallationSummarySchemaV1,
   workshopTavernRegistryIdentitySchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernInstallationSummaryV1,
@@ -13,7 +15,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WORKSHOP_TAVERN_DURABLE_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_TAVERN_BINDING_ENTRY_NAME =
   'DaoYuan Workshop · Character Binding' as const;
 export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
@@ -81,34 +84,63 @@ export const workshopTavernInstallationLedgerDataSchemaV1 = z.strictObject({
   packages: z.array(workshopTavernLedgerPackageSchemaV1).max(256),
 });
 
+export const workshopTavernInstallationLedgerDataSchemaV2 = z.strictObject({
+  kind: z.literal('installation-ledger'),
+  installationId:
+    workshopTavernInstallationSummarySchemaV1.shape.installationId,
+  revision: workshopTavernInstallationSummarySchemaV1.shape.revision,
+  registry: workshopTavernInstallationSummarySchemaV1.shape.registry,
+  planHash: workshopTavernInstallationSummarySchemaV1.shape.planHash,
+  packages: workshopTavernInstallationSummarySchemaV1.shape.packages,
+});
+
 const bindingEnvelopeSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_DURABLE_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION,
   workshopTavernCharacterBindingDataSchemaV1,
 );
 const ledgerEnvelopeSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_DURABLE_SCHEMA_VERSION,
+  1,
   workshopTavernInstallationLedgerDataSchemaV1,
+);
+const ledgerEnvelopeSchemaV2 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
+  workshopTavernInstallationLedgerDataSchemaV2,
 );
 
 export const workshopTavernCharacterBindingCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_DURABLE_SCHEMA_VERSION,
+  schemaVersion: WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION,
   dataSchema: workshopTavernCharacterBindingDataSchemaV1,
   persistedSchema: bindingEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
 
 export const workshopTavernInstallationLedgerCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_DURABLE_SCHEMA_VERSION,
-  dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
-  persistedSchema: ledgerEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
+  dataSchema: workshopTavernInstallationLedgerDataSchemaV2,
+  persistedSchema: z.union([ledgerEnvelopeSchemaV1, ledgerEnvelopeSchemaV2]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        packages: persisted.data.packages.map((pkg) => ({
+          ...pkg,
+          imageAssets: null,
+          entries: pkg.entries.map((entry) => entry.kind === 'character'
+            ? {
+                ...entry,
+                displayName: entry.displayName ?? null,
+                images: null,
+              }
+            : entry),
+        })),
+      }
+    : persisted.data,
 });
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof workshopTavernCharacterBindingDataSchemaV1
 >;
-export type WorkshopTavernInstallationLedgerV1 = z.infer<
-  typeof workshopTavernInstallationLedgerDataSchemaV1
+export type WorkshopTavernInstallationLedger = z.infer<
+  typeof workshopTavernInstallationLedgerDataSchemaV2
 >;
 
 export type WorkshopTavernHostWorldbookEntryV1 =
@@ -138,19 +170,19 @@ export function createWorkshopTavernControlEntry(
 export function createWorkshopTavernControlEntry(
   kind: 'ledger',
   uid: number,
-  data: WorkshopTavernInstallationLedgerV1,
+  data: WorkshopTavernInstallationLedger,
 ): WorkshopTavernHostWorldbookEntryV1;
 export function createWorkshopTavernControlEntry(
   kind: WorkshopTavernControlEntryKind,
   uid: number,
-  data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedgerV1,
+  data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
 ): WorkshopTavernHostWorldbookEntryV1 {
   const envelope = kind === 'binding'
     ? workshopTavernCharacterBindingCodec.encode(
       workshopTavernCharacterBindingDataSchemaV1.parse(data),
     )
     : workshopTavernInstallationLedgerCodec.encode(
-      workshopTavernInstallationLedgerDataSchemaV1.parse(data),
+      workshopTavernInstallationLedgerDataSchemaV2.parse(data),
     );
   const entry = workshopTavernWorldbookEntrySchemaV1.parse({
     uid: z.number().int().nonnegative().safe().parse(uid),
@@ -181,6 +213,10 @@ export function createWorkshopTavernControlEntry(
       delay: null,
     },
   });
+  const encodedBytes = new TextEncoder().encode(JSON.stringify(envelope));
+  if (encodedBytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes) {
+    throw new TypeError('Workshop Tavern control entry exceeds its byte budget');
+  }
   return Object.freeze({
     ...entry,
     extra: Object.freeze({
@@ -217,7 +253,10 @@ function readWorkshopExtra(
   }
   const raw = extra[WORKSHOP_TAVERN_EXTRA_KEY];
   try {
-    if (JSON.stringify(raw).length > 64 * 1_024) return undefined;
+    if (
+      new TextEncoder().encode(JSON.stringify(raw)).byteLength
+        > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
+    ) return undefined;
   } catch {
     return undefined;
   }
@@ -236,7 +275,7 @@ export function decodeWorkshopTavernBindingEntry(
 
 export function decodeWorkshopTavernLedgerEntry(
   entry: WorkshopTavernHostWorldbookEntryV1,
-): WorkshopTavernInstallationLedgerV1 | null {
+): WorkshopTavernInstallationLedger | null {
   if (!controlEntryBaseMatches(entry, 'ledger')) return null;
   const decoded = workshopTavernInstallationLedgerCodec.safeDecode(
     readWorkshopExtra(entry),
@@ -245,7 +284,7 @@ export function decodeWorkshopTavernLedgerEntry(
 }
 
 export function toWorkshopTavernInstallationSummary(
-  ledger: WorkshopTavernInstallationLedgerV1,
+  ledger: WorkshopTavernInstallationLedger,
 ): WorkshopTavernInstallationSummaryV1 {
   return {
     installationId: ledger.installationId,

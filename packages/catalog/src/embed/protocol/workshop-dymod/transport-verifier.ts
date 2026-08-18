@@ -16,11 +16,12 @@ import {
 import {
   WORKSHOP_DYMOD_LIMITS,
   WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
+  projectWorkshopReleaseDocumentToV1,
   workshopDymodEntrySchema,
   workshopDymodManifestSchemaV1,
   workshopDymodProtectedSignatureSchemaV1,
   workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
-  workshopReleaseDocumentSchemaV1,
+  workshopReleaseDocumentPersistedSchema,
   type WorkshopDymodManifestV1,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocumentV1,
@@ -37,6 +38,7 @@ import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
 } from './tavern-projector';
+import { projectWorkshopCharacterImagesV1 } from './character-image-projector';
 import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
 import {
   inspectWorkshopCssResources,
@@ -609,11 +611,26 @@ function assertPlanContent(
   plan: WorkshopTavernApplyPlanV1,
   release: WorkshopTavernApplyPlanV1['packages'][number],
   document: WorkshopReleaseDocumentV1,
+  manifest: WorkshopDymodManifestV1,
 ): void {
+  const blobs = new Map(manifest.payload.blobs.map((blob) => [
+    blob.blobId,
+    blob,
+  ] as const));
+  const characterImages = projectWorkshopCharacterImagesV1(
+    document,
+    (assetId) => {
+      const manifestAsset = manifest.payload.assets[assetId];
+      const blob = manifestAsset ? blobs.get(manifestAsset.blobId) : undefined;
+      if (!blob) return fail();
+      return blob.url;
+    },
+  );
   if (
     release.entries.length !== Object.keys(document.entries).length
     || new Set(release.entries.map(({ entryId }) => entryId)).size
       !== release.entries.length
+    || !sameJson(release.imageAssets, characterImages.imageAssets)
   ) {
     fail();
   }
@@ -628,7 +645,13 @@ function assertPlanContent(
     if (!entry || entry.type !== inventory.kind) fail();
     if (
       entry.type === 'character'
-      && inventory.displayName !== entry.content.displayName
+      && (
+        inventory.displayName !== entry.content.displayName
+        || !sameJson(
+          inventory.images,
+          characterImages.imagesByEntryId.get(inventory.entryId) ?? [],
+        )
+      )
     ) {
       fail();
     }
@@ -734,10 +757,11 @@ async function verifyArtifact(
   ) {
     fail();
   }
-  const document = decodeCanonicalJson(
+  const persistedDocument = decodeCanonicalJson(
     transfer.releaseDocumentBytes,
-    workshopReleaseDocumentSchemaV1,
+    workshopReleaseDocumentPersistedSchema,
   );
+  const document = projectWorkshopReleaseDocumentToV1(persistedDocument);
   if (
     document.package.id !== transfer.release.packageId
     || document.package.version !== transfer.release.version
@@ -760,7 +784,7 @@ async function verifyArtifact(
   );
   assertManifestReleaseClosure(document, archive.manifest, entryDocuments);
   assertResourceClosure(document, archive.manifest);
-  assertPlanContent(plan, selected, document);
+  assertPlanContent(plan, selected, document, archive.manifest);
 }
 
 /**

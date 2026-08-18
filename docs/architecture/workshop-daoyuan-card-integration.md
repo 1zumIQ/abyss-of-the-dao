@@ -49,7 +49,7 @@ RANDOM_XIAN
 ```
 
 Workshop 组件由同一版本的 CardManifest builder 生成，使用该版本的 legacy 静态
-名单和 `window.parent.workshop.characters` runtime。
+名单和 `window.parent.__DaoyuanWorkshopRuntime__.characters` runtime。
 
 不采用 CardManifest 字段级 override，不增加 `buildOverrides` 或单独的恢复状态。
 
@@ -161,8 +161,12 @@ resolver 不：
 Workshop host/controller 提供固定入口：
 
 ```ts
-window.parent.workshop.characters
+window.parent.__DaoyuanWorkshopRuntime__.characters
 ```
+
+这是 Workshop/Scripts 自用的冻结 Runtime；`registerBridge`、`open`、`close`、
+`uninstall` 与 `characters` 由同一个 singleton 拥有。不得恢复旧的
+`window.workshop` 或 `window.DaoYuanWorkshop` 别名。
 
 Workshop 只登记 MOD/DLC 自己声明的 Character，不扫描或分类角色卡原有世界书：
 
@@ -197,10 +201,26 @@ interface WorkshopCharacters {
 Workshop Character 动态加入所有 legacy slot。Workshop Character 暂不增加
 realm、tier 或 beauty eligibility 元数据。
 
-Character `displayName` 必须与签名 ReleaseDocument 中的 Character 内容精确一致后才
-能写入 durable ledger。相同 release 只有在现有 ledger 已保存同一名称时才可免传 artifact；
-旧 ledger 缺名或名称不同必须重新传输并验证 ReleaseDocument，不能信任 iframe plan
-单独提供的字符串。ReleaseDocument、session plan、ledger 与 runtime 共用同一名称 schema。
+Character `displayName` 和肖像引用必须与签名 ReleaseDocument 中的 Character 内容精确
+一致，引用 URL 还须与签名 `.dymod` manifest 的 Blob URL 精确闭合后，才能写入 durable
+ledger。相同 release 只有在现有 ledger 已保存同一名称、图片引用和 URL 字典时才可免传
+artifact；v1 ledger 的图片状态迁移为未知，缺名、缺图或内容不同都必须重新传输并验证，
+不能信任 iframe plan 单独提供的值。
+
+第三方只使用独立的冻结公共入口：
+
+```ts
+window.DaoyuanWorkshopAPI.images
+```
+
+`images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
+`daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。它不复制 SDK 查询方法，也不读取上游
+`images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的
+Workshop Character。主肖像使用 `theme: "default"`，变体用稳定 variant ID 作为 theme、
+展示 label 作为 comment，tags 为空。同名 Character 按稳定 package/release/entry 顺序合并
+并对完整图片记录去重。索引及嵌套值全部冻结；刷新中、历史图片未知、ownership 歧义、
+无可用图片或读取失败时 getter 抛出 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回陈旧或空的
+非法 index。
 
 `rand()` 从全部候选的去重并集中抽取；`randLegacy()` 返回八个 slot，并保证同一批
 可见姓名不重复。两者都以 `coreVersion + chatId + turn + 候选快照` 作为确定性输入；

@@ -364,7 +364,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(true);
   });
 
-  it('requires current Character plans to carry displayName while reading old ledgers', () => {
+  it('closes Character image references and represents old ledger data as unknown', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -375,17 +375,22 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       releaseDocumentSha256: 'b'.repeat(64),
     } as const;
+    const assetId = 'asset_018f0f24-7b6c-7a11-8bc4-121212121212';
+    const imageUrl = 'https://images.example/portrait.webp';
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
+      imageAssets: { [assetId]: imageUrl },
       entries: [{
         entryId: 'character-entry',
         kind: 'character',
         enabled: true,
         displayName: '林雪\n别名',
+        images: [{ assetId, theme: 'default' }],
       }],
     }).success).toBe(true);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
+      imageAssets: {},
       entries: [{
         entryId: 'character-entry',
         kind: 'character',
@@ -406,9 +411,29 @@ describe('Workshop Tavern protocol codecs', () => {
         version: release.version,
         artifactSha256: release.artifact.sha256,
         releaseDocumentSha256: release.releaseDocumentSha256,
-        entries: [{ entryId: 'character-entry', kind: 'character' }],
+        imageAssets: null,
+        entries: [{
+          entryId: 'character-entry',
+          kind: 'character',
+          displayName: null,
+          images: null,
+        }],
       }],
     }).success).toBe(true);
+    expect(workshopTavernPlanPackageSchemaV1.safeParse({
+      release,
+      imageAssets: {
+        [assetId]: imageUrl,
+        'asset_018f0f24-7b6c-7a11-8bc4-121212121213': imageUrl,
+      },
+      entries: [{
+        entryId: 'character-entry',
+        kind: 'character',
+        enabled: true,
+        displayName: '林雪',
+        images: [{ assetId, theme: 'default' }],
+      }],
+    }).success).toBe(false);
   });
 
   it('requires the complete current snapshot projection', () => {
