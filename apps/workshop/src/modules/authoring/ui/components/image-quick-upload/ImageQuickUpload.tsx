@@ -2,6 +2,7 @@
 
 import { Button } from '@daoyuan/ui/button';
 import {
+  useEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -54,6 +55,11 @@ export function ImageQuickUpload({
   const [message, setMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const picked = pickImageFile(event.currentTarget.files);
@@ -105,14 +111,18 @@ export function ImageQuickUpload({
     setProgress(0);
     setMessage(null);
     try {
-      await onUpload(file, setProgress);
+      await onUpload(file, (nextProgress) => {
+        if (mountedRef.current) setProgress(nextProgress);
+      });
+      if (!mountedRef.current) return;
       setFile(null);
       setProgress(null);
     } catch (error) {
+      if (!mountedRef.current) return;
       setMessage(presentWorkshopAuthoringFailure(error, '图片上传失败'));
       setProgress(null);
     } finally {
-      setPending(false);
+      if (mountedRef.current) setPending(false);
     }
   }
 

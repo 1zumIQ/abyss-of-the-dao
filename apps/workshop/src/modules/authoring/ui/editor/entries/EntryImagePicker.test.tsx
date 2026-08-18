@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -8,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
 
@@ -40,6 +41,14 @@ const assets = [
   asset(alphaId, 'Alpha', 'assets/alpha.webp'),
   asset(betaId, 'Beta', 'assets/beta.webp'),
 ];
+
+function deferred<Value>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void;
+  const promise = new Promise<Value>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
 
 function Harness() {
   const [value, setValue] = useState<string | null>(betaId);
@@ -91,5 +100,51 @@ describe('EntryImagePicker accessibility', () => {
     dialog = await screen.findByRole('dialog', { name: '选择图片' });
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('locks the picker during upload and ignores completion after unmount', async () => {
+    const pending = deferred<string>();
+    const onChange = vi.fn();
+    const onQuickUpload = vi.fn(() => pending.promise);
+    const { unmount } = render(
+      <EntryImagePicker
+        ariaLabel="实体图片"
+        assets={assets}
+        disabled={false}
+        draftId={draftId}
+        id="entity-image"
+        onChange={onChange}
+        onQuickUpload={onQuickUpload}
+        value={null}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+      dataTransfer: { files: [file] },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+
+    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(
+      file,
+      expect.any(Function),
+    ));
+    expect(within(dialog).queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
+    for (const option of within(dialog).getAllByRole('option')) {
+      expect(option).toBeDisabled();
+    }
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('option', { name: /Alpha/u }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    unmount();
+    await act(async () => {
+      pending.resolve(alphaId);
+      await pending.promise;
+    });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

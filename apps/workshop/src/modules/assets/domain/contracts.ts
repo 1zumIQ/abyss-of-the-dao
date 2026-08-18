@@ -273,18 +273,10 @@ function validateBegunImageUploadPathname(
   }
 }
 
-const begunImageUploadDataSchemaV1 = z.object(begunImageUploadDataShape)
-  .superRefine(validateBegunImageUploadPathname);
-
 const begunImageUploadDataSchemaV2 = z.object({
   ...begunImageUploadDataShape,
   uploadGrant: z.string().min(1).max(16_384).optional(),
 }).superRefine(validateBegunImageUploadPathname);
-
-export const begunImageUploadSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
-  begunImageUploadDataSchemaV1,
-);
 
 export const begunImageUploadSchemaV2 = createEnvelopeSchema(
   WorkshopImageProtocolSchemaVersion,
@@ -297,19 +289,6 @@ export const cancelledImageUploadSchemaV1 = createEnvelopeSchema(
     uploadIntentId: workshopImageUploadIntentIdSchema,
     status: z.literal('cancellation_requested'),
     reservationReleaseAfter: z.iso.datetime({ offset: true }),
-  }),
-);
-
-export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
-  z.object({
-    uploadIntentId: workshopImageUploadIntentIdSchema,
-    status: z.literal('ready'),
-    normalizerVersion: workshopImageNormalizerVersionSchema,
-    mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
-    width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
-    byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
   }),
 );
 
@@ -327,19 +306,14 @@ export const normalizedImageUploadSchemaV2 = createEnvelopeSchema(
   }),
 );
 
-export const attachedNormalizedImageSchemaV1 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersionV1,
+export const attachedNormalizedImageSchemaV2 = createEnvelopeSchema(
+  WorkshopImageProtocolSchemaVersion,
   z.object({
     draftId: z.uuidv7(),
     assetId: assetIdSchema,
     revision: z.number().int().positive().safe(),
     status: z.literal('attached'),
   }),
-);
-
-export const attachedNormalizedImageSchemaV2 = createEnvelopeSchema(
-  WorkshopImageProtocolSchemaVersion,
-  attachedNormalizedImageSchemaV1.shape.data,
 );
 
 export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
@@ -453,12 +427,9 @@ export type GetPrivateImagePreviewCommandV1 = z.infer<
 export type GetDraftAssetPreviewCommandV1 = z.infer<
   typeof getDraftAssetPreviewCommandSchemaV1
 >;
-export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
 export type BegunImageUploadV2 = z.infer<typeof begunImageUploadSchemaV2>;
 export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
-export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;
 export type NormalizedImageUploadV2 = z.infer<typeof normalizedImageUploadSchemaV2>;
-export type AttachedNormalizedImageV1 = z.infer<typeof attachedNormalizedImageSchemaV1>;
 export type AttachedNormalizedImageV2 = z.infer<typeof attachedNormalizedImageSchemaV2>;
 export type PrivateImagePreviewMetadataV1 = z.infer<
   typeof privateImagePreviewMetadataSchemaV1

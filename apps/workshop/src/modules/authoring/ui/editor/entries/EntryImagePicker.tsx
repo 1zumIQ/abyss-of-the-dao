@@ -47,6 +47,8 @@ export function EntryImagePicker({
   value,
 }: EntryImagePickerProps) {
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const typeaheadRef = useRef({ query: '', timestamp: 0 });
@@ -58,8 +60,19 @@ export function EntryImagePicker({
   const optionLabels = ['不使用图片', ...assets.map((asset) => `${asset.label} ${asset.path}`)];
 
   const choose = (assetId: string | null) => {
+    if (uploadPendingRef.current) return;
     onChange(assetId);
     setOpen(false);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && uploadPendingRef.current) return;
+    setOpen(nextOpen);
+  };
+
+  const handleUploadingChange = (nextUploading: boolean) => {
+    uploadPendingRef.current = nextUploading;
+    setUploading(nextUploading);
   };
 
   function focusOption(index: number): void {
@@ -135,8 +148,15 @@ export function EntryImagePicker({
           </span>
         )}
       </button>
-      <WorkshopModal open={open} onOpenChange={setOpen}>
+      <WorkshopModal open={open} onOpenChange={handleOpenChange}>
         <WorkshopModalContent
+          showCloseButton={!uploading}
+          onEscapeKeyDown={(event) => {
+            if (uploadPendingRef.current) event.preventDefault();
+          }}
+          onPointerDownOutside={(event) => {
+            if (uploadPendingRef.current) event.preventDefault();
+          }}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             focusOption(selectedOptionIndex);
@@ -157,8 +177,9 @@ export function EntryImagePicker({
           <WorkshopOverlayBody>
             {onQuickUpload ? (
               <EntryImageQuickUpload
-                disabled={disabled}
+                disabled={disabled || uploading}
                 onUpload={onQuickUpload}
+                onUploadingChange={handleUploadingChange}
                 onUploaded={choose}
               />
             ) : null}
@@ -177,6 +198,7 @@ export function EntryImagePicker({
                 role="option"
                 aria-selected={value === null}
                 className="c-entries-picker__option c-entries-picker__option--clear"
+                disabled={disabled || uploading}
                 onClick={() => choose(null)}
                 onKeyDown={(event) => handleOptionKeyDown(event, 0)}
                 ref={(node) => {
@@ -193,6 +215,7 @@ export function EntryImagePicker({
                   role="option"
                   aria-selected={value === asset.assetId}
                   className="c-entries-picker__option"
+                  disabled={disabled || uploading}
                   onClick={() => choose(asset.assetId)}
                   onKeyDown={(event) => handleOptionKeyDown(event, assetIndex + 1)}
                   ref={(node) => {
