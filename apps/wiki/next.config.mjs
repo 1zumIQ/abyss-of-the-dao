@@ -8,6 +8,7 @@ const monorepoRoot = resolve(projectRoot, '../..');
 const platformProvider = z.enum(['cloudflare', 'vercel']).parse(
   process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER,
 );
+isAgentFriendlyEnabled(process.env);
 const architectureBaselineDistDir = (() => {
   const requested = process.env.DAOYUAN_ARCHITECTURE_BASELINE_NEXT_DIST_DIR?.trim();
   if (!requested) return undefined;
@@ -27,9 +28,6 @@ const architectureBaselineDistDir = (() => {
   }
   return normalized;
 })();
-const markdownAcceptHeaderPattern = '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*';
-const agentFriendlyEnabled = isAgentFriendlyEnabled(process.env);
-
 function readAssetRemotePatterns(value, variable, required) {
   const rawOrigin = value?.trim();
   if (!rawOrigin) {
@@ -151,12 +149,6 @@ const nextConfig = {
     qualities: [75],
   },
   async rewrites() {
-    const markdownAcceptHeader = {
-      type: 'header',
-      key: 'accept',
-      value: markdownAcceptHeaderPattern,
-    };
-
     return {
       beforeFiles: [
         ...(workshopOrigin ? [
@@ -172,18 +164,6 @@ const nextConfig = {
           {
             source: '/scripts-static/:path+',
             destination: `${scriptsOrigin}/scripts-static/:path+`,
-          },
-        ] : []),
-        ...(agentFriendlyEnabled ? [
-          {
-            source: '/:version/characters/:name',
-            has: [markdownAcceptHeader],
-            destination: '/md/negotiated/:version/characters/:name',
-          },
-          {
-            source: '/:version/lore/:category/:entry',
-            has: [markdownAcceptHeader],
-            destination: '/md/negotiated/:version/lore/:category/:entry',
           },
         ] : []),
       ],
@@ -238,18 +218,6 @@ const nextConfig = {
           },
         ],
       },
-      // Content negotiation varies on Accept. The Vercel provider appends
-      // the same header through vercel.json routes instead.
-      ...(platformProvider === 'cloudflare' ? [
-        {
-          source: '/:version(v[0-9]+)/characters/:name',
-          headers: [{ key: 'Vary', value: 'Accept' }],
-        },
-        {
-          source: '/:version(v[0-9]+)/lore/:category/:entry',
-          headers: [{ key: 'Vary', value: 'Accept' }],
-        },
-      ] : []),
     ];
   },
   ...(platformProvider === 'vercel' ? {

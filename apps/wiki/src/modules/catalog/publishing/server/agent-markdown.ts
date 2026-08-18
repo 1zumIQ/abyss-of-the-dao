@@ -62,10 +62,6 @@ type LoreMarkdownData = {
 
 type AutoLinkTarget = TermResolutionCandidate;
 
-type DetailResponseOptions = {
-  varyAccept?: boolean;
-};
-
 const YAML_STRINGIFY_OPTIONS = {
   version: '1.2',
   schema: 'core',
@@ -89,9 +85,9 @@ const remarkStringify = unwrapDefault<Plugin<[Record<string, unknown>?], Root, s
   remarkStringifyModule.default ?? remarkStringifyModule,
 );
 
-export function createMarkdownDetailResponse(markdown: string, canonicalUrl: string, options: DetailResponseOptions = {}): Response {
+export function createMarkdownDetailResponse(markdown: string, canonicalUrl: string): Response {
   return new Response(markdown, {
-    headers: detailMarkdownHeaders(canonicalUrl, options),
+    headers: detailMarkdownHeaders(canonicalUrl),
   });
 }
 
@@ -259,12 +255,11 @@ export function renderLlmsTxt(): string {
   ])}\n`;
 }
 
-function detailMarkdownHeaders(canonicalUrl: string, options: DetailResponseOptions): HeadersInit {
+function detailMarkdownHeaders(canonicalUrl: string): HeadersInit {
   return {
     'Content-Type': MARKDOWN_CONTENT_TYPE,
     'X-Content-Type-Options': 'nosniff',
     Link: `<${canonicalUrl}>; rel="canonical"`,
-    ...(options.varyAccept ? { Vary: 'Accept' } : {}),
   };
 }
 

@@ -56,14 +56,14 @@ describe('agent Markdown route handlers', () => {
     })).rejects.toThrow('NEXT_REDIRECT:/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   });
 
-  it('serves negotiated Markdown with Vary: Accept', async () => {
+  it('serves negotiated Markdown while the public route owns Vary: Accept', async () => {
     const response = await getNegotiatedLore(new Request('https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'), {
       params: Promise.resolve({ version: 'v52', category: '境界体系', entry: '10-境界' }),
     });
     const body = await response.text();
 
     expect(response.headers.get('content-type')).toContain('text/markdown; charset=utf-8');
-    expect(response.headers.get('vary')).toBe('Accept');
+    expect(response.headers.get('vary')).toBeNull();
     expect(response.headers.get('link')).toBe('<https://dao.example.com/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C>; rel="canonical"');
     expect(body).toContain('type: "lore"');
     expect(body).toContain('# 境界');
