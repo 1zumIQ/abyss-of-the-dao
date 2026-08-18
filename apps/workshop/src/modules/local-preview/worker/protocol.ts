@@ -31,7 +31,7 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 6 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 7 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -147,6 +147,14 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
+      kind: z.literal('reset-changes'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('accept-current-state'),
+    }),
+    z.object({
+      ...actionMetadataShape,
       kind: z.literal('prepare-release-documents'),
       selections: z.array(exactReleaseSelectionSchemaV1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES),
@@ -243,6 +251,8 @@ const workerTransitionSchemaV1 = z.enum([
   'card-replaced',
   'intent-updated',
   'undo-applied',
+  'changes-reset',
+  'current-state-accepted',
   'release-documents-hydrated',
   'snapshot-expired',
 ]);
@@ -345,20 +355,6 @@ export const workshopPreviewWorkerCurrentViewStateSchema =
     projection: localPreviewProjectionSchemaV1,
   });
 
-const workshopPreviewWorkerErrorCodeSchema = z.enum([
-  'REGISTRY_NOT_READY',
-  'REGISTRY_INVALID',
-  'SNAPSHOT_EXPIRED',
-  'READ_ONLY',
-  'CARD_INVALID',
-  'CARD_ANALYSIS_INCOMPLETE',
-  'PACKAGE_SELECTION_INVALID',
-  'UNDO_UNAVAILABLE',
-  'RELEASE_DOCUMENT_CLOSURE_INVALID',
-  'CLIENT_PROFILE_LIMIT_EXCEEDED',
-  'INTERNAL',
-]);
-
 const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CARD_ANALYSIS_INCOMPLETE',
   'PACKAGE_SELECTION_INVALID',
@@ -438,11 +434,11 @@ export const workshopPreviewWorkerCurrentResponseDataSchema =
     }),
   ]);
 
-const requestEnvelopeSchemaV6 = createEnvelopeSchema(
+const requestEnvelopeSchemaV7 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentRequestDataSchema,
 );
-const responseEnvelopeSchemaV6 = createEnvelopeSchema(
+const responseEnvelopeSchemaV7 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerCurrentResponseDataSchema,
 );
@@ -459,8 +455,9 @@ export type WorkshopPreviewWorkerViewState = z.infer<
 export type WorkshopPreviewWorkerFailure = z.infer<
   typeof workshopPreviewWorkerCurrentFailureSchema
 >;
-export type WorkshopPreviewWorkerErrorCode = z.infer<
-  typeof workshopPreviewWorkerErrorCodeSchema
+export type WorkshopPreviewWorkerErrorCode = Exclude<
+  WorkshopPreviewWorkerFailure['code'],
+  'RESOLVER_FAILED'
 >;
 
 export function mapWorkshopPreviewWorkerErrorCodeToFailure(
@@ -489,14 +486,14 @@ export function mapWorkshopPreviewWorkerErrorCodeToFailure(
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentRequestDataSchema,
-  persistedSchema: requestEnvelopeSchemaV6,
+  persistedSchema: requestEnvelopeSchemaV7,
   migrate: (persisted) => persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
   dataSchema: workshopPreviewWorkerCurrentResponseDataSchema,
-  persistedSchema: responseEnvelopeSchemaV6,
+  persistedSchema: responseEnvelopeSchemaV7,
   migrate: (persisted) => persisted.data,
 });
 

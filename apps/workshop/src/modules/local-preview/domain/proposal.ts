@@ -1404,6 +1404,17 @@ export function discardLastLocalPreviewProposalUndoFrameV1(
   });
 }
 
+/** Keeps the current proposal while making it the baseline for future edits. */
+export function acceptCurrentLocalPreviewProposalStateV1(
+  state: LocalPreviewProposalStateV1,
+): LocalPreviewProposalStateV1 {
+  if (state.undoStack.length === 0) return state;
+  return createState({
+    ...state,
+    undoStack: [],
+  });
+}
+
 function proposedEntryEqual(
   left: LocalPreviewProposedEntryV1,
   right: LocalPreviewProposedEntryV1,

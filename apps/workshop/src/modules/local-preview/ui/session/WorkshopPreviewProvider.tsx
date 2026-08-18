@@ -97,6 +97,7 @@ export type WorkshopPreviewActions = Readonly<{
   ): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
+  resetChanges(): Promise<boolean>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<boolean>;
@@ -186,6 +187,8 @@ type WorkshopPreviewSessionPort = Readonly<{
   ): Promise<WorkshopPreviewWorkerViewState>;
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
+  resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
+  acceptCurrentState(): Promise<WorkshopPreviewWorkerViewState>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<WorkshopPreviewWorkerViewState>;
@@ -361,6 +364,10 @@ class WorkshopPreviewReactStore {
       ),
       repair: () => this.#runRepairAction(),
       undo: () => this.#runAction('undo', (session) => session.undo()),
+      resetChanges: () => this.#runAction(
+        'reset_changes',
+        (session) => session.resetChanges(),
+      ),
       hydrateReleaseDocuments: (selections) => this.#runAction(
         'hydrate_release_documents',
         (session) => session.hydrateReleaseDocuments(selections),
@@ -1065,6 +1072,8 @@ class WorkshopPreviewReactStore {
       if (result.snapshotId !== prepared.preview.snapshotId) {
         throw new WorkshopPreviewWorkerProtocolError();
       }
+      await session.acceptCurrentState();
+      this.#assertActionCurrent(generation, session);
       this.#tavernPrepared = null;
       this.#tavernSnapshotId = null;
       return true;

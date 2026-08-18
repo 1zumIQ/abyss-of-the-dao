@@ -194,6 +194,37 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
+  it('dispatches atomic reset and baseline acceptance actions', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const reset = session.resetChanges();
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('reset-changes'));
+    fake.emit(responseFor(fake.requests[1]!, viewState({
+      transition: 'changes-reset',
+    })));
+    await expect(reset).resolves.toMatchObject({ transition: 'changes-reset' });
+
+    const accept = session.acceptCurrentState();
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('accept-current-state');
+    });
+    fake.emit(responseFor(fake.requests[2]!, viewState({
+      transition: 'current-state-accepted',
+    })));
+    await expect(accept).resolves.toMatchObject({
+      transition: 'current-state-accepted',
+    });
+  });
+
   it('automatically verifies actual ReleaseDocuments after a local import', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
