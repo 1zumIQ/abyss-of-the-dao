@@ -829,7 +829,6 @@ function replaceOwnerEntries(
   const entries = Object.freeze(update(current.entries));
   const replacement = Object.freeze({
     ...current,
-    enabled: proposedOwnerEnabled(current, entries),
     entries,
   });
   return owner.kind === 'component'
@@ -1008,28 +1007,15 @@ function applyDirectAction(
       if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
         fail('ENTRY_NOT_EDITABLE');
       }
-      const updatedEntries = Object.freeze(owner.entries.map((candidate) => (
-        candidate.entryId === action.entryId
-          ? Object.freeze({ ...candidate, enabled: action.enabled })
-          : candidate
-      )));
-      if (action.owner.kind === 'component') {
-        components = components.map((component) => component.id === owner.id
-          ? Object.freeze({
-              ...component,
-              enabled: proposedOwnerEnabled(component, updatedEntries),
-              entries: updatedEntries,
-            })
-          : component);
-      } else {
-        packages = packages.map((pkg) => pkg.id === owner.id
-          ? Object.freeze({
-              ...pkg,
-              enabled: deriveProposedNodeEnabled(updatedEntries),
-              entries: updatedEntries,
-            })
-          : pkg);
-      }
+      ({ components, packages } = replaceOwnerEntries(
+        { components, packages },
+        action.owner,
+        (entries) => entries.map((candidate) => (
+          candidate.entryId === action.entryId
+            ? Object.freeze({ ...candidate, enabled: action.enabled })
+            : candidate
+        )),
+      ));
       break;
     }
     case 'reset-node-switch-defaults': {
@@ -1404,13 +1390,24 @@ export function discardLastLocalPreviewProposalUndoFrameV1(
   });
 }
 
-/** Keeps the current proposal while making it the baseline for future edits. */
+/** Commits applied entry switches into owner participation and clears history. */
 export function acceptCurrentLocalPreviewProposalStateV1(
   state: LocalPreviewProposalStateV1,
 ): LocalPreviewProposalStateV1 {
   if (state.undoStack.length === 0) return state;
+  const appliedEnabled = (
+    owner: LocalPreviewProposedComponentV1 | LocalPreviewProposedPackageV1,
+  ): boolean | null => deriveProposedNodeEnabled(owner.entries) ?? owner.enabled;
   return createState({
     ...state,
+    components: state.components.map((component) => Object.freeze({
+      ...component,
+      enabled: appliedEnabled(component),
+    })),
+    packages: state.packages.map((pkg) => Object.freeze({
+      ...pkg,
+      enabled: appliedEnabled(pkg),
+    })),
     undoStack: [],
   });
 }

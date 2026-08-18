@@ -31,6 +31,7 @@ function graph(): LocalPreviewGraphViewModelV1 {
       activity: { actual: 'active', proposed: 'active' },
       availability: { actual: 'available', proposed: 'available' },
       change: 'preserved',
+      applicationEffect: 'none',
       changedEntryCount: 0,
       hardPinned: false,
       hardExcluded: false,

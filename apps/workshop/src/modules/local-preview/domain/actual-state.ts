@@ -331,11 +331,7 @@ function componentStates(
         id: component.id,
         version: binding.coreVersion,
         required: component.required,
-        enabled: implementation === null
-          ? deriveNodeEnabled(entries)
-          : implementation.selection === 'selected'
-            ? true
-            : implementation.selection === 'alternative' ? false : null,
+        enabled: deriveNodeEnabled(entries),
         implementation,
         entries,
         diagnostics,

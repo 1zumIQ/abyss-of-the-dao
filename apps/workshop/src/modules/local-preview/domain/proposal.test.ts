@@ -349,7 +349,7 @@ describe('local preview proposal state', () => {
       }, {
         componentId: PEACH_COMPONENT_ID,
         version: '5.3.0',
-        enabled: false,
+        enabled: true,
       }],
     }));
     expect(result.resolution.status).toBe('resolved');
@@ -360,6 +360,11 @@ describe('local preview proposal state', () => {
     })).toMatchObject({ status: 'verdict', verdict: 'valid' });
     expect(result.components.find(({ id }) => id === 'daoyuan.core'))
       .toMatchObject({ enabled: null, entries: [] });
+    expect(result.components.find(({ id }) => id === PEACH_COMPONENT_ID))
+      .toMatchObject({
+        enabled: true,
+        entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: false })],
+      });
     const undone = undoLocalPreviewProposalActionV1(result);
     expect(undone.components.find(({ id }) => id === 'daoyuan.core'))
       .toMatchObject({ enabled: null, entries: [] });
@@ -525,7 +530,7 @@ describe('local preview proposal state', () => {
       },
     });
     expect(resetAll.packages[0]).toMatchObject({
-      enabled: true,
+      enabled: false,
       entries: [
         expect.objectContaining({ entryId: ENTRY_A, enabled: true }),
         expect.objectContaining({ entryId: ENTRY_B, enabled: true }),
@@ -904,7 +909,7 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
 });
 
 describe('acceptCurrentLocalPreviewProposalStateV1', () => {
-  it('keeps the current proposal while establishing it as the new baseline', async () => {
+  it('keeps applied entries while establishing their participation baseline', async () => {
     const committed = await executeLocalPreviewProposalActionV1(
       createLocalPreviewProposalStateV1(actual()),
       {
@@ -917,9 +922,69 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
     const accepted = acceptCurrentLocalPreviewProposalStateV1(committed);
 
     expect(accepted.undoStack).toHaveLength(0);
-    expect(accepted.packages).toEqual(committed.packages);
+    expect(accepted.packages[0]).toMatchObject({
+      enabled: false,
+      entries: committed.packages[0]?.entries,
+    });
     expect(accepted.resolution).toEqual(committed.resolution);
     expect(undoLocalPreviewProposalActionV1(accepted)).toBe(accepted);
+  });
+
+  it('commits all-disabled entries as the applied owner participation state', () => {
+    const edited = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'disable-last-package-entry',
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'package', id: PACKAGE_ID },
+          entryId: ENTRY_B,
+          enabled: false,
+        },
+      },
+    );
+
+    expect(edited.packages[0]).toMatchObject({
+      enabled: true,
+      entries: [
+        expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
+        expect.objectContaining({ entryId: ENTRY_B, enabled: false }),
+      ],
+    });
+
+    const accepted = acceptCurrentLocalPreviewProposalStateV1(edited);
+
+    expect(accepted.packages[0]).toMatchObject({ enabled: false });
+    expect(accepted.undoStack).toHaveLength(0);
+  });
+
+  it('uses the same applied participation rule for implementation components', () => {
+    const initial = createLocalPreviewProposalStateV1(actualWithRegexImplementation());
+    const selectedId = 'daoyuan.regex.legacy_character_injection';
+    const edited = initial.components
+      .find(({ id }) => id === selectedId)!
+      .entries.filter(({ enabled }) => enabled === true)
+      .reduce((state, entry, index) => applyLocalPreviewDirectSwitchActionV1(state, {
+        actionId: `disable-implementation-entry-${index}`,
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'component', id: selectedId },
+          entryId: entry.entryId,
+          enabled: false,
+        },
+      }), initial);
+
+    expect(edited.components.find(({ id }) => id === selectedId)).toMatchObject({
+      enabled: true,
+      implementation: { selection: 'selected' },
+    });
+
+    expect(acceptCurrentLocalPreviewProposalStateV1(edited).components.find(
+      ({ id }) => id === selectedId,
+    )).toMatchObject({
+      enabled: false,
+      implementation: { selection: 'selected' },
+    });
   });
 });
 

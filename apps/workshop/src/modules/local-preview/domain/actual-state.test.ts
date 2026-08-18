@@ -217,7 +217,7 @@ describe('local preview actual state', () => {
       .toMatchObject({ required: true, enabled: null, entries: [] });
   });
 
-  it('projects a recognized Regex implementation independently of all runtime switches', () => {
+  it('keeps recognized Regex identity separate from runtime participation', () => {
     const baseline = exactBinding();
     if (baseline.status !== 'exact') throw new TypeError('Expected exact fixture binding');
     const sourceComponentId = 'daoyuan.regex.legacy_character_injection';
@@ -329,7 +329,7 @@ describe('local preview actual state', () => {
 
     expect(actual.components.find(({ id }) => id === sourceComponentId))
       .toMatchObject({
-        enabled: true,
+        enabled: false,
         implementation: { selection: 'selected' },
         entries: [{ enabled: false, bindingStatus: 'exact' }],
       });
