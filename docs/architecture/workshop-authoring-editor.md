@@ -273,7 +273,7 @@ V1 的条目工作区只管理当前可变草稿中的条目，不提供历史�
 
 submission 同时冻结内容、规范虚拟路径和资源映射。每个正式 PackageRelease 保存自己的不可变 `virtualPath -> assetId -> blobId + public URL + 媒体元数据` 投影；新版本的改名或内容覆盖不能改写历史 release 的映射、公开 Blob 或 `.dymod`。资源删除后即结束该 `assetId` 在后续版本中的沿用；以后即使重新使用相同虚拟路径，也必须创建新的 `assetId`。
 
-普通 Worldbook 与 Character 的有序 Image 都直接引用 `assetId`，并共同编辑 `theme`、`tags` 与可选 `comment`；资源选择器显示虚拟路径，作者界面不显示 private URL、public URL 或 SHA-256。未被任一实体、README 或 CSS 使用的资源不进入 release，并在提交页面提示。发布编译器是唯一 source Image 到上游 exact Image URL 的解析边界。
+普通 Worldbook 与 Character 的有序 Image 都直接引用 `assetId`，并共同编辑 `theme`、`tags` 与可选 `comment`；实体 `displayName`、theme 和每个 tag 与上游 Image name 共用 100 字、非空且无首尾空白的约束，comment 共用 500 字约束，tags 必须唯一。Draft 只额外允许尚未完成的空名称/theme/tag/comment 与空 `assetId`，不能保存另一套宽松元数据。资源选择器显示虚拟路径，作者界面不显示 private URL、public URL 或 SHA-256。未被任一实体、README 或 CSS 使用的资源不进入 release，并在提交页面提示。发布编译器是唯一 source Image 到上游 exact Image URL 的解析边界。
 
 ### 6.2 README 与 CSS 使用 package 虚拟路径
 

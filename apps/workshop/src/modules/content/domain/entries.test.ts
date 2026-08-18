@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
+import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
   worldbookEntitySchemaV1,
@@ -253,26 +257,41 @@ describe('Workshop V1 Worldbook entities', () => {
     }).success).toBe(false);
   });
 
-  it('bounds entity display names and requires image themes', () => {
+  it('uses the upstream image name and metadata boundaries before publication', () => {
     const entity = {
-      displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      displayName: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
       worldbook: createWorldbookEntry(),
       images: [{
         assetId,
-        theme: 'default',
-        tags: [],
+        theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
+        tags: ['g'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH)],
+        comment: 'm'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH),
       }],
     };
     expect(characterEntrySchemaV1.safeParse(entity).success).toBe(true);
     expect(characterEntrySchemaV1.safeParse({
       ...entity,
-      displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      displayName: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
     }).success).toBe(false);
     expect(characterEntrySchemaV1.safeParse({
       ...entity,
       images: [{
         ...entity.images[0],
-        theme: '',
+        theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      }],
+    }).success).toBe(false);
+    expect(characterEntrySchemaV1.safeParse({
+      ...entity,
+      images: [{
+        ...entity.images[0],
+        tags: [' tag'],
+      }],
+    }).success).toBe(false);
+    expect(characterEntrySchemaV1.safeParse({
+      ...entity,
+      images: [{
+        ...entity.images[0],
+        comment: 'm'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH + 1),
       }],
     }).success).toBe(false);
   });

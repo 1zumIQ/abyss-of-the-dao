@@ -150,4 +150,37 @@ describe('Workshop Tavern content runtime', () => {
       code: 'WORKSHOP_IMAGES_UNAVAILABLE',
     }));
   });
+
+  it('rejects cross-kind image name collisions without publishing partial state', async () => {
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceInstalledEntities([{
+      ...installed('原角色', 'entry-original'),
+      images: [{
+        url: 'https://images.example/original.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }]);
+    const previousImages = runtime.publicApi.images;
+    const previousCharacter = await runtime.characters.rand(seed);
+
+    expect(() => runtime.replaceInstalledEntities([{
+      ...installed('同名实体', 'entry-character'),
+      images: [{
+        url: 'https://images.example/character.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }, {
+      ...installed('同名实体', 'entry-worldbook', 'worldbook'),
+      images: [{
+        url: 'https://images.example/sect.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }])).toThrow('Workshop image entity type is ambiguous');
+
+    expect(runtime.publicApi.images).toBe(previousImages);
+    await expect(runtime.characters.rand(seed)).resolves.toBe(previousCharacter);
+  });
 });

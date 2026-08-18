@@ -2,6 +2,10 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import {
+  workshopImageCommentSchema,
+  workshopImageNameSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
 import { z } from 'zod';
 
 import {
@@ -69,15 +73,28 @@ export const draftWorldbookEntrySchemaV1 = z.strictObject({
   extensions: draftWorldbookExtensionsSchemaV1,
 });
 
+const draftImageNameInputSchema = z.union([
+  workshopImageNameSchema,
+  z.literal(''),
+]);
+
+const draftImageCommentInputSchema = z.union([
+  workshopImageCommentSchema,
+  z.literal(''),
+]);
+
 export const draftSourceImageSchemaV1 = z.strictObject({
   assetId: assetIdSchema.nullable(),
-  theme: displayTextSchema,
-  tags: z.array(displayTextSchema),
-  comment: displayTextSchema.optional(),
+  theme: draftImageNameInputSchema,
+  tags: z.array(draftImageNameInputSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: draftImageCommentInputSchema.optional(),
 });
 
 export const draftWorldbookEntitySchemaV1 = z.strictObject({
-  displayName: displayTextSchema,
+  displayName: draftImageNameInputSchema,
   worldbook: draftWorldbookEntrySchemaV1,
   images: z.array(draftSourceImageSchemaV1),
 });

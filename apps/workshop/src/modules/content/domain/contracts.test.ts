@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import {
+  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
 
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV1,
+  draftSourceImageSchemaV1,
   type AuthoringDraftDataV1,
 } from './draft';
 import type { WorldbookEntryV1 } from './entries';
@@ -258,6 +263,38 @@ describe('authoring draft codec', () => {
       },
     };
     expect(authoringDraftDataSchemaV1.safeParse(draft).success).toBe(true);
+  });
+
+  it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {
+    const boundary = {
+      assetId: null,
+      theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH),
+      tags: ['g'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH)],
+      comment: 'c'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH),
+    };
+    expect(draftSourceImageSchemaV1.safeParse(boundary).success).toBe(true);
+    expect(draftSourceImageSchemaV1.safeParse({
+      assetId: null,
+      theme: '',
+      tags: [''],
+      comment: '',
+    }).success).toBe(true);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      tags: ['duplicate', 'duplicate'],
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      comment: ' trailing ',
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      comment: 'c'.repeat(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH + 1),
+    }).success).toBe(false);
   });
 
   it('bounds unfinished display fields without changing additive V1 decoding', () => {

@@ -7,6 +7,7 @@ import {
   draftEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
+  worldbookEntityDisplayNameSchemaV1,
   type AuthoringDraftDataV1,
   type DraftEntryV1,
 } from '@/modules/content/domain';
@@ -27,10 +28,16 @@ const draftMutationAddressSchemaV1 = z.object({
 
 export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
-    type: draftEntryTypeSchemaV1,
-    label: displayLabelSchema,
-  }),
+  z.discriminatedUnion('type', [
+    draftMutationAddressSchemaV1.extend({
+      type: z.enum(['worldbook', 'character']),
+      label: worldbookEntityDisplayNameSchemaV1,
+    }),
+    draftMutationAddressSchemaV1.extend({
+      type: z.literal('regex'),
+      label: displayLabelSchema,
+    }),
+  ]),
 );
 
 export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
