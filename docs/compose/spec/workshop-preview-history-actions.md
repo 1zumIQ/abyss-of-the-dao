@@ -1,14 +1,51 @@
 ---
 feature: workshop-preview-history-actions
-status: in-progress
+status: delivered
 updated: 2026-08-18
 branch: dev-cf
-commits: 4f5dbacffc20829e79443e5152f953414d44ed5e..HEAD
+commits: 4f5dbacffc20829e79443e5152f953414d44ed5e..2432ae0c8
 ---
 
 # Workshop 预览历史操作
 
 ## Report
+
+### What was built
+
+Local Preview Worker 现在统一拥有三类历史动作：逐步撤销、一次性重置全部修改，以及在应用
+成功后接受当前状态为新基线。重置全部修改在单次 Worker action 内原子完成；接受新基线只
+清空撤销历史，不改变当前可见状态。对应的浏览器 session/provider 接口与 Worker 协议一起
+升级到当前版本。
+
+嵌入设置页在存在历史时同时提供“撤销调整”和“重置全部调整”。前者使用 `Undo2` 并保留
+历史深度提示，后者使用 `RotateCcw`；两个动作复用相同的忙碌、只读与检查中禁用条件。
+
+Tavern 确认应用仅在 bridge 成功、返回身份匹配且 action 仍属于当前会话后接受新基线。
+bridge 失败、过期或接受基线失败都不会误报整体成功，并继续通过现有错误边界提供反馈。
+
+### Verification
+
+- 定向行为测试：3 个补充测试文件、50 个测试通过；更早的相关 8 个文件、132 个测试通过。
+- `pnpm --filter @daoyuan/workshop lint`：通过。
+- `pnpm --filter @daoyuan/workshop typecheck`：通过。
+- 提交门禁 affected tasks：42/42 通过。
+- Workshop 全量测试：477 个单元测试文件、3662 个测试，8 个 workflow 测试和 15 个
+  Workers 测试全部通过。
+- Module boundaries：3398 个 production sources 通过。
+- `git diff --check 4f5dbacffc20829e79443e5152f953414d44ed5e..2432ae0c8 --`：通过。
+- 独立审查：PASS，无 critical findings。未进行浏览器验证；本次交互、provider 与 Worker
+  行为已在各自最窄公开边界覆盖。
+
+### Journey log
+
+1. 从现有 Worker 撤销栈的所有权出发，将“全部重置”和“接受当前基线”设计为同一 action
+   模型中的两个显式动作，避免 React 层循环撤销或维护第二份历史。
+2. 将跨线程协议、session、provider 和按钮语义原子升级，并让 Tavern 成功路径在完整身份
+   与 currentness 校验之后才清理历史。
+3. 首轮独立审查发现公开 provider 编排、图标语义和空历史恢复能力缺少直接回归证据；随后
+   在最窄公开边界补齐测试，没有引入测试专用生产接口。
+4. 最终实现、完整测试门禁和复审均通过，已审查范围固定为
+   `4f5dbacffc20829e79443e5152f953414d44ed5e..2432ae0c8`。
 
 ## [S1] Problem
 
@@ -39,14 +76,14 @@ Workshop 嵌入设置页当前只提供逐步撤销，并为撤销使用了通�
 
 ## Tasks
 
-- [ ] T1: 扩展 Worker 历史 action 并贯通 session/provider — acceptance: 一次重置请求回退
+- [x] T1: 扩展 Worker 历史 action 并贯通 session/provider — acceptance: 一次重置请求回退
   全部可撤销修改且深度归零；一次接受基线请求保留当前可见状态并仅清空历史；无历史撤销
   继续失败关闭 (covers: S2)
-- [ ] T2: 重组预览历史按钮语义 — acceptance: 有历史时同时显示可访问的逐步撤销与全部
+- [x] T2: 重组预览历史按钮语义 — acceptance: 有历史时同时显示可访问的逐步撤销与全部
   重置按钮，分别使用 Undo2 与 RotateCcw；无历史时两者均不显示，禁用规则保持一致
   (covers: S2; depends: T1)
-- [ ] T3: 在 Tavern 应用成功边界接受新基线 — acceptance: 仅成功且身份校验通过的应用会
+- [x] T3: 在 Tavern 应用成功边界接受新基线 — acceptance: 仅成功且身份校验通过的应用会
   清空历史；失败或取消保留历史，清理失败不报告整体成功 (covers: S2; depends: T1)
-- [ ] T4: 增加行为回归测试 — acceptance: Worker、session/provider、操作按钮和应用流程分别
+- [x] T4: 增加行为回归测试 — acceptance: Worker、session/provider、操作按钮和应用流程分别
   在最窄公开边界证明回退全部、接受基线、图标语义及成功/失败后的历史行为 (covers: S2;
   depends: T1, T2, T3)
