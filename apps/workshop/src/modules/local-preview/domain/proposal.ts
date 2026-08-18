@@ -9,6 +9,7 @@ import {
 
 import {
   deepFreezeLocalPreviewValue,
+  localPreviewAppliedComponentEnabled,
   type LocalPreviewActualComponentV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
@@ -1395,18 +1396,15 @@ export function acceptCurrentLocalPreviewProposalStateV1(
   state: LocalPreviewProposalStateV1,
 ): LocalPreviewProposalStateV1 {
   if (state.undoStack.length === 0) return state;
-  const appliedEnabled = (
-    owner: LocalPreviewProposedComponentV1 | LocalPreviewProposedPackageV1,
-  ): boolean | null => deriveProposedNodeEnabled(owner.entries) ?? owner.enabled;
   return createState({
     ...state,
     components: state.components.map((component) => Object.freeze({
       ...component,
-      enabled: appliedEnabled(component),
+      enabled: localPreviewAppliedComponentEnabled(component),
     })),
     packages: state.packages.map((pkg) => Object.freeze({
       ...pkg,
-      enabled: appliedEnabled(pkg),
+      enabled: deriveProposedNodeEnabled(pkg.entries) ?? pkg.enabled,
     })),
     undoStack: [],
   });

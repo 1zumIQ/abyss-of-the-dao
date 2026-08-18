@@ -343,7 +343,7 @@ daoyuan.聚宝乾坤
 - 条目摘要：组件按成员条目的有效开关汇总为 `enabled`、`mixed` 或 `disabled`；分别表示全部启用、部分启用和全部禁用。
 - 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
 - 构图：有效求解与加载图不存在 `inactive` 节点。面向用户的默认预览图从当前 `proposed` 中所有活动 package 与 CardComponent 出发沿活动 dependency 展开；`actual` 只为拟议可见节点提供 before 对照，不把已移除或已被替换的节点带回主图。活动 dependency 指向的停用目标只作为直接阻断证据出现且不继续扩张；仅由 conflict 关联的停用组件不进入主图。其余已识别且明确停用的 CardComponent 进入默认折叠的“未启用组件”区域，不参与主图布局、统计或诊断高亮。
-- 初始总开关：导入后，可靠匹配成员的实际摘要为 `enabled` 或 `mixed` 时组件开启，为 `disabled` 时组件关闭；实现组件的 selected/alternative 只记录正文身份，不覆盖该通用摘要。零成员的 `daoyuan.core` 通过 required 结构参与投影无条件参与。目标定位不唯一时，该组件保持原始内容并降级为不可调整，而不是猜测开关。
+- 初始总开关：导入后，可靠匹配成员的实际摘要为 `enabled` 或 `mixed` 时组件开启，为 `disabled` 时组件关闭。实现组使用相同摘要决定 selected owner 是否参与，alternative 保持停用，unrecognized 保持不确定；共享物理条目的运行开关不能同时启用两个实现。零成员的 `daoyuan.core` 通过 required 结构参与投影无条件参与。目标定位不唯一时，该组件保持原始内容并降级为不可调整，而不是猜测开关。
 - 存储：组件集合只存在于当前 Workshop 消费者标签页会话的临时筛选结果，不进入服务端或浏览器持久存储。
 - 冲突：总开关为开且摘要为 `mixed` 的组件正常参与依赖与冲突解析，不能因部分条目关闭而绕过组件级关系。
 - 官方重置：用户显式恢复官方默认时，默认摘要为 `enabled` 或 `mixed` 的组件开启，为 `disabled` 时关闭；`daoyuan.core` 始终开启。
