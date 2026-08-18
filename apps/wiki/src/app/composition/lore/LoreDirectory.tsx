@@ -250,13 +250,13 @@ function LoreDirectoryList({
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
-                      <a
-                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)}
+                      <IntentPrefetchLink
+                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery) as import('next').Route}
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
                       >
                         {entry.title}
-                      </a>
+                      </IntentPrefetchLink>
                     </li>
                   ))}
                 </ol>
