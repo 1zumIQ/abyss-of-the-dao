@@ -94,23 +94,35 @@ function normalizedDisplayNames(input: readonly string[]): readonly string[] {
 function createImageIndex(
   runtimeEntities: readonly WorkshopRuntimeEntity[],
 ): WorkshopImageIndexV2 | null {
+  const normalizedEntities = runtimeEntities.map((entity) => {
+    const type: 'character' | 'sect' = entity.kind === 'character'
+      ? 'character'
+      : 'sect';
+    return {
+      displayName: workshopImageEntityNameSchema.parse(entity.displayName),
+      images: entity.images,
+      type,
+    };
+  });
+  const entityTypesByName = new Map<string, 'character' | 'sect'>();
+  for (const entity of normalizedEntities) {
+    const existingType = entityTypesByName.get(entity.displayName);
+    if (existingType !== undefined && existingType !== entity.type) {
+      throw new TypeError('Workshop image entity type is ambiguous');
+    }
+    entityTypesByName.set(entity.displayName, entity.type);
+  }
+
   const entitiesByName = new Map<string, Readonly<{
     type: 'character' | 'sect';
     images: WorkshopImageV2[];
     signatures: Set<string>;
   }>>();
-  for (const entity of runtimeEntities) {
-    const displayName = workshopImageEntityNameSchema.parse(
-      entity.displayName,
-    );
+  for (const entity of normalizedEntities) {
     if (entity.images.length === 0) continue;
-    const type = entity.kind === 'character' ? 'character' : 'sect';
-    const existing = entitiesByName.get(displayName);
-    if (existing !== undefined && existing.type !== type) {
-      throw new TypeError('Workshop image entity type is ambiguous');
-    }
+    const existing = entitiesByName.get(entity.displayName);
     const current = existing ?? {
-      type,
+      type: entity.type,
       images: [],
       signatures: new Set<string>(),
     };
@@ -128,7 +140,7 @@ function createImageIndex(
         current.images.push(frozenImage);
       }
     }
-    entitiesByName.set(displayName, current);
+    entitiesByName.set(entity.displayName, current);
   }
   if (entitiesByName.size === 0) return null;
 

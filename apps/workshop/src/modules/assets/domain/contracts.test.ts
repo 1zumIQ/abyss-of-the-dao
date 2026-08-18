@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 
 import {
-  beginImageUploadCommandCodec,
-  attachNormalizedImageCommandSchemaV1,
+  attachNormalizedImageCommandCodec,
+  attachNormalizedImageCommandSchemaV2,
   attachedNormalizedImageSchemaV1,
-  beginImageUploadCommandSchemaV1,
+  beginImageUploadCommandCodec,
   beginImageUploadCommandSchemaV2,
   begunImageUploadSchemaV1,
   begunImageUploadSchemaV2,
@@ -14,7 +14,8 @@ import {
   cancelledImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
+  normalizeImageUploadCommandCodec,
+  normalizeImageUploadCommandSchemaV2,
   normalizedImageUploadSchemaV1,
   normalizedImageUploadSchemaV2,
   normalizedPrivateImageMetadataSchemaV1,
@@ -37,7 +38,7 @@ const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37f03';
 const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37f05';
 
-describe('Workshop image protocol V1', () => {
+describe('Workshop image protocol', () => {
   it('shares the source metadata limits used before upload and during normalization', () => {
     expect(workshopSourceImageMetadataSchema.parse({
       byteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -64,7 +65,7 @@ describe('Workshop image protocol V1', () => {
     }).success).toBe(false);
   });
 
-  it('migrates historical uploads to asset purpose and rejects future protocol versions', () => {
+  it('accepts only current upload commands and rejects old or future versions', () => {
     const legacy = {
       schemaVersion: 1 as const,
       data: {
@@ -74,10 +75,20 @@ describe('Workshop image protocol V1', () => {
       },
     };
 
-    expect(beginImageUploadCommandCodec.decode(legacy)).toEqual({
-      schemaVersion: 2,
-      data: { ...legacy.data, purpose: 'asset' },
-    });
+    expect(beginImageUploadCommandCodec.safeDecode(legacy).success).toBe(false);
+    expect(normalizeImageUploadCommandCodec.safeDecode({
+      schemaVersion: 1,
+      data: { uploadIntentId },
+    }).success).toBe(false);
+    expect(attachNormalizedImageCommandCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        uploadIntentId,
+        expectedRevision: 2,
+        operation: { kind: 'replace', assetId },
+      },
+    }).success).toBe(false);
     expect(beginImageUploadCommandCodec.encode({
       ...legacy.data,
       purpose: 'cover',
@@ -95,7 +106,7 @@ describe('Workshop image protocol V1', () => {
     })).toThrow();
   });
 
-  it('adds source media type and opaque grants without breaking historical envelopes', () => {
+  it('carries current source media type and opaque upload grants', () => {
     const current = {
       schemaVersion: 2 as const,
       data: {
@@ -148,64 +159,73 @@ describe('Workshop image protocol V1', () => {
   });
 
   it('normalizes begin and normalize commands to their minimal projections', () => {
-    expect(beginImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
+    expect(beginImageUploadCommandSchemaV2.parse({
+      schemaVersion: 2,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        purpose: 'asset',
       },
     })).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        purpose: 'asset',
       },
     });
-    expect(normalizeImageUploadCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(normalizeImageUploadCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: { uploadIntentId },
     }).success).toBe(true);
 
-    expect(beginImageUploadCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(beginImageUploadCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES + 1,
+        purpose: 'asset',
       },
     }).success).toBe(false);
-    expect(beginImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
+    expect(beginImageUploadCommandSchemaV2.parse({
+      schemaVersion: 2,
       envelopeExtension: true,
       data: {
         draftId,
         clientRequestId,
         declaredByteLength: 42,
+        purpose: 'asset',
         pathname: 'caller/chosen',
       },
     })).toEqual({
-      schemaVersion: 1,
-      data: { draftId, clientRequestId, declaredByteLength: 42 },
+      schemaVersion: 2,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 42,
+        purpose: 'asset',
+      },
     });
-    expect(normalizeImageUploadCommandSchemaV1.parse({
-      schemaVersion: 1,
+    expect(normalizeImageUploadCommandSchemaV2.parse({
+      schemaVersion: 2,
       data: {
         uploadIntentId,
         store: 'caller-selected',
         blobId: `sha256:${'a'.repeat(64)}`,
       },
-    })).toEqual({ schemaVersion: 1, data: { uploadIntentId } });
-    expect(normalizeImageUploadCommandSchemaV1.safeParse({
-      schemaVersion: 2,
+    })).toEqual({ schemaVersion: 2, data: { uploadIntentId } });
+    expect(normalizeImageUploadCommandSchemaV2.safeParse({
+      schemaVersion: 1,
       data: { uploadIntentId },
     }).success).toBe(false);
   });
 
   it('models create and replace attachment operations without storage identity input', () => {
-    expect(attachNormalizedImageCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(attachNormalizedImageCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -217,8 +237,8 @@ describe('Workshop image protocol V1', () => {
         },
       },
     }).success).toBe(true);
-    expect(attachNormalizedImageCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(attachNormalizedImageCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -227,8 +247,8 @@ describe('Workshop image protocol V1', () => {
       },
     }).success).toBe(true);
 
-    expect(attachNormalizedImageCommandSchemaV1.parse({
-      schemaVersion: 1,
+    expect(attachNormalizedImageCommandSchemaV2.parse({
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -237,7 +257,7 @@ describe('Workshop image protocol V1', () => {
         operation: { kind: 'replace', assetId },
       },
     })).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -245,8 +265,8 @@ describe('Workshop image protocol V1', () => {
         operation: { kind: 'replace', assetId },
       },
     });
-    expect(attachNormalizedImageCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(attachNormalizedImageCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -254,8 +274,8 @@ describe('Workshop image protocol V1', () => {
         operation: { kind: 'create', label: 'Portrait', path: '../escape.webp' },
       },
     }).success).toBe(false);
-    expect(attachNormalizedImageCommandSchemaV1.safeParse({
-      schemaVersion: 1,
+    expect(attachNormalizedImageCommandSchemaV2.safeParse({
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,

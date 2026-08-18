@@ -194,7 +194,7 @@ describe('Workshop asset HTTP handlers', () => {
     });
   });
 
-  it('accepts V1, strips additive command fields, and validates the V1 response', async () => {
+  it('accepts current commands, rejects V1, and validates the current response', async () => {
     const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(
       async () => begun,
     );
@@ -203,8 +203,13 @@ describe('Workshop asset HTTP handlers', () => {
       environment,
     });
     const command = {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId, declaredByteLength: 1_024 },
+      schemaVersion: 2,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 1_024,
+        purpose: 'asset',
+      },
     };
     const request = requestWith(command);
 
@@ -213,10 +218,18 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expectExactJsonResponse(response, begun);
-    expect(beginUpload).toHaveBeenCalledWith(request, {
-      schemaVersion: 2,
-      data: { ...command.data, purpose: 'asset' },
-    }, environment);
+    expect(beginUpload).toHaveBeenCalledWith(request, command, environment);
+
+    const legacy = await handlers.beginUpload(requestWith({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 1_024,
+      },
+    }));
+    expect(legacy.status).toBe(400);
+    expect(beginUpload).toHaveBeenCalledOnce();
 
     const additive = await handlers.beginUpload(requestWith({
       ...command,
@@ -481,7 +494,7 @@ describe('Workshop asset HTTP handlers', () => {
     const params = Promise.resolve({ uploadIntentId });
 
     const normalizeResponse = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { uploadIntentId },
     }), params);
     expect(normalizeResponse.status).toBe(200);
@@ -494,7 +507,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(normalizedBody).not.toHaveProperty('data.previewUrl');
 
     const mismatched = await handlers.attachImage(requestWith({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId: clientRequestId,
@@ -506,7 +519,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(attachImage).not.toHaveBeenCalled();
 
     const extraParameter = await handlers.normalizeUpload(requestWith({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { uploadIntentId },
     }), Promise.resolve({ uploadIntentId, unexpected: 'value' }));
     expect(extraParameter.status).toBe(404);
@@ -636,8 +649,13 @@ describe('Workshop asset HTTP handlers', () => {
     });
 
     const response = await handlers.beginUpload(requestWith({
-      schemaVersion: 1,
-      data: { draftId, clientRequestId, declaredByteLength: 1_024 },
+      schemaVersion: 2,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 1_024,
+        purpose: 'asset',
+      },
     }));
 
     expect(response.status).toBe(404);
@@ -659,8 +677,13 @@ describe('Workshop asset HTTP handlers', () => {
       reportFailure,
     });
     const request = requestWith({
-      schemaVersion: 1,
-      data: { draftId, clientRequestId, declaredByteLength: 1_024 },
+      schemaVersion: 2,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 1_024,
+        purpose: 'asset',
+      },
     });
 
     const response = await handlers.beginUpload(request);

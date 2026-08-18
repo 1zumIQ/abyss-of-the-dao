@@ -180,6 +180,17 @@ describe('Workshop Tavern content runtime', () => {
       }],
     }])).toThrow('Workshop image entity type is ambiguous');
 
+    expect(() => runtime.replaceInstalledEntities([{
+      ...installed('另一同名实体', 'entry-character-without-image'),
+    }, {
+      ...installed('另一同名实体', 'entry-worldbook-with-image', 'worldbook'),
+      images: [{
+        url: 'https://images.example/sect-only.webp',
+        theme: 'default',
+        tags: [],
+      }],
+    }])).toThrow('Workshop image entity type is ambiguous');
+
     expect(runtime.publicApi.images).toBe(previousImages);
     await expect(runtime.characters.rand(seed)).resolves.toBe(previousCharacter);
   });

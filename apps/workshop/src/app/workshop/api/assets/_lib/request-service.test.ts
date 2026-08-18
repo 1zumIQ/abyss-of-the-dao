@@ -119,14 +119,15 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
     const beginCommand = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac37f05',
         declaredByteLength: 10,
+        purpose: 'asset',
       },
     };
-    const attachCommand = { schemaVersion: 1, data: { expectedRevision: 2 } };
+    const attachCommand = { schemaVersion: 2, data: { expectedRevision: 2 } };
 
     await service.beginUpload(request, beginCommand, environment);
     await service.attachImage(request, attachCommand, environment);
@@ -629,7 +630,7 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl },
     );
 
-    await service.normalizeUpload(request, { schemaVersion: 1 }, environment);
+    await service.normalizeUpload(request, { schemaVersion: 2 }, environment);
     await service.getPreview(request, { schemaVersion: 1 }, environment);
 
     expect(order).toEqual([

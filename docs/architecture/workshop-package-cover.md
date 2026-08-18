@@ -176,14 +176,15 @@ attach 时再次按最终目标校验：
 的必填字段，不通过升级普通图片 `normalizerVersion` 表达；上线前不存在需要区分的
 旧普通图片记录。
 
-上传协议按现有版本化 envelope 演进；历史 V1 普通上传缺少 `purpose` 时只迁移为
-`asset`，不能迁移为 `cover`。这项协议兼容不构成旧 cover 数据迁移。
+begin、normalize 与 attach 图片上传 command 只接受当前 V2 envelope；当前编辑器也只写 V2。
+Workshop 上线前不保留缺少 `purpose` 的 V1 reader 或迁移，旧版、损坏版与未知未来版本都失败关闭。
+cancel 与 preview 等仍以各自当前单版本协议独立演进，不因本次重命名或引入伪历史版本。
 
 ## 8. Registry 与公开投影
 
 目录首屏和本地预览 Worker 都只查询当前已验证的 Registry Index，不能为每个
-`PackageCard` 额外获取 ReleaseDocument。Registry Index 的下一版本因此在每项
-PackageRelease 上增加单个最终 `thumbnail`：
+`PackageCard` 额外获取 ReleaseDocument。当前 Registry Index V3 已在每项 PackageRelease
+上保存单个最终 `thumbnail`：
 
 - 有显式封面或首图回退时，`thumbnail` 是该不可变 WebP 的轻量 locator，包含
   `pathname`、`sha256`、`byteLength`、`mediaType`、`width`、`height` 与真实
@@ -201,13 +202,14 @@ descriptor 的 `contentBaseUrl` 和 locator `pathname` 严格解析，卡片不�
 asset，但其 `blurDataURL` 缺失、前缀错误或超过长度上限，则 Registry generation /
 publication 必须 fail closed；不得丢弃图片后伪装成合法无图发布。
 
-这是严格 wire 变更：
+这是已经落地的 strict wire 边界：
 
-- Registry Index 升级版本，并按既有 wire lineage 继续显式读取旧 Index；上线时的
-  release catalog 已由维护者清空，不执行历史 thumbnail/LQIP bootstrap；
-- publication source、公开 package list、consumer directory 与 consumer publisher
-  envelope 随字段演进；旧目录响应迁移为 `thumbnail: null`；
-- ReleaseDocument 的下一版本冻结旧 normalizer 枚举并加入新的 cover
-  `normalizerVersion`；旧 ReleaseDocument 继续按原版本读取；
-- package 详情、精确 release 详情、`.dymod` manifest 与 Registry descriptor 不因
-  本功能增加字段或升级版本。
+- Registry Index writer 只写当前 V3；其 owning Registry 契约仍显式验证并迁移已登记的 V1/V2
+  immutable wire，未知未来版本失败关闭。该 lineage 独立于本次 Worldbook Image rebaseline，不能
+  用来接受旧 Dymod、ReleaseDocument 或 Tavern 图片形状；
+- publication source、公开 package list、consumer directory 与 consumer publisher envelope
+  使用当前 thumbnail 投影；缺失或非法 LQIP 不能通过兼容 fallback 伪装成无图；
+- ReleaseDocument writer/reader 只接受当前 V2，其中冻结 cover `normalizerVersion` 与 LQIP；旧 V1
+  不再读取；
+- package 详情、精确 release 详情、`.dymod` manifest 与 Registry descriptor 没有因封面投影增加
+  并行图片模型。

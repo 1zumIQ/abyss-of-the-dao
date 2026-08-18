@@ -358,11 +358,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           upload.actor,
           transaction,
           {
-            schemaVersion: 1,
+            schemaVersion: 2,
             data: {
               draftId: upload.draftId,
               clientRequestId: upload.clientRequestId,
               declaredByteLength: source.byteLength,
+              purpose: 'asset',
             },
           },
         ));
@@ -379,7 +380,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           claimActor,
           transaction,
           {
-            schemaVersion: 1,
+            schemaVersion: 2,
             data: { uploadIntentId: claimUploadIntentId },
           },
         ));
@@ -531,8 +532,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 1,
-          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+          schemaVersion: 2,
+          data: {
+            draftId,
+            clientRequestId,
+            declaredByteLength: source.byteLength,
+            purpose: 'asset',
+          },
         },
       ));
       blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
@@ -540,7 +546,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const reserved = await inTransaction((transaction) => service.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 1, data: { uploadIntentId } },
+        { schemaVersion: 2, data: { uploadIntentId } },
       ));
       expect(reserved).toMatchObject({
         kind: 'reserved',
@@ -556,7 +562,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const claim = await inTransaction((transaction) => service.claimNormalization(
         actor,
         transaction,
-        { schemaVersion: 1, data: { uploadIntentId } },
+        { schemaVersion: 2, data: { uploadIntentId } },
       ));
       expect(claim).toMatchObject({ kind: 'claimed', leaseId });
       if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
@@ -609,8 +615,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 1,
-          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+          schemaVersion: 2,
+          data: {
+            draftId,
+            clientRequestId,
+            declaredByteLength: source.byteLength,
+            purpose: 'asset',
+          },
         },
       ));
       blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
@@ -671,8 +682,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         actor,
         transaction,
         {
-          schemaVersion: 1,
-          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+          schemaVersion: 2,
+          data: {
+            draftId,
+            clientRequestId,
+            declaredByteLength: source.byteLength,
+            purpose: 'asset',
+          },
         },
       ));
       blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
@@ -828,8 +844,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       now: () => new Date(currentTime),
     });
     const beginCommand = {
-      schemaVersion: 1,
-      data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+      schemaVersion: 2,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: source.byteLength,
+        purpose: 'asset',
+      },
     };
 
     const begun = await inTransaction((transaction) => service.beginUpload(
@@ -887,7 +908,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const firstClaim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId } },
+      { schemaVersion: 2, data: { uploadIntentId } },
     ));
     expect(firstClaim.kind).toBe('claimed');
     if (firstClaim.kind === 'reserved') throw new Error('Unexpected reserved claim');
@@ -924,7 +945,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(blob.headCallCount()).toBe(headsBeforeReplay + 1);
 
     const attachCommand = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         uploadIntentId,
@@ -1226,11 +1247,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           draftId,
           clientRequestId: readyClientRequestId,
           declaredByteLength: source.byteLength,
+          purpose: 'asset',
         },
       },
     ));
@@ -1255,7 +1277,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: readyUploadIntentId } },
+      { schemaVersion: 2, data: { uploadIntentId: readyUploadIntentId } },
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await service.completeNormalization(claim);
@@ -1351,11 +1373,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           draftId,
           clientRequestId: failedClientRequestId,
           declaredByteLength: source.byteLength,
+          purpose: 'asset',
         },
       },
     ));
@@ -1364,7 +1387,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: failedUploadIntentId } },
+      { schemaVersion: 2, data: { uploadIntentId: failedUploadIntentId } },
     ));
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
@@ -1513,11 +1536,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       actor,
       transaction,
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           draftId,
           clientRequestId: secondClientRequestId,
           declaredByteLength: source.byteLength,
+          purpose: 'asset',
         },
       },
     ));
@@ -1529,14 +1553,14 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     await expect(inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: secondUploadIntentId } },
+      { schemaVersion: 2, data: { uploadIntentId: secondUploadIntentId } },
     ))).rejects.toMatchObject({ code: 'UPLOAD_INTENT_EXPIRED' });
 
     currentTime = new Date(expiresAt.getTime() - 3 * 60 * 1_000);
     const claim = await inTransaction((transaction) => service.claimNormalization(
       actor,
       transaction,
-      { schemaVersion: 1, data: { uploadIntentId: secondUploadIntentId } },
+      { schemaVersion: 2, data: { uploadIntentId: secondUploadIntentId } },
     ));
     expect(claim).toMatchObject({ kind: 'claimed', leaseId: secondLeaseId });
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
