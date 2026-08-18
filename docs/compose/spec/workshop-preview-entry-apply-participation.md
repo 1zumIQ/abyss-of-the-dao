@@ -1,14 +1,42 @@
 ---
 feature: workshop-preview-entry-apply-participation
-status: in-progress
+status: delivered
 updated: 2026-08-18
 branch: dev-cf
-commits:
+commits: 36a27a242c352d2265b1e48262b6a93087859242..e67858ff9
 ---
 
 # Workshop 条目应用参与状态
 
 ## Report
+
+**What was built**
+
+条目编辑、单条默认重置与整组默认重置现在只更新 entries，不再反向改变 CardComponent、
+DLC 或 MOD 的 owner 总开关。全关条目但尚未应用的启用节点继续留在主依赖图，并以虚线警示
+card、可见 Badge 和可访问摘要统一标记“应用后移除”。
+
+只有 Tavern apply 成功并通过既有 session/currentness 校验后，acceptance 才按已应用条目汇总
+participation：普通 owner 与 selected implementation 按条目汇总，alternative 保持不参与，
+unrecognized 保持不确定。该规则复用 implementation metadata，不包含角色池组件 ID 特判；
+全关组件此时进入已有未启用组件区，package 此时才退出活动图。
+
+**Verification**
+
+- `pnpm vitest run --config vitest.config.ts src/modules/local-preview/domain/actual-state.test.ts src/modules/local-preview/domain/proposal.test.ts`：2 个文件、35 项测试通过。
+- `pnpm vitest run --config vitest.config.ts src/modules/local-preview`：51 个文件、480 项测试通过。
+- Workshop typecheck 与 lint 通过；`git diff --check` 通过。
+- fresh Workshop Cloudflare build 通过，包括同 build Worker/client artifact 断言；仅保留既有 chunk-size warning。
+- 提交钩子 `pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries`：42/42 tasks 通过；Workshop unit 477 个文件、3667 项测试，workflow 8/8，Workers 15/15，module boundaries 3398 个 production sources。
+- 独立复审范围 `36a27a242c352d2265b1e48262b6a93087859242..e67858ff9`：T1–T4、correctness 与 codebase consistency 全部 PASS，无 findings。
+
+**Journey log**
+
+- 根因定位到 proposal 的 entry replacement 同时重算 owner `enabled`，把未应用草稿误作已应用 participation。
+- 将条目替换收敛为保留 owner 总开关的单一 domain helper，并在图 view-model 增加只读 `applicationEffect`。
+- 将 participation 汇总移动到成功 acceptance 边界，使失败、取消与过期 apply 保留原 proposal。
+- 首轮独立评审发现实现别名 entries 会误启用 alternative；补充失败回归后改为通用 selected/alternative/unrecognized metadata 规则。
+- focused、模块级、全量受影响门禁与 fresh Cloudflare build 通过后，复审确认修复完整且无组件 ID 特判。
 
 ## [S1] Problem
 
@@ -77,15 +105,15 @@ package 统一按条目汇总，alternative 不被共享物理条目的运行开
 
 ## Tasks
 
-- [ ] T1: 锁定条目编辑与总开关分离 — acceptance: CardComponent、角色池实现组件与 package
+- [x] T1: 锁定条目编辑与总开关分离 — acceptance: CardComponent、角色池实现组件与 package
   关闭最后一个条目或重置条目默认时保留原 `enabled`，resolver 在应用前仍按显式总开关求解；
   显式关闭/开启 owner 的既有成员重置行为不变 (covers: S2.1, S2.4)
-- [ ] T2: 增加通用应用效果投影与 card 呈现 — acceptance: 全关条目的启用节点继续出现在主图，
+- [x] T2: 增加通用应用效果投影与 card 呈现 — acceptance: 全关条目的启用节点继续出现在主图，
   card 以非纯颜色方式显示“应用后移除”，可访问摘要包含同一语义；非全关与已停用节点不误标
   (covers: S2.2, S2.4; depends: T1)
-- [ ] T3: 在成功 acceptance 边界统一汇总参与状态 — acceptance: 成功应用后全关普通组件与
+- [x] T3: 在成功 acceptance 边界统一汇总参与状态 — acceptance: 成功应用后全关普通组件与
   角色池实现组件进入未启用组件区，package 退出活动图；失败/过期 apply 不提交该变化，结构 core
   继续参与 (covers: S2.3, S2.4; depends: T1)
-- [ ] T4: 同步架构语义并完成验证 — acceptance: 架构文档不再把实现 identity 等同于启用态；
+- [x] T4: 同步架构语义并完成验证 — acceptance: 架构文档不再把实现 identity 等同于启用态；
   聚焦 domain/view-model/UI/provider 测试、Workshop typecheck、改动文件 lint、diff check 与相关
   仓库门禁通过 (covers: S2.1, S2.2, S2.3, S2.4; depends: T1, T2, T3)
