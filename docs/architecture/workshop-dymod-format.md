@@ -626,8 +626,8 @@ Zod 负责局部结构，发布构建器在签名前对完整归档执行一次�
 - `files` 必须是除 `manifest.json` 外所有归档路径的无重复、字典序清单；只允许 entry JSON、可选 `README.md` 和 `assets/*.css`。路径先按 POSIX 相对路径规范化，再拒绝绝对路径、空段、`.`、`..`、反斜杠、控制字符和符号链接。
 - 每个 `assetId` 必须属于当前 package，且在该 package 后续 release 中表示同一逻辑资源；跨版本匹配只使用 `assetId`，不使用路径或 `blobId`。`assets[assetId].path` 必须是 package-root、NFC、无开头 `./` 的规范 POSIX 虚拟路径，并在当前 release 唯一；它只允许位于 `assets/`、以 `.webp` 结尾，不能与归档路径混作 ZIP entry。同一 `assetId` 的路径和 `blobId` 可以在更高 PackageRelease 中改变，但不能改写旧 release。每个 `assets[assetId].blobId` 必须命中当前 `blobs` 清单。V1 要求同一 release 的 asset 到 blob 一一对应，重复图片应复用同一 `assetId`，不能建立两个指向相同 `blobId` 的逻辑资源。
 - 每个 `blobId` 必须等于 `sha256:${sha256}`；Blob URL 必须属于当前发布环境唯一配置的 Workshop public Blob Store origin，且 pathname 严格匹配当前 release 数据库记录绑定的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`。同一 manifest 的全部 URL 必须使用同一 UUIDv7 package 存储段和版本；`blobs` 的 ID、SHA-256 和 URL 分别唯一。`packageRecordId` 不是公开 package identity 或权限凭证，只作为签名 URL 中可见的不可复用存储地址。
-- Character 中引用的每个 `assetId` 必须存在于 `assets`。submission 校验必须用引用文件所在目录的 POSIX 语义解析 README link/image destination 与 CSS `url(...)` 中的相对图片路径；规范结果必须命中唯一的 `assets[assetId].path`，并拒绝绝对路径、反斜杠、越出 package 根、scheme、query、fragment 和悬空引用。
-- 发布构建后的 README/CSS 不得留下虚拟图片路径；其中的图片 URL 必须命中由同一 asset 映射出的 `blobs`。每个 asset 也必须至少被同一 release 的 Character、README 或 CSS 使用，禁止把未使用资源塞入签名清单。
+- Worldbook/Character source Image 中引用的每个 `assetId` 必须存在于 `assets`。submission 校验必须用引用文件所在目录的 POSIX 语义解析 README link/image destination 与 CSS `url(...)` 中的相对图片路径；规范结果必须命中唯一的 `assets[assetId].path`，并拒绝绝对路径、反斜杠、越出 package 根、scheme、query、fragment 和悬空引用。
+- 发布构建后的 README/CSS 不得留下虚拟图片路径；其中的图片 URL 必须命中由同一 asset 映射出的 `blobs`。每个 asset 也必须至少被同一 release 的 Worldbook/Character Image、README 或 CSS 使用，禁止把未使用资源塞入签名清单。
 - dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
 - 所有条目 JSON 和 `manifest.json` 都先拒绝 lone surrogate，再用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先验证 well-formed Unicode 并统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次执行相同文本边界。`files` 哈希只针对归档中的最终字节计算。
 - 根 Schema 通过后，验证端必须在当前 trust domain 的公钥 registry 中解析 `keyId`，按该历史 manifest 原样重建 protected message 并验证 `signature.value`；“字段长得像签名”不等于签名有效。
@@ -768,17 +768,19 @@ Tavern 安装边界继续从发布内容单向收窄：
 
 | 内容 | `.dymod` | Registry ReleaseDocument | Tavern apply plan | SillyTavern |
 | --- | --- | --- | --- | --- |
-| Worldbook | entry JSON | 完整 entry | Worldbook 投影 | 写入 managed Worldbook |
-| Character | Character entry | 完整 entry | Worldbook 投影 + ledger 名称/图片引用 | 写入 Worldbook，不导入独立角色卡 |
+| Worldbook | entry JSON（含 exact Image） | 完整 entry | Worldbook 投影 + ledger 实体 inventory | 写入 managed Worldbook |
+| Character | entry JSON（含 exact Image） | 完整 entry | Worldbook 投影 + ledger 实体 inventory | 写入 Worldbook，不导入独立角色卡 |
 | Regex | entry JSON | 完整 entry | Regex 投影 | 写入角色 Regex |
 | CSS | archive CSS | `styles` | 不进入 | 不写入 |
-| 图片 | 外部 Blob + manifest 映射 | `assets` 元数据 | 仅验签、展示与 Character 元数据 | 不作为 CSS 资源安装 |
+| 图片 | 外部 Blob 闭包 + entry exact Image | `assets` 元数据 + entry exact Image | 已验签的 Worldbook/Character entity inventory | 不作为 CSS 资源安装 |
 | JavaScript | 禁止 | 不存在 | 不存在 | 不写入 |
 
-apply plan 的 package 图片字段只保存 Character 实际引用的 `assetId -> exact Blob URL`
-字典，以及对应 Character 的有序 `assetId + theme + comment` 引用。artifact verifier 必须把
-它们与 ReleaseDocument 和签名 manifest 精确闭合；CSS/README-only asset 不得混入 plan，
-Controller 的 Tavern writer 也不得从图片元数据、`styles`、README 或其它文件派生写入。
+apply plan 与 durable ledger 为每个 Worldbook/Character 保存
+`kind + entryId + displayName + ordered images` inventory，其中每张图片已经是上游 exact
+`{ url, theme, tags, comment? }`；
+不存在并行 `assetId -> URL` 字典或图片 source 引用。artifact verifier 必须把 Image URL 与
+ReleaseDocument、签名 manifest asset/blob 精确闭合；CSS/README-only asset 不得混入 entity
+inventory，Controller 的 Tavern writer 也不得从图片元数据、`styles`、README 或其它文件派生写入。
 
 README 与 CSS 图片引用规则：
 
@@ -980,7 +982,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - `blobId` 格式固定为 `sha256:<64位小写十六进制>`。
 - 哈希针对正式发布所引用的最终图片字节计算，不使用原始上传文件名或草稿 ID。
 - `blobId` 必须与 Blob 记录中的 `sha256` 完全一致。
-- 同一 asset 被多个 Character 字段、README 节点或 CSS 位置引用时共享同一 `blobId`；V1 不允许两个不同 `assetId` 在同一 release 中重复映射到相同 `blobId`。
+- 同一 asset 被多个 Worldbook/Character Image 行、README 节点或 CSS 位置引用时共享同一 `blobId`；V1 不允许两个不同 `assetId` 在同一 release 中重复映射到相同 `blobId`。
 
 ### DYM19：manifest 不保存时间字段
 
@@ -1028,7 +1030,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - `worldbooks/*.json` 与 `regex/*.json` 直接保存当前 DaoYuan `source.json` 使用的完整 SillyTavern 条目字段，不建立第二套 Workshop 正文字段模型。
 - Workshop Web 编辑器提供友好表单，但提交、审核与正式 `.dymod` 都由同一套严格 Zod Schema 约束并规范输出。
-- Workshop 自身的 `entryId`、默认开关、package 归属、路径和哈希只存在于 manifest 索引；Character 图片只存在于 Character 外层。
+- Workshop 自身的 `entryId`、默认开关、package 归属、路径和哈希只存在于 manifest 索引；普通 Worldbook 与 Character 都在共享实体外层保存 exact Image。
 - 后续 SillyTavern 客户端不需要把 Workshop 自定义正文字段再次翻译成另一套条目结构。
 
 ### DYM25：entryId 与 SillyTavern 本地 id 分离
@@ -1247,7 +1249,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - `assetId` 是同一 package 各个 PackageRelease 之间识别同一逻辑资源的唯一身份；虚拟路径、`blobId`、标签和 URL 都不承担版本身份。
 - 单个资源不维护独立 SemVer。每个 PackageRelease 只冻结该版本的 `assetId -> path + blobId` 快照，资源差异按 `assetId` 计算。
 - 新版本可以保留 `assetId` 并修改虚拟路径、替换为新的 `blobId`，或同时修改两者；当前草稿的新保存覆盖旧草稿映射，不建立资源内部修订历史。
-- 路径改名通过 revision CAS 原子更新当前 README/CSS 相对引用，Character 继续引用同一 `assetId`；内容替换不需要改变任何引用。
+- 路径改名通过 revision CAS 原子更新当前 README/CSS 相对引用，Worldbook/Character Image 行继续引用同一 `assetId`；内容替换不需要改变任何引用。
 - 历史 release 的映射、public Blob 和 `.dymod` 永不原地覆盖。删除资源后重新创建，即使复用旧路径，也生成新的 `assetId`。
 
 ### DYM48：下一版本只从最新正式 release 派生

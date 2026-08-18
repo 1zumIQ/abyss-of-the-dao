@@ -7,7 +7,7 @@ import { localEntryIssues } from './local-validation';
 function worldbookEntry(
   extensionOverrides: Record<string, unknown> = {},
   contentOverrides: Record<string, unknown> = {},
-): DraftEntryV1 {
+): Extract<DraftEntryV1, { type: 'worldbook' }> {
   return {
     type: 'worldbook',
     content: {
@@ -62,7 +62,7 @@ function worldbookEntry(
         ...contentOverrides,
       },
     },
-  } as DraftEntryV1;
+  } as Extract<DraftEntryV1, { type: 'worldbook' }>;
 }
 
 describe('localEntryIssues', () => {
@@ -106,6 +106,23 @@ describe('localEntryIssues', () => {
 
     expect(issues).toEqual([
       { pointer: '/content/worldbook/extensions/probability', message: '输入值超出此字段的有效范围。' },
+    ]);
+  });
+
+  it('identifies invalid image comments without calling them entry names', () => {
+    const entry = worldbookEntry();
+    entry.content.images = [{
+      assetId: 'asset_019f7920-0000-7000-8000-000000000003',
+      theme: 'default',
+      tags: [],
+      comment: ' Night scene',
+    }];
+
+    expect(localEntryIssues(entry)).toEqual([
+      {
+        pointer: '/content/images/0/comment',
+        message: '图片说明需要使用有效文本，首尾不能包含空格。',
+      },
     ]);
   });
 });

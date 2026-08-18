@@ -103,7 +103,7 @@ daoyuan.regex.<namespace...> # 正则注入与 MVU 状态栏等，可关闭
 
 ### 3.7 `ManagedEntry` 与 `SourceBinding`
 
-`ManagedEntry` 是 Workshop 条目的稳定身份概念；具体 schema 使用 `WorldbookEntry`、`CharacterEntry` 与 `RegexEntry`。`WorldbookEntry` 与 `RegexEntry` 直接采用 DaoYuan `source.json` 当前使用的 SillyTavern 字段结构，不建立平行的 Workshop 正文 DTO。`SourceBinding` 把内置条目映射到某个 `daoyuan.core` 版本中的真实 SillyTavern 条目。内置条目直接列在 `CardComponent` 的具体数组中，DLC/MOD 条目直接列在 `WorkshopPackage` 的具体数组中，不建立通用 `contentOwner`。`CharacterEntry` 包含完整 `WorldbookEntry` 并增加图片等角色专属能力。
+`ManagedEntry` 是 Workshop 条目的稳定身份概念；具体 schema 使用 `WorldbookEntry`、`CharacterEntry` 与 `RegexEntry`。普通 Worldbook 与 Character 共用 `displayName + worldbook + ordered images` 实体主体，其中 `worldbook` 与 Regex 正文直接采用 DaoYuan `source.json` 当前使用的 SillyTavern 字段结构，不建立平行的 Workshop 正文 DTO；两种 Worldbook 实体的 discriminant 只决定 Character 是否参与随机角色池。`SourceBinding` 把内置条目映射到某个 `daoyuan.core` 版本中的真实 SillyTavern 条目。内置条目直接列在 `CardComponent` 的具体数组中，DLC/MOD 条目直接列在 `WorkshopPackage` 的具体数组中，不建立通用 `contentOwner`。
 
 Workshop `entryId` 与 SillyTavern 条目自身的 `id` 是不同层次：DLC/MOD Worldbook 数字 `id` 只在当前 release 内唯一，Regex UUID 由 Workshop 生成并跨 release 稳定；PackageRelease 差异、临时方案和资源关联始终使用 `entryId`。未来客户端合并多个包时重新分配 Worldbook 本地数字 `id`，V1 不实现该应用流程。
 
@@ -357,7 +357,7 @@ V1 临时方案必须以刚读取的真实本地角色卡为初始状态，不�
 - binding 由官方构建流程或管理员显式维护；运行时只能把名称或正文相似度作为需要用户确认的候选提示，不能自动认定身份。
 - 某个 core 版本没有 binding，表示该条目在该版本不存在。
 - 5.1 与 5.2 使用两份独立 `CardManifest`；相同 `entryId` 表示同一稳定条目，但每份清单只携带本版本的定位信息。
-- Character 的底层类型仍是 Worldbook；V1 `CharacterEntry` 包含完整 `WorldbookEntry`、Workshop 展示名、可选主肖像和命名肖像变体，不复制或改写源 Worldbook 条目。
+- Character 的底层类型仍是 Worldbook；普通 Worldbook 与 Character 复用同一实体结构与有序 Image，类型转换只改变 discriminant，不复制、清空或改写展示名、源 Worldbook 条目和图片。
 - 内置 `entryId` 不编码所属 CardComponent 或 core 版本；组件成员调整只修改对应 `CardManifest`，条目身份和源 SillyTavern 名称均保持不变。
 - 用户运行时先按稳定 locator 匹配：Worldbook 同时检查源数字 ID 与原始 comment，Regex 检查 UUID 与 scriptName。文件导入以原始 V1 源记录的 `contentHash` 比较完整源身份；Tavern capture 以显式可观测投影的 `tavernObservableHash` 比较内容身份，不得从 Tavern DTO 反向拼装 V1 JSON。locator、名称、开关和 Tavern 未暴露字段不进入该 hash；可观测行为变化仍用于区分 `exact` 与 `modified`，正文修改不改变条目归属。历史 Registry generation 若尚未携带 `tavernObservableHash`，已定位条目必须标为 `unverified` 并提示目录元数据待更新，不能把“缺少比较基准”误报为 `modified`，也不能回退到 V1 反向拼装。
 - 定位证据矛盾或存在多个候选时标记 `ambiguous`，无可靠候选时标记 `unmatched`。两者都原样保留并提示，只降级相关组件，不使其它可靠匹配内容失效。
@@ -528,7 +528,7 @@ Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段�
 - 必需依赖和冲突；每个正式 release 必须沿依赖路径最终连接到 `daoyuan.core`。
 - Worldbook 条目表单：关键词、内容、启用默认值、位置、注入深度、顺序等受支持字段。
 - Regex 条目表单：匹配、替换、作用范围、深度、placement、启用默认值等受支持字段。
-- Character 表单：底层 Worldbook 内容、人物资料、图片引用和其它角色专属资源。
+- 普通 Worldbook 与 Character 表单：共用展示名、底层 Worldbook 内容和有序 Image 编辑器；Character 类型只额外决定是否进入随机角色池。
 - README 与允许的文本资源编辑。
 - 图片二进制上传、规范化结果预览、替换/删除和已上传资源选择；V1 不提供裁剪、手动旋转、滤镜或其它图片编辑。
 - 提交前的结构检查、依赖预解析和发布内容摘要。
@@ -651,7 +651,7 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 {
   "assets": {
     "asset_018f2f3e-7c8d-7abc-8def-0123456789ab": {
-      "label": "晓光主肖像",
+      "label": "晓光默认图片",
       "path": "assets/xiaoguang.webp",
       "blobId": "sha256:abc123..."
     }
@@ -670,9 +670,9 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 }
 ```
 
-`assetId` 是同一 package 内跨版本稳定的逻辑资源身份；`assets[assetId].path` 是作者在 README/CSS 中使用的 package 内规范虚拟路径；`blobId` 是某次规范化图片字节的不可变内容身份。Character 主肖像和肖像变体只引用 `assetId`，README/CSS 使用相对于自身文件位置的普通 POSIX 路径，manifest `assets` 再把规范路径与 `assetId` 映射到该 release 的 `blobId`；URL 与媒体元数据只存在于 `blobs`。
+`assetId` 是同一 package 内跨版本稳定的逻辑资源身份；`assets[assetId].path` 是作者在 README/CSS 中使用的 package 内规范虚拟路径；`blobId` 是某次规范化图片字节的不可变内容身份。Authoring/Submission 中普通 Worldbook 与 Character 的每个有序 source Image 都引用 `assetId` 并保存 `theme`、`tags` 与可选 `comment`；README/CSS 使用相对于自身文件位置的普通 POSIX 路径。内容编译器通过 manifest `assets` 将 source Image 的 `assetId` 一次解析为该 release 的 canonical Blob URL；编译后的 `.dymod`、ReleaseDocument、Tavern plan/ledger 与 Scripts runtime 只传 exact `{ url, theme, tags, comment? }`，不保留图片 `assetId` 或第二套 URL 字典。
 
-`assetId` 使用平台生成的 UUIDv7，是 package 后续版本匹配同一资源、生成差异和沿用关系的唯一身份。资源不维护独立 SemVer；同一 `assetId` 在新 PackageRelease 中可以改名，也可以把内容覆盖为新的 `blobId`。`blobId` 固定为最终图片字节的 `sha256:<64位小写十六进制>`，不承担逻辑资源身份；虚拟路径也不承担身份。同一 asset 可以被多个 Character 字段、README 节点和 CSS 位置复用；不同 release 各自冻结 `virtualPath -> assetId -> blobId` 映射并保存自己的正式对象副本。虚拟图片不进入 ZIP，它的 `path` 只是 package 命名空间中的作者界面与发布编译输入。
+`assetId` 使用平台生成的 UUIDv7，是 package 后续版本匹配同一资源、生成差异和沿用关系的唯一身份。资源不维护独立 SemVer；同一 `assetId` 在新 PackageRelease 中可以改名，也可以把内容覆盖为新的 `blobId`。`blobId` 固定为最终图片字节的 `sha256:<64位小写十六进制>`，不承担逻辑资源身份；虚拟路径也不承担身份。同一 asset 可以被多个 Worldbook/Character Image 行、README 节点和 CSS 位置复用；不同 release 各自冻结 `virtualPath -> assetId -> blobId` 映射并保存自己的正式对象副本。虚拟图片不进入 ZIP，它的 `path` 只是 package 命名空间中的作者界面与发布编译输入。
 
 ### 9.2 资源约束
 
@@ -692,9 +692,9 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
 - 管理员软删除整个 MOD/DLC 时，相关 release artifact、Blob 与引用全部保留，不进入清理流程。
 - Blob URL、哈希和元数据进入签名覆盖范围。
-- 重命名当前草稿资源时必须使用 draft revision CAS，在同一 mutation 中保留 `assetId`、更新虚拟路径，并通过 Markdown/CSS AST 把所有当前引用改写为相对于各自文件的新路径；Character 引用不变。替换图片内容只更新同一 `assetId` 的当前 `blobId`。历史 submission、release、正式图片 Blob 和 `.dymod` 永不被这两种操作覆盖。
+- 重命名当前草稿资源时必须使用 draft revision CAS，在同一 mutation 中保留 `assetId`、更新虚拟路径，并通过 Markdown/CSS AST 把所有当前引用改写为相对于各自文件的新路径；Worldbook/Character Image 行继续引用同一 `assetId`。替换图片内容只更新同一 `assetId` 的当前 `blobId`。历史 submission、release、正式图片 Blob 和 `.dymod` 永不被这两种操作覆盖。
 - 草稿 source binding 是严格判别联合，作者不能填写 Store、pathname 或 URL。`inherited_release` 必须属于同 package 的 `baseReleaseId` 并与该 release 冻结的 `assetId + blobId` 完全一致；`draft_private` 必须属于当前环境且当前 profile/package 有权引用。路径改名保留来源，图片替换才切换为新的 private 对象。
-- 作者删除草稿图片时不因存在引用而阻止删除。该 mutation 必须使用当前 `expectedRevision`，并在同一次原子保存中删除资源映射、清空 Character 肖像选择，以及通过 Markdown/CSS AST 清空当前 README/CSS 中命中该资源的目标；保留周围作者文本并产生可定位的校验错误。待审 submission 和历史 release 不受影响。
+- 作者删除草稿图片时不因存在引用而阻止删除。该 mutation 必须使用当前 `expectedRevision`，并在同一次原子保存中删除资源映射、把所有 Worldbook/Character Image 对该资源的 `assetId` 置为 `null`（保留 theme/tags/comment），以及通过 Markdown/CSS AST 清空当前 README/CSS 中命中该资源的目标；保留周围作者文本并产生可定位的校验错误。待审 submission 和历史 release 不受影响。
 
 除条目 JSON 外，V1 `.dymod` 只允许一个可选 `README.md` 和多个 `assets/*.css`；JavaScript、HTML、SVG、字体、嵌套压缩包及其它文件都禁止。图片不进入归档。
 
