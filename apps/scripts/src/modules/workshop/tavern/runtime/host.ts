@@ -582,9 +582,19 @@ function enterSessionRecovery(
   }
 }
 
-function activateBridge(state: HostState, bridge: unknown): void {
-  state.stopCharacterRefresh?.();
+function clearCharacterRuntimeSnapshot(state: HostState): void {
+  state.characterRefreshGeneration += 1;
+  try {
+    state.stopCharacterRefresh?.();
+  } catch {
+    // Publishing must still fail closed if a stale bridge cannot unsubscribe.
+  }
   state.stopCharacterRefresh = null;
+  state.characterRuntime.clear();
+}
+
+function activateBridge(state: HostState, bridge: unknown): void {
+  clearCharacterRuntimeSnapshot(state);
   state.bridge = bridge;
   state.generation += 1;
   try {
@@ -615,14 +625,7 @@ async function refreshCharacterRuntime(state: HostState): Promise<void> {
 }
 
 function uninstallRuntimeMounts(state: HostState): void {
-  state.characterRefreshGeneration += 1;
-  try {
-    state.stopCharacterRefresh?.();
-  } catch {
-    // Continue clearing the published runtime even if host cleanup fails.
-  }
-  state.stopCharacterRefresh = null;
-  state.characterRuntime.clear();
+  clearCharacterRuntimeSnapshot(state);
   const target = window as unknown as Window & Record<string, unknown>;
   if (target[WORKSHOP_TAVERN_RUNTIME_KEY] === state.runtime) {
     delete target[WORKSHOP_TAVERN_RUNTIME_KEY];
@@ -1120,13 +1123,14 @@ function createRuntime(
           'Workshop bootstrap does not match the loaded controller',
         );
       }
+      ensureRuntimeMounts(state);
       ensureStyles(document);
       ensureButton(document, state);
       ensureLifecycleListener(state);
       ensureThemeObservation();
-      ensureRuntimeMounts(state);
       const mutation = state.mutation;
       if (mutation !== null) {
+        clearCharacterRuntimeSnapshot(state);
         state.deferredBridge = Object.freeze({ bridge });
         enterSessionRecovery(state, mutation.session, {
           message: '控制器已重新加载，正在等待当前更改完成',

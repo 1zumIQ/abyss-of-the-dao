@@ -486,8 +486,8 @@ D-016 的已确认后果：
 - mixed/custom 组仅在八个 locator 唯一且内容、开关可观测时允许用户显式 repair，
   plan 以空 source component 表示未识别来源；missing/duplicate 不可应用。
 - Character `displayName` 必须绑定签名 ReleaseDocument 后才进入 durable ledger 与
-  `window.workshop.characters`；未变 release 只能复用既有一致名称，旧 ledger 缺名时
-  必须重新验证 artifact。
+  `window.__DaoyuanWorkshopRuntime__.characters`；未变 release 只能复用既有一致名称，
+  旧 ledger 缺名时必须重新验证 artifact。
 - `randLegacy()` 使用 core、chat、楼层和候选快照生成确定性八项唯一 tuple；本地 EJS
   fixture 已执行生成产物，真实 Prompt Inspector 回读仍是 Scripts 发布前验收。
 - 选择原版组件即恢复原版实现。不自动扫描 package Character、不补隐式依赖、
