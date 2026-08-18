@@ -419,7 +419,7 @@ function controlledRegexContent(
 function originalSource(
   entry: ReleaseDocumentEntryV1,
 ): WorldbookEntryV1 | RegexEntryV1 {
-  return entry.type === 'character' ? entry.content.worldbook : entry.content;
+  return entry.type === 'regex' ? entry.content : entry.content.worldbook;
 }
 
 function controlledContent(

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -146,17 +145,30 @@ function createContent(): SubmissionContentDataV1 {
         content: {
           displayName: 'Snow Character',
           worldbook: worldbook(2, false),
-          portrait: snowAssetId,
-          portraitVariants: [{
-            id: 'variant_01890d57-02d8-7cc1-98a1-123456789ab1',
-            label: 'Night',
-            image: nightAssetId,
+          images: [{
+            assetId: snowAssetId,
+            theme: 'default',
+            tags: ['snow', 'character'],
+            comment: 'Default portrait',
+          }, {
+            assetId: nightAssetId,
+            theme: 'night',
+            tags: ['snow'],
           }],
         },
       },
       [worldbookEntryId]: {
         type: 'worldbook',
-        content: worldbook(1, true),
+        content: {
+          displayName: 'Snow Worldbook',
+          worldbook: worldbook(1, true),
+          images: [{
+            assetId: nightAssetId,
+            theme: 'night',
+            tags: ['lore'],
+            comment: 'Snowy night lore',
+          }],
+        },
       },
     },
     ordering: {
@@ -202,7 +214,7 @@ function createImageHeavyInput(
   imageCount: number,
   byteLength: number,
 ): CompileDymodContentInput {
-  if (imageCount < 2) throw new Error('Image-heavy fixture requires two Character images');
+  if (imageCount < 2) throw new Error('Image-heavy fixture requires two entity images');
   const content = createContent();
   const character = content.entries[characterEntryId];
   if (character?.type !== 'character') throw new Error('Expected Character fixture');
@@ -239,11 +251,11 @@ function createImageHeavyInput(
           ...character,
           content: {
             ...character.content,
-            portrait: assetIds[0]!,
-            portraitVariants: [{
-              ...character.content.portraitVariants[0]!,
-              image: assetIds[1]!,
-            }],
+            images: assetIds.map((assetId, index) => ({
+              assetId,
+              theme: `theme-${index + 1}`,
+              tags: [`image-${index + 1}`],
+            })),
           },
         },
       },
@@ -283,9 +295,32 @@ describe('dymod content compiler', () => {
       `regex/${regexEntryId}.json`,
       `worldbooks/${worldbookEntryId}.json`,
     ]);
-    expect(fileSource(first, `worldbooks/${worldbookEntryId}.json`)).toBe(
-      requireCanonicalJson(createContent().entries[worldbookEntryId]?.content),
-    );
+    expect(JSON.parse(fileSource(first, `worldbooks/${worldbookEntryId}.json`)))
+      .toEqual({
+        displayName: 'Snow Worldbook',
+        worldbook: worldbook(1, true),
+        images: [{
+          url: publicBlob(nightHash, 2).url,
+          theme: 'night',
+          tags: ['lore'],
+          comment: 'Snowy night lore',
+        }],
+      });
+    expect(JSON.parse(fileSource(first, `characters/${characterEntryId}.json`)))
+      .toEqual({
+        displayName: 'Snow Character',
+        worldbook: worldbook(2, false),
+        images: [{
+          url: publicBlob(snowHash, 1).url,
+          theme: 'default',
+          tags: ['snow', 'character'],
+          comment: 'Default portrait',
+        }, {
+          url: publicBlob(nightHash, 2).url,
+          theme: 'night',
+          tags: ['snow'],
+        }],
+      });
 
     const readme = fileSource(first, 'README.md');
     expect(readme).toContain('https://example.com/docs?q=snow');
@@ -454,21 +489,37 @@ describe('dymod content compiler', () => {
     );
   });
 
-  it('rejects unknown or unused Character assets even when their identifiers are well-formed', () => {
+  it.each([
+    ['Character', characterEntryId],
+    ['Worldbook', worldbookEntryId],
+  ] as const)(
+    'rejects unknown %s image assets even when their identifiers are well-formed',
+    (_kind, entryId) => {
     const content = createContent();
-    const character = content.entries[characterEntryId];
-    if (character?.type !== 'character') throw new Error('Expected Character fixture');
+    const entry = content.entries[entryId];
+    if (entry === undefined || entry.type === 'regex') {
+      throw new Error('Expected entity fixture');
+    }
     expect(() => compileDymodContent(createInput({
       ...content,
       entries: {
         ...content.entries,
-        [characterEntryId]: {
-          ...character,
-          content: { ...character.content, portrait: unusedAssetId },
+        [entryId]: {
+          ...entry,
+          content: {
+            ...entry.content,
+            images: [{
+              ...entry.content.images[0]!,
+              assetId: unusedAssetId,
+            }],
+          },
         },
       },
     }))).toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+  });
 
+  it('rejects assets that no published entity or document resource references', () => {
+    const content = createContent();
     const source = frozenSource(unusedHash, 3);
     expect(() => compileDymodContent({
       submissionContent: {

@@ -16,7 +16,6 @@ import {
 import {
   WORKSHOP_DYMOD_LIMITS,
   WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
-  projectWorkshopReleaseDocumentToV1,
   workshopDymodEntrySchema,
   workshopDymodManifestSchemaV1,
   workshopDymodProtectedSignatureSchemaV1,
@@ -24,7 +23,7 @@ import {
   workshopReleaseDocumentPersistedSchema,
   type WorkshopDymodManifestV1,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
-  type WorkshopReleaseDocumentV1,
+  type WorkshopReleaseDocument,
 } from './contracts';
 import {
   WorkshopDymodVerificationError,
@@ -38,7 +37,6 @@ import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
 } from './tavern-projector';
-import { projectWorkshopCharacterImagesV1 } from './character-image-projector';
 import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
 import {
   inspectWorkshopCssResources,
@@ -298,7 +296,7 @@ async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
 }
 
 function assertPackageIdentity(
-  document: WorkshopReleaseDocumentV1,
+  document: WorkshopReleaseDocument,
   manifest: WorkshopDymodManifestV1,
 ): void {
   if (
@@ -321,7 +319,7 @@ function assertPackageIdentity(
 }
 
 async function assertFileClosure(
-  document: WorkshopReleaseDocumentV1,
+  document: WorkshopReleaseDocument,
   manifest: WorkshopDymodManifestV1,
   files: ReadonlyMap<string, Uint8Array>,
 ): Promise<ReadonlyMap<string, unknown>> {
@@ -387,7 +385,7 @@ async function assertFileClosure(
 }
 
 function assertManifestReleaseClosure(
-  document: WorkshopReleaseDocumentV1,
+  document: WorkshopReleaseDocument,
   manifest: WorkshopDymodManifestV1,
   entryDocuments: ReadonlyMap<string, unknown>,
 ): void {
@@ -422,22 +420,9 @@ function assertManifestReleaseClosure(
       if (regexIds.has(releaseEntry.content.id)) fail();
       regexIds.add(releaseEntry.content.id);
     } else {
-      const worldbook = releaseEntry.type === 'character'
-        ? releaseEntry.content.worldbook
-        : releaseEntry.content;
+      const worldbook = releaseEntry.content.worldbook;
       if (worldbookIds.has(worldbook.id)) fail();
       worldbookIds.add(worldbook.id);
-      if (releaseEntry.type === 'character') {
-        const referenced = [
-          ...(releaseEntry.content.portrait
-            ? [releaseEntry.content.portrait]
-            : []),
-          ...releaseEntry.content.portraitVariants.map(({ image }) => image),
-        ];
-        if (referenced.some((assetId) => !(assetId in document.assets))) {
-          fail();
-        }
-      }
     }
   }
   if (
@@ -492,7 +477,7 @@ function assertManifestReleaseClosure(
 }
 
 function assertResourceClosure(
-  document: WorkshopReleaseDocumentV1,
+  document: WorkshopReleaseDocument,
   manifest: WorkshopDymodManifestV1,
 ): void {
   const assets = Object.entries(document.assets);
@@ -542,10 +527,11 @@ function assertResourceClosure(
 
   const referenced = new Set<string>();
   for (const entry of Object.values(document.entries)) {
-    if (entry.type !== 'character') continue;
-    if (entry.content.portrait) referenced.add(entry.content.portrait);
-    for (const variant of entry.content.portraitVariants) {
-      referenced.add(variant.image);
+    if (entry.type === 'regex') continue;
+    for (const image of entry.content.images) {
+      const assetId = assetIdByUrl.get(image.url);
+      if (!assetId) fail();
+      referenced.add(assetId);
     }
   }
   try {
@@ -589,7 +575,7 @@ function assertResourceClosure(
 
 function markerFor(
   markerText: string,
-  document: WorkshopReleaseDocumentV1,
+  document: WorkshopReleaseDocument,
   artifactSha256: string,
   entryId: string,
 ): void {
@@ -610,27 +596,12 @@ function markerFor(
 function assertPlanContent(
   plan: WorkshopTavernApplyPlanV1,
   release: WorkshopTavernApplyPlanV1['packages'][number],
-  document: WorkshopReleaseDocumentV1,
-  manifest: WorkshopDymodManifestV1,
+  document: WorkshopReleaseDocument,
 ): void {
-  const blobs = new Map(manifest.payload.blobs.map((blob) => [
-    blob.blobId,
-    blob,
-  ] as const));
-  const characterImages = projectWorkshopCharacterImagesV1(
-    document,
-    (assetId) => {
-      const manifestAsset = manifest.payload.assets[assetId];
-      const blob = manifestAsset ? blobs.get(manifestAsset.blobId) : undefined;
-      if (!blob) return fail();
-      return blob.url;
-    },
-  );
   if (
     release.entries.length !== Object.keys(document.entries).length
     || new Set(release.entries.map(({ entryId }) => entryId)).size
       !== release.entries.length
-    || !sameJson(release.imageAssets, characterImages.imageAssets)
   ) {
     fail();
   }
@@ -644,22 +615,19 @@ function assertPlanContent(
     const entry = document.entries[inventory.entryId];
     if (!entry || entry.type !== inventory.kind) fail();
     if (
-      entry.type === 'character'
+      entry.type !== 'regex'
+      && inventory.kind !== 'regex'
       && (
         inventory.displayName !== entry.content.displayName
-        || !sameJson(
-          inventory.images,
-          characterImages.imagesByEntryId.get(inventory.entryId) ?? [],
-        )
+        || !sameJson(inventory.images, entry.content.images)
       )
     ) {
       fail();
     }
-    if (entry.type === 'regex') {
+    if (entry.type === 'regex' && inventory.kind === 'regex') {
       const target = regexTargets.get(inventory.entryId);
       if (
         !target
-        || inventory.regexId === undefined
         || !sameJson(target.identity, {
           packageId: release.release.packageId,
           version: release.release.version,
@@ -688,11 +656,10 @@ function assertPlanContent(
         fail();
       }
       regexTargets.delete(inventory.entryId);
-    } else {
+    } else if (entry.type !== 'regex' && inventory.kind !== 'regex') {
       const target = worldbookTargets.get(inventory.entryId);
       if (
         !target
-        || inventory.regexId !== undefined
         || !sameJson(target.identity, {
           packageId: release.release.packageId,
           version: release.release.version,
@@ -709,13 +676,10 @@ function assertPlanContent(
         release.release.artifact.sha256,
         inventory.entryId,
       );
-      const source = entry.type === 'character'
-        ? entry.content.worldbook
-        : entry.content;
       if (!sameJson(
         target.entry,
         projectWorkshopDymodWorldbookToTavernV1(
-          source,
+          entry.content.worldbook,
           target.entry.name,
           inventory.enabled,
         ),
@@ -723,6 +687,8 @@ function assertPlanContent(
         fail();
       }
       worldbookTargets.delete(inventory.entryId);
+    } else {
+      fail();
     }
   }
   if (worldbookTargets.size !== 0 || regexTargets.size !== 0) fail();
@@ -757,11 +723,10 @@ async function verifyArtifact(
   ) {
     fail();
   }
-  const persistedDocument = decodeCanonicalJson(
+  const document = decodeCanonicalJson(
     transfer.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
   );
-  const document = projectWorkshopReleaseDocumentToV1(persistedDocument);
   if (
     document.package.id !== transfer.release.packageId
     || document.package.version !== transfer.release.version
@@ -784,7 +749,7 @@ async function verifyArtifact(
   );
   assertManifestReleaseClosure(document, archive.manifest, entryDocuments);
   assertResourceClosure(document, archive.manifest);
-  assertPlanContent(plan, selected, document, archive.manifest);
+  assertPlanContent(plan, selected, document);
 }
 
 /**

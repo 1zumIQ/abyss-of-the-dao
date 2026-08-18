@@ -88,7 +88,11 @@ export function createValidValidationDraft(): AuthoringDraftDataV1 {
     entries: {
       [validationTestIds.entryId]: {
         type: 'worldbook',
-        content: validWorldbook(),
+        content: {
+          displayName: 'Snow',
+          worldbook: validWorldbook(),
+          images: [],
+        },
       },
     },
     ordering: {

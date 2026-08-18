@@ -20,7 +20,7 @@ import {
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryIndex,
@@ -130,7 +130,7 @@ async function createSignedFixture(
   rawPublicKey: Uint8Array;
 }>> {
   const releaseDocumentInput = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     package: {
       type: 'dlc',
       id: packageId,
@@ -177,7 +177,7 @@ async function createSignedFixture(
     assets: {},
   } as const;
   const releaseDocument = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
+    releaseDocumentWireSchemaV2,
     releaseDocumentInput,
   );
   const releaseDocumentSha256 = await sha256(releaseDocument.bytes);

@@ -257,16 +257,24 @@ function assertResourceClosure(
 
   const referencedAssetIds = new Set<string>();
   for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
-    if (index.type !== 'character') continue;
+    if (index.type === 'regex') continue;
     const document = entryDocuments[entryId];
-    if (document === undefined || !('worldbook' in document)) {
+    if (document === undefined || !('images' in document)) {
       throw new DymodArchiveError(
         'RESOURCE_CLOSURE_INVALID',
-        `Character ${entryId} is missing its validated document`,
+        `Worldbook entity ${entryId} is missing its validated document`,
       );
     }
-    if (document.portrait !== undefined) referencedAssetIds.add(document.portrait);
-    document.portraitVariants.forEach(({ image }) => referencedAssetIds.add(image));
+    for (const image of document.images) {
+      const assetId = assetIdByUrl.get(image.url);
+      if (assetId === undefined) {
+        throw new DymodArchiveError(
+          'RESOURCE_CLOSURE_INVALID',
+          `Worldbook entity ${entryId} references an undeclared image URL`,
+        );
+      }
+      referencedAssetIds.add(assetId);
+    }
   }
 
   try {

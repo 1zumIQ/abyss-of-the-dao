@@ -83,7 +83,14 @@ function createDraft(): AuthoringDraftDataV1 {
     dependencies: { 'daoyuan.core': '' },
     conflicts: {},
     entries: {
-      [entryId]: { type: 'worldbook', content: createWorldbookEntry() },
+      [entryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: 'Snow',
+          worldbook: createWorldbookEntry(),
+          images: [],
+        },
+      },
     },
     ordering: {
       worldbookOrder: [entryId],
@@ -188,11 +195,15 @@ describe('authoring draft codec', () => {
         [entryId]: {
           type: 'worldbook',
           content: {
-            ...worldbook,
-            extensions: {
-              ...worldbook.extensions,
-              arbitrary: true,
+            displayName: 'Snow',
+            worldbook: {
+              ...worldbook,
+              extensions: {
+                ...worldbook.extensions,
+                arbitrary: true,
+              },
             },
+            images: [],
           },
         },
       },
@@ -236,11 +247,11 @@ describe('authoring draft codec', () => {
                 delay_until_recursion: 1,
               },
             },
-            portrait: null,
-            portraitVariants: [{
-              id: 'variant_01890d57-02d8-7cc1-98a1-123456789abc',
-              label: '',
-              image: null,
+            images: [{
+              assetId: null,
+              theme: '',
+              tags: [''],
+              comment: '',
             }],
           },
         },
@@ -258,8 +269,12 @@ describe('authoring draft codec', () => {
         [entryId]: {
           ...createDraft().entries[entryId],
           content: {
-            ...createWorldbookEntry(),
-            comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+            displayName: 'Snow',
+            worldbook: {
+              ...createWorldbookEntry(),
+              comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+            },
+            images: [],
           },
         },
       },
@@ -287,7 +302,10 @@ describe('authoring draft codec', () => {
           ...boundary.entries[entryId],
           content: {
             ...boundary.entries[entryId].content,
-            comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+            worldbook: {
+              ...boundary.entries[entryId].content.worldbook,
+              comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+            },
           },
         },
       },
@@ -327,7 +345,11 @@ describe('Dymod V1 manifest contracts', () => {
     const manifest = createManifest();
     expect(dymodManifestSchemaV1.safeParse(manifest).success).toBe(true);
     expect(validateManifestSemanticsV1(manifest, {
-      [entryId]: createWorldbookEntry(),
+      [entryId]: {
+        displayName: 'Snow',
+        worldbook: createWorldbookEntry(),
+        images: [],
+      },
     })).toEqual({ success: true, manifest });
   });
 
@@ -338,7 +360,11 @@ describe('Dymod V1 manifest contracts', () => {
     };
     expect(dymodManifestSchemaV1.safeParse(invalidManifest).success).toBe(false);
     const result = validateManifestSemanticsV1(invalidManifest, {
-      [entryId]: createWorldbookEntry(),
+      [entryId]: {
+        displayName: 'Snow',
+        worldbook: createWorldbookEntry(),
+        images: [],
+      },
     });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -383,7 +409,11 @@ describe('Dymod V1 manifest contracts', () => {
     manifest.payload.ordering.worldbookOrder = [];
 
     const result = validateManifestSemanticsV1(manifest, {
-      [entryId]: createWorldbookEntry(),
+      [entryId]: {
+        displayName: 'Snow',
+        worldbook: createWorldbookEntry(),
+        images: [],
+      },
     });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -419,7 +449,11 @@ describe('Dymod V1 manifest contracts', () => {
     });
 
     const result = validateManifestSemanticsV1(manifest, {
-      [entryId]: createWorldbookEntry(),
+      [entryId]: {
+        displayName: 'Snow',
+        worldbook: createWorldbookEntry(),
+        images: [],
+      },
     });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -441,7 +475,11 @@ describe('Dymod V1 manifest contracts', () => {
     });
 
     const result = validateManifestSemanticsV1(manifest, {
-      [entryId]: createWorldbookEntry(),
+      [entryId]: {
+        displayName: 'Snow',
+        worldbook: createWorldbookEntry(),
+        images: [],
+      },
     });
     expect(result.success).toBe(false);
     if (!result.success) {

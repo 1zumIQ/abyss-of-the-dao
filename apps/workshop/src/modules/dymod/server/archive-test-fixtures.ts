@@ -165,7 +165,11 @@ export function createDymodTestBuild(
 
   const files: BuildDymodArchiveInput['files'][number][] = [{
     path: `worldbooks/${dymodTestEntryId}.json`,
-    bytes: canonicalBytes(createDymodTestWorldbook()),
+    bytes: canonicalBytes({
+      displayName: 'Snow',
+      worldbook: createDymodTestWorldbook(),
+      images: [],
+    }),
   }];
   if (assetCount > 0) {
     files.push({

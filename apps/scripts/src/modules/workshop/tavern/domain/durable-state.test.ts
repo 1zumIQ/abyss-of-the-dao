@@ -12,7 +12,6 @@ import {
 const installationId = '123e4567-e89b-42d3-a456-426614174000';
 const characterId = 'character-avatar.png';
 const sha256 = 'a'.repeat(64);
-const assetId = 'asset_018f0f24-7b6c-7a11-8bc4-121212121212';
 const imageUrl = 'https://images.example/portrait.webp';
 
 describe('Workshop Tavern durable state', () => {
@@ -94,7 +93,7 @@ describe('Workshop Tavern durable state', () => {
     })).toBeNull();
   });
 
-  it('writes ledger v2 and migrates v1 Character images as unknown', () => {
+  it('writes only exact-image ledger v2 and rejects prior envelopes', () => {
     const ledger = {
       kind: 'installation-ledger' as const,
       installationId,
@@ -110,12 +109,16 @@ describe('Workshop Tavern durable state', () => {
         version: '1.0.0',
         artifactSha256: sha256,
         releaseDocumentSha256: sha256,
-        imageAssets: { [assetId]: imageUrl },
         entries: [{
           entryId: 'character-entry',
           kind: 'character' as const,
           displayName: '林雪\n别名',
-          images: [{ assetId, theme: 'default' }],
+          images: [{
+            url: imageUrl,
+            theme: 'default',
+            tags: ['portrait'],
+            comment: '默认立绘',
+          }],
         }],
       }],
     };
@@ -125,11 +128,15 @@ describe('Workshop Tavern durable state', () => {
     });
     expect(decodeWorkshopTavernLedgerEntry(current)?.packages[0])
       .toMatchObject({
-        imageAssets: { [assetId]: imageUrl },
         entries: [{
           kind: 'character',
           displayName: '林雪\n别名',
-          images: [{ assetId, theme: 'default' }],
+          images: [{
+            url: imageUrl,
+            theme: 'default',
+            tags: ['portrait'],
+            comment: '默认立绘',
+          }],
         }],
       });
 
@@ -140,30 +147,10 @@ describe('Workshop Tavern durable state', () => {
           schemaVersion: 1,
           data: {
             ...ledger,
-            packages: ledger.packages.map(({
-              imageAssets: _imageAssets,
-              entries,
-              ...pkg
-            }) => ({
-              ...pkg,
-              entries: entries.map(({
-                images: _images,
-                displayName: _displayName,
-                ...entry
-              }) => entry),
-            })),
           },
         },
       },
     };
-    expect(decodeWorkshopTavernLedgerEntry(old)?.packages[0].entries[0])
-      .toEqual({
-        entryId: 'character-entry',
-        kind: 'character',
-        displayName: null,
-        images: null,
-      });
-    expect(decodeWorkshopTavernLedgerEntry(old)?.packages[0].imageAssets)
-      .toBeNull();
+    expect(decodeWorkshopTavernLedgerEntry(old)).toBeNull();
   });
 });

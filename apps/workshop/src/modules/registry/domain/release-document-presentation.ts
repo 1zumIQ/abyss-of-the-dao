@@ -28,7 +28,7 @@ import {
 } from './contracts';
 import {
   releaseDocumentAssetEntries,
-  type ReleaseDocument as ReleaseDocumentWireV1,
+  type ReleaseDocument as ReleaseDocumentWire,
 } from './release-document';
 import {
   registryArtifactDownloadApiPath,
@@ -730,7 +730,7 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
   return resolved;
 }
 
-function projectAllReleaseEntries(document: ReleaseDocumentWireV1) {
+function projectAllReleaseEntries(document: ReleaseDocumentWire) {
   const entry = (entryId: string) => {
     const selected = document.entries[entryId];
     if (!selected) throw new ReleaseDocumentPresentationError();
@@ -760,7 +760,7 @@ function projectAllReleaseEntries(document: ReleaseDocumentWireV1) {
 function projectReleaseEntries(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
 ) {
   const entries = projectAllReleaseEntries(document);
   const preview = entries.slice(0, MATERIALIZED_RELEASE_ENTRY_PREVIEW_ITEMS);
@@ -775,7 +775,7 @@ function projectReleaseEntries(
 
 function projectAllReleaseAssets(
   contentBaseUrl: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
 ) {
   return releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
@@ -797,7 +797,7 @@ function projectReleaseAssets(
   packageId: string,
   version: string,
   contentBaseUrl: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
 ) {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
   const preview = assets.slice(0, MATERIALIZED_RELEASE_ASSET_PREVIEW_ITEMS);
@@ -826,7 +826,7 @@ function withoutAssetLocator(
   };
 }
 
-function projectAllReleaseStyles(document: ReleaseDocumentWireV1) {
+function projectAllReleaseStyles(document: ReleaseDocumentWire) {
   return document.ordering.styleOrder.map((path, ordinal) => {
     const source = document.styles[path];
     if (source === undefined) throw new ReleaseDocumentPresentationError();
@@ -838,7 +838,7 @@ function projectAllReleaseStyles(document: ReleaseDocumentWireV1) {
   });
 }
 
-function projectReleaseStyles(document: ReleaseDocumentWireV1) {
+function projectReleaseStyles(document: ReleaseDocumentWire) {
   const styles = projectAllReleaseStyles(document);
   const items = styles.slice(0, CONSUMER_RELEASE_STYLE_PAGE_ITEMS);
   return consumerReleaseStylesSchemaV1.parse({
@@ -902,7 +902,7 @@ function projectTextPage(source: string, offset: number) {
 export function projectConsumerReleaseEntryPage(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseEntryPageV1 {
   const entries = projectAllReleaseEntries(document);
@@ -925,7 +925,7 @@ export function projectConsumerReleaseAssetPage(
   contentBaseUrl: string,
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseAssetPageV1 {
   const assets = projectAllReleaseAssets(contentBaseUrl, document);
@@ -949,7 +949,7 @@ export function projectConsumerReleaseAssetPage(
 export function projectConsumerReleaseStylePage(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseStylePageV1 {
   const styles = projectAllReleaseStyles(document);
@@ -971,7 +971,7 @@ export function projectConsumerReleaseStylePage(
 export function projectConsumerReleaseReadmePage(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseReadmePageV1 {
   if (document.readme === null) {
@@ -997,7 +997,7 @@ export function projectConsumerReleaseReadmePage(
 export function projectConsumerReleaseEntryDetailPage(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   entryId: string,
   offset: number,
 ): ConsumerReleaseEntryDetailPageV1 {
@@ -1018,7 +1018,7 @@ export function projectConsumerReleaseEntryDetailPage(
 export function projectConsumerReleaseStyleDetailPage(
   packageId: string,
   version: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
   path: string,
   offset: number,
 ): ConsumerReleaseStyleDetailPageV1 {
@@ -1034,7 +1034,7 @@ export function projectConsumerReleaseStyleDetailPage(
 }
 
 function releaseRelationCandidates(
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
 ): ReadonlyArray<Readonly<{
   kind: 'dependency' | 'conflict';
   targetId: string;
@@ -1062,7 +1062,7 @@ function projectReleaseRelations(
   packageId: string,
   version: string,
   availability: RegistryAvailablePackageReleaseV2['availability'],
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocumentWire,
 ): MaterializedReleaseRelationsV1 {
   const candidates = releaseRelationCandidates(document);
   const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
@@ -1092,7 +1092,7 @@ export function projectMaterializedReleaseDocument(
   contentBaseUrl: string,
   workshopPackageInput: RegistryAvailablePackageV2,
   releaseVersion: string,
-  documentInput: ReleaseDocumentWireV1,
+  documentInput: ReleaseDocumentWire,
 ): MaterializedReleaseDocumentProjectionV1 {
   const verified = assertReleaseDocumentMatchesIndexReleaseV1(
     workshopPackageInput,
@@ -1143,7 +1143,7 @@ export function projectConsumerReleaseContent(
   contentBaseUrl: string,
   workshopPackageInput: RegistryAvailablePackageV2,
   releaseVersion: string,
-  documentInput: ReleaseDocumentWireV1,
+  documentInput: ReleaseDocumentWire,
 ): ConsumerReleaseContentV1 {
   const verified = assertReleaseDocumentMatchesIndexReleaseV1(
     workshopPackageInput,

@@ -1,10 +1,13 @@
+import {
+  workshopImageCommentSchema,
+  workshopImageNameSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
 import { z } from 'zod';
 import {
   assetIdSchema,
   displayLabelSchema,
   displayTextSchema,
   normalizedTextSchema,
-  variantIdSchema,
 } from './primitives';
 
 const addDuplicateIssues = <Item extends string | number>(
@@ -148,20 +151,20 @@ export const regexEntrySchemaV1 = z.strictObject({
   }
 });
 
-export const portraitVariantSchemaV1 = z.strictObject({
-  id: variantIdSchema,
-  label: displayLabelSchema,
-  image: assetIdSchema,
+export const sourceImageSchemaV1 = z.strictObject({
+  assetId: assetIdSchema,
+  theme: workshopImageNameSchema,
+  tags: z.array(workshopImageNameSchema).superRefine(addDuplicateIssues),
+  comment: workshopImageCommentSchema.optional(),
 });
 
-export const characterEntrySchemaV1 = z.strictObject({
+export const worldbookEntitySchemaV1 = z.strictObject({
   displayName: displayLabelSchema,
   worldbook: worldbookEntrySchemaV1,
-  portrait: assetIdSchema.optional(),
-  portraitVariants: z.array(portraitVariantSchemaV1).superRefine((variants, context) => {
-    addDuplicateIssues(variants.map(({ id }) => id), context);
-  }),
+  images: z.array(sourceImageSchemaV1),
 });
+
+export const characterEntrySchemaV1 = worldbookEntitySchemaV1;
 
 export type TimedEffectV1 = z.infer<typeof timedEffectSchemaV1>;
 export type WorldbookTriggerV1 = z.infer<typeof worldbookTriggerSchemaV1>;
@@ -169,5 +172,6 @@ export type WorldbookExtensionsV1 = z.infer<typeof worldbookExtensionsSchemaV1>;
 export type WorldbookEntryV1 = z.infer<typeof worldbookEntrySchemaV1>;
 export type RegexPlacementV1 = z.infer<typeof regexPlacementSchemaV1>;
 export type RegexEntryV1 = z.infer<typeof regexEntrySchemaV1>;
-export type PortraitVariantV1 = z.infer<typeof portraitVariantSchemaV1>;
+export type SourceImageV1 = z.infer<typeof sourceImageSchemaV1>;
+export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
 export type CharacterEntryV1 = z.infer<typeof characterEntrySchemaV1>;

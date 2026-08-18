@@ -12,6 +12,7 @@ import {
 } from '@/modules/assets/domain';
 import {
   normalizedTextSchema,
+  projectPublishedWorldbookEntityV1,
   resolvePackageResourceReference,
 } from '@/modules/content/domain';
 import {
@@ -168,6 +169,7 @@ function buildAssetClosure(
   content: SubmissionContentDataV1,
   publicBlobs: readonly VerifiedPublicBlob[],
 ): Readonly<{
+  assetsById: ReadonlyMap<string, ResolvedAsset>;
   assetsByPath: ReadonlyMap<string, ResolvedAsset>;
   blobsById: ReadonlyMap<string, VerifiedPublicBlob>;
 }> {
@@ -189,6 +191,7 @@ function buildAssetClosure(
     blobHashes.add(blob.sha256);
   }
 
+  const assetsById = new Map<string, ResolvedAsset>();
   const assetsByPath = new Map<string, ResolvedAsset>();
   const assetBlobIds = new Set<string>();
   for (const [assetId, asset] of sortedEntries(content.assets)) {
@@ -201,7 +204,9 @@ function buildAssetClosure(
     ) {
       throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
     }
-    assetsByPath.set(asset.path, Object.freeze({ assetId, url: blob.url }));
+    const resolved = Object.freeze({ assetId, url: blob.url });
+    assetsById.set(assetId, resolved);
+    assetsByPath.set(asset.path, resolved);
     assetBlobIds.add(asset.blobId);
   }
 
@@ -212,7 +217,7 @@ function buildAssetClosure(
     throw new DymodContentCompilerError('PUBLIC_BLOB_CLOSURE_INVALID');
   }
 
-  return Object.freeze({ assetsByPath, blobsById });
+  return Object.freeze({ assetsById, assetsByPath, blobsById });
 }
 
 function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[]): void {
@@ -327,8 +332,33 @@ function entryPath(type: SubmissionContentDataV1['entries'][string]['type'], ent
 
 function defaultEnabled(entry: SubmissionContentDataV1['entries'][string]): boolean {
   if (entry.type === 'regex') return !entry.content.disabled;
-  if (entry.type === 'character') return entry.content.worldbook.enabled;
-  return entry.content.enabled;
+  return entry.content.worldbook.enabled;
+}
+
+function compileEntryContent(
+  entry: SubmissionContentDataV1['entries'][string],
+  assetsById: ReadonlyMap<string, ResolvedAsset>,
+  referencedAssetIds: Set<string>,
+): unknown {
+  if (entry.type === 'regex') return entry.content;
+
+  try {
+    const projection = projectPublishedWorldbookEntityV1(
+      entry.content,
+      (assetId) => {
+        const asset = assetsById.get(assetId);
+        if (asset === undefined) {
+          throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
+        }
+        return asset.url;
+      },
+    );
+    projection.referencedAssetIds.forEach((assetId) => referencedAssetIds.add(assetId));
+    return projection.content;
+  } catch (error) {
+    if (error instanceof DymodContentCompilerError) throw error;
+    throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID', { cause: error });
+  }
 }
 
 function canonicalJsonBytes(value: unknown): Uint8Array {
@@ -383,25 +413,24 @@ function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymo
   assertPublicBlobReleaseLimits(verifiedPublicBlobs);
   assertOrdering(content);
 
-  const { assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
+  const { assetsById, assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
   const referencedAssetIds = new Set<string>();
   const files: CompiledDymodContentFile[] = [];
   const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = entryPath(entry.type, entryId);
-    files.push(Object.freeze({ path, bytes: canonicalJsonBytes(entry.content) }));
+    files.push(Object.freeze({
+      path,
+      bytes: canonicalJsonBytes(
+        compileEntryContent(entry, assetsById, referencedAssetIds),
+      ),
+    }));
     entryIndexes[entryId] = {
       type: entry.type,
       path,
       defaultEnabled: defaultEnabled(entry),
     };
-    if (entry.type === 'character') {
-      if (entry.content.portrait !== undefined) {
-        referencedAssetIds.add(entry.content.portrait);
-      }
-      entry.content.portraitVariants.forEach(({ image }) => referencedAssetIds.add(image));
-    }
   }
 
   if (content.readme !== null) {

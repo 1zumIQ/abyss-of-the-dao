@@ -6,7 +6,6 @@ import {
   createdDraftEntrySchemaV1,
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
-  createdPortraitVariantSchemaV1,
   deletedUnpublishedPackageSchemaV1,
   loadedAuthoringDraftSchemaV1,
   savedAuthoringDraftSchemaV1,
@@ -76,11 +75,6 @@ export const workshopCreatedDraftEntryHttpResponseSchemaV1 = createEnvelopeSchem
   createdDraftEntrySchemaV1,
 );
 
-export const workshopCreatedPortraitVariantHttpResponseSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  createdPortraitVariantSchemaV1,
-);
-
 export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   deletedUnpublishedPackageSchemaV1,
@@ -113,7 +107,6 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity cannot be changed',
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
   ENTRY_ORDER_INVALID: 'The Workshop entry ordering is invalid',
-  PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
   RELATION_TARGET_UNAVAILABLE: 'A requested Workshop relation target is unavailable',
   STYLE_NOT_FOUND: 'The requested Workshop style does not exist',
   STYLE_PATH_CONFLICT: 'The requested Workshop style path is already in use',
@@ -142,7 +135,6 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   ENTRY_IDENTITY_CHANGED: 409,
   ENTRY_CONVERSION_INVALID: 422,
   ENTRY_ORDER_INVALID: 422,
-  PORTRAIT_VARIANT_NOT_FOUND: 404,
   RELATION_TARGET_UNAVAILABLE: 422,
   STYLE_NOT_FOUND: 404,
   STYLE_PATH_CONFLICT: 409,

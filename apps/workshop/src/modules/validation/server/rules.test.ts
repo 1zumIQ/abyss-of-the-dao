@@ -86,7 +86,10 @@ describe('active Workshop V1 validation rules', () => {
           ...draft.entries,
           [validationTestIds.entryId]: {
             ...entry,
-            content: { ...entry.content, insertion_order: 'invalid' },
+            content: {
+              ...entry.content,
+              worldbook: { ...entry.content.worldbook, insertion_order: 'invalid' },
+            },
           },
         },
       },
@@ -100,7 +103,7 @@ describe('active Workshop V1 validation rules', () => {
       .toEqual(expect.arrayContaining([
         'package:/displayName',
         'package:/summary',
-        'entries:/content/insertion_order',
+        'entries:/content/worldbook/insertion_order',
       ]));
   });
 
@@ -170,7 +173,7 @@ describe('active Workshop V1 validation rules', () => {
     ]);
   });
 
-  it('accepts safe external README links and resolves Markdown/CSS/Character images', async () => {
+  it('accepts safe external README links and resolves Markdown/CSS/Worldbook images', async () => {
     const id = assetId(1);
     const draft = draftWithAssets(
       ['assets/snow.webp'],
@@ -178,25 +181,29 @@ describe('active Workshop V1 validation rules', () => {
     );
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const characterId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+    const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
       draft: authoringDraftDataSchemaV1.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n\n![Snow](./assets/snow.webp)\n',
         entries: {
-          [characterId]: {
-            type: 'character',
+          [worldbookId]: {
+            type: 'worldbook',
             content: {
               displayName: 'Snow',
-              worldbook: entry.content,
-              portrait: id,
-              portraitVariants: [],
+              worldbook: entry.content.worldbook,
+              images: [{
+                assetId: id,
+                theme: 'default',
+                tags: ['snow'],
+                comment: 'Snow portrait',
+              }],
             },
           },
         },
         ordering: {
           ...draft.ordering,
-          worldbookOrder: [characterId],
+          worldbookOrder: [worldbookId],
         },
       }),
       assetSources: assetSourcesForDraft(draft),

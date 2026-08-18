@@ -50,7 +50,6 @@ function exactWorldbookEntry() {
     {
       entryId: () => `entry_${ids[0]}`,
       regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
-      variantId: () => `variant_${ids[1]}`,
     },
   );
   const entry = created.draft.entries[`entry_${ids[0]}`];
@@ -62,7 +61,10 @@ function exactWorldbookEntry() {
     ...entry,
     content: {
       ...entry.content,
-      content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+      worldbook: {
+        ...entry.content.worldbook,
+        content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+      },
     },
   };
 }
@@ -427,7 +429,6 @@ describe('Workshop authoring service', () => {
       {
         entryId: () => `entry_${ids[0]}`,
         regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
-        variantId: () => `variant_${ids[1]}`,
       },
     );
     let persistedDraft = seeded.draft;
@@ -541,7 +542,10 @@ describe('Workshop authoring service', () => {
             ...exactEntry,
             content: {
               ...exactEntry.content,
-              content: `${exactEntry.content.content}x`,
+              worldbook: {
+                ...exactEntry.content.worldbook,
+                content: `${exactEntry.content.worldbook.content}x`,
+              },
             },
           },
         },

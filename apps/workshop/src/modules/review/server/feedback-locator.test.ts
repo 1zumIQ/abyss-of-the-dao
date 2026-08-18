@@ -79,7 +79,7 @@ describe('review feedback locator resolution', () => {
     ['entry field and range', {
       area: 'entries',
       target: { kind: 'entry', entryId: reviewTestIds.entryId },
-      pointer: '/content/content',
+      pointer: '/content/worldbook/content',
       textRange: { start: { line: 1, column: 1 }, end: { line: 1, column: 23 } },
     }],
     ['asset field', {

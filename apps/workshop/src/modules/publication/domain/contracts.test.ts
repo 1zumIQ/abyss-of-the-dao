@@ -306,7 +306,16 @@ function releaseFixture(): PackageReleasePrivateDataV3 {
     summary: 'A snow package',
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
-    entries: { [entryId]: { type: 'worldbook', content: worldbook() } },
+    entries: {
+      [entryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: 'Snow',
+          worldbook: worldbook(),
+          images: [{ assetId, theme: 'default', tags: ['snow'], comment: 'Snow portrait' }],
+        },
+      },
+    },
     ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
     readme: `![Snow](${assetPath})\n`,
     styles: {},

@@ -27,7 +27,6 @@ export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const RegistryIndexSchemaVersionV1 = 1 as const;
 export const RegistryIndexSchemaVersionV2 = 2 as const;
 export const RegistryIndexSchemaVersion = 3 as const;
-export const ReleaseDocumentSchemaVersionV1 = 1 as const;
 export const ReleaseDocumentSchemaVersion = 2 as const;
 
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =

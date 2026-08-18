@@ -5,6 +5,7 @@ export * from './entries';
 export * from './manifest';
 export * from './manifest-semantic-validation';
 export * from './primitives';
+export * from './published-worldbook-entity';
 export * from './release-identity';
 export * from './resource-path';
 export * from './semver-policy';

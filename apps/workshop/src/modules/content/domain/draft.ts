@@ -5,7 +5,6 @@ import {
 import { z } from 'zod';
 
 import {
-  characterEntrySchemaV1,
   regexEntrySchemaV1,
   regexPlacementSchemaV1,
   worldbookEntrySchemaV1,
@@ -21,7 +20,6 @@ import {
   normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
-  variantIdSchema,
 } from './primitives';
 
 export const AuthoringDraftSchemaVersion = 1 as const;
@@ -71,36 +69,25 @@ export const draftWorldbookEntrySchemaV1 = z.strictObject({
   extensions: draftWorldbookExtensionsSchemaV1,
 });
 
-export const draftPortraitVariantSchemaV1 = z.strictObject({
-  id: variantIdSchema,
-  label: displayTextSchema,
-  image: assetIdSchema.nullable(),
+export const draftSourceImageSchemaV1 = z.strictObject({
+  assetId: assetIdSchema.nullable(),
+  theme: displayTextSchema,
+  tags: z.array(displayTextSchema),
+  comment: displayTextSchema.optional(),
 });
 
-export const draftCharacterEntrySchemaV1 = z.strictObject({
-  ...characterEntrySchemaV1.shape,
+export const draftWorldbookEntitySchemaV1 = z.strictObject({
   displayName: displayTextSchema,
   worldbook: draftWorldbookEntrySchemaV1,
-  portrait: assetIdSchema.nullable(),
-  portraitVariants: z.array(draftPortraitVariantSchemaV1),
-}).superRefine(({ portraitVariants }, context) => {
-  const seen = new Set<string>();
-  portraitVariants.forEach(({ id }, index) => {
-    if (seen.has(id)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['portraitVariants', index, 'id'],
-        message: 'Portrait variant IDs must be unique',
-      });
-    }
-    seen.add(id);
-  });
+  images: z.array(draftSourceImageSchemaV1),
 });
+
+export const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
 
 export const draftEntrySchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worldbook'),
-    content: draftWorldbookEntrySchemaV1,
+    content: draftWorldbookEntitySchemaV1,
   }),
   z.strictObject({
     type: z.literal('character'),
@@ -258,7 +245,7 @@ export const authoringDraftDataSchemaV1 = z.object({
       continue;
     }
 
-    const worldbook = entry.type === 'character' ? entry.content.worldbook : entry.content;
+    const worldbook = entry.content.worldbook;
     addUniqueIdentityIssue(
       worldbookLocalIds,
       worldbook.id,
@@ -266,26 +253,19 @@ export const authoringDraftDataSchemaV1 = z.object({
         'entries',
         entryId,
         'content',
-        ...(entry.type === 'character' ? ['worldbook', 'id'] : ['id']),
+        'worldbook',
+        'id',
       ],
       'Worldbook numeric IDs must be unique within a Draft',
       context,
     );
 
-    if (entry.type !== 'character') continue;
-    if (entry.content.portrait !== null && !(entry.content.portrait in assets)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['entries', entryId, 'content', 'portrait'],
-        message: 'Character asset references must resolve in the current Draft',
-      });
-    }
-    entry.content.portraitVariants.forEach(({ image }, index) => {
-      if (image !== null && !(image in assets)) {
+    entry.content.images.forEach(({ assetId }, index) => {
+      if (assetId !== null && !(assetId in assets)) {
         context.addIssue({
           code: 'custom',
-          path: ['entries', entryId, 'content', 'portraitVariants', index, 'image'],
-          message: 'Character asset references must resolve in the current Draft',
+          path: ['entries', entryId, 'content', 'images', index, 'assetId'],
+          message: 'Entry image references must resolve in the current Draft',
         });
       }
     });

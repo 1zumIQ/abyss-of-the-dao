@@ -364,7 +364,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(true);
   });
 
-  it('closes Character image references and represents old ledger data as unknown', () => {
+  it('carries exact entity images and rejects pre-rebaseline inventories', () => {
     const release = {
       packageId: 'mod:publisher.example',
       version: '1.0.0',
@@ -375,29 +375,46 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       releaseDocumentSha256: 'b'.repeat(64),
     } as const;
-    const assetId = 'asset_018f0f24-7b6c-7a11-8bc4-121212121212';
     const imageUrl = 'https://images.example/portrait.webp';
-    expect(workshopTavernPlanPackageSchemaV1.safeParse({
-      release,
-      imageAssets: { [assetId]: imageUrl },
-      entries: [{
-        entryId: 'character-entry',
-        kind: 'character',
-        enabled: true,
-        displayName: '林雪\n别名',
-        images: [{ assetId, theme: 'default' }],
+    const characterEntry = {
+      entryId: 'character-entry',
+      kind: 'character' as const,
+      enabled: true,
+      displayName: '林雪\n别名',
+      images: [{
+        url: imageUrl,
+        theme: 'default',
+        tags: ['portrait'],
+        comment: '默认立绘',
       }],
-    }).success).toBe(true);
+    };
+    const worldbookEntry = {
+      entryId: 'worldbook-entry',
+      kind: 'worldbook' as const,
+      enabled: true,
+      displayName: '玄门设定',
+      images: [{
+        url: 'https://images.example/sect.webp',
+        theme: 'map',
+        tags: ['lore', 'location'],
+      }],
+    };
+    const currentPlanPackage = {
+      release,
+      entries: [characterEntry, worldbookEntry],
+    };
+
+    expect(workshopTavernPlanPackageSchemaV1.parse(currentPlanPackage))
+      .toEqual(currentPlanPackage);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
-      imageAssets: {},
       entries: [{
         entryId: 'character-entry',
         kind: 'character',
         enabled: true,
       }],
     }).success).toBe(false);
-    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+    const currentInstallation = {
       installationId: '123e4567-e89b-42d3-a456-426614174000',
       revision: 1,
       registry: {
@@ -411,6 +428,40 @@ describe('Workshop Tavern protocol codecs', () => {
         version: release.version,
         artifactSha256: release.artifact.sha256,
         releaseDocumentSha256: release.releaseDocumentSha256,
+        entries: [{
+          entryId: characterEntry.entryId,
+          kind: characterEntry.kind,
+          displayName: characterEntry.displayName,
+          images: characterEntry.images,
+        }, {
+          entryId: worldbookEntry.entryId,
+          kind: worldbookEntry.kind,
+          displayName: worldbookEntry.displayName,
+          images: worldbookEntry.images,
+        }],
+      }],
+    };
+    expect(workshopTavernInstallationSummarySchemaV1.parse(
+      currentInstallation,
+    )).toEqual(currentInstallation);
+
+    expect(workshopTavernPlanPackageSchemaV1.safeParse({
+      release,
+      imageAssets: {
+        'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl,
+      },
+      entries: [{
+        ...characterEntry,
+        images: [{
+          assetId: 'asset_018f0f24-7b6c-7a11-8bc4-121212121212',
+          theme: 'default',
+        }],
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: [{
+        ...currentInstallation.packages[0],
         imageAssets: null,
         entries: [{
           entryId: 'character-entry',
@@ -419,19 +470,15 @@ describe('Workshop Tavern protocol codecs', () => {
           images: null,
         }],
       }],
-    }).success).toBe(true);
+    }).success).toBe(false);
     expect(workshopTavernPlanPackageSchemaV1.safeParse({
       release,
-      imageAssets: {
-        [assetId]: imageUrl,
-        'asset_018f0f24-7b6c-7a11-8bc4-121212121213': imageUrl,
-      },
       entries: [{
-        entryId: 'character-entry',
-        kind: 'character',
-        enabled: true,
-        displayName: '林雪',
-        images: [{ assetId, theme: 'default' }],
+        ...characterEntry,
+        images: [{
+          ...characterEntry.images[0],
+          tags: ['portrait', 'portrait'],
+        }],
       }],
     }).success).toBe(false);
   });

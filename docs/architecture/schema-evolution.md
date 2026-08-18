@@ -85,6 +85,13 @@ channel/session 与 `MessageChannel`；旧 v1-v4、flat 输入、未知未来 En
 capability、解码失败、`messageerror` 或 deadline 未闭环均失败关闭，只暴露固定的
 `controller-incompatible` 结果或 host 恢复卡，不携带消息 payload 或 decoder/宿主异常文本。
 
+Workshop authoring、submission、`.dymod`、ReleaseDocument、Tavern apply plan 与 durable
+ledger 中的 Worldbook Image 也按未上线规则原子重基线为一个当前契约。普通 Worldbook 与
+Character 共享实体结构；source image 只在编译边界把 package `assetId` 解析为 canonical URL，
+此后的所有边界直接传递上游 `images.schema.json` 的 `{ url, theme, tags, comment? }`。当前 reader
+不读取 portrait/variant、图片 `assetId`、`imageAssets` 或旧 ReleaseDocument/ledger 版本，未知和
+旧输入失败关闭；这项例外不授权远端数据库、R2、Registry 或既有 Tavern ledger 的本地交付清理。
+
 Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
 
 服务端先由各自 encoder 产生当前 Envelope，再对其 RFC 8785 canonical JSON 计算 SHA-256，形成 `sha256:<hex>` revision；轻量 RSC 壳把该 revision 交给浏览器并纳入请求 URL 与 SWR key，`generatedAt` 只保留为源数据身份，不充当内容 revision。API 必须在 `X-Daoyuan-Catalog-Revision` 响应头返回同一 revision；browser reader 在解析正文前复核响应头，并在解码后继续核对 `sourceVersion` 与 `generatedAt`，任一缺失或不匹配都拒绝该响应。

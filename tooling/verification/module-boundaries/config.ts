@@ -3703,9 +3703,17 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'workshop.image.components' },
   { from: 'workshop.blob.server', to: 'workshop.blob' },
   { from: 'workshop.content.server', to: 'workshop.content.domain' },
+  {
+    from: 'workshop.content.domain',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.content.server', to: 'workshop.database.schema' },
   { from: 'workshop.content.server', to: 'workshop.database.server' },
   { from: 'workshop.dymod.domain', to: 'workshop.content.domain' },
+  {
+    from: 'workshop.dymod.domain',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.dymod.server', to: 'workshop.assets.domain' },
   { from: 'workshop.dymod.server', to: 'workshop.content.domain' },
   { from: 'workshop.dymod.server', to: 'workshop.content.server' },
@@ -3870,6 +3878,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
   { from: 'workshop.publication.workflow', to: 'workshop.registry.server' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },
+  {
+    from: 'workshop.registry.domain',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.registry.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.publication.domain' },

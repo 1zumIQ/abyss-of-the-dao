@@ -18,10 +18,9 @@ import {
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { PortraitQuickUpload } from './PortraitQuickUpload';
+import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 
-
-export interface PortraitImagePickerProps {
+export interface EntryImagePickerProps {
   ariaLabel: string;
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   disabled: boolean;
@@ -31,17 +30,12 @@ export interface PortraitImagePickerProps {
   onChange: (assetId: string | null) => void;
   onQuickUpload?: (
     file: File,
-    path: string,
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
   value: string | null;
 }
 
-/**
- * 草稿图片资源的缩略图网格选择器:当前选中显示缩略图 + 名称,
- * 点击弹出网格,点选即确认。预览图走带鉴权的 draft asset preview URL。
- */
-export function PortraitImagePicker({
+export function EntryImagePicker({
   ariaLabel,
   assets,
   disabled,
@@ -51,7 +45,7 @@ export function PortraitImagePicker({
   onChange,
   onQuickUpload,
   value,
-}: PortraitImagePickerProps) {
+}: EntryImagePickerProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -92,9 +86,7 @@ export function PortraitImagePicker({
       || event.altKey
       || event.ctrlKey
       || event.metaKey
-    ) {
-      return;
-    }
+    ) return;
     const now = Date.now();
     const previous = typeaheadRef.current;
     const query = `${now - previous.timestamp <= 700 ? previous.query : ''}${event.key}`
@@ -128,7 +120,7 @@ export function PortraitImagePicker({
       >
         {selected ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- 预览路由需要浏览器携带鉴权 cookie,next/image 优化器无法转发。 */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
             <img
               className="c-entries-picker__thumb"
               src={draftAssetPreviewPath(draftId, selected.assetId)}
@@ -164,7 +156,7 @@ export function PortraitImagePicker({
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
             {onQuickUpload ? (
-              <PortraitQuickUpload
+              <EntryImageQuickUpload
                 disabled={disabled}
                 onUpload={onQuickUpload}
                 onUploaded={choose}
@@ -208,7 +200,7 @@ export function PortraitImagePicker({
                   }}
                   tabIndex={selectedOptionIndex === assetIndex + 1 ? 0 : -1}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- 预览路由需要浏览器携带鉴权 cookie,next/image 优化器无法转发。 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
                   <img
                     className="c-entries-picker__option-thumb"
                     src={draftAssetPreviewPath(draftId, asset.assetId)}

@@ -3,6 +3,7 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
+import { workshopImageSchemaV2 } from '../workshop-images';
 import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 
@@ -49,9 +50,6 @@ const entryIdSchema = z.string().regex(
   /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
 );
 const assetIdSchema = workshopDymodAssetIdSchemaV1;
-const variantIdSchema = z.string().regex(
-  /^variant_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
-);
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
 const signatureValueSchema = z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/u);
@@ -219,19 +217,14 @@ export const workshopDymodRegexEntrySchemaV1 = z.strictObject({
   }
 });
 
-const portraitVariantSchema = z.strictObject({
-  id: variantIdSchema,
-  label: displayLabelSchema,
-  image: assetIdSchema,
-});
-export const workshopDymodCharacterEntrySchemaV1 = z.strictObject({
+export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
   displayName: displayLabelSchema,
   worldbook: workshopDymodWorldbookEntrySchemaV1,
-  portrait: assetIdSchema.optional(),
-  portraitVariants: z.array(portraitVariantSchema).refine(
-    (values) => new Set(values.map(({ id }) => id)).size === values.length,
-  ),
+  images: z.array(workshopImageSchemaV2),
 });
+
+export const workshopDymodCharacterEntrySchemaV1 =
+  workshopDymodWorldbookEntitySchemaV1;
 
 const entryPathByType = Object.freeze({
   worldbook: z.string().regex(
@@ -356,7 +349,7 @@ const releaseEntrySchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worldbook'),
     defaultEnabled: z.boolean(),
-    content: workshopDymodWorldbookEntrySchemaV1,
+    content: workshopDymodWorldbookEntitySchemaV1,
   }),
   z.strictObject({
     type: z.literal('character'),
@@ -371,9 +364,7 @@ const releaseEntrySchema = z.discriminatedUnion('type', [
 ]).superRefine((entry, context) => {
   const enabled = entry.type === 'regex'
     ? !entry.content.disabled
-    : entry.type === 'character'
-      ? entry.content.worldbook.enabled
-      : entry.content.enabled;
+    : entry.content.worldbook.enabled;
   if (entry.defaultEnabled !== enabled) {
     context.addIssue({
       code: 'custom',
@@ -394,7 +385,11 @@ const releaseAssetSchema = z.strictObject({
   normalizerVersion: z.enum([
     'sharp-static-webp-v1',
     'sharp-static-lossless-webp-v2',
+    'sharp-static-cover-webp-v1',
   ]),
+  blurDataURL: z.string().max(2_048).regex(
+    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
+  ),
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: z.number().int().positive()
@@ -419,8 +414,8 @@ const releaseAssetSchema = z.strictObject({
   }
 });
 
-export const workshopReleaseDocumentSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
+export const workshopReleaseDocumentSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(2),
   package: workshopDymodPackageIdentitySchemaV1,
   summary: packageSummarySchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
@@ -508,78 +503,8 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
   }
 });
 
-const releaseAssetSchemaV2 = z.strictObject({
-  ...releaseAssetSchema.shape,
-  normalizerVersion: z.enum([
-    'sharp-static-webp-v1',
-    'sharp-static-lossless-webp-v2',
-    'sharp-static-cover-webp-v1',
-  ]),
-  blurDataURL: z.string().max(2_048).regex(
-    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
-  ),
-});
-
-export const workshopReleaseDocumentSchemaV2 = z.strictObject({
-  ...workshopReleaseDocumentSchemaV1.shape,
-  schemaVersion: z.literal(2),
-  assets: z.record(assetIdSchema, releaseAssetSchemaV2)
-    .refine(
-      (assets) => Object.keys(assets).length <= WORKSHOP_DYMOD_LIMITS.imageCount,
-    ),
-}).superRefine((document, context) => {
-  const historical = workshopReleaseDocumentSchemaV1.safeParse({
-    ...document,
-    schemaVersion: 1,
-    assets: Object.fromEntries(Object.entries(document.assets).map(
-      ([assetId, { blurDataURL: _blurDataURL, ...asset }]) => [
-        assetId,
-        {
-          ...asset,
-          normalizerVersion:
-            asset.normalizerVersion === 'sharp-static-cover-webp-v1'
-              ? 'sharp-static-webp-v1'
-              : asset.normalizerVersion,
-        },
-      ],
-    )),
-  });
-  if (historical.success) return;
-  for (const issue of historical.error.issues) {
-    context.addIssue({
-      code: 'custom',
-      path: issue.path,
-      message: issue.message,
-    });
-  }
-});
-
-export const workshopReleaseDocumentPersistedSchema = z.union([
-  workshopReleaseDocumentSchemaV1,
-  workshopReleaseDocumentSchemaV2,
-]);
-
-export function projectWorkshopReleaseDocumentToV1(
-  document: WorkshopReleaseDocument,
-): WorkshopReleaseDocumentV1 {
-  if (document.schemaVersion === 1) return document;
-  return workshopReleaseDocumentSchemaV1.parse({
-    ...document,
-    schemaVersion: 1,
-    assets: Object.fromEntries(Object.entries(document.assets).map(
-      ([assetId, { blurDataURL: _blurDataURL, ...asset }]) => [
-        assetId,
-        {
-          ...asset,
-          normalizerVersion:
-            asset.normalizerVersion === 'sharp-static-cover-webp-v1'
-              ? 'sharp-static-webp-v1'
-              : asset.normalizerVersion,
-        },
-      ],
-    )),
-  });
-}
+export const workshopReleaseDocumentPersistedSchema =
+  workshopReleaseDocumentSchemaV2;
 
 const rawPublicKeySchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
@@ -615,18 +540,16 @@ export type WorkshopDymodManifestV1 = z.infer<
 export type WorkshopDymodWorldbookEntryV1 = z.infer<
   typeof workshopDymodWorldbookEntrySchemaV1
 >;
+export type WorkshopDymodWorldbookEntityV1 = z.infer<
+  typeof workshopDymodWorldbookEntitySchemaV1
+>;
 export type WorkshopDymodRegexEntryV1 = z.infer<
   typeof workshopDymodRegexEntrySchemaV1
->;
-export type WorkshopReleaseDocumentV1 = z.infer<
-  typeof workshopReleaseDocumentSchemaV1
 >;
 export type WorkshopReleaseDocumentV2 = z.infer<
   typeof workshopReleaseDocumentSchemaV2
 >;
-export type WorkshopReleaseDocument = z.infer<
-  typeof workshopReleaseDocumentPersistedSchema
->;
+export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;
@@ -650,7 +573,7 @@ export function workshopDymodEntryByteLimit(path: string): number | null {
 export function workshopDymodEntrySchema(
   type: 'worldbook' | 'character' | 'regex',
 ): z.ZodType<unknown> {
-  if (type === 'worldbook') return workshopDymodWorldbookEntrySchemaV1;
+  if (type === 'worldbook') return workshopDymodWorldbookEntitySchemaV1;
   if (type === 'character') return workshopDymodCharacterEntrySchemaV1;
   return workshopDymodRegexEntrySchemaV1;
 }

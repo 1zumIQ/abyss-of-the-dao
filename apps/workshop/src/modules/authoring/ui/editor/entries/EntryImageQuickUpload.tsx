@@ -2,31 +2,27 @@
 
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 
-export const DEFAULT_PORTRAIT_ASSET_PATH = 'assets/portrait.webp';
-
-interface PortraitQuickUploadProps {
+interface EntryImageQuickUploadProps {
   disabled: boolean;
   onUpload: (
     file: File,
-    path: string,
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
   onUploaded: (assetId: string) => void;
 }
 
-export function PortraitQuickUpload({
+export function EntryImageQuickUpload({
   disabled,
   onUpload,
   onUploaded,
-}: PortraitQuickUploadProps) {
+}: EntryImageQuickUploadProps) {
   return (
     <ImageQuickUpload
-      ariaLabel="上传主肖像"
-      pickerAriaLabel="选择主肖像图片"
+      ariaLabel="上传条目图片"
+      pickerAriaLabel="选择条目图片"
       disabled={disabled}
       onUpload={async (file, onProgress) => {
-        const assetId = await onUpload(file, DEFAULT_PORTRAIT_ASSET_PATH, onProgress);
-        onUploaded(assetId);
+        onUploaded(await onUpload(file, onProgress));
       }}
     />
   );

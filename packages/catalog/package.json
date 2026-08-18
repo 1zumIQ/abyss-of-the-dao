@@ -22,7 +22,6 @@
     "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern.ts",
     "./embed/protocol/workshop-dymod/contracts": "./src/embed/protocol/workshop-dymod/contracts.ts",
-    "./embed/protocol/workshop-dymod/character-image-projector": "./src/embed/protocol/workshop-dymod/character-image-projector.ts",
     "./embed/protocol/workshop-dymod/identifiers": "./src/embed/protocol/workshop-dymod/identifiers.ts",
     "./embed/protocol/workshop-dymod/resource-inspector": "./src/embed/protocol/workshop-dymod/resource-inspector.ts",
     "./embed/protocol/workshop-dymod/tavern-projector": "./src/embed/protocol/workshop-dymod/tavern-projector.ts",

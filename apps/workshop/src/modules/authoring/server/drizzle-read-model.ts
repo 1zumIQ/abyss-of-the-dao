@@ -1650,11 +1650,9 @@ function readEditorShell(context: LoadedEditorContext) {
 }
 
 function entryLabel(entry: DraftEntryV1): string {
-  const label = entry.type === 'character'
-    ? entry.content.displayName
-    : entry.type === 'regex'
-      ? entry.content.scriptName
-      : entry.content.comment || entry.content.keys[0] || 'Untitled Worldbook';
+  const label = entry.type === 'regex'
+    ? entry.content.scriptName
+    : entry.content.displayName;
   return Array.from(label).slice(0, 120).join('');
 }
 

@@ -11,18 +11,21 @@ function worldbookEntry(
   return {
     type: 'worldbook',
     content: {
-      id: 0,
-      keys: [],
-      secondary_keys: [],
-      comment: '条目',
-      content: '内容',
-      constant: false,
-      selective: false,
-      insertion_order: 100,
-      enabled: true,
-      position: 'before_char',
-      use_regex: true,
-      extensions: {
+      displayName: '条目',
+      images: [],
+      worldbook: {
+        id: 0,
+        keys: [],
+        secondary_keys: [],
+        comment: '条目',
+        content: '内容',
+        constant: false,
+        selective: false,
+        insertion_order: 100,
+        enabled: true,
+        position: 'before_char',
+        use_regex: true,
+        extensions: {
         position: 0,
         exclude_recursion: false,
         display_index: 0,
@@ -55,8 +58,9 @@ function worldbookEntry(
         triggers: [],
         ignore_budget: false,
         ...extensionOverrides,
+        },
+        ...contentOverrides,
       },
-      ...contentOverrides,
     },
   } as DraftEntryV1;
 }
@@ -101,7 +105,7 @@ describe('localEntryIssues', () => {
     const issues = localEntryIssues(worldbookEntry({ probability: 500 }));
 
     expect(issues).toEqual([
-      { pointer: '/content/extensions/probability', message: '输入值超出此字段的有效范围。' },
+      { pointer: '/content/worldbook/extensions/probability', message: '输入值超出此字段的有效范围。' },
     ]);
   });
 });

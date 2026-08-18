@@ -6,9 +6,7 @@ import {
   convertDraftEntryCommandSchemaV1,
   createDraftEntry,
   createDraftEntryCommandSchemaV1,
-  createPortraitVariant,
   deleteDraftEntry,
-  deletePortraitVariant,
   reorderDraftEntries,
   updateDraftEntry,
   type DraftEntryIdentityFactory,
@@ -19,14 +17,12 @@ const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
 const characterId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
 const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
 const regexId = '01890d57-02d8-4cc1-98a1-123456789abc';
-const variantId = 'variant_01890d57-02d8-7cc1-98a1-123456789ac0';
 
 function identities(entryIds: readonly string[]): DraftEntryIdentityFactory {
   let index = 0;
   return {
     entryId: () => entryIds[index++] ?? worldbookId,
     regexId: () => regexId,
-    variantId: () => variantId,
   };
 }
 
@@ -75,11 +71,15 @@ describe('Draft entry mutation contracts', () => {
 
     expect(worldbook.draft.entries[worldbookId]).toMatchObject({
       type: 'worldbook',
-      content: { id: 0, comment: 'Lore' },
+      content: {
+        displayName: 'Lore',
+        images: [],
+        worldbook: { id: 0, comment: 'Lore' },
+      },
     });
     expect(character.draft.entries[characterId]).toMatchObject({
       type: 'character',
-      content: { worldbook: { id: 1 }, displayName: 'Xiaoguang' },
+      content: { worldbook: { id: 1 }, displayName: 'Xiaoguang', images: [] },
     });
     expect(regex.draft.entries[regexEntryId]).toMatchObject({
       type: 'regex',
@@ -102,19 +102,24 @@ describe('Draft entry mutation contracts', () => {
 
     expect(updateDraftEntry(created.draft, worldbookId, {
       ...entry,
-      content: { ...entry.content, content: 'Updated' },
-    }).entries[worldbookId]).toMatchObject({ content: { id: 0, content: 'Updated' } });
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, content: 'Updated' },
+      },
+    }).entries[worldbookId]).toMatchObject({
+      content: { worldbook: { id: 0, content: 'Updated' } },
+    });
     expect(() => updateDraftEntry(created.draft, worldbookId, {
       ...entry,
-      content: { ...entry.content, id: 9 },
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, id: 9 },
+      },
     })).toThrow(expect.objectContaining({ code: 'ENTRY_IDENTITY_CHANGED' }));
     expect(() => updateDraftEntry(created.draft, worldbookId, {
       type: 'character',
       content: {
-        displayName: 'Lore',
-        worldbook: entry.content,
-        portrait: null,
-        portraitVariants: [],
+        ...entry.content,
       },
     })).toThrow(expect.objectContaining({ code: 'ENTRY_IDENTITY_CHANGED' }));
   });
@@ -132,7 +137,6 @@ describe('Draft entry mutation contracts', () => {
         expectedRevision: 0,
         entryId: worldbookId,
         targetType: 'character',
-        displayName: 'Xiaoguang',
       },
     }).success).toBe(true);
     expect(convertDraftEntryCommandSchemaV1.parse({
@@ -165,33 +169,29 @@ describe('Draft entry mutation contracts', () => {
 
     const character = convertDraftEntry(created.draft, worldbookId, {
       targetType: 'character',
-      displayName: 'Xiaoguang',
     });
     expect(character.entries[worldbookId]).toMatchObject({
       type: 'character',
       content: {
-        displayName: 'Xiaoguang',
+        displayName: 'Lore',
         worldbook: { id: 0, comment: 'Lore' },
-        portrait: null,
-        portraitVariants: [],
+        images: [],
       },
     });
     expect(character.ordering.worldbookOrder).toEqual([worldbookId]);
 
-    const withVariant = createPortraitVariant(
-      character,
-      worldbookId,
-      'Winter',
-      identities([]),
-    );
     const worldbook = convertDraftEntry(
-      withVariant.draft,
+      character,
       worldbookId,
       { targetType: 'worldbook' },
     );
     expect(worldbook.entries[worldbookId]).toMatchObject({
       type: 'worldbook',
-      content: { id: 0, comment: 'Lore' },
+      content: {
+        displayName: 'Lore',
+        images: [],
+        worldbook: { id: 0, comment: 'Lore' },
+      },
     });
     expect(() => convertDraftEntry(worldbook, worldbookId, {
       targetType: 'worldbook',
@@ -225,29 +225,38 @@ describe('Draft entry mutation contracts', () => {
     expect(deleted.ordering.worldbookOrder).toEqual([characterId]);
   });
 
-  it('creates and deletes Character portrait variants with server IDs', () => {
+  it('preserves complete image metadata while converting between entity kinds', () => {
     const created = createDraftEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'character', label: 'Xiaoguang' },
       identities([characterId]),
     );
-    const withVariant = createPortraitVariant(
-      created.draft,
-      characterId,
-      'Winter',
-      identities([]),
-    );
-    expect(withVariant.draft.entries[characterId]).toMatchObject({
-      type: 'character',
-      content: { portraitVariants: [{ id: variantId, label: 'Winter', image: null }] },
+    const character = created.draft.entries[characterId];
+    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    const images = [{
+      assetId: null,
+      theme: 'winter',
+      tags: ['snow', 'night'],
+      comment: 'Winter costume',
+    }];
+    const withImage = updateDraftEntry(created.draft, characterId, {
+      ...character,
+      content: {
+        ...character.content,
+        images,
+      },
     });
-    expect(deletePortraitVariant(
-      withVariant.draft,
-      characterId,
-      variantId,
-    ).entries[characterId]).toMatchObject({
+    const converted = convertDraftEntry(withImage, characterId, { targetType: 'worldbook' });
+    expect(converted.entries[characterId]).toMatchObject({
+      type: 'worldbook',
+      content: {
+        displayName: 'Xiaoguang',
+        images,
+      },
+    });
+    expect(convertDraftEntry(converted, characterId, { targetType: 'character' }).entries[characterId]).toEqual({
       type: 'character',
-      content: { portraitVariants: [] },
+      content: { ...character.content, images },
     });
   });
 

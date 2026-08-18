@@ -31,7 +31,6 @@ const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 const otherEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
-const variantId = 'variant_01890d57-02d8-7cc1-98a1-123456789ac3';
 
 const createdPackage: CreatedPackageDraft = {
   packageRecordId,
@@ -95,8 +94,6 @@ function serviceWith(
     convertEntry: unused,
     deleteEntry: unused,
     reorderEntries: unused,
-    createPortraitVariant: unused,
-    deletePortraitVariant: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,
@@ -403,23 +400,19 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(updateReadme).not.toHaveBeenCalled();
   });
 
-  it('binds entry and variant mutations to every path identity', async () => {
+  it('binds complete entry mutations to every path identity', async () => {
     const entry = createDraftEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'worldbook', label: 'Lore' },
       {
         entryId: () => entryId,
         regexId: () => '01890d57-02d8-4cc1-98a1-123456789ac5',
-        variantId: () => variantId,
       },
     ).draft.entries[entryId];
     if (!entry) throw new Error('Expected entry fixture');
     const updateEntry = vi.fn<WorkshopAuthoringRequestService['updateEntry']>(async () => saved);
-    const deletePortraitVariant = vi.fn<
-      WorkshopAuthoringRequestService['deletePortraitVariant']
-    >(async () => saved);
     const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService: () => serviceWith({ updateEntry, deletePortraitVariant }),
+      getRequestService: () => serviceWith({ updateEntry }),
       environment,
     });
 
@@ -437,23 +430,9 @@ describe('Workshop authoring HTTP handlers', () => {
       }),
       parameters({ draftId, entryId }),
     );
-    const mismatchedVariant = await handlers.deletePortraitVariant(
-      requestWith(
-        'DELETE',
-        `/workshop/api/drafts/${draftId}/entries/${entryId}/portrait-variants/${variantId}`,
-        {
-          schemaVersion: 1,
-          data: { draftId, entryId, variantId, expectedRevision: 3 },
-        },
-      ),
-      parameters({ draftId, entryId, variantId: `variant_${otherDraftId}` }),
-    );
-
     expect(update.status).toBe(200);
     expect(mismatchedEntry.status).toBe(400);
-    expect(mismatchedVariant.status).toBe(400);
     expect(updateEntry).toHaveBeenCalledTimes(1);
-    expect(deletePortraitVariant).not.toHaveBeenCalled();
   });
 
   it('reconstructs the canonical CSS path and rejects path/body mismatches', async () => {

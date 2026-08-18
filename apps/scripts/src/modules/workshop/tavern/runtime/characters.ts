@@ -35,10 +35,11 @@ export type WorkshopCharacters = Readonly<{
   ] | null>;
 }>;
 
-export type WorkshopRuntimeCharacter = Readonly<{
+export type WorkshopRuntimeEntity = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
+  kind: 'worldbook' | 'character';
   displayName: string;
   images: readonly WorkshopImageV2[];
 }>;
@@ -56,10 +57,10 @@ export class WorkshopImagesUnavailableError extends Error {
   }
 }
 
-export type WorkshopCharacterRuntime = Readonly<{
+export type WorkshopContentRuntime = Readonly<{
   characters: WorkshopCharacters;
   publicApi: DaoyuanWorkshopPublicApi;
-  replaceInstalledCharacters(characters: readonly WorkshopRuntimeCharacter[]): void;
+  replaceInstalledEntities(entities: readonly WorkshopRuntimeEntity[]): void;
   clear(): void;
 }>;
 
@@ -93,20 +94,32 @@ function normalizedDisplayNames(input: readonly string[]): readonly string[] {
 }
 
 function createImageIndex(
-  characters: readonly WorkshopRuntimeCharacter[],
+  runtimeEntities: readonly WorkshopRuntimeEntity[],
 ): WorkshopImageIndexV2 | null {
-  const imagesByName = new Map<string, WorkshopImageV2[]>();
-  const signaturesByName = new Map<string, Set<string>>();
-  for (const character of characters) {
+  const entitiesByName = new Map<string, Readonly<{
+    type: 'character' | 'sect';
+    images: WorkshopImageV2[];
+    signatures: Set<string>;
+  }>>();
+  for (const entity of runtimeEntities) {
     const displayName = workshopDymodDisplayLabelSchemaV1.parse(
-      character.displayName,
+      entity.displayName,
     );
-    for (const image of character.images) {
-      const images = imagesByName.get(displayName) ?? [];
-      const signatures = signaturesByName.get(displayName) ?? new Set<string>();
+    if (entity.images.length === 0) continue;
+    const type = entity.kind === 'character' ? 'character' : 'sect';
+    const existing = entitiesByName.get(displayName);
+    if (existing !== undefined && existing.type !== type) {
+      throw new TypeError('Workshop image entity type is ambiguous');
+    }
+    const current = existing ?? {
+      type,
+      images: [],
+      signatures: new Set<string>(),
+    };
+    for (const image of entity.images) {
       const signature = canonicalizeJson(image);
-      if (!signatures.has(signature)) {
-        signatures.add(signature);
+      if (!current.signatures.has(signature)) {
+        current.signatures.add(signature);
         const tags = [...image.tags];
         Object.freeze(tags);
         const frozenImage: WorkshopImageV2 = {
@@ -114,20 +127,19 @@ function createImageIndex(
           tags,
         };
         Object.freeze(frozenImage);
-        images.push(frozenImage);
+        current.images.push(frozenImage);
       }
-      imagesByName.set(displayName, images);
-      signaturesByName.set(displayName, signatures);
     }
+    entitiesByName.set(displayName, current);
   }
-  if (imagesByName.size === 0) return null;
+  if (entitiesByName.size === 0) return null;
 
   const entities = Object.freeze(Object.fromEntries(
-    [...imagesByName].map(([displayName, images]) => [
+    [...entitiesByName].map(([displayName, entity]) => [
       displayName,
       Object.freeze({
-        type: 'character' as const,
-        images: Object.freeze(images),
+        type: entity.type,
+        images: Object.freeze(entity.images),
       }),
     ]),
   ));
@@ -251,7 +263,7 @@ function cacheResult<Value>(
   return value;
 }
 
-export function createWorkshopCharacterRuntime(): WorkshopCharacterRuntime {
+export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
   let imageIndex: WorkshopImageIndexV2 | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
@@ -336,13 +348,15 @@ export function createWorkshopCharacterRuntime(): WorkshopCharacterRuntime {
   return Object.freeze({
     characters,
     publicApi,
-    replaceInstalledCharacters(
-      runtimeCharacters: readonly WorkshopRuntimeCharacter[],
+    replaceInstalledEntities(
+      runtimeEntities: readonly WorkshopRuntimeEntity[],
     ): void {
       const nextInstalled = normalizedDisplayNames(
-        runtimeCharacters.map(({ displayName }) => displayName),
+        runtimeEntities
+          .filter(({ kind }) => kind === 'character')
+          .map(({ displayName }) => displayName),
       );
-      const nextImageIndex = createImageIndex(runtimeCharacters);
+      const nextImageIndex = createImageIndex(runtimeEntities);
       if (
         canonicalizeJson(nextInstalled) === canonicalizeJson(installed)
         && canonicalizeJson(nextImageIndex) === canonicalizeJson(imageIndex)

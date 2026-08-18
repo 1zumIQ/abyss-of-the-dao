@@ -65,7 +65,11 @@ function fixture() {
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',
-        content: createDymodTestWorldbook(),
+        content: {
+          displayName: 'Snow',
+          worldbook: createDymodTestWorldbook(),
+          images: [],
+        },
       },
     },
     ordering: {

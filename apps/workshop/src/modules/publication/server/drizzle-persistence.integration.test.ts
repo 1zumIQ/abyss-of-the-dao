@@ -163,7 +163,12 @@ const draft = authoringDraftDataSchemaV1.parse({
   summary: 'A publication integration fixture.',
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
-  entries: { [entryId]: { type: 'worldbook', content: worldbook() } },
+  entries: {
+    [entryId]: {
+      type: 'worldbook',
+      content: { displayName: 'Snow', worldbook: worldbook(), images: [] },
+    },
+  },
   ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
   readme: null,
   styles: {},

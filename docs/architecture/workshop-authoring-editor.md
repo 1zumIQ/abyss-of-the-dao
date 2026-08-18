@@ -187,7 +187,7 @@ Worldbook、Regex 与 Character 放在同一个“内容条目”工作区：
 - 条目列表展示全部条目，并允许按类型筛选和搜索。
 - 一次只编辑一个选中条目，不把整个 package 展开成超长表单。
 - 右侧表单根据 Worldbook、Regex 或 Character 类型变化。
-- Character 在产品层是独立类型并拥有肖像等专用功能，但其内层仍是完整 Worldbook。
+- Character 在产品层是参与随机角色池的独立分类，但与普通 Worldbook 共用展示名、完整 Worldbook 和图片编辑结构。
 - Worldbook 与 Character 共同参与 `worldbookOrder`；Regex 单独参与 `regexOrder`。
 
 桌面端可以同时展示条目列表与当前表单；窄屏使用列表到详情的单层导航，不维护另一套业务状态。
@@ -260,7 +260,7 @@ V1 的条目工作区只管理当前可变草稿中的条目，不提供历史�
 
 | 身份 | 生命周期 | 用途 |
 | --- | --- | --- |
-| `assetId` | 在同一 package 的后续 PackageRelease 中保持稳定 | 表示“晓光主肖像”等逻辑资源，也是跨版本匹配、差异和沿用关系的唯一身份 |
+| `assetId` | 在同一 package 的后续 PackageRelease 中保持稳定 | 表示“晓光立绘”等逻辑资源，也是跨版本匹配、差异和沿用关系的唯一身份 |
 | `blobId` | 对应一次规范化后的不可变图片字节 | 表示 SHA-256 内容身份，负责完整性、去重和正式 Blob 元数据 |
 
 每个 package 资源拥有平台生成的 UUIDv7 `assetId`、作者可读的显示名称，以及在当前 package 虚拟目录内唯一的规范路径，例如 `assets/snow.webp`。`assetId` 才是资源身份；虚拟路径只是 README/CSS 使用的可改名别名，`blobId` 只是当前内容身份。资源不维护独立 SemVer，也不根据路径或内容哈希判断是否为同一资源。
@@ -269,11 +269,11 @@ V1 的条目工作区只管理当前可变草稿中的条目，不提供历史�
 
 草稿资源来源使用服务端受控的严格判别联合：`inherited_release` 只能指向本 package 的 `baseReleaseId` 及其中完全匹配的 `assetId + blobId`，`draft_private` 只能指向当前环境、当前作者有权使用的规范 private 对象。浏览器不能提交任意 Store、pathname 或 URL。该来源只负责定位待审核字节，不属于资源公开身份，也不进入 `.dymod`。
 
-重命名 mutation 必须携带当前 `expectedRevision`，在同一次原子保存中更新该 `assetId` 的虚拟路径，并使用 Markdown/CSS AST 把当前草稿中所有命中旧路径的引用改写成相对于各自文件的新路径。Character 继续引用相同 `assetId`，无需改变；新路径冲突、非法或越出 package 根时整次 mutation 失败。重命名继承图片不会复制二进制。替换图片内容则把该 asset 的来源切换为 `draft_private` 并更新当前 `blobId`，不改变路径与引用。
+重命名 mutation 必须携带当前 `expectedRevision`，在同一次原子保存中更新该 `assetId` 的虚拟路径，并使用 Markdown/CSS AST 把当前草稿中所有命中旧路径的引用改写成相对于各自文件的新路径。Worldbook/Character Image 继续引用相同 `assetId`，无需改变；新路径冲突、非法或越出 package 根时整次 mutation 失败。重命名继承图片不会复制二进制。替换图片内容则把该 asset 的来源切换为 `draft_private` 并更新当前 `blobId`，不改变路径与引用。
 
 submission 同时冻结内容、规范虚拟路径和资源映射。每个正式 PackageRelease 保存自己的不可变 `virtualPath -> assetId -> blobId + public URL + 媒体元数据` 投影；新版本的改名或内容覆盖不能改写历史 release 的映射、公开 Blob 或 `.dymod`。资源删除后即结束该 `assetId` 在后续版本中的沿用；以后即使重新使用相同虚拟路径，也必须创建新的 `assetId`。
 
-Character 主肖像与肖像变体仍直接引用 `assetId`，但资源选择器显示虚拟路径。作者界面不显示 private URL、public URL 或 SHA-256。未被 Character、README 或 CSS 使用的资源不进入 release，并在提交页面提示。
+普通 Worldbook 与 Character 的有序 Image 都直接引用 `assetId`，并共同编辑 `theme`、`tags` 与可选 `comment`；资源选择器显示虚拟路径，作者界面不显示 private URL、public URL 或 SHA-256。未被任一实体、README 或 CSS 使用的资源不进入 release，并在提交页面提示。发布编译器是唯一 source Image 到上游 exact Image URL 的解析边界。
 
 ### 6.2 README 与 CSS 使用 package 虚拟路径
 
@@ -305,11 +305,11 @@ background-image: url("./snow.webp");
 
 ### 6.3 V1 不提供图片裁剪
 
-图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Character、README 或 CSS。新上传/替换资源的预览必须展示服务端规范化的最终 private WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
+图片区域只负责上传、查看规范化结果、替换文件、删除资源以及把资源选择到 Worldbook/Character、README 或 CSS；实体条目中的共享编辑器另外维护 Image 的 theme/tags/comment 与顺序。新上传/替换资源的预览必须展示服务端规范化的最终 private WebP（Cloudflare provider 经 Images binding，历史 Vercel provider 使用 sharp）；继承资源展示 `baseReleaseId` 已冻结的同一规范 public WebP。两者都显示服务端记录的尺寸和字节数，不能用浏览器读取的原始文件预览冒充实际保存结果。
 
 V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也不保存 crop rectangle、变换矩阵或派生编辑参数。服务端固定执行自动方向校正、限制尺寸、静态 WebP 编码和元数据移除；作者需要其它构图时先在外部处理后重新上传。原始上传在规范化后按既定 quarantine 规则删除，不能作为可恢复编辑源。
 
-删除资源不因存在引用而被阻止。删除 mutation 使用当前 draft `expectedRevision`，在同一次原子保存中删除资源映射并清空全部当前引用：Character 肖像字段取消选择，README link/image destination 和 CSS `url(...)` 通过同一 AST 解析器改为空引用。清空后草稿仍可保存，但即时提示和完整校验必须精确标出这些待修复位置；存在空引用时不能提交。禁止用字符串搜索清引用，也不能顺带删除整段 Markdown、CSS declaration 或其它作者文本。
+删除资源不因存在引用而被阻止。删除 mutation 使用当前 draft `expectedRevision`，在同一次原子保存中删除资源映射并清空全部当前引用：所有 Worldbook/Character Image 行保留 theme/tags/comment 但把 `assetId` 设为 `null`，README link/image destination 和 CSS `url(...)` 通过同一 AST 解析器改为空引用。清空后草稿仍可保存，但即时提示和完整校验必须精确标出这些待修复位置；存在空引用时不能提交。禁止用字符串搜索清引用，也不能顺带删除整段 Markdown、CSS declaration 或其它作者文本。
 
 ## 7. 版本差异
 

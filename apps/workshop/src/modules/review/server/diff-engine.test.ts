@@ -50,9 +50,13 @@ function withReviewContent(options: Readonly<{
     type: 'worldbook' as const,
     content: {
       ...firstEntry.content,
-      id: 1,
-      comment: 'Second',
-      content: 'Second entry.',
+      displayName: 'Second',
+      worldbook: {
+        ...firstEntry.content.worldbook,
+        id: 1,
+        comment: 'Second',
+        content: 'Second entry.',
+      },
     },
   };
   const assetHash = options.assetHash ?? 'd'.repeat(64);
@@ -85,7 +89,10 @@ function withReviewContent(options: Readonly<{
         ...firstEntry,
         content: {
           ...firstEntry.content,
-          content: options.entryContent ?? firstEntry.content.content,
+          worldbook: {
+            ...firstEntry.content.worldbook,
+            content: options.entryContent ?? firstEntry.content.worldbook.content,
+          },
         },
       },
       ...(includeSecondEntry ? { [secondEntryId]: secondEntry } : {}),
@@ -189,7 +196,7 @@ describe('Workshop deterministic review diff', () => {
         kind: 'changed',
         entryId: reviewTestIds.entryId,
         fields: expect.arrayContaining([
-          expect.objectContaining({ pointer: '/content/content' }),
+          expect.objectContaining({ pointer: '/content/worldbook/content' }),
         ]),
       }),
       expect.objectContaining({ kind: 'changed', moved: true }),
