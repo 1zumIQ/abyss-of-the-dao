@@ -1,14 +1,76 @@
 ---
 feature: workshop-runtime-public-images-api
-status: in-progress
+status: delivered
 updated: 2026-08-19
 branch: dev-cf
-commits:
+commits: 2e01fbcbfc40a76c50ab94e3bd97c1c8c595b22d..d18f7202ec9a55ad6e328c79b0b921462dd13b3c
 ---
 
 # Workshop Runtime And Public Images API
 
 ## Report
+
+**What was built** — Workshop 的内容链现在以显式收窄契约贯通 `.dymod`、Registry
+`ReleaseDocument`、Tavern plan 与 SillyTavern：Worldbook、Character 和 Regex 继续进入
+Tavern writer；Character 仍写成 Worldbook 并只把展示名和图片引用写入 inventory/ledger；CSS
+与外部图片 Blob 留在 artifact/ReleaseDocument 验证边界，JavaScript payload 继续被拒绝。共享
+协议新增与上游 `images.schema.json`/SDK 一致的 ImageIndex v2、ReleaseDocument v2 当前 reader
+及 Character 图片投影；Worker plan 只携带 Character 实际引用的 asset map，Scripts verifier 将
+它与 ReleaseDocument 和签名 manifest Blob URL 精确闭合。durable ledger 当前 writer 升至 v2，
+v1 图片未知状态显式迁移为 `null` 并在下一次成功 apply 后惰性写新。
+
+原有 `window.DaoYuanWorkshop` 与 `window.workshop.characters` 已原子收敛为冻结 singleton
+`window.__DaoyuanWorkshopRuntime__`，其中同时拥有 host 生命周期与 `characters`；不保留 alias。
+新增面向第三方的冻结 `window.DaoyuanWorkshopAPI`，其只读 `images` getter 直接返回递归冻结的
+schema-v2 index。host 通过一次 enabled/ownership/ledger verified scan 同步替换随机候选和图片；
+刷新开始、空结果、旧 ledger、歧义或读取失败均立即清空并抛
+`WORKSHOP_IMAGES_UNAVAILABLE`。首次安装、热重载、mutation recovery、卸载/重装和双全局碰撞
+共用同一所有权边界；卸载后的 retained Runtime 遇到第三方占用会在任何 DOM/listener 副作用前
+失败关闭。
+
+v5.2/v5.3 Character Regex builder 与已生成 CardManifest 已统一改用新 Runtime 路径，架构文档
+同步记录内容矩阵、公共图片格式与 ledger v1 → v2 迁移。没有读取或复制上游 `images.json`，没有
+新增 CSS/图片安装器、远程图片加载或 JavaScript 执行通道，也没有进行部署、Scripts 发布、
+Registry/R2/数据库写入或 push。
+
+**Verification** — 新鲜验证结果如下：
+
+- Catalog `typecheck`、`lint` 与完整 Vitest 通过：28 个文件、168 个测试。
+- Scripts `typecheck`、`lint` 与完整 Vitest 通过：45 个文件、406 个测试；其中 host 边界测试
+  17/17，覆盖 install、chat-change、空/失败 refresh、mutation-deferred reload、collision 与
+  uninstall/reinstall。
+- Workshop `typecheck`、`lint` 与完整测试通过：unit 477 个文件/3,668 个测试，workflow 8/8，
+  Workers 6 个文件/15 个测试。
+- Catalog Data `typecheck`、`lint` 与完整测试通过：31 个文件通过、1 个 provider 文件跳过；
+  300 个测试通过、1 个跳过；CardManifest generation check 同步通过。
+- `pnpm build:script --channel preview` 通过并在实际 bundle 中确认只有新双全局；无 channel 参数的
+  Production 默认调用按设计拒绝本机 Preview trust registry，没有放宽信任域来绕过门禁。
+- `pnpm check:affected` 与最终 pre-commit affected suite 均为 42/42 tasks；模块边界验证通过
+  3,402 个 production sources；`pnpm build:cloudflare` 5/5 tasks 通过，且没有执行 deploy。
+- `pnpm check:root`、`git diff --check` 通过。使用已运行且 cwd 匹配的 Workshop 3001 / Scripts
+  3002 进程执行目标 Chromium mobile 跨区 Playwright，真实安装、reload、角色切换、双全局
+  uninstall/rebootstrap 流程 1/1 通过。另一次组合入口 3000 尝试在本地 Vinext RSC plugin 读取
+  `exportNames` 时失败，未计为通过结果；它发生在 controller/host 已加载后，最终以直接 delivery
+  unit 路径完成同一浏览器行为验证。
+- 首轮独立审查发现 4 个 critical：旧 E2E 全局、mutation reload 陈旧快照、remount collision
+  zombie side effects 与 host 集成覆盖缺口。修复并重新验证后，独立复核完整范围
+  `2e01fbcbf..d18f7202e`，四项全部关闭，Spec compliance、Correctness 与 Codebase consistency
+  均无新增 finding。真实 Tavern/Prompt Inspector 与远端发布仍保留为独立 release evidence。
+
+**Journey log**
+
+1. 公共 API 最终复用上游 ImageIndex v2 的数据形状而不复制查询 SDK；开放实体名/theme 与递归
+   冻结让第三方可以直接遍历或交给上游 query 包，同时避免 Workshop 维护第二套索引协议。
+2. 当前 Workshop writer 已产生 ReleaseDocument v2，而共享 transport 只认识 v1；引入显式
+   v1/v2 current reader 和稳定事实投影，既闭合新图片元数据，也保持未知未来版本失败关闭。
+3. 图片不需要新的 Tavern writer：把紧凑 asset map 与 Character 引用带过 plan，只用于 manifest
+   精确复核和 ledger 事实记录，即可从当前本地安装重建 public index，并保持 CSS/Blob 安装边界。
+4. 首轮审查证明生命周期必须与数据 freshness 一起看：mutation-deferred reload 不仅要保留 apply
+   latch，还必须同步取消旧 subscription、推进 generation 并清空随机池和图片；remount 所有权检查
+   则必须先于 UI/listener 恢复。
+5. 浏览器复跑暴露了 E2E fixture 对现行 durable Worldbook bridge 和 theme query 的契约漂移；补齐
+   `SillyTavern.getContext`、`worldinfo_updated`、持久化 readback 与 URL 语义后，目标跨区流程重新
+   成为可执行证据，而不是只做源码引用检查。
 
 ## [S1] Problem
 
@@ -149,4 +211,4 @@ v5.2/v5.3 published manifests；手写生成物和兼容 fallback 都禁止。
 - [x] T2: 扩展 Character 图片的 plan/verifier/ledger 信任链 — acceptance: plan 只从固定 ReleaseDocument 投影 Character 主肖像/变体，artifact verifier 与 manifest Blob URL 精确闭合；ledger v2 保存完整元数据、显式迁移 v1 未知状态并在成功 apply 惰性改写，旧/漂移元数据不能绕过 transfer（covers: S2.1, S2.3, S2.5）
 - [x] T3: 将 host 与角色池原子收拢到 `window.__DaoyuanWorkshopRuntime__` 并安装 `window.DaoyuanWorkshopAPI` — acceptance: bootstrap/hot reload/uninstall/reinstall 只拥有一个内部 Runtime 和一个公共 API；碰撞失败关闭，旧两个全局不存在；同一次 verified active-Character refresh 驱动随机候选与递归冻结的 schema v2 图片索引，disabled/空/失败状态抛明确 unavailable error（covers: S2.2, S2.3, S2.4; depends: T2）
 - [x] T4: 更新 Character Regex writer、published manifests 与架构文档 — acceptance: v5.2/v5.3 八条生成 Regex 全部调用新 Runtime，生成检查稳定，确定性/唯一性/缺 Runtime 行为不变，文档准确记录内容矩阵和接口边界（covers: S2.1, S2.2, S2.4; depends: T3）
-- [ ] T5: 完成相关门禁与独立审查 — acceptance: focused tests、相关 workspace test/typecheck/lint、Scripts asset build、CardManifest check、模块边界与 Cloudflare build 均有新鲜结果；审查分别确认规格符合性、正确性与代码库一致性且无未解决 critical finding（covers: S2.5; depends: T1, T2, T3, T4）
+- [x] T5: 完成相关门禁与独立审查 — acceptance: focused tests、相关 workspace test/typecheck/lint、Scripts asset build、CardManifest check、模块边界与 Cloudflare build 均有新鲜结果；审查分别确认规格符合性、正确性与代码库一致性且无未解决 critical finding（covers: S2.5; depends: T1, T2, T3, T4）
