@@ -22,8 +22,11 @@ export function EntryImageQuickUpload({
 }: EntryImageQuickUploadProps) {
   const mountedRef = useRef(true);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   return (

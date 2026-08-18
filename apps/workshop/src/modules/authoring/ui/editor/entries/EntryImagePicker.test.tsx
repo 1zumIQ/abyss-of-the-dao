@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
@@ -146,5 +146,65 @@ describe('EntryImagePicker accessibility', () => {
       await pending.promise;
     });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('completes uploads after Strict Mode effect replay', async () => {
+    const onChange = vi.fn();
+    render(
+      <StrictMode>
+        <EntryImagePicker
+          ariaLabel="实体图片"
+          assets={assets}
+          disabled={false}
+          draftId={draftId}
+          id="entity-image"
+          onChange={onChange}
+          onQuickUpload={() => Promise.resolve(alphaId)}
+          value={null}
+        />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+      dataTransfer: { files: [file] },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
+    expect(screen.queryByRole('dialog', { name: '选择图片' })).not.toBeInTheDocument();
+  });
+
+  it('reports failures and unlocks the picker after Strict Mode effect replay', async () => {
+    render(
+      <StrictMode>
+        <EntryImagePicker
+          ariaLabel="实体图片"
+          assets={assets}
+          disabled={false}
+          draftId={draftId}
+          id="entity-image"
+          onChange={vi.fn()}
+          onQuickUpload={() => Promise.reject(new Error('upload unavailable'))}
+          value={null}
+        />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择图片' });
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(within(dialog).getByRole('button', { name: '选择条目图片' }), {
+      dataTransfer: { files: [file] },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '上传' }));
+
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '关闭' })).toBeEnabled();
+    for (const option of within(dialog).getAllByRole('option')) {
+      expect(option).toBeEnabled();
+    }
   });
 });
