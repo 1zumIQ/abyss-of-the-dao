@@ -1,7 +1,7 @@
 ---
 feature: lore-cdn-client-navigation
 status: delivered
-updated: 2026-08-18
+updated: 2026-08-19
 branch: preview-cf
 commits: 9cfdce596, 2c57c7481
 ---
@@ -91,6 +91,16 @@ Lore RSC 返回 `Cache-Control: no-store` 且不携带共享 CDN 缓存头。
 
 reviewer 未重复运行完整 Cloudflare build 与 13 个浏览器 E2E；这些证据来自交付前验证并由
 源码和产物交叉核对。新 artifact 未部署，部署后的 edge HIT 仍需只读探针确认。
+
+2026-08-19 的后续审查发现：runtime 尚未注册 owner-aware resolver 时，旧 manifest fallback
+缺少当前 `layoutIds` 仍会继续解析 interception。修复删除该无权威证据的重复解析路径；shim
+只接受 runtime 解析结果，runtime 不可用或返回 `undefined` 时 fail closed 为 `null`。新增测试
+覆盖只有 bootstrap、尚无 runtime resolver 的窗口，并继续由既有测试覆盖 owner 内外、
+middleware rewrite、ownerless interception 与 canonical client reuse 边界。
+
+后续修复验证为 focused tests 38/38、Wiki 全套 1577 tests、typecheck、目标 lint、Vinext patch
+校验与 Cloudflare build 通过；构建已消费更新后的 patch 与 lockfile。未重复运行
+production artifact 浏览器预算、线上 edge 探针或部署。
 
 ## [S6] Out of scope
 
