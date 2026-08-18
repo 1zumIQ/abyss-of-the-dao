@@ -28,9 +28,9 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3e90b782e95e958e738be12351501e49d35c7078
 --- /dev/null
 +++ b/dist/daoyuan-patches.json
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +{
-+  "schemaVersion": 2,
++  "schemaVersion": 4,
 +  "data": {
 +    "package": "vinext",
 +    "packageVersion": "1.0.0-beta.5",
@@ -38,7 +38,9 @@ index 0000000000000000000000000000000000000000..3e90b782e95e958e738be12351501e49
 +      "app-rsc-static-cache-headers",
 +      "intercepted-slot-persistence",
 +      "mounted-slot-prefetch-compatibility",
-+      "prefetch-interception-context"
++      "prefetch-interception-context",
++      "route-group-interception-ownership",
++      "canonical-navigation-rsc-cacheability"
 +    ]
 +  }
 +}
@@ -46,6 +48,30 @@ diff --git a/dist/server/app-browser-entry.js b/dist/server/app-browser-entry.js
 index 1647363ce4c842d897222d7560ce05729956e925..a5b2af74398bb3fefdadbe86e3c8e3d0214db902 100644
 --- a/dist/server/app-browser-entry.js
 +++ b/dist/server/app-browser-entry.js
+@@ -19,6 +19,6 @@ import { readHistoryStatePreviousNextUrl } from "./app-history-state.js";
+ import { createBfcacheSegmentIdentityMap, createInitialBfcacheIdMap } from "./app-bfcache-identity.js";
+ import { createDiscardedServerActionRefreshScheduler, createServerActionInitiationSnapshot, resolveServerActionOperationLane } from "./app-browser-action-result.js";
+-import { createClientReuseManifestHeaderFromVisibleAppState } from "./app-browser-client-reuse-manifest.js";
++import { createClientReuseManifestHeaderFromVisibleAppState, shouldAttachClientReuseManifestToNavigation } from "./app-browser-client-reuse-manifest.js";
+ import { resolveManifestNavigationInterceptionContext, resolveMiddlewareRewriteNavigationInterceptionContext } from "./app-browser-interception-context.js";
+ import { AppBrowserMpaNavigationScheduler } from "./app-browser-mpa-navigation.js";
+ import { stripRscCompletionMetadataResponse } from "./rsc-completion-metadata.js";
+@@ -411,6 +411,7 @@ function getRequestState(navigationKind, targetPathname, previousNextUrlOverride
+ 			const manifestInterceptionContext = resolveManifestNavigationInterceptionContext({
+ 				basePath: __basePath,
+ 				currentPathname: window.location.pathname,
++				currentLayoutIds: AppElementsWire.readMetadata(getBrowserRouterState().elements).layoutIds,
+ 				routeManifest: getBrowserRouteManifest(),
+ 				targetPathname
+ 			});
+@@ -422,6 +423,7 @@ function getRequestState(navigationKind, targetPathname, previousNextUrlOverride
+ 				basePath: __basePath,
+ 				currentMatchedPathname: getCurrentMatchedRoutePathname(),
+ 				currentPathname: window.location.pathname,
++				currentLayoutIds: AppElementsWire.readMetadata(getBrowserRouterState().elements).layoutIds,
+ 				routeManifest: getBrowserRouteManifest(),
+ 				targetPathname
+ 			});
 @@ -847,6 +847,13 @@ function bootstrapHydration(rscStream, devErrorOverlay, initialRscBootstrap) {
  	registerNavigationRuntimeFunctions({
  		clearNavigationCaches: clearClientNavigationCaches,
@@ -60,6 +86,95 @@ index 1647363ce4c842d897222d7560ce05729956e925..a5b2af74398bb3fefdadbe86e3c8e3d0
  		getPrefetchRouterState: () => {
  			if (!browserNavigationController.hasBrowserRouterState()) {
  				if (initialPrefetchRouterState) return initialPrefetchRouterState;
+@@ -1116,6 +1125,9 @@ function bootstrapHydration(rscStream, devErrorOverlay, initialRscBootstrap) {
+ 					}
+ 					if (!navResponse) {
+-						if (navigationKind === "navigate") {
++						if (navigationKind === "navigate" && shouldAttachClientReuseManifestToNavigation({
++							interceptionContext: requestInterceptionContext,
++							mountedSlotsHeader
++						})) {
+ 							const clientReuseManifestHeader = createClientReuseManifestHeaderFromVisibleAppState(navigationInitiationState);
+ 							if (clientReuseManifestHeader !== null) requestHeaders.set(VINEXT_CLIENT_REUSE_MANIFEST_HEADER, clientReuseManifestHeader);
+ 						}
+diff --git a/dist/server/app-browser-client-reuse-manifest.d.ts b/dist/server/app-browser-client-reuse-manifest.d.ts
+index 4e6bcd20e9fc385018a7d730a2dcaa94963243f7..50df47c234ca07cb6468749cb31b781f091de5e3 100644
+--- a/dist/server/app-browser-client-reuse-manifest.d.ts
++++ b/dist/server/app-browser-client-reuse-manifest.d.ts
+@@ -6,5 +6,10 @@ type CreateClientReuseManifestHeaderOptions = Readonly<{
+   limits?: ClientReuseManifestLimits;
+ }>;
++type ClientReuseNavigationContext = Readonly<{
++  interceptionContext: string | null;
++  mountedSlotsHeader: string | null;
++}>;
+ declare function createClientReuseManifestHeaderFromVisibleAppState(state: VisibleAppState, options?: CreateClientReuseManifestHeaderOptions): string | null;
++declare function shouldAttachClientReuseManifestToNavigation(input: ClientReuseNavigationContext): boolean;
+ //#endregion
+-export { createClientReuseManifestHeaderFromVisibleAppState };
++export { createClientReuseManifestHeaderFromVisibleAppState, shouldAttachClientReuseManifestToNavigation };
+diff --git a/dist/server/app-browser-client-reuse-manifest.js b/dist/server/app-browser-client-reuse-manifest.js
+index 730a89d1c222ca73f1833bf82069802dbd8afe15..39acd245a2b6e2870c1bb594f5b023aab0b21d45 100644
+--- a/dist/server/app-browser-client-reuse-manifest.js
++++ b/dist/server/app-browser-client-reuse-manifest.js
+@@ -36,5 +36,8 @@ function hasRetainedElement(elements, elementId) {
+ 	return Object.hasOwn(elements, elementId);
+ }
++function shouldAttachClientReuseManifestToNavigation(input) {
++	return input.interceptionContext !== null || input.mountedSlotsHeader !== null;
++}
+ function createStaticLayoutEntry(input) {
+ 	const routeId = createStaticLayoutClientReuseRouteId(input.layoutId);
+ 	const output = {
+@@ -98,4 +101,4 @@ function createClientReuseManifestHeaderFromVisibleAppState(state, options = {})
+ 	});
+ }
+ //#endregion
+-export { createClientReuseManifestHeaderFromVisibleAppState };
++export { createClientReuseManifestHeaderFromVisibleAppState, shouldAttachClientReuseManifestToNavigation };
+diff --git a/dist/server/app-browser-interception-context.d.ts b/dist/server/app-browser-interception-context.d.ts
+index b4ee1456f7fe096833b05a0175751211c556359c..5aa9835019938bfad9a79c21401df95bba931cd9 100644
+--- a/dist/server/app-browser-interception-context.d.ts
++++ b/dist/server/app-browser-interception-context.d.ts
+@@ -4,6 +4,7 @@ type ResolveManifestNavigationInterceptionContextOptions = {
+   basePath: string;
+   currentMatchedPathname?: string | null;
+   currentPathname: string;
++  currentLayoutIds: readonly string[];
+   routeManifest: RouteManifest | null;
+   targetPathname: string;
+ };
+diff --git a/dist/server/app-browser-interception-context.js b/dist/server/app-browser-interception-context.js
+index e7de14b330709101689681891d0513de21ade1af..82af61f29758df6584bb465437e0ac40bbca1a5d 100644
+--- a/dist/server/app-browser-interception-context.js
++++ b/dist/server/app-browser-interception-context.js
+@@ -13,6 +13,10 @@ import { matchRoutePattern, matchRoutePatternPrefix, matchRoutePatternWithOption
+ * When multiple manifest interceptions match, the first one wins. That order
+ * is owned by the deterministic route graph builder.
+ */
++function isInterceptionOwnedByCurrentRoute(currentLayoutIds, interception) {
++	if (interception.ownerLayoutId === null) return true;
++	return currentLayoutIds.includes(interception.ownerLayoutId);
++}
+ function resolveManifestNavigationInterceptionContext(options) {
+ 	if (options.routeManifest === null) return null;
+ 	const currentPathname = stripBasePath(options.currentPathname, options.basePath);
+@@ -22,6 +26,7 @@ function resolveManifestNavigationInterceptionContext(options) {
+ 	for (const interception of options.routeManifest.segmentGraph.interceptions.values()) {
+ 		if (!matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) continue;
+ 		if (matchRoutePattern(targetParts, interception.targetPatternParts) === null) continue;
++		if (!isInterceptionOwnedByCurrentRoute(options.currentLayoutIds, interception)) continue;
+ 		return currentPathname;
+ 	}
+ 	return null;
+@@ -36,6 +41,7 @@ function resolveMiddlewareRewriteNavigationInterceptionContext(options) {
+ 	const targetParts = splitPathnameForRouteMatch(targetPathname);
+ 	for (const interception of options.routeManifest.segmentGraph.interceptions.values()) {
+ 		if (!matchRoutePatternWithOptionalDynamicSegments(targetParts, interception.targetPatternParts)) continue;
++		if (!isInterceptionOwnedByCurrentRoute(options.currentLayoutIds, interception)) continue;
+ 		if (matchRoutePatternPrefix(sourceParts, interception.sourcePatternParts)) return currentPathname;
+ 		if (currentMatchedPathname !== null && matchedSourceParts !== null && matchRoutePatternPrefix(matchedSourceParts, interception.sourcePatternParts)) return currentMatchedPathname;
+ 	}
 diff --git a/dist/server/app-page-cache-finalizer.js b/dist/server/app-page-cache-finalizer.js
 index a92289e738915ab0b7a5338d5d7c6cf72cdcf2ad..d6730b6f55f18bbece2cb402ca779ec53989f989 100644
 --- a/dist/server/app-page-cache-finalizer.js
@@ -153,7 +268,7 @@ index a024a6304dbe9614e805eb87530ac2a2781a5de1..ec1605186a8007947c352b1f807a636d
  }
  function planFlightResponseArrived(options) {
 diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
-index e7951b7c6e953f045f1773f7d80636d4ea627039..8aedc4cf22d6e4e83a5a601d64af179de703607c 100644
+index e7951b7c6e953f045f1773f7d80636d4ea627039..868cf40743982e50e8c1a13630244c8ddc7a075c 100644
 --- a/dist/shims/navigation.js
 +++ b/dist/shims/navigation.js
 @@ -3,7 +3,7 @@ import { NEXT_ROUTER_PREFETCH_HEADER, NEXT_ROUTER_SEGMENT_PREFETCH_HEADER, NEXT_
@@ -165,16 +280,35 @@ index e7951b7c6e953f045f1773f7d80636d4ea627039..8aedc4cf22d6e4e83a5a601d64af179d
  import { markPprFallbackShellDynamicBoundary } from "./ppr-fallback-shell.js";
  import { AppRouterContext } from "./internal/app-router-context.js";
  import { resolveDirectHybridClientRouteOwner } from "./internal/hybrid-client-route-owner-direct.js";
-@@ -114,6 +114,8 @@ function getCurrentInterceptionContext() {
+@@ -19,7 +19,6 @@ import { getNavigationRuntime, hasAppNavigationRuntime } from "../client/navigat
+ import { notifyAppRouterTransitionStart } from "../client/instrumentation-client-state.js";
+ import { PUBLIC_INITIAL_BFCACHE_ID } from "../server/app-bfcache-id.js";
+ import { createExternalHistoryStatePreservingMetadata, createHashOnlyHistoryStatePreservingNavigationMetadata } from "../server/app-history-state.js";
+-import { resolveManifestNavigationInterceptionContext } from "../server/app-browser-interception-context.js";
+ import { hasPendingAppRouterPageRedirect } from "../server/app-browser-mpa-navigation.js";
+ import { extractRscCompletionMetadata } from "../server/rsc-completion-metadata.js";
+ import { navigationPlanner } from "../server/navigation-planner.js";
+@@ -114,18 +113,7 @@ function getCurrentInterceptionContext() {
  }
  function getPrefetchInterceptionContext(targetHref) {
  	if (isServer) return null;
-+	const runtimeInterceptionContext = getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref);
-+	if (runtimeInterceptionContext !== void 0) return runtimeInterceptionContext;
- 	let targetUrl;
- 	try {
- 		targetUrl = new URL(targetHref, window.location.href);
-@@ -244,7 +246,9 @@ function parsePrefetchCacheKey(cacheKey) {
+-	let targetUrl;
+-	try {
+-		targetUrl = new URL(targetHref, window.location.href);
+-	} catch {
+-		return null;
+-	}
+-	return resolveManifestNavigationInterceptionContext({
+-		basePath: __basePath,
+-		currentPathname: window.location.pathname,
+-		routeManifest: getNavigationRuntime()?.bootstrap.routeManifest ?? null,
+-		targetPathname: targetUrl.pathname
+-	});
++	return getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref) ?? null;
+ }
+ function getCurrentNextUrl() {
+ 	if (isServer) return "/";
+@@ -244,7 +232,9 @@ function parsePrefetchCacheKey(cacheKey) {
  }
  function isPrefetchCacheEntryCompatibleWithMountedSlots(entry, mountedSlotsHeader) {
  	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;

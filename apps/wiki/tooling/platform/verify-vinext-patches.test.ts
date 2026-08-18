@@ -15,7 +15,7 @@ describe('vinext patch contract', () => {
 
   it('strips additive fields from the current manifest', () => {
     expect(decodeVinextPatchManifest({
-      schemaVersion: 2,
+      schemaVersion: 4,
       ignored: true,
       data: {
         package: 'vinext',
@@ -25,6 +25,8 @@ describe('vinext patch contract', () => {
           'intercepted-slot-persistence',
           'mounted-slot-prefetch-compatibility',
           'prefetch-interception-context',
+          'route-group-interception-ownership',
+          'canonical-navigation-rsc-cacheability',
         ],
         ignored: true,
       },
@@ -36,13 +38,15 @@ describe('vinext patch contract', () => {
         'intercepted-slot-persistence',
         'mounted-slot-prefetch-compatibility',
         'prefetch-interception-context',
+        'route-group-interception-ownership',
+        'canonical-navigation-rsc-cacheability',
       ],
     });
   });
 
   it('rejects an incomplete patch capability set', () => {
     expect(() => decodeVinextPatchManifest({
-      schemaVersion: 2,
+      schemaVersion: 4,
       data: {
         package: 'vinext',
         packageVersion: '1.0.0-beta.5',
@@ -53,7 +57,7 @@ describe('vinext patch contract', () => {
 
   it('rejects an unknown future manifest', () => {
     expect(() => decodeVinextPatchManifest({
-      schemaVersion: 3,
+      schemaVersion: 5,
       data: {},
     })).toThrow();
   });
