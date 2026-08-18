@@ -11,7 +11,34 @@ const observability = vi.hoisted(() => ({
   captureWorkshopClientFailure: vi.fn(),
 }));
 
+const tavernBridge = vi.hoisted(() => {
+  const client = {
+    getSnapshot: vi.fn(() => ({
+      status: 'ready' as const,
+      releaseId: 'release-test',
+      generation: 1,
+      dismissible: true,
+    })),
+    prepareApply: vi.fn(async (plan: Readonly<{ snapshotId: string }>) => ({
+      snapshotId: plan.snapshotId,
+      previewId: 'preview-test',
+      planHash: 'a'.repeat(64),
+    })),
+    applyPrepared: vi.fn(async () => ({
+      snapshotId: 'snapshot-test',
+      partial: false as const,
+    })),
+    cancelPrepared: vi.fn(async () => undefined),
+  };
+  return { client };
+});
+
 vi.mock('@/platform/observability/client', () => observability);
+vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) => ({
+  ...(await importOriginal()),
+  activateBrowserWorkshopTavernBridgeForDocument: vi.fn(),
+  getBrowserWorkshopTavernBridgeClient: () => tavernBridge.client,
+}));
 
 import {
   WorkshopPreviewBootstrapError,
@@ -245,6 +272,39 @@ function ResetChangesProbe() {
   );
 }
 
+function TavernApplyProbe() {
+  const preview = useWorkshopPreview();
+  const [outcome, setOutcome] = useState('idle');
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          void (async () => {
+            const imported = await preview.actions.importTavernSnapshot({
+              snapshotId: 'snapshot-test',
+              snapshotBytes: new Uint8Array([1]),
+            });
+            if (!imported) return setOutcome('import-failed');
+            const prepared = await preview.actions.prepareTavernApply();
+            if (!prepared) return setOutcome('prepare-failed');
+            const applied = await preview.actions.applyTavernPrepared(
+              prepared.previewId,
+            );
+            setOutcome(applied ? 'applied' : 'apply-failed');
+          })();
+        }}
+      >
+        apply prepared preview
+      </button>
+      <output data-testid="apply-outcome">{outcome}</output>
+      {preview.actionError ? (
+        <p role="alert">{preview.actionError.message}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function StableClientProbe({ onRender }: Readonly<{
   onRender(): void;
 }>) {
@@ -310,6 +370,48 @@ function createTestPreviewSessionPort(
     },
     ...overrides,
   };
+}
+
+function tavernApplyPlan() {
+  return {
+    source: 'daoyuan-workshop-tavern-apply-worker' as const,
+    type: 'apply-plan' as const,
+    requestId: 'request-test',
+    sessionRevision: 1,
+    plan: {
+      snapshotId: 'snapshot-test',
+      registry: {
+        trustDomain: 'preview' as const,
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      packages: [],
+      worldbookEntries: [],
+      regexes: [],
+      builtinRegexChanges: [],
+      primarySwitches: [],
+    },
+    releaseDocuments: [],
+  };
+}
+
+function resetTavernBridgeTestClient(): void {
+  tavernBridge.client.getSnapshot.mockReturnValue({
+    status: 'ready',
+    releaseId: 'release-test',
+    generation: 1,
+    dismissible: true,
+  });
+  tavernBridge.client.prepareApply.mockImplementation(async (plan) => ({
+    snapshotId: plan.snapshotId,
+    previewId: 'preview-test',
+    planHash: 'a'.repeat(64),
+  }));
+  tavernBridge.client.applyPrepared.mockResolvedValue({
+    snapshotId: 'snapshot-test',
+    partial: false,
+  });
+  tavernBridge.client.cancelPrepared.mockResolvedValue(undefined);
 }
 
 describe('Workshop preview React session boundary', () => {
@@ -954,6 +1056,85 @@ describe('Workshop preview React session boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'reset preview changes' }));
 
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+
+  it('accepts the current history baseline only after Tavern apply succeeds', async () => {
+    resetTavernBridgeTestClient();
+    const acceptCurrentState = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          acceptCurrentState,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome')).toHaveTextContent('applied');
+    });
+    expect(acceptCurrentState).toHaveBeenCalledOnce();
+  });
+
+  it('preserves history when Tavern apply fails', async () => {
+    resetTavernBridgeTestClient();
+    tavernBridge.client.applyPrepared.mockRejectedValueOnce(
+      new Error('controller failed'),
+    );
+    const acceptCurrentState = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          acceptCurrentState,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome'))
+        .toHaveTextContent('apply-failed');
+    });
+    expect(acceptCurrentState).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('does not report success when accepting the applied baseline fails', async () => {
+    resetTavernBridgeTestClient();
+    const acceptCurrentState = vi.fn(async () => {
+      throw new WorkshopPreviewWorkerActionError({
+        category: 'internal',
+        code: 'INTERNAL',
+        stage: null,
+      });
+    });
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({
+          createTavernApplyPlan: async () => tavernApplyPlan(),
+          acceptCurrentState,
+        })}
+      >
+        <TavernApplyProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('apply-outcome'))
+        .toHaveTextContent('apply-failed');
+    });
+    expect(acceptCurrentState).toHaveBeenCalledOnce();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
   it('reports a failed resolver repair with its safe engine stage', async () => {

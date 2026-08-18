@@ -949,6 +949,30 @@ describe('Workshop preview Worker runtime', () => {
     expect(accepted.undoDepth).toBe(0);
   });
 
+  it('fails an empty one-step undo without mutating the stable state', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    const bootstrapped = finalState(await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    }));
+
+    const rejected = await harness.send({ kind: 'undo' });
+
+    expect(rejected.at(-1)).toEqual(expect.objectContaining({
+      kind: 'error',
+      failure: expect.objectContaining({ code: 'UNDO_UNAVAILABLE' }),
+    }));
+    const accepted = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'add-unlocked' },
+    }));
+    expect(bootstrapped.undoDepth).toBe(0);
+    expect(accepted.undoDepth).toBe(1);
+  });
+
   it('expires from the stable state after an over-profile candidate is rolled back', async () => {
     const fixture = await createSignedFixture(129);
     let expiryCheck = 0;
