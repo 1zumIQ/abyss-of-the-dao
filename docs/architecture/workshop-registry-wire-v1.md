@@ -258,7 +258,8 @@ type ReleaseDocumentWireV2 = {
 
 ## 5. Canonical bytes、hash 与确定性顺序
 
-- descriptor 与 Index writer 只发送当前 strict v1，ReleaseDocument writer 只发送当前 strict v2；三者都使用 RFC 8785 canonical UTF-8 bytes。
+- descriptor writer 只发送当前 strict v1，Index writer 只发送当前 strict v3，ReleaseDocument writer
+  只发送当前 strict v2；三者都使用 RFC 8785 canonical UTF-8 bytes。
 - `indexSha256/indexByteLength` 计算 canonical 未压缩完整 Index；HTTP Brotli bytes 不参与内容身份。
 - Index 中 ReleaseDocument `sha256/byteLength` 计算该文档 canonical 未压缩 bytes。
 - JCS 决定所有 object/record key 顺序；publisher 不另写手工 key sorter。
@@ -275,11 +276,23 @@ type ReleaseDocumentWireV2 = {
 
 读取顺序固定为：
 
-1. 读取 descriptor 原始 bytes；先执行 64 KiB cap、fatal UTF-8、唯一 object keys 与 exact RFC 8785 bytes 检查，再按其历史 strict wire schema 无损解析。从 build 内置信任根选择精确 `trustDomain + keyId` 公钥，以低层 primitive 验证历史 protected message，独立检查 freshness；最后才纯迁移并复验当前 descriptor。build trust-root composition 已固定在客户端 acceptance path，不能由运行时响应或调用方扩张。
-2. 读取 descriptor 指向的 Index 未压缩 bytes；先执行 16 MiB cap，并核对 byte length、唯一 object keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按历史 strict Index schema 解析、纯迁移并复验当前 Index。
-3. 读取精确 closure 所需 ReleaseDocument 未压缩 bytes；先执行 12 MiB cap，并核对 Index 声明的 byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按历史 strict ReleaseDocument schema 解析、纯迁移并复验当前文档；最后交叉核对 package/version/displayName/summary/artifact、relations、全部 counts 与 asset locator release identity。
+1. 读取 descriptor 原始 bytes；先执行 64 KiB cap、fatal UTF-8、唯一 object keys 与 exact RFC 8785 bytes
+   检查，再按当前 strict v1 wire schema 无损解析。从 build 内置信任根选择精确 `trustDomain + keyId`
+   公钥，以低层 primitive 验证 protected message 并独立检查 freshness。build trust-root composition 已
+   固定在客户端 acceptance path，不能由运行时响应或调用方扩张。
+2. 读取 descriptor 指向的 Index 未压缩 bytes；先执行 16 MiB cap，并核对 byte length、唯一 object
+   keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按 owning Registry 契约已登记的 strict
+   v1/v2/v3 schema 解析，把 v1/v2 纯迁移并复验为当前 v3。
+3. 读取精确 closure 所需 ReleaseDocument 未压缩 bytes；先执行 12 MiB cap，并核对 Index 声明的
+   byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按当前 strict v2 schema
+   解析；最后交叉核对 package/version/displayName/summary/artifact、relations、全部 counts 与 asset
+   locator release identity。
 
-descriptor 与 Index 只有当前 v1，ReleaseDocument 只有当前 v2；Workshop 尚未上线，因此三条 reader 都不执行历史 migration。无版本、旧 ReleaseDocument v1、损坏版本与未知未来版本都拒绝，不能 fallback 成 legacy/unversioned JSON。未来若上线后增加历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
+descriptor 只有当前 v1，ReleaseDocument 只有当前 v2，两条 reader 都不执行历史 migration；无版本、
+旧 ReleaseDocument v1、损坏版本与未知未来版本都拒绝，不能 fallback 成 legacy/unversioned JSON。
+Index 当前为 v3，并保留其 owning Registry 契约已登记的 v1/v2 immutable wire reader；这条独立 lineage
+不允许旧 Worldbook Image、Dymod、ReleaseDocument 或 Tavern 图片形状穿透。未来若上线后增加新的
+历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
 
 ## 7. V1 hard caps
 

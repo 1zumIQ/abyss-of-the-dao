@@ -222,7 +222,7 @@ DLC/MOD 的 Workshop `entryId` 是唯一领域身份。Worldbook 数字 `id` 只
 
 DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 使用底层 `enabled`，Regex 使用 `!disabled`。PackageRelease manifest/ReleaseDocument 中的 `defaultEnabled` 是不可单独编辑的派生投影，构建时必须与正文一致；它不进入全量 Registry Index。
 
-### 6.8 Zod 验证与 lazy migration
+### 6.8 Zod 验证与受控 schema migration
 
 最终 JSON Schema 必须从具体、可组合的 Zod schema 产生或与其保持同源：
 
@@ -231,12 +231,16 @@ DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 
 - 分别定义 `worldbookEntrySchema`、`characterEntrySchema`、`regexEntrySchema`、`cardComponentSchema` 与 `workshopPackageSchema`。
 - `characterEntrySchema` 组合完整 `worldbookEntrySchema` 与角色补充字段，不使用难以收窄的任意键对象。
 - 所有持久化 envelope 显式携带整数 `schemaVersion`。
-- 每个历史版本拥有独立 Zod schema，通过 `schemaVersion` 判别后逐步迁移到当前结构，并再次通过当前 schema 验证。
+- 只有已上线或由 owning contract 明确登记为仍需读取的历史版本才拥有独立 Zod schema；通过
+  `schemaVersion` 判别后逐步迁移到当前结构，并再次通过当前 schema 验证。
 - 未知未来版本必须失败，不能回退为旧版或“尽量读取”。
 - 编码只输出当前规范版本；业务代码只接收迁移并验证后的当前类型。
 - 延续仓库已有 `@daoyuan/schema/versioned-envelope` 模式；若需要多步迁移，只扩展迁移链能力，不在 Workshop 另建平行 codec 体系。
-- lazy migration 不得改写不可变的已发布 `.dymod`；历史发布物只在读取时迁移到内存中的当前视图。
-- PostgreSQL 中的可变草稿在读取旧 schema 时只迁移到内存；下一次成功写操作才在同一事务中持久化当前 schema，GET 请求不得自动回写。V1 `LocalSnapshot` 与临时方案不进入 PostgreSQL 或浏览器持久存储，因此不存在用户配置 lazy migration。
+- 已登记的 lazy migration 不得改写不可变发布物；历史发布物只在读取时迁移到内存中的当前视图。
+- PostgreSQL 中已登记历史版本的可变数据在读取时只迁移到内存；下一次成功写操作才在同一事务中
+  持久化当前 schema，GET 请求不得自动回写。
+- Workshop 上线前原子 rebaseline 的图片、`.dymod`、ReleaseDocument 与 Tavern 契约只保留当前
+  schema，旧值失败关闭；V1 `LocalSnapshot` 与临时方案不进入 PostgreSQL 或浏览器持久存储。
 
 ### 6.9 `daoyuan.core` 内容边界
 
@@ -389,13 +393,16 @@ daoyuan.聚宝乾坤
 - 角色池：只有 Character 的 `displayName` 参与 Workshop Regex 随机候选；普通 Worldbook 永不参与。
 - 原始数据：图片元数据和角色分类不得改写既有 SillyTavern Worldbook 正文。
 
-### D12：Schema 必须适合 Zod 严格验证和 lazy migration
+### D12：Schema 必须适合 Zod 严格验证和受控 migration
 
 - 状态：已确认
 - 结构：使用具体可组合的条目与容器 schema，不使用通用 owner、任意键 facet 或无法可靠收窄的万能对象。
-- 版本：持久化或跨进程 Envelope 使用 `schemaVersion` 判别历史 schema；迁移后的数据必须再次通过当前 Zod schema。
+- 版本：持久化或跨进程 Envelope 使用 `schemaVersion`；只有已上线或由 owning contract 明确登记的
+  历史 schema 才进入 migration，迁移后的数据必须再次通过当前 Zod schema。
 - 兼容：未知未来版本失败；编码只产生当前版本。
-- 迁移：读取旧数据时 lazy 迁移为内存中的当前类型。不可变 release、Registry Index 和 `.dymod` 永不原地重写；可变 PostgreSQL 草稿只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。
+- 迁移：已登记旧数据只 lazy 迁移为内存中的当前类型，不原地重写不可变发布物；可变 PostgreSQL
+  数据只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。Workshop pre-launch 图片、
+  `.dymod`、ReleaseDocument 与 Tavern ledger/session plan 是 current-only，旧值失败关闭。
 - 本地输入：V1 第三方角色卡 JSON 从 `unknown` 本地解码为有界投影，不要求携带 Workshop Envelope；未来 V2 `LocalSnapshotProvider` 消息使用独立的版本化 Envelope。原始快照和临时方案不因迁移写入持久介质。
 
 ### D13：`daoyuan.core` 代表基础角色卡本体

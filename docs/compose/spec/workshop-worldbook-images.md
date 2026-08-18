@@ -90,8 +90,10 @@ Image 值，不再保存 `portrait`、`portraitVariants`、variant ID、图片 `
 README/CSS 仍由编译器把相对资源引用改写为相同 public Blob URL。图片 bytes 不进入 ZIP，Image
 也不成为新的 SillyTavern writer；Worldbook、Character 和 Regex 的既有 Tavern 正文投影保持不变。
 
-所有 Workshop-only/current-build contract 只保留一个当前 schema。旧 Authoring Draft、Submission、
-`.dymod`、ReleaseDocument、Tavern session plan 与 ledger 图片形状不再读取；未知或旧值失败关闭。
+所有本功能拥有的 Workshop-only/current-build contract 只保留一个当前 schema。旧 Authoring Draft、
+Submission、`.dymod`、ReleaseDocument、Tavern session plan 与 ledger 图片形状，以及共享编辑器使用的
+begin/normalize/attach 图片上传 V1 command 均不再读取；未知或旧值失败关闭。Registry Index 自身已
+登记的历史 wire lineage 不由本功能改写，也不作为 Worldbook Image 的兼容通道。
 本地代码交付不执行 Preview/Production 数据清理，远端数据库、Registry、R2 与既有 Tavern 安装的
 实际 rebaseline 属于后续独立的显式破坏性操作。
 
@@ -103,7 +105,8 @@ Scripts 从同一次 ownership/ledger verified scan 读取所有 enabled Worldbo
 - Character 写为 `{ type: "character", images }`；
 - 普通 Worldbook 写为 `{ type: "sect", images }`；
 - key 使用 `displayName`；同名同类型实体按稳定 package/release/entry 顺序合并并按完整 Image 去重；
-- 同名却同时出现 `character` 与 `sect` 时无法形成上游单一 Entity，整次刷新失败关闭，不覆盖陈旧索引；
+- 同名却同时出现 `character` 与 `sect` 时无法形成上游单一 Entity；类型占名检查发生在过滤无图实体
+  之前，因此即使一方没有图片也整次刷新失败关闭，不覆盖陈旧索引或随机角色池；
 - 没有任何图片时，`DaoyuanWorkshopAPI.images` 继续抛 `WORKSHOP_IMAGES_UNAVAILABLE`。
 
 随机角色池独立从同一 verified entities 快照筛选 `type === "character"` 的 enabled displayName；

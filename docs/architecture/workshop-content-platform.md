@@ -926,7 +926,7 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
-RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+RegistrySnapshot descriptor V1、Registry Index V3 与 ReleaseDocument V2 的精确 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
 
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
@@ -1256,11 +1256,23 @@ Workshop 页面：
 - `CardManifest.schemaVersion`：官方角色卡组件格式。
 - API/browser envelope schemaVersion：网络与持久化 DTO 格式。
 
-升级 schema 不等于升级内容 SemVer。历史 schema 必须通过显式 codec/migration 读取；不得通过可选字段堆叠形成无法判断来源的“万能对象”。
+升级 schema 不等于升级内容 SemVer。只有已上线或由 owning contract 明确登记为仍需读取的历史
+schema 才通过显式 codec/migration 读取；不得通过可选字段堆叠形成无法判断来源的“万能对象”。
+Workshop 上线前原子 rebaseline 的图片、Dymod、ReleaseDocument 与 Tavern 契约只保留当前版本，
+旧值失败关闭，不为尚未发布的数据预置兼容 reader。
 
-Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelope，延续仓库现有 `@daoyuan/schema/versioned-envelope` 模式。历史版本先通过其对应 schema 验证，再迁移并重新通过当前 schema；未知未来版本失败。不可变 `.dymod` 与 release 只生成迁移后的内存视图，永不原地重写。PostgreSQL 中的可变草稿在读取时只迁移到内存，下一次成功写操作才在同一事务中保存为当前 schema；GET 请求不得产生迁移回写。
+Workshop schema 使用 Zod 的具体组合结构和显式 `schemaVersion` envelope，延续仓库现有
+`@daoyuan/schema/versioned-envelope` 模式。对已登记历史版本，先通过其原 schema 验证，再迁移并
+重新通过当前 schema；未知未来版本失败。不可变发布物永不原地重写；可变 PostgreSQL 数据的已登记
+迁移只在读取时生成内存视图，下一次成功写操作才在同一事务中保存当前 schema，GET 不产生迁移回写。
+没有登记历史版本的 pre-launch current-only 契约直接拒绝旧值。
 
-RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict schema lineage；writer 只产生当前版本，reader 先验证对应历史 wire 的签名/hash/身份，再纯迁移并复验当前类型，对未知未来版本失败关闭。V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；未来 V2 `LocalSnapshotProvider` 消息使用独立版本化 Envelope。LocalSnapshot 和临时方案均不得因 schema migration 写入任何持久介质。
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立的 strict schema
+lineage；writer 都只产生当前版本。Registry Index reader 对其 owning contract 已登记的 V1/V2 wire
+先验证 hash/身份，再纯迁移并复验当前 V3；descriptor V1 与 ReleaseDocument V2 没有历史 reader。
+V1 角色卡文件是第三方 SillyTavern JSON，从 `unknown` 本地解码并建立有界投影；Local Preview
+Provider 消息使用同 build 的 current-only Envelope。LocalSnapshot 和临时方案均不得因 schema
+migration 写入任何持久介质。
 
 ## 16. 实现边界
 
