@@ -7,7 +7,7 @@ import {
 
 type ResolverOptions = Parameters<typeof resolveManifestNavigationInterceptionContext>[0];
 
-const currentRouteId = 'route:/lore/current';
+const manifestRouteId = 'route:/:version/lore/:entry';
 const modalOwnerLayoutId = 'layout:/(route-modal)';
 
 function createRouteManifest(
@@ -17,7 +17,7 @@ function createRouteManifest(
   return {
     segmentGraph: {
       routes: new Map([
-        [currentRouteId, { id: currentRouteId, layoutIds }],
+        [manifestRouteId, { id: manifestRouteId, layoutIds }],
       ]),
       interceptions: new Map([
         ['interception:modal-target', {
@@ -39,8 +39,8 @@ function createRouteManifest(
 function resolve(layoutIds: readonly string[]) {
   return resolveManifestNavigationInterceptionContext({
     basePath: '',
+    currentLayoutIds: layoutIds,
     currentPathname: '/lore/current',
-    currentRouteId,
     routeManifest: createRouteManifest(layoutIds),
     targetPathname: '/target',
   });
@@ -58,9 +58,9 @@ describe('vinext interception route ownership', () => {
   it('applies the same owner boundary to middleware rewrite matching', () => {
     expect(resolveMiddlewareRewriteNavigationInterceptionContext({
       basePath: '',
+      currentLayoutIds: ['layout:/', 'layout:/lore'],
       currentMatchedPathname: '/lore/current',
       currentPathname: '/public-lore/current',
-      currentRouteId,
       routeManifest: createRouteManifest(['layout:/', 'layout:/lore']),
       targetPathname: '/target',
     })).toBeNull();
@@ -69,8 +69,8 @@ describe('vinext interception route ownership', () => {
   it('preserves ownerless interception matching', () => {
     expect(resolveManifestNavigationInterceptionContext({
       basePath: '',
+      currentLayoutIds: ['layout:/'],
       currentPathname: '/lore/current',
-      currentRouteId,
       routeManifest: createRouteManifest(['layout:/'], null),
       targetPathname: '/target',
     })).toBe('/lore/current');
