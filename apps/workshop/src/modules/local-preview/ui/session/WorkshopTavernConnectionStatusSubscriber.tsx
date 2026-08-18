@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 
 import { useThemeMode } from '@daoyuan/ui/theme';
 
@@ -26,11 +26,12 @@ export function WorkshopTavernConnectionStatusSubscriber() {
   );
   const { setMode: setThemeMode } = useThemeMode();
   const inheritedTheme = state.status === 'ready' ? state.theme : undefined;
+  const applyInheritedTheme = useEffectEvent(setThemeMode);
   useEffect(() => {
     if (inheritedTheme) {
-      setThemeMode(inheritedTheme);
+      applyInheritedTheme(inheritedTheme);
     }
-  }, [inheritedTheme, setThemeMode]);
+  }, [inheritedTheme]);
   const dismissible = state.status === 'ready' || state.status === 'invalidated'
     ? state.dismissible
     : undefined;
