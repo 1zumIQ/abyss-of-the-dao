@@ -27,6 +27,7 @@ import {
 } from 'vitest';
 
 import { WorkshopHeader } from './WorkshopHeader';
+import { WorkshopHeaderActions } from './WorkshopHeaderActions';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
@@ -633,20 +634,33 @@ describe('WorkshopHeader', () => {
     expect(popups[1]?.location.replace).not.toHaveBeenCalled();
   });
 
-  it('places a feature-owned connection accessory next to the brand', () => {
-    renderHeader();
+  it('keeps the Tavern badge next to the brand and projects close to the right-side navigation', () => {
+    const initial = renderHeader();
     expect(screen.queryByText('Tavern 已连接')).not.toBeInTheDocument();
+    initial.unmount();
 
     renderHeader((
-      <span
-        className="c-workshop-header__connection"
-        data-state="ready"
-      >
-        Tavern 已连接
-      </span>
+      <>
+        <WorkshopHeaderActions>
+          <button type="button" aria-label="关闭 Workshop">X</button>
+        </WorkshopHeaderActions>
+        <span
+          className="c-workshop-header__connection"
+          data-state="ready"
+        >
+          Tavern 已连接
+        </span>
+      </>
     ));
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    expect(within(desktopNavigation).getByRole('button', {
+      name: '关闭 Workshop',
+    })).toBeInTheDocument();
+    expect(within(desktopNavigation).queryByText('Tavern 已连接'))
+      .not.toBeInTheDocument();
     const badge = screen.getByText('Tavern 已连接');
-    expect(badge).toBeInTheDocument();
     expect(badge.closest('.c-workshop-header__connection'))
       .toHaveAttribute('data-state', 'ready');
   });

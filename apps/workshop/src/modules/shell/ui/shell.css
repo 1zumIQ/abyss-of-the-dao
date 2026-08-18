@@ -116,8 +116,13 @@
   font-size: var(--text-sm);
 }
 
-.c-workshop-header__nav [data-slot="button"] {
+.c-workshop-header__nav > .c-theme-toggle {
   margin-left: var(--space-3);
+}
+
+.c-workshop-header__actions {
+  display: inline-flex;
+  align-items: center;
 }
 
 .c-workshop-nav-link {
