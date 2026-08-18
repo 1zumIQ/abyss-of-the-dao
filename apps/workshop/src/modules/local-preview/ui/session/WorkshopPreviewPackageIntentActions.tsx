@@ -15,7 +15,7 @@ import {
   type WorkshopPreviewPackageIntent,
   type WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
+import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker';
 import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain/public-index-query';
 import type {
   ConsumerRegistryStatusProps,
@@ -25,7 +25,7 @@ import {
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
-type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];
+type PackageNode = WorkshopPreviewWorkerViewState['projection']['graph']['nodes'][number];
 type PackageIntentCommandStatus = 'idle' | 'pending' | 'failed';
 
 type PackageIntentCommandState = Readonly<{
@@ -44,7 +44,7 @@ export type ConsumerPackageSelection = Omit<
 >;
 
 export function selectConsumerPackageSelection(
-  state: WorkshopPreviewWorkerViewStateV4,
+  state: WorkshopPreviewWorkerViewState,
   packageId: string,
 ): ConsumerPackageSelection {
   const node: PackageNode | undefined = state.projection.graph.nodes.find((candidate) => (

@@ -23,8 +23,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerResponseV5,
+  workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewWorkerResponse,
 } from '@/modules/local-preview/worker';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -37,7 +37,7 @@ import {
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewProvider';
 
-const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
+const READY_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -109,7 +109,7 @@ function createRespondingWorker() {
     postMessage(message) {
       const request = decodeWorkshopPreviewWorkerRequest(message);
       requests.push(request.kind);
-      const response: WorkshopPreviewWorkerResponseV5 = {
+      const response: WorkshopPreviewWorkerResponse = {
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
@@ -755,7 +755,7 @@ describe('Workshop preview React session boundary', () => {
       packageB: packageBRender.mock.calls.length,
     };
 
-    currentState = workshopPreviewWorkerViewStateSchemaV4.parse({
+    currentState = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...READY_STATE,
       packageIntents: [{
         packageId: 'dlc:daoyuan.a',

@@ -1,14 +1,16 @@
 # ADR：退役历史 streaming perf comparator 与 baseline 生成逃生口
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-18
+>
+> 实施事实：历史 comparator 和 baseline bypass 已删除；保留的 browser smoke 仅从 `public/scripts/prod/latest/manifest.json` 解析当前资产闭包。
 >
 > 依据：[项目结构](../architecture/project-structure.md)、[非生产过度设计收敛](../compose/spec/non-production-overdesign-trim.md)
 
 ## Context
 
-Scripts 当前保留一套永久化的历史性能比较器 [run-streaming-perf-compare.ts](../../apps/scripts/tooling/run-streaming-perf-compare.ts)。它不是当前构建的轻量 smoke，而是 1,113 行 orchestration：
+实施前，Scripts 保留一套永久化的历史性能比较器 [run-streaming-perf-compare.ts](../../apps/scripts/tooling/run-streaming-perf-compare.ts)。它不是当前构建的轻量 smoke，而是 1,113 行 orchestration：
 
 - 固定比较 `origin/main`、本地 committed HEAD 与 working tree；
 - 创建临时 worktree，并处理跨 ref 的依赖、esbuild 和 `node_modules`；
@@ -21,9 +23,9 @@ Scripts 当前保留一套永久化的历史性能比较器 [run-streaming-perf-
 
 另一方面，真正的浏览器 streaming harness [streaming-perf-harness.spec.ts](../../apps/scripts/e2e/streaming-perf-harness.spec.ts) 仍有当前价值：它可以针对当前 `public/scripts/prod/latest` 观察 token、DOM mutation、long task 和 frame pacing。该 harness 只从 comparator 借用一个很小的 `isPathInsideRoot` helper，不需要历史 worktree framework 才能运行。
 
-现行 harness 仍会优先寻找 comparator 留在 `scratch/streaming-perf/builds/{local-main,origin-main}` 的 Widget，而 term-index 搜索顺序却优先当前 `public/scripts/prod/latest`。因此仅删除 import 不够：旧 scratch bundle 可能继续被测到，甚至与当前 term-index 混用。简化后的 harness 必须从同一个已解析的当前 channel root 派生 Widget、runtime 和 term-index。
+实施前的 harness 会优先寻找 comparator 留在 `scratch/streaming-perf/builds/{local-main,origin-main}` 的 Widget，而 term-index 搜索顺序却优先当前 `public/scripts/prod/latest`。因此仅删除 import 不够：旧 scratch bundle 可能继续被测到，甚至与当前 term-index 混用。简化后的 harness 必须从同一个已解析的当前 channel root 派生 Widget、runtime 和 term-index。
 
-Scripts build 还保留 `--allow-baseline-term-summaries`。该选项允许临时接受 `generatedBy: "no-llm-baseline"` 的术语摘要，帮助文字明确称其为 temporary、not release-safe；正式 release 命令不传该 flag。本次审计的 v49-v53 已提交 term summaries 中，该 baseline generator 数量均为零。继续保留生成逃生口，意味着每次 build parser、help、README 和 perf rerun 都必须携带一个已经没有现存数据消费者的旁路。
+实施前 Scripts build 还保留 `--allow-baseline-term-summaries`。该选项允许临时接受 `generatedBy: "no-llm-baseline"` 的术语摘要，帮助文字明确称其为 temporary、not release-safe；正式 release 命令不传该 flag。本次审计的 v49-v53 已提交 term summaries 中，该 baseline generator 数量均为零。继续保留生成逃生口，意味着每次 build parser、help、README 和 perf rerun 都必须携带一个已经没有现存数据消费者的旁路。
 
 ## Decision drivers
 

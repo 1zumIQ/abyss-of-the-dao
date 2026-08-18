@@ -1,4 +1,4 @@
-import type { WorkshopPreviewWorkerRequestV5 } from './protocol';
+import type { WorkshopPreviewWorkerRequest } from './protocol';
 
 export type WorkshopPreviewPackageIntent = Readonly<{
   operation: 'add-unlocked' | 'pin' | 'remove';
@@ -6,7 +6,7 @@ export type WorkshopPreviewPackageIntent = Readonly<{
 }>;
 
 export type WorkshopPreviewPackageIntentInput = Extract<
-  WorkshopPreviewWorkerRequestV5,
+  WorkshopPreviewWorkerRequest,
   { kind: 'set-package-intent' }
 >['intent'];
 

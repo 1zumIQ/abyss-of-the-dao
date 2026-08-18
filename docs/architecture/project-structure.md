@@ -302,6 +302,10 @@ channel，并要求调用环境提供匹配注册表：release CLI 按环境变�
 `apps/scripts/.env.{channel}.local` → `apps/workshop/.env.cloudflare.{channel}` 的顺序解析，
 注册表缺失时在任何构建步骤前失败关闭。
 
+Streaming browser smoke 只从 `public/scripts/prod/latest/manifest.json` 的当前 channel root
+派生 Widget、runtime 和 term-index，并验证 manifest identity 与必需文件闭包；不保留历史
+worktree comparator、scratch bundle fallback 或 `no-llm-baseline` term summary 放行入口。
+
 配置：
 
 ```text
@@ -604,7 +608,7 @@ Catalog Data 生成物。普通 build 不访问网络，不读取部署 secret�
 @daoyuan/catalog-data/workshop-card-manifests
 ```
 
-`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
+`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。它不再生成或导出无人消费的 CardManifest Presentation 投影。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
 ### 6.7 `@daoyuan/monitoring`
 

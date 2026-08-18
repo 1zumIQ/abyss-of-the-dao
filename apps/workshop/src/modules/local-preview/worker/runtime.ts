@@ -71,11 +71,11 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerFailureV1,
-  type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV5,
-  type WorkshopPreviewWorkerViewStateV4,
+  workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewWorkerFailure,
+  type WorkshopPreviewWorkerRequest,
+  type WorkshopPreviewWorkerResponse,
+  type WorkshopPreviewWorkerViewState,
 } from './protocol';
 import {
   createWorkshopPreviewWorkerActionCheckpoint,
@@ -118,7 +118,7 @@ type PendingProposalCommit = Readonly<{
   mutation: Readonly<{
     kind: 'intent';
     packageId: string;
-    intent: Extract<WorkshopPreviewWorkerRequestV5, {
+    intent: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'set-package-intent';
     }>['intent'];
   }> | Readonly<{ kind: 'proposal' }>;
@@ -143,7 +143,7 @@ type PendingReleaseDocumentHydration =
 type WorkerExecutionOutcome =
   | Readonly<{
     kind: 'state';
-    transition: WorkshopPreviewWorkerViewStateV4['transition'];
+    transition: WorkshopPreviewWorkerViewState['transition'];
   }>
   | Readonly<{
     kind: 'release-document-fetch-plan';
@@ -311,7 +311,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#handleLocalPreviewDetailRequest(detailRequest);
     }
 
-    let request: WorkshopPreviewWorkerRequestV5;
+    let request: WorkshopPreviewWorkerRequest;
     try {
       request = decodeWorkshopPreviewWorkerRequest(input);
     } catch {
@@ -591,7 +591,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
   }
 
-  #acceptAction(request: WorkshopPreviewWorkerRequestV5): boolean {
+  #acceptAction(request: WorkshopPreviewWorkerRequest): boolean {
     if (request.sessionRevision <= this.#latestRevision) return false;
     this.#latestRevision = request.sessionRevision;
     this.#latestActionId = null;
@@ -604,7 +604,7 @@ export class WorkshopPreviewWorkerRuntime {
     return true;
   }
 
-  #prepareAction(request: WorkshopPreviewWorkerRequestV5): void {
+  #prepareAction(request: WorkshopPreviewWorkerRequest): void {
     this.#resolverKernel.cancelCurrent?.();
     this.#expireIfNecessary(true);
     if (this.#readOnly) return;
@@ -622,14 +622,14 @@ export class WorkshopPreviewWorkerRuntime {
     }
   }
 
-  #isCurrent(request: WorkshopPreviewWorkerRequestV5): boolean {
+  #isCurrent(request: WorkshopPreviewWorkerRequest): boolean {
     return !this.#disposed
       && request.sessionRevision === this.#latestRevision
       && request.actionId === this.#latestActionId;
   }
 
   async #execute(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
     if (request.kind === 'bootstrap-registry') {
@@ -711,7 +711,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #bootstrapRegistry(
-    request: Extract<WorkshopPreviewWorkerRequestV5, {
+    request: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'bootstrap-registry';
     }>,
     actionEpoch: number,
@@ -746,7 +746,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #importCard(
-    request: Extract<WorkshopPreviewWorkerRequestV5, { kind: 'import-card' }>,
+    request: Extract<WorkshopPreviewWorkerRequest, { kind: 'import-card' }>,
     actionEpoch: number,
   ): Promise<'first-card-merged' | 'card-replaced'> {
     const snapshot = decodeLocalSnapshotBytes(request.cardBytes);
@@ -754,7 +754,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #importSnapshot(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     actionEpoch: number,
     snapshot: LocalSnapshotV1,
   ): Promise<'first-card-merged' | 'card-replaced'> {
@@ -803,7 +803,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #executePackageIntent(
-    request: Extract<WorkshopPreviewWorkerRequestV5, {
+    request: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'set-package-intent';
     }>,
     actionEpoch: number,
@@ -906,7 +906,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #applyUnsupportedPackageIntent(
     packageId: string,
-    intent: Extract<WorkshopPreviewWorkerRequestV5, {
+    intent: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'set-package-intent';
     }>['intent'],
   ): void {
@@ -928,7 +928,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #executeProposalAction(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     action: LocalPreviewProposalActionV1,
     mutation: PendingProposalCommit['mutation'],
     actionEpoch: number,
@@ -1083,7 +1083,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #applyUnsupportedCardSwitch(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     action: LocalPreviewDirectSwitchActionV1,
   ): void {
     const proposal = this.#proposalState ?? createLocalPreviewProposalStateV1(
@@ -1150,7 +1150,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #prepareReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV5, {
+    request: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'prepare-release-documents';
     }>,
     actionEpoch: number,
@@ -1182,7 +1182,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #prepareActualReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV5, {
+    request: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'prepare-actual-release-documents';
     }>,
     actionEpoch: number,
@@ -1204,7 +1204,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #prepareReleaseDocumentSelections(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     selections: readonly Readonly<{ packageId: string; version: string }>[],
     actionEpoch: number,
     lane: PendingReleaseDocumentHydration['lane'],
@@ -1262,7 +1262,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #completeReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV5, {
+    request: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'complete-release-documents' | 'complete-actual-release-documents';
     }>,
     actionEpoch: number,
@@ -1463,7 +1463,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #assertCommitFence(
-    request: WorkshopPreviewWorkerRequestV5,
+    request: WorkshopPreviewWorkerRequest,
     actionEpoch: number,
     registry: RegistryState | null,
   ): void {
@@ -1493,9 +1493,9 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #createViewState(
-    transition: WorkshopPreviewWorkerViewStateV4['transition'],
+    transition: WorkshopPreviewWorkerViewState['transition'],
     checking: boolean,
-  ): WorkshopPreviewWorkerViewStateV4 {
+  ): WorkshopPreviewWorkerViewState {
     const entryCounts = {
       exact: 0,
       modified: 0,
@@ -1507,7 +1507,7 @@ export class WorkshopPreviewWorkerRuntime {
       if (entry.status !== 'alternative') entryCounts[entry.status] += 1;
     }
 
-    const card: WorkshopPreviewWorkerViewStateV4['card'] = this.#snapshot === null
+    const card: WorkshopPreviewWorkerViewState['card'] = this.#snapshot === null
       ? null
       : this.#binding === null
         ? {
@@ -1579,7 +1579,7 @@ export class WorkshopPreviewWorkerRuntime {
               : 'initializing' as const,
           }
         : projectionVerdict;
-    const state = workshopPreviewWorkerViewStateSchemaV4.parse({
+    const state = workshopPreviewWorkerCurrentViewStateSchema.parse({
       analysis,
       readOnly: this.#readOnly,
       card,
@@ -1633,7 +1633,7 @@ export class WorkshopPreviewWorkerRuntime {
     });
   }
 
-  #classifyError(error: unknown): WorkshopPreviewWorkerFailureV1 {
+  #classifyError(error: unknown): WorkshopPreviewWorkerFailure {
     if (error instanceof RegistryNotReadyError) {
       return { category: 'registry', code: 'REGISTRY_NOT_READY', stage: null };
     }
@@ -1715,7 +1715,7 @@ export class WorkshopPreviewWorkerRuntime {
     return { category: 'internal', code: 'INTERNAL', stage: null };
   }
 
-  #emit(response: WorkshopPreviewWorkerResponseV5): void {
+  #emit(response: WorkshopPreviewWorkerResponse): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }

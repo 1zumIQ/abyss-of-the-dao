@@ -41,7 +41,7 @@ import {
   WorkshopPreviewWorkerProtocolError,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import type {
-  WorkshopPreviewWorkerViewStateV4,
+  WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -120,7 +120,7 @@ export type WorkshopLocalPreviewDetailsClient = Readonly<{
 }>;
 
 export type WorkshopPreviewContextValue = Readonly<{
-  state: WorkshopPreviewWorkerViewStateV4;
+  state: WorkshopPreviewWorkerViewState;
   revision: number;
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
@@ -151,7 +151,7 @@ export type WorkshopPreviewClient = Readonly<{
 }>;
 
 type WorkshopPreviewPackageIntentSummary =
-  WorkshopPreviewWorkerViewStateV4['packageIntents'][number];
+  WorkshopPreviewWorkerViewState['packageIntents'][number];
 
 export type WorkshopPreviewPackageSelection = Readonly<{
   actualVersion: string | null;
@@ -164,39 +164,39 @@ export type WorkshopPreviewPackageSelection = Readonly<{
 }>;
 
 type WorkshopPreviewSessionPort = Readonly<{
-  getSnapshot(): WorkshopPreviewWorkerViewStateV4;
+  getSnapshot(): WorkshopPreviewWorkerViewState;
   getRevision(): number;
   getRegistrySnapshotSource(): WorkshopPreviewRegistrySnapshotSourceV1 | null;
   subscribe(listener: () => void): () => void;
   connect(): () => void;
   dispose(): void;
-  start(): Promise<WorkshopPreviewWorkerViewStateV4>;
+  start(): Promise<WorkshopPreviewWorkerViewState>;
   importCardFile(
     file: WorkshopPreviewCardFile,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   importCardBytes(
     bytes: Uint8Array,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   importTavernSnapshot(
     snapshot: WorkshopTavernCapturedSnapshotV1,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   setPackageIntent(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
-  repair(): Promise<WorkshopPreviewWorkerViewStateV4>;
-  undo(): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
+  repair(): Promise<WorkshopPreviewWorkerViewState>;
+  undo(): Promise<WorkshopPreviewWorkerViewState>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   applyDirectSwitch(
     action: WorkshopPreviewDirectSwitchAction,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   applyPackageContent(
     packageId: string,
     version: string,
     operation: WorkshopPreviewPackageContentAction,
-  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  ): Promise<WorkshopPreviewWorkerViewState>;
   createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
   loadLocalPreviewNodeDetail: WorkshopLocalPreviewDetailsClient['loadNode'];
   loadLocalPreviewEntryContentDetail:
@@ -240,7 +240,7 @@ export function createWorkshopPreviewArtifactAuthorizationPort(input: Readonly<{
   });
 }
 
-const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewStateV4 = {
+const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -264,7 +264,7 @@ Object.freeze(INITIAL_PREVIEW_STATE.projection);
 Object.freeze(INITIAL_PREVIEW_STATE);
 
 type WorkshopPreviewReactSnapshot = Readonly<{
-  state: WorkshopPreviewWorkerViewStateV4;
+  state: WorkshopPreviewWorkerViewState;
   revision: number;
   registry: WorkshopPreviewRegistryAvailability;
   actionError: WorkshopPreviewUiError | null;
@@ -607,7 +607,7 @@ class WorkshopPreviewReactStore {
   }
 
   #indexPackageSelections(
-    state: WorkshopPreviewWorkerViewStateV4,
+    state: WorkshopPreviewWorkerViewState,
   ): readonly string[] {
     const nodesByPackageId = new Map<string, Readonly<{
       actualVersion: string | null;
@@ -770,7 +770,7 @@ class WorkshopPreviewReactStore {
     operationName: string,
     operation: (
       session: WorkshopPreviewSessionPort,
-    ) => Promise<WorkshopPreviewWorkerViewStateV4>,
+    ) => Promise<WorkshopPreviewWorkerViewState>,
   ): Promise<boolean> {
     this.#scrubTavernStateInBackground({
       clearSnapshot: false,

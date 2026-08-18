@@ -92,7 +92,7 @@ const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
   'WorkshopConsumerRegistryProvider';
 const WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME = 'WorkshopPreviewProvider';
 const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
-  /(?:^|\/)workshop-preview\.worker(?:-[A-Za-z0-9_-]+)?\.js$/u;
+  /(?:^|\/)workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =

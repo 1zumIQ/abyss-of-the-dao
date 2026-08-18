@@ -17,7 +17,6 @@
     "sync:script:cdn-cache": "tsx tooling/sync-script-cdn-cache.ts",
     "release:script:prod": "tsx tooling/release-script-assets.ts --channel prod",
     "release:script:preview": "tsx tooling/release-script-assets.ts --channel preview",
-    "perf:streaming-compare": "tsx tooling/run-streaming-perf-compare.ts",
     "test:e2e:streaming-perf": "playwright test -c playwright.streaming-perf.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsc --noEmit",

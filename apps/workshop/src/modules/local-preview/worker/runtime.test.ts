@@ -30,8 +30,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV5,
+  type WorkshopPreviewWorkerRequest,
+  type WorkshopPreviewWorkerResponse,
 } from './protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -413,9 +413,9 @@ function createHarness(options: Readonly<{
   acceptance?: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel?: LocalPreviewSolverKernelV1;
   onFirstCardMerge?: () => void | Promise<void>;
-  onResponse?(response: WorkshopPreviewWorkerResponseV5): void;
+  onResponse?(response: WorkshopPreviewWorkerResponse): void;
 }>) {
-  const responses: WorkshopPreviewWorkerResponseV5[] = [];
+  const responses: WorkshopPreviewWorkerResponse[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
       const response = decodeWorkshopPreviewWorkerResponse(message);
@@ -438,14 +438,14 @@ function createHarness(options: Readonly<{
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
-    ): Promise<WorkshopPreviewWorkerResponseV5[]> {
+    ): Promise<WorkshopPreviewWorkerResponse[]> {
       responses.length = 0;
       revision += 1;
       await runtime.handleMessage(encodeWorkshopPreviewWorkerRequest({
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV5));
+      } as WorkshopPreviewWorkerRequest));
       return [...responses];
     },
     request(
@@ -458,20 +458,20 @@ function createHarness(options: Readonly<{
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV5));
+      } as WorkshopPreviewWorkerRequest));
     },
     currentRevision: () => revision,
   };
 }
 
 type WorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV5 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV5
+  WorkshopPreviewWorkerRequest extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequest
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
 
-function finalState(responses: readonly WorkshopPreviewWorkerResponseV5[]) {
+function finalState(responses: readonly WorkshopPreviewWorkerResponse[]) {
   const response = [...responses].reverse().find(({ kind }) => kind === 'state');
   if (!response || response.kind !== 'state') throw new TypeError('Expected state');
   return response.state;

@@ -1,14 +1,16 @@
 # ADR：删除无人消费的 CardManifest Presentation 投影
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-18
+>
+> 实施事实：已删除 Presentation codec、loader、builder、生成分支和 v49–v53 产物；原三份测试已收敛为 Manifest envelope、published loader/cache 与 source binding 边界测试。
 >
 > 依据：[项目结构](../architecture/project-structure.md)、[Schema 演进](../architecture/schema-evolution.md)、[Workshop 本地配置预览](../architecture/workshop-local-configuration-preview.md)
 
 ## Context
 
-`packages/catalog-data` 当前为每个支持的酒馆核心版本生成两套并行产物：
+实施前，`packages/catalog-data` 为每个支持的酒馆核心版本生成两套并行产物：
 
 1. `published-manifests/v*.ts` 保存 Workshop、Registry 与本地预览实际消费的 `CardManifest`；
 2. `published-presentations/v*.ts` 保存由同一源数据再次投影出的 `safePreview`、`managementPath` 与条目展示字段。
@@ -19,13 +21,13 @@ Presentation 链不是一个小型类型别名。它拥有独立的 Zod/Envelope
 - 三组专属测试；
 - `published-presentations/v49.ts` 至 `v53.ts`。
 
-上述专属文件当前合计 19,127 行，其中五份生成投影约 1.8 MiB。这个数字还未包含 `published.ts`、生成入口与 export 中的胶水代码。
+上述专属文件当时合计 19,127 行，其中五份生成投影约 1.8 MiB。这个数字还未包含 `published.ts`、生成入口与 export 中的胶水代码。
 
 聚焦搜索 `loadPublishedCardManifestPresentationSnapshot`、`buildCardManifestPresentationFromSource`、`cardManifestPresentationCodec` 和 `published-presentations` 后，没有发现 `apps/*`、`tooling/*`、`e2e/*` 或其它 package 的生产消费者。唯一的 loader 调用来自生成器自身的 freshness 测试；Presentation builder、codec 与 loader 也只互相消费。
 
 相反，真实管理界面 [card-manifest-catalog.tsx](../../apps/workshop/src/modules/administration/ui/card-manifest-catalog.tsx) 明确只展示组件身份、依赖、默认开关与校验值，不展示正文内容，并直接消费普通 `CardManifest`。本地预览、Registry、角色池和 Catalog 完整性检查同样都消费普通 Manifest 或其既有索引。
 
-因此当前结构不是两种仍在使用的读模型，而是一条活跃的 Manifest lineage 与一条被生成、校验、提交、却没有产品读取者的 Presentation lineage。
+因此实施前的结构不是两种仍在使用的读模型，而是一条活跃的 Manifest lineage 与一条被生成、校验、提交、却没有产品读取者的 Presentation lineage。
 
 ## Decision drivers
 

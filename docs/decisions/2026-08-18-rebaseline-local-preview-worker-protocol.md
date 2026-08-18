@@ -1,8 +1,10 @@
 # ADR：将 Local Preview Worker 协议 rebaseline 为仅当前 v6
 
-> 状态：Proposed
+> 状态：Implemented
 >
 > 日期：2026-08-18
+>
+> 实施事实：外层 Preview Worker 仅解码 current Envelope v6；fresh Cloudflare 与 Vercel 构建均证明页面 client 与内容哈希 Worker asset 属于同一 build 静态树。
 >
 > 依据：[Schema 演进](../architecture/schema-evolution.md)、[Workshop 本地配置预览](../architecture/workshop-local-configuration-preview.md)、[多 Zone 项目结构](2026-07-16-monorepo-turborepo-multi-zone.md)
 
@@ -10,7 +12,7 @@
 
 Workshop Local Preview 的外层 module Worker 与创建它的浏览器代码属于同一个 `apps/workshop` 构建和页面会话。架构要求每个 tab 只持有自己的 preview worker，并在 provider 卸载、刷新、关闭或 `pagehide` 时终止；这不是 Service Worker、持久队列、跨部署数据库消息或独立发布的 worker artifact。
 
-当前实现 [protocol.ts](../../apps/workshop/src/modules/local-preview/worker/protocol.ts) 却把这个同构建、会话内边界维护成六代历史协议：
+实施前的 [protocol.ts](../../apps/workshop/src/modules/local-preview/worker/protocol.ts) 把这个同构建、会话内边界维护成六代历史协议：
 
 - 声明 Preview Envelope v1 至 v6；
 - 保留 v1-v5 的 request、response、view-state 和 error shapes；
@@ -20,7 +22,7 @@ Workshop Local Preview 的外层 module Worker 与创建它的浏览器代码属
 
 这与仓库的 Workshop pre-launch 政策不一致。Workshop 尚未上线，Workshop-only 且生产者、消费者可原子更新的 versioned contract 应保留一个直接的最终态，而不是为未部署历史增加 reader、迁移和双版本路径。Tavern snapshot 与内层 resolver Worker 已分别采用 current-only rebaseline；外层 Preview Worker 没有更强的持久化理由。
 
-[schema-evolution.md](../architecture/schema-evolution.md) 当前仍记录“Preview reader 显式迁移 Envelope v1-v5”。该表格准确描述了现状，但它固化的是早于当前 pre-launch 边界收敛的实现，不构成必须永久保留历史 reader 的上线兼容承诺。本 ADR 若被接受并实施，应同步修正该架构事实。
+[schema-evolution.md](../architecture/schema-evolution.md) 在提案时仍记录“Preview reader 显式迁移 Envelope v1-v5”。该表格准确描述了当时现状，但它固化的是早于当前 pre-launch 边界收敛的实现，不构成必须永久保留历史 reader 的上线兼容承诺。本 ADR 若被接受并实施，应同步修正该架构事实。
 
 ## Decision drivers
 

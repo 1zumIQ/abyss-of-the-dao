@@ -1,28 +1,24 @@
 import { expect, test } from '@playwright/test';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isPathInsideRoot } from '../tooling/run-streaming-perf-compare';
+import { scriptReleaseManifestCodec } from '../tooling/script-release-manifest';
+import { startStreamingStaticServer } from './streaming-static-server';
 
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 /**
  * Smoke coverage for the ST-like streaming perf harness.
  * Uses its own static server — no Next webServer required.
- * Skip cleanly when widget/term-index builds are absent.
  */
-const buildAvailability = resolveBuildAvailability();
+const currentRelease = resolveCurrentRelease();
 
 test.describe('streaming perf harness', () => {
   test.setTimeout(180_000);
 
-  test.skip(!buildAvailability.ok, buildAvailability.reason ?? 'widget build unavailable');
-
   test('completes a stream and exposes a full metrics schema', async ({ browser }) => {
     const serveRoot = materializeSmokeServeRoot();
-    const server = await startStaticServer(serveRoot);
+    const server = await startStreamingStaticServer(serveRoot);
 
     try {
       const context = await browser.newContext({
@@ -119,7 +115,7 @@ test.describe('streaming perf harness', () => {
 
   test('fade path still completes with metrics', async ({ browser }) => {
     const serveRoot = materializeSmokeServeRoot();
-    const server = await startStaticServer(serveRoot);
+    const server = await startStreamingStaticServer(serveRoot);
 
     try {
       const context = await browser.newContext({
@@ -178,17 +174,42 @@ test.describe('streaming perf harness', () => {
   });
 });
 
-function resolveBuildAvailability(): { ok: boolean; reason?: string } {
-  try {
-    resolveWidgetSourceDir();
-    resolveTermIndexSource();
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: error instanceof Error ? error.message : String(error),
-    };
+function resolveCurrentRelease(): Readonly<{ root: string }> {
+  const root = path.join(projectRoot, 'public', 'scripts', 'prod', 'latest');
+  const manifestPath = path.join(root, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(`missing current Scripts manifest: ${manifestPath}`);
   }
+  let manifest: ReturnType<typeof scriptReleaseManifestCodec.decode>;
+  try {
+    manifest = scriptReleaseManifestCodec.decode(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))).data;
+  } catch (error) {
+    throw new Error(`invalid current Scripts manifest: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (manifest.channel !== 'prod' || !manifest.releaseId || !manifest.gitSha) {
+    throw new Error('current Scripts manifest identity is invalid');
+  }
+  const requiredFiles = [
+    manifest.files.loader,
+    manifest.files.loaderMin,
+    manifest.files.runtime,
+    manifest.files.runtimeMin,
+    manifest.files.termIndexLatest,
+    ...manifest.files.termIndexes,
+  ];
+  for (const file of requiredFiles) {
+    const pathname = path.resolve(root, file);
+    if (!isPathInsideRelease(root, pathname) || !fs.existsSync(pathname) || fs.statSync(pathname).isDirectory()) {
+      throw new Error(`current Scripts manifest closure is incomplete: ${file}`);
+    }
+  }
+  return { root };
+}
+
+function isPathInsideRelease(root: string, pathname: string): boolean {
+  const resolvedRoot = path.resolve(root);
+  const resolvedPath = path.resolve(pathname);
+  return resolvedPath === resolvedRoot || resolvedPath.startsWith(`${resolvedRoot}${path.sep}`);
 }
 
 function materializeSmokeServeRoot(): string {
@@ -232,70 +253,9 @@ function materializeSmokeServeRoot(): string {
 }
 
 function resolveWidgetSourceDir(): string {
-  const candidates = [
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'local-main'),
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'origin-main'),
-    path.join(projectRoot, 'public', 'scripts', 'prod', 'latest'),
-    path.join(projectRoot, '..', 'daoyuan', 'public', 'scripts', 'prod', 'latest'),
-  ];
-  for (const candidate of candidates) {
-    if (
-      fs.existsSync(path.join(candidate, 'daoyuan-term-widget.min.js'))
-      && fs.existsSync(path.join(candidate, 'daoyuan-term-widget.runtime.min.js'))
-    ) {
-      return candidate;
-    }
-  }
-  throw new Error('No widget build found (run pnpm perf:streaming-compare or pnpm build:script first)');
+  return currentRelease.root;
 }
 
 function resolveTermIndexSource(): string {
-  const candidates = [
-    path.join(projectRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'),
-    path.join(projectRoot, '..', 'daoyuan', 'public', 'scripts', 'prod', 'latest', 'term-index'),
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'local-main', 'term-index'),
-    path.join(projectRoot, 'scratch', 'streaming-perf', 'builds', 'origin-main', 'term-index'),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(path.join(candidate, 'latest.json'))) {
-      return candidate;
-    }
-  }
-  throw new Error('No term-index found (run pnpm build:script first)');
-}
-
-function startStaticServer(root: string): Promise<{ port: number; close(): Promise<void> }> {
-  const resolvedRoot = path.resolve(root);
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    let pathname = decodeURIComponent(url.pathname);
-    if (pathname.endsWith('/')) {
-      pathname = `${pathname}index.html`;
-    }
-    const filePath = path.resolve(path.join(resolvedRoot, pathname));
-    if (!isPathInsideRoot(resolvedRoot, filePath) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      res.writeHead(404).end('not found');
-      return;
-    }
-    const ext = path.extname(filePath);
-    const type = ext === '.html'
-      ? 'text/html; charset=utf-8'
-      : ext === '.js'
-        ? 'text/javascript; charset=utf-8'
-        : ext === '.json'
-          ? 'application/json; charset=utf-8'
-          : 'application/octet-stream';
-    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
-    fs.createReadStream(filePath).pipe(res);
-  });
-
-  return new Promise((resolve, reject) => {
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address() as AddressInfo;
-      resolve({
-        port: address.port,
-        close: () => new Promise<void>((closeResolve) => server.close(() => closeResolve())),
-      });
-    }).once('error', reject);
-  });
+  return path.join(currentRelease.root, 'term-index');
 }
