@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  NAVIGATION_RUNTIME_KEY,
+  registerNavigationRuntimeBootstrap,
+} from '../../node_modules/vinext/dist/client/navigation-runtime.js';
+import { getPrefetchInterceptionContext } from '../../node_modules/vinext/dist/shims/navigation.js';
 
 import {
   resolveManifestNavigationInterceptionContext,
@@ -15,7 +21,10 @@ function createRouteManifest(
   ownerLayoutId: string | null = modalOwnerLayoutId,
 ): NonNullable<ResolverOptions['routeManifest']> {
   return {
+    graphVersion: 'test',
     segmentGraph: {
+      boundaries: new Map(),
+      defaults: new Map(),
       routes: new Map([
         [manifestRouteId, { id: manifestRouteId, layoutIds }],
       ]),
@@ -32,6 +41,14 @@ function createRouteManifest(
           targetRouteId: 'route:/target',
         }],
       ]),
+      interceptionsBySlotId: new Map(),
+      layouts: new Map(),
+      pages: new Map(),
+      rootBoundaries: new Map(),
+      routeHandlers: new Map(),
+      slotBindings: new Map(),
+      slots: new Map(),
+      templates: new Map(),
     },
   } as unknown as NonNullable<ResolverOptions['routeManifest']>;
 }
@@ -47,6 +64,10 @@ function resolve(layoutIds: readonly string[]) {
 }
 
 describe('vinext interception route ownership', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, NAVIGATION_RUNTIME_KEY);
+  });
+
   it('does not apply an intercepted route outside its owner layout', () => {
     expect(resolve(['layout:/', 'layout:/lore'])).toBeNull();
   });
@@ -74,5 +95,13 @@ describe('vinext interception route ownership', () => {
       routeManifest: createRouteManifest(['layout:/'], null),
       targetPathname: '/target',
     })).toBe('/lore/current');
+  });
+
+  it('fails prefetch interception closed until runtime ownership is available', () => {
+    registerNavigationRuntimeBootstrap({
+      routeManifest: createRouteManifest(['layout:/', 'layout:/lore']),
+    });
+
+    expect(getPrefetchInterceptionContext('/target')).toBeNull();
   });
 });

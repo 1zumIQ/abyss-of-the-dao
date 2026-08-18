@@ -268,7 +268,7 @@ index a024a6304dbe9614e805eb87530ac2a2781a5de1..ec1605186a8007947c352b1f807a636d
  }
  function planFlightResponseArrived(options) {
 diff --git a/dist/shims/navigation.js b/dist/shims/navigation.js
-index e7951b7c6e953f045f1773f7d80636d4ea627039..8aedc4cf22d6e4e83a5a601d64af179de703607c 100644
+index e7951b7c6e953f045f1773f7d80636d4ea627039..868cf40743982e50e8c1a13630244c8ddc7a075c 100644
 --- a/dist/shims/navigation.js
 +++ b/dist/shims/navigation.js
 @@ -3,7 +3,7 @@ import { NEXT_ROUTER_PREFETCH_HEADER, NEXT_ROUTER_SEGMENT_PREFETCH_HEADER, NEXT_
@@ -280,16 +280,35 @@ index e7951b7c6e953f045f1773f7d80636d4ea627039..8aedc4cf22d6e4e83a5a601d64af179d
  import { markPprFallbackShellDynamicBoundary } from "./ppr-fallback-shell.js";
  import { AppRouterContext } from "./internal/app-router-context.js";
  import { resolveDirectHybridClientRouteOwner } from "./internal/hybrid-client-route-owner-direct.js";
-@@ -114,6 +114,8 @@ function getCurrentInterceptionContext() {
+@@ -19,7 +19,6 @@ import { getNavigationRuntime, hasAppNavigationRuntime } from "../client/navigat
+ import { notifyAppRouterTransitionStart } from "../client/instrumentation-client-state.js";
+ import { PUBLIC_INITIAL_BFCACHE_ID } from "../server/app-bfcache-id.js";
+ import { createExternalHistoryStatePreservingMetadata, createHashOnlyHistoryStatePreservingNavigationMetadata } from "../server/app-history-state.js";
+-import { resolveManifestNavigationInterceptionContext } from "../server/app-browser-interception-context.js";
+ import { hasPendingAppRouterPageRedirect } from "../server/app-browser-mpa-navigation.js";
+ import { extractRscCompletionMetadata } from "../server/rsc-completion-metadata.js";
+ import { navigationPlanner } from "../server/navigation-planner.js";
+@@ -114,18 +113,7 @@ function getCurrentInterceptionContext() {
  }
  function getPrefetchInterceptionContext(targetHref) {
  	if (isServer) return null;
-+	const runtimeInterceptionContext = getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref);
-+	if (runtimeInterceptionContext !== void 0) return runtimeInterceptionContext;
- 	let targetUrl;
- 	try {
- 		targetUrl = new URL(targetHref, window.location.href);
-@@ -244,7 +246,9 @@ function parsePrefetchCacheKey(cacheKey) {
+-	let targetUrl;
+-	try {
+-		targetUrl = new URL(targetHref, window.location.href);
+-	} catch {
+-		return null;
+-	}
+-	return resolveManifestNavigationInterceptionContext({
+-		basePath: __basePath,
+-		currentPathname: window.location.pathname,
+-		routeManifest: getNavigationRuntime()?.bootstrap.routeManifest ?? null,
+-		targetPathname: targetUrl.pathname
+-	});
++	return getNavigationRuntime()?.functions.getPrefetchInterceptionContext?.(targetHref) ?? null;
+ }
+ function getCurrentNextUrl() {
+ 	if (isServer) return "/";
+@@ -244,7 +232,9 @@ function parsePrefetchCacheKey(cacheKey) {
  }
  function isPrefetchCacheEntryCompatibleWithMountedSlots(entry, mountedSlotsHeader) {
  	if (resolvePrefetchCacheEntryMountedSlotsHeader(entry) === mountedSlotsHeader) return true;
