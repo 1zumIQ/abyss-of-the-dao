@@ -1,9 +1,9 @@
 ---
 feature: lore-cdn-client-navigation
-status: in-progress
+status: delivered
 updated: 2026-08-18
 branch: preview-cf
-commits: pending
+commits: 9cfdce596, 2c57c7481
 ---
 
 # 设定词条 CDN 客户端导航
@@ -68,7 +68,31 @@ interception context；响应具有 canonical CDN policy；点击不产生新的
   `Age: 1`；两次均保留一年 `CDN-Cache-Control`。该证据确认 cache key/policy 可命中，不代表
   未部署的新 artifact 已在 edge 生效。
 
-## [S4] Out of scope
+## [S4] Implementation journey
+
+- 从原生 `<a>` 触发 Document navigation 定位到目录链接所有权，把词条迁移为
+  demand-driven Next link，避免密集目录的预取 fan-out。
+- 初版客户端导航暴露了根级 URL-transparent route group 的错误 interception 匹配；修复由
+  当前 App Elements metadata 的 `layoutIds` 证明 owner，而不是只匹配公开 URL。
+- 验证发现即使没有 interception context，普通导航携带的 client reuse manifest 仍会使响应
+  依赖客户端可见布局并落入 `no-store`；最终让 canonical 导航请求完整、可共享缓存的 RSC，
+  上下文导航继续请求私有裁剪响应。
+- Gallery 回归测试捕获了把具体动态 route id 与 manifest pattern 当成同一身份的错误；最终
+  直接使用已提交渲染树的 metadata，避免反查和路径特例。
+
+## [S5] Independent review
+
+新鲜 reviewer 独立审查
+`dfa7455b65bc0e96b8a172015c7bcebe15b547bf..2c57c7481af504b931a669d3ec7eb506b23b4b4a`，
+结论为无 findings。审查覆盖链接导航、interception/mounted/reuse 请求身份、动态 route id 与
+manifest pattern 边界、middleware rewrite、RSC cache policy、Vinext patch 完整性以及现有
+modal/history 行为；独立重跑 focused tests 为 37/37，并额外证明合法 interception context 的
+Lore RSC 返回 `Cache-Control: no-store` 且不携带共享 CDN 缓存头。
+
+reviewer 未重复运行完整 Cloudflare build 与 13 个浏览器 E2E；这些证据来自交付前验证并由
+源码和产物交叉核对。新 artifact 未部署，部署后的 edge HIT 仍需只读探针确认。
+
+## [S6] Out of scope
 
 - 不部署、不推送、不 purge 或预热 Cloudflare cache，不修改 DNS、Worker route 或缓存规则。
 - 不把 mounted/intercepted RSC 改为 public cache，不移除 route modal，不改变公开 URL。
@@ -81,4 +105,4 @@ interception context；响应具有 canonical CDN policy；点击不产生新的
 - [x] T1: 增加词条链接与 interception owner 回归 — acceptance: 现有实现分别因原生文档链接和忽略 owner layout 而失败 (covers: S2, S3)
 - [x] T2: 让目录词条使用按需客户端链接，并让 Vinext 按 route layout ownership 解析 interception、按上下文边界发送 client reuse manifest — acceptance: 点击使用客户端导航，非 modal Lore route 请求完整 canonical RSC，modal surface 的私有裁剪与交互语义保持 (covers: S1, S2; depends: T1)
 - [x] T3: 验证 canonical CDN 变体与导航预算 — acceptance: focused tests、Wiki checks、模块边界、Cloudflare build 和 production-artifact 浏览器预算通过；本地明确记录 edge HIT 的外部验证边界 (covers: S3; depends: T2)
-- [ ] T4: 完成独立审查与交付记录 — acceptance: 新鲜 reviewer 对 spec、正确性和代码库一致性无未解决 blocking finding，文档记录 reviewed commits 与证据 (covers: S3; depends: T3)
+- [x] T4: 完成独立审查与交付记录 — acceptance: 新鲜 reviewer 对 spec、正确性和代码库一致性无未解决 blocking finding，文档记录 reviewed commits 与证据 (covers: S3, S5; depends: T3)
