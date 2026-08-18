@@ -68,7 +68,6 @@ const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ac6';
 const privateUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ac7';
 const privateClientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac8';
 const privateLeaseId = '01890d57-02d8-7cc1-98a1-123456789ac9';
-const variantId = 'variant_01890d57-02d8-7cc1-98a1-123456789aca';
 const inheritedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789acb';
 const inheritedReleaseId = '01890d57-02d8-7cc1-98a1-123456789acc';
 const releasePublicationId = '01890d57-02d8-7cc1-98a1-123456789ad5';
@@ -137,7 +136,7 @@ beforeEach(async () => {
     workItemId,
     draftId,
     entryId.slice('entry_'.length),
-    variantId.slice('variant_'.length),
+    otherEntryId.slice('entry_'.length),
     assetGcOutboxId,
   ][Symbol.iterator]();
   persistence = createDrizzleAuthoringPersistence();
@@ -1023,7 +1022,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     } satisfies Partial<WorkshopAuthoringError>);
   });
 
-  it('rejects server-generated entry growth beyond the exact canonical section limit', async () => {
+  it('rejects complete entry updates beyond the exact canonical section limit', async () => {
     await createInitialDraft();
     await inTransaction((transaction) => service.createEntry(actor, transaction, {
       schemaVersion: 1,
@@ -1061,19 +1060,21 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     }))).resolves.toMatchObject({ revision: 2, changed: true });
 
-    await expect(inTransaction((transaction) => service.createPortraitVariant(
-      actor,
-      transaction,
-      {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          entryId,
-          expectedRevision: 2,
-          label: 'Winter',
+    await expect(inTransaction((transaction) => service.updateEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        entryId,
+        expectedRevision: 2,
+        entry: {
+          ...exactCharacter,
+          content: {
+            ...exactCharacter.content,
+            displayName: `${exactCharacter.content.displayName}x`,
+          },
         },
       },
-    ))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+    }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
 
     const afterRejectedGrowth = await readDraft();
     expect(afterRejectedGrowth.revision).toBe(2);
@@ -1405,8 +1406,12 @@ describe('Drizzle Workshop authoring persistence', () => {
               ...character,
               content: {
                 ...character.content,
-                portrait: assetId,
-                portraitVariants: [{ id: variantId, label: 'Winter', image: assetId }],
+                images: [{
+                  assetId,
+                  theme: 'winter',
+                  tags: ['snow'],
+                  comment: 'Winter',
+                }],
               },
             },
           },
@@ -1541,8 +1546,12 @@ describe('Drizzle Workshop authoring persistence', () => {
           [entryId]: {
             type: 'character',
             content: {
-              portrait: null,
-              portraitVariants: [{ id: variantId, label: 'Winter', image: null }],
+              images: [{
+                assetId: null,
+                theme: 'winter',
+                tags: ['snow'],
+                comment: 'Winter',
+              }],
             },
           },
         },
@@ -1844,12 +1853,7 @@ describe('Drizzle Workshop authoring persistence', () => {
             ...loaded.draft.entries,
             [entryId]: {
               type: 'character',
-              content: {
-                displayName: 'Xiaoguang',
-                worldbook: worldbook.content,
-                portrait: null,
-                portraitVariants: [],
-              },
+              content: worldbook.content,
             },
           },
         },
@@ -1863,7 +1867,6 @@ describe('Drizzle Workshop authoring persistence', () => {
         expectedRevision: 1,
         entryId,
         targetType: 'character',
-        displayName: 'Xiaoguang',
       },
     }))).resolves.toMatchObject({ revision: 2, changed: true });
     await expect(readDraft()).resolves.toMatchObject({
@@ -1872,7 +1875,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         entries: {
           [entryId]: {
             type: 'character',
-            content: { displayName: 'Xiaoguang', worldbook: { id: 0 } },
+            content: { displayName: 'Lore', images: [], worldbook: { id: 0 } },
           },
         },
       },

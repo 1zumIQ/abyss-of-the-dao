@@ -129,7 +129,12 @@ function createRelease(input: Readonly<{
     summary: `A ${input.slug} package`,
     dependencies,
     conflicts: {},
-    entries: { [entryId]: { type: 'worldbook', content: worldbook() } },
+    entries: {
+      [entryId]: {
+        type: 'worldbook',
+        content: { displayName: input.slug, worldbook: worldbook(), images: [] },
+      },
+    },
     ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
     readme: `# ${input.slug}\n`,
     styles: {},

@@ -109,9 +109,7 @@ export const relationsGraphRule = defineHashedValidationRule({
         kind: entry.type,
         defaultEnabled: entry.type === 'regex'
           ? !entry.content.disabled
-          : entry.type === 'character'
-            ? entry.content.worldbook.enabled
-            : entry.content.enabled,
+          : entry.content.worldbook.enabled,
       })),
     });
     if (!candidate.success) {

@@ -20,7 +20,6 @@ import {
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
-  releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
 } from './release-document';
 
@@ -229,15 +228,10 @@ export function inspectRegistryPreviewClosureBudgetsV1(
   let entries = 0;
   for (const input of releaseDocumentInputs) {
     const document = decodeReleaseDocumentWire(input);
-    const byteLength = document.schemaVersion === 1
-      ? encodeRegistryCanonicalJson(
-          releaseDocumentWireSchemaV1,
-          document,
-        ).byteLength
-      : encodeRegistryCanonicalJson(
-          releaseDocumentWireSchemaV2,
-          document,
-        ).byteLength;
+    const byteLength = encodeRegistryCanonicalJson(
+      releaseDocumentWireSchemaV2,
+      document,
+    ).byteLength;
     assertBudget('releaseDocumentCanonicalBytes', byteLength);
     releaseDocumentBytes += byteLength;
     entries += Object.keys(document.entries).length;

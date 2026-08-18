@@ -41,17 +41,16 @@ function worldbookContent(): WorldbookFieldsProps['content'] {
     {
       entryId: () => entryId,
       regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-      variantId: () => 'variant_01890d57-02d8-7cc1-98a1-123456789ab2',
     },
   );
   const entry = created.draft.entries[created.entryId];
   if (entry?.type !== 'worldbook') throw new TypeError('Expected a Worldbook fixture');
 
   return {
-    ...entry.content,
+    ...entry.content.worldbook,
     content: 'Line one\nLine two',
     extensions: {
-      ...entry.content.extensions,
+      ...entry.content.worldbook.extensions,
       delay_until_recursion: 3,
     },
   };
@@ -81,7 +80,14 @@ function WorldbookHarness({
 type WorldbookEntryDraft = Extract<DraftEntryV1, { type: 'worldbook' }>;
 
 function worldbookEntryDraft(): WorldbookEntryDraft {
-  return { type: 'worldbook', content: worldbookContent() };
+  return {
+    type: 'worldbook',
+    content: {
+      displayName: 'Snow lore',
+      images: [],
+      worldbook: worldbookContent(),
+    },
+  };
 }
 
 function entryCoordinator(adapter: DraftSectionAdapter<WorldbookEntryDraft>) {
@@ -313,14 +319,17 @@ describe('WorldbookFields Draft numeric input', () => {
     const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
     coordinator.update<WorldbookEntryDraft>(sectionId, {
       ...current,
-      content: { ...current.content, insertion_order: '1e' },
+      content: {
+        ...current.content,
+        worldbook: { ...current.content.worldbook, insertion_order: '1e' },
+      },
     });
 
     await coordinator.flush(sectionId);
 
     const reloaded = new DraftMutationCoordinator({ draftId: 'draft-1', revision });
     reloaded.register(sectionId, await adapter.load(), adapter);
-    expect(reloaded.read<WorldbookEntryDraft>(sectionId).value.content.insertion_order)
+    expect(reloaded.read<WorldbookEntryDraft>(sectionId).value.content.worldbook.insertion_order)
       .toBe('1e');
   });
 
@@ -337,12 +346,15 @@ describe('WorldbookFields Draft numeric input', () => {
     const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
     coordinator.update<WorldbookEntryDraft>(sectionId, {
       ...current,
-      content: { ...current.content, insertion_order: '' },
+      content: {
+        ...current.content,
+        worldbook: { ...current.content.worldbook, insertion_order: '' },
+      },
     });
     coordinator.unregister(sectionId);
     coordinator.register(sectionId, { revision: 3, value: worldbookEntryDraft() }, adapter);
 
-    expect(coordinator.read<WorldbookEntryDraft>(sectionId).value.content.insertion_order)
+    expect(coordinator.read<WorldbookEntryDraft>(sectionId).value.content.worldbook.insertion_order)
       .toBe('');
   });
 
@@ -359,14 +371,20 @@ describe('WorldbookFields Draft numeric input', () => {
       ...current,
       content: {
         ...current.content,
-        extensions: { ...current.content.extensions, probability: 'latest' },
+        worldbook: {
+          ...current.content.worldbook,
+          extensions: {
+            ...current.content.worldbook.extensions,
+            probability: 'latest',
+          },
+        },
       },
     });
 
     await expect(coordinator.flush(sectionId)).rejects.toThrow(DraftRevisionConflictError);
     expect(coordinator.read<WorldbookEntryDraft>(sectionId)).toMatchObject({
       state: 'conflict',
-      value: { content: { extensions: { probability: 'latest' } } },
+      value: { content: { worldbook: { extensions: { probability: 'latest' } } } },
     });
   });
 });

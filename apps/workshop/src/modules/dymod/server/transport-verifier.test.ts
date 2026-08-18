@@ -14,7 +14,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import type {
   WorkshopDymodPublicKeyRegistryEnvelopeV1,
-  WorkshopReleaseDocumentV1,
+  WorkshopReleaseDocument,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -62,59 +62,64 @@ function registry(
 type VerifierFixture = Readonly<{
   plan: WorkshopTavernApplyPlanV1;
   transfer: WorkshopTavernArtifactTransferV1;
-  releaseDocument: WorkshopReleaseDocumentV1;
+  releaseDocument: WorkshopReleaseDocument;
 }>;
 
 async function createVerifierFixture(
   assetCount = 0,
-  character = false,
+  kind: 'worldbook' | 'character' = 'worldbook',
 ): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
-  const characterAssetIds = Object.keys(
+  const imageAssetIds = Object.keys(
     source.input.manifestPayloadSource.assets,
   );
-  const characterContent = {
-    displayName: 'Snow Character',
+  const blobs = new Map(source.input.manifestPayloadSource.blobs.map((blob) => [
+    blob.blobId,
+    blob,
+  ]));
+  const images = imageAssetIds.map((assetId, index) => {
+    const asset = source.input.manifestPayloadSource.assets[assetId];
+    const blob = asset === undefined ? undefined : blobs.get(asset.blobId);
+    if (!blob) throw new TypeError('Fixture image Blob is unavailable');
+    return {
+      url: blob.url,
+      theme: index === 0 ? 'default' : `winter-${index}`,
+      tags: index === 0 ? ['snow'] : ['snow', 'winter'],
+      ...(index === 0 ? {} : { comment: `Winter image ${index}` }),
+    };
+  });
+  const entityContent = {
+    displayName: kind === 'character' ? 'Snow Character' : 'Snow Worldbook',
     worldbook: createDymodTestWorldbook(),
-    ...(characterAssetIds[0] === undefined
-      ? {}
-      : { portrait: characterAssetIds[0] }),
-    portraitVariants: characterAssetIds[1] === undefined
-      ? []
-      : [{
-          id: 'variant_01890d57-02d8-7cc1-98a1-000000000101',
-          label: 'Winter',
-          image: characterAssetIds[1],
-        }],
+    images,
   };
-  const buildInput = character
-    ? {
-      manifestPayloadSource: {
-        ...source.input.manifestPayloadSource,
-        entries: {
-          [dymodTestEntryId]: {
-            type: 'character' as const,
-            path: `characters/${dymodTestEntryId}.json` as const,
-            defaultEnabled: true,
-          },
+  const entryPath = kind === 'character'
+    ? `characters/${dymodTestEntryId}.json` as const
+    : `worldbooks/${dymodTestEntryId}.json` as const;
+  const buildInput = {
+    manifestPayloadSource: {
+      ...source.input.manifestPayloadSource,
+      entries: {
+        [dymodTestEntryId]: {
+          type: kind,
+          path: entryPath,
+          defaultEnabled: true,
         },
       },
-      files: [{
-        path: `characters/${dymodTestEntryId}.json`,
-        bytes: canonicalBytes(characterContent),
-      }],
-    }
-    : source.input;
+    },
+    files: [
+      ...source.input.files.filter(({ path }) => (
+        !path.startsWith('worldbooks/') && !path.startsWith('characters/')
+      )),
+      { path: entryPath, bytes: canonicalBytes(entityContent) },
+    ],
+  };
   const built = await buildDymodArchive(buildInput, source.options);
   const artifact = {
     sha256: built.artifactSha256,
     byteLength: built.artifactBytes.byteLength,
     mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
   };
-  const blobs = new Map(source.input.manifestPayloadSource.blobs.map((blob) => [
-    blob.blobId,
-    blob,
-  ]));
   const assets = Object.fromEntries(Object.entries(
     source.input.manifestPayloadSource.assets,
   ).map(([assetId, asset]) => {
@@ -125,6 +130,7 @@ async function createVerifierFixture(
       path: asset.path,
       pathname: new URL(blob.url).pathname.slice(1),
       normalizerVersion: 'sharp-static-webp-v1' as const,
+      blurDataURL: 'data:image/webp;base64,AAAA',
       blobId: blob.blobId,
       sha256: blob.sha256,
       byteLength: blob.byteLength,
@@ -134,28 +140,20 @@ async function createVerifierFixture(
     }] as const;
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
-  const releaseDocument: WorkshopReleaseDocumentV1 = {
-    schemaVersion: 1,
+  const releaseDocument: WorkshopReleaseDocument = {
+    schemaVersion: 2,
     package: source.packageIdentity,
     summary: 'Snow',
     artifact,
     dependencies: source.input.manifestPayloadSource.dependencies,
     conflicts: source.input.manifestPayloadSource.conflicts,
-    entries: character
-      ? {
-        [dymodTestEntryId]: {
-          type: 'character',
-          defaultEnabled: true,
-          content: characterContent,
-        },
-      }
-      : {
-        [dymodTestEntryId]: {
-          type: 'worldbook',
-          defaultEnabled: true,
-          content: createDymodTestWorldbook(),
-        },
+    entries: {
+      [dymodTestEntryId]: {
+        type: kind,
+        defaultEnabled: true,
+        content: entityContent,
       },
+    },
     ordering: source.input.manifestPayloadSource.ordering,
     readme: readmeFile
       ? new TextDecoder().decode(readmeFile.bytes)
@@ -187,34 +185,12 @@ async function createVerifierFixture(
     },
     packages: [{
       release,
-      imageAssets: character
-        ? Object.fromEntries(characterAssetIds.slice(0, 2).map((assetId) => {
-            const manifestAsset = source.input.manifestPayloadSource.assets[assetId];
-            const blob = manifestAsset
-              ? blobs.get(manifestAsset.blobId)
-              : undefined;
-            if (!blob) throw new TypeError('Fixture Character Blob is unavailable');
-            return [assetId, blob.url];
-          }))
-        : {},
       entries: [{
         entryId: dymodTestEntryId,
-        kind: character ? 'character' : 'worldbook',
+        kind,
         enabled: true,
-        ...(character ? {
-          displayName: characterContent.displayName,
-          images: [
-            ...(characterContent.portrait === undefined ? [] : [{
-              assetId: characterContent.portrait,
-              theme: 'default',
-            }]),
-            ...characterContent.portraitVariants.map((variant) => ({
-              assetId: variant.image,
-              theme: variant.id,
-              comment: variant.label,
-            })),
-          ],
-        } : {}),
+        displayName: entityContent.displayName,
+        images,
       }],
     }],
     worldbookEntries: [{
@@ -223,7 +199,7 @@ async function createVerifierFixture(
         version: source.packageIdentity.version,
         artifactSha256: artifact.sha256,
         entryId: dymodTestEntryId,
-        kind: character ? 'character' : 'worldbook',
+        kind,
       },
       entry: projectWorkshopDymodWorldbookToTavernV1(
         createDymodTestWorldbook(),
@@ -278,7 +254,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     [fixture, assetFixture, characterFixture] = await Promise.all([
       createVerifierFixture(),
       createVerifierFixture(1),
-      createVerifierFixture(2, true),
+      createVerifierFixture(2, 'character'),
     ]);
   });
 
@@ -314,7 +290,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
   });
 
-  it('accepts current ReleaseDocuments and rejects non-canonical or future ones', async () => {
+  it('accepts current ReleaseDocuments and rejects non-canonical, legacy, or future ones', async () => {
     const text = new TextDecoder().decode(fixture.transfer.releaseDocumentBytes);
     const paddedBytes = encoder.encode(`${text}\n`);
     const paddedHash = sha256(paddedBytes);
@@ -340,15 +316,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       ...fixture.releaseDocument,
       schemaVersion: 3,
     });
-    const current = withReleaseDocument(assetFixture, {
-      ...assetFixture.releaseDocument,
-      schemaVersion: 2,
-      assets: Object.fromEntries(Object.entries(
-        assetFixture.releaseDocument.assets,
-      ).map(([assetId, asset]) => [
-        assetId,
-        { ...asset, blurDataURL: 'data:image/webp;base64,AAAA' },
-      ])),
+    const legacy = withReleaseDocument(fixture, {
+      ...fixture.releaseDocument,
+      schemaVersion: 1,
     });
     const verifier = createWorkshopDymodTransportVerifier(registry());
 
@@ -361,8 +331,12 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       artifacts: [future.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
     await expect(verifier.verify({
-      plan: current.plan,
-      artifacts: [current.transfer],
+      plan: legacy.plan,
+      artifacts: [legacy.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    await expect(verifier.verify({
+      plan: assetFixture.plan,
+      artifacts: [assetFixture.transfer],
     })).resolves.toBeUndefined();
   });
 
@@ -384,21 +358,55 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toBeUndefined();
 
     const tamperedPlan = structuredClone(characterFixture.plan);
-    tamperedPlan.packages[0]!.entries[0]!.displayName = 'Forged Character';
+    const inventory = tamperedPlan.packages[0]!.entries[0];
+    if (inventory?.kind === 'regex' || inventory === undefined) {
+      throw new TypeError('Expected Character inventory fixture');
+    }
+    inventory.displayName = 'Forged Character';
     await expect(verifier.verify({
       plan: tamperedPlan,
       artifacts: [characterFixture.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
 
     const tamperedImages = structuredClone(characterFixture.plan);
-    const imageAssets = tamperedImages.packages[0]!.imageAssets;
-    const assetId = Object.keys(imageAssets)[0]!;
-    imageAssets[assetId] = 'https://forged.example/portrait.webp';
+    const image = tamperedImages.packages[0]!.entries[0];
+    if (image?.kind === 'regex' || image?.images[0] === undefined) {
+      throw new TypeError('Expected Character image fixture');
+    }
+    image.images[0].url = 'https://forged.example/portrait.webp';
     await expect(verifier.verify({
       plan: tamperedImages,
       artifacts: [characterFixture.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
   });
+
+  it.each([
+    ['Worldbook', () => assetFixture],
+    ['Character', () => characterFixture],
+  ] as const)(
+    'rejects %s image URLs outside the signed manifest and release asset closure',
+    async (_kind, getFixture) => {
+      const exact = getFixture();
+      const releaseDocument = structuredClone(exact.releaseDocument);
+      const entry = releaseDocument.entries[dymodTestEntryId];
+      if (entry?.type === 'regex' || entry?.content.images[0] === undefined) {
+        throw new TypeError('Expected entity image fixture');
+      }
+      entry.content.images[0].url = 'https://evil.example/outside.webp';
+      const forged = withReleaseDocument(exact, releaseDocument);
+      const plan = structuredClone(forged.plan);
+      const inventory = plan.packages[0]!.entries[0];
+      if (inventory?.kind === 'regex' || inventory?.images[0] === undefined) {
+        throw new TypeError('Expected entity inventory fixture');
+      }
+      inventory.images[0].url = 'https://evil.example/outside.webp';
+
+      await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+        plan,
+        artifacts: [forged.transfer],
+      })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    },
+  );
 
   it('rejects artifact corruption even when outer hashes are recomputed', async () => {
     const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);

@@ -40,7 +40,6 @@ function source(overrides: Partial<WorkshopAuthoringDraftDiffSource> = {}) {
     {
       entryId: () => ids.entry,
       regexId: () => ids.other,
-      variantId: () => ids.variant,
     },
   ).draft;
   return {

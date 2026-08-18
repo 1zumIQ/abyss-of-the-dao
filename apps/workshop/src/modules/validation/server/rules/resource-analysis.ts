@@ -128,27 +128,16 @@ export function analyzeSnapshotResourceReferences(
   };
 
   for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
-    if (entry.type !== 'character') continue;
-    if (entry.content.portrait !== null) {
-      referencedAssetIds.add(entry.content.portrait);
-      if (!(entry.content.portrait in snapshot.draft.data.assets)) {
+    if (entry.type === 'regex') continue;
+    entry.content.images.forEach(({ assetId }, index) => {
+      if (assetId === null) return;
+      referencedAssetIds.add(assetId);
+      if (!(assetId in snapshot.draft.data.assets)) {
         complete = false;
         add(ruleFinding(
-          'character_asset_missing',
-          'Character portrait references a missing managed image',
-          entryLocator(entryId, '/content/portrait'),
-        ));
-      }
-    }
-    entry.content.portraitVariants.forEach(({ image }, index) => {
-      if (image === null) return;
-      referencedAssetIds.add(image);
-      if (!(image in snapshot.draft.data.assets)) {
-        complete = false;
-        add(ruleFinding(
-          'character_asset_missing',
-          'Character portrait variant references a missing managed image',
-          entryLocator(entryId, `/content/portraitVariants/${index}/image`),
+          'entry_image_asset_missing',
+          'Entry image references a missing managed image',
+          entryLocator(entryId, `/content/images/${index}/assetId`),
         ));
       }
     });

@@ -8,19 +8,14 @@ import {
   createDraftEntry,
   createDraftEntryCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
-  createPortraitVariant,
-  createPortraitVariantCommandSchemaV1,
   createDraftStyle,
   createDraftStyleCommandSchemaV1,
   createdDraftEntrySchemaV1,
   createdNextVersionDraftSchemaV1,
-  createdPortraitVariantSchemaV1,
   deleteDraftAssetCommandSchemaV1,
   deleteDraftCoverCommandSchemaV1,
   deleteDraftEntry,
   deleteDraftEntryCommandSchemaV1,
-  deletePortraitVariant,
-  deletePortraitVariantCommandSchemaV1,
   deleteDraftStyle,
   deleteDraftStyleCommandSchemaV1,
   deletedDraftAssetSchemaV1,
@@ -55,7 +50,6 @@ import {
   type CreatedDraftEntry,
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
-  type CreatedPortraitVariant,
   type LoadedAuthoringDraft,
   type RenamedDraftAsset,
   type SavedAuthoringDraft,
@@ -91,7 +85,6 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity was changed',
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
   ENTRY_ORDER_INVALID: 'Workshop entry ordering is not a complete type-safe permutation',
-  PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
   RELATION_TARGET_UNAVAILABLE: 'A requested Workshop relation target is unavailable',
   STYLE_NOT_FOUND: 'The requested Workshop style does not exist',
   STYLE_PATH_CONFLICT: 'The requested Workshop style path is already in use',
@@ -217,16 +210,6 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<SavedAuthoringDraft>;
-  createPortraitVariant: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<CreatedPortraitVariant>;
-  deletePortraitVariant: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: unknown,
-  ) => Promise<SavedAuthoringDraft>;
   renameAsset: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -275,7 +258,6 @@ export function createWorkshopAuthoringService<Transaction>(
   const identities = Object.freeze({
     entryId: () => `entry_${generateId()}`,
     regexId: generateRegexId,
-    variantId: () => `variant_${generateId()}`,
   });
   async function schedulePrivateImageGcHandoffs(
     transaction: Transaction,
@@ -559,53 +541,6 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         reduce: (currentDraft) => ({
           draft: reorderDraftEntries(currentDraft, command.data),
-          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
-          result: null,
-        }),
-      }));
-      return mutation.savedDraft;
-    },
-
-    async createPortraitVariant(actor, transaction, rawCommand) {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = createPortraitVariantCommandSchemaV1.parse(rawCommand);
-      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
-        actor,
-        draftId: command.data.draftId,
-        expectedRevision: command.data.expectedRevision,
-        reduce: (currentDraft) => {
-          const created = createPortraitVariant(
-            currentDraft,
-            command.data.entryId,
-            command.data.label,
-            identities,
-          );
-          return {
-            draft: created.draft,
-            identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
-            result: { entryId: command.data.entryId, variantId: created.variantId },
-          };
-        },
-      }));
-      return createdPortraitVariantSchemaV1.parse({
-        ...mutation.savedDraft,
-        ...mutation.result,
-      });
-    },
-
-    async deletePortraitVariant(actor, transaction, rawCommand) {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = deletePortraitVariantCommandSchemaV1.parse(rawCommand);
-      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
-        actor,
-        draftId: command.data.draftId,
-        expectedRevision: command.data.expectedRevision,
-        reduce: (currentDraft) => ({
-          draft: deletePortraitVariant(
-            currentDraft,
-            command.data.entryId,
-            command.data.variantId,
-          ),
           identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
           result: null,
         }),

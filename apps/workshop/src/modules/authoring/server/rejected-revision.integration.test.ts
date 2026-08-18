@@ -159,14 +159,18 @@ function createSubmissionEnvelope(
     {
       entryId: () => entryId,
       regexId: () => '123e4567-e89b-42d3-a456-426614174000',
-      variantId: () => 'variant_01890d57-02d8-7cc1-98a1-123456789a22',
     },
   ).draft;
   const fixtureEntry = fixtureDraft.entries[entryId];
-  if (!fixtureEntry) throw new Error('Validation fixture must contain one entry');
+  if (!fixtureEntry || fixtureEntry.type !== 'worldbook') {
+    throw new Error('Validation fixture must contain one Worldbook entry');
+  }
   const entry = {
     ...fixtureEntry,
-    content: { ...fixtureEntry.content, content: entryContent },
+    content: {
+      ...fixtureEntry.content,
+      worldbook: { ...fixtureEntry.content.worldbook, content: entryContent },
+    },
   };
   return submissionContentEnvelopeSchemaV1.parse({
     schemaVersion: 1,

@@ -25,11 +25,9 @@ export function resolveSubmissionPublicationCandidate(
     entries: Object.entries(content.entries).map(([entryId, entry]) => ({
       entryId,
       kind: entry.type,
-      defaultEnabled: entry.type === 'regex'
-        ? !entry.content.disabled
-        : entry.type === 'character'
-          ? entry.content.worldbook.enabled
-          : entry.content.enabled,
+        defaultEnabled: entry.type === 'regex'
+          ? !entry.content.disabled
+          : entry.content.worldbook.enabled,
     })),
   });
   return resolvePrePublicationCandidate(candidate, currentCatalog);

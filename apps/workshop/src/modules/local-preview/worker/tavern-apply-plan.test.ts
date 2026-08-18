@@ -90,8 +90,6 @@ const CHARACTER_PORTRAIT_ASSET_ID =
   'asset_018f0000-0000-7000-8000-000000000201';
 const CHARACTER_VARIANT_ASSET_ID =
   'asset_018f0000-0000-7000-8000-000000000202';
-const CHARACTER_VARIANT_ID =
-  'variant_018f0000-0000-7000-8000-000000000301';
 const CHARACTER_PORTRAIT_HASH = '1'.repeat(64);
 const CHARACTER_VARIANT_HASH = '2'.repeat(64);
 const CHARACTER_CONTENT_BASE_URL = 'https://workshop-content.example/';
@@ -149,7 +147,17 @@ function characterWorldbookSource() {
   };
 }
 
-function characterReleaseFixture() {
+function entityReleaseFixture(kind: 'worldbook' | 'character') {
+  const images = [{
+    url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
+    theme: 'default',
+    tags: ['portrait'],
+  }, {
+    url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
+    theme: 'winter',
+    tags: ['portrait', 'winter'],
+    comment: 'Winter portrait',
+  }];
   const document = releaseDocumentWireSchemaV2.parse({
     schemaVersion: 2,
     package: {
@@ -169,17 +177,12 @@ function characterReleaseFixture() {
     conflicts: {},
     entries: {
       [CHARACTER_ENTRY_ID]: {
-        type: 'character',
+        type: kind,
         defaultEnabled: true,
         content: {
           displayName: CHARACTER_DISPLAY_NAME,
           worldbook: characterWorldbookSource(),
-          portrait: CHARACTER_PORTRAIT_ASSET_ID,
-          portraitVariants: [{
-            id: CHARACTER_VARIANT_ID,
-            label: 'Winter portrait',
-            image: CHARACTER_VARIANT_ASSET_ID,
-          }],
+          images,
         },
       },
     },
@@ -227,7 +230,7 @@ function characterReleaseFixture() {
     artifactSha256: CHARACTER_ARTIFACT_HASH,
     entries: [{
       entryId: CHARACTER_ENTRY_ID,
-      kind: 'character' as const,
+      kind,
       defaultEnabled: true,
     }],
   };
@@ -245,8 +248,8 @@ function characterReleaseFixture() {
       counts: {
         dependencies: 1,
         conflicts: 0,
-        worldbookEntries: 0,
-        characterEntries: 1,
+        worldbookEntries: kind === 'worldbook' ? 1 : 0,
+        characterEntries: kind === 'character' ? 1 : 0,
         regexEntries: 0,
         styles: 0,
         assets: 2,
@@ -273,8 +276,9 @@ function characterReleaseFixture() {
   return { exactRelease, hydrated, indexPackage };
 }
 
-function installationWithCharacterName(
-  displayName: string | undefined,
+function installationWithEntityName(
+  kind: 'worldbook' | 'character',
+  displayName: string,
 ): WorkshopTavernInstallationSummaryV1 {
   return {
     installationId: '01890d57-02d8-4cc1-98a1-123456789999',
@@ -290,22 +294,18 @@ function installationWithCharacterName(
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
       releaseDocumentSha256: CHARACTER_DOCUMENT_HASH,
-      imageAssets: displayName === undefined ? null : {
-        [CHARACTER_PORTRAIT_ASSET_ID]:
-          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
-        [CHARACTER_VARIANT_ASSET_ID]:
-          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
-      },
       entries: [{
         entryId: CHARACTER_ENTRY_ID,
-        kind: 'character',
-        displayName: displayName ?? null,
-        images: displayName === undefined ? null : [{
-          assetId: CHARACTER_PORTRAIT_ASSET_ID,
+        kind,
+        displayName,
+        images: [{
+          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
           theme: 'default',
+          tags: ['portrait'],
         }, {
-          assetId: CHARACTER_VARIANT_ASSET_ID,
-          theme: CHARACTER_VARIANT_ID,
+          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
+          theme: 'winter',
+          tags: ['portrait', 'winter'],
           comment: 'Winter portrait',
         }],
       }],
@@ -721,16 +721,21 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   });
 
   it.each([
-    [undefined, 1],
-    ['Stale Character', 1],
-    [CHARACTER_DISPLAY_NAME, 0],
+    ['Character', 'character', null, 1],
+    ['Character', 'character', 'Stale Character', 1],
+    ['Character', 'character', CHARACTER_DISPLAY_NAME, 0],
+    ['Worldbook', 'worldbook', null, 1],
+    ['Worldbook', 'worldbook', 'Stale Worldbook', 1],
+    ['Worldbook', 'worldbook', CHARACTER_DISPLAY_NAME, 0],
   ] as const)(
-    'requires a verified transfer when the installed Character name is %s',
-    async (installedDisplayName, expectedTransfers) => {
-      const release = characterReleaseFixture();
+    'requires a verified transfer when the installed %s name is %s',
+    async (_label, kind, installedDisplayName, expectedTransfers) => {
+      const release = entityReleaseFixture(kind);
       const input = fixture(
         true,
-        installationWithCharacterName(installedDisplayName),
+        installedDisplayName === null
+          ? null
+          : installationWithEntityName(kind, installedDisplayName),
       );
       const withTarget = await executeLocalPreviewProposalActionV1(
         createLocalPreviewProposalStateV1(input.actual),
@@ -787,24 +792,21 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
 
       expect(result.plan.packages[0]?.entries).toEqual([{
         entryId: CHARACTER_ENTRY_ID,
-        kind: 'character',
+        kind,
         enabled: true,
         displayName: CHARACTER_DISPLAY_NAME,
         images: [{
-          assetId: CHARACTER_PORTRAIT_ASSET_ID,
+          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
           theme: 'default',
+          tags: ['portrait'],
         }, {
-          assetId: CHARACTER_VARIANT_ASSET_ID,
-          theme: CHARACTER_VARIANT_ID,
+          url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
+          theme: 'winter',
+          tags: ['portrait', 'winter'],
           comment: 'Winter portrait',
         }],
       }]);
-      expect(result.plan.packages[0]?.imageAssets).toEqual({
-        [CHARACTER_PORTRAIT_ASSET_ID]:
-          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
-        [CHARACTER_VARIANT_ASSET_ID]:
-          `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_VARIANT_PATHNAME}`,
-      });
+      expect(result.plan.packages[0]).not.toHaveProperty('imageAssets');
       expect(result.releaseDocuments).toHaveLength(expectedTransfers);
     },
   );

@@ -173,7 +173,6 @@ function plan(): WorkshopTavernApplyPlanV1 {
         },
         releaseDocumentSha256,
       },
-      imageAssets: {},
       entries: [],
     }],
     worldbookEntries: [],

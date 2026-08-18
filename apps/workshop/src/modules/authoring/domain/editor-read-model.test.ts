@@ -40,7 +40,6 @@ const draftWithEntry = createDraftEntry(
   {
     entryId: () => entryId,
     regexId: () => '123e4567-e89b-42d3-a456-426614174000',
-    variantId: () => 'variant_01890d57-02d8-7cc1-98a1-123456789ac2',
   },
 ).draft;
 const entry = draftWithEntry.entries[entryId];

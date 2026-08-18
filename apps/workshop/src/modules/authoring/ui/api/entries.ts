@@ -3,10 +3,7 @@
 import {
   savedAuthoringDraftSchemaV1,
 } from '@/modules/authoring/domain/contracts';
-import {
-  createdDraftEntrySchemaV1,
-  createdPortraitVariantSchemaV1,
-} from '@/modules/authoring/domain/entry-mutations';
+import { createdDraftEntrySchemaV1 } from '@/modules/authoring/domain/entry-mutations';
 import {
   workshopAuthoringEntryListSchemaV1,
   workshopAuthoringEntryReadModelSchemaV1,
@@ -85,7 +82,6 @@ export function convertEntry(input: Readonly<{
   entryId: string;
   expectedRevision: number;
   targetType: 'worldbook' | 'character';
-  displayName?: string;
 }>): Promise<DraftSectionSaveResult> {
   return requestData(
     draftPath(input.draftId, `/entries/${encoded(input.entryId)}/conversion`),
@@ -104,34 +100,5 @@ export function reorderEntries(input: Readonly<{
     draftPath(input.draftId, '/entry-order'),
     savedAuthoringDraftSchemaV1,
     jsonRequest('PUT', { schemaVersion: 1, data: input }),
-  );
-}
-
-export function createPortraitVariant(input: Readonly<{
-  draftId: string;
-  entryId: string;
-  expectedRevision: number;
-  label: string;
-}>) {
-  return requestData(
-    draftPath(input.draftId, `/entries/${encoded(input.entryId)}/portrait-variants`),
-    createdPortraitVariantSchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data: input }),
-  );
-}
-
-export function deletePortraitVariant(input: Readonly<{
-  draftId: string;
-  entryId: string;
-  variantId: string;
-  expectedRevision: number;
-}>): Promise<DraftSectionSaveResult> {
-  return requestData(
-    draftPath(
-      input.draftId,
-      `/entries/${encoded(input.entryId)}/portrait-variants/${encoded(input.variantId)}`,
-    ),
-    savedAuthoringDraftSchemaV1,
-    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
   );
 }

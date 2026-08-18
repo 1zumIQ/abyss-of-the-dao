@@ -20,9 +20,7 @@ import { EntryWorkspace } from './EntryWorkspace';
 const api = vi.hoisted(() => ({
   convertEntry: vi.fn(),
   createEntry: vi.fn(),
-  createPortraitVariant: vi.fn(),
   deleteEntry: vi.fn(),
-  deletePortraitVariant: vi.fn(),
   draftAssetPreviewPath: vi.fn((targetDraftId: string, assetId: string) => (
     `/workshop/api/drafts/${targetDraftId}/assets/${assetId}/preview`
   )),
@@ -101,7 +99,6 @@ function entryReadModel(
     {
       entryId: () => entryId,
       regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-      variantId: () => 'variant_019f7920-0000-7000-8000-000000000008',
     },
   );
   const entry = created.draft.entries[entryId];
@@ -120,7 +117,6 @@ function characterEntryReadModel(
     {
       entryId: () => entryId,
       regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-      variantId: () => 'variant_019f7920-0000-7000-8000-000000000008',
     },
   );
   const entry = created.draft.entries[entryId];
@@ -194,28 +190,7 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
-  it('confirms destructive Character conversion, identifies lost fields, and restores focus on abort', async () => {
-    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
-    const trigger = screen.getByRole('button', { name: '转换为世界书' });
-    trigger.focus();
-    fireEvent.click(trigger);
-
-    const dialog = screen.getByRole('dialog', { name: '将角色转换为世界书？' });
-    expect(dialog).toHaveAccessibleDescription(
-      new RegExp(`目标：B（${entryB}）`, 'u'),
-    );
-    expect(dialog).toHaveAccessibleDescription(
-      /角色名称、主肖像和所有备用肖像都会从草稿中移除/u,
-    );
-    expect(dialog).toHaveAccessibleDescription(/不可撤销：转换完成后/u);
-    expect(api.convertEntry).not.toHaveBeenCalled();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(trigger).toHaveFocus());
-    expect(api.convertEntry).not.toHaveBeenCalled();
-  });
-
-  it('converts a Character only after its explicit high-risk confirmation', async () => {
+  it('converts a Character directly because both entity kinds share the complete content shape', async () => {
     api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
       item.entryId === entryB ? { ...item, type: 'worldbook' as const } : item
     ))));
@@ -223,13 +198,25 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
     fireEvent.click(screen.getByRole('button', { name: '转换为世界书' }));
-    fireEvent.click(screen.getByRole('button', { name: '确认转换为世界书' }));
 
     await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
       draftId,
       entryId: entryB,
       expectedRevision: 1,
       targetType: 'worldbook',
+    }));
+  });
+
+  it('converts a Worldbook to Character through the same discriminant-only command', async () => {
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '转换为角色' }));
+
+    await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
+      draftId,
+      entryId: entryA,
+      expectedRevision: 1,
+      targetType: 'character',
     }));
   });
 
@@ -249,37 +236,50 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(entryButton).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('uses author-facing copy for character portraits and their alternatives', async () => {
-    vi.stubGlobal('ResizeObserver', class {
-      observe() { /* jsdom 无布局,空实现即可。 */ }
-      unobserve() { /* jsdom 无布局,空实现即可。 */ }
-      disconnect() { /* jsdom 无布局,空实现即可。 */ }
+  it.each([
+    ['worldbook', () => entryReadModel(entryA, 'A', 1)],
+    ['character', () => characterEntryReadModel(entryB, 'B', 1)],
+  ] as const)('edits image theme, tags, and comment for a %s entry', async (_kind, fixture) => {
+    renderWorkspace({ initialEntry: fixture() });
+
+    fireEvent.click(screen.getByRole('button', { name: '添加图片' }));
+
+    expect(screen.getByRole('button', { name: '图片资源' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Theme' })).toHaveValue('default');
+    expect(screen.getByRole('textbox', { name: 'Tags' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Comment（可选）' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Theme' }), {
+      target: { value: 'night' },
     });
-    try {
-      renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment（可选）' }), {
+      target: { value: 'Night scene' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tags' }), {
+      target: { value: 'snow' },
+    });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tags' }), { key: 'Enter' });
 
-      // 主肖像说明收进 ? popover,不再常驻。
-      expect(screen.queryByText('从「图片与样式」中已经上传的图片里选择。')).not.toBeInTheDocument();
-      expect(screen.queryByPlaceholderText('例如：微笑、夜晚或战斗服')).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: '查看主肖像说明' }));
-      expect(await screen.findByText('从「图片与样式」中已经上传的图片里选择。')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: '查看主肖像说明' }));
-
-      fireEvent.click(screen.getByRole('button', { name: '添加备用肖像' }));
-      expect(screen.getByPlaceholderText('例如：微笑、夜晚或战斗服')).toBeInTheDocument();
-      expect(screen.getByText('可用于不同服装、表情或场景。')).toBeInTheDocument();
-      expect(screen.queryByText(/逻辑资源|内容哈希/u)).not.toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      draftId,
+      entryId: fixture().entryId,
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [{
+            assetId: null,
+            theme: 'night',
+            tags: ['snow'],
+            comment: 'Night scene',
+          }],
+        }),
+      }),
+    })));
   });
 
-  it('quickly uploads the default portrait path and selects the attached image', async () => {
+  it('quickly uploads an entity image and selects the attached asset', async () => {
     const asset = {
       assetId: portraitAssetId,
-      label: '角色主肖像',
-      path: 'assets/portrait.webp',
+      label: '条目图片',
+      path: 'assets/image-test.webp',
       source: 'draft_private' as const,
       mimeType: 'image/webp' as const,
       width: 768,
@@ -306,12 +306,13 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
 
-    fireEvent.click(screen.getByRole('button', { name: '主肖像' }));
-    expect(screen.getByRole('button', { name: '选择主肖像图片' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '添加图片' }));
+    fireEvent.click(screen.getByRole('button', { name: '图片资源' }));
+    expect(screen.getByRole('button', { name: '选择条目图片' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
 
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(screen.getByRole('button', { name: '选择主肖像图片' }), {
+    fireEvent.drop(screen.getByRole('button', { name: '选择条目图片' }), {
       dataTransfer: { files: [file] },
     });
     expect(screen.getByText('portrait.png')).toBeInTheDocument();
@@ -324,13 +325,13 @@ describe('EntryWorkspace ordering coordination', () => {
       purpose: 'asset',
       operation: {
         kind: 'create',
-        label: '角色主肖像',
-        path: 'assets/portrait.webp',
+        label: '条目图片',
+        path: expect.stringMatching(/^assets\/image-[0-9a-f-]+\.webp$/u),
       },
       onProgress: expect.any(Function),
     }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: '选择主肖像图片' })).not.toBeInTheDocument());
-    expect(screen.getByText('角色主肖像')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: '选择条目图片' })).not.toBeInTheDocument());
+    expect(screen.getByText('条目图片')).toBeInTheDocument();
   });
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {

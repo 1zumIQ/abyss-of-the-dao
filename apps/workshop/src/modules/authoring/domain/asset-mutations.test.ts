@@ -114,7 +114,7 @@ describe('Workshop Draft asset mutation contracts', () => {
     expect(renamed.readme).toContain('portraits/snow.webp');
   });
 
-  it('deletes the mapping and clears Character references without deleting author text', () => {
+  it('deletes the mapping and clears entity image references without deleting metadata or author text', () => {
     const draft = draftWithAsset();
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
     const withCharacter = {
@@ -124,11 +124,11 @@ describe('Workshop Draft asset mutation contracts', () => {
           type: 'character' as const,
           content: {
             displayName: 'Snow',
-            portrait: assetId,
-            portraitVariants: [{
-              id: 'variant_01890d57-02d8-7cc1-98a1-123456789ab1',
-              label: 'Alt',
-              image: assetId,
+            images: [{
+              assetId,
+              theme: 'winter',
+              tags: ['snow'],
+              comment: 'Alt',
             }],
             worldbook: {
               id: 0,
@@ -189,7 +189,14 @@ describe('Workshop Draft asset mutation contracts', () => {
 
     expect(deleted.assets).toEqual({});
     expect(deleted.entries[entryId]).toMatchObject({
-      content: { portrait: null, portraitVariants: [{ image: null }] },
+      content: {
+        images: [{
+          assetId: null,
+          theme: 'winter',
+          tags: ['snow'],
+          comment: 'Alt',
+        }],
+      },
     });
     expect(deleted.readme).toContain('Snow');
     expect(deleted.styles['assets/theme.css']).toContain('background');

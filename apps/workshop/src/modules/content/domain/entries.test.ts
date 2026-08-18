@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
+  worldbookEntitySchemaV1,
   worldbookEntrySchemaV1,
   type RegexEntryV1,
   type WorldbookEntryV1,
@@ -17,7 +18,6 @@ import {
   normalizedTextSchema,
   packageSummarySchema,
   packageTitleSchema,
-  variantIdSchema,
   WORKSHOP_DESCRIPTION_MAX_LENGTH,
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
@@ -26,7 +26,6 @@ import {
 
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-const variantId = 'variant_01890d57-02d8-7cc1-98a1-123456789abc';
 
 const createWorldbookEntry = (): WorldbookEntryV1 => ({
   id: 12,
@@ -108,7 +107,6 @@ describe('Workshop V1 entry primitives', () => {
     expect(blobIdSchema.safeParse(`sha256:${'a'.repeat(64)}`).success).toBe(true);
     expect(assetIdSchema.safeParse(assetId).success).toBe(true);
     expect(entryIdSchema.safeParse(entryId).success).toBe(true);
-    expect(variantIdSchema.safeParse(variantId).success).toBe(true);
 
     expect(blobIdSchema.safeParse(`sha256:${'A'.repeat(64)}`).success).toBe(false);
     expect(assetIdSchema.safeParse(assetId.toUpperCase()).success).toBe(false);
@@ -229,50 +227,52 @@ describe('Workshop V1 Regex entries', () => {
   });
 });
 
-describe('Workshop V1 Character entries', () => {
-  it('accepts optional portraits and stable variants without an entryId field', () => {
-    const character = {
+describe('Workshop V1 Worldbook entities', () => {
+  it('accepts upstream-aligned image metadata for characters and worldbooks', () => {
+    const entity = {
       displayName: '道源',
       worldbook: createWorldbookEntry(),
-      portrait: assetId,
-      portraitVariants: [{ id: variantId, label: '默认', image: assetId }],
+      images: [{
+        assetId,
+        theme: '默认',
+        tags: ['角色', '形态'],
+        comment: '默认立绘',
+      }],
     };
 
-    expect(characterEntrySchemaV1.safeParse(character).success).toBe(true);
-    expect(characterEntrySchemaV1.safeParse({ ...character, entryId }).success).toBe(false);
+    expect(worldbookEntitySchemaV1.safeParse(entity).success).toBe(true);
+    expect(characterEntrySchemaV1.safeParse(entity).success).toBe(true);
+    expect(characterEntrySchemaV1.safeParse({ ...entity, entryId }).success).toBe(false);
   });
 
-  it('rejects duplicate portrait variant IDs', () => {
+  it('rejects duplicate image tags', () => {
     expect(characterEntrySchemaV1.safeParse({
       displayName: '道源',
       worldbook: createWorldbookEntry(),
-      portraitVariants: [
-        { id: variantId, label: '默认', image: assetId },
-        { id: variantId, label: '备用', image: assetId },
-      ],
+      images: [{ assetId, theme: '默认', tags: ['角色', '角色'] }],
     }).success).toBe(false);
   });
 
-  it('bounds character and portrait display labels', () => {
-    const character = {
+  it('bounds entity display names and requires image themes', () => {
+    const entity = {
       displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
       worldbook: createWorldbookEntry(),
-      portraitVariants: [{
-        id: variantId,
-        label: 'v'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
-        image: assetId,
+      images: [{
+        assetId,
+        theme: 'default',
+        tags: [],
       }],
     };
-    expect(characterEntrySchemaV1.safeParse(character).success).toBe(true);
+    expect(characterEntrySchemaV1.safeParse(entity).success).toBe(true);
     expect(characterEntrySchemaV1.safeParse({
-      ...character,
+      ...entity,
       displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
     }).success).toBe(false);
     expect(characterEntrySchemaV1.safeParse({
-      ...character,
-      portraitVariants: [{
-        ...character.portraitVariants[0],
-        label: 'v'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      ...entity,
+      images: [{
+        ...entity.images[0],
+        theme: '',
       }],
     }).success).toBe(false);
   });

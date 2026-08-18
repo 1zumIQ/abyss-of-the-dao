@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
 
-import { PortraitImagePicker } from './PortraitImagePicker';
+import { EntryImagePicker } from './EntryImagePicker';
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';
@@ -44,22 +44,22 @@ const assets = [
 function Harness() {
   const [value, setValue] = useState<string | null>(betaId);
   return (
-    <PortraitImagePicker
-      ariaLabel="主肖像"
+    <EntryImagePicker
+      ariaLabel="实体图片"
       assets={assets}
       disabled={false}
       draftId={draftId}
-      id="portrait"
+      id="entity-image"
       onChange={setValue}
       value={value}
     />
   );
 }
 
-describe('PortraitImagePicker accessibility', () => {
+describe('EntryImagePicker accessibility', () => {
   it('uses roving listbox focus, arrows/Home/End, and typeahead', async () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: '主肖像' }));
+    fireEvent.click(screen.getByRole('button', { name: '实体图片' }));
 
     const dialog = await screen.findByRole('dialog', { name: '选择图片' });
     const clear = within(dialog).getByRole('option', { name: '不使用图片' });
@@ -79,7 +79,7 @@ describe('PortraitImagePicker accessibility', () => {
 
   it('restores the opener after either choosing an option or closing', async () => {
     render(<Harness />);
-    const trigger = screen.getByRole('button', { name: '主肖像' });
+    const trigger = screen.getByRole('button', { name: '实体图片' });
 
     fireEvent.click(trigger);
     let dialog = await screen.findByRole('dialog', { name: '选择图片' });

@@ -38,7 +38,6 @@ import {
   type RegistrySnapshotSignatureVerificationKey,
   migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
-  migrateReleaseDocumentWireToCurrent,
   verifyRegistryIndexCanonicalBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
@@ -70,8 +69,8 @@ const descriptor = {
   },
 } as const;
 
-const releaseDocumentV1 = {
-  schemaVersion: 1,
+const releaseDocument = {
+  schemaVersion: 2,
   package: {
     type: 'mod',
     id: packageId,
@@ -118,11 +117,6 @@ const releaseDocumentV1 = {
   styles: {},
   assets: {},
 } as const;
-
-const releaseDocument = {
-  ...releaseDocumentV1,
-  schemaVersion: 2 as const,
-};
 
 const releaseDocumentLocator = {
   pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/release-document.json',
@@ -287,18 +281,21 @@ async function createCanonicalHashChain() {
 }
 
 describe('Workshop RegistrySnapshot protocol v1', () => {
-  it('decodes all three strict current lineages and enters explicit identity migrations', () => {
+  it('decodes current wires and migrates only historical Registry Index data', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
     const historicalIndexWire = registryIndexWireSchemaV1.parse(index);
-    const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocumentV1);
+    const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
     expect(migrateRegistryIndexWireToCurrent(historicalIndexWire)).toEqual(indexWire);
     expect(indexWire.schemaVersion).toBe(3);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(migrateReleaseDocumentWireToCurrent(releaseDocumentWire))
-      .toEqual(releaseDocumentV1);
+    expect(releaseDocumentWire).toEqual(releaseDocument);
+    expect(() => decodeReleaseDocumentWire({
+      ...releaseDocument,
+      schemaVersion: 1,
+    })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
   it('keeps historical canonical identity separate from the migrated current Index', async () => {

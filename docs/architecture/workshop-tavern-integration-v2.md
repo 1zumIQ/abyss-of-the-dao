@@ -1189,8 +1189,8 @@ D-012a 已固定副世界书/ledger 与首次绑定的末尾提交点。在不�
 - Index 中每个 PackageRelease 以 `packageId + exact version` 定位，并分别
   提供完整 `artifact.sha256` 与 `releaseDocument.sha256`。
 
-ledger 当前 writer 使用 `schemaVersion: 2`，持久化这些稳定身份、已确认的
-`planHash`，以及从已验签 Character 引用收窄出的图片元数据：
+ledger 当前唯一 writer/reader 使用 `schemaVersion: 2`，持久化这些稳定身份、已确认的
+`planHash`，以及已验签 Worldbook/Character 的 exact Image：
 
 ```text
 registry: { trustDomain, generation, indexSha256 }
@@ -1198,15 +1198,19 @@ planHash
 packages[] in resolver loadOrder:
   {
     packageId, version, artifactSha256, releaseDocumentSha256,
-    imageAssets: { [referencedAssetId]: exactManifestBlobUrl },
-    entries
+    entries: [
+      { entryId, kind: "worldbook", displayName, images },
+      { entryId, kind: "character", displayName, images },
+      { entryId, kind: "regex", regexId }
+    ]
   }
 ```
 
 不持久化 descriptor/Index/ReleaseDocument 原始 bytes、签名、`expiresAt`、
 ReleaseDocument 原始 pathname、availability 诊断、响应头或“已见最高 generation”。
-`imageAssets` 只保存被 Character 引用并已与 manifest Blob 精确闭合的 URL；CSS-only、
-README-only 和未引用 asset 不进入 ledger。这些值要么只
+每个 `images` 元素直接使用上游 `images.schema.json` 的
+`{ url, theme, tags, comment? }`。URL 在进入 plan 前已经与 ReleaseDocument、manifest asset 和
+blob 精确闭合；CSS-only、README-only 和未引用 asset 不进入 ledger。这些值要么只
 属于 apply 时的最终输入校验，要么可以从固定 Index 验证，持久化后也不应成为
 第二套 availability 或 freshness 裁决。ledger 过期后仍描述历史成功状态，
 不能因为原 descriptor 后来过期而让本地 installation 失去 ownership。
@@ -1216,14 +1220,8 @@ artifact/ReleaseDocument 的 byte length 继续由提交方案和固定 Index �
 内容。package 数组顺序就是 resolver 的最终 `loadOrder`，不再增加独立 order
 字段。
 
-v1 reader 显式迁移到当前内存模型，把 `imageAssets` 与 Character `images` 标为未知，
-不得伪造成空字典或空数组；下一次经用户确认且成功的 apply 才惰性写回 v2。图片状态
-未知时，即使 release hash 未改变也不得省略 artifact transfer。后续扩展必须服从
-D-011b 的单向向后兼容规则：同一 schema 只能增加
-带 optional/default 或明确归一化规则的字段；改变语义、类型或删除字段时提升
-`schemaVersion`。新 Controller 必须显式迁移正式写出的 v1 和其它受支持历史
-版本，当前 writer 只写当前版本，未知未来版本失败关闭；不保证旧 Controller
-读取未来 writer 数据。
+Workshop 尚未上线，旧 ledger 不迁移；schemaVersion 1、旧 `imageAssets`、图片 `assetId` 和
+未知未来版本全部失败关闭。只有一次经用户确认且成功的当前 apply 才能写出当前 ledger。
 
 ### 8.25 D-014a：角色级 Regex ownership
 
@@ -1265,10 +1263,13 @@ SourceBinding，并不由 controller 拥有；每次 apply 都必须重新精确
 
 ```text
 entries in worldbookOrder followed by regexOrder:
-  Worldbook: { entryId, kind: "worldbook" }
+  Worldbook: {
+    entryId, kind: "worldbook", displayName,
+    images: [{ url, theme, tags, comment? }]
+  }
   Character: {
     entryId, kind: "character", displayName,
-    images: [{ assetId, theme, comment? }]
+    images: [{ url, theme, tags, comment? }]
   }
   Regex: { entryId, kind: "regex", regexId }
 ```
@@ -1277,8 +1278,8 @@ entries in worldbookOrder followed by regexOrder:
 丢失，也能发现世界书/Regex 条目缺失、重复或多余。数组顺序复用
 ReleaseDocument 的两组规范顺序，不增加第二个 order 字段。
 
-Character 图片引用与 package 级 `imageAssets` 只服务已安装图片索引的验签来源闭包，
-Tavern writer 不消费它们，也不把图片安装成 CSS 资源。inventory 仍不保存
+Worldbook/Character 的 exact Image 只服务已安装公共图片索引；Tavern writer 不消费它们，
+也不把图片安装成 CSS 资源。inventory 仍不保存
 enabled/defaultEnabled、正文、正文 hash、marker 文本、
 Tavern 世界书数字 UID、source index/name 或主世界书 CardComponent 投影。
 前几项属于当前 Tavern actual 或固定 ReleaseDocument，主世界书条目又不授予
@@ -1360,9 +1361,11 @@ build-generated relation 均失败关闭。mixed/custom 只有在八个 locator 
 Controller 安装冻结的 `window.__DaoyuanWorkshopRuntime__`，将 host 生命周期与
 `characters` 收拢到同一个内部 singleton，并另装只暴露 `images` 的冻结
 `window.DaoyuanWorkshopAPI`。两个旧全局 `window.workshop` 与 `window.DaoYuanWorkshop`
-不保留。Character 名称和图片只从当前角色有效 Workshop managed Worldbook、binding 与
-ledger 读取；名称和图片在写入 ledger 前必须与签名 ReleaseDocument、manifest Blob 精确
-绑定，相同 release 只有在既有 ledger 元数据完整一致时才可免传 artifact。
+不保留。公共图片索引从当前角色有效 Workshop managed Worldbook、binding 与 ledger 读取所有
+enabled Worldbook/Character：普通 Worldbook 映射为 `sect`，Character 映射为 `character`，
+exact Image 原样注册；同名跨类型冲突导致整次刷新失败关闭。随机候选则独立筛选 Character，普通
+Worldbook 即使有图片也不会进入 rand。Image URL 在写入 ledger 前必须与签名 ReleaseDocument、
+manifest Blob 精确绑定，相同 release 只有在既有 ledger 元数据完整一致时才可免传 artifact。
 `randLegacy()` 以 `coreVersion + chatId + lastMessageId + 候选快照` 确定八项唯一
 tuple；generated EJS 已通过本地执行 fixture，真实 SillyTavern Prompt Inspector 回读仍是
 Scripts 发布前证据。

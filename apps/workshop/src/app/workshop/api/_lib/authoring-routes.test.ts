@@ -13,8 +13,6 @@ import * as diffRoute from '../drafts/[draftId]/diff/route';
 import * as entriesRoute from '../drafts/[draftId]/entries/route';
 import * as entryRoute from '../drafts/[draftId]/entries/[entryId]/route';
 import * as conversionRoute from '../drafts/[draftId]/entries/[entryId]/conversion/route';
-import * as portraitVariantsRoute from '../drafts/[draftId]/entries/[entryId]/portrait-variants/route';
-import * as portraitVariantRoute from '../drafts/[draftId]/entries/[entryId]/portrait-variants/[variantId]/route';
 import * as entryOrderRoute from '../drafts/[draftId]/entry-order/route';
 import * as readmeRoute from '../drafts/[draftId]/readme/route';
 import * as relationsRoute from '../drafts/[draftId]/relations/route';
@@ -38,8 +36,6 @@ const routes = [
   entriesRoute,
   entryRoute,
   conversionRoute,
-  portraitVariantsRoute,
-  portraitVariantRoute,
   entryOrderRoute,
   readmeRoute,
   relationsRoute,
@@ -75,8 +71,6 @@ describe('Workshop authoring Route Handler wiring', () => {
     expect(entryRoute.DELETE).toEqual(expect.any(Function));
     expect(conversionRoute.POST).toEqual(expect.any(Function));
     expect(entryOrderRoute.PUT).toEqual(expect.any(Function));
-    expect(portraitVariantsRoute.POST).toEqual(expect.any(Function));
-    expect(portraitVariantRoute.DELETE).toEqual(expect.any(Function));
     expect(rejectedRevisionRoute.POST).toEqual(expect.any(Function));
   });
 

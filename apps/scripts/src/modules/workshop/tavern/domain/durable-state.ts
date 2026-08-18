@@ -1,14 +1,10 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernInstallationSummarySchemaV1,
-  workshopTavernRegistryIdentitySchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernWorldbookEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import {
-  workshopDymodDisplayLabelSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -29,8 +25,6 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
   (value) => value === value.toLowerCase(),
   'Expected a lowercase UUIDv4',
 );
-const lowercaseSha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
-const boundedIdentifierSchema = z.string().min(1).max(256);
 const boundedCharacterIdSchema = z.string()
   .min(1)
   .max(1_024)
@@ -43,45 +37,6 @@ export const workshopTavernCharacterBindingDataSchemaV1 = z.strictObject({
   kind: z.literal('character-binding'),
   installationId: lowercaseUuidV4Schema,
   characterId: boundedCharacterIdSchema,
-});
-
-export const workshopTavernLedgerEntryInventorySchemaV1 = z.strictObject({
-  entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
-  regexId: lowercaseUuidV4Schema.optional(),
-  displayName: workshopDymodDisplayLabelSchemaV1.optional(),
-}).superRefine((entry, context) => {
-  if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['regexId'],
-      message: 'Only Regex inventory entries carry regexId',
-    });
-  }
-  if (entry.kind !== 'character' && entry.displayName !== undefined) {
-    context.addIssue({
-      code: 'custom',
-      path: ['displayName'],
-      message: 'Only Character inventory entries carry displayName',
-    });
-  }
-});
-
-export const workshopTavernLedgerPackageSchemaV1 = z.strictObject({
-  packageId: boundedIdentifierSchema,
-  version: boundedIdentifierSchema,
-  artifactSha256: lowercaseSha256Schema,
-  releaseDocumentSha256: lowercaseSha256Schema,
-  entries: z.array(workshopTavernLedgerEntryInventorySchemaV1).max(4_096),
-});
-
-export const workshopTavernInstallationLedgerDataSchemaV1 = z.strictObject({
-  kind: z.literal('installation-ledger'),
-  installationId: lowercaseUuidV4Schema,
-  revision: z.number().int().positive().safe(),
-  registry: workshopTavernRegistryIdentitySchemaV1,
-  planHash: lowercaseSha256Schema,
-  packages: z.array(workshopTavernLedgerPackageSchemaV1).max(256),
 });
 
 export const workshopTavernInstallationLedgerDataSchemaV2 = z.strictObject({
@@ -98,10 +53,6 @@ const bindingEnvelopeSchemaV1 = createEnvelopeSchema(
   WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION,
   workshopTavernCharacterBindingDataSchemaV1,
 );
-const ledgerEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  workshopTavernInstallationLedgerDataSchemaV1,
-);
 const ledgerEnvelopeSchemaV2 = createEnvelopeSchema(
   WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
   workshopTavernInstallationLedgerDataSchemaV2,
@@ -117,23 +68,8 @@ export const workshopTavernCharacterBindingCodec = createVersionedEnvelopeCodec(
 export const workshopTavernInstallationLedgerCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
   dataSchema: workshopTavernInstallationLedgerDataSchemaV2,
-  persistedSchema: z.union([ledgerEnvelopeSchemaV1, ledgerEnvelopeSchemaV2]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        packages: persisted.data.packages.map((pkg) => ({
-          ...pkg,
-          imageAssets: null,
-          entries: pkg.entries.map((entry) => entry.kind === 'character'
-            ? {
-                ...entry,
-                displayName: entry.displayName ?? null,
-                images: null,
-              }
-            : entry),
-        })),
-      }
-    : persisted.data,
+  persistedSchema: ledgerEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<

@@ -24,7 +24,7 @@ import {
   packageVersionSchema,
   regexEntrySchemaV1,
   semverRangeSchema,
-  worldbookEntrySchemaV1,
+  worldbookEntitySchemaV1,
   type DraftEntryV1,
 } from '@/modules/content/domain';
 
@@ -40,7 +40,7 @@ export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 const submissionEntrySchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worldbook'),
-    content: worldbookEntrySchemaV1,
+    content: worldbookEntitySchemaV1,
   }),
   z.strictObject({
     type: z.literal('character'),
@@ -236,7 +236,7 @@ function normalizeRecursionDelay(
 
 function normalizeWorldbook(entry: Extract<DraftEntryV1, {
   type: 'worldbook';
-}>['content']): unknown {
+}>['content']['worldbook']): unknown {
   return {
     ...entry,
     insertion_order: normalizeInteger(entry.insertion_order),
@@ -259,18 +259,16 @@ function normalizeWorldbook(entry: Extract<DraftEntryV1, {
 }
 
 function normalizeEntry(entry: DraftEntryV1): unknown {
-  if (entry.type === 'worldbook') {
-    return { type: entry.type, content: normalizeWorldbook(entry.content) };
-  }
-  if (entry.type === 'character') {
+  if (entry.type !== 'regex') {
     return {
       type: entry.type,
       content: {
         ...entry.content,
         worldbook: normalizeWorldbook(entry.content.worldbook),
-        ...(entry.content.portrait === null
-          ? { portrait: undefined }
-          : { portrait: entry.content.portrait }),
+        images: entry.content.images.map(({ comment, ...image }) => ({
+          ...image,
+          ...(comment === undefined || comment.length === 0 ? {} : { comment }),
+        })),
       },
     };
   }

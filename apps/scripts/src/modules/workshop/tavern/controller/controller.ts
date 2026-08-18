@@ -17,7 +17,6 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopImageSchemaV2,
   type WorkshopImageV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-images';
 
@@ -314,20 +313,14 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
     pkg.packageId,
     pkg,
   ]));
-  const entries = new Map<string, Readonly<{
+  type LocatedInventoryEntry = WorkshopTavernInstallationLedger[
+    'packages'
+  ][number]['entries'][number] & Readonly<{
     packageId: string;
     version: string;
     artifactSha256: string;
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-    regexId?: string;
-    displayName?: string | null;
-    images?: readonly Readonly<{
-      assetId: string;
-      theme: string;
-      comment?: string;
-    }>[] | null;
-  }>>();
+  }>;
+  const entries = new Map<string, LocatedInventoryEntry>();
   let duplicate = releases.size !== ledger.packages.length;
   for (const pkg of ledger.packages) {
     for (const entry of pkg.entries) {
@@ -431,17 +424,18 @@ function validateExistingInventory(
     && [...entries.keys()].every((key) => observed.has(key));
 }
 
-export type WorkshopTavernRuntimeCharacter = Readonly<{
+export type WorkshopTavernRuntimeEntity = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
+  kind: 'worldbook' | 'character';
   displayName: string;
   images: readonly WorkshopImageV2[];
 }>;
 
-export async function readWorkshopTavernRuntimeCharacters(
+export async function readWorkshopTavernRuntimeEntities(
   adapter: WorkshopTavernAdapter,
-): Promise<readonly WorkshopTavernRuntimeCharacter[]> {
+): Promise<readonly WorkshopTavernRuntimeEntity[]> {
   const scan = await adapter.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   const managed = ownership.blocked ? null : ownership.managed;
@@ -469,47 +463,29 @@ export async function readWorkshopTavernRuntimeCharacters(
   if (!validateExistingInventory(state, managed)) return Object.freeze([]);
 
   const { entries } = inventoryMaps(managed.ledger);
-  const characters: WorkshopTavernRuntimeCharacter[] = [];
+  const entities: WorkshopTavernRuntimeEntity[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
-    if (!identity || identity.kind !== 'character') continue;
+    if (!identity) continue;
     const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
-    const pkg = managed.ledger.packages.find(
-      ({ packageId }) => packageId === identity.packageId,
-    );
     if (
-      inventory?.kind !== 'character'
-      || typeof inventory.displayName !== 'string'
-      || inventory.images === undefined
-      || inventory.images === null
-      || pkg === undefined
-      || pkg.imageAssets === null
+      inventory === undefined
+      || inventory.kind === 'regex'
+      || inventory.kind !== identity.kind
     ) {
-      throw new TypeError('Workshop Character image inventory is unavailable');
+      throw new TypeError('Workshop entity image inventory is unavailable');
     }
-    const imageAssets = pkg.imageAssets;
-    const images = inventory.images.map((image) => {
-      const url = imageAssets[image.assetId];
-      if (url === undefined) {
-        throw new TypeError('Workshop Character image asset is unavailable');
-      }
-      return Object.freeze(workshopImageSchemaV2.parse({
-        url,
-        theme: image.theme,
-        tags: [],
-        ...(image.comment === undefined ? {} : { comment: image.comment }),
-      }));
-    });
-    characters.push(Object.freeze({
+    entities.push(Object.freeze({
       packageId: identity.packageId,
       version: identity.version,
       entryId: identity.entryId,
+      kind: inventory.kind,
       displayName: inventory.displayName,
-      images: Object.freeze(images),
+      images: Object.freeze([...inventory.images]),
     }));
   }
-  return Object.freeze(characters.sort((left, right) => (
+  return Object.freeze(entities.sort((left, right) => (
     left.packageId < right.packageId ? -1
       : left.packageId > right.packageId ? 1
         : left.version < right.version ? -1
@@ -621,14 +597,16 @@ function planEntryIdentities(
     for (const entry of pkg.entries) {
       const key = entryKey(pkg.release.packageId, entry.entryId);
       if (identities.has(key)) throw new TypeError('Plan entry inventory is duplicated');
-      identities.set(key, {
+      const identity = {
         packageId: pkg.release.packageId,
         version: pkg.release.version,
         artifactSha256: pkg.release.artifact.sha256,
         entryId: entry.entryId,
         kind: entry.kind,
-        ...(entry.regexId === undefined ? {} : { regexId: entry.regexId }),
-      });
+      };
+      identities.set(key, entry.kind === 'regex'
+        ? { ...identity, regexId: entry.regexId }
+        : identity);
     }
   }
   return identities;
@@ -775,20 +753,20 @@ function assertArtifactSet(
       entry.entryId,
       entry,
     ]) ?? []);
-    const characterNamesReusable = pkg.entries.every((entry) => {
-      if (entry.kind !== 'character') return true;
+    const entryInventoryReusable = pkg.entries.every((entry) => {
       const existing = installedEntries.get(entry.entryId);
-      return existing?.kind === 'character'
+      if (existing?.kind !== entry.kind) return false;
+      if (entry.kind === 'regex') {
+        return existing.kind === 'regex' && existing.regexId === entry.regexId;
+      }
+      return existing.kind !== 'regex'
         && existing.displayName === entry.displayName
-        && existing.images !== null
         && sameJson(existing.images, entry.images);
     });
     const unchanged = installed !== undefined
       && installed.artifactSha256 === pkg.release.artifact.sha256
       && installed.releaseDocumentSha256 === pkg.release.releaseDocumentSha256
-      && installed.imageAssets !== null
-      && sameJson(installed.imageAssets, pkg.imageAssets)
-      && characterNamesReusable;
+      && entryInventoryReusable;
     const transfer = transfers.get(key);
     if (!unchanged && (!transfer || !sameRelease(transfer.release, pkg.release))) {
       throw new TypeError('Changed release is missing verified artifact bytes');
@@ -832,16 +810,18 @@ function buildLedger(
       version: pkg.release.version,
       artifactSha256: pkg.release.artifact.sha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
-      imageAssets: pkg.imageAssets,
-      entries: pkg.entries.map((entry) => ({
-        entryId: entry.entryId,
-        kind: entry.kind,
-        ...(entry.regexId === undefined ? {} : { regexId: entry.regexId }),
-        ...(entry.displayName === undefined
-          ? {}
-          : { displayName: entry.displayName }),
-        ...(entry.images === undefined ? {} : { images: entry.images }),
-      })),
+      entries: pkg.entries.map((entry) => entry.kind === 'regex'
+        ? {
+            entryId: entry.entryId,
+            kind: entry.kind,
+            regexId: entry.regexId,
+          }
+        : {
+            entryId: entry.entryId,
+            kind: entry.kind,
+            displayName: entry.displayName,
+            images: entry.images,
+          }),
     })),
   };
 }

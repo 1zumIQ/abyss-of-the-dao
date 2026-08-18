@@ -687,73 +687,66 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 角色与肖像 ---- */
-.c-entries-character {
+/* ---- 世界书实体与图片 ---- */
+.c-entries-entity,
+.c-entries-images {
   display: grid;
   gap: var(--space-5);
 }
 
-.c-entries-portraits {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.c-entries-portraits__head {
+.c-entries-images__head,
+.c-entries-image__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.c-entries-portraits__head h4,
+.c-entries-images__head h4,
+.c-entries-image__head h5,
 .c-entries-subheading h4 {
   margin: 0;
   font-size: var(--text-md);
   font-weight: 600;
 }
 
-.c-entries-subheading {
-  margin-bottom: var(--space-3);
+.c-entries-images__head p,
+.c-entries-images__empty {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
-.c-entries-variants {
+.c-entries-images__list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.c-entries-variant {
+.c-entries-image {
   display: grid;
-  align-items: end;
-  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
 }
 
-.c-entries-variant__image,
-.c-entries-variant__name {
-  min-width: 0;
-}
-
-.c-entries-variant__advanced {
-  grid-column: 1 / -1;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-entries-variant__advanced > summary {
-  min-height: 2rem;
-  cursor: pointer;
-}
-
-.c-entries-variant__id {
+.c-entries-image__actions {
   display: flex;
-  margin: var(--space-1) 0 0;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  overflow-wrap: anywhere;
+  gap: var(--space-3);
+}
+
+.c-entries-image__grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-entries-subheading {
+  margin-bottom: var(--space-3);
 }
 
 /* ---- 图片选择器 ---- */
@@ -946,7 +939,8 @@
     padding: var(--space-4);
   }
 
-  .c-entries-character {
+  .c-entries-entity,
+  .c-entries-images {
     gap: var(--space-4);
   }
 
@@ -1016,13 +1010,10 @@
     justify-self: start;
   }
 
-  /* 备用肖像行:图片独占一行,名称与删除按钮同行,避免三行竖向堆叠。 */
-  .c-entries-variant {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .c-entries-variant__image {
-    grid-column: 1 / -1;
+  .c-entries-images__head,
+  .c-entries-image__head {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
 }
@@ -1039,6 +1030,10 @@
 
   .c-entries-trigger-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-entries-image__grid {
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
   }
 }
 
@@ -1057,7 +1052,4 @@
     scrollbar-width: thin;
   }
 
-  .c-entries-variant {
-    grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) auto;
-  }
 }

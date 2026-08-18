@@ -7,7 +7,6 @@ import {
   draftEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
-  variantIdSchema,
   type AuthoringDraftDataV1,
   type DraftEntryV1,
 } from '@/modules/content/domain';
@@ -42,23 +41,12 @@ export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-const convertDraftEntryDataSchemaV1 = z.discriminatedUnion('targetType', [
-  z.object({
-    ...draftMutationAddressSchemaV1.shape,
-    entryId: entryIdSchema,
-    targetType: z.literal('worldbook'),
-  }),
-  z.object({
-    ...draftMutationAddressSchemaV1.shape,
-    entryId: entryIdSchema,
-    targetType: z.literal('character'),
-    displayName: displayLabelSchema,
-  }),
-]);
-
 export const convertDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  convertDraftEntryDataSchemaV1,
+  draftMutationAddressSchemaV1.extend({
+    entryId: entryIdSchema,
+    targetType: z.enum(['worldbook', 'character']),
+  }),
 );
 
 export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
@@ -74,29 +62,8 @@ export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export const createPortraitVariantCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
-    entryId: entryIdSchema,
-    label: displayLabelSchema,
-  }),
-);
-
-export const deletePortraitVariantCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  draftMutationAddressSchemaV1.extend({
-    entryId: entryIdSchema,
-    variantId: variantIdSchema,
-  }),
-);
-
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
-});
-
-export const createdPortraitVariantSchemaV1 = savedAuthoringDraftSchemaV1.extend({
-  entryId: entryIdSchema,
-  variantId: variantIdSchema,
 });
 
 export type CreateDraftEntryCommandV1 = z.infer<typeof createDraftEntryCommandSchemaV1>;
@@ -104,19 +71,11 @@ export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSc
 export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
 export type ReorderDraftEntriesCommandV1 = z.infer<typeof reorderDraftEntriesCommandSchemaV1>;
-export type CreatePortraitVariantCommandV1 = z.infer<
-  typeof createPortraitVariantCommandSchemaV1
->;
-export type DeletePortraitVariantCommandV1 = z.infer<
-  typeof deletePortraitVariantCommandSchemaV1
->;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
-export type CreatedPortraitVariant = z.infer<typeof createdPortraitVariantSchemaV1>;
 
 export type DraftEntryIdentityFactory = Readonly<{
   entryId: () => string;
   regexId: () => string;
-  variantId: () => string;
 }>;
 
 function blankWorldbook(localId: number, label: string) {
@@ -171,7 +130,7 @@ function blankWorldbook(localId: number, label: string) {
 function nextWorldbookLocalId(draft: AuthoringDraftDataV1): number {
   const ids = Object.values(draft.entries).flatMap((entry) => {
     if (entry.type === 'regex') return [];
-    return [entry.type === 'character' ? entry.content.worldbook.id : entry.content.id];
+    return [entry.content.worldbook.id];
   });
   return ids.length === 0 ? 0 : Math.max(...ids) + 1;
 }
@@ -190,18 +149,15 @@ export function createDraftEntry(
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
   }
   const localId = nextWorldbookLocalId(current);
-  const entry: DraftEntryV1 = input.type === 'worldbook'
-    ? { type: 'worldbook', content: blankWorldbook(localId, input.label) }
-    : input.type === 'character'
-      ? {
-        type: 'character',
-        content: {
-          displayName: input.label,
-          worldbook: blankWorldbook(localId, input.label),
-          portrait: null,
-          portraitVariants: [],
-        },
-      }
+  const entry: DraftEntryV1 = input.type !== 'regex'
+    ? {
+      type: input.type,
+      content: {
+        displayName: input.label,
+        worldbook: blankWorldbook(localId, input.label),
+        images: [],
+      },
+    }
       : {
         type: 'regex',
         content: {
@@ -252,14 +208,6 @@ export function updateDraftEntry(
   if (
     previousIdentity.type !== nextIdentity.type
     || previousIdentity.localId !== nextIdentity.localId
-    || (
-      currentEntry.type === 'character'
-      && nextEntry.type === 'character'
-      && (
-        previousIdentity.variantIds.length !== nextIdentity.variantIds.length
-        || previousIdentity.variantIds.some((id, index) => id !== nextIdentity.variantIds[index])
-      )
-    )
   ) {
     throw new WorkshopAuthoringError(
       'ENTRY_IDENTITY_CHANGED',
@@ -275,10 +223,7 @@ export function updateDraftEntry(
 export function convertDraftEntry(
   current: AuthoringDraftDataV1,
   entryId: string,
-  conversion: Readonly<
-    | { targetType: 'worldbook' }
-    | { targetType: 'character'; displayName: string }
-  >,
+  conversion: Readonly<{ targetType: 'worldbook' | 'character' }>,
 ): AuthoringDraftDataV1 {
   const entry = current.entries[entryId];
   if (!entry) {
@@ -291,35 +236,10 @@ export function convertDraftEntry(
     );
   }
 
-  let converted: DraftEntryV1;
-  if (conversion.targetType === 'character') {
-    if (entry.type !== 'worldbook') {
-      throw new WorkshopAuthoringError(
-        'ENTRY_CONVERSION_INVALID',
-        'Character conversion requires a Worldbook source entry',
-      );
-    }
-    converted = {
-      type: 'character',
-      content: {
-        displayName: conversion.displayName,
-        worldbook: entry.content,
-        portrait: null,
-        portraitVariants: [],
-      },
-    };
-  } else {
-    if (entry.type !== 'character') {
-      throw new WorkshopAuthoringError(
-        'ENTRY_CONVERSION_INVALID',
-        'Worldbook conversion requires a Character source entry',
-      );
-    }
-    converted = {
-      type: 'worldbook',
-      content: entry.content.worldbook,
-    };
-  }
+  const converted: DraftEntryV1 = {
+    type: conversion.targetType,
+    content: entry.content,
+  };
 
   return withValidatedDraft({
     ...current,
@@ -366,66 +286,4 @@ export function reorderDraftEntries(
     );
   }
   return result.data;
-}
-
-export function createPortraitVariant(
-  current: AuthoringDraftDataV1,
-  entryId: string,
-  label: string,
-  identities: DraftEntryIdentityFactory,
-): Readonly<{ draft: AuthoringDraftDataV1; variantId: string }> {
-  const entry = current.entries[entryId];
-  if (!entry || entry.type !== 'character') {
-    throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Character entry does not exist');
-  }
-  const variantId = variantIdSchema.parse(identities.variantId());
-  return Object.freeze({
-    variantId,
-    draft: withValidatedDraft({
-      ...current,
-      entries: {
-        ...current.entries,
-        [entryId]: {
-          ...entry,
-          content: {
-            ...entry.content,
-            portraitVariants: [
-              ...entry.content.portraitVariants,
-              { id: variantId, label, image: null },
-            ],
-          },
-        },
-      },
-    }),
-  });
-}
-
-export function deletePortraitVariant(
-  current: AuthoringDraftDataV1,
-  entryId: string,
-  variantId: string,
-): AuthoringDraftDataV1 {
-  const entry = current.entries[entryId];
-  if (!entry || entry.type !== 'character') {
-    throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Character entry does not exist');
-  }
-  if (!entry.content.portraitVariants.some(({ id }) => id === variantId)) {
-    throw new WorkshopAuthoringError(
-      'PORTRAIT_VARIANT_NOT_FOUND',
-      'The Character portrait variant does not exist',
-    );
-  }
-  return withValidatedDraft({
-    ...current,
-    entries: {
-      ...current.entries,
-      [entryId]: {
-        ...entry,
-        content: {
-          ...entry.content,
-          portraitVariants: entry.content.portraitVariants.filter(({ id }) => id !== variantId),
-        },
-      },
-    },
-  });
 }

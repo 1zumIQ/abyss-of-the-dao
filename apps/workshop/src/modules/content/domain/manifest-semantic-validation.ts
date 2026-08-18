@@ -1,7 +1,10 @@
 import {
-  characterEntrySchemaV1,
+  workshopDymodCharacterEntrySchemaV1,
+  workshopDymodWorldbookEntitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+
+import {
   regexEntrySchemaV1,
-  worldbookEntrySchemaV1,
   type WorldbookEntryV1,
 } from './entries';
 import {
@@ -204,6 +207,13 @@ export function validateManifestSemanticsV1(
   const regexEntryIds: string[] = [];
   const worldbookNumericIds = new Set<number>();
   const regexUuids = new Set<string>();
+  const blobsById = new Map(payload.blobs.map((blob) => [blob.blobId, blob]));
+  const assetIdByUrl = new Map(Object.entries(payload.assets).flatMap(
+    ([assetId, asset]) => {
+      const blob = blobsById.get(asset.blobId);
+      return blob === undefined ? [] : [[blob.url, assetId] as const];
+    },
+  ));
 
   for (const [entryId, index] of Object.entries(payload.entries)) {
     if (entryIdFromPath(index.path) !== entryId) {
@@ -256,58 +266,34 @@ export function validateManifestSemanticsV1(
     }
 
     worldbookEntryIds.push(entryId);
-    let worldbook: WorldbookEntryV1;
-    if (index.type === 'character') {
-      const parsedCharacter = characterEntrySchemaV1.safeParse(rawDocument);
-      if (!parsedCharacter.success) {
-        for (const issue of parsedCharacter.error.issues) {
-          addIssue(
-            'entry_content_invalid',
-            ['entries', entryId, ...normalizeIssuePath(issue.path)],
-            issue.message,
-          );
-        }
-        continue;
+    const entrySchema = index.type === 'character'
+      ? workshopDymodCharacterEntrySchemaV1
+      : workshopDymodWorldbookEntitySchemaV1;
+    const parsedEntity = entrySchema.safeParse(rawDocument);
+    if (!parsedEntity.success) {
+      for (const issue of parsedEntity.error.issues) {
+        addIssue(
+          'entry_content_invalid',
+          ['entries', entryId, ...normalizeIssuePath(issue.path)],
+          issue.message,
+        );
       }
-      worldbook = parsedCharacter.data.worldbook;
-      const referencedAssets = [
-        ...(parsedCharacter.data.portrait === undefined ? [] : [{
-          assetId: parsedCharacter.data.portrait,
-          path: ['entries', entryId, 'portrait'] as const,
-        }]),
-        ...parsedCharacter.data.portraitVariants.map((variant, index) => ({
-          assetId: variant.image,
-          path: ['entries', entryId, 'portraitVariants', index, 'image'] as const,
-        })),
-      ];
-      for (const reference of referencedAssets) {
-        const { assetId } = reference;
-        if (!(assetId in payload.assets)) {
-          addIssue(
-            'asset_reference_missing',
-            reference.path,
-            `Character references unknown asset ${assetId}`,
-          );
-        }
+      continue;
+    }
+    const worldbook: WorldbookEntryV1 = parsedEntity.data.worldbook;
+    for (const [imageIndex, image] of parsedEntity.data.images.entries()) {
+      if (!assetIdByUrl.has(image.url)) {
+        addIssue(
+          'asset_reference_missing',
+          ['entries', entryId, 'images', imageIndex, 'url'],
+          'Entry image URL must resolve to an asset declared by this manifest',
+        );
       }
-    } else {
-      const parsedEntry = worldbookEntrySchemaV1.safeParse(rawDocument);
-      if (!parsedEntry.success) {
-        for (const issue of parsedEntry.error.issues) {
-          addIssue(
-            'entry_content_invalid',
-            ['entries', entryId, ...normalizeIssuePath(issue.path)],
-            issue.message,
-          );
-        }
-        continue;
-      }
-      worldbook = parsedEntry.data;
     }
     if (worldbookNumericIds.has(worldbook.id)) {
       addIssue(
         'entry_id_duplicate',
-        ['entries', entryId, ...(index.type === 'character' ? ['worldbook', 'id'] : ['id'])],
+        ['entries', entryId, 'worldbook', 'id'],
         'Worldbook numeric IDs must be unique across Worldbook and Character entries',
       );
     }

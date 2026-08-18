@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
@@ -98,9 +98,9 @@ function regexSource(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
-function releaseDocument(): ReleaseDocumentWireV1 {
-  return releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+function releaseDocument(): ReleaseDocumentWireV2 {
+  return releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
     package: {
       type: 'dlc',
       id: PACKAGE_ID,
@@ -120,7 +120,11 @@ function releaseDocument(): ReleaseDocumentWireV1 {
       [WORLDBOOK_ENTRY_ID]: {
         type: 'worldbook',
         defaultEnabled: true,
-        content: worldbookSource(),
+        content: {
+          displayName: 'Worldbook metadata stays outside the card entry',
+          worldbook: worldbookSource(),
+          images: [],
+        },
       },
       [CHARACTER_ENTRY_ID]: {
         type: 'character',
@@ -132,7 +136,7 @@ function releaseDocument(): ReleaseDocumentWireV1 {
             comment: 'Character release title',
             content: 'Original character body',
           }),
-          portraitVariants: [],
+          images: [],
         },
       },
       [REGEX_ENTRY_ID]: {

@@ -30,7 +30,7 @@ import {
 } from '../domain';
 import {
   WorkshopTavernController,
-  readWorkshopTavernRuntimeCharacters,
+  readWorkshopTavernRuntimeEntities,
 } from './controller';
 
 const channelId = 'channel_0123456789';
@@ -40,7 +40,6 @@ const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 const indexSha256 = 'c'.repeat(64);
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
-const assetId = 'asset_018f0f24-7b6c-7a11-8bc4-121212121212';
 const imageUrl = 'https://images.example/portrait.webp';
 const packageId = 'mod:publisher.example';
 const upgradedArtifactSha256 = 'd'.repeat(64);
@@ -341,11 +340,12 @@ function plan(
         },
         releaseDocumentSha256: documentSha256,
       },
-      imageAssets: {},
       entries: [{
         entryId,
         kind: 'worldbook',
         enabled,
+        displayName: '示例世界书',
+        images: [],
       }],
     }],
     worldbookEntries: [{
@@ -387,9 +387,8 @@ function characterPlan(
     kind: 'character',
     enabled: true,
     displayName,
-    images: [{ assetId, theme: 'default' }],
+    images: [{ url: imageUrl, theme: 'default', tags: [] }],
   };
-  selectedPlan.packages[0].imageAssets = { [assetId]: imageUrl };
   selectedPlan.worldbookEntries[0] = {
     ...selectedPlan.worldbookEntries[0],
     identity: {
@@ -751,18 +750,19 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.state.worldbooks).toHaveLength(1);
   });
 
-  it('reads enabled Character images only from valid current ownership', async () => {
+  it('reads enabled entity images only from valid current ownership', async () => {
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     const selectedPlan = characterPlan(snapshot.snapshotId);
     await apply(harness, selectedPlan, 'action_apply_character_01');
 
-    expect(await readWorkshopTavernRuntimeCharacters(adapter))
+    expect(await readWorkshopTavernRuntimeEntities(adapter))
       .toEqual([{
         packageId,
         version: '1.0.0',
         entryId,
+        kind: 'character',
         displayName: '林雪',
         images: [{ url: imageUrl, theme: 'default', tags: [] }],
       }]);
@@ -791,13 +791,6 @@ describe('Workshop Tavern controller', () => {
       ({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
     );
     const ledger = managedLedger(adapter);
-    const oldLedger = {
-      ...ledger,
-      packages: ledger.packages.map(({ imageAssets: _imageAssets, ...pkg }) => ({
-        ...pkg,
-        entries: pkg.entries.map(({ images: _images, ...item }) => item),
-      })),
-    };
     adapter.state = {
       ...adapter.state,
       worldbooks: [{
@@ -809,7 +802,7 @@ describe('Workshop Tavern controller', () => {
                 extra: {
                   [WORKSHOP_TAVERN_EXTRA_KEY]: {
                     schemaVersion: 1,
-                    data: oldLedger,
+                    data: ledger,
                   },
                 },
               }
@@ -818,8 +811,8 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    await expect(readWorkshopTavernRuntimeCharacters(adapter)).rejects.toThrow(
-      'Workshop Character image inventory is unavailable',
+    await expect(readWorkshopTavernRuntimeEntities(adapter)).resolves.toEqual(
+      [],
     );
     const oldLedgerSnapshot = await capture(harness);
     const reverifiedPlan = characterPlan(oldLedgerSnapshot.snapshotId);
@@ -835,11 +828,6 @@ describe('Workshop Tavern controller', () => {
       code: 'verification-failed',
       partial: false,
     });
-    await expect(prepare(
-      harness,
-      reverifiedPlan,
-      [artifactTransfer(reverifiedPlan)],
-    )).resolves.toMatchObject({ type: 'prepared' });
   });
 
   it('changes an exact primary switch without rewriting uncontrolled content', async () => {

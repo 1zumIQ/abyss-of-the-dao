@@ -89,7 +89,11 @@ export function createReviewTestDraft(): AuthoringDraftDataV1 {
     entries: {
       [reviewTestIds.entryId]: {
         type: 'worldbook',
-        content: validWorldbook(),
+      content: {
+        displayName: 'Snow',
+        worldbook: validWorldbook(),
+        images: [],
+      },
       },
     },
     ordering: {

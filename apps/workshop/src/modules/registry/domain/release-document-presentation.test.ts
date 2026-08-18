@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { releaseDocumentWireSchemaV1 } from './release-document';
+import { releaseDocumentWireSchemaV2 } from './release-document';
 import {
   consumerReleaseAssetPageCodec,
   consumerReleaseContentCodec,
@@ -50,6 +50,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       mediaType: 'image/webp',
       width: 64,
       height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     }];
   }));
   const dependencies = Object.fromEntries([
@@ -59,8 +60,8 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       '^1.0.0',
     ]),
   ]);
-  const document = releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+  const document = releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
     package: {
       type: 'dlc',
       id: packageId,
@@ -295,7 +296,7 @@ describe('consumer ReleaseDocument presentation', () => {
       consumerReleaseAssetPageCodec.encode(secondAssetPage),
     ).data).toEqual(secondAssetPage);
 
-    const detailDocument = releaseDocumentWireSchemaV1.parse({
+    const detailDocument = releaseDocumentWireSchemaV2.parse({
       ...current.document,
       entries: {
         ...current.document.entries,
@@ -336,7 +337,7 @@ describe('consumer ReleaseDocument presentation', () => {
       `  --private-token: "${'界'.repeat(30_000)}";`,
       '}',
     ].join('\n');
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = releaseDocumentWireSchemaV2.parse({
       ...current.document,
       ordering: {
         ...current.document.ordering,
@@ -404,13 +405,22 @@ describe('consumer ReleaseDocument presentation', () => {
     const worldbookEntryId = entryId(1);
     const characterEntryId = entryId(2);
     const regexEntryId = entryId(3);
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = releaseDocumentWireSchemaV2.parse({
       ...current.document,
       entries: {
         [worldbookEntryId]: {
           type: 'worldbook',
           defaultEnabled: true,
-          content: worldbookContent(11, '界'.repeat(30_000)),
+          content: {
+            displayName: '完整世界书',
+            worldbook: worldbookContent(11, '界'.repeat(30_000)),
+            images: [{
+              url: 'https://workshop-content.example/worldbook.webp',
+              theme: 'default',
+              tags: ['worldbook'],
+              comment: '世界书封面',
+            }],
+          },
         },
         [characterEntryId]: {
           type: 'character',
@@ -418,7 +428,11 @@ describe('consumer ReleaseDocument presentation', () => {
           content: {
             displayName: '完整角色',
             worldbook: worldbookContent(12, 'Character injection body'),
-            portraitVariants: [],
+            images: [{
+              url: 'https://workshop-content.example/character.webp',
+              theme: 'night',
+              tags: ['character'],
+            }],
           },
         },
         [regexEntryId]: {
@@ -483,15 +497,19 @@ describe('consumer ReleaseDocument presentation', () => {
 
     expect(pageCounts.get(worldbookEntryId)).toBeGreaterThan(1);
     expect(decoded.get(worldbookEntryId)).toEqual(expect.objectContaining({
-      secondary_keys: ['secondary scope'],
-      insertion_order: 100,
-      position: 'before_char',
-      extensions: expect.objectContaining({
-        depth: 4,
-        match_character_description: true,
-        match_character_depth_prompt: true,
-        triggers: ['normal', 'continue'],
+      displayName: '完整世界书',
+      worldbook: expect.objectContaining({
+        secondary_keys: ['secondary scope'],
+        insertion_order: 100,
+        position: 'before_char',
+        extensions: expect.objectContaining({
+          depth: 4,
+          match_character_description: true,
+          match_character_depth_prompt: true,
+          triggers: ['normal', 'continue'],
+        }),
       }),
+      images: [expect.objectContaining({ theme: 'default', tags: ['worldbook'] })],
     }));
     expect(decoded.get(characterEntryId)).toEqual(expect.objectContaining({
       displayName: '完整角色',
@@ -499,7 +517,7 @@ describe('consumer ReleaseDocument presentation', () => {
         content: 'Character injection body',
         extensions: expect.any(Object),
       }),
-      portraitVariants: [],
+      images: [expect.objectContaining({ theme: 'night', tags: ['character'] })],
     }));
     expect(decoded.get(regexEntryId)).toEqual(expect.objectContaining({
       findRegex: '/scope/gi',
@@ -540,7 +558,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('keeps text cursors on Unicode scalar boundaries', () => {
     const current = fixture();
     const source = `${'a'.repeat(65_535)}🧭tail`;
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = releaseDocumentWireSchemaV2.parse({
       ...current.document,
       readme: source,
     });

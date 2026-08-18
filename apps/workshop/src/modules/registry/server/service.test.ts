@@ -145,7 +145,16 @@ function releaseContent(version: string) {
     summary: `Release ${version}`,
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
-    entries: { [entryId]: { type: 'worldbook', content: worldbookEntry() } },
+    entries: {
+      [entryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: `Snow ${version}`,
+          worldbook: worldbookEntry(),
+          images: [],
+        },
+      },
+    },
     ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
     readme: '# Snow\n',
     styles: {},

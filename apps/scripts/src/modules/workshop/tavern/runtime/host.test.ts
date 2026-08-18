@@ -16,7 +16,7 @@ import {
   type DaoyuanWorkshopRuntime,
 } from './contracts';
 import * as workshopController from '../controller';
-import type { WorkshopRuntimeCharacter } from './characters';
+import type { WorkshopRuntimeEntity } from './characters';
 import { installWorkshopTavernHost } from './host';
 
 const buttonId = 'daoyuan-workshop-open-button';
@@ -104,11 +104,12 @@ function registration(releaseId: string) {
 function runtimeCharacter(
   displayName: string,
   suffix: string,
-): WorkshopRuntimeCharacter {
+): WorkshopRuntimeEntity {
   return {
     packageId: `mod:host-${suffix}`,
     version: '1.0.0',
     entryId: `entry-${suffix}`,
+    kind: 'character',
     displayName,
     images: [{
       url: `https://images.example/${suffix}.webp`,
@@ -719,7 +720,7 @@ describe('Workshop Tavern parent host', () => {
     const secondCharacter = runtimeCharacter(secondName, 'second');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeCharacters',
+      'readWorkshopTavernRuntimeEntities',
     ).mockResolvedValue([firstCharacter]);
     let notifyChatChanged: () => void = () => {
       throw new TypeError('Character listener is unavailable');
@@ -746,7 +747,7 @@ describe('Workshop Tavern parent host', () => {
       );
 
       type RuntimeCharacters = Awaited<ReturnType<
-        typeof workshopController.readWorkshopTavernRuntimeCharacters
+        typeof workshopController.readWorkshopTavernRuntimeEntities
       >>;
       let finishSwitch!: (characters: RuntimeCharacters) => void;
       const switching = new Promise<RuntimeCharacters>((resolve) => {
@@ -809,7 +810,7 @@ describe('Workshop Tavern parent host', () => {
     const character = runtimeCharacter(displayName, 'mutation');
     const reader = vi.spyOn(
       workshopController,
-      'readWorkshopTavernRuntimeCharacters',
+      'readWorkshopTavernRuntimeEntities',
     ).mockResolvedValue([character]);
     try {
       installBridge();

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -14,6 +15,7 @@ import { inspectDymodRawZipProfile } from './archive-profile';
 import { readDymodArchive } from './archive-reader';
 import {
   createDymodTestBuild,
+  createDymodTestWorldbook,
   dymodTestEntryId,
 } from './archive-test-fixtures';
 
@@ -37,7 +39,7 @@ describe('deterministic Dymod archive builder', () => {
     expect(second.artifactBytes).toEqual(first.artifactBytes);
     expect(second.artifactSha256).toBe(first.artifactSha256);
     expect(first.artifactSha256).toBe(
-      'f647084444acdd4441dfb8cdfbb64584c8cf10d710e8868fdb8ada72c970d1a0',
+      '3ed0aee9c8063f66e119b56164282a62d627f92fe273edb5a2d032b40db45950',
     );
     expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
       'manifest.json',
@@ -421,6 +423,51 @@ describe('deterministic Dymod archive builder', () => {
       expect(sign).not.toHaveBeenCalled();
     }
   });
+
+  it.each(['worldbook', 'character'] as const)(
+    'rejects a %s image URL outside the signed manifest asset closure',
+    async (kind) => {
+      const fixture = createDymodTestBuild({ assetCount: 1 });
+      const entryPath = kind === 'character'
+        ? `characters/${dymodTestEntryId}.json` as const
+        : `worldbooks/${dymodTestEntryId}.json` as const;
+      const sourceEntryPath = `worldbooks/${dymodTestEntryId}.json`;
+      const input = {
+        manifestPayloadSource: {
+          ...fixture.input.manifestPayloadSource,
+          entries: {
+            [dymodTestEntryId]: {
+              type: kind,
+              path: entryPath,
+              defaultEnabled: true,
+            },
+          },
+        },
+        files: [
+          ...fixture.input.files.filter(({ path }) => path !== sourceEntryPath),
+          {
+            path: entryPath,
+            bytes: new TextEncoder().encode(requireCanonicalJson({
+              displayName: `Hostile ${kind}`,
+              worldbook: createDymodTestWorldbook(),
+              images: [{
+                url: 'https://evil.example/outside.webp',
+                theme: 'default',
+                tags: ['hostile'],
+              }],
+            })),
+          },
+        ],
+      };
+      const sign = vi.fn(fixture.options.manifestSigner.sign);
+
+      await expect(buildDymodArchive(input, {
+        ...fixture.options,
+        manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
+      })).rejects.toMatchObject({ code: 'SEMANTIC_CLOSURE_INVALID' });
+      expect(sign).not.toHaveBeenCalled();
+    },
+  );
 
   it('fails before signing when the operation is already aborted', async () => {
     const fixture = createDymodTestBuild();

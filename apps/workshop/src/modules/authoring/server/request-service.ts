@@ -9,7 +9,6 @@ import {
   type CreatedDraftEntry,
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
-  type CreatedPortraitVariant,
   type DeletedDraftAsset,
   type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
@@ -127,16 +126,6 @@ export type WorkshopAuthoringRequestService = Readonly<{
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<SavedAuthoringDraft>;
   reorderEntries: (
-    request: Request,
-    command: unknown,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
-  createPortraitVariant: (
-    request: Request,
-    command: unknown,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<CreatedPortraitVariant>;
-  deletePortraitVariant: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
@@ -435,28 +424,6 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.reorderEntries(actor, transaction, command),
-      ),
-    ),
-    createPortraitVariant: (
-      request,
-      command,
-      environment,
-    ) => withMutation<CreatedPortraitVariant>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.createPortraitVariant(actor, transaction, command),
-      ),
-    ),
-    deletePortraitVariant: (
-      request,
-      command,
-      environment,
-    ) => withMutation<SavedAuthoringDraft>(
-      request,
-      environment,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await authoring.deletePortraitVariant(actor, transaction, command),
       ),
     ),
     async renameAsset(request, rawCommand, environment) {

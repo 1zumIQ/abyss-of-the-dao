@@ -652,7 +652,7 @@ describe('Workshop review decision idempotency and current facts', () => {
           entries: Object.entries(content.entries).map(([entryId, entry]) => ({
             entryId,
             kind: entry.type,
-            defaultEnabled: entry.type === 'worldbook' ? entry.content.enabled : true,
+            defaultEnabled: entry.type === 'regex' ? true : entry.content.worldbook.enabled,
           })),
         }],
       }],

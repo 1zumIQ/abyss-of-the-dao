@@ -6,12 +6,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { EMBED_THEMES } from './embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
-import {
-  workshopImageCommentSchema,
-  workshopImageNameSchema,
-  workshopImageUrlSchema,
-} from './workshop-images';
-import { workshopDymodAssetIdSchemaV1 } from './workshop-dymod/identifiers';
+import { workshopImageSchemaV2 } from './workshop-images';
 import { workshopDymodDisplayLabelSchemaV1 } from './workshop-dymod/text-contracts';
 
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
@@ -28,7 +23,6 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   diagnostics: 256,
   entries: 4_096,
   identifier: 256,
-  imageAssets: 100,
   packages: 256,
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 512 * 1_024,
@@ -421,103 +415,28 @@ export type WorkshopTavernEnvironmentV1 = z.infer<
   typeof workshopTavernEnvironmentSchemaV1
 >;
 
-export const workshopTavernCharacterImageReferenceSchemaV1 = z.strictObject({
-  assetId: workshopDymodAssetIdSchemaV1,
-  theme: workshopImageNameSchema,
-  comment: workshopImageCommentSchema.optional(),
-});
-
-export type WorkshopTavernCharacterImageReferenceV1 = z.infer<
-  typeof workshopTavernCharacterImageReferenceSchemaV1
->;
-
-const workshopTavernLedgerInventoryEntrySchemaV1 = z.strictObject({
+const workshopTavernEntityInventoryFieldsV1 = {
   entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
-  regexId: lowercaseUuidV4Schema.optional(),
-  displayName: workshopDymodDisplayLabelSchemaV1.nullable().optional(),
-  images: z.array(workshopTavernCharacterImageReferenceSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).nullable().optional(),
-}).superRefine((entry, context) => {
-  if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['regexId'],
-      message: 'Only Regex inventory entries carry regexId',
-    });
-  }
-  if ((entry.kind === 'character') !== (entry.displayName !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['displayName'],
-      message: 'Character inventory entries must exclusively carry displayName',
-    });
-  }
-  if ((entry.kind === 'character') !== (entry.images !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['images'],
-      message: 'Character inventory entries must exclusively carry images',
-    });
-  }
-});
+  displayName: workshopDymodDisplayLabelSchemaV1,
+  images: z.array(workshopImageSchemaV2)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+} as const;
 
-export const workshopTavernImageAssetMapSchemaV1 = z.record(
-  workshopDymodAssetIdSchemaV1,
-  workshopImageUrlSchema,
-).refine(
-  (assets) => (
-    Object.keys(assets).length <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.imageAssets
-  ),
-  'Workshop image asset map exceeds its entry budget',
-);
-
-type WorkshopTavernImageInventoryEntry = Readonly<{
-  kind: 'worldbook' | 'character' | 'regex';
-  images?: readonly Readonly<{ assetId: string }>[] | null;
-}>;
-
-function addImageInventoryClosureIssues(
-  imageAssets: Readonly<Record<string, string>> | null,
-  entries: readonly WorkshopTavernImageInventoryEntry[],
-  context: z.RefinementCtx,
-): void {
-  const characterImages = entries
-    .filter((entry) => entry.kind === 'character')
-    .map((entry) => entry.images);
-  if (imageAssets === null) {
-    if (characterImages.some((images) => images !== null)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['imageAssets'],
-        message: 'Unknown image assets require unknown Character images',
-      });
-    }
-    return;
-  }
-  if (characterImages.some((images) => images === null)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['imageAssets'],
-      message: 'Exact image assets require exact Character images',
-    });
-    return;
-  }
-  const referenced = new Set(characterImages.flatMap((images) => (
-    images?.map(({ assetId }) => assetId) ?? []
-  )));
-  const assetIds = Object.keys(imageAssets);
-  if (
-    referenced.size !== assetIds.length
-    || assetIds.some((assetId) => !referenced.has(assetId))
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['imageAssets'],
-      message: 'Image assets must exactly match Character image references',
-    });
-  }
-}
+const workshopTavernLedgerInventoryEntrySchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...workshopTavernEntityInventoryFieldsV1,
+    kind: z.literal('worldbook'),
+  }),
+  z.strictObject({
+    ...workshopTavernEntityInventoryFieldsV1,
+    kind: z.literal('character'),
+  }),
+  z.strictObject({
+    entryId: boundedIdentifierSchema,
+    kind: z.literal('regex'),
+    regexId: lowercaseUuidV4Schema,
+  }),
+]);
 
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
@@ -529,11 +448,8 @@ export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
     version: boundedIdentifierSchema,
     artifactSha256: lowercaseSha256Schema,
     releaseDocumentSha256: lowercaseSha256Schema,
-    imageAssets: workshopTavernImageAssetMapSchemaV1.nullable(),
     entries: z.array(workshopTavernLedgerInventoryEntrySchemaV1)
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  }).superRefine((pkg, context) => {
-    addImageInventoryClosureIssues(pkg.imageAssets, pkg.entries, context);
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
 
@@ -602,45 +518,29 @@ export function decodeWorkshopTavernSnapshotBytesV1(
   return snapshot;
 }
 
-const workshopTavernPlanInventoryEntrySchemaV1 = z.strictObject({
-  entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
-  enabled: z.boolean(),
-  regexId: lowercaseUuidV4Schema.optional(),
-  displayName: workshopDymodDisplayLabelSchemaV1.optional(),
-  images: z.array(workshopTavernCharacterImageReferenceSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional(),
-}).superRefine((entry, context) => {
-  if ((entry.kind === 'regex') !== (entry.regexId !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['regexId'],
-      message: 'Only Regex inventory entries carry regexId',
-    });
-  }
-  if ((entry.kind === 'character') !== (entry.displayName !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['displayName'],
-      message: 'Plan Character entries must exclusively carry displayName',
-    });
-  }
-  if ((entry.kind === 'character') !== (entry.images !== undefined)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['images'],
-      message: 'Plan Character entries must exclusively carry images',
-    });
-  }
-});
+const workshopTavernPlanInventoryEntrySchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...workshopTavernEntityInventoryFieldsV1,
+    kind: z.literal('worldbook'),
+    enabled: z.boolean(),
+  }),
+  z.strictObject({
+    ...workshopTavernEntityInventoryFieldsV1,
+    kind: z.literal('character'),
+    enabled: z.boolean(),
+  }),
+  z.strictObject({
+    entryId: boundedIdentifierSchema,
+    kind: z.literal('regex'),
+    enabled: z.boolean(),
+    regexId: lowercaseUuidV4Schema,
+  }),
+]);
 
 export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
-  imageAssets: workshopTavernImageAssetMapSchemaV1,
   entries: z.array(workshopTavernPlanInventoryEntrySchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-}).superRefine((pkg, context) => {
-  addImageInventoryClosureIssues(pkg.imageAssets, pkg.entries, context);
 });
 
 const workshopTavernWorldbookPlanEntrySchemaV1 = z.strictObject({

@@ -77,15 +77,19 @@ describe('authoring editor navigation', () => {
     expect(entryFieldIdForPointer({
       type: 'worldbook',
       content: {} as never,
-    }, `entry-${entryId}`, '/content/extensions/depth')).toBe(`entry-${entryId}-depth`);
+    }, `entry-${entryId}`, '/content/worldbook/extensions/depth')).toBe(`entry-${entryId}-worldbook-depth`);
     expect(entryFieldIdForPointer({
       type: 'worldbook',
       content: {} as never,
-    }, `entry-${entryId}`, '/content/keys')).toBe(`entry-${entryId}-keys`);
+    }, `entry-${entryId}`, '/content/worldbook/keys')).toBe(`entry-${entryId}-worldbook-keys`);
     expect(entryFieldIdForPointer({
       type: 'character',
       content: {} as never,
     }, `entry-${entryId}`, '/content/worldbook/comment')).toBe(`entry-${entryId}-worldbook-comment`);
+    expect(entryFieldIdForPointer({
+      type: 'worldbook',
+      content: {} as never,
+    }, `entry-${entryId}`, '/content/images/0/theme')).toBe(`entry-${entryId}-image-0-theme`);
   });
 
   it('converts one-based line and column into a clamped textarea offset', () => {

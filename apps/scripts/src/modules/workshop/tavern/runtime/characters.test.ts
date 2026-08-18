@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createWorkshopCharacterRuntime } from './characters';
+import { createWorkshopContentRuntime } from './characters';
 
 const seed = Object.freeze({
   coreVersion: '5.3.0',
@@ -8,29 +8,35 @@ const seed = Object.freeze({
   turn: 42,
 });
 
-function installed(displayName: string, entryId: string) {
+function installed(
+  displayName: string,
+  entryId: string,
+  kind: 'worldbook' | 'character' = 'character',
+) {
   return {
     packageId: 'mod:publisher.example',
     version: '1.0.0',
     entryId,
+    kind,
     displayName,
     images: [],
   } as const;
 }
 
-describe('Workshop Tavern character runtime', () => {
-  it('returns one deterministic unique legacy tuple independent of call order', async () => {
-    const first = createWorkshopCharacterRuntime();
-    first.replaceInstalledCharacters([
+describe('Workshop Tavern content runtime', () => {
+  it('keeps random Character results deterministic and excludes Worldbooks', async () => {
+    const first = createWorkshopContentRuntime();
+    first.replaceInstalledEntities([
       installed('乙', 'entry-b'),
       installed('甲', 'entry-a'),
       installed('甲', 'entry-c'),
+      installed('不参与随机的世界书', 'entry-worldbook', 'worldbook'),
     ]);
     const firstTuple = await first.characters.randLegacy(seed);
     const firstSingle = await first.characters.rand(seed);
 
-    const second = createWorkshopCharacterRuntime();
-    second.replaceInstalledCharacters([
+    const second = createWorkshopContentRuntime();
+    second.replaceInstalledEntities([
       installed('甲', 'entry-a'),
       installed('乙', 'entry-b'),
     ]);
@@ -51,7 +57,7 @@ describe('Workshop Tavern character runtime', () => {
   });
 
   it('fails closed for unknown cores and malformed seeds', async () => {
-    const runtime = createWorkshopCharacterRuntime();
+    const runtime = createWorkshopContentRuntime();
 
     await expect(runtime.characters.randLegacy({
       ...seed,
@@ -67,13 +73,13 @@ describe('Workshop Tavern character runtime', () => {
     })).resolves.toBeNull();
   });
 
-  it('publishes one frozen schema-v2 index and clears unavailable snapshots', () => {
-    const runtime = createWorkshopCharacterRuntime();
+  it('publishes Character and Worldbook images in one frozen schema-v2 index', () => {
+    const runtime = createWorkshopContentRuntime();
     expect(() => runtime.publicApi.images).toThrow(expect.objectContaining({
       code: 'WORKSHOP_IMAGES_UNAVAILABLE',
     }));
 
-    runtime.replaceInstalledCharacters([{
+    runtime.replaceInstalledEntities([{
       ...installed('林雪', 'entry-a'),
       images: [{
         url: 'https://images.example/portrait.webp',
@@ -91,6 +97,14 @@ describe('Workshop Tavern character runtime', () => {
         theme: 'variant_018f0f24-7b6c-7a11-8bc4-121212121212',
         tags: [],
         comment: '冬装',
+      }],
+    }, {
+      ...installed('玄门设定', 'entry-worldbook', 'worldbook'),
+      images: [{
+        url: 'https://images.example/sect.webp',
+        theme: 'default',
+        tags: ['map', 'lore'],
+        comment: '宗门总览',
       }],
     }]);
 
@@ -110,6 +124,15 @@ describe('Workshop Tavern character runtime', () => {
               theme: 'variant_018f0f24-7b6c-7a11-8bc4-121212121212',
               tags: [],
               comment: '冬装',
+            }],
+          },
+          玄门设定: {
+            type: 'sect',
+            images: [{
+              url: 'https://images.example/sect.webp',
+              theme: 'default',
+              tags: ['map', 'lore'],
+              comment: '宗门总览',
             }],
           },
         },

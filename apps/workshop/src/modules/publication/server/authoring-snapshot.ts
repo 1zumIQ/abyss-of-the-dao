@@ -26,23 +26,6 @@ export class PublicationAuthoringSnapshotError extends Error {
   }
 }
 
-function projectEntry(
-  entry: SubmissionContentDataV1['entries'][string],
-): unknown {
-  if (entry.type !== 'character') return entry;
-  return {
-    ...entry,
-    content: {
-      ...entry.content,
-      portrait: entry.content.portrait ?? null,
-      portraitVariants: entry.content.portraitVariants.map((variant) => ({
-        ...variant,
-        image: variant.image ?? null,
-      })),
-    },
-  };
-}
-
 /**
  * Preserves editable source text and stable IDs while rebinding every image to
  * the newly immutable PackageRelease. Compiled public URLs never enter this
@@ -77,9 +60,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
     summary: submissionContent.summary,
     dependencies: { ...submissionContent.dependencies },
     conflicts: { ...submissionContent.conflicts },
-    entries: Object.fromEntries(Object.entries(submissionContent.entries).map(
-      ([entryId, entry]) => [entryId, projectEntry(entry)],
-    )),
+    entries: { ...submissionContent.entries },
     ordering: {
       worldbookOrder: [...submissionContent.ordering.worldbookOrder],
       regexOrder: [...submissionContent.ordering.regexOrder],

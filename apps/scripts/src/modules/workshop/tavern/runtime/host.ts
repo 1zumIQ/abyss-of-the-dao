@@ -12,7 +12,7 @@ import {
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,
-  readWorkshopTavernRuntimeCharacters,
+  readWorkshopTavernRuntimeEntities,
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { getHostThemeObserver } from '@/modules/catalog/embed';
@@ -26,8 +26,8 @@ import {
   type WorkshopTavernRuntimeRegistration,
 } from './contracts';
 import {
-  createWorkshopCharacterRuntime,
-  type WorkshopCharacterRuntime,
+  createWorkshopContentRuntime,
+  type WorkshopContentRuntime,
 } from './characters';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
@@ -98,7 +98,7 @@ type HostState = {
   lifecycleListener: ((event: MessageEvent<unknown>) => void) | null;
   theme: EmbedTheme;
   stopThemeObserver: (() => void) | null;
-  characterRuntime: WorkshopCharacterRuntime;
+  contentRuntime: WorkshopContentRuntime;
   runtime: DaoyuanWorkshopRuntime | null;
   publicApi: DaoyuanWorkshopPublicApi;
   characterRefreshGeneration: number;
@@ -582,7 +582,7 @@ function enterSessionRecovery(
   }
 }
 
-function clearCharacterRuntimeSnapshot(state: HostState): void {
+function clearContentRuntimeSnapshot(state: HostState): void {
   state.characterRefreshGeneration += 1;
   try {
     state.stopCharacterRefresh?.();
@@ -590,42 +590,42 @@ function clearCharacterRuntimeSnapshot(state: HostState): void {
     // Publishing must still fail closed if a stale bridge cannot unsubscribe.
   }
   state.stopCharacterRefresh = null;
-  state.characterRuntime.clear();
+  state.contentRuntime.clear();
 }
 
 function activateBridge(state: HostState, bridge: unknown): void {
-  clearCharacterRuntimeSnapshot(state);
+  clearContentRuntimeSnapshot(state);
   state.bridge = bridge;
   state.generation += 1;
   try {
     const subscription = lifecycleBridge(bridge).onChatChanged(() => {
-      void refreshCharacterRuntime(state);
+      void refreshContentRuntime(state);
     });
     state.stopCharacterRefresh = () => subscription.stop();
   } catch {
     state.characterRefreshGeneration += 1;
-    state.characterRuntime.clear();
+    state.contentRuntime.clear();
     return;
   }
-  void refreshCharacterRuntime(state);
+  void refreshContentRuntime(state);
 }
 
-async function refreshCharacterRuntime(state: HostState): Promise<void> {
+async function refreshContentRuntime(state: HostState): Promise<void> {
   const generation = ++state.characterRefreshGeneration;
-  state.characterRuntime.clear();
+  state.contentRuntime.clear();
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    const characters = await readWorkshopTavernRuntimeCharacters(adapter);
+    const entities = await readWorkshopTavernRuntimeEntities(adapter);
     if (generation !== state.characterRefreshGeneration) return;
-    state.characterRuntime.replaceInstalledCharacters(characters);
+    state.contentRuntime.replaceInstalledEntities(entities);
   } catch {
     if (generation !== state.characterRefreshGeneration) return;
-    state.characterRuntime.clear();
+    state.contentRuntime.clear();
   }
 }
 
 function uninstallRuntimeMounts(state: HostState): void {
-  clearCharacterRuntimeSnapshot(state);
+  clearContentRuntimeSnapshot(state);
   const target = window as unknown as Window & Record<string, unknown>;
   if (target[WORKSHOP_TAVERN_RUNTIME_KEY] === state.runtime) {
     delete target[WORKSHOP_TAVERN_RUNTIME_KEY];
@@ -813,7 +813,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       sessionNonce,
       releaseId: state.registration.releaseId,
       generation: state.generation,
-      onApplySucceeded: () => refreshCharacterRuntime(state),
+      onApplySucceeded: () => refreshContentRuntime(state),
     });
   } catch {
     portChannel.port1.close();
@@ -1073,7 +1073,7 @@ function createRuntime(
 ): DaoyuanWorkshopRuntime {
   const registration = normalizeRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
-  const characterRuntime = createWorkshopCharacterRuntime();
+  const contentRuntime = createWorkshopContentRuntime();
   const state: HostState = {
     registration,
     publicKeyRegistry,
@@ -1088,9 +1088,9 @@ function createRuntime(
     lifecycleListener: null,
     theme: themeObserver.getTheme(),
     stopThemeObserver: null,
-    characterRuntime,
+    contentRuntime,
     runtime: null,
-    publicApi: characterRuntime.publicApi,
+    publicApi: contentRuntime.publicApi,
     characterRefreshGeneration: 0,
     stopCharacterRefresh: null,
   };
@@ -1130,7 +1130,7 @@ function createRuntime(
       ensureThemeObservation();
       const mutation = state.mutation;
       if (mutation !== null) {
-        clearCharacterRuntimeSnapshot(state);
+        clearContentRuntimeSnapshot(state);
         state.deferredBridge = Object.freeze({ bridge });
         enterSessionRecovery(state, mutation.session, {
           message: '控制器已重新加载，正在等待当前更改完成',
@@ -1163,10 +1163,10 @@ function createRuntime(
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },
-    characters: characterRuntime.characters,
+    characters: contentRuntime.characters,
   };
   Object.defineProperty(runtimeValue, WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER, {
-    value: characterRuntime.publicApi,
+    value: contentRuntime.publicApi,
   });
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;

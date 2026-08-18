@@ -86,8 +86,6 @@ function serviceWith(
     convertEntry: unused,
     deleteEntry: unused,
     reorderEntries: unused,
-    createPortraitVariant: unused,
-    deletePortraitVariant: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,

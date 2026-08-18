@@ -50,8 +50,8 @@ V1 不负责：
 - DLC 与 MOD 共用 draft、完整校验、immutable submission、审批和发布构建流水线；DLC 每个新版本由当前有效 admin 审批。admin 可以自审自己创建的 DLC，但不能跳过校验或审批记录直接发布。
 - 作者通过 Web 编辑器填写友好字段；package ID、`publisherId`、永久 Blob key、哈希、签名和审核字段由服务端生成。
 - 每个正式 release 都必须通过 `dependencies` 的传递路径最终连接到 `daoyuan.core`；没有其它前置承接该路径时，才直接依赖 `daoyuan.core`。
-- 正式 `.dymod` 不包含图片二进制，只保存平台 Blob 引用；README、CSS 和受支持的小型文本文件可以进入归档。
-- Character 本质是 Worldbook 条目，但拥有展示名、主肖像和命名肖像变体。
+- 正式 `.dymod` 不包含图片二进制；manifest 保存平台 Blob 闭包，Worldbook/Character 正文直接保存 canonical public URL 与 exact Image 元数据。README、CSS 和受支持的小型文本文件可以进入归档。
+- 普通 Worldbook 与 Character 共享展示名、完整 Worldbook 正文和有序图片；Character discriminant 只额外决定是否参与随机角色池。
 - PackageRelease 显式保存 `worldbookOrder` 与 `regexOrder`，不依赖文件名、目录枚举或 ZIP 顺序。
 - package 总开关与 CardComponent 使用相同重置语义：在内存 `proposed` 中关闭时全部条目关闭，重新开启时按当前 release 的默认值重置。
 - 浏览器首次进入 Workshop 消费者界面时自行验签并固定 `trustDomain + RegistrySnapshot generation + indexSha256`；目录卡片、package/release 详情、预览和配置详情共享该版本与同一临时安装状态，新 release 不会在会话内静默进入候选。公开 SSR 可以独立使用另一代首屏事实，但水合后必须按浏览器版本统一投影。切换 release 必须由用户在临时方案中明确触发。
@@ -190,7 +190,7 @@ MOD-{{name}}-{{regex}}
 
 V1 作者界面不提供裁剪、手动旋转、滤镜或其它图片编辑，也不保存裁剪参数或可恢复原图。作者只能预览服务端规范化后的 private WebP 并替换整个资源内容；需要改变构图时重新上传外部处理后的图片。
 
-删除草稿图片不因存在引用而被阻止。删除 mutation 必须携带当前 `expectedRevision`，并在同一次原子保存中移除资源映射、清空 Character 肖像选择，以及通过同一 Markdown/CSS AST 解析器清空当前 README/CSS 中命中该资源的 destination/`url(...)`；周围作者文本与 CSS declaration 保留。清空后的不完整草稿仍可保存，但完整校验必须返回精确位置并阻止提交。待审 submission 与历史 release 永不随草稿删除改变。
+删除草稿图片不因存在引用而被阻止。删除 mutation 必须携带当前 `expectedRevision`，并在同一次原子保存中移除资源映射、把所有 Worldbook/Character Image 对该资源的 `assetId` 置为 `null`（保留 theme/tags/comment），以及通过同一 Markdown/CSS AST 解析器清空当前 README/CSS 中命中该资源的 destination/`url(...)`；周围作者文本与 CSS declaration 保留。清空后的不完整草稿仍可保存，但完整校验必须返回精确位置并阻止提交。待审 submission 与历史 release 永不随草稿删除改变。
 
 内部 `releaseId` 只作为 PostgreSQL 主键，不进入公开 manifest。公开 release 由不可变 `packageId + version` 唯一标识，例如 `mod:pub_v1_7f3a9c2e6b814d05a47f198c0e32b6d1.snowpack@1.2.0`。
 
@@ -222,7 +222,7 @@ winter-dlc.dymod
 {
   "assets": {
     "asset_018f2f3e-7c8d-7abc-8def-0123456789ab": {
-      "label": "晓光主肖像",
+      "label": "晓光立绘",
       "path": "assets/xiaoguang.webp",
       "blobId": "sha256:abc123..."
     }
@@ -241,15 +241,22 @@ winter-dlc.dymod
 }
 ```
 
-Character 文件只引用 `assetId`：
+Worldbook/Character 内容文件直接保存上游 exact Image：
 
 ```json
 {
-  "portrait": "asset_018f2f3e-7c8d-7abc-8def-0123456789ab"
+  "displayName": "晓光",
+  "worldbook": { "enabled": true },
+  "images": [{
+    "url": "https://.../packages/019f6f23-b56f-77e1-9ff0-3e65a3b0d84c/releases/1.2.0/assets/abc123....webp",
+    "theme": "default",
+    "tags": ["立绘"],
+    "comment": "默认形象"
+  }]
 }
 ```
 
-主肖像和肖像变体都使用同一引用方式。`assets` 保存 package 内规范虚拟路径、跨版本稳定的逻辑身份和当前 release 内容身份的映射，`blobs` 保存当前 release 自己的不可变公开内容元数据。草稿的 `inherited_release | draft_private` 来源只服务于审核和构建，不进入 manifest。虚拟图片路径不是 ZIP entry，图片仍不进入归档。manifest Blob 清单不得重复 `blobId` 或 SHA-256；README/CSS 编译后的 Blob URL 也必须在该清单中存在。
+Authoring/Submission 的 source Image 使用稳定 `assetId`；内容编译器把它解析为上述 URL 后，`.dymod`、ReleaseDocument 和 Tavern runtime 不再携带图片 `assetId` 或第二套转换字典。`assets` 保存 package 内规范虚拟路径、跨版本稳定的逻辑身份和当前 release 内容身份的映射，`blobs` 保存当前 release 自己的不可变公开内容元数据。草稿的 `inherited_release | draft_private` 来源只服务于审核和构建，不进入 manifest。虚拟图片路径不是 ZIP entry，图片仍不进入归档。manifest Blob 清单不得重复 `blobId` 或 SHA-256；entry/README/CSS 编译后的 Blob URL 都必须在该清单中存在。
 
 `manifest.json` 是唯一的归档控制文件：
 
@@ -328,11 +335,11 @@ manifest 的 wire shape 保持简洁，但平台签名不只覆盖裸 `payload`�
 
 内容文件直接保存单个完整条目：
 
-- `worldbooks/*.json` 是一个完整的 SillyTavern Worldbook 条目，直接使用角色卡 `source.json` 中已有的字段名与字段语义。
+- `worldbooks/*.json` 是 `displayName + 完整 SillyTavern Worldbook + exact images` 实体。
 - `regex/*.json` 是一个完整的 SillyTavern Regex 条目，直接使用角色卡 `source.json` 中已有的字段名与字段语义。
-- `characters/*.json` 是一个完整 Worldbook 条目，加 Workshop 主肖像与命名肖像变体。
+- `characters/*.json` 与 Worldbook 使用完全相同的实体结构，只由 manifest entry `type` 区分。
 - Workshop 不再发明一套与 SillyTavern 平行的正文 DTO；Web 编辑器只把友好表单映射到这套受控、严格验证的发布结构。
-- `entryId`、`defaultEnabled`、package 归属和归档路径属于 manifest 索引；Character 图片属于其 Workshop 外层，均不得混入底层 SillyTavern 条目字段。
+- `entryId`、`defaultEnabled`、package 归属和归档路径属于 manifest 索引；共享 Image 属于实体外层，均不得混入底层 SillyTavern 条目字段。
 - Worldbook 与 Character 底层 Worldbook 的数字 `id` 只要求在当前 package release 内唯一，不是 Workshop 身份，也不参与跨 release 稳定关联或本地快照中的内置条目匹配。
 - Regex 的 SillyTavern UUID `id` 由 Workshop 生成并跨该条目的后续 release 保持稳定，但 Workshop 领域身份仍以 `entryId` 为准。
 - package ID、版本、依赖、路径和哈希只存在于 manifest，不复制到条目文件。
@@ -372,10 +379,6 @@ const assetIdSchema = z.string().regex(
 const entryIdSchema = z.string().regex(
   /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 );
-const variantIdSchema = z.string().regex(
-  /^variant_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-);
-
 const timedEffectSchema = z.number().int().min(0).max(999_999).nullable();
 const worldbookExtensionsSchemaV1 = z.strictObject({
   position: z.number().int().min(0).max(7),
@@ -460,17 +463,32 @@ const regexEntrySchemaV1 = z.strictObject({
   promptOnly: z.boolean(),
 });
 
-const portraitVariantSchemaV1 = z.strictObject({
-  id: variantIdSchema,
-  label: labelSchema,
-  image: assetIdSchema,
+// 与 third-party/Daoyuan/images.schema.json 的 Image 完全同形。
+const imageSchemaV1 = z.strictObject({
+  url: z.string().regex(/^https:\/\/[^\s|]+$/u),
+  theme: labelSchema.max(100),
+  tags: z.array(labelSchema.max(100)).refine(
+    (tags) => new Set(tags).size === tags.length,
+  ),
+  comment: labelSchema.max(500).optional(),
 });
 
-const characterEntrySchemaV1 = z.strictObject({
+const worldbookEntitySchemaV1 = z.strictObject({
   displayName: labelSchema,
   worldbook: worldbookEntrySchemaV1,
-  portrait: assetIdSchema.optional(),
-  portraitVariants: z.array(portraitVariantSchemaV1),
+  images: z.array(imageSchemaV1),
+});
+
+const worldbookEntryDocumentSchemaV1 = z.strictObject({
+  type: z.literal('worldbook'),
+  defaultEnabled: z.boolean(),
+  content: worldbookEntitySchemaV1,
+});
+
+const characterEntryDocumentSchemaV1 = z.strictObject({
+  type: z.literal('character'),
+  defaultEnabled: z.boolean(),
+  content: worldbookEntitySchemaV1,
 });
 ```
 
@@ -478,10 +496,11 @@ const characterEntrySchemaV1 = z.strictObject({
 
 - Worldbook 顶层 `position` 必须等于 `extensions.position === 0 ? "before_char" : "after_char"`；它是 SillyTavern 导出的兼容投影，不是第二个可编辑位置。
 - `delay_until_recursion` 规范编码只使用 `false`、`true` 或大于等于 `2` 的整数；数字 `0/1` 在冻结 submission 前分别归一化为 `false/true`。
-- `triggers`、Regex `placement` 和同一 Character 的 portrait variant ID 不得重复；`placement` 按数值升序规范输出。deprecated placement `0` 和 legacy placement `4` 不进入新 release。
+- `triggers`、Regex `placement` 和同一 Image 的 tag 不得重复；`placement` 按数值升序规范输出。deprecated placement `0` 和 legacy placement `4` 不进入新 release。
 - Regex 同时设置 `minDepth` 与 `maxDepth` 时，`maxDepth` 必须严格大于 `minDepth`。
 - 同一 release 内，普通 Worldbook 与 Character 内层 Worldbook 共用数字 `id` 唯一域；所有 Regex UUID 也必须唯一。Regex UUID 固定使用小写 UUIDv4，由 Workshop 创建条目时生成，后续 release 沿用。
-- Character 正文不保存 `entryId`；稳定身份来自 manifest `entries` 的 key。`portrait` 与肖像变体引用当前 package 的稳定 `assetId`，再由 release manifest 映射到 `blobId`。`portrait` 缺失表示没有主肖像，`portraitVariants: []` 表示没有变体。
+- 普通 Worldbook 与 Character 共享 `displayName + worldbook + images` 实体结构，正文不保存 `entryId`；稳定身份来自 manifest `entries` 的 key。两者只通过 document 的 `type` 区分，类型转换不改写正文或图片。
+- Authoring/Submission 的 source image 使用 package 内 `assetId`；内容编译器是唯一解析边界，发布正文直接写入与上游 `images.schema.json` 完全同形的 `{ url, theme, tags, comment? }`。Image URL 必须精确闭合到同一 ReleaseDocument、manifest asset 与 blob；`.dymod` 不保存图片 `assetId`、variant 或第二套 URL 字典。
 
 ### 6.3 V1 manifest 结构 Schema
 
@@ -861,9 +880,9 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 ### DYM7：内容文件只保存单个完整条目
 
 - 状态：已确认
-- `worldbooks/*.json` 每个文件保存一个完整 Worldbook 条目。
+- `worldbooks/*.json` 每个文件保存一个 Worldbook 实体（展示名、完整 Worldbook、exact images）。
 - `regex/*.json` 每个文件保存一个完整 Regex 条目。
-- `characters/*.json` 每个文件保存一个完整 Worldbook 条目，以及主肖像和命名肖像变体。
+- `characters/*.json` 保存与普通 Worldbook 完全同形的实体；类型差异只来自 manifest 索引。
 - package ID、版本、依赖、路径与哈希只保存在 manifest，不复制进内容文件。
 - 内容文件不单独保存 `schemaVersion`；根 manifest 的版本统一控制整份归档 Schema。
 
@@ -949,7 +968,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 状态：已确认
 - manifest `payload.assets` 使用稳定 `assetId` 保存逻辑资源标签、package 内规范虚拟路径与当前 release 的 `blobId`；`payload.blobs` 集中保存每个不可变外部图片的 URL、SHA-256、媒体类型、尺寸和字节数。
-- Character 主肖像与命名肖像变体只保存 `assetId`，不重复 `blobId`、URL 与媒体元数据。
+- Worldbook/Character 发布正文直接保存与上游 `images.schema.json` 同形的 URL/theme/tags/comment；Image URL 必须精确命中同一 manifest asset/blob 闭包，不重复 blobId 与媒体元数据，也不保留图片 `assetId`。
 - manifest 不允许重复 `blobId` 或 SHA-256。
 - submission README/CSS 的相对图片路径必须命中 `assets[assetId].path`；发布构建后的 Blob URL 必须能经同一 asset 映射到 `payload.blobs`。
 - 虚拟图片路径只属于 package 资源命名空间，不是 ZIP entry；图片二进制仍不进入 `.dymod`。
@@ -1218,7 +1237,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 状态：已确认
 - 当前草稿中的图片即使已被引用也允许删除；删除请求必须携带当前 `expectedRevision`，不能按请求到达顺序覆盖较新的草稿。
-- 同一次原子保存删除资源映射、清空 Character 肖像选择，并通过 `remark`/`remark-gfm` 与 `postcss`/`postcss-value-parser` AST 清空 README/CSS 中命中该资源的 destination/`url(...)`。
+- 同一次原子保存删除资源映射、把所有 Worldbook/Character Image 对该资源的 `assetId` 置为 `null` 并保留 metadata，同时通过 `remark`/`remark-gfm` 与 `postcss`/`postcss-value-parser` AST 清空 README/CSS 中命中该资源的 destination/`url(...)`。
 - 清空操作保留周围 Markdown 文本与 CSS declaration，不使用字符串扫描，也不删除作者的其它内容。
 - 不完整草稿仍可保存，但空引用必须产生可定位的校验错误并阻止提交；待审 submission 和历史 release 保持不可变。
 

@@ -1,3 +1,7 @@
+import {
+  workshopDymodCharacterEntrySchemaV1,
+  workshopDymodWorldbookEntitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { z } from 'zod';
 
 import {
@@ -20,9 +24,7 @@ import {
   packageIdentitySchemaV1,
 } from '@/modules/content/domain';
 import {
-  characterEntrySchemaV1,
   regexEntrySchemaV1,
-  worldbookEntrySchemaV1,
 } from '@/modules/content/domain';
 import { draftStylePathSchemaV1 } from '@/modules/content/domain';
 
@@ -30,7 +32,6 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   ReleaseDocumentSchemaVersion,
-  ReleaseDocumentSchemaVersionV1,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
   registryAssetPathnameSchemaV1,
@@ -44,13 +45,13 @@ import {
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
 
-const releaseDocumentEntrySchemaV1 = z.discriminatedUnion('type', [
+const releaseDocumentEntrySchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worldbook'),
     defaultEnabled: z.boolean(),
-    content: worldbookEntrySchemaV1,
+    content: workshopDymodWorldbookEntitySchemaV1,
   }).superRefine((entry, context) => {
-    if (entry.defaultEnabled !== entry.content.enabled) {
+    if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
       context.addIssue({
         code: 'custom',
         path: ['defaultEnabled'],
@@ -61,7 +62,7 @@ const releaseDocumentEntrySchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('character'),
     defaultEnabled: z.boolean(),
-    content: characterEntrySchemaV1,
+    content: workshopDymodCharacterEntrySchemaV1,
   }).superRefine((entry, context) => {
     if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
       context.addIssue({
@@ -86,7 +87,7 @@ const releaseDocumentEntrySchemaV1 = z.discriminatedUnion('type', [
   }),
 ]);
 
-export const releaseDocumentAssetSchemaV1 = z.strictObject({
+const releaseDocumentAssetBaseSchema = z.strictObject({
   label: normalizedTextSchema
     .min(1)
     .max(256)
@@ -120,14 +121,13 @@ export const releaseDocumentAssetSchemaV1 = z.strictObject({
   }
 });
 
-const releaseDocumentObjectSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(ReleaseDocumentSchemaVersionV1),
+const releaseDocumentObjectBaseShape = {
   package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
   artifact: registryArtifactIdentitySchemaV1,
   dependencies: registryRelationMapSchemaV1,
   conflicts: registryRelationMapSchemaV1,
-  entries: z.record(entryIdSchema, releaseDocumentEntrySchemaV1)
+  entries: z.record(entryIdSchema, releaseDocumentEntrySchema)
     .refine(
       (entries) => Object.keys(entries).length > 0,
       'ReleaseDocument must contain at least one entry',
@@ -143,8 +143,27 @@ const releaseDocumentObjectSchemaV1 = z.strictObject({
   }),
   readme: normalizedTextSchema.nullable(),
   styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
-  assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
-}).superRefine((document, context) => {
+} as const;
+
+function addReleaseDocumentIssues(
+  document: Readonly<{
+    package: z.infer<typeof packageIdentitySchemaV1>;
+    dependencies: Readonly<Record<string, string>>;
+    conflicts: Readonly<Record<string, string>>;
+    entries: Readonly<Record<string, z.infer<typeof releaseDocumentEntrySchema>>>;
+    ordering: Readonly<{
+      worldbookOrder: readonly string[];
+      regexOrder: readonly string[];
+      styleOrder: readonly string[];
+    }>;
+    styles: Readonly<Record<string, string>>;
+    assets: Readonly<Record<string, Readonly<{
+      path: string;
+      pathname: string;
+    }>>>;
+  }>,
+  context: z.RefinementCtx,
+): void {
   addRegistryRelationIssues({
     packageId: document.package.id,
     dependencies: document.dependencies,
@@ -195,7 +214,7 @@ const releaseDocumentObjectSchemaV1 = z.strictObject({
     }
     assetVirtualPaths.add(asset.path);
   }
-});
+}
 
 function addExactPermutationIssues(
   actual: readonly string[],
@@ -218,46 +237,18 @@ function addExactPermutationIssues(
   }
 }
 
-export const releaseDocumentWireSchemaV1 = createLosslessCanonicalWireSchema(
-  releaseDocumentObjectSchemaV1,
-  { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
-);
-
 export const releaseDocumentAssetSchemaV2 = z.strictObject({
-  ...releaseDocumentAssetSchemaV1.shape,
+  ...releaseDocumentAssetBaseSchema.shape,
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
 });
 
 const releaseDocumentObjectSchemaV2 = z.strictObject({
-  ...releaseDocumentObjectSchemaV1.shape,
+  ...releaseDocumentObjectBaseShape,
   schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV2),
 }).superRefine((document, context) => {
-  const historicalProjection = {
-    ...document,
-    schemaVersion: ReleaseDocumentSchemaVersionV1,
-    assets: Object.fromEntries(Object.entries(document.assets).map(
-      ([assetId, { blurDataURL: _blurDataURL, ...asset }]) => [
-        assetId,
-        {
-          ...asset,
-          normalizerVersion: asset.normalizerVersion === 'sharp-static-cover-webp-v1'
-            ? 'sharp-static-webp-v1'
-            : asset.normalizerVersion,
-        },
-      ],
-    )),
-  };
-  const historical = releaseDocumentWireSchemaV1.safeParse(historicalProjection);
-  if (historical.success) return;
-  for (const issue of historical.error.issues) {
-    context.addIssue({
-      code: 'custom',
-      path: issue.path,
-      message: issue.message,
-    });
-  }
+  addReleaseDocumentIssues(document, context);
 });
 
 export const releaseDocumentWireSchemaV2 = createLosslessCanonicalWireSchema(
@@ -265,18 +256,13 @@ export const releaseDocumentWireSchemaV2 = createLosslessCanonicalWireSchema(
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
 
-const releaseDocumentPersistedWireSchema = z.union([
-  releaseDocumentWireSchemaV1,
-  releaseDocumentWireSchemaV2,
-]);
+const releaseDocumentPersistedWireSchema = releaseDocumentWireSchemaV2;
 
-export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchemaV1>;
-export type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
-export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
+export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
 export type ReleaseDocumentAssetV2 = z.infer<typeof releaseDocumentAssetSchemaV2>;
 export type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
-export type ReleaseDocumentAsset = ReleaseDocumentAssetV1 | ReleaseDocumentAssetV2;
-export type ReleaseDocument = ReleaseDocumentWireV1 | ReleaseDocumentWireV2;
+export type ReleaseDocumentAsset = ReleaseDocumentAssetV2;
+export type ReleaseDocument = ReleaseDocumentWireV2;
 export type ReleaseDocumentWireSchemaVersion = ReleaseDocument['schemaVersion'];
 
 export { WORKSHOP_COVER_ASSET_PATH };
@@ -296,7 +282,6 @@ export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
   }).safeParse(input);
   if (
     schemaVersion.success
-    && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersionV1
     && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -318,13 +303,6 @@ export function decodeReleaseDocumentVersionedWire(
     sourceSchemaVersion: document.schemaVersion,
     current: document,
   });
-}
-
-/** Historical documents stay readable without inventing missing LQIP metadata. */
-export function migrateReleaseDocumentWireToCurrent(
-  wire: ReleaseDocument,
-): ReleaseDocument {
-  return decodeReleaseDocumentWire(wire);
 }
 
 export function identifyReleaseDocument(

@@ -204,15 +204,13 @@ function changedServerOwnedDraftFields(
     ) {
       return true;
     }
-    if (!sameStringSet(currentIdentity.variantIds, proposedIdentity.variantIds)) return true;
   }
 
   for (const entry of Object.values(proposed.entries)) {
-    if (entry.type !== 'character') continue;
-    const referencedAssetIds = [
-      entry.content.portrait,
-      ...entry.content.portraitVariants.map(({ image }) => image),
-    ].filter((assetId): assetId is string => assetId !== null);
+    if (entry.type === 'regex') continue;
+    const referencedAssetIds = entry.content.images
+      .map(({ assetId }) => assetId)
+      .filter((assetId): assetId is string => assetId !== null);
     if (referencedAssetIds.some((assetId) => !(assetId in proposed.assets))) return true;
   }
   return false;

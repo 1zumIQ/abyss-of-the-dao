@@ -58,12 +58,7 @@ export const entryIdSchema = z.string().regex(
   /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 );
 
-export const variantIdSchema = z.string().regex(
-  /^variant_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-);
-
 export type BlobId = z.infer<typeof blobIdSchema>;
 export type Sha256 = z.infer<typeof sha256Schema>;
 export type AssetId = z.infer<typeof assetIdSchema>;
 export type EntryId = z.infer<typeof entryIdSchema>;
-export type VariantId = z.infer<typeof variantIdSchema>;

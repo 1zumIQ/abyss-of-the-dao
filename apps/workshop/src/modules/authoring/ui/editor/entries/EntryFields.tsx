@@ -35,7 +35,10 @@ import {
 import { KeywordChips } from './KeywordChips';
 
 
-type WorldbookDraft = Extract<DraftEntryV1, { type: 'worldbook' }>['content'];
+type WorldbookDraft = Extract<
+  DraftEntryV1,
+  { type: 'worldbook' }
+>['content']['worldbook'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
 

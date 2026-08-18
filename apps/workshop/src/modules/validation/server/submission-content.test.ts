@@ -62,13 +62,16 @@ describe('validation snapshot submission normalization', () => {
             ...entry,
             content: {
               ...entry.content,
-              insertion_order: '100',
-              extensions: {
-                ...entry.content.extensions,
-                position: '0',
-                probability: '100',
-                delay_until_recursion: 1,
-                scan_depth: '4',
+              worldbook: {
+                ...entry.content.worldbook,
+                insertion_order: '100',
+                extensions: {
+                  ...entry.content.worldbook.extensions,
+                  position: '0',
+                  probability: '100',
+                  delay_until_recursion: 1,
+                  scan_depth: '4',
+                },
               },
             },
           },
@@ -83,10 +86,10 @@ describe('validation snapshot submission normalization', () => {
     if (!result.success) return;
     const normalized = result.data.entries[validationTestIds.entryId];
     if (normalized?.type !== 'worldbook') throw new Error('Expected normalized Worldbook');
-    expect(normalized.content.insertion_order).toBe(100);
-    expect(normalized.content.extensions.position).toBe(0);
-    expect(normalized.content.extensions.delay_until_recursion).toBe(true);
-    expect(normalized.content.extensions.scan_depth).toBe(4);
+    expect(normalized.content.worldbook.insertion_order).toBe(100);
+    expect(normalized.content.worldbook.extensions.position).toBe(0);
+    expect(normalized.content.worldbook.extensions.delay_until_recursion).toBe(true);
+    expect(normalized.content.worldbook.extensions.scan_depth).toBe(4);
     expect(snapshot).toEqual(before);
   });
 
@@ -106,11 +109,14 @@ describe('validation snapshot submission normalization', () => {
             ...entry,
             content: {
               ...entry.content,
-              insertion_order: '01',
-              position: '',
-              extensions: {
-                ...entry.content.extensions,
-                delay_until_recursion: 'not-a-number',
+              worldbook: {
+                ...entry.content.worldbook,
+                insertion_order: '01',
+                position: '',
+                extensions: {
+                  ...entry.content.worldbook.extensions,
+                  delay_until_recursion: 'not-a-number',
+                },
               },
             },
           },
@@ -127,8 +133,8 @@ describe('validation snapshot submission normalization', () => {
       'package/displayName',
       'summary',
       'dependencies',
-      `entries/${validationTestIds.entryId}/content/insertion_order`,
-      `entries/${validationTestIds.entryId}/content/extensions/delay_until_recursion`,
+      `entries/${validationTestIds.entryId}/content/worldbook/insertion_order`,
+      `entries/${validationTestIds.entryId}/content/worldbook/extensions/delay_until_recursion`,
     ]));
   });
 

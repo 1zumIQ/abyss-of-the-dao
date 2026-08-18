@@ -152,15 +152,14 @@ function deleteDraftAssetWithScope(
   delete assets[assetId];
   const entries = { ...current.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
-    if (entry.type !== 'character') continue;
+    if (entry.type === 'regex') continue;
     entries[entryId] = {
       ...entry,
       content: {
         ...entry.content,
-        portrait: entry.content.portrait === assetId ? null : entry.content.portrait,
-        portraitVariants: entry.content.portraitVariants.map((variant) => ({
-          ...variant,
-          image: variant.image === assetId ? null : variant.image,
+        images: entry.content.images.map((image) => ({
+          ...image,
+          assetId: image.assetId === assetId ? null : image.assetId,
         })),
       },
     };

@@ -11,12 +11,12 @@ import {
   registryAvailablePackageSchemaV2,
   registryIndexWireSchemaV2,
   registryWithdrawnPackageSchemaV1,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryAvailablePackageReleaseV2,
   type RegistryAvailablePackageV2,
   type RegistryPackageV2,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -37,7 +37,7 @@ type EncodedReleaseFixture = Readonly<{
   packageId: string;
   version: string;
   release: RegistryAvailablePackageReleaseV2;
-  document: ReleaseDocumentWireV1;
+  document: ReleaseDocumentWireV2;
   bytes: Uint8Array;
 }>;
 
@@ -101,7 +101,7 @@ function createReleaseDocumentInput(options: Readonly<{
   );
   const displayName = `Closure fixture ${options.seed}`;
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     package: {
       type: 'dlc',
       id: options.packageId,
@@ -162,7 +162,7 @@ async function createEncodedRelease(options: Readonly<{
   let documentInput = createReleaseDocumentInput(commonDocumentOptions);
   if (options.targetByteLength !== undefined) {
     const base = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       documentInput,
     );
     const paddingLength = options.targetByteLength - base.byteLength;
@@ -174,7 +174,7 @@ async function createEncodedRelease(options: Readonly<{
   }
 
   const encoded = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
+    releaseDocumentWireSchemaV2,
     documentInput,
   );
   if (
@@ -183,7 +183,7 @@ async function createEncodedRelease(options: Readonly<{
   ) {
     throw new RangeError('Fixture target byte length was not exact');
   }
-  const document = releaseDocumentWireSchemaV1.parse(documentInput);
+  const document = releaseDocumentWireSchemaV2.parse(documentInput);
   const documentSha256 = await sha256(encoded.bytes);
   const releaseDocument = {
     pathname: `packages/${recordId(options.seed)}/releases/${version}/release-document.json`,

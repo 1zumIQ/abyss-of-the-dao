@@ -8,15 +8,10 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
-  projectWorkshopCharacterImagesV1,
-  resolveWorkshopReleaseAssetUrlV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/character-image-projector';
-import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
-  projectWorkshopReleaseDocumentToV1,
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 
@@ -90,7 +85,6 @@ function sameJson(left: unknown, right: unknown): boolean {
 function installationReleaseIsUnchanged(
   input: TavernPlanInput,
   release: WorkshopTavernApplyPlanV1['packages'][number]['release'],
-  proposedImageAssets: WorkshopTavernApplyPlanV1['packages'][number]['imageAssets'],
   proposedEntries: WorkshopTavernApplyPlanV1['packages'][number]['entries'],
 ): boolean {
   const installed = input.snapshot.tavern?.installation?.packages.find(
@@ -103,21 +97,23 @@ function installationReleaseIsUnchanged(
     installed === undefined
     || installed.artifactSha256 !== release.artifact.sha256
     || installed.releaseDocumentSha256 !== release.releaseDocumentSha256
-    || installed.imageAssets === null
-    || !sameJson(installed.imageAssets, proposedImageAssets)
   ) {
     return false;
   }
   return proposedEntries.every((entry) => {
-    if (entry.kind !== 'character') return true;
     const installedEntries = installed.entries.filter(
       ({ entryId }) => entryId === entry.entryId,
     );
-    return installedEntries.length === 1
-      && installedEntries[0]?.kind === 'character'
-      && installedEntries[0].displayName === entry.displayName
-      && installedEntries[0].images !== null
-      && sameJson(installedEntries[0].images, entry.images);
+    const installedEntry = installedEntries[0];
+    if (installedEntries.length !== 1 || installedEntry?.kind !== entry.kind) {
+      return false;
+    }
+    if (entry.kind === 'regex') {
+      return installedEntry.kind === 'regex' && installedEntry.regexId === entry.regexId;
+    }
+    return installedEntry.kind !== 'regex'
+      && installedEntry.displayName === entry.displayName
+      && sameJson(installedEntry.images, entry.images);
   });
 }
 
@@ -524,15 +520,8 @@ export function createWorkshopTavernApplyPlanDraft(
     ) {
       throw new TypeError('Workshop Tavern release identity is incomplete');
     }
-    const hydratedDocument = projectWorkshopReleaseDocumentToV1(
-      workshopReleaseDocumentPersistedSchema.parse(hydrated.document),
-    );
-    const characterImages = projectWorkshopCharacterImagesV1(
-      hydratedDocument,
-      (_assetId, asset) => resolveWorkshopReleaseAssetUrlV1(
-        input.descriptor.contentBaseUrl,
-        asset.pathname,
-      ),
+    const hydratedDocument = workshopReleaseDocumentPersistedSchema.parse(
+      hydrated.document,
     );
     const release = {
       packageId: proposed.id,
@@ -585,24 +574,17 @@ export function createWorkshopTavernApplyPlanDraft(
           ),
         });
       } else {
-        packageEntries.push(definition.type === 'character'
-          ? {
-              entryId,
-              kind: definition.type,
-              enabled,
-              displayName: definition.content.displayName,
-              images: [
-                ...(characterImages.imagesByEntryId.get(entryId) ?? []),
-              ],
-            }
-          : { entryId, kind: definition.type, enabled });
-        const source = definition.type === 'character'
-          ? definition.content.worldbook
-          : definition.content;
+        packageEntries.push({
+          entryId,
+          kind: definition.type,
+          enabled,
+          displayName: definition.content.displayName,
+          images: [...definition.content.images],
+        });
         worldbookEntries.push({
           identity: { ...identityBase, kind: definition.type },
           entry: projectWorkshopDymodWorldbookToTavernV1(
-            source,
+            definition.content.worldbook,
             marker,
             enabled,
           ),
@@ -618,13 +600,11 @@ export function createWorkshopTavernApplyPlanDraft(
     }
     packages.push({
       release,
-      imageAssets: characterImages.imageAssets,
       entries: packageEntries,
     });
     if (!installationReleaseIsUnchanged(
       input,
       release,
-      characterImages.imageAssets,
       packageEntries,
     )) {
       releaseDocuments.push({

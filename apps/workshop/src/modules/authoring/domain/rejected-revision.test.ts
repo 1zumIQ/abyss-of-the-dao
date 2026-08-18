@@ -112,17 +112,27 @@ function createSubmissionEnvelope() {
       entries: {
         [WORLD_ENTRY_ID]: {
           type: 'worldbook',
-          content: worldbook(11),
+          content: {
+            displayName: 'Snow Field',
+            worldbook: worldbook(11),
+            images: [{
+              assetId: PORTRAIT_ASSET_ID,
+              theme: 'default',
+              tags: ['snow'],
+              comment: 'Snow field',
+            }],
+          },
         },
         [CHARACTER_ENTRY_ID]: {
           type: 'character',
           content: {
             displayName: 'Snow Guide',
             worldbook: worldbook(12),
-            portraitVariants: [{
-              id: 'variant_01890d57-02d8-7cc1-98a1-123456789ab9',
-              label: 'Aurora',
-              image: VARIANT_ASSET_ID,
+            images: [{
+              assetId: VARIANT_ASSET_ID,
+              theme: 'aurora',
+              tags: ['night'],
+              comment: 'Aurora',
             }],
           },
         },
@@ -196,13 +206,9 @@ describe('rejected submission revision projection', () => {
     });
     expect(draft.entries[WORLD_ENTRY_ID]).toEqual(submission.data.entries[WORLD_ENTRY_ID]);
     expect(draft.entries[REGEX_ENTRY_ID]).toEqual(submission.data.entries[REGEX_ENTRY_ID]);
-    expect(draft.entries[CHARACTER_ENTRY_ID]).toEqual({
-      ...submission.data.entries[CHARACTER_ENTRY_ID],
-      content: {
-        ...submission.data.entries[CHARACTER_ENTRY_ID].content,
-        portrait: null,
-      },
-    });
+    expect(draft.entries[CHARACTER_ENTRY_ID]).toEqual(
+      submission.data.entries[CHARACTER_ENTRY_ID],
+    );
   });
 
   it('keeps only reviewed assets and narrows frozen evidence to Draft source identities', () => {
@@ -236,8 +242,8 @@ describe('rejected submission revision projection', () => {
     if (world?.type !== 'worldbook' || regex?.type !== 'regex') {
       throw new Error('Expected the projected entry discriminants to remain stable');
     }
-    expect(world.content.insertion_order).toBe(321);
-    expect(world.content.extensions.delay_until_recursion).toBe(3);
+    expect(world.content.worldbook.insertion_order).toBe(321);
+    expect(world.content.worldbook.extensions.delay_until_recursion).toBe(3);
     expect(regex.content.substituteRegex).toBe(2);
     expect(regex.content.minDepth).toBe(-1);
     expect(regex.content.maxDepth).toBe(50);

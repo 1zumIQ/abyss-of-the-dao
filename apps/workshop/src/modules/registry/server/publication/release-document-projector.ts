@@ -2,6 +2,7 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
+import { projectPublishedWorldbookEntityV1 } from '@/modules/content/domain';
 import type {
   PackageReleasePrivateDataV3,
   PublicationBuildDataV1,
@@ -225,10 +226,17 @@ export function projectReleaseDocumentWireV2(
       ([entryId, entry]) => {
         const releaseEntry = entriesById.get(entryId);
         if (releaseEntry === undefined || releaseEntry.kind !== entry.type) return fail();
+        const projectedContent = entry.type === 'regex'
+          ? entry.content
+          : projectPublishedWorldbookEntityV1(entry.content, (assetId) => {
+            const releaseAsset = assetsById.get(assetId);
+            if (releaseAsset === undefined) return fail();
+            return releaseAsset.url;
+          }).content;
         return [entryId, {
           type: entry.type,
           defaultEnabled: releaseEntry.defaultEnabled,
-          content: entry.content,
+          content: projectedContent,
         }];
       },
     ));

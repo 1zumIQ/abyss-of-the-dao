@@ -5,10 +5,8 @@ import {
   createDraftStyleCommandSchemaV1,
   createNextVersionDraftCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
-  createPortraitVariantCommandSchemaV1,
   deleteDraftEntryCommandSchemaV1,
   deleteDraftStyleCommandSchemaV1,
-  deletePortraitVariantCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   reorderDraftEntriesCommandSchemaV1,
   reorderDraftStylesCommandSchemaV1,
@@ -24,7 +22,7 @@ import {
 import type {
   WorkshopAuthoringRequestService,
 } from '@/modules/authoring/server/request-service';
-import { draftStylePathSchemaV1, entryIdSchema, variantIdSchema } from '@/modules/content/domain';
+import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import {
   DYMOD_MAX_CSS_FILE_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
@@ -41,7 +39,6 @@ import {
   workshopCreatedDraftEntryHttpResponseSchemaV1,
   workshopCreatedNextVersionDraftHttpResponseSchemaV1,
   workshopCreatedPackageDraftHttpResponseSchemaV1,
-  workshopCreatedPortraitVariantHttpResponseSchemaV1,
   workshopDeletedUnpublishedPackageHttpResponseSchemaV1,
   workshopSavedAuthoringDraftHttpResponseSchemaV1,
 } from './authoring-http';
@@ -71,11 +68,6 @@ const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema })
 const entryParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
   entryId: entryIdSchema,
-});
-const variantParametersSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
-  entryId: entryIdSchema,
-  variantId: variantIdSchema,
 });
 const styleParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
@@ -392,77 +384,6 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  async function createPortraitVariant(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const parsed = await readCommand(request, 'POST', createPortraitVariantCommandSchemaV1);
-    if (!parsed.ok) return parsed.response;
-    const parameters = await readParameters(params, entryParametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (
-      parsed.command.data.draftId !== parameters.draftId
-      || parsed.command.data.entryId !== parameters.entryId
-    ) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
-    try {
-      const result = await dependencies.getRequestService().createPortraitVariant(
-        request,
-        parsed.command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopCreatedPortraitVariantHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        'create_portrait_variant',
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
-  }
-
-  async function deletePortraitVariant(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const parsed = await readCommand(request, 'DELETE', deletePortraitVariantCommandSchemaV1);
-    if (!parsed.ok) return parsed.response;
-    const parameters = await readParameters(params, variantParametersSchema);
-    if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-    if (
-      parsed.command.data.draftId !== parameters.draftId
-      || parsed.command.data.entryId !== parameters.entryId
-      || parsed.command.data.variantId !== parameters.variantId
-    ) {
-      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
-    }
-    try {
-      const result = await dependencies.getRequestService().deletePortraitVariant(
-        request,
-        parsed.command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        'delete_portrait_variant',
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
-  }
-
   async function mutateStyle<Command extends Readonly<{
     data: Readonly<{ draftId: string; path: string }>;
   }>>(
@@ -592,7 +513,5 @@ export function createWorkshopAuthoringHttpHandlers(
       reorderDraftEntriesCommandSchemaV1,
       'reorderEntries',
     ),
-    createPortraitVariant,
-    deletePortraitVariant,
   });
 }

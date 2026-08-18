@@ -78,7 +78,10 @@ function mappedFieldId(
   return suffix ? `${prefix}-${suffix}` : null;
 }
 
-type WorldbookDraft = Extract<DraftEntryV1, { type: 'worldbook' }>['content'];
+type WorldbookDraft = Extract<
+  DraftEntryV1,
+  { type: 'worldbook' }
+>['content']['worldbook'];
 
 function worldbookFieldId(
   prefix: string,
@@ -133,7 +136,6 @@ export function entryFieldIdForPointer(
   if (!pointer) return null;
   const path = decodePointer(pointer);
   const contentPath = path[0] === 'content' ? path.slice(1) : path;
-  if (entry.type === 'worldbook') return worldbookFieldId(idPrefix, contentPath, entry.content);
   if (entry.type === 'regex') {
     if (contentPath[0] === 'placement' && contentPath[1]) {
       const index = Number(contentPath[1]);
@@ -143,10 +145,9 @@ export function entryFieldIdForPointer(
     return mappedFieldId(idPrefix, contentPath[0], regexFieldSuffix);
   }
   if (contentPath[0] === 'displayName') return `${idPrefix}-display-name`;
-  if (contentPath[0] === 'portrait') return `${idPrefix}-portrait`;
-  if (contentPath[0] === 'portraitVariants' && /^\d+$/u.test(contentPath[1] ?? '')) {
-    const suffix = contentPath[2] === 'image' ? 'image' : 'label';
-    return `${idPrefix}-portrait-variant-${contentPath[1]}-${suffix}`;
+  if (contentPath[0] === 'images' && /^\d+$/u.test(contentPath[1] ?? '')) {
+    const field = contentPath[2] ?? 'assetId';
+    return `${idPrefix}-image-${contentPath[1]}-${field}`;
   }
   if (contentPath[0] === 'worldbook') {
     return worldbookFieldId(

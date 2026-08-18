@@ -1,3 +1,8 @@
+import {
+  workshopDymodCharacterEntrySchemaV1,
+  workshopDymodRegexEntrySchemaV1,
+  workshopDymodWorldbookEntitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -10,11 +15,6 @@ import {
   dymodSignatureValueSchema,
   manifestPayloadSchemaV1,
   type DymodManifestV1,
-} from '@/modules/content/domain';
-import {
-  characterEntrySchemaV1,
-  regexEntrySchemaV1,
-  worldbookEntrySchemaV1,
 } from '@/modules/content/domain';
 
 export const DYMOD_SIGNATURE_CONTEXT = 'daoyuan.workshop.dymod' as const;
@@ -79,9 +79,13 @@ export const dymodManifestPayloadSourceSchemaV1 = withDymodCryptographicJsonPrec
 );
 
 export const dymodEntryDocumentSchemasV1 = Object.freeze({
-  worldbook: withDymodCryptographicJsonPrecondition(worldbookEntrySchemaV1),
-  character: withDymodCryptographicJsonPrecondition(characterEntrySchemaV1),
-  regex: withDymodCryptographicJsonPrecondition(regexEntrySchemaV1),
+  worldbook: withDymodCryptographicJsonPrecondition(
+    workshopDymodWorldbookEntitySchemaV1,
+  ),
+  character: withDymodCryptographicJsonPrecondition(
+    workshopDymodCharacterEntrySchemaV1,
+  ),
+  regex: withDymodCryptographicJsonPrecondition(workshopDymodRegexEntrySchemaV1),
 });
 
 /**

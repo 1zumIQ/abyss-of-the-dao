@@ -2,7 +2,6 @@ import {
   authoringDraftDataSchemaV1,
   type AuthoringDraftDataV1,
   type DraftAssetSourceV1,
-  type DraftEntryV1,
 } from '@/modules/content/domain';
 import {
   submissionContentCodec,
@@ -29,25 +28,6 @@ function projectAssetSource(
   };
 }
 
-function projectEntry(
-  entry: SubmissionContentDataV1['entries'][string],
-): DraftEntryV1 {
-  if (entry.type !== 'character') {
-    return entry;
-  }
-
-  return {
-    type: entry.type,
-    content: {
-      ...entry.content,
-      portrait: entry.content.portrait ?? null,
-      portraitVariants: entry.content.portraitVariants.map((variant) => ({
-        ...variant,
-      })),
-    },
-  };
-}
-
 /**
  * Restores the exact authoring surface of immutable submission content.
  *
@@ -66,12 +46,7 @@ export function projectSubmissionContentDataToAuthoringDraft(
     summary: submission.summary,
     dependencies: { ...submission.dependencies },
     conflicts: { ...submission.conflicts },
-    entries: Object.fromEntries(
-      Object.entries(submission.entries).map(([entryId, entry]) => [
-        entryId,
-        projectEntry(entry),
-      ]),
-    ),
+    entries: { ...submission.entries },
     ordering: {
       worldbookOrder: [...submission.ordering.worldbookOrder],
       regexOrder: [...submission.ordering.regexOrder],

@@ -184,18 +184,27 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
     entries: {
       [worldbookEntryId]: {
         type: 'worldbook',
-        content: worldbook(1, true),
+        content: {
+          displayName: 'Snow Worldbook',
+          worldbook: worldbook(1, true),
+          images: [{
+            assetId: snowAssetId,
+            theme: 'default',
+            tags: ['snow', 'worldbook'],
+            comment: 'Worldbook cover',
+          }],
+        },
       },
       [characterEntryId]: {
         type: 'character',
         content: {
           displayName: 'Snow Character',
           worldbook: worldbook(2, false),
-          portrait: snowAssetId,
-          portraitVariants: [{
-            id: 'variant_01890d57-02d8-7cc1-98a1-123456789a16',
-            label: 'Night',
-            image: nightAssetId,
+          images: [{
+            assetId: nightAssetId,
+            theme: 'night',
+            tags: ['snow', 'character'],
+            comment: 'Night portrait',
           }],
         },
       },
@@ -528,6 +537,14 @@ describe('ReleaseDocument publication projector', () => {
       workshopRegistryPublicationBusinessPort,
     );
     const reversedInput = { ...input, assets: [...input.assets].reverse() };
+    const snowUrl = publicationObjectUrl(
+      publicOrigin,
+      releaseAssetPathname(ids.packageRecord, version, snowHash),
+    );
+    const nightUrl = publicationObjectUrl(
+      publicOrigin,
+      releaseAssetPathname(ids.packageRecord, version, nightHash),
+    );
 
     expect(projected).toEqual({
       schemaVersion: 2,
@@ -544,12 +561,30 @@ describe('ReleaseDocument publication projector', () => {
         [worldbookEntryId]: {
           type: 'worldbook',
           defaultEnabled: true,
-          content: content.entries[worldbookEntryId]!.content,
+          content: {
+            displayName: 'Snow Worldbook',
+            worldbook: worldbook(1, true),
+            images: [{
+              url: snowUrl,
+              theme: 'default',
+              tags: ['snow', 'worldbook'],
+              comment: 'Worldbook cover',
+            }],
+          },
         },
         [characterEntryId]: {
           type: 'character',
           defaultEnabled: false,
-          content: content.entries[characterEntryId]!.content,
+          content: {
+            displayName: 'Snow Character',
+            worldbook: worldbook(2, false),
+            images: [{
+              url: nightUrl,
+              theme: 'night',
+              tags: ['snow', 'character'],
+              comment: 'Night portrait',
+            }],
+          },
         },
         [regexEntryId]: {
           type: 'regex',
@@ -646,7 +681,10 @@ describe('ReleaseDocument publication projector', () => {
               ...input.submissionContent.data.entries,
               [worldbookEntryId]: {
                 ...entry,
-                content: { ...entry.content, content: 'Hostile mutable body' },
+                content: {
+                  ...entry.content,
+                  worldbook: { ...entry.content.worldbook, content: 'Hostile mutable body' },
+                },
               },
             },
           },

@@ -18,7 +18,6 @@ import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
-import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import {
@@ -27,16 +26,11 @@ import {
   moveByOffset,
   reorderByIdentity,
 } from '../../components/sortable-list';
-import {
-  ConfirmDialog,
-  PromptDialog,
-} from '../../components/confirm-dialog';
+import { ConfirmDialog } from '../../components/confirm-dialog';
 import {
   convertEntry,
   createEntry,
-  createPortraitVariant,
   deleteEntry,
-  deletePortraitVariant,
   getEntry,
   getEntryList,
   reorderEntries,
@@ -60,7 +54,7 @@ import {
 } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
 import { RegexFields, WorldbookFields } from './EntryFields';
-import { PortraitImagePicker } from './PortraitImagePicker';
+import { EntryImagesEditor } from './EntryImagesEditor';
 
 
 type EntryType = DraftEntryV1['type'];
@@ -86,47 +80,6 @@ function replaceEntryUrlParam(entryId: string | null): void {
   window.history.replaceState(window.history.state, '', url);
 }
 
-function CopyValueButton({ label, value }: Readonly<{ label: string; value: string }>) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-  }, []);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1_600);
-    } catch {
-      // 剪贴板不可用(非安全上下文等)时保持原样,文本本身可直接选择复制。
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      className="c-ed-copy"
-      aria-label={copied ? '已复制' : label}
-      title={copied ? '已复制' : label}
-      onClick={() => void copy()}
-    >
-      {copied ? (
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      ) : (
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="5" y="5" width="9" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      )}
-    </button>
-  );
-}
-
 interface EntryEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   editable: boolean;
@@ -134,9 +87,8 @@ interface EntryEditorProps {
   initial: WorkshopAuthoringEntryReadModelV1;
   onDeleted: (entryId: string) => void;
   onEntryCollectionMutationPendingChange: (pending: boolean) => void;
-  onUploadPortrait: (
+  onUploadImage: (
     file: File,
-    path: string,
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
   textPosition: EditorTextPosition | null;
@@ -149,7 +101,7 @@ function EntryEditor({
   initial,
   onDeleted,
   onEntryCollectionMutationPendingChange,
-  onUploadPortrait,
+  onUploadImage,
   textPosition,
 }: EntryEditorProps) {
   const coordinator = useDraftCoordinator();
@@ -171,12 +123,8 @@ function EntryEditor({
   }, adapter);
   useAutosave(controller);
   const entry = controller.snapshot.value;
-  const [variantOpen, setVariantOpen] = useState(false);
-  const [pending, setPending] = useState<'delete' | 'convert' | 'variant' | null>(null);
+  const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [convertOpen, setConvertOpen] = useState(false);
-  const [convertToWorldbookOpen, setConvertToWorldbookOpen] = useState(false);
-  const convertToWorldbookButtonRef = useRef<HTMLButtonElement>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
@@ -227,7 +175,7 @@ function EntryEditor({
     }
   }
 
-  async function convert(targetType: 'worldbook' | 'character', displayName?: string) {
+  async function convert(targetType: 'worldbook' | 'character') {
     if (pending) return;
     setPending('convert');
     onEntryCollectionMutationPendingChange(true);
@@ -239,50 +187,11 @@ function EntryEditor({
           entryId: initial.entryId,
           expectedRevision,
           targetType,
-          ...(displayName ? { displayName } : {}),
         }),
         [`entry:${initial.entryId}`, 'entries'],
       );
-      setConvertOpen(false);
     } finally {
       onEntryCollectionMutationPendingChange(false);
-      setPending(null);
-    }
-  }
-
-  async function addVariant(label: string) {
-    if (pending) return;
-    setPending('variant');
-    try {
-      await controller.structural(
-        (expectedRevision) => createPortraitVariant({
-          draftId: initial.draftId,
-          entryId: initial.entryId,
-          expectedRevision,
-          label,
-        }),
-        [`entry:${initial.entryId}`],
-      );
-      setVariantOpen(false);
-    } finally {
-      setPending(null);
-    }
-  }
-
-  async function removeVariant(variantId: string) {
-    if (pending) return;
-    setPending('variant');
-    try {
-      await controller.structural(
-        (expectedRevision) => deletePortraitVariant({
-          draftId: initial.draftId,
-          entryId: initial.entryId,
-          variantId,
-          expectedRevision,
-        }),
-        [`entry:${initial.entryId}`],
-      );
-    } finally {
       setPending(null);
     }
   }
@@ -304,7 +213,7 @@ function EntryEditor({
         <div className="c-entries-editor__title">
           <div className="c-entries-editor__title-row">
             <h3 id="entry-editor-title" tabIndex={-1}>
-              {entry.type === 'regex' ? entry.content.scriptName : entry.type === 'character' ? entry.content.displayName : entry.content.comment}
+              {entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName}
             </h3>
             <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
           </div>
@@ -312,16 +221,23 @@ function EntryEditor({
         </div>
         <div className="c-entries-editor__actions">
           {entry.type === 'worldbook' ? (
-            <Button type="button" size="sm" variant="outline" disabled={!editable || pending !== null} onClick={() => setConvertOpen(true)}>转换为角色</Button>
-          ) : null}
-          {entry.type === 'character' ? (
             <Button
-              ref={convertToWorldbookButtonRef}
               type="button"
               size="sm"
               variant="outline"
               disabled={!editable || pending !== null}
-              onClick={() => setConvertToWorldbookOpen(true)}
+              onClick={() => void convert('character').catch(() => undefined)}
+            >
+              {pending === 'convert' ? '正在转换…' : '转换为角色'}
+            </Button>
+          ) : null}
+          {entry.type === 'character' ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!editable || pending !== null}
+              onClick={() => void convert('worldbook').catch(() => undefined)}
             >
               {pending === 'convert' ? '正在转换…' : '转换为世界书'}
             </Button>
@@ -364,16 +280,7 @@ function EntryEditor({
         </div>
       ) : null}
 
-      {entry.type === 'worldbook' ? (
-        <WorldbookFields
-          idPrefix={idPrefix}
-          content={entry.content}
-          disabled={!editable}
-          focusTargetId={focusTargetId}
-          textPosition={textPosition}
-          onChange={(content) => controller.update({ type: 'worldbook', content })}
-        />
-      ) : entry.type === 'regex' ? (
+      {entry.type === 'regex' ? (
         <RegexFields
           idPrefix={idPrefix}
           content={entry.content}
@@ -383,89 +290,30 @@ function EntryEditor({
           onChange={(content) => controller.update({ type: 'regex', content })}
         />
       ) : (
-        <div className="c-entries-character">
+        <div className="c-entries-entity">
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-display-name`}>角色名称</FieldLabel>
+            <FieldLabel htmlFor={`${idPrefix}-display-name`}>
+              {entry.type === 'character' ? '角色名称' : '世界书名称'}
+            </FieldLabel>
             <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
           </Field>
-          <section className="c-entries-portraits" aria-labelledby={`entry-${initial.entryId}-portraits`}>
-            <div className="c-entries-portraits__head">
-              <h4 id={`entry-${initial.entryId}-portraits`}>角色肖像</h4>
-              <Button type="button" size="sm" variant="outline" disabled={!editable || pending !== null} onClick={() => setVariantOpen(true)}>添加备用肖像</Button>
-            </div>
-            <Field>
-              <div className="c-entries-field-label-row">
-                <FieldLabel id={`${idPrefix}-portrait-label`}>主肖像</FieldLabel>
-                <WorkshopHelpHint label="主肖像">从「图片与样式」中已经上传的图片里选择。</WorkshopHelpHint>
-              </div>
-              <PortraitImagePicker
-                id={`${idPrefix}-portrait`}
-                labelledBy={`${idPrefix}-portrait-label`}
-                ariaLabel="主肖像"
-                draftId={initial.draftId}
-                assets={assets}
-                value={entry.content.portrait}
-                disabled={!editable}
-                onQuickUpload={onUploadPortrait}
-                onChange={(portrait) => controller.update({ ...entry, content: { ...entry.content, portrait } })}
-              />
-            </Field>
-            <div className="c-entries-variants">
-              {entry.content.portraitVariants.map((variant, index) => (
-                <div key={variant.id} className="c-entries-variant">
-                  <Field className="c-entries-variant__image">
-                    <FieldLabel id={`${idPrefix}-portrait-variant-${index}-image-label`}>图片</FieldLabel>
-                    <PortraitImagePicker
-                      id={`${idPrefix}-portrait-variant-${index}-image`}
-                      labelledBy={`${idPrefix}-portrait-variant-${index}-image-label`}
-                      ariaLabel={`备用肖像 ${index + 1} 图片`}
-                      draftId={initial.draftId}
-                      assets={assets}
-                      value={variant.image}
-                      disabled={!editable}
-                      onChange={(image) => controller.update({
-                        ...entry,
-                        content: {
-                          ...entry.content,
-                          portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, image } : candidate),
-                        },
-                      })}
-                    />
-                  </Field>
-                  <Field className="c-entries-variant__name">
-                    <FieldLabel htmlFor={`${idPrefix}-portrait-variant-${index}-label`}>备用肖像名称</FieldLabel>
-                    <Input
-                      id={`${idPrefix}-portrait-variant-${index}-label`}
-                      value={variant.label}
-                      maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
-                      disabled={!editable}
-                      placeholder="例如：战斗服"
-                      onChange={(event) => controller.update({
-                        ...entry,
-                        content: {
-                          ...entry.content,
-                          portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, label: event.currentTarget.value } : candidate),
-                        },
-                      })}
-                    />
-                  </Field>
-                  <Button type="button" size="sm" variant="ghost" disabled={!editable || pending !== null} onClick={() => void removeVariant(variant.id).catch(() => undefined)}>删除</Button>
-                  <details className="c-entries-variant__advanced">
-                    <summary>查看 ID</summary>
-                    <p className="c-entries-variant__id">
-                      备用肖像 ID：<code className="c-mono">{variant.id}</code>
-                      <CopyValueButton label="复制备用肖像 ID" value={variant.id} />
-                    </p>
-                  </details>
-                </div>
-              ))}
-            </div>
-          </section>
+          <EntryImagesEditor
+            assets={assets}
+            disabled={!editable}
+            draftId={initial.draftId}
+            idPrefix={idPrefix}
+            images={entry.content.images}
+            onQuickUpload={onUploadImage}
+            onChange={(images) => controller.update({
+              ...entry,
+              content: { ...entry.content, images: [...images] },
+            })}
+          />
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
-                <h4 id={`entry-${initial.entryId}-worldbook`}>角色知识</h4>
-                <WorkshopHelpHint label="角色知识">这些内容会像普通世界书一样参与关键词匹配并注入对话。</WorkshopHelpHint>
+                <h4 id={`entry-${initial.entryId}-worldbook`}>世界书正文</h4>
+                <WorkshopHelpHint label="世界书正文">这些内容按世界书规则参与关键词匹配并注入对话。</WorkshopHelpHint>
               </div>
             </div>
             <WorldbookFields
@@ -501,62 +349,6 @@ function EntryEditor({
         destructive
         busy={pending === 'delete'}
         onConfirm={() => void removeEntry().catch(() => undefined)}
-      />
-      <PromptDialog
-        open={convertOpen}
-        onOpenChange={setConvertOpen}
-        title="转换为角色"
-        description="世界书字段会保留为角色世界书，并需要为角色取一个显示名称。"
-        label="角色显示名称"
-        maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
-        initialValue={entry.type === 'worldbook' ? entry.content.comment : ''}
-        busy={pending === 'convert'}
-        validate={(value) => {
-          if (value.length === 0) return '显示名称不能为空。';
-          if (value !== value.trim()) return '显示名称首尾不能包含空格。';
-          return null;
-        }}
-        onConfirm={(value) => void convert('character', value).catch(() => undefined)}
-      />
-      <HighRiskConfirmDialog
-        busy={pending === 'convert'}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          convertToWorldbookButtonRef.current?.focus();
-        }}
-        onConfirm={() => {
-          void convert('worldbook')
-            .then(() => setConvertToWorldbookOpen(false))
-            .catch(() => undefined);
-        }}
-        onOpenChange={setConvertToWorldbookOpen}
-        open={convertToWorldbookOpen}
-        policy={{
-          title: '将角色转换为世界书？',
-          confirmLabel: '确认转换为世界书',
-          targetLabel: entry.type === 'character'
-            ? `${entry.content.displayName}（${initial.entryId}）`
-            : initial.entryId,
-          consequence: '只保留角色知识中的世界书字段；角色名称、主肖像和所有备用肖像都会从草稿中移除',
-          irreversibility: '转换完成后，已移除的角色字段不能从当前草稿恢复',
-        }}
-      />
-      <PromptDialog
-        open={variantOpen}
-        onOpenChange={setVariantOpen}
-        title="添加备用肖像"
-        description="可用于不同服装、表情或场景。"
-        confirmLabel="添加"
-        label="备用肖像名称"
-        placeholder="例如：微笑、夜晚或战斗服"
-        maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
-        busy={pending === 'variant'}
-        validate={(value) => {
-          if (value.length === 0) return '名称不能为空。';
-          if (value !== value.trim()) return '名称首尾不能包含空格。';
-          return null;
-        }}
-        onConfirm={(value) => void addVariant(value).catch(() => undefined)}
       />
     </article>
   );
@@ -860,22 +652,19 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
-  async function uploadPortrait(
+  async function uploadEntryImage(
     file: File,
-    path: string,
     onProgress: (percentage: number) => void,
   ): Promise<string> {
-    const existing = assetItems.find((asset) => asset.path === path);
-    let uploadedAssetId = existing?.assetId ?? '';
+    const path = `assets/image-${globalThis.crypto.randomUUID()}.webp`;
+    let uploadedAssetId = '';
     await assetController.structural(async (expectedRevision) => {
       const outcome = await uploadAndAttachImage({
         file,
         draftId: assets.draftId,
         expectedRevision,
         purpose: 'asset',
-        operation: existing
-          ? { kind: 'replace', assetId: existing.assetId }
-          : { kind: 'create', label: '角色主肖像', path },
+        operation: { kind: 'create', label: '条目图片', path },
         onProgress,
       });
       uploadedAssetId = outcome.attached.assetId;
@@ -1042,7 +831,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 initial={selected}
                 onDeleted={handleDeleted}
                 onEntryCollectionMutationPendingChange={setEntryCollectionMutationPending}
-                onUploadPortrait={uploadPortrait}
+                onUploadImage={uploadEntryImage}
                 textPosition={navigation?.textPosition ?? null}
               />
             </>

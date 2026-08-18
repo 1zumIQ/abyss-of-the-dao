@@ -30,7 +30,6 @@ function createWorldbookEntry() {
     {
       entryId: () => entryId,
       regexId: () => '01890d57-02d8-4cc1-98a1-123456789abd',
-      variantId: () => 'variant_01890d57-02d8-7cc1-98a1-123456789abe',
     },
   );
   const entry = created.draft.entries[entryId];
@@ -66,7 +65,10 @@ describe('Workshop authoring section size limits', () => {
     const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(entry);
     const escaped = {
       ...entry,
-      content: { ...entry.content, content: '"\n\\' },
+      content: {
+        ...entry.content,
+        worldbook: { ...entry.content.worldbook, content: '"\n\\' },
+      },
     };
 
     expect(workshopAuthoringCanonicalDocumentByteLength(escaped) - emptyBytes).toBe(6);
@@ -75,7 +77,10 @@ describe('Workshop authoring section size limits', () => {
       ...entry,
       content: {
         ...entry.content,
-        content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+        worldbook: {
+          ...entry.content.worldbook,
+          content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+        },
       },
     };
     expect(requireWorkshopAuthoringEntrySize(exact)).toBe(
@@ -83,7 +88,13 @@ describe('Workshop authoring section size limits', () => {
     );
     expect(() => requireWorkshopAuthoringEntrySize({
       ...exact,
-      content: { ...exact.content, content: `${exact.content.content}x` },
+      content: {
+        ...exact.content,
+        worldbook: {
+          ...exact.content.worldbook,
+          content: `${exact.content.worldbook.content}x`,
+        },
+      },
     })).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
   });
 });

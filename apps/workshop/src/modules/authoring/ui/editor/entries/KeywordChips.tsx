@@ -9,6 +9,13 @@ export interface KeywordChipsProps {
   values: readonly string[];
 }
 
+export interface StringChipsProps extends KeywordChipsProps {
+  countLabel: string;
+  itemLabel: string;
+  maxLength?: number;
+  placeholder: string;
+}
+
 function splitTokens(raw: string): readonly string[] {
   return raw
     .split(/[,，]/u)
@@ -20,7 +27,16 @@ function splitTokens(raw: string): readonly string[] {
  * 关键词 chip 编辑器:Enter 或逗号(半角/全角)确认一条,每条一个 chip 带删除;
  * 自动 trim 与去重。数据仍是 string[],对 adapter 透明。
  */
-export function KeywordChips({ disabled, id, onChange, values }: KeywordChipsProps) {
+export function StringChips({
+  countLabel,
+  disabled,
+  id,
+  itemLabel,
+  maxLength,
+  onChange,
+  placeholder,
+  values,
+}: StringChipsProps) {
   const [text, setText] = useState('');
 
   const addTokens = (tokens: readonly string[]) => {
@@ -50,7 +66,7 @@ export function KeywordChips({ disabled, id, onChange, values }: KeywordChipsPro
               <button
                 type="button"
                 className="c-entries-chips__remove"
-                aria-label={`删除关键词 ${value}`}
+                aria-label={`删除${itemLabel} ${value}`}
                 disabled={disabled}
                 onClick={() => removeValue(value)}
               >
@@ -74,8 +90,9 @@ export function KeywordChips({ disabled, id, onChange, values }: KeywordChipsPro
           type="text"
           value={text}
           disabled={disabled}
-          placeholder={values.length === 0 ? '回车添加关键词' : '继续添加'}
+          placeholder={values.length === 0 ? placeholder : `继续添加${itemLabel}`}
           autoComplete="off"
+          maxLength={maxLength}
           onChange={(event) => {
             const raw = event.currentTarget.value;
             if (!/[,，]/u.test(raw)) {
@@ -99,8 +116,19 @@ export function KeywordChips({ disabled, id, onChange, values }: KeywordChipsPro
           }}
           onBlur={commitText}
         />
-        <span className="c-entries-chips__count">{values.length} 个关键词</span>
+        <span className="c-entries-chips__count">{values.length} {countLabel}</span>
       </div>
     </div>
+  );
+}
+
+export function KeywordChips(props: KeywordChipsProps) {
+  return (
+    <StringChips
+      {...props}
+      countLabel="个关键词"
+      itemLabel="关键词"
+      placeholder="回车添加关键词"
+    />
   );
 }
