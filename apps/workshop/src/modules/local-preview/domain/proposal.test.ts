@@ -986,6 +986,39 @@ describe('acceptCurrentLocalPreviewProposalStateV1', () => {
       implementation: { selection: 'selected' },
     });
   });
+
+  it('keeps only the selected implementation participating after acceptance', () => {
+    const switched = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(actualWithRegexImplementation()),
+      {
+        actionId: 'select-workshop-before-acceptance',
+        action: {
+          kind: 'set-node-enabled',
+          target: {
+            kind: 'component',
+            id: 'daoyuan.regex.workshop_character_injection',
+          },
+          enabled: true,
+        },
+      },
+    );
+
+    const accepted = acceptCurrentLocalPreviewProposalStateV1(switched);
+
+    expect(accepted.components.filter(({ implementation }) => implementation != null))
+      .toEqual([
+        expect.objectContaining({
+          id: 'daoyuan.regex.legacy_character_injection',
+          enabled: false,
+          implementation: expect.objectContaining({ selection: 'alternative' }),
+        }),
+        expect.objectContaining({
+          id: 'daoyuan.regex.workshop_character_injection',
+          enabled: true,
+          implementation: expect.objectContaining({ selection: 'selected' }),
+        }),
+      ]);
+  });
 });
 
 describe('localPreviewProposalVisibleStateEqualV1', () => {

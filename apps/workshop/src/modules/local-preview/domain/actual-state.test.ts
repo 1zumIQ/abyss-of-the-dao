@@ -8,6 +8,10 @@ import {
 } from './local-snapshot';
 import type { HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { createLocalPreviewActualStateV1 } from './actual-state';
+import {
+  createLocalPreviewProposalStateV1,
+  localPreviewComponentResolutionEnabled,
+} from './proposal';
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -279,7 +283,7 @@ describe('local preview actual state', () => {
           kind: 'regex',
           status: 'exact',
           sourceIndex: 0,
-          enabled: false,
+          enabled: true,
           implementation: Object.freeze({
             sourceComponentId,
             generatedComponentId,
@@ -293,7 +297,7 @@ describe('local preview actual state', () => {
           kind: 'regex',
           status: 'alternative',
           sourceIndex: 0,
-          enabled: false,
+          enabled: true,
           implementation: Object.freeze({
             sourceComponentId,
             generatedComponentId,
@@ -329,16 +333,51 @@ describe('local preview actual state', () => {
 
     expect(actual.components.find(({ id }) => id === sourceComponentId))
       .toMatchObject({
-        enabled: false,
+        enabled: true,
         implementation: { selection: 'selected' },
-        entries: [{ enabled: false, bindingStatus: 'exact' }],
+        entries: [{ enabled: true, bindingStatus: 'exact' }],
       });
     expect(actual.components.find(({ id }) => id === generatedComponentId))
       .toMatchObject({
         enabled: false,
         implementation: { selection: 'alternative' },
-        entries: [{ enabled: false, bindingStatus: 'alternative' }],
+        entries: [{ enabled: true, bindingStatus: 'alternative' }],
       });
+    expect(createLocalPreviewProposalStateV1(actual).components
+      .filter(({ implementation }) => implementation != null)
+      .map((component) => localPreviewComponentResolutionEnabled(component)))
+      .toEqual([true, false]);
+
+    const allDisabled = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding: {
+        ...binding,
+        entries: binding.entries.map((entry) => entry.implementation == null
+          ? entry
+          : { ...entry, enabled: false }),
+      } as LocalCardManifestBindingV1,
+      recognition: { markerCount: 0, releases: [] },
+      closure: {
+        status: 'complete',
+        registryIndexIdentity: { sha256: HASH, byteLength: 1 },
+        releases: [],
+        withdrawn: [],
+        usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+      },
+    });
+    expect(allDisabled.components.filter(({ implementation }) => implementation != null))
+      .toEqual([
+        expect.objectContaining({
+          id: sourceComponentId,
+          enabled: false,
+          implementation: expect.objectContaining({ selection: 'selected' }),
+        }),
+        expect.objectContaining({
+          id: generatedComponentId,
+          enabled: false,
+          implementation: expect.objectContaining({ selection: 'alternative' }),
+        }),
+      ]);
   });
 
   it('projects exact imported versions and switches without changing local state', () => {

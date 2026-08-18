@@ -32,7 +32,9 @@ CardComponent、DLC 或 MOD 的最后一个启用条目时，proposal 会立刻�
 退出 proposed-selected 闭包。
 
 该规则统一适用于 CardComponent、DLC 与 MOD，也适用于原版/Workshop 角色池注入组件；
-实现身份的 selected/alternative 只描述正文实现，不覆盖或反向改写通用 owner 参与状态。
+实现身份的 selected/alternative 只描述正文实现，不由条目编辑反向改写。实现组仍通过通用
+implementation metadata 保证最多一个实现参与：selected owner 使用条目摘要，alternative
+保持不参与，unrecognized 保持不确定；判断不依赖组件 ID。
 
 ### [S2.2] 应用效果投影与 card 呈现
 
@@ -51,9 +53,9 @@ Worker action 才按与新快照导入相同的通用条目汇总重建 owner `e
 全关 owner 此时才退出主图：CardComponent 进入已有“未启用组件”折叠区，DLC/MOD 不再进入
 有效依赖闭包。应用失败、取消、过期或 baseline acceptance 失败均保持应用前 proposal 与历史。
 
-实际状态导入也统一从成员条目汇总 owner `enabled`；实现组件继续保留独立的内容身份 metadata，
-但 selected 身份不再强制 owner 为启用。零成员 required 结构组件继续通过既有 participation
-投影参与，不伪造条目状态。
+实际状态导入也复用相同规则：普通 owner 和 selected 实现从成员条目汇总 `enabled`，
+alternative 保持不参与，unrecognized 保持不确定；selected 身份不再强制 owner 为启用。
+零成员 required 结构组件继续通过既有 participation 投影参与，不伪造条目状态。
 
 ### [S2.4] Contract and verification boundary
 
@@ -62,8 +64,9 @@ Workshop 尚未发布，图投影由同一 Workshop build 的 Worker 与 React �
 新的 Envelope 版本。
 
 回归在最窄层证明：条目编辑/重置不改变 owner 总开关；resolver 在应用前仍收到启用 owner；
-图节点保持可见并显示可访问的“应用后移除”；成功 acceptance 后普通组件、实现组件与 package
-统一按条目汇总退出活动图，而显式总开关行为、失败 apply、undo 与结构 core 语义保持不变。
+图节点保持可见并显示可访问的“应用后移除”；成功 acceptance 后普通组件、selected 实现与
+package 统一按条目汇总，alternative 不被共享物理条目的运行开关误启用；显式总开关行为、
+失败 apply、undo 与结构 core 语义保持不变。
 
 ## [S3] Out of Scope
 

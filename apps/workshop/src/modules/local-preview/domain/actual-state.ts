@@ -241,6 +241,17 @@ function deriveNodeEnabled(
   return null;
 }
 
+export function localPreviewAppliedComponentEnabled(
+  component: Readonly<{
+    implementation?: Pick<LocalPreviewComponentImplementationV1, 'selection'> | null;
+    entries: readonly Readonly<{ enabled: boolean | null }>[];
+  }>,
+): boolean | null {
+  if (component.implementation?.selection === 'alternative') return false;
+  if (component.implementation?.selection === 'unrecognized') return null;
+  return deriveNodeEnabled(component.entries);
+}
+
 function componentStates(
   binding: LocalCardManifestBindingV1,
 ): readonly LocalPreviewActualComponentV1[] {
@@ -331,7 +342,7 @@ function componentStates(
         id: component.id,
         version: binding.coreVersion,
         required: component.required,
-        enabled: deriveNodeEnabled(entries),
+        enabled: localPreviewAppliedComponentEnabled({ implementation, entries }),
         implementation,
         entries,
         diagnostics,

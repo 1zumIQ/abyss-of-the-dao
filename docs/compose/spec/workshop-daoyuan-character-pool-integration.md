@@ -142,8 +142,9 @@ Character 仍是三套彼此断开的状态。
   但不得静默猜测当前组件。
 - 对这两个实现组件，component selection 来自整组内容身份，而不是八条运行开关；即使八条
   全被配置助手关闭，仍能识别当前是 legacy 或 workshop。selection 只表达实现身份，不强制
-  组件总开关为开；实际参与状态与普通组件一样由条目摘要决定。每条 `enabled` 继续表示运行
-  配置，realm helper 仍按原 UUID/名称管理玄天/仙界四开四关。
+  组件总开关为开；selected 的实际参与状态由条目摘要决定，alternative 保持不参与，不能因
+  共享物理 Regex 的开关而同时启用两个实现。每条 `enabled` 继续表示运行配置，realm helper
+  仍按原 UUID/名称管理玄天/仙界四开四关。
 - Proposal/resolver 选中另一实现时，统一差异模型产生一个 component replacement，并可展开
   八条 Regex 的 observable content diff；不把它拆成八个 package install，也不创建字段级
   override 状态。未识别组只有在目标 Manifest、八个物理 locator 和目标内容都精确时才可形成
