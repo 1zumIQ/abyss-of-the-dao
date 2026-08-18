@@ -16,6 +16,7 @@ import type {
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
@@ -295,7 +296,7 @@ function EntryEditor({
             <FieldLabel htmlFor={`${idPrefix}-display-name`}>
               {entry.type === 'character' ? '角色名称' : '世界书名称'}
             </FieldLabel>
-            <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
+            <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
           </Field>
           <EntryImagesEditor
             assets={assets}
@@ -766,7 +767,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <NativeSelect aria-label="新条目类型" value={newType} disabled={!editable || creating} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
               <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
-            <Input aria-label="新条目名称" value={newLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable || creating} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+            <Input aria-label="新条目名称" value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={!editable || creating} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
             <Button type="button" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">

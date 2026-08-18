@@ -58,11 +58,12 @@ interface SourceImage {
 }
 ```
 
-`assetId` 是当前 package 内稳定资源身份，不伪装成 URL。`theme`、每个 tag 与可选 `comment` 使用
-上游相同的非空、无首尾空白和长度约束；tags 在单张图片内唯一。Draft 允许保存空 theme、空 tag、
-空 comment 输入和未选择资源的中间态，提交投影统一拒绝或归一化：空 comment 省略，空 tag 拒绝，
-Submission 的每张图片必须引用现存 asset。图片数组可以为空；顺序就是发布和公共 API 顺序，同一
-asset 可以以不同 theme/tags/comment 出现多次。
+`assetId` 是当前 package 内稳定资源身份，不伪装成 URL。实体 `displayName`、`theme` 与每个 tag
+共用上游 Image name 的 100 字、非空、无首尾空白约束，可选 `comment` 共用 500 字约束；tags 在
+单张图片内唯一。Draft 只额外允许空 displayName/theme/tag/comment 输入和未选择资源的中间态，
+提交投影统一拒绝或归一化：空 comment 省略，空 tag 拒绝，Submission 的每张图片必须引用现存
+asset。图片数组可以为空；顺序就是发布和公共 API 顺序，同一 asset 可以以不同
+theme/tags/comment 出现多次。
 
 ### [S2.2] `.dymod` 直接保存上游 Image
 

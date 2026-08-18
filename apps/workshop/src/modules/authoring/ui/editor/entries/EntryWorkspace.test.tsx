@@ -124,6 +124,31 @@ function characterEntryReadModel(
   return { draftId, revision, entryId, entry };
 }
 
+function entryWithImages(): WorkshopAuthoringEntryReadModelV1 {
+  const model = entryReadModel(entryA, 'A', 1);
+  if (model.entry.type === 'regex') throw new TypeError('Expected an entity entry fixture');
+  return {
+    ...model,
+    entry: {
+      ...model.entry,
+      content: {
+        ...model.entry.content,
+        images: [{
+          assetId: null,
+          theme: 'day',
+          tags: ['light'],
+          comment: 'Day scene',
+        }, {
+          assetId: null,
+          theme: 'night',
+          tags: ['dark'],
+          comment: 'Night scene',
+        }],
+      },
+    },
+  };
+}
+
 function CoordinatorProbe() {
   const snapshot = useDraftCoordinatorSnapshot();
   const entries = snapshot.sections.entries;
@@ -332,6 +357,34 @@ describe('EntryWorkspace ordering coordination', () => {
     }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '选择条目图片' })).not.toBeInTheDocument());
     expect(screen.getByText('条目图片')).toBeInTheDocument();
+  });
+
+  it('persists image order and deletion through the shared entry controller', async () => {
+    renderWorkspace({ initialEntry: entryWithImages() });
+
+    fireEvent.click(screen.getByRole('button', { name: '下移图片 1' }));
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [
+            expect.objectContaining({ theme: 'night', comment: 'Night scene' }),
+            expect.objectContaining({ theme: 'day', comment: 'Day scene' }),
+          ],
+        }),
+      }),
+    })));
+
+    api.updateEntry.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '删除图片 1' }));
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({
+        content: expect.objectContaining({
+          images: [expect.objectContaining({ theme: 'day', comment: 'Day scene' })],
+        }),
+      }),
+    })));
   });
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {

@@ -1,17 +1,19 @@
 import { z } from 'zod';
 
 export const WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
+export const WORKSHOP_IMAGE_NAME_MAX_LENGTH = 100;
+export const WORKSHOP_IMAGE_COMMENT_MAX_LENGTH = 500;
 
 const workshopImageTextPattern = /^\S(?:[\s\S]*\S)?$/u;
 
 export const workshopImageNameSchema = z.string()
   .min(1)
-  .max(100)
+  .max(WORKSHOP_IMAGE_NAME_MAX_LENGTH)
   .regex(workshopImageTextPattern);
 
 export const workshopImageCommentSchema = z.string()
   .min(1)
-  .max(500)
+  .max(WORKSHOP_IMAGE_COMMENT_MAX_LENGTH)
   .regex(workshopImageTextPattern);
 
 export const workshopImageUrlSchema = z.string()

@@ -6,7 +6,11 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import {
+  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+  type DraftEntryV1,
+} from '@/modules/content/domain';
 
 import { EntryImagePicker } from './EntryImagePicker';
 import { StringChips } from './KeywordChips';
@@ -154,7 +158,7 @@ export function EntryImagesEditor({
                   <Input
                     id={`${idPrefix}-image-${index}-theme`}
                     value={image.theme}
-                    maxLength={100}
+                    maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
                     disabled={disabled}
                     placeholder="例如：default、night"
                     onChange={(event) => updateImage(index, {
@@ -174,7 +178,7 @@ export function EntryImagesEditor({
                   disabled={disabled}
                   itemLabel="标签"
                   countLabel="个标签"
-                  maxLength={100}
+                  maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
                   placeholder="回车添加标签"
                   onChange={(tags) => updateImage(index, { ...image, tags: [...tags] })}
                 />
@@ -186,7 +190,7 @@ export function EntryImagesEditor({
                 <Textarea
                   id={`${idPrefix}-image-${index}-comment`}
                   value={image.comment ?? ''}
-                  maxLength={500}
+                  maxLength={WORKSHOP_IMAGE_COMMENT_MAX_LENGTH}
                   disabled={disabled}
                   placeholder="说明这张图片的用途或场景"
                   onChange={(event) => updateImage(

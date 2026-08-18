@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-images';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
@@ -49,6 +50,24 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 2,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     }).success).toBe(false);
+    expect(createDraftEntryCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        type: 'character',
+        label: 'c'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      },
+    }).success).toBe(false);
+    expect(createDraftEntryCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        type: 'regex',
+        label: 'r'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      },
+    }).success).toBe(true);
   });
 
   it('creates all entry types with stable server identities and exact ordering', () => {
