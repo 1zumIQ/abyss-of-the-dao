@@ -57,8 +57,11 @@ export function ImageQuickUpload({
   const dragDepth = useRef(0);
   const mountedRef = useRef(true);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
