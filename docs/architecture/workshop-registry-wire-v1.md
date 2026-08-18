@@ -1,12 +1,12 @@
-# Workshop Registry wire v1
+# Workshop Registry wire v1 / ReleaseDocument v2
 
-> 状态：V1 精确 wire 事实源；发布与 build trust-root acceptance 已实施
+> 状态：Registry V1 与 ReleaseDocument V2 精确 wire 事实源；发布与 build trust-root acceptance 已实施
 >
 > 决策日期：2026-07-20
 >
 > 语义依据：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-content-platform.md`](./workshop-content-platform.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
-本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的 V1 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict schema lineage，当前版本均为 JSON number `1`，V1 没有历史 wire。
+本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的当前 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict schema lineage：descriptor 与 Index 当前为 JSON number `1`；Workshop 尚未上线，ReleaseDocument 已直接 rebaseline 为 JSON number `2`，writer/reader 都不保留 V1 路径。
 
 Patch 1 不会原地改写本文件中 `AvailableReleaseV1.artifact.pathname` 的 public
 locator 语义。其目标 Registry Index v2 移除该字段，只保留 artifact identity；
@@ -194,11 +194,24 @@ type WithdrawnRegistryPackageV1 = {
 
 Tombstone 不携带 `type`、标题、摘要、publisher、counts、ReleaseDocument identity/locator、artifact locator/length/media type 或其它展示字段。package ID 自身仍提供 DLC/MOD namespace；关系 map 保存历史 package/core 诊断事实。
 
-## 4. ReleaseDocument v1
+## 4. ReleaseDocument v2
 
 ```ts
-type ReleaseDocumentWireV1 = {
-  schemaVersion: 1;
+type ImageV2 = {
+  url: CanonicalHttpsUrl;
+  theme: ImageName;
+  tags: ImageName[];
+  comment?: ImageComment;
+};
+
+type WorldbookEntityV1 = {
+  displayName: ImageEntityName;
+  worldbook: WorldbookEntryV1;
+  images: ImageV2[];
+};
+
+type ReleaseDocumentWireV2 = {
+  schemaVersion: 2;
   package: PackageIdentityV1;
   summary: NormalizedPackageSummary;
   artifact: {
@@ -209,8 +222,8 @@ type ReleaseDocumentWireV1 = {
   dependencies: Record<ResolverNodeId, SemVerRange>;
   conflicts: Record<ResolverNodeId, SemVerRange>;
   entries: Record<EntryId,
-    | { type: "worldbook"; defaultEnabled: boolean; content: WorldbookEntryV1 }
-    | { type: "character"; defaultEnabled: boolean; content: CharacterEntryV1 }
+    | { type: "worldbook"; defaultEnabled: boolean; content: WorldbookEntityV1 }
+    | { type: "character"; defaultEnabled: boolean; content: WorldbookEntityV1 }
     | { type: "regex"; defaultEnabled: boolean; content: RegexEntryV1 }
   >;
   ordering: {
@@ -226,24 +239,26 @@ type ReleaseDocumentWireV1 = {
     pathname: RelativePathname;
     normalizerVersion:
       | "sharp-static-webp-v1"
-      | "sharp-static-lossless-webp-v2";
+      | "sharp-static-lossless-webp-v2"
+      | "sharp-static-cover-webp-v1";
     blobId: `sha256:${Sha256Hex}`;
     sha256: Sha256Hex;
     byteLength: PositiveSafeInteger;
     mediaType: "image/webp";
     width: PositiveBoundedInteger;
     height: PositiveBoundedInteger;
+    blurDataURL: CanonicalWebpDataUrl;
   }>;
 };
 ```
 
-`PackageIdentityV1` 使用现有 content domain 的 DLC/MOD strict schema，并同时携带精确 package ID、version 与 displayName；MOD 另含 publisher ID。Worldbook/Character/Regex 正文使用 content domain 的完整规范化 strict schema。Worldbook/Character 的 `defaultEnabled` 必须等于正文 `enabled`，Regex 的 `defaultEnabled` 必须等于 `!disabled`。
+`PackageIdentityV1` 使用现有 content domain 的 DLC/MOD strict schema，并同时携带精确 package ID、version 与 displayName；MOD 另含 publisher ID。普通 Worldbook 与 Character 共用 `displayName + worldbook + ordered images` 正文；Image 与上游 `images.schema.json` 的 `{ url, theme, tags, comment? }` 完全同形，且 URL 必须精确闭合到本 ReleaseDocument 的 asset。两种实体的 `displayName` 共用上游 100 字 key 约束与 Dymod NFC/LF 约束的交集；只有 Character discriminant 进入随机角色池。Regex 使用 content domain 的完整规范化 strict schema。Worldbook/Character 的 `defaultEnabled` 必须等于内层 `worldbook.enabled`，Regex 的 `defaultEnabled` 必须等于 `!disabled`。
 
 三个 ordering array 必须分别是其 Worldbook+Character entries、Regex entries 与 styles 的无重复精确排列。asset virtual path 与物理 pathname 在单文档内都必须唯一；`blobId` 必须由 `sha256` 派生。ReleaseDocument 不自报自身 hash/length，由 Index locator 绑定。
 
 ## 5. Canonical bytes、hash 与确定性顺序
 
-- descriptor writer、Index writer 与 ReleaseDocument writer 都只发送当前 strict v1 的 RFC 8785 canonical UTF-8 bytes。
+- descriptor 与 Index writer 只发送当前 strict v1，ReleaseDocument writer 只发送当前 strict v2；三者都使用 RFC 8785 canonical UTF-8 bytes。
 - `indexSha256/indexByteLength` 计算 canonical 未压缩完整 Index；HTTP Brotli bytes 不参与内容身份。
 - Index 中 ReleaseDocument `sha256/byteLength` 计算该文档 canonical 未压缩 bytes。
 - JCS 决定所有 object/record key 顺序；publisher 不另写手工 key sorter。
@@ -264,7 +279,7 @@ type ReleaseDocumentWireV1 = {
 2. 读取 descriptor 指向的 Index 未压缩 bytes；先执行 16 MiB cap，并核对 byte length、唯一 object keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按历史 strict Index schema 解析、纯迁移并复验当前 Index。
 3. 读取精确 closure 所需 ReleaseDocument 未压缩 bytes；先执行 12 MiB cap，并核对 Index 声明的 byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按历史 strict ReleaseDocument schema 解析、纯迁移并复验当前文档；最后交叉核对 package/version/displayName/summary/artifact、relations、全部 counts 与 asset locator release identity。
 
-V1 三条 lineage 都只有 v1，因此显式 migration 当前为 identity migration。无版本、损坏版本与未知未来版本都拒绝；不能 fallback 成 legacy/unversioned JSON。未来若增加历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
+descriptor 与 Index 只有当前 v1，ReleaseDocument 只有当前 v2；Workshop 尚未上线，因此三条 reader 都不执行历史 migration。无版本、旧 ReleaseDocument v1、损坏版本与未知未来版本都拒绝，不能 fallback 成 legacy/unversioned JSON。未来若上线后增加历史版本，必须先用原 wire 完成签名/hash/身份验证，再迁移，不能先迁移后验证。
 
 ## 7. V1 hard caps
 

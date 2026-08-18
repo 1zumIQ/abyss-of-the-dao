@@ -201,11 +201,12 @@ interface WorkshopCharacters {
 Workshop Character 动态加入所有 legacy slot。Workshop Character 暂不增加
 realm、tier 或 beauty eligibility 元数据。
 
-Character `displayName` 和肖像引用必须与签名 ReleaseDocument 中的 Character 内容精确
-一致，引用 URL 还须与签名 `.dymod` manifest 的 Blob URL 精确闭合后，才能写入 durable
-ledger。相同 release 只有在现有 ledger 已保存同一名称、图片引用和 URL 字典时才可免传
-artifact；v1 ledger 的图片状态迁移为未知，缺名、缺图或内容不同都必须重新传输并验证，
-不能信任 iframe plan 单独提供的值。
+每个 enabled Worldbook/Character 的 `displayName` 与 exact Image 必须和签名 ReleaseDocument
+中的 entry 内容一致；Image URL 还须与签名 `.dymod` manifest 的 asset/blob 闭包精确一致，
+才能写入 durable ledger。相同 release 只有在当前 ledger 已保存同一
+`kind + entryId + displayName + ordered images` inventory 时才可免传 ReleaseDocument；缺名、缺图或内容不同都
+必须重新传输并验证，不能信任 iframe plan 单独提供的值。Workshop 尚未上线，ledger 只读取
+当前 schema，旧版本和旧图片形状直接失败关闭，不执行迁移。
 
 第三方只使用独立的冻结公共入口：
 
@@ -216,11 +217,15 @@ window.DaoyuanWorkshopAPI.images
 `images` 直接返回与 `third-party/Daoyuan/images.schema.json` 及
 `daoyuan-images` SDK 一致的 schema v2 `ImageIndex`。它不复制 SDK 查询方法，也不读取上游
 `images.json` 内容；唯一数据源是当前角色中 ownership/ledger 验证通过且实际 enabled 的
-Workshop Character。主肖像使用 `theme: "default"`，变体用稳定 variant ID 作为 theme、
-展示 label 作为 comment，tags 为空。同名 Character 按稳定 package/release/entry 顺序合并
-并对完整图片记录去重。索引及嵌套值全部冻结；刷新中、历史图片未知、ownership 歧义、
-无可用图片或读取失败时 getter 抛出 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回陈旧或空的
-非法 index。
+Workshop Worldbook/Character inventory。Character 注册为 `type: "character"`，普通 Worldbook
+注册为 `type: "sect"`，两者都原样使用发布 entry 的 ordered exact Images。同名同类型实体按
+稳定 package/release/entry 顺序合并并对完整 Image 去重；同一名称同时成为 `character` 与
+`sect` 时整次刷新失败关闭。索引及嵌套值全部冻结；刷新中、ownership 歧义、无可用图片或
+读取失败时 getter 抛出 `WORKSHOP_IMAGES_UNAVAILABLE`，不会返回部分、陈旧或空的非法 index。
+
+随机角色池与公共图片索引分别投影同一次 verified entity scan：`rand()` 与 `randLegacy()` 只
+筛选 enabled Character 的 `displayName`，普通 Worldbook 即使带图片也永不进入角色池；没有图片
+的 Character 仍可作为候选。
 
 `rand()` 从全部候选的去重并集中抽取；`randLegacy()` 返回八个 slot，并保证同一批
 可见姓名不重复。两者都以 `coreVersion + chatId + turn + 候选快照` 作为确定性输入；

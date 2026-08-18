@@ -14,6 +14,14 @@ function humanEntryIssue(issue: z.core.$ZodIssue): string {
   if (field === 'scriptName') return '脚本名称不能为空，首尾不能包含空格。';
   if (field === 'findRegex') return '匹配表达式不能为空。';
   if (field === 'displayName') return '实体名称不能为空，首尾不能包含空格。';
+  if (
+    field === 'comment'
+    && issue.path.some((segment, index) => (
+      segment === 'images' && typeof issue.path[index + 1] === 'number'
+    ))
+  ) {
+    return '图片说明需要使用有效文本，首尾不能包含空格。';
+  }
   if (field === 'comment') return '条目名称需要使用有效文本。';
   if (field === 'maxDepth') return '最大深度必须大于最小深度，并处于有效范围。';
   if (issue.code === 'invalid_type') return '请输入此字段要求的有效值。';
