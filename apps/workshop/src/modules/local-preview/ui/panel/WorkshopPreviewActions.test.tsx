@@ -1,7 +1,15 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('lucide-react', async () => {
+  const { createElement } = await import('react');
+  return {
+    RotateCcw: () => createElement('span', { 'data-testid': 'reset-icon' }),
+    Undo2: () => createElement('span', { 'data-testid': 'undo-icon' }),
+  };
+});
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
@@ -60,11 +68,31 @@ describe('WorkshopPreviewActions', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '撤销调整，可撤销 3 次' }));
-    fireEvent.click(screen.getByRole('button', { name: '重置全部调整，共 3 次' }));
+    const undo = screen.getByRole('button', { name: '撤销调整，可撤销 3 次' });
+    const reset = screen.getByRole('button', { name: '重置全部调整，共 3 次' });
+    expect(within(undo).getByTestId('undo-icon')).toBeInTheDocument();
+    expect(within(reset).getByTestId('reset-icon')).toBeInTheDocument();
+
+    fireEvent.click(undo);
+    fireEvent.click(reset);
 
     expect(preview.actions.undo).toHaveBeenCalledOnce();
     expect(preview.actions.resetChanges).toHaveBeenCalledOnce();
+  });
+
+  it('disables both history actions while the preview is busy', () => {
+    render(
+      <WorkshopPreviewActions
+        busy
+        onRepairFeedback={vi.fn()}
+        preview={createPreview(2)}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '撤销调整，可撤销 2 次' }))
+      .toBeDisabled();
+    expect(screen.getByRole('button', { name: '重置全部调整，共 2 次' }))
+      .toBeDisabled();
   });
 
   it('hides both history actions when there are no local changes', () => {
