@@ -3,7 +3,10 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
-import { workshopImageSchemaV2 } from '../workshop-images';
+import {
+  workshopImageEntityNameSchema,
+  workshopImageSchemaV2,
+} from '../workshop-images';
 import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 
@@ -218,7 +221,7 @@ export const workshopDymodRegexEntrySchemaV1 = z.strictObject({
 });
 
 export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
-  displayName: displayLabelSchema,
+  displayName: workshopImageEntityNameSchema,
   worldbook: workshopDymodWorldbookEntrySchemaV1,
   images: z.array(workshopImageSchemaV2),
 });

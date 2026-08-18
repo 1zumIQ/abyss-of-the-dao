@@ -1,3 +1,4 @@
+import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
@@ -10,6 +11,11 @@ export const workshopImageNameSchema = z.string()
   .min(1)
   .max(WORKSHOP_IMAGE_NAME_MAX_LENGTH)
   .regex(workshopImageTextPattern);
+
+export const workshopImageEntityNameSchema = wellFormedUnicodeTextSchema
+  .refine((value) => value.normalize('NFC') === value)
+  .refine((value) => !value.includes('\r'))
+  .pipe(workshopImageNameSchema);
 
 export const workshopImageCommentSchema = z.string()
   .min(1)
@@ -38,7 +44,7 @@ export const workshopImageIndexSchemaV2 = z.strictObject({
   schemaVersion: z.literal(WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION),
   data: z.strictObject({
     entities: z.record(
-      workshopImageNameSchema,
+      workshopImageEntityNameSchema,
       workshopImageEntitySchemaV2,
     ).refine(
       (entities) => Object.keys(entities).length > 0,

@@ -297,6 +297,30 @@ describe('authoring draft codec', () => {
     }).success).toBe(false);
   });
 
+  it('uses the same canonical entity name in unfinished drafts and releases', () => {
+    const boundary = createDraft();
+    const boundaryEntry = boundary.entries[entryId];
+    if (!boundaryEntry || boundaryEntry.type === 'regex') {
+      throw new TypeError('Expected an entity entry fixture');
+    }
+    boundaryEntry.content.displayName = '名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH);
+    expect(authoringDraftDataSchemaV1.safeParse(boundary).success).toBe(true);
+
+    for (const displayName of [
+      '名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
+      'e\u0301',
+      '名称\r别名',
+    ]) {
+      const invalid = structuredClone(boundary);
+      const invalidEntry = invalid.entries[entryId];
+      if (!invalidEntry || invalidEntry.type === 'regex') {
+        throw new TypeError('Expected an entity entry fixture');
+      }
+      invalidEntry.content.displayName = displayName;
+      expect(authoringDraftDataSchemaV1.safeParse(invalid).success).toBe(false);
+    }
+  });
+
   it('bounds unfinished display fields without changing additive V1 decoding', () => {
     const boundary = {
       ...createDraft(),

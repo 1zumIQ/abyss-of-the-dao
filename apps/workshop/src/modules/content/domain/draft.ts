@@ -4,6 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import {
   workshopImageCommentSchema,
+  workshopImageEntityNameSchema,
   workshopImageNameSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-images';
 import { z } from 'zod';
@@ -83,6 +84,11 @@ const draftImageCommentInputSchema = z.union([
   z.literal(''),
 ]);
 
+const draftEntityNameInputSchema = z.union([
+  workshopImageEntityNameSchema,
+  z.literal(''),
+]);
+
 export const draftSourceImageSchemaV1 = z.strictObject({
   assetId: assetIdSchema.nullable(),
   theme: draftImageNameInputSchema,
@@ -94,7 +100,7 @@ export const draftSourceImageSchemaV1 = z.strictObject({
 });
 
 export const draftWorldbookEntitySchemaV1 = z.strictObject({
-  displayName: draftImageNameInputSchema,
+  displayName: draftEntityNameInputSchema,
   worldbook: draftWorldbookEntrySchemaV1,
   images: z.array(draftSourceImageSchemaV1),
 });

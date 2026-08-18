@@ -499,7 +499,7 @@ const characterEntryDocumentSchemaV1 = z.strictObject({
 - `triggers`、Regex `placement` 和同一 Image 的 tag 不得重复；`placement` 按数值升序规范输出。deprecated placement `0` 和 legacy placement `4` 不进入新 release。
 - Regex 同时设置 `minDepth` 与 `maxDepth` 时，`maxDepth` 必须严格大于 `minDepth`。
 - 同一 release 内，普通 Worldbook 与 Character 内层 Worldbook 共用数字 `id` 唯一域；所有 Regex UUID 也必须唯一。Regex UUID 固定使用小写 UUIDv4，由 Workshop 创建条目时生成，后续 release 沿用。
-- 普通 Worldbook 与 Character 共享 `displayName + worldbook + images` 实体结构，正文不保存 `entryId`；稳定身份来自 manifest `entries` 的 key。`displayName` 与上游 Image entity key 共用 100 字、非空且无首尾空白的约束。两者只通过 document 的 `type` 区分，类型转换不改写正文或图片。
+- 普通 Worldbook 与 Character 共享 `displayName + worldbook + images` 实体结构，正文不保存 `entryId`；稳定身份来自 manifest `entries` 的 key。`displayName` 全链复用同一个 Image entity name schema：上游 key 的 100 字、非空、无首尾空白约束与 `.dymod` NFC/LF canonical text 约束的交集。两者只通过 document 的 `type` 区分，类型转换不改写正文或图片。
 - Authoring/Submission 的 source image 使用 package 内 `assetId`；内容编译器是唯一解析边界，发布正文直接写入与上游 `images.schema.json` 完全同形的 `{ url, theme, tags, comment? }`。Image URL 必须精确闭合到同一 ReleaseDocument、manifest asset 与 blob；`.dymod` 不保存图片 `assetId`、variant 或第二套 URL 字典。
 
 ### 6.3 V1 manifest 结构 Schema

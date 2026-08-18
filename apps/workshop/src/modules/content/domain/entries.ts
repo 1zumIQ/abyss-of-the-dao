@@ -2,6 +2,7 @@ import {
   WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   workshopImageCommentSchema,
+  workshopImageEntityNameSchema,
   workshopImageNameSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-images';
 import { z } from 'zod';
@@ -160,7 +161,7 @@ export const sourceImageSchemaV1 = z.strictObject({
   comment: workshopImageCommentSchema.optional(),
 });
 
-export const worldbookEntityDisplayNameSchemaV1 = workshopImageNameSchema;
+export const worldbookEntityDisplayNameSchemaV1 = workshopImageEntityNameSchema;
 export {
   WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,

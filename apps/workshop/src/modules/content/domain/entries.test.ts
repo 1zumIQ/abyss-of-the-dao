@@ -275,6 +275,14 @@ describe('Workshop V1 Worldbook entities', () => {
     }).success).toBe(false);
     expect(characterEntrySchemaV1.safeParse({
       ...entity,
+      displayName: 'e\u0301',
+    }).success).toBe(false);
+    expect(characterEntrySchemaV1.safeParse({
+      ...entity,
+      displayName: '名称\r别名',
+    }).success).toBe(false);
+    expect(characterEntrySchemaV1.safeParse({
+      ...entity,
       images: [{
         ...entity.images[0],
         theme: 't'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1),
