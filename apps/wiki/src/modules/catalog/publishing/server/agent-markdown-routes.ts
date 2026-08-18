@@ -76,9 +76,7 @@ export async function handleCharacterMarkdownRoute(
   });
   const canonicalUrl = absoluteAgentUrl(characterPath(version, resolution.canonicalName));
 
-  return createMarkdownDetailResponse(markdown, canonicalUrl, {
-    varyAccept: mode === 'negotiated',
-  });
+  return createMarkdownDetailResponse(markdown, canonicalUrl);
 }
 
 export async function handleLoreMarkdownRoute(
@@ -111,7 +109,5 @@ export async function handleLoreMarkdownRoute(
   });
   const canonicalUrl = absoluteAgentUrl(loreEntryPath(version, loreData.entry));
 
-  return createMarkdownDetailResponse(markdown, canonicalUrl, {
-    varyAccept: mode === 'negotiated',
-  });
+  return createMarkdownDetailResponse(markdown, canonicalUrl);
 }

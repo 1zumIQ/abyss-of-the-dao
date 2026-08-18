@@ -6,6 +6,20 @@
   "buildCommand": "DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...",
   "routes": [
     {
+      "src": "/",
+      "transforms": [
+        {
+          "type": "response.headers",
+          "op": "append",
+          "target": {
+            "key": "Vary"
+          },
+          "args": "Accept"
+        }
+      ],
+      "continue": true
+    },
+    {
       "src": "/v[0-9]+/characters/[^/]+",
       "transforms": [
         {

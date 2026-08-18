@@ -157,59 +157,48 @@ describe('Sitemap & Robots routing files', () => {
   });
 
   describe('Next config agent routing', () => {
-    it('defines precise Accept-gated Markdown rewrites and final Vercel Vary transforms', async () => {
+    it('leaves Cloudflare Vary to the proxy and defines one Vercel transform per route', async () => {
       vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'true');
       vi.stubEnv('DAOYUAN_WIKI_PLATFORM_PROVIDER', 'cloudflare');
       const configUrl = pathToFileURL(join(root, 'next.config.mjs'));
       configUrl.searchParams.set('agent-routing-test', String(Date.now()));
       const configModule = await import(configUrl.href) as {
         default: {
-          rewrites(): Promise<{
-            beforeFiles: readonly {
-              source: string;
-              destination: string;
-              has?: readonly { type: string; key: string; value: string }[];
-            }[];
-          }>;
+          headers(): Promise<readonly {
+            source: string;
+            headers: readonly { key: string; value: string }[];
+          }[]>;
         };
       };
-      const rewrites = await configModule.default.rewrites();
+      const headers = await configModule.default.headers();
       const vercelConfig = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
-      const markdownRewrites = rewrites.beforeFiles.filter(
-        ({ destination }) => destination.startsWith('/md/negotiated/'),
+      const cloudflareVaryRules = headers.filter(
+        ({ headers: ruleHeaders }) => ruleHeaders.some(
+          ({ key, value }) => key === 'Vary' && value === 'Accept',
+        ),
       );
 
-      expect(markdownRewrites).toEqual([
-        {
-          source: '/:version/characters/:name',
-          has: [{
-            type: 'header',
-            key: 'accept',
-            value: '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*',
-          }],
-          destination: '/md/negotiated/:version/characters/:name',
-        },
-        {
-          source: '/:version/lore/:category/:entry',
-          has: [{
-            type: 'header',
-            key: 'accept',
-            value: '.*[Tt][Ee][Xx][Tt]/[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*',
-          }],
-          destination: '/md/negotiated/:version/lore/:category/:entry',
-        },
-      ]);
-
+      expect(cloudflareVaryRules).toEqual([]);
       expect(vercelConfig.routes).toEqual([
+        {
+          src: '/',
+          transforms: [
+            {
+              type: 'response.headers',
+              op: 'append',
+              target: { key: 'Vary' },
+              args: 'Accept',
+            },
+          ],
+          continue: true,
+        },
         {
           src: '/v[0-9]+/characters/[^/]+',
           transforms: [
             {
               type: 'response.headers',
               op: 'append',
-              target: {
-                key: 'Vary',
-              },
+              target: { key: 'Vary' },
               args: 'Accept',
             },
           ],
@@ -221,9 +210,7 @@ describe('Sitemap & Robots routing files', () => {
             {
               type: 'response.headers',
               op: 'append',
-              target: {
-                key: 'Vary',
-              },
+              target: { key: 'Vary' },
               args: 'Accept',
             },
           ],
