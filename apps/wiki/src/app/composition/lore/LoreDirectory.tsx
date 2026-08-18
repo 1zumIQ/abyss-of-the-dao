@@ -1,6 +1,7 @@
 'use client';
 
 import { useDeferredValue, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
@@ -250,13 +251,14 @@ function LoreDirectoryList({
                 <ol>
                   {group.entries.map((entry) => (
                     <li key={entry.id}>
-                      <a
-                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)}
+                      <Link
+                        href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery) as import('next').Route}
+                        prefetch={false}
                         className="c-lore-directory__entry-link"
                         aria-current={entry.id === currentEntryId ? 'page' : undefined}
                       >
                         {entry.title}
-                      </a>
+                      </Link>
                     </li>
                   ))}
                 </ol>
