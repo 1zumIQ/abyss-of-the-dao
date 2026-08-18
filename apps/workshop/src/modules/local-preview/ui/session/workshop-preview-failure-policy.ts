@@ -1,5 +1,5 @@
 import type {
-  WorkshopPreviewWorkerFailureV1,
+  WorkshopPreviewWorkerFailure,
 } from '@/modules/local-preview/worker/protocol';
 import {
   WorkshopPreviewActionSupersededError,
@@ -23,7 +23,7 @@ import {
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 
 export type WorkshopPreviewFailureCategory =
-  WorkshopPreviewWorkerFailureV1['category'];
+  WorkshopPreviewWorkerFailure['category'];
 
 export type WorkshopPreviewUiErrorCode =
   | 'card-invalid'
@@ -40,7 +40,7 @@ export type WorkshopPreviewFailureStage =
   | WorkshopPreviewBootstrapStage
   | WorkshopPreviewWorkerRuntimeStage
   | Extract<
-    WorkshopPreviewWorkerFailureV1,
+    WorkshopPreviewWorkerFailure,
     { category: 'resolver' }
   >['stage'];
 
@@ -191,7 +191,7 @@ function registryFailurePresentation(
 }
 
 function presentationForWorkerFailure(
-  failure: WorkshopPreviewWorkerFailureV1,
+  failure: WorkshopPreviewWorkerFailure,
   registryFailureReason: WorkshopRegistrySnapshotFailureReason | null = null,
 ): WorkshopPreviewUiError {
   if (failure.category === 'input') {

@@ -73,31 +73,9 @@ export {
   type PublishedCardManifestSources,
 } from './loader';
 export {
-  CARD_MANIFEST_PRESENTATION_SCHEMA_VERSION,
-  CARD_MANIFEST_SAFE_PREVIEW_LENGTH,
-  builtinEntryPresentationSchemaV1,
-  cardManifestPresentationCodec,
-  cardManifestPresentationDataSchemaV1,
-  cardManifestPresentationEnvelopeSchemaV1,
-  createSafeEntryPreview,
-  deriveBuiltinEntryManagementPath,
-  type BuiltinEntryPresentationV1,
-  type CardManifestPresentationDataV1,
-  type CardManifestPresentationEnvelopeV1,
-} from './presentation';
-export {
-  InvalidPublishedCardManifestPresentationError,
-  createPublishedCardManifestPresentationLoader,
-  type PublishedCardManifestPresentationLoader,
-  type PublishedCardManifestPresentationSnapshot,
-  type PublishedCardManifestPresentationSource,
-  type PublishedCardManifestPresentationSources,
-} from './presentation-loader';
-export {
   isPublishedCardCoreVersion,
   loadPublishedCardManifest,
   loadPublishedCardManifestExactNameIndex,
-  loadPublishedCardManifestPresentationSnapshot,
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,

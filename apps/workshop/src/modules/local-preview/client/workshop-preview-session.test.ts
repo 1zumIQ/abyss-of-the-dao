@@ -11,10 +11,10 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   type WorkshopLocalPreviewDetailRequestV1,
   type WorkshopLocalPreviewDetailResponseV1,
-  workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerRequestV5,
-  type WorkshopPreviewWorkerResponseV5,
-  type WorkshopPreviewWorkerViewStateV4,
+  workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewWorkerRequest,
+  type WorkshopPreviewWorkerResponse,
+  type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker';
 
 import {
@@ -36,9 +36,9 @@ import {
 } from './workshop-preview-session';
 
 function viewState(
-  overrides: Partial<WorkshopPreviewWorkerViewStateV4> = {},
-): WorkshopPreviewWorkerViewStateV4 {
-  return workshopPreviewWorkerViewStateSchemaV4.parse({
+  overrides: Partial<WorkshopPreviewWorkerViewState> = {},
+): WorkshopPreviewWorkerViewState {
+  return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -65,7 +65,7 @@ function createFakeWorker() {
   const messages = new Set<WorkerListener>();
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
-  const requests: WorkshopPreviewWorkerRequestV5[] = [];
+  const requests: WorkshopPreviewWorkerRequest[] = [];
   const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
@@ -103,7 +103,7 @@ function createFakeWorker() {
     detailRequests,
     transferCounts,
     isTerminated: () => terminated,
-    emit(response: WorkshopPreviewWorkerResponseV5): void {
+    emit(response: WorkshopPreviewWorkerResponse): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
       });
@@ -151,9 +151,9 @@ function createLifecycleTarget() {
 }
 
 function responseFor(
-  request: WorkshopPreviewWorkerRequestV5,
-  state: WorkshopPreviewWorkerViewStateV4 = viewState(),
-): WorkshopPreviewWorkerResponseV5 {
+  request: WorkshopPreviewWorkerRequest,
+  state: WorkshopPreviewWorkerViewState = viewState(),
+): WorkshopPreviewWorkerResponse {
   return {
     kind: 'state',
     sessionRevision: request.sessionRevision,

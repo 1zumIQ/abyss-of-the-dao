@@ -21,8 +21,8 @@ import {
   createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 import {
-  workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopPreviewWorkerViewStateV4,
+  workshopPreviewWorkerCurrentViewStateSchema,
+  type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker';
 
 import {
@@ -35,7 +35,7 @@ import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
-const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
+const INITIAL_STATE = workshopPreviewWorkerCurrentViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -53,7 +53,7 @@ const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 
-async function createCardState(): Promise<WorkshopPreviewWorkerViewStateV4> {
+async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
   const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
@@ -111,7 +111,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewStateV4> {
     readOnly: false,
     missingActualReason: 'pending-card-context',
   });
-  return workshopPreviewWorkerViewStateSchemaV4.parse({
+  return workshopPreviewWorkerCurrentViewStateSchema.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -151,7 +151,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewStateV4> {
   });
 }
 
-let cardState: WorkshopPreviewWorkerViewStateV4;
+let cardState: WorkshopPreviewWorkerViewState;
 
 function createPreview(
   state = INITIAL_STATE,
@@ -374,7 +374,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV4.parse({
+    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       analysis: {
         status: 'no-verdict',
@@ -512,7 +512,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('updates the mobile action button label and disabled state with session transitions', () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV4.parse({
+    const preview = createPreview(workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...cardState,
       readOnly: true,
     }));

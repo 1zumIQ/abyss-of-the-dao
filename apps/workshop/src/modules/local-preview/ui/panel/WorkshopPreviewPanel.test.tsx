@@ -17,7 +17,7 @@ import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
-import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
+import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 
@@ -115,7 +115,7 @@ function createPreview(
       source: 'current',
       error: null,
     },
-    state: workshopPreviewWorkerViewStateSchemaV4.parse({
+    state: workshopPreviewWorkerCurrentViewStateSchema.parse({
       analysis: {
         status: 'no-verdict',
         verdict: null,

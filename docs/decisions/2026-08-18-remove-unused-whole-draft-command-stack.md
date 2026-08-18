@@ -1,8 +1,10 @@
 # ADR：删除无人调用的 whole-Draft authoring 命令栈
 
-> 状态：Proposed
+> 状态：Closed (not implemented)
 >
 > 日期：2026-08-18
+>
+> 关闭原因：本 ADR 不再实施；现有 whole-Draft command stack 和 current-draft source 的所有权边界维持不变。本 ADR 中的目标删除不应被当作当前架构事实。
 >
 > 依据：[Workshop Authoring Editor](../architecture/workshop-authoring-editor.md)、[Schema 演进](../architecture/schema-evolution.md)、[Workshop 数据库 consolidation](2026-08-13-workshop-database-consolidation-rebaseline.md)
 

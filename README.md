@@ -227,7 +227,6 @@ pnpm peers check
 
    ```bash
    pnpm build:script
-   pnpm build:script --allow-baseline-term-summaries
    ```
 
    `term-index/<version>.json` 只覆盖 `published`；`term-index/latest.json` 取 `termIndexLatest`。`apps/scripts/public/scripts/*/latest/` 不作为源码提交。

@@ -448,14 +448,12 @@ export function validateTermSummaryFile({
   records,
   characters,
   loreEntries,
-  allowBaselineTermSummaries = false,
 }: {
   version: VersionKey;
   file: TermSummaryFile;
   records: readonly TermRecord[];
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
-  allowBaselineTermSummaries?: boolean;
 }): Record<string, string> {
   if (file.version !== version) {
     throw new Error(`invalid term summary version: expected ${version}, received ${file.version}`);
@@ -495,15 +493,11 @@ export function validateTermSummaryFile({
     if (summaryRecord.promptVersion !== TERM_SUMMARY_PROMPT_VERSION) {
       throw new Error(`stale term summary prompt: ${version} ${record.id} ${record.title}`);
     }
-    if (
-      summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE
-      && !allowBaselineTermSummaries
-    ) {
+    if (summaryRecord.generatedBy === TERM_SUMMARY_GENERATED_BY_BASELINE) {
       throw new Error(`baseline term summary rejected: ${version} ${record.id} ${record.title}`);
     }
     if (
-      summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_BASELINE
-      && summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
+      summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_LLM
       && summaryRecord.generatedBy !== TERM_SUMMARY_GENERATED_BY_MANUAL
     ) {
       throw new Error(`invalid term summary generator: ${version} ${record.id} ${record.title}`);

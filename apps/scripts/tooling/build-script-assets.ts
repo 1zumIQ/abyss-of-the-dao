@@ -68,7 +68,6 @@ export type BuildScriptAssetsOptions = {
   appOrigin?: string;
   now?: () => Date;
   bundleWidget?: boolean;
-  allowBaselineTermSummaries?: boolean;
   dymodPublicKeyRegistry?: unknown;
   bundleBuilder?: (options: {
     entryPoints: string[];
@@ -114,10 +113,6 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const outputRoot = options.outputRoot ?? projectRoot;
   const datasetRoot = options.datasetRoot ?? catalogDataPackageRoot;
   const summaryRoot = options.summaryRoot ?? catalogDataPackageRoot;
-  const allowBaselineTermSummaries = options.allowBaselineTermSummaries === true;
-  if (allowBaselineTermSummaries) {
-    console.warn('[build:script] warning: --allow-baseline-term-summaries is temporary and not release-safe.');
-  }
   const channel = options.channel ?? 'prod';
   const canonicalOrigin = normalizeOrigin(options.canonicalOrigin
     ?? configuredOrigin(process.env.NEXT_PUBLIC_CANONICAL_ORIGIN)
@@ -172,7 +167,6 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       records: baseIndex.records,
       characters,
       loreEntries,
-      allowBaselineTermSummaries,
     });
     const index = buildTermIndex({
       ...baseInput,
@@ -365,14 +359,12 @@ function readStrictTermSummaries({
   records,
   characters,
   loreEntries,
-  allowBaselineTermSummaries,
 }: {
   version: VersionKey;
   summaryRoot: string;
   records: readonly TermRecord[];
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
-  allowBaselineTermSummaries: boolean;
 }): Record<string, string> {
   const pathname = termSummaryOutputPath(summaryRoot, version);
   if (!fs.existsSync(pathname)) {
@@ -385,7 +377,6 @@ function readStrictTermSummaries({
     records,
     characters,
     loreEntries,
-    allowBaselineTermSummaries,
   });
 }
 
@@ -511,8 +502,6 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
       args.gitSha = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--git-sha=')) {
       args.gitSha = arg.slice('--git-sha='.length);
-    } else if (arg === '--allow-baseline-term-summaries') {
-      args.allowBaselineTermSummaries = true;
     } else if (arg === '--help' || arg === '-h') {
       printHelp();
       process.exit(0);
@@ -540,7 +529,6 @@ function requireValue(flag: string, value: string | undefined): string {
 function printHelp(): void {
   console.log(`Usage:
   pnpm build:script [--channel prod|preview] [--canonical-origin URL] [--asset-origin URL] [--app-origin URL]
-  pnpm build:script --allow-baseline-term-summaries
 `);
 }
 

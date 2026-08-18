@@ -16,33 +16,14 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
-  WorkshopPreviewWorkerMessageSchemaVersionV5,
   decodeWorkshopPreviewWorkerRequest,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV1,
-  workshopPreviewWorkerViewStateSchemaV4,
+  workshopPreviewWorkerCurrentViewStateSchema,
 } from './protocol';
 
-const legacyEmptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
-  analysis: {
-    status: 'no-verdict',
-    verdict: null,
-    reason: 'pending-card-context',
-  },
-  readOnly: false,
-  card: null,
-  installedReleases: [],
-  packageIntents: [],
-  locks: 0,
-  exclusions: 0,
-  undoDepth: 0,
-  closure: null,
-  transition: null,
-});
-
-const emptyState = workshopPreviewWorkerViewStateSchemaV4.parse({
+const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -79,7 +60,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(response.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
     expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
-    expect(() => workshopPreviewWorkerViewStateSchemaV4.parse({
+    expect(() => workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...emptyState,
       analysis: {
         status: 'no-verdict',
@@ -89,7 +70,7 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
-  it('preserves resolver stages and migrates legacy flat Worker codes', () => {
+  it('preserves structured resolver failures', () => {
     const current = encodeWorkshopPreviewWorkerResponse({
       kind: 'error',
       sessionRevision: 7,
@@ -101,21 +82,6 @@ describe('Workshop preview Worker message protocol', () => {
       },
     });
     expect(decodeWorkshopPreviewWorkerResponse(current)).toEqual(current.data);
-
-    expect(decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersionV5,
-      data: {
-        kind: 'error',
-        sessionRevision: 8,
-        actionId: 'legacy_internal',
-        code: 'INTERNAL',
-      },
-    })).toEqual({
-      kind: 'error',
-      sessionRevision: 8,
-      actionId: 'legacy_internal',
-      failure: { category: 'internal', code: 'INTERNAL', stage: null },
-    });
   });
 
   it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
@@ -162,7 +128,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('strips same-version additions and fails closed for future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 4,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       ignoredEnvelopeMember: 'ignored',
       data: {
         kind: 'bootstrap-registry',
@@ -195,81 +161,6 @@ describe('Workshop preview Worker message protocol', () => {
         state: emptyState,
       },
     })).toThrow();
-  });
-
-  it('migrates V1 messages and adds only an empty projection', () => {
-    const request = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 1,
-      data: {
-        kind: 'import-card',
-        sessionRevision: 7,
-        actionId: 'legacy_request',
-        cardBytes: new Uint8Array([1]),
-      },
-    });
-    const response = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 1,
-      data: {
-        kind: 'state',
-        sessionRevision: 7,
-        actionId: 'legacy_request',
-        state: {
-          ...legacyEmptyState,
-          card: {
-            status: 'generic',
-            coverage: 'partial',
-            coreVersion: null,
-            managedEntries: {
-              exact: 0,
-              modified: 0,
-              unverified: 0,
-              ambiguous: 0,
-              unmatched: 0,
-            },
-            diagnostics: [],
-          },
-        },
-      },
-    });
-
-    expect(request).toMatchObject({ kind: 'import-card', sessionRevision: 7 });
-    expect(response).toMatchObject({
-      kind: 'state',
-      state: { projection: { kind: 'empty' } },
-    });
-    if (response.kind !== 'state') throw new TypeError('Expected state response');
-    expect(response.state.projection.graph.nodes).toEqual([]);
-    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion)
-      .toBe(WorkshopPreviewWorkerMessageSchemaVersion);
-  });
-
-  it('migrates V2 messages without widening their action contract', () => {
-    const request = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 2,
-      data: {
-        kind: 'undo',
-        sessionRevision: 8,
-        actionId: 'legacy_v2',
-      },
-    });
-    const response = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 2,
-      data: {
-        kind: 'state',
-        sessionRevision: 8,
-        actionId: 'legacy_v2',
-        state: emptyState,
-      },
-    });
-
-    expect(request).toEqual({
-      kind: 'undo',
-      sessionRevision: 8,
-      actionId: 'legacy_v2',
-    });
-    expect(response).toMatchObject({ kind: 'state', state: emptyState });
-    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion)
-      .toBe(WorkshopPreviewWorkerMessageSchemaVersion);
   });
 
   it('round-trips actual verification and direct local-edit actions', () => {
@@ -315,7 +206,7 @@ describe('Workshop preview Worker message protocol', () => {
     ] as const;
 
     const decoded = actions.map((data) => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 3,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data,
     }));
 
@@ -328,13 +219,13 @@ describe('Workshop preview Worker message protocol', () => {
     expect(JSON.stringify(decoded)).not.toContain('ignoredNestedMember');
   });
 
-  it('round-trips V4 repair actions and final verdicts', () => {
+  it('round-trips repair actions and final verdicts', () => {
     const request = encodeWorkshopPreviewWorkerRequest({
       kind: 'repair',
       sessionRevision: 10,
       actionId: 'repair_dependencies',
     });
-    const state = workshopPreviewWorkerViewStateSchemaV4.parse({
+    const state = workshopPreviewWorkerCurrentViewStateSchema.parse({
       ...emptyState,
       analysis: {
         status: 'verdict',
@@ -376,7 +267,7 @@ describe('Workshop preview Worker message protocol', () => {
   it('retains transferred byte ownership and enforces every cap before domain work', () => {
     const original = new Uint8Array([1, 2, 3]);
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 1,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
         kind: 'import-card',
         sessionRevision: 1,
@@ -409,7 +300,7 @@ describe('Workshop preview Worker message protocol', () => {
     ] as const;
     for (const [index, value] of oversizedCases.entries()) {
       expect(() => decodeWorkshopPreviewWorkerRequest({
-        schemaVersion: 1,
+        schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
         data: {
           ...value,
           sessionRevision: index + 1,
@@ -421,7 +312,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('rejects an oversized individual or aggregate ReleaseDocument plan', () => {
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 1,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
         kind: 'complete-release-documents',
         sessionRevision: 1,
@@ -440,7 +331,7 @@ describe('Workshop preview Worker message protocol', () => {
         - (2 * RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) + 1,
     ];
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 1,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
         kind: 'complete-release-documents',
         sessionRevision: 2,
@@ -455,7 +346,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('allowlists the React DTO and strips private-shaped additions recursively', () => {
     const decoded = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 3,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
         kind: 'state',
         sessionRevision: 3,

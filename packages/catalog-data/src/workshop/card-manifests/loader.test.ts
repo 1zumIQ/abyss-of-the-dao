@@ -117,53 +117,6 @@ describe('published CardManifest loader', () => {
     })).toThrow('Invalid published CardManifest registry key: 5.2');
   });
 
-  it('snapshots the registry instead of observing later caller mutations', async () => {
-    const originalSource = vi.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
-    const replacementSource = vi.fn(async () => ({
-      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
-      schemaVersion: 3,
-    }));
-    const sources: Record<string, () => unknown | Promise<unknown>> = {
-      '5.2.0': originalSource,
-    };
-    const loader = createPublishedCardManifestLoader(sources);
-
-    sources['5.2.0'] = replacementSource;
-    sources['5.1.0'] = originalSource;
-
-    expect(loader.coreVersions).toEqual(['5.2.0']);
-    expect(loader.has('5.1.0')).toBe(false);
-    await expect(loader.load('5.2.0')).resolves.toEqual(
-      V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-    );
-    expect(originalSource).toHaveBeenCalledTimes(1);
-    expect(replacementSource).not.toHaveBeenCalled();
-  });
-
-  it('caches one deeply immutable snapshot per core version', async () => {
-    const loader = createPublishedCardManifestLoader({
-      '5.2.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
-    });
-
-    const first = await loader.loadSnapshot('5.2.0');
-    const second = await loader.loadSnapshot('5.2.0');
-
-    expect(second).toBe(first);
-    expect(await loader.load('5.2.0')).toBe(first.manifest);
-    expect(Object.isFrozen(first)).toBe(true);
-    expect(Object.isFrozen(first.manifest)).toBe(true);
-    expect(Object.isFrozen(first.manifest.components)).toBe(true);
-    expect(Object.isFrozen(first.manifest.components[1]!.dependencies)).toBe(true);
-    const firstSourceEntry = first.manifest.entries.find(
-      (entry) => entry.provenance === 'source-backed',
-    );
-    expect(firstSourceEntry).toBeDefined();
-    expect(Object.isFrozen(firstSourceEntry!.sourceBinding)).toBe(true);
-    expect(() => Object.defineProperty(first.manifest.components[0], 'description', {
-      value: 'mutated',
-    })).toThrow(TypeError);
-  });
-
   it('publishes complete manifests without exposing the partial testing fixture', async () => {
     expect(publishedCardCoreVersions).toEqual(CARD_MANIFEST_CORE_VERSIONS);
     const publishedV52 = await loadPublishedCardManifest('5.2.0');

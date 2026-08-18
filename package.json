@@ -89,7 +89,6 @@
     "test:e2e:workshop-cloudflare-preview": "pnpm --filter @daoyuan/workshop test:e2e:cloudflare-preview",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
     "test:watch": "pnpm --filter @daoyuan/wiki test:watch",
-    "perf:streaming-compare": "pnpm --filter @daoyuan/scripts perf:streaming-compare",
     "typecheck:root": "tsc -p tsconfig.json --noEmit",
     "lint:root": "eslint e2e playwright.config.ts eslint.config.mjs tooling/dev --max-warnings=0",
     "check:root": "pnpm typecheck:root && pnpm lint:root",

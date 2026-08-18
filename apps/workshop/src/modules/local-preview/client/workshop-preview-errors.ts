@@ -2,7 +2,7 @@
 
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
-  WorkshopPreviewWorkerFailureV1,
+  WorkshopPreviewWorkerFailure,
   WorkshopTavernApplyWorkerResponseV1,
 } from '@/modules/local-preview/worker/protocol';
 import type {
@@ -29,7 +29,7 @@ export type WorkshopPreviewBootstrapFailureCode =
   ];
 
 export type WorkshopPreviewBootstrapErrorOptions = Readonly<{
-  workerFailure?: WorkshopPreviewWorkerFailureV1 | null;
+  workerFailure?: WorkshopPreviewWorkerFailure | null;
   registryFailureReason?: WorkshopRegistrySnapshotFailureReason | null;
 }>;
 
@@ -51,7 +51,7 @@ const WORKSHOP_PREVIEW_BOOTSTRAP_RETRYABILITY = Object.freeze({
 export class WorkshopPreviewBootstrapError extends Error {
   readonly code: WorkshopPreviewBootstrapFailureCode;
   readonly retryable: boolean;
-  readonly workerFailure: WorkshopPreviewWorkerFailureV1 | null;
+  readonly workerFailure: WorkshopPreviewWorkerFailure | null;
   readonly registryFailureReason: WorkshopRegistrySnapshotFailureReason | null;
 
   constructor(
@@ -88,7 +88,7 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
 export class WorkshopPreviewWorkerActionError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 
-  constructor(readonly failure: WorkshopPreviewWorkerFailureV1) {
+  constructor(readonly failure: WorkshopPreviewWorkerFailure) {
     super('Workshop preview check could not be completed');
     this.name = 'WorkshopPreviewWorkerActionError';
   }

@@ -261,6 +261,11 @@ describe('Cloudflare Workshop deployment input', () => {
       true,
     ],
     [
+      'unhashed same-build path',
+      '/workshop-static/_next/static/workshop-preview.worker.js',
+      true,
+    ],
+    [
       'missing Worker asset',
       '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
       false,

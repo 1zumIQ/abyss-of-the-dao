@@ -12,7 +12,6 @@ import {
   type CardManifestExactNameIndex,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
-import { buildCardManifestPresentationFromSource } from './presentation-builder';
 import {
   buildCardManifestFromSource,
   buildWorkshopCharacterPoolArtifacts,
@@ -24,9 +23,6 @@ import {
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),
 );
-const PRESENTATION_OUTPUT_DIRECTORY = fileURLToPath(
-  new URL('../published-presentations', import.meta.url),
-);
 const CHARACTER_POOLS_OUTPUT_PATH = fileURLToPath(
   new URL('../character-pools.ts', import.meta.url),
 );
@@ -37,10 +33,6 @@ function sourcePath(catalogVersion: CardManifestCatalogVersion): string {
 
 function manifestOutputPath(catalogVersion: CardManifestCatalogVersion): string {
   return path.join(OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
-}
-
-function presentationOutputPath(catalogVersion: CardManifestCatalogVersion): string {
-  return path.join(PRESENTATION_OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
 function readSource(catalogVersion: CardManifestCatalogVersion): unknown {
@@ -73,23 +65,6 @@ export function renderPublishedCardManifestModule(
     `const manifest: unknown = ${JSON.stringify(envelope, null, 2)};`,
     '',
     'export default manifest;',
-    '',
-  ].join('\n');
-}
-
-export function renderPublishedCardManifestPresentationModule(
-  catalogVersion: CardManifestCatalogVersion,
-): string {
-  const source = readSource(catalogVersion);
-  const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
-  const manifest = buildCardManifestFromSource(source, plan);
-  const presentation = buildCardManifestPresentationFromSource(source, manifest);
-  return [
-    '/* This file is generated from an immutable CardManifest and source.json. */',
-    '/* Run the catalog-data CardManifest generator; do not edit this projection. */',
-    `const presentation: unknown = ${JSON.stringify(presentation, null, 2)};`,
-    '',
-    'export default presentation;',
     '',
   ].join('\n');
 }
@@ -155,7 +130,6 @@ export function renderPublishedWorkshopCharacterPoolsModule(): string {
 export function writePublishedCardManifestModules(): void {
   buildReviewedCardManifestExactNameIndex();
   fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
-  fs.mkdirSync(PRESENTATION_OUTPUT_DIRECTORY, { recursive: true });
   fs.writeFileSync(
     CHARACTER_POOLS_OUTPUT_PATH,
     renderPublishedWorkshopCharacterPoolsModule(),
@@ -165,11 +139,6 @@ export function writePublishedCardManifestModules(): void {
     fs.writeFileSync(
       manifestOutputPath(catalogVersion),
       renderPublishedCardManifestModule(catalogVersion),
-      'utf8',
-    );
-    fs.writeFileSync(
-      presentationOutputPath(catalogVersion),
-      renderPublishedCardManifestPresentationModule(catalogVersion),
       'utf8',
     );
   }
@@ -189,11 +158,6 @@ export function assertPublishedCardManifestModulesCurrent(): void {
           `manifest:${catalogVersion}`,
           manifestOutputPath(catalogVersion),
           renderPublishedCardManifestModule(catalogVersion),
-        ],
-        [
-          `presentation:${catalogVersion}`,
-          presentationOutputPath(catalogVersion),
-          renderPublishedCardManifestPresentationModule(catalogVersion),
         ],
       ] as const;
       return expectedArtifacts
