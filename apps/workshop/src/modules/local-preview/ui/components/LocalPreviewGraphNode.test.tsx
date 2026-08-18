@@ -28,6 +28,7 @@ const viewModel: LocalPreviewGraphNodeViewModelV1 = {
   activity: { actual: 'active', proposed: 'active' },
   availability: { actual: null, proposed: null },
   change: 'settings-changed',
+  applicationEffect: 'none',
   changedEntryCount: 3,
   hardPinned: false,
   hardExcluded: false,
@@ -74,5 +75,21 @@ describe('LocalPreviewGraphNode', () => {
     expect(screen.getByRole('img', { name: '停用' })).toBeInTheDocument();
     expect(screen.queryByText('将停用')).not.toBeInTheDocument();
     expect(screen.getByText('关系待确认')).toBeInTheDocument();
+  });
+
+  it('keeps an all-disabled draft visible with its post-apply effect', () => {
+    render(LocalPreviewGraphNode({
+      data: {
+        viewModel: {
+          ...viewModel,
+          applicationEffect: 'remove',
+        },
+        highlighted: false,
+      },
+      selected: false,
+    } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
+
+    expect(screen.getByRole('heading', { name: '道源核心' })).toBeInTheDocument();
+    expect(screen.getByText('应用后移除')).toBeInTheDocument();
   });
 });

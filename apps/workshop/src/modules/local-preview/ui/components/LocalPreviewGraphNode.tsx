@@ -61,6 +61,7 @@ export function LocalPreviewGraphNode({
     <article
       className={cn(styles.previewGraphNode, selected && styles.previewGraphNodeSelected)}
       data-attention={viewModel.attention}
+      data-application-effect={viewModel.applicationEffect}
       data-change={viewModel.change}
       data-highlighted={highlighted || undefined}
       data-kind={viewModel.kind}
@@ -93,6 +94,19 @@ export function LocalPreviewGraphNode({
               tone={state.tone}
             />
           </li>
+          {viewModel.applicationEffect === 'remove' ? (
+            <li>
+              <Badge
+                className={cn(
+                  styles.previewGraphNode__status,
+                  styles.previewGraphNode__applicationEffect,
+                )}
+                variant="outline"
+              >
+                应用后移除
+              </Badge>
+            </li>
+          ) : null}
           {secondaryStatusLabels.map((label) => (
             <li key={label}>
               <Badge

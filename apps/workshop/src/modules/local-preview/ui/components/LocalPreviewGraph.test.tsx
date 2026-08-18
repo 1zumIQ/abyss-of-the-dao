@@ -141,6 +141,7 @@ function node(
       proposed: kind === 'package' ? 'available' : null,
     },
     change: 'preserved',
+    applicationEffect: 'none',
     changedEntryCount: 0,
     hardPinned: false,
     hardExcluded: false,

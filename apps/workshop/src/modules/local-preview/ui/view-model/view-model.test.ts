@@ -629,6 +629,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
       membership: { actual: false, proposed: true },
       change: 'added',
+      applicationEffect: 'none',
       statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
       statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
     });
@@ -636,6 +637,7 @@ describe('local preview UI view models', () => {
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
       versions: { actual: '1.0.0', proposed: '2.0.0' },
       change: 'version-changed',
+      applicationEffect: 'remove',
       hardPinned: true,
       attention: 'conflict',
       blocked: true,

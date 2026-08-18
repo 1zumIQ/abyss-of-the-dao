@@ -155,6 +155,7 @@ const graphNodeSchema = z.object({
     proposed: packageAvailabilitySchema.nullable(),
   }),
   change: graphNodeChangeSchema,
+  applicationEffect: z.enum(['none', 'remove']),
   changedEntryCount: safeCountSchema,
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
@@ -192,6 +193,20 @@ const graphNodeSchema = z.object({
       code: 'custom',
       path: ['membership'],
       message: 'Graph nodes must belong to at least one side',
+    });
+  }
+  if (
+    node.applicationEffect === 'remove'
+    && (
+      !node.membership.proposed
+      || node.enabled.proposed !== true
+      || node.activity.proposed !== 'active'
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['applicationEffect'],
+      message: 'Post-apply removal requires an active proposed node',
     });
   }
 });

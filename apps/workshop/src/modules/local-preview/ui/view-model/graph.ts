@@ -52,6 +52,8 @@ export type LocalPreviewGraphNodeChangeV1 =
   | 'version-changed'
   | 'settings-changed';
 
+export type LocalPreviewGraphNodeApplicationEffectV1 = 'none' | 'remove';
+
 export type LocalPreviewGraphAttentionV1 =
   | 'none'
   | 'warning'
@@ -100,6 +102,7 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
     proposed: LocalPreviewProposedPackageV1['availability'] | null;
   }>;
   change: LocalPreviewGraphNodeChangeV1;
+  applicationEffect: LocalPreviewGraphNodeApplicationEffectV1;
   changedEntryCount: number;
   hardPinned: boolean;
   hardExcluded: boolean;
@@ -327,6 +330,21 @@ function nodeChange(
     || diff.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
     : 'preserved';
+}
+
+function nodeApplicationEffect(
+  state: LocalPreviewProposalStateV1,
+  kind: LocalPreviewViewModelNodeKindV1,
+  ownerId: string,
+): LocalPreviewGraphNodeApplicationEffectV1 {
+  const owner = kind === 'component'
+    ? state.components.find(({ id }) => id === ownerId)
+    : state.packages.find(({ id }) => id === ownerId);
+  return owner?.enabled === true
+    && owner.entries.length > 0
+    && owner.entries.every(({ enabled }) => enabled === false)
+    ? 'remove'
+    : 'none';
 }
 
 function nodeTitle(
@@ -1077,6 +1095,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposedContentStatus === 'modified-package-content'
     )) ?? false;
     const change = nodeChange(diff, contentChangedEntryIds.length > 0);
+    const applicationEffect = nodeApplicationEffect(input.state, diff.kind, diff.id);
     const proposedActualCodes = proposedNodeDiagnosticCodes(diff, input.state);
     const proposedCodes = uniqueSortedViewModelText([
       ...proposedActualCodes,
@@ -1121,6 +1140,7 @@ export function createLocalPreviewGraphViewModelV1(
         proposed: availability,
       },
       change,
+      applicationEffect,
       changedEntryCount: new Set([
         ...diff.entries.filter(({ change: entryChange }) => (
           entryChange !== 'unchanged'
@@ -1140,7 +1160,7 @@ export function createLocalPreviewGraphViewModelV1(
         attention,
       ),
       statusLabels: labels,
-      accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}，调整后${localPreviewEnabledLabel(proposed?.enabled ?? null)}`,
+      accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}${applicationEffect === 'remove' ? '，应用后移除' : ''}，调整后${localPreviewEnabledLabel(proposed?.enabled ?? null)}`,
     };
     });
   const projectedInactiveComponents = inactiveComponents(

@@ -13,9 +13,9 @@ commits: 4f5dbacffc20829e79443e5152f953414d44ed5e..2432ae0c8
 ### What was built
 
 Local Preview Worker 现在统一拥有三类历史动作：逐步撤销、一次性重置全部修改，以及在应用
-成功后接受当前状态为新基线。重置全部修改在单次 Worker action 内原子完成；接受新基线只
-清空撤销历史，不改变当前可见状态。对应的浏览器 session/provider 接口与 Worker 协议一起
-升级到当前版本。
+成功后接受当前状态为新基线。重置全部修改在单次 Worker action 内原子完成；接受新基线会
+保留已应用 entries、按其摘要提交 owner 参与状态并清空撤销历史，因此全关节点此时才退出
+活动图。对应的浏览器 session/provider 接口与 Worker 协议一起升级到当前版本。
 
 嵌入设置页在存在历史时同时提供“撤销调整”和“重置全部调整”。前者使用 `Undo2` 并保留
 历史深度提示，后者使用 `RotateCcw`；两个动作复用相同的忙碌、只读与检查中禁用条件。
@@ -62,7 +62,8 @@ Workshop 嵌入设置页当前只提供逐步撤销，并为撤销使用了通�
   使用 `RotateCcw` 图标，将所有历史帧按逆序恢复并把历史深度归零。两者仅在存在历史时
   显示，并共同服从 busy、只读和检查中禁用规则。
 - Tavern 确认应用只有在 bridge 返回成功、结果身份校验通过且 action 仍属于当前会话后，
-  才接受当前 Worker 状态为新基线并清空历史。清理历史失败时整个 UI action 报失败，
+  才接受当前 Worker 状态为新基线、按已应用 entries 汇总 owner 参与状态并清空历史。接受
+  基线失败时整个 UI action 报失败，
   保留可诊断错误；Tavern 应用失败、失效或取消时不清理历史。
 - Local Preview Worker 与其浏览器 session 属于同一构建产物，协议 writer/reader 原子升级
   到当前最终形态，不新增历史 reader 或兼容分支。
@@ -77,8 +78,8 @@ Workshop 嵌入设置页当前只提供逐步撤销，并为撤销使用了通�
 ## Tasks
 
 - [x] T1: 扩展 Worker 历史 action 并贯通 session/provider — acceptance: 一次重置请求回退
-  全部可撤销修改且深度归零；一次接受基线请求保留当前可见状态并仅清空历史；无历史撤销
-  继续失败关闭 (covers: S2)
+  全部可撤销修改且深度归零；一次接受基线请求保留已应用 entries、提交其 owner 参与状态并
+  清空历史；无历史撤销继续失败关闭 (covers: S2)
 - [x] T2: 重组预览历史按钮语义 — acceptance: 有历史时同时显示可访问的逐步撤销与全部
   重置按钮，分别使用 Undo2 与 RotateCcw；无历史时两者均不显示，禁用规则保持一致
   (covers: S2; depends: T1)

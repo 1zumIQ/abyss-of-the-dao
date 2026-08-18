@@ -74,6 +74,7 @@ function graph(
       activity: { actual: 'active', proposed: 'active' },
       availability: { actual: availability, proposed: availability },
       change: 'preserved',
+      applicationEffect: 'none',
       changedEntryCount: 0,
       hardPinned: false,
       hardExcluded: false,
