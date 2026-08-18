@@ -624,7 +624,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(categoryLink).toHaveAttribute('data-prefetch', 'null');
   });
 
-  it('prefetches dense directory entry links only after user intent', () => {
+  it('keeps dense directory entry links on demand-driven client navigation', () => {
     render(<LoreDirectory version="v51" groups={loreGroups} />);
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
@@ -637,7 +637,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(directoryEntryLink).toHaveAttribute('data-prefetch', 'false');
 
     fireEvent.focus(directoryEntryLink);
-    expect(directoryEntryLink).toHaveAttribute('data-prefetch', 'null');
+    expect(directoryEntryLink).toHaveAttribute('data-prefetch', 'false');
   });
 
   it('filters a standalone directory by its local index fields', () => {

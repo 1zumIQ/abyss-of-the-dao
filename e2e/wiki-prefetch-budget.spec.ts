@@ -4,6 +4,7 @@ import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/perio
 
 type RscRequest = {
   pathname: string;
+  clientReuseManifest: string | null;
   interceptionContext: string | null;
   mountedSlots: string | null;
   prefetch: string | null;
@@ -20,6 +21,7 @@ function captureRscRequests(page: Page): RscRequest[] {
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,
+      clientReuseManifest: headers['x-vinext-client-reuse-manifest'] ?? null,
       interceptionContext: headers['x-vinext-interception-context'] ?? null,
       mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
       prefetch: headers['next-router-prefetch'] ?? null,
@@ -123,13 +125,17 @@ test.describe('production Wiki prefetch budget', () => {
 
     const directory = page.getByRole('navigation', { name: '设定目录' });
     const target = directory.getByRole('link', { name: '炼虚期' });
+    await target.hover();
+    await page.waitForTimeout(300);
+    expect(rscRequests).toEqual([]);
+
     const targetResponse = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname.endsWith('/103-%E7%82%BC%E8%99%9A%E6%9C%9F')
         && url.searchParams.has('_rsc');
     });
 
-    await target.hover();
+    await target.click();
     const response = await targetResponse;
     expect(response.status()).toBe(200);
     expect(response.headers()['cache-control']).toContain('max-age=0');
@@ -137,6 +143,7 @@ test.describe('production Wiki prefetch budget', () => {
     expect(rscRequests).toEqual([
       expect.objectContaining({
         pathname: '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/103-%E7%82%BC%E8%99%9A%E6%9C%9F',
+        clientReuseManifest: null,
         interceptionContext: null,
         mountedSlots: null,
         prefetch: null,
@@ -144,7 +151,6 @@ test.describe('production Wiki prefetch budget', () => {
       }),
     ]);
 
-    await target.click();
     await expect(page).toHaveURL(/\/103-%E7%82%BC%E8%99%9A%E6%9C%9F\?q=%E6%9C%9F$/u);
     await expect(page.getByRole('heading', { name: '炼虚期' })).toBeVisible();
     expect(documentRequests).toEqual([]);
