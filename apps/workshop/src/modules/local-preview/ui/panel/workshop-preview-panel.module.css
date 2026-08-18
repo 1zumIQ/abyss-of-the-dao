@@ -152,12 +152,12 @@
   gap: var(--space-2);
 }
 
-/* 撤销按钮:icon 按钮,可撤销次数为贴右上角的圆形计数徽标。 */
-.undoButton {
+/* 历史操作使用统一 icon 按钮;逐步撤销额外显示剩余次数。 */
+.historyButton {
   position: relative;
 }
 
-.undoButton__badge {
+.historyButton__badge {
   position: absolute;
   inset-block-start: -0.3125rem;
   inset-inline-end: -0.3125rem;

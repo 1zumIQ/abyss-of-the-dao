@@ -909,6 +909,46 @@ describe('Workshop preview Worker runtime', () => {
     expect(afterUndo.projection.graph.nodes).toHaveLength(127);
   });
 
+  it('resets every local change in one action and can accept a new baseline', async () => {
+    const fixture = await createSignedFixture(2);
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+
+    const first = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(0),
+      intent: { operation: 'add-unlocked' },
+    }));
+    expect(first.undoDepth).toBe(1);
+    const second = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(1),
+      intent: { operation: 'add-unlocked' },
+    }));
+    expect(second.undoDepth).toBe(2);
+
+    const reset = finalState(await harness.send({ kind: 'reset-changes' }));
+    expect(reset.packageIntents).toEqual([]);
+    expect(reset.undoDepth).toBe(0);
+
+    const changed = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(0),
+      intent: { operation: 'add-unlocked' },
+    }));
+    expect(changed.undoDepth).toBe(1);
+    const accepted = finalState(await harness.send({
+      kind: 'accept-current-state',
+    }));
+    expect(accepted.packageIntents).toEqual(changed.packageIntents);
+    expect(accepted.projection).toEqual(changed.projection);
+    expect(accepted.undoDepth).toBe(0);
+  });
+
   it('expires from the stable state after an over-profile candidate is rolled back', async () => {
     const fixture = await createSignedFixture(129);
     let expiryCheck = 0;

@@ -12,6 +12,7 @@ import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
   decodeLocalSnapshotBytes,
   discardLastLocalPreviewProposalUndoFrameV1,
+  acceptCurrentLocalPreviewProposalStateV1,
   hydrateExactReleaseDocumentClosureV1,
   hydrateLocalPreviewActualStateV1,
   hydratedReleaseDocumentClosuresEquivalentV1,
@@ -670,6 +671,19 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.kind === 'undo') {
       this.#undoAction();
       return { kind: 'state', transition: 'undo-applied' };
+    }
+    if (request.kind === 'reset-changes') {
+      while (this.#undo.length > 0) this.#undoAction();
+      return { kind: 'state', transition: 'changes-reset' };
+    }
+    if (request.kind === 'accept-current-state') {
+      this.#undo.length = 0;
+      if (this.#proposalState) {
+        this.#proposalState = acceptCurrentLocalPreviewProposalStateV1(
+          this.#proposalState,
+        );
+      }
+      return { kind: 'state', transition: 'current-state-accepted' };
     }
     if (request.kind === 'apply-direct-switch') {
       if (this.#binding?.status === 'unsupported-card') {

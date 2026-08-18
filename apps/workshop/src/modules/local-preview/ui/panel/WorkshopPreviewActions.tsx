@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Undo2 } from 'lucide-react';
 
 import type {
   WorkshopPreviewContextValue,
@@ -67,7 +67,7 @@ export function WorkshopPreviewActions({
         {state.undoDepth > 0 ? (
           <Button
             aria-label={`撤销调整，可撤销 ${state.undoDepth} 次`}
-            className={styles.undoButton}
+            className={styles.historyButton}
             disabled={mutationDisabled}
             onClick={() => void actions.undo()}
             size="icon"
@@ -75,10 +75,24 @@ export function WorkshopPreviewActions({
             type="button"
             variant="outline"
           >
-            <RotateCcw aria-hidden="true" />
-            <span aria-hidden="true" className={styles.undoButton__badge}>
+            <Undo2 aria-hidden="true" />
+            <span aria-hidden="true" className={styles.historyButton__badge}>
               {state.undoDepth}
             </span>
+          </Button>
+        ) : null}
+        {state.undoDepth > 0 ? (
+          <Button
+            aria-label={`重置全部调整，共 ${state.undoDepth} 次`}
+            className={styles.historyButton}
+            disabled={mutationDisabled}
+            onClick={() => void actions.resetChanges()}
+            size="icon"
+            title="重置全部调整"
+            type="button"
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" />
           </Button>
         ) : null}
       </div>

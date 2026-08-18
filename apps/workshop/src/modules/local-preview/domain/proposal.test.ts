@@ -9,6 +9,7 @@ import { createLocalPreviewDiffV1 } from './diff';
 import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
+  acceptCurrentLocalPreviewProposalStateV1,
   createLocalPreviewProposalStateV1,
   discardLastLocalPreviewProposalUndoFrameV1,
   executeLocalPreviewProposalActionV1,
@@ -899,6 +900,26 @@ describe('discardLastLocalPreviewProposalUndoFrameV1', () => {
     // 帧已丢弃后再次撤销保持状态原样(栈空),而不是恢复混合状态。
     expect(undoLocalPreviewProposalActionV1(withoutNoopFrame).packages)
       .toEqual(committed.packages);
+  });
+});
+
+describe('acceptCurrentLocalPreviewProposalStateV1', () => {
+  it('keeps the current proposal while establishing it as the new baseline', async () => {
+    const committed = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'repair-1',
+        action: { kind: 'repair' },
+        ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
+      },
+    );
+
+    const accepted = acceptCurrentLocalPreviewProposalStateV1(committed);
+
+    expect(accepted.undoStack).toHaveLength(0);
+    expect(accepted.packages).toEqual(committed.packages);
+    expect(accepted.resolution).toEqual(committed.resolution);
+    expect(undoLocalPreviewProposalActionV1(accepted)).toBe(accepted);
   });
 });
 

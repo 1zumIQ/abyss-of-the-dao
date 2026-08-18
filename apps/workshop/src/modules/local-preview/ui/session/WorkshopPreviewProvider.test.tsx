@@ -236,6 +236,15 @@ function RepairOutcomeProbe() {
   );
 }
 
+function ResetChangesProbe() {
+  const preview = useWorkshopPreview();
+  return (
+    <button type="button" onClick={() => void preview.actions.resetChanges()}>
+      reset preview changes
+    </button>
+  );
+}
+
 function StableClientProbe({ onRender }: Readonly<{
   onRender(): void;
 }>) {
@@ -285,6 +294,8 @@ function createTestPreviewSessionPort(
     setPackageIntent: async () => READY_STATE,
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
+    resetChanges: async () => READY_STATE,
+    acceptCurrentState: async () => READY_STATE,
     hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
@@ -928,6 +939,21 @@ describe('Workshop preview React session boundary', () => {
     await waitFor(() => {
       expect(screen.getByTestId('repair-outcome')).toHaveTextContent('unchanged');
     });
+  });
+
+  it('routes reset through one session action', async () => {
+    const resetChanges = vi.fn(async () => READY_STATE);
+    render(
+      <WorkshopPreviewSessionBoundary
+        createSession={() => createTestPreviewSessionPort({ resetChanges })}
+      >
+        <ResetChangesProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'reset preview changes' }));
+
+    await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
   });
 
   it('reports a failed resolver repair with its safe engine stage', async () => {
