@@ -514,7 +514,7 @@ async function installWorkshopBootstrap(
     type FixtureState = TavernFixture & {
       cardName: string;
       bindings: { primary: string | null; additional: string[] };
-      listeners: Set<() => void>;
+      listeners: Map<string, Set<(...args: unknown[]) => void>>;
       regexes: unknown[];
       worldbooks: Record<string, unknown[]>;
     };
@@ -526,11 +526,13 @@ async function installWorkshopBootstrap(
       cardName: '桃幽',
       bindings: { primary: null, additional: [] },
       calls: {},
-      listeners: new Set<() => void>(),
+      listeners: new Map<string, Set<(...args: unknown[]) => void>>(),
       regexes: [],
       worldbooks: {},
       emitChatChanged() {
-        for (const listener of this.listeners) listener();
+        for (const listener of this.listeners.get('chat_id_changed') ?? []) {
+          listener();
+        }
       },
     };
     target.__workshopTavernFixture = fixture;
@@ -579,6 +581,13 @@ async function installWorkshopBootstrap(
       createOrReplaceWorldbook(name: string, entries: unknown[]) {
         count('createOrReplaceWorldbook');
         fixture.worldbooks[name] = structuredClone(entries);
+        setTimeout(() => {
+          for (
+            const listener of fixture.listeners.get('worldinfo_updated') ?? []
+          ) {
+            listener(name, structuredClone(fixture.worldbooks[name]));
+          }
+        });
       },
       rebindCharWorldbooks(
         _character: string,
@@ -587,17 +596,45 @@ async function installWorkshopBootstrap(
         count('rebindCharWorldbooks');
         fixture.bindings = structuredClone(bindings);
       },
-      eventOn(event: string, listener: () => void): Subscription {
+      eventOn(
+        event: string,
+        listener: (...args: unknown[]) => void,
+      ): Subscription {
         count('eventOn');
-        if (event !== 'chat_id_changed') {
+        if (event !== 'chat_id_changed' && event !== 'worldinfo_updated') {
           throw new Error('Unexpected fixture event');
         }
-        fixture.listeners.add(listener);
+        const listeners = fixture.listeners.get(event) ?? new Set();
+        listeners.add(listener);
+        fixture.listeners.set(event, listeners);
         return {
           stop() {
             count('stop');
-            fixture.listeners.delete(listener);
+            listeners.delete(listener);
+            if (listeners.size === 0) fixture.listeners.delete(event);
           },
+        };
+      },
+      SillyTavern: {
+        getContext() {
+          return {
+            getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
+            loadWorldInfo: async (name: string) => (
+              structuredClone(fixture.worldbooks[name] ?? [])
+            ),
+          };
+        },
+      },
+      async fetch(_input: RequestInfo | URL, init?: RequestInit) {
+        const body = typeof init?.body === 'string'
+          ? JSON.parse(init.body) as { name?: unknown }
+          : {};
+        const entries = typeof body.name === 'string'
+          ? fixture.worldbooks[body.name] ?? []
+          : [];
+        return {
+          ok: true,
+          json: async () => structuredClone(entries),
         };
       },
     });
@@ -616,6 +653,23 @@ async function installWorkshopBootstrap(
       runnerDocument.head.append(script);
     });
   }, bundleUrl);
+}
+
+async function readWorkshopRuntimeMounts(page: Page) {
+  return page.evaluate(() => {
+    const target = window as typeof window & {
+      __DaoyuanWorkshopRuntime__?: unknown;
+      DaoyuanWorkshopAPI?: unknown;
+      DaoYuanWorkshop?: unknown;
+      workshop?: unknown;
+    };
+    return {
+      runtime: target.__DaoyuanWorkshopRuntime__ !== undefined,
+      publicApi: target.DaoyuanWorkshopAPI !== undefined,
+      legacyRuntime: target.DaoYuanWorkshop !== undefined,
+      legacyCharacters: target.workshop !== undefined,
+    };
+  });
 }
 
 test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uninstall', async ({
@@ -639,16 +693,26 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   const button = page.locator('#daoyuan-workshop-open-button');
   await expect(button).toHaveCount(1);
   await expect(button).toBeVisible();
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: true,
+    publicApi: true,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
 
   await button.click();
   const modal = page.locator('#daoyuan-workshop-modal');
   const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
   await expect(modal).toBeVisible();
   await expect(workshopFrame).toHaveCount(1);
-  await expect(workshopFrame).toHaveAttribute(
-    'src',
-    `${workshopOrigin}/workshop/configurations?tavernSurface=1`,
+  const workshopFrameUrl = new URL(
+    await workshopFrame.getAttribute('src') ?? 'about:blank',
   );
+  expect(`${workshopFrameUrl.origin}${workshopFrameUrl.pathname}`).toBe(
+    `${workshopOrigin}/workshop/configurations`,
+  );
+  expect(workshopFrameUrl.searchParams.get('tavernSurface')).toBe('1');
+  expect(workshopFrameUrl.searchParams.get('theme')).toMatch(/^(?:dark|light)$/u);
   const dialogBounds = await modal.locator('[role="dialog"]').boundingBox();
   expect(dialogBounds?.width).toBe(page.viewportSize()?.width);
   expect(dialogBounds?.height).toBe(page.viewportSize()?.height);
@@ -696,15 +760,29 @@ test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uni
   await expect(button).toBeFocused();
 
   await page.evaluate(() => {
-    (window as typeof window & {
-      DaoYuanWorkshop: { uninstall(): void };
-    }).DaoYuanWorkshop.uninstall();
+    const runtime = (window as typeof window & {
+      __DaoyuanWorkshopRuntime__?: { uninstall(): void };
+    }).__DaoyuanWorkshopRuntime__;
+    if (!runtime) throw new TypeError('Workshop Runtime is unavailable');
+    runtime.uninstall();
   });
   await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(0);
   await expect(page.locator('#daoyuan-workshop-modal')).toHaveCount(0);
   await expect(page.locator('#daoyuan-workshop-host-styles')).toHaveCount(0);
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: false,
+    publicApi: false,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
 
   bootstrapUrl.search = '?fixture=4';
   await installWorkshopBootstrap(page, bootstrapUrl.toString());
   await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(1);
+  expect(await readWorkshopRuntimeMounts(page)).toEqual({
+    runtime: true,
+    publicApi: true,
+    legacyRuntime: false,
+    legacyCharacters: false,
+  });
 });
