@@ -5,6 +5,13 @@ import {
 import {
   workshopDymodDisplayLabelSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
+  WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION,
+  workshopImageIndexSchemaV2,
+  type WorkshopImageIndexV2,
+  type WorkshopImageV2,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 const RUNTIME_CACHE_LIMIT = 128;
 
@@ -28,9 +35,31 @@ export type WorkshopCharacters = Readonly<{
   ] | null>;
 }>;
 
+export type WorkshopRuntimeCharacter = Readonly<{
+  packageId: string;
+  version: string;
+  entryId: string;
+  displayName: string;
+  images: readonly WorkshopImageV2[];
+}>;
+
+export type DaoyuanWorkshopPublicApi = Readonly<{
+  readonly images: WorkshopImageIndexV2;
+}>;
+
+export class WorkshopImagesUnavailableError extends Error {
+  readonly code = 'WORKSHOP_IMAGES_UNAVAILABLE' as const;
+
+  constructor() {
+    super('Workshop images are unavailable');
+    this.name = 'WorkshopImagesUnavailableError';
+  }
+}
+
 export type WorkshopCharacterRuntime = Readonly<{
   characters: WorkshopCharacters;
-  replaceInstalledCharacters(displayNames: readonly string[]): void;
+  publicApi: DaoyuanWorkshopPublicApi;
+  replaceInstalledCharacters(characters: readonly WorkshopRuntimeCharacter[]): void;
   clear(): void;
 }>;
 
@@ -61,6 +90,53 @@ function normalizedDisplayNames(input: readonly string[]): readonly string[] {
   return Object.freeze([...new Set(valid)].sort((left, right) => (
     left < right ? -1 : left > right ? 1 : 0
   )));
+}
+
+function createImageIndex(
+  characters: readonly WorkshopRuntimeCharacter[],
+): WorkshopImageIndexV2 | null {
+  const imagesByName = new Map<string, WorkshopImageV2[]>();
+  const signaturesByName = new Map<string, Set<string>>();
+  for (const character of characters) {
+    const displayName = workshopDymodDisplayLabelSchemaV1.parse(
+      character.displayName,
+    );
+    for (const image of character.images) {
+      const images = imagesByName.get(displayName) ?? [];
+      const signatures = signaturesByName.get(displayName) ?? new Set<string>();
+      const signature = canonicalizeJson(image);
+      if (!signatures.has(signature)) {
+        signatures.add(signature);
+        const tags = [...image.tags];
+        Object.freeze(tags);
+        const frozenImage: WorkshopImageV2 = {
+          ...image,
+          tags,
+        };
+        Object.freeze(frozenImage);
+        images.push(frozenImage);
+      }
+      imagesByName.set(displayName, images);
+      signaturesByName.set(displayName, signatures);
+    }
+  }
+  if (imagesByName.size === 0) return null;
+
+  const entities = Object.freeze(Object.fromEntries(
+    [...imagesByName].map(([displayName, images]) => [
+      displayName,
+      Object.freeze({
+        type: 'character' as const,
+        images: Object.freeze(images),
+      }),
+    ]),
+  ));
+  const index = {
+    schemaVersion: WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION,
+    data: Object.freeze({ entities }),
+  };
+  workshopImageIndexSchemaV2.parse(index);
+  return Object.freeze(index) as WorkshopImageIndexV2;
 }
 
 function candidateSlots(
@@ -177,6 +253,7 @@ function cacheResult<Value>(
 
 export function createWorkshopCharacterRuntime(): WorkshopCharacterRuntime {
   let installed: readonly string[] = Object.freeze([]);
+  let imageIndex: WorkshopImageIndexV2 | null = null;
   const randomCache = new Map<string, Promise<string | null>>();
   const legacyCache = new Map<string, Promise<ReturnType<
     typeof uniqueLegacySelection
@@ -248,17 +325,36 @@ export function createWorkshopCharacterRuntime(): WorkshopCharacterRuntime {
     },
   });
 
+  const publicApi = Object.freeze(Object.defineProperty({}, 'images', {
+    enumerable: true,
+    get(): WorkshopImageIndexV2 {
+      if (imageIndex === null) throw new WorkshopImagesUnavailableError();
+      return imageIndex;
+    },
+  })) as DaoyuanWorkshopPublicApi;
+
   return Object.freeze({
     characters,
-    replaceInstalledCharacters(displayNames: readonly string[]): void {
-      const next = normalizedDisplayNames(displayNames);
-      if (JSON.stringify(next) === JSON.stringify(installed)) return;
-      installed = next;
+    publicApi,
+    replaceInstalledCharacters(
+      runtimeCharacters: readonly WorkshopRuntimeCharacter[],
+    ): void {
+      const nextInstalled = normalizedDisplayNames(
+        runtimeCharacters.map(({ displayName }) => displayName),
+      );
+      const nextImageIndex = createImageIndex(runtimeCharacters);
+      if (
+        canonicalizeJson(nextInstalled) === canonicalizeJson(installed)
+        && canonicalizeJson(nextImageIndex) === canonicalizeJson(imageIndex)
+      ) return;
+      installed = nextInstalled;
+      imageIndex = nextImageIndex;
       randomCache.clear();
       legacyCache.clear();
     },
     clear(): void {
       installed = Object.freeze([]);
+      imageIndex = null;
       randomCache.clear();
       legacyCache.clear();
     },

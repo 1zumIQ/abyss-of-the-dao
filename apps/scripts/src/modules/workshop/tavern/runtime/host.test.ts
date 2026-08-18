@@ -9,9 +9,9 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
+  DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
   WORKSHOP_TAVERN_BRIDGE_KEY,
-  WORKSHOP_TAVERN_HOST_API_KEY,
-  WORKSHOP_TAVERN_NAMESPACE_KEY,
+  WORKSHOP_TAVERN_RUNTIME_KEY,
 } from './contracts';
 import { WorkshopTavernController } from '../controller';
 import { installWorkshopTavernHost } from './host';
@@ -239,7 +239,7 @@ afterEach(() => {
   vi.useRealTimers();
   resetMessageChannels();
   const api = (window as unknown as Record<string, unknown>)[
-    WORKSHOP_TAVERN_HOST_API_KEY
+    WORKSHOP_TAVERN_RUNTIME_KEY
   ] as { uninstall?(): void } | undefined;
   api?.uninstall?.();
   document.getElementById(buttonId)?.remove();
@@ -247,14 +247,16 @@ afterEach(() => {
   document.getElementById('daoyuan-workshop-host-styles')?.remove();
   document.documentElement.removeAttribute('data-theme');
   delete (window as unknown as Record<string, unknown>)[
-    WORKSHOP_TAVERN_HOST_API_KEY
+    WORKSHOP_TAVERN_RUNTIME_KEY
   ];
   delete (window as unknown as Record<string, unknown>)[
     WORKSHOP_TAVERN_BRIDGE_KEY
   ];
   delete (window as unknown as Record<string, unknown>)[
-    WORKSHOP_TAVERN_NAMESPACE_KEY
+    DAOYUAN_WORKSHOP_PUBLIC_API_KEY
   ];
+  delete (window as unknown as Record<string, unknown>).DaoYuanWorkshop;
+  delete (window as unknown as Record<string, unknown>).workshop;
 });
 
 describe('Workshop Tavern parent host', () => {
@@ -675,25 +677,40 @@ describe('Workshop Tavern parent host', () => {
     document.documentElement.dataset.theme = 'light';
     const first = installWorkshopTavernHost(registration('release-1'));
     const second = installWorkshopTavernHost(registration('release-2'));
-    const namespace = (window as unknown as Record<string, unknown>)[
-      WORKSHOP_TAVERN_NAMESPACE_KEY
-    ] as { characters?: unknown };
+    const runtime = (window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_RUNTIME_KEY
+    ];
+    const publicApi = (window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ];
 
     expect(second).toBe(first);
+    expect(runtime).toBe(first);
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
-    expect(Object.isFrozen(namespace)).toBe(true);
-    expect(Object.isFrozen(namespace.characters)).toBe(true);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(first.characters)).toBe(true);
+    expect(Object.isFrozen(publicApi)).toBe(true);
+    expect((window as unknown as Record<string, unknown>).DaoYuanWorkshop)
+      .toBeUndefined();
+    expect((window as unknown as Record<string, unknown>).workshop)
+      .toBeUndefined();
 
     first.uninstall();
     expect(document.getElementById(buttonId)).toBeNull();
     expect((window as unknown as Record<string, unknown>)[
-      WORKSHOP_TAVERN_NAMESPACE_KEY
+      WORKSHOP_TAVERN_RUNTIME_KEY
+    ]).toBeUndefined();
+    expect((window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
     ]).toBeUndefined();
     first.registerBridge(registration('release-3'));
     expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
     expect((window as unknown as Record<string, unknown>)[
-      WORKSHOP_TAVERN_NAMESPACE_KEY
-    ]).toBe(namespace);
+      WORKSHOP_TAVERN_RUNTIME_KEY
+    ]).toBe(first);
+    expect((window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ]).toBe(publicApi);
 
     document.documentElement.dataset.theme = 'dark';
     await vi.waitFor(() => {
@@ -704,6 +721,20 @@ describe('Workshop Tavern parent host', () => {
     first.open();
     const frame = document.getElementById(modalId)?.querySelector('iframe');
     expect(new URL(frame!.src).searchParams.get('theme')).toBe('dark');
+  });
+
+  it('fails closed when either runtime global is already owned', () => {
+    installBridge();
+    (window as unknown as Record<string, unknown>)[
+      DAOYUAN_WORKSHOP_PUBLIC_API_KEY
+    ] = Object.freeze({ images: {} });
+
+    expect(() => installWorkshopTavernHost(registration('release-1')))
+      .toThrow('Workshop runtime globals are already owned');
+    expect((window as unknown as Record<string, unknown>)[
+      WORKSHOP_TAVERN_RUNTIME_KEY
+    ]).toBeUndefined();
+    expect(document.getElementById(buttonId)).toBeNull();
   });
 
   it('keeps the loaded controller identity across bootstrap hot reload', () => {

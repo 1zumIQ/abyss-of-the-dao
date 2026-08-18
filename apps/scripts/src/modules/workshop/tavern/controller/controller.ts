@@ -16,6 +16,10 @@ import {
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  workshopImageSchemaV2,
+  type WorkshopImageV2,
+} from '@daoyuan/catalog/embed/protocol/workshop-images';
 
 import type {
   CapturedWorkshopTavernState,
@@ -34,7 +38,7 @@ import {
   workshopTavernWorldbookName,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntryV1,
-  type WorkshopTavernInstallationLedgerV1,
+  type WorkshopTavernInstallationLedger,
 } from '../domain';
 
 const SNAPSHOT_HASH_DOMAIN = 'daoyuan.workshop.tavern.snapshot.v1';
@@ -70,7 +74,7 @@ export type WorkshopTavernControllerOptions = Readonly<{
 type ManagedWorldbook = Readonly<{
   name: string;
   binding: WorkshopTavernCharacterBindingV1;
-  ledger: WorkshopTavernInstallationLedgerV1;
+  ledger: WorkshopTavernInstallationLedger;
   bindingEntry: WorkshopTavernHostWorldbookEntryV1;
   ledgerEntry: WorkshopTavernHostWorldbookEntryV1;
 }>;
@@ -250,7 +254,7 @@ function inspectManagedWorldbook(
       }))
       .filter((value): value is {
         entry: WorkshopTavernHostWorldbookEntryV1;
-        data: WorkshopTavernInstallationLedgerV1;
+        data: WorkshopTavernInstallationLedger;
       } => value.data !== null);
 
     const claimsCurrentCharacter = decodedBindings.some(
@@ -305,7 +309,7 @@ function inspectManagedWorldbook(
   };
 }
 
-function inventoryMaps(ledger: WorkshopTavernInstallationLedgerV1) {
+function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
   const releases = new Map(ledger.packages.map((pkg) => [
     pkg.packageId,
     pkg,
@@ -317,9 +321,14 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedgerV1) {
     entryId: string;
     kind: 'worldbook' | 'character' | 'regex';
     regexId?: string;
-    displayName?: string;
+    displayName?: string | null;
+    images?: readonly Readonly<{
+      assetId: string;
+      theme: string;
+      comment?: string;
+    }>[] | null;
   }>>();
-  let duplicate = false;
+  let duplicate = releases.size !== ledger.packages.length;
   for (const pkg of ledger.packages) {
     for (const entry of pkg.entries) {
       const key = entryKey(pkg.packageId, entry.entryId);
@@ -337,7 +346,7 @@ function inventoryMaps(ledger: WorkshopTavernInstallationLedgerV1) {
 
 function managedIdentityForWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntryV1,
-  ledger: WorkshopTavernInstallationLedgerV1,
+  ledger: WorkshopTavernInstallationLedger,
 ): PlanEntryIdentity | null {
   const marker = parseWorkshopManagedEntryMarker(entry.name);
   if (!marker) return null;
@@ -364,7 +373,7 @@ function managedIdentityForWorldbookEntry(
 
 function managedIdentityForRegex(
   regex: WorkshopTavernRegexV1,
-  ledger: WorkshopTavernInstallationLedgerV1,
+  ledger: WorkshopTavernInstallationLedger,
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
   const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
   if (!marker) return null;
@@ -422,9 +431,17 @@ function validateExistingInventory(
     && [...entries.keys()].every((key) => observed.has(key));
 }
 
-export async function readWorkshopTavernRuntimeCharacterNames(
+export type WorkshopTavernRuntimeCharacter = Readonly<{
+  packageId: string;
+  version: string;
+  entryId: string;
+  displayName: string;
+  images: readonly WorkshopImageV2[];
+}>;
+
+export async function readWorkshopTavernRuntimeCharacters(
   adapter: WorkshopTavernAdapter,
-): Promise<readonly string[]> {
+): Promise<readonly WorkshopTavernRuntimeCharacter[]> {
   const scan = await adapter.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   const managed = ownership.blocked ? null : ownership.managed;
@@ -452,18 +469,54 @@ export async function readWorkshopTavernRuntimeCharacterNames(
   if (!validateExistingInventory(state, managed)) return Object.freeze([]);
 
   const { entries } = inventoryMaps(managed.ledger);
-  const displayNames = new Set<string>();
+  const characters: WorkshopTavernRuntimeCharacter[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, managed.ledger);
     if (!identity || identity.kind !== 'character') continue;
     const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
-    if (inventory?.kind === 'character' && inventory.displayName !== undefined) {
-      displayNames.add(inventory.displayName);
+    const pkg = managed.ledger.packages.find(
+      ({ packageId }) => packageId === identity.packageId,
+    );
+    if (
+      inventory?.kind !== 'character'
+      || typeof inventory.displayName !== 'string'
+      || inventory.images === undefined
+      || inventory.images === null
+      || pkg === undefined
+      || pkg.imageAssets === null
+    ) {
+      throw new TypeError('Workshop Character image inventory is unavailable');
     }
+    const imageAssets = pkg.imageAssets;
+    const images = inventory.images.map((image) => {
+      const url = imageAssets[image.assetId];
+      if (url === undefined) {
+        throw new TypeError('Workshop Character image asset is unavailable');
+      }
+      return Object.freeze(workshopImageSchemaV2.parse({
+        url,
+        theme: image.theme,
+        tags: [],
+        ...(image.comment === undefined ? {} : { comment: image.comment }),
+      }));
+    });
+    characters.push(Object.freeze({
+      packageId: identity.packageId,
+      version: identity.version,
+      entryId: identity.entryId,
+      displayName: inventory.displayName,
+      images: Object.freeze(images),
+    }));
   }
-  return Object.freeze([...displayNames].sort((left, right) => (
-    left < right ? -1 : left > right ? 1 : 0
+  return Object.freeze(characters.sort((left, right) => (
+    left.packageId < right.packageId ? -1
+      : left.packageId > right.packageId ? 1
+        : left.version < right.version ? -1
+          : left.version > right.version ? 1
+            : left.entryId < right.entryId ? -1
+              : left.entryId > right.entryId ? 1
+                : 0
   )));
 }
 
@@ -726,11 +779,15 @@ function assertArtifactSet(
       if (entry.kind !== 'character') return true;
       const existing = installedEntries.get(entry.entryId);
       return existing?.kind === 'character'
-        && existing.displayName === entry.displayName;
+        && existing.displayName === entry.displayName
+        && existing.images !== null
+        && sameJson(existing.images, entry.images);
     });
     const unchanged = installed !== undefined
       && installed.artifactSha256 === pkg.release.artifact.sha256
       && installed.releaseDocumentSha256 === pkg.release.releaseDocumentSha256
+      && installed.imageAssets !== null
+      && sameJson(installed.imageAssets, pkg.imageAssets)
       && characterNamesReusable;
     const transfer = transfers.get(key);
     if (!unchanged && (!transfer || !sameRelease(transfer.release, pkg.release))) {
@@ -763,7 +820,7 @@ function nextFreeUid(used: Set<number>): number {
 
 function buildLedger(
   prepared: PreparedRecord,
-): WorkshopTavernInstallationLedgerV1 {
+): WorkshopTavernInstallationLedger {
   return {
     kind: 'installation-ledger',
     installationId: prepared.capture.installationId,
@@ -775,6 +832,7 @@ function buildLedger(
       version: pkg.release.version,
       artifactSha256: pkg.release.artifact.sha256,
       releaseDocumentSha256: pkg.release.releaseDocumentSha256,
+      imageAssets: pkg.imageAssets,
       entries: pkg.entries.map((entry) => ({
         entryId: entry.entryId,
         kind: entry.kind,
@@ -782,6 +840,7 @@ function buildLedger(
         ...(entry.displayName === undefined
           ? {}
           : { displayName: entry.displayName }),
+        ...(entry.images === undefined ? {} : { images: entry.images }),
       })),
     })),
   };

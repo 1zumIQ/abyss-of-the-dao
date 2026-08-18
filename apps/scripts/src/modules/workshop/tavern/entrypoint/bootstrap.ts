@@ -4,8 +4,10 @@ import {
 } from '@/platform/embedded/loader';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
-  WORKSHOP_TAVERN_HOST_API_KEY,
-  type WorkshopTavernHostApi,
+  DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
+  WORKSHOP_TAVERN_RUNTIME_KEY,
+  WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER,
+  type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
 } from '../runtime/contracts';
 
@@ -263,14 +265,31 @@ export function createWorkshopTavernBridge(
   return Object.freeze(bridge);
 }
 
-function hostApi(targetWindow: Window): WorkshopTavernHostApi | undefined {
-  const value = (targetWindow as Window & {
-    [WORKSHOP_TAVERN_HOST_API_KEY]?: WorkshopTavernHostApi;
-  })[WORKSHOP_TAVERN_HOST_API_KEY];
-  return typeof value?.registerBridge === 'function' ? value : undefined;
+function hostApi(targetWindow: Window): DaoyuanWorkshopRuntime | undefined {
+  const target = targetWindow as Window & Record<string, unknown>;
+  const value = target[WORKSHOP_TAVERN_RUNTIME_KEY];
+  const publicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  if (
+    typeof value !== 'object'
+    || value === null
+    || typeof publicApi !== 'object'
+    || publicApi === null
+    || !Object.isFrozen(value)
+    || !Object.isFrozen(publicApi)
+    || (value as Record<PropertyKey, unknown>)[
+      WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER
+    ] !== publicApi
+    || typeof (value as { registerBridge?: unknown }).registerBridge
+      !== 'function'
+  ) {
+    return undefined;
+  }
+  return value as DaoyuanWorkshopRuntime;
 }
 
-async function waitForHostApi(targetWindow: Window): Promise<WorkshopTavernHostApi> {
+async function waitForHostApi(
+  targetWindow: Window,
+): Promise<DaoyuanWorkshopRuntime> {
   const deadline = Date.now() + CONTROLLER_READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const api = hostApi(targetWindow);
@@ -282,7 +301,7 @@ async function waitForHostApi(targetWindow: Window): Promise<WorkshopTavernHostA
 
 export async function bootstrapWorkshopTavern(
   options: BootstrapOptions,
-): Promise<WorkshopTavernHostApi> {
+): Promise<DaoyuanWorkshopRuntime> {
   const targetWindow = findParent(options.sourceWindow);
   if (!targetWindow) {
     throw new TypeError('Accessible SillyTavern parent window was not found');

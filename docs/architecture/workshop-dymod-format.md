@@ -745,6 +745,22 @@ assets/*.css       # 可选，可以多个
 
 JavaScript、HTML、SVG、字体、嵌套压缩包和其它任意文件都不允许进入 `.dymod`；图片只能作为 manifest 声明的 Workshop Blob 引用。
 
+Tavern 安装边界继续从发布内容单向收窄：
+
+| 内容 | `.dymod` | Registry ReleaseDocument | Tavern apply plan | SillyTavern |
+| --- | --- | --- | --- | --- |
+| Worldbook | entry JSON | 完整 entry | Worldbook 投影 | 写入 managed Worldbook |
+| Character | Character entry | 完整 entry | Worldbook 投影 + ledger 名称/图片引用 | 写入 Worldbook，不导入独立角色卡 |
+| Regex | entry JSON | 完整 entry | Regex 投影 | 写入角色 Regex |
+| CSS | archive CSS | `styles` | 不进入 | 不写入 |
+| 图片 | 外部 Blob + manifest 映射 | `assets` 元数据 | 仅验签、展示与 Character 元数据 | 不作为 CSS 资源安装 |
+| JavaScript | 禁止 | 不存在 | 不存在 | 不写入 |
+
+apply plan 的 package 图片字段只保存 Character 实际引用的 `assetId -> exact Blob URL`
+字典，以及对应 Character 的有序 `assetId + theme + comment` 引用。artifact verifier 必须把
+它们与 ReleaseDocument 和签名 manifest 精确闭合；CSS/README-only asset 不得混入 plan，
+Controller 的 Tavern writer 也不得从图片元数据、`styles`、README 或其它文件派生写入。
+
 README 与 CSS 图片引用规则：
 
 - 禁止 `@import`。

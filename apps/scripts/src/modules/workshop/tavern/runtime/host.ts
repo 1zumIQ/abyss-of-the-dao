@@ -12,21 +12,22 @@ import {
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,
-  readWorkshopTavernRuntimeCharacterNames,
+  readWorkshopTavernRuntimeCharacters,
 } from '../controller';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { getHostThemeObserver } from '@/modules/catalog/embed';
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
-  WORKSHOP_TAVERN_HOST_API_KEY,
-  WORKSHOP_TAVERN_NAMESPACE_KEY,
-  type WorkshopTavernHostApi,
+  WORKSHOP_TAVERN_RUNTIME_KEY,
+  WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER,
+  DAOYUAN_WORKSHOP_PUBLIC_API_KEY,
+  type DaoyuanWorkshopPublicApi,
+  type DaoyuanWorkshopRuntime,
   type WorkshopTavernRuntimeRegistration,
 } from './contracts';
 import {
   createWorkshopCharacterRuntime,
   type WorkshopCharacterRuntime,
-  type WorkshopCharacters,
 } from './characters';
 
 const WORKSHOP_TAVERN_BUTTON_ID = 'daoyuan-workshop-open-button';
@@ -98,7 +99,8 @@ type HostState = {
   theme: EmbedTheme;
   stopThemeObserver: (() => void) | null;
   characterRuntime: WorkshopCharacterRuntime;
-  characterNamespace: Readonly<{ characters: WorkshopCharacters }>;
+  runtime: DaoyuanWorkshopRuntime | null;
+  publicApi: DaoyuanWorkshopPublicApi;
   characterRefreshGeneration: number;
   stopCharacterRefresh: (() => void) | null;
 };
@@ -603,29 +605,16 @@ async function refreshCharacterRuntime(state: HostState): Promise<void> {
   state.characterRuntime.clear();
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    const displayNames = await readWorkshopTavernRuntimeCharacterNames(adapter);
+    const characters = await readWorkshopTavernRuntimeCharacters(adapter);
     if (generation !== state.characterRefreshGeneration) return;
-    state.characterRuntime.replaceInstalledCharacters(displayNames);
+    state.characterRuntime.replaceInstalledCharacters(characters);
   } catch {
     if (generation !== state.characterRefreshGeneration) return;
     state.characterRuntime.clear();
   }
 }
 
-function installCharacterNamespace(
-  targetWindow: Window,
-  runtime: WorkshopCharacterRuntime,
-): Readonly<{ characters: WorkshopCharacters }> {
-  const target = targetWindow as Window & Record<string, unknown>;
-  if (target[WORKSHOP_TAVERN_NAMESPACE_KEY] !== undefined) {
-    throw new TypeError('Workshop character namespace is already owned');
-  }
-  const namespace = Object.freeze({ characters: runtime.characters });
-  target[WORKSHOP_TAVERN_NAMESPACE_KEY] = namespace;
-  return namespace;
-}
-
-function uninstallCharacterNamespace(state: HostState): void {
+function uninstallRuntimeMounts(state: HostState): void {
   state.characterRefreshGeneration += 1;
   try {
     state.stopCharacterRefresh?.();
@@ -635,21 +624,29 @@ function uninstallCharacterNamespace(state: HostState): void {
   state.stopCharacterRefresh = null;
   state.characterRuntime.clear();
   const target = window as unknown as Window & Record<string, unknown>;
-  if (target[WORKSHOP_TAVERN_NAMESPACE_KEY] === state.characterNamespace) {
-    delete target[WORKSHOP_TAVERN_NAMESPACE_KEY];
+  if (target[WORKSHOP_TAVERN_RUNTIME_KEY] === state.runtime) {
+    delete target[WORKSHOP_TAVERN_RUNTIME_KEY];
+  }
+  if (target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] === state.publicApi) {
+    delete target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
   }
 }
 
-function ensureCharacterNamespace(state: HostState): void {
+function ensureRuntimeMounts(state: HostState): void {
+  if (state.runtime === null) {
+    throw new TypeError('Workshop runtime is unavailable');
+  }
   const target = window as unknown as Window & Record<string, unknown>;
-  const current = target[WORKSHOP_TAVERN_NAMESPACE_KEY];
-  if (current === undefined) {
-    target[WORKSHOP_TAVERN_NAMESPACE_KEY] = state.characterNamespace;
-    return;
+  const runtime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
+  const publicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  if (
+    runtime !== undefined && runtime !== state.runtime
+    || publicApi !== undefined && publicApi !== state.publicApi
+  ) {
+    throw new TypeError('Workshop runtime ownership changed');
   }
-  if (current !== state.characterNamespace) {
-    throw new TypeError('Workshop character namespace ownership changed');
-  }
+  target[WORKSHOP_TAVERN_RUNTIME_KEY] = state.runtime;
+  target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = state.publicApi;
 }
 
 function finishSessionRecovery(
@@ -1067,17 +1064,13 @@ function startSession(state: HostState): void {
   modal.frameSlot.replaceChildren(iframe);
 }
 
-function createApi(
+function createRuntime(
   initial: WorkshopTavernRuntimeRegistration,
   publicKeyRegistry: unknown,
-): WorkshopTavernHostApi {
+): DaoyuanWorkshopRuntime {
   const registration = normalizeRegistration(initial);
   const themeObserver = getHostThemeObserver(document);
   const characterRuntime = createWorkshopCharacterRuntime();
-  const characterNamespace = installCharacterNamespace(
-    window,
-    characterRuntime,
-  );
   const state: HostState = {
     registration,
     publicKeyRegistry,
@@ -1093,7 +1086,8 @@ function createApi(
     theme: themeObserver.getTheme(),
     stopThemeObserver: null,
     characterRuntime,
-    characterNamespace,
+    runtime: null,
+    publicApi: characterRuntime.publicApi,
     characterRefreshGeneration: 0,
     stopCharacterRefresh: null,
   };
@@ -1111,12 +1105,7 @@ function createApi(
     state.stopThemeObserver = null;
   };
 
-  ensureStyles(document);
-  ensureButton(document, state);
-  ensureLifecycleListener(state);
-  ensureThemeObservation();
-
-  return Object.freeze({
+  const runtimeValue = {
     registerBridge(registration: WorkshopTavernRuntimeRegistration): void {
       const bridge = (window as unknown as Window & Record<string, unknown>)[
         WORKSHOP_TAVERN_BRIDGE_KEY
@@ -1135,7 +1124,7 @@ function createApi(
       ensureButton(document, state);
       ensureLifecycleListener(state);
       ensureThemeObservation();
-      ensureCharacterNamespace(state);
+      ensureRuntimeMounts(state);
       const mutation = state.mutation;
       if (mutation !== null) {
         state.deferredBridge = Object.freeze({ bridge });
@@ -1166,31 +1155,77 @@ function createApi(
       state.modal = null;
       removeLifecycleListener(state);
       stopThemeObservation();
-      uninstallCharacterNamespace(state);
+      uninstallRuntimeMounts(state);
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();
       document.getElementById(WORKSHOP_TAVERN_STYLE_ID)?.remove();
     },
+    characters: characterRuntime.characters,
+  };
+  Object.defineProperty(runtimeValue, WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER, {
+    value: characterRuntime.publicApi,
   });
+  const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
+  state.runtime = runtime;
+
+  ensureStyles(document);
+  ensureButton(document, state);
+  ensureLifecycleListener(state);
+  ensureThemeObservation();
+
+  return runtime;
+}
+
+function ownedRuntime(
+  runtime: unknown,
+  publicApi: unknown,
+): DaoyuanWorkshopRuntime | null {
+  if (
+    typeof runtime !== 'object'
+    || runtime === null
+    || typeof publicApi !== 'object'
+    || publicApi === null
+    || !Object.isFrozen(runtime)
+    || !Object.isFrozen(publicApi)
+    || (runtime as Record<PropertyKey, unknown>)[
+      WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER
+    ] !== publicApi
+  ) {
+    return null;
+  }
+  return runtime as DaoyuanWorkshopRuntime;
 }
 
 export function installWorkshopTavernHost(
   registration: WorkshopTavernRuntimeRegistration,
   targetWindow: Window = window,
   publicKeyRegistry: unknown = null,
-): WorkshopTavernHostApi {
-  const target = targetWindow as Window & {
-    [WORKSHOP_TAVERN_HOST_API_KEY]?: WorkshopTavernHostApi;
-  };
-  const existing = target[WORKSHOP_TAVERN_HOST_API_KEY];
-  if (existing) {
-    existing.registerBridge(registration);
-    return existing;
-  }
+): DaoyuanWorkshopRuntime {
+  const target = targetWindow as Window & Record<string, unknown>;
   if (targetWindow !== window) {
     throw new TypeError('Workshop controller must execute in the target window');
   }
-  const api = createApi(registration, publicKeyRegistry);
-  target[WORKSHOP_TAVERN_HOST_API_KEY] = api;
-  api.registerBridge(registration);
-  return api;
+  const existingRuntime = target[WORKSHOP_TAVERN_RUNTIME_KEY];
+  const existingPublicApi = target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY];
+  if (existingRuntime !== undefined || existingPublicApi !== undefined) {
+    const existing = ownedRuntime(existingRuntime, existingPublicApi);
+    if (existing === null) {
+      throw new TypeError('Workshop runtime globals are already owned');
+    }
+    existing.registerBridge(registration);
+    return existing;
+  }
+
+  const runtime = createRuntime(registration, publicKeyRegistry);
+  const publicApi = (
+    runtime as unknown as Record<PropertyKey, unknown>
+  )[WORKSHOP_TAVERN_RUNTIME_PUBLIC_API_OWNER] as DaoyuanWorkshopPublicApi;
+  target[WORKSHOP_TAVERN_RUNTIME_KEY] = runtime;
+  target[DAOYUAN_WORKSHOP_PUBLIC_API_KEY] = publicApi;
+  try {
+    runtime.registerBridge(registration);
+  } catch (error) {
+    runtime.uninstall();
+    throw error;
+  }
+  return runtime;
 }

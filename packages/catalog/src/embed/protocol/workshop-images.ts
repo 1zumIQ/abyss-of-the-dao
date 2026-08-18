@@ -1,0 +1,49 @@
+import { z } from 'zod';
+
+export const WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION = 2 as const;
+
+const workshopImageTextPattern = /^\S(?:[\s\S]*\S)?$/u;
+
+export const workshopImageNameSchema = z.string()
+  .min(1)
+  .max(100)
+  .regex(workshopImageTextPattern);
+
+export const workshopImageCommentSchema = z.string()
+  .min(1)
+  .max(500)
+  .regex(workshopImageTextPattern);
+
+export const workshopImageUrlSchema = z.string()
+  .regex(/^https:\/\/[^\s|]+$/u);
+
+export const workshopImageSchemaV2 = z.strictObject({
+  url: workshopImageUrlSchema,
+  theme: workshopImageNameSchema,
+  tags: z.array(workshopImageNameSchema).refine(
+    (tags) => new Set(tags).size === tags.length,
+    'Image tags must be unique',
+  ),
+  comment: workshopImageCommentSchema.optional(),
+});
+
+export const workshopImageEntitySchemaV2 = z.strictObject({
+  type: z.enum(['character', 'sect']),
+  images: z.tuple([workshopImageSchemaV2], workshopImageSchemaV2).readonly(),
+});
+
+export const workshopImageIndexSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(WORKSHOP_IMAGE_INDEX_SCHEMA_VERSION),
+  data: z.strictObject({
+    entities: z.record(
+      workshopImageNameSchema,
+      workshopImageEntitySchemaV2,
+    ).refine(
+      (entities) => Object.keys(entities).length > 0,
+      'Image index entities must not be empty',
+    ),
+  }),
+});
+
+export type WorkshopImageV2 = z.infer<typeof workshopImageSchemaV2>;
+export type WorkshopImageIndexV2 = z.infer<typeof workshopImageIndexSchemaV2>;

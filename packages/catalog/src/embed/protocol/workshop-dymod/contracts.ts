@@ -3,9 +3,11 @@ import semver from 'semver';
 import { z } from 'zod';
 
 import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
+import { workshopDymodAssetIdSchemaV1 } from './identifiers';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
+export { workshopDymodAssetIdSchemaV1 } from './identifiers';
 
 export const WORKSHOP_DYMOD_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
@@ -46,9 +48,7 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
 const entryIdSchema = z.string().regex(
   /^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
 );
-const assetIdSchema = z.string().regex(
-  /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
-);
+const assetIdSchema = workshopDymodAssetIdSchemaV1;
 const variantIdSchema = z.string().regex(
   /^variant_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
 );
@@ -508,6 +508,79 @@ export const workshopReleaseDocumentSchemaV1 = z.strictObject({
   }
 });
 
+const releaseAssetSchemaV2 = z.strictObject({
+  ...releaseAssetSchema.shape,
+  normalizerVersion: z.enum([
+    'sharp-static-webp-v1',
+    'sharp-static-lossless-webp-v2',
+    'sharp-static-cover-webp-v1',
+  ]),
+  blurDataURL: z.string().max(2_048).regex(
+    /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u,
+  ),
+});
+
+export const workshopReleaseDocumentSchemaV2 = z.strictObject({
+  ...workshopReleaseDocumentSchemaV1.shape,
+  schemaVersion: z.literal(2),
+  assets: z.record(assetIdSchema, releaseAssetSchemaV2)
+    .refine(
+      (assets) => Object.keys(assets).length <= WORKSHOP_DYMOD_LIMITS.imageCount,
+    ),
+}).superRefine((document, context) => {
+  const historical = workshopReleaseDocumentSchemaV1.safeParse({
+    ...document,
+    schemaVersion: 1,
+    assets: Object.fromEntries(Object.entries(document.assets).map(
+      ([assetId, { blurDataURL: _blurDataURL, ...asset }]) => [
+        assetId,
+        {
+          ...asset,
+          normalizerVersion:
+            asset.normalizerVersion === 'sharp-static-cover-webp-v1'
+              ? 'sharp-static-webp-v1'
+              : asset.normalizerVersion,
+        },
+      ],
+    )),
+  });
+  if (historical.success) return;
+  for (const issue of historical.error.issues) {
+    context.addIssue({
+      code: 'custom',
+      path: issue.path,
+      message: issue.message,
+    });
+  }
+});
+
+export const workshopReleaseDocumentPersistedSchema = z.union([
+  workshopReleaseDocumentSchemaV1,
+  workshopReleaseDocumentSchemaV2,
+]);
+
+export function projectWorkshopReleaseDocumentToV1(
+  document: WorkshopReleaseDocument,
+): WorkshopReleaseDocumentV1 {
+  if (document.schemaVersion === 1) return document;
+  return workshopReleaseDocumentSchemaV1.parse({
+    ...document,
+    schemaVersion: 1,
+    assets: Object.fromEntries(Object.entries(document.assets).map(
+      ([assetId, { blurDataURL: _blurDataURL, ...asset }]) => [
+        assetId,
+        {
+          ...asset,
+          normalizerVersion:
+            asset.normalizerVersion === 'sharp-static-cover-webp-v1'
+              ? 'sharp-static-webp-v1'
+              : asset.normalizerVersion,
+        },
+      ],
+    )),
+  });
+}
+
 const rawPublicKeySchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u,
 );
@@ -547,6 +620,12 @@ export type WorkshopDymodRegexEntryV1 = z.infer<
 >;
 export type WorkshopReleaseDocumentV1 = z.infer<
   typeof workshopReleaseDocumentSchemaV1
+>;
+export type WorkshopReleaseDocumentV2 = z.infer<
+  typeof workshopReleaseDocumentSchemaV2
+>;
+export type WorkshopReleaseDocument = z.infer<
+  typeof workshopReleaseDocumentPersistedSchema
 >;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1

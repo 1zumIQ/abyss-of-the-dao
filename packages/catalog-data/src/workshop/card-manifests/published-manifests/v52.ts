@@ -4608,7 +4608,7 @@ const manifest: unknown = {
           "scriptName": "玄天界低阶随机NPC注入",
           "enabled": true,
           "findRegex": "\\[RANDOM_NPC\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[0] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[0] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4672,7 +4672,7 @@ const manifest: unknown = {
           "scriptName": "玄天界高阶随机NPC注入",
           "enabled": true,
           "findRegex": "\\[RANDOM_NPC_HIGH\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[1] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[1] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4736,7 +4736,7 @@ const manifest: unknown = {
           "scriptName": "仙界低阶随机NPC注入",
           "enabled": false,
           "findRegex": "\\[RANDOM_FAIRY_LOW\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[2] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[2] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4800,7 +4800,7 @@ const manifest: unknown = {
           "scriptName": "仙界高阶随机NPC注入",
           "enabled": false,
           "findRegex": "\\[RANDOM_FAIRY_HIGH\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[3] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[3] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4864,7 +4864,7 @@ const manifest: unknown = {
           "scriptName": "玄天界绝色榜人物注入1",
           "enabled": true,
           "findRegex": "\\[RANDOM_BEAUTY\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[4] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[4] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4928,7 +4928,7 @@ const manifest: unknown = {
           "scriptName": "玄天界绝色榜人物注入2",
           "enabled": true,
           "findRegex": "\\[RANDOM_JUESE\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[5] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[5] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -4992,7 +4992,7 @@ const manifest: unknown = {
           "scriptName": "仙界绝色榜人物注入1",
           "enabled": false,
           "findRegex": "\\[RANDOM_XUAN\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[6] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[6] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,
@@ -5056,7 +5056,7 @@ const manifest: unknown = {
           "scriptName": "仙界绝色榜人物注入2",
           "enabled": false,
           "findRegex": "\\[RANDOM_XIAN\\]",
-          "replaceString": "<%= (await window.parent.workshop.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[7] ?? '' %>",
+          "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[7] ?? '' %>",
           "trimStrings": [],
           "source": {
             "userInput": false,

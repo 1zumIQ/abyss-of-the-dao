@@ -44,14 +44,14 @@ const EXPECTED_PUBLICATIONS = {
     catalogVersion: 'v52',
     componentCount: 9,
     entryCount: 332,
-    cardManifestHash: 'sha256:7224e2dbb9f1027ac7d86a77476e0e1bbe1900e9a9b3b2f805d96d6eeec519ce',
+    cardManifestHash: 'sha256:2137c11cd0565c1e1d5a934fcc0fb2a7b5b0810e5b070c02f3755f345e59fe2c',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
   '5.3.0': {
     catalogVersion: 'v53',
     componentCount: 9,
     entryCount: 344,
-    cardManifestHash: 'sha256:9ba4c0eb480ad506f21c234512fbfea133449b61042334e151321a5a50823f61',
+    cardManifestHash: 'sha256:e0b5ae18289669637c1246a4e9b8b19614326c93d7451fc4a04c1c86c0a79d7a',
     sourceContentHash: 'sha256:8fff3e9f6fb8f042df3bed17fa1fb64499a129071a66039f3f1a670468b6de6f',
   },
 } as const satisfies Record<CardManifestCoreVersion, Readonly<{
@@ -64,7 +64,7 @@ const EXPECTED_PUBLICATIONS = {
 
 type PromptTemplateWindow = Readonly<{
   parent: Readonly<{
-    workshop?: Readonly<{
+    __DaoyuanWorkshopRuntime__?: Readonly<{
       characters: Readonly<{
         randLegacy(seed: Readonly<{
           coreVersion: string;
@@ -191,7 +191,7 @@ describe('published built-in CardManifests', () => {
       const observedSeeds: Array<typeof seed> = [];
       const windowFixture: PromptTemplateWindow = {
         parent: {
-          workshop: {
+          __DaoyuanWorkshopRuntime__: {
             characters: {
               randLegacy: async (observedSeed) => {
                 observedSeeds.push(observedSeed as typeof seed);
