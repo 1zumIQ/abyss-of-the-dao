@@ -4,6 +4,7 @@ import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/perio
 
 type RscRequest = {
   pathname: string;
+  interceptionContext: string | null;
   mountedSlots: string | null;
   prefetch: string | null;
   segmentPrefetch: string | null;
@@ -19,10 +20,21 @@ function captureRscRequests(page: Page): RscRequest[] {
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,
+      interceptionContext: headers['x-vinext-interception-context'] ?? null,
       mountedSlots: headers['x-vinext-mounted-slots'] ?? null,
       prefetch: headers['next-router-prefetch'] ?? null,
       segmentPrefetch: headers['next-router-segment-prefetch'] ?? null,
     });
+  });
+  return requests;
+}
+
+function captureDocumentRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') {
+      requests.push(new URL(request.url()).pathname);
+    }
   });
   return requests;
 }
@@ -94,6 +106,49 @@ test.describe('production Wiki prefetch budget', () => {
       'href',
       `/applause/rankings/weekly/${latestWeekId}`,
     );
+  });
+
+  test('lore directory navigation reuses the shell and keeps canonical RSC cacheable', async ({ page }) => {
+    await page.setViewportSize({ width: 1_280, height: 800 });
+    await page.mouse.move(8, 780);
+    const rscRequests = captureRscRequests(page);
+    const documentRequests = captureDocumentRequests(page);
+
+    await page.goto('/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/102-%E5%8C%96%E7%A5%9E%E6%9C%9F?q=%E6%9C%9F');
+    await expect(page.getByRole('heading', { name: '化神期' })).toBeVisible();
+    await page.waitForTimeout(1_500);
+
+    expect(rscRequests).toEqual([]);
+    documentRequests.splice(0);
+
+    const directory = page.getByRole('navigation', { name: '设定目录' });
+    const target = directory.getByRole('link', { name: '炼虚期' });
+    const targetResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith('/103-%E7%82%BC%E8%99%9A%E6%9C%9F')
+        && url.searchParams.has('_rsc');
+    });
+
+    await target.hover();
+    const response = await targetResponse;
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toContain('max-age=0');
+    expect(response.headers()['cdn-cache-control']).toContain('max-age=31536000');
+    expect(rscRequests).toEqual([
+      expect.objectContaining({
+        pathname: '/v53/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/103-%E7%82%BC%E8%99%9A%E6%9C%9F',
+        interceptionContext: null,
+        mountedSlots: null,
+        prefetch: null,
+        segmentPrefetch: null,
+      }),
+    ]);
+
+    await target.click();
+    await expect(page).toHaveURL(/\/103-%E7%82%BC%E8%99%9A%E6%9C%9F\?q=%E6%9C%9F$/u);
+    await expect(page.getByRole('heading', { name: '炼虚期' })).toBeVisible();
+    expect(documentRequests).toEqual([]);
+    expect(rscRequests).toHaveLength(1);
   });
 
   test('canonical and mounted RSC retain separate cache policy', async ({ request }) => {
