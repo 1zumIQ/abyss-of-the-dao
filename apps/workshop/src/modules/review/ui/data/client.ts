@@ -4,11 +4,13 @@ import {
   reviewQueueTransportResponseSchemaV1,
   reviewDiffDataTransportResponseSchemaV1,
   reviewSubmissionDetailTransportResponseSchemaV1,
+  reviewSubmissionEntryRawTransportResponseSchemaV1,
   reviewSubmissionSectionTransportResponseSchemaV1,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
   type ReviewDiffDataTransportV1,
   type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionEntryRawTransportV1,
   type ReviewSubmissionSectionQueryV1,
   type ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
@@ -25,6 +27,7 @@ import {
   reviewQueueApiPath,
   reviewSubmissionDiffApiPath,
   reviewSubmissionApiPath,
+  reviewSubmissionEntryApiPath,
   reviewSubmissionSectionApiPath,
 } from './routes';
 
@@ -62,6 +65,16 @@ export async function getReviewSubmissionSection(
   return (await requestWorkshopData(
     reviewSubmissionSectionApiPath(submissionId, section),
     reviewSubmissionSectionTransportResponseSchemaV1,
+  )).data;
+}
+
+export async function getReviewSubmissionEntry(
+  submissionId: string,
+  entryId: string,
+): Promise<ReviewSubmissionEntryRawTransportV1> {
+  return (await requestWorkshopData(
+    reviewSubmissionEntryApiPath(submissionId, entryId),
+    reviewSubmissionEntryRawTransportResponseSchemaV1,
   )).data;
 }
 

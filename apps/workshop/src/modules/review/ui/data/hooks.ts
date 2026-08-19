@@ -16,6 +16,7 @@ import {
   getReviewQueue,
   getReviewSubmission,
   getReviewSubmissionDiff,
+  getReviewSubmissionEntry,
   getReviewSubmissionSection,
 } from './client';
 
@@ -70,6 +71,16 @@ export function useReviewSubmissionSection(
       ? null
       : workshopDataKeys.reviewSubmissionSection(submissionId, section),
     () => getReviewSubmissionSection(submissionId, section!),
+  );
+}
+
+export function useReviewSubmissionEntry(submissionId: string, entryId: string) {
+  return useSWR<
+    Awaited<ReturnType<typeof getReviewSubmissionEntry>>,
+    WorkshopDataError
+  >(
+    workshopDataKeys.reviewSubmissionEntry(submissionId, entryId),
+    () => getReviewSubmissionEntry(submissionId, entryId),
   );
 }
 

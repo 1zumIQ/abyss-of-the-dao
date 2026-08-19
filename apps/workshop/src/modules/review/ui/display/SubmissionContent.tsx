@@ -1,24 +1,24 @@
 import { ReviewBadge as Badge } from './ReviewBadge';
+import { reviewEntryTypeLabels } from './ReviewEntryView';
+
+import type { ReactNode } from 'react';
 
 import type {
   ReviewSubmissionDetailTransportV1,
   ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { ReviewNavigationLink } from '../review-navigation-link';
 import { reviewSubmissionPagePath } from '../routes';
+import { ReviewSectionLink } from '../review-section-link';
 
 export interface SubmissionContentProps {
   submissionId: string;
   summary: ReviewSubmissionDetailTransportV1['contentSummary'];
   section?: ReviewSubmissionSectionTransportV1 | null;
+  renderEntry: (
+    section: Extract<ReviewSubmissionSectionTransportV1, { kind: 'entry' }>,
+  ) => ReactNode;
 }
-
-const entryLabels = {
-  worldbook: '世界书',
-  character: '角色',
-  regex: '正则脚本',
-} as const;
 
 function Pagination({
   submissionId,
@@ -32,7 +32,7 @@ function Pagination({
 }>) {
   return section.nextOffset === null ? null : (
     <div className="c-review-pagination">
-      <ReviewNavigationLink
+      <ReviewSectionLink
         className="c-button c-button--outline"
         href={reviewSubmissionPagePath(submissionId, {
           kind: section.kind,
@@ -40,15 +40,17 @@ function Pagination({
         })}
       >
         下一页
-      </ReviewNavigationLink>
+      </ReviewSectionLink>
     </div>
   );
 }
 
 function SelectedSection({
+  renderEntry,
   submissionId,
   section,
 }: Readonly<{
+  renderEntry: SubmissionContentProps['renderEntry'];
   submissionId: string;
   section: ReviewSubmissionSectionTransportV1;
 }>) {
@@ -105,13 +107,17 @@ function SelectedSection({
                 id={`review-entry-${entry.entryId}`}
                 key={entry.entryId}
               >
-                <Badge variant="outline">{entryLabels[entry.type]}</Badge>
-                <ReviewNavigationLink href={reviewSubmissionPagePath(submissionId, {
-                  kind: 'entry',
-                  entryId: entry.entryId,
-                })}>
-                  <code className="c-mono">{entry.entryId}</code>
-                </ReviewNavigationLink>
+                <Badge variant="outline">{reviewEntryTypeLabels[entry.type]}</Badge>
+                <ReviewSectionLink
+                  className="c-review-entry-link"
+                  href={reviewSubmissionPagePath(submissionId, {
+                    kind: 'entry',
+                    entryId: entry.entryId,
+                  })}
+                >
+                  <strong>{entry.label}</strong>
+                  <code className="c-mono c-faint">{entry.entryId}</code>
+                </ReviewSectionLink>
               </li>
             ))}
           </ul>
@@ -119,28 +125,7 @@ function SelectedSection({
         </>
       );
     case 'entry':
-      return (
-        <article className="c-review-card" id={`review-entry-${section.entryId}`}>
-          <header className="c-review-card__head">
-            <strong>{entryLabels[section.type]}</strong>
-            <code className="c-mono">{section.entryId}</code>
-          </header>
-          <p className="c-review-note">仅显示结构化文本,不运行正则、MVU 或 HTML。</p>
-          <pre className="c-review-source"><code>{section.preview}</code></pre>
-          {section.truncated ? (
-            <p className="c-review-note">JSON 预览已按 UTF-8 字节上限截断。</p>
-          ) : null}
-          <div>
-            <a
-              href={`/workshop/api/review/submissions/${submissionId}/entries/${section.entryId}`}
-              rel="noopener"
-              target="_blank"
-            >
-              打开完整条目 JSON({section.sourceByteLength} bytes)
-            </a>
-          </div>
-        </article>
-      );
+      return renderEntry(section);
     case 'readme':
       return (
         <article className="c-review-card" id="review-file-README.md">
@@ -177,9 +162,9 @@ function SelectedSection({
           <ul className="c-review-list">
             {section.items.map(({ path }) => (
               <li className="c-review-list__row" id={`review-file-${path}`} key={path}>
-                <ReviewNavigationLink href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
+                <ReviewSectionLink href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
                   <code className="c-mono">{path}</code>
-                </ReviewNavigationLink>
+                </ReviewSectionLink>
               </li>
             ))}
           </ul>
@@ -218,16 +203,23 @@ function SelectedSection({
                 id={`review-asset-${assetId}`}
                 key={assetId}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- Reviewer auth must reach the private preview route; the image optimizer cannot forward it. */}
-                <img
-                  alt={asset.label}
-                  className="c-review-asset__thumb"
-                  height={asset.preview.height}
-                  loading="lazy"
-                  src={`/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`}
-                  width={asset.preview.width}
-                />
-                <span>{asset.label}</span>
+                <a
+                  className="c-review-asset-link"
+                  href={`/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`}
+                  rel="noopener"
+                  target="_blank"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Reviewer auth must reach the private preview route; the image optimizer cannot forward it. */}
+                  <img
+                    alt={asset.label}
+                    className="c-review-asset__thumb"
+                    height={asset.preview.height}
+                    loading="lazy"
+                    src={`/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`}
+                    width={asset.preview.width}
+                  />
+                  <span>{asset.label}</span>
+                </a>
                 <code className="c-mono c-faint">{asset.path}</code>
               </li>
             ))}
@@ -242,6 +234,7 @@ function SelectedSection({
 }
 
 export function SubmissionContent({
+  renderEntry,
   submissionId,
   summary,
   section = null,
@@ -276,7 +269,7 @@ export function SubmissionContent({
       id="review-section-content"
     >
       <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-content-title">提交内容(只读)</h2>
+        <h2 className="c-panel__title" id="review-content-title">提交内容</h2>
       </div>
 
       <div className="c-panel__body c-review-section__body">
@@ -305,32 +298,36 @@ export function SubmissionContent({
 
         <nav className="c-review-filters" aria-label="提交内容区段">
           {chips.map((chip) => (
-            <ReviewNavigationLink
+            <ReviewSectionLink
               aria-current={activeKind === chip.query.kind ? 'page' : undefined}
               className="c-review-chip"
               href={reviewSubmissionPagePath(submissionId, chip.query)}
               key={chip.query.kind}
             >
               {chip.label}
-            </ReviewNavigationLink>
+            </ReviewSectionLink>
           ))}
           {section !== null ? (
-            <ReviewNavigationLink
+            <ReviewSectionLink
               className="c-review-chip"
               href={reviewSubmissionPagePath(submissionId, null)}
             >
-              收起区段
-            </ReviewNavigationLink>
+              收起
+            </ReviewSectionLink>
           ) : null}
         </nav>
 
         {section && section.kind !== 'validation' && section.kind !== 'feedback' ? (
           <div className="c-review-subsection">
-            <SelectedSection section={section} submissionId={submissionId} />
+            <SelectedSection
+              renderEntry={renderEntry}
+              section={section}
+              submissionId={submissionId}
+            />
           </div>
         ) : (
           <p className="c-review-note">
-            首屏不加载正文;选择上面的区段后,才会从服务端读取对应内容。
+            选择上方区段加载对应内容,首屏不请求正文数据。
           </p>
         )}
       </div>

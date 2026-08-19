@@ -37,6 +37,7 @@ import {
   useReviewSubmissionSection,
 } from './hooks';
 import { ReviewDiffData } from './ReviewDiffData';
+import { ReviewEntryInspector } from './ReviewEntryInspector';
 import { reviewPublicationPagePath } from './routes';
 
 export function ReviewSubmissionData({
@@ -84,7 +85,7 @@ export function ReviewSubmissionData({
     return (
       <ReviewPage
         busy
-        lead="逐项核对提交内容、校验结果和版本差异。所有作者文本都只作为转义数据展示。"
+        lead="核对提交内容、校验报告与版本差异;作者文本仅转义展示,不会执行。"
         title="审核提交"
       >
         <StatePanel
@@ -132,7 +133,7 @@ export function ReviewSubmissionData({
   return (
     <ReviewPage
       busy={busy}
-      lead="逐项核对提交内容、校验结果和版本差异。所有作者文本都只作为转义数据展示。"
+      lead="核对提交内容、校验报告与版本差异;作者文本仅转义展示,不会执行。"
       title={`${submission.displayName} v${submission.version}`}
     >
       <div className="c-review-detail">
@@ -203,85 +204,95 @@ function ReviewSubmissionSections({
     : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
   const showClaimControl = isReviewClaimControlVisible(decision);
   return (
-    <div className="c-review-detail__sections">
-          <SubmissionSummary submission={submission}>
-            {showClaimControl ? (
-              <ReviewClaimControl
-                key={claimKey}
-                initialClaim={advisoryClaim}
-                mutationToken={detail.mutationToken}
-                submissionId={submission.submissionId}
-              />
-            ) : null}
-          </SubmissionSummary>
-          <ValidationReport
-            findings={section?.kind === 'validation' ? section : null}
-            submissionId={submission.submissionId}
-            validation={detail.validation}
-          />
-          <ResolutionEvidence evidence={detail.resolution} />
-          <ReviewDiffData
-            metadata={detail.diff}
-            submissionId={submission.submissionId}
-          />
-          <SubmissionContent
-            section={section}
-            submissionId={submission.submissionId}
-            summary={detail.contentSummary}
-          />
-          {sectionQuery !== null && section === null ? (
-            <ReviewInlineDataState
-              error={sectionError}
-              key="review-section-state"
-              kind="section"
-              onRetry={sectionRetry}
-            />
-          ) : null}
-          {decision === null ? (
-            <ReviewDecisionForm
-              disabled={mutationsDisabled}
-              key={`review-decision:${submission.submissionId}`}
-              locatorOptions={detail.locatorOptions}
+    <div className="c-review-detail__layout">
+      <div className="c-review-detail__aside">
+        <SubmissionSummary submission={submission}>
+          {showClaimControl ? (
+            <ReviewClaimControl
+              key={claimKey}
+              initialClaim={advisoryClaim}
               mutationToken={detail.mutationToken}
               submissionId={submission.submissionId}
-              targetLabel={`${submission.displayName} v${submission.version}（${
-                submission.packageId
-              }；提交 ${submission.submissionId}）`}
             />
-          ) : (
-            <ReviewDecision
-              decision={decision}
-              feedback={section?.kind === 'feedback' ? section : null}
-              key={`review-decision:${submission.submissionId}`}
+          ) : null}
+        </SubmissionSummary>
+        <ResolutionEvidence evidence={detail.resolution} />
+        {publication ? (
+          <>
+            <PublicationStatus publication={publication}>
+              {publication.canRetry ? (
+                <PublicationRetry
+                  disabled={mutationsDisabled}
+                  releasePublicationId={publication.releasePublicationId}
+                  targetLabel={`${publication.packageId}@${
+                    publication.version
+                  }（发布 ${publication.releasePublicationId}）`}
+                />
+              ) : null}
+            </PublicationStatus>
+            <ReviewNotice>
+              <WorkshopNavigationLink href={reviewPublicationPagePath(publication.releasePublicationId)}>
+                打开独立发布记录
+              </WorkshopNavigationLink>
+            </ReviewNotice>
+          </>
+        ) : publicationId !== null ? (
+          <ReviewInlineDataState
+            error={publicationError}
+            kind="publication"
+            onRetry={publicationRetry}
+          />
+        ) : null}
+      </div>
+      <div className="c-review-detail__main">
+        <ValidationReport
+          findings={section?.kind === 'validation' ? section : null}
+          submissionId={submission.submissionId}
+          validation={detail.validation}
+        />
+        <ReviewDiffData
+          metadata={detail.diff}
+          submissionId={submission.submissionId}
+        />
+        <SubmissionContent
+          renderEntry={(entrySection) => (
+            <ReviewEntryInspector
+              section={entrySection}
               submissionId={submission.submissionId}
             />
           )}
-          {publication ? (
-            <>
-              <PublicationStatus publication={publication}>
-                {publication.canRetry ? (
-                  <PublicationRetry
-                    disabled={mutationsDisabled}
-                    releasePublicationId={publication.releasePublicationId}
-                    targetLabel={`${publication.packageId}@${
-                      publication.version
-                    }（发布 ${publication.releasePublicationId}）`}
-                  />
-                ) : null}
-              </PublicationStatus>
-              <ReviewNotice>
-                <WorkshopNavigationLink href={reviewPublicationPagePath(publication.releasePublicationId)}>
-                  打开独立发布记录
-                </WorkshopNavigationLink>
-              </ReviewNotice>
-            </>
-          ) : publicationId !== null ? (
-            <ReviewInlineDataState
-              error={publicationError}
-              kind="publication"
-              onRetry={publicationRetry}
-            />
-          ) : null}
+          section={section}
+          submissionId={submission.submissionId}
+          summary={detail.contentSummary}
+        />
+        {sectionQuery !== null && section === null ? (
+          <ReviewInlineDataState
+            error={sectionError}
+            key="review-section-state"
+            kind="section"
+            onRetry={sectionRetry}
+          />
+        ) : null}
+        {decision === null ? (
+          <ReviewDecisionForm
+            disabled={mutationsDisabled}
+            key={`review-decision:${submission.submissionId}`}
+            locatorOptions={detail.locatorOptions}
+            mutationToken={detail.mutationToken}
+            submissionId={submission.submissionId}
+            targetLabel={`${submission.displayName} v${submission.version}（${
+              submission.packageId
+            }；提交 ${submission.submissionId}）`}
+          />
+        ) : (
+          <ReviewDecision
+            decision={decision}
+            feedback={section?.kind === 'feedback' ? section : null}
+            key={`review-decision:${submission.submissionId}`}
+            submissionId={submission.submissionId}
+          />
+        )}
+      </div>
     </div>
   );
 }

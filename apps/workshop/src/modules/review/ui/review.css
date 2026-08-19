@@ -116,10 +116,9 @@
 
 .c-review-detail__nav {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  overflow-x: auto;
   padding-block-end: var(--space-1);
-  scrollbar-width: thin;
 }
 
 .c-review-detail__nav-link {
@@ -142,33 +141,41 @@
   color: var(--text);
 }
 
-.c-review-detail__sections {
+.c-review-detail__layout {
   display: grid;
   min-width: 0;
   gap: var(--space-5);
+  grid-template-areas:
+    "aside"
+    "main";
 }
 
-@media (min-width: 64rem) {
-  .c-review-detail {
-    grid-template-columns: 11rem minmax(0, 1fr);
-    gap: var(--space-8);
+.c-review-detail__aside,
+.c-review-detail__main {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.c-review-detail__aside {
+  grid-area: aside;
+}
+
+.c-review-detail__main {
+  grid-area: main;
+}
+
+@media (min-width: 72rem) {
+  .c-review-detail__layout {
+    grid-template-areas: "main aside";
+    grid-template-columns: minmax(0, 1fr) 19rem;
   }
 
-  .c-review-detail__nav {
+  .c-review-detail__aside {
     position: sticky;
     top: var(--space-6);
-    flex-direction: column;
-    align-items: stretch;
-    overflow-x: visible;
-  }
-
-  .c-review-detail__nav-link {
-    border-color: transparent;
-    border-radius: var(--radius-md);
-  }
-
-  .c-review-detail__nav-link:hover {
-    background: var(--panel-raised);
+    align-self: start;
   }
 }
 
@@ -391,6 +398,15 @@
   overflow-wrap: anywhere;
 }
 
+.c-review-entry-link {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
 /* ---- 数据卡(条目 / README / 样式 / 差异条目) ---- */
 .c-review-card {
   display: grid;
@@ -512,6 +528,29 @@
   border-radius: var(--radius-sm);
   background: var(--bg);
   object-fit: cover;
+}
+
+.c-review-asset-link {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.c-review-asset-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---- 条目结构化预览 ---- */
+.c-review-entry-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
 }
 
 /* ---- 发布尝试时间线 ---- */

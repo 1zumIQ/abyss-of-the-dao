@@ -64,6 +64,15 @@ export function reviewSubmissionDiffApiPath(submissionId: string): string {
   return `${reviewSubmissionApiPath(submissionId)}/diff`;
 }
 
+export function reviewSubmissionEntryApiPath(
+  submissionId: string,
+  entryId: string,
+): string {
+  return `${reviewSubmissionApiPath(submissionId)}/entries/${
+    encodeURIComponent(entryId)
+  }`;
+}
+
 export function reviewPublicationApiPath(
   releasePublicationId: string,
 ): string {
