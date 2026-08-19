@@ -7,6 +7,8 @@
 > 交付规格：[`../compose/spec/catalog-upstream-image-index.md`](../compose/spec/catalog-upstream-image-index.md)
 >
 > 取代：[`2026-07-28-catalog-v53-multi-portrait-data-model.md`](./2026-07-28-catalog-v53-multi-portrait-data-model.md)
+>
+> Reader 生命周期由 [`2026-08-20-catalog-generated-artifact-current-only.md`](./2026-08-20-catalog-generated-artifact-current-only.md) 修订
 
 ## Context
 
@@ -27,9 +29,9 @@ Workshop 各自维护 decoder。
 - Character 使用单一有序 `images` 集合，每项保存 `theme/tags/comment?` 和受管 CDN
   metadata。Wiki 将精确 `female`、`special` 留在现有入口，其余开放主题进入主轮播。
 - Image Manifest usage 用 `version + name + absolute index` 表示，不再把开放主题误建模为
-  封闭枚举。writer 输出 v6；reader 显式迁移已有 v5 usage，未知版本失败关闭。
-- Dataset Character writer 输出 Envelope v5；reader 显式把 v4 的
-  `default → female → special` 数组迁移为当前模型。没有 `portraits` 别名或双写。
+  封闭枚举。writer/reader 只使用 v6；旧 manifest 通过显式同步或重建切换，不在运行时迁移。
+- Dataset Character writer/reader 只使用 Envelope v5。没有 `portraits` 别名、双写或 v4
+  migration；旧版与未知未来版本失败关闭。
 - 图片仍由显式 R2 operation 生成不可变主图与 OG；普通 `build:data` 只消费已闭合的
   Manifest，不访问网络、不隐式上传。
 

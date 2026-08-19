@@ -379,11 +379,11 @@ Orama 查询不得在完整召回前任意截取固定 top-k，否则同分候�
 组成：
 
 - `manifest.*.json` 使用项目拥有的 `CatalogSearchManifest` Envelope v1；
-- 三份 `*.legacy.*.json` 共用项目拥有的 `CatalogSearchDocuments` Envelope v1；
+- 三份 `*.legacy.*.json` 共用项目拥有的 `CatalogSearchDocuments` Envelope v2；
 - `*.orama.*.json` 保持 Orama 原生 persistence JSON，不再外套项目 Envelope。
 
-两个项目 lineage 的首版 reader 都只接受 v1，不迁移无版本或历史输入；未知未来
-schema version 失败关闭。Orama 原生 JSON 不把第三方 persistence version 冒充项目
+两个项目 lineage 都只接受各自当前版本，不迁移无版本或历史输入；未知未来 schema
+version 失败关闭。Orama 原生 JSON 不把第三方 persistence version 冒充项目
 `schemaVersion`，其兼容性由 manifest descriptor、文件 identity 与恢复后闭包共同
 验证。
 
@@ -403,7 +403,6 @@ type CatalogSearchScopeDescriptor = {
 
 type CatalogSearchDocumentsData = {
   sourceVersion: VersionKey;
-  generatedAt: string;
   scope: CatalogSearchScope;
   documentSetHash: `sha256:${string}`;
   documents: CatalogSearchDocument[];
@@ -419,7 +418,7 @@ type CatalogSearchManifestData = {
   generatedAt: string;
   searchRevision: `sha256:${string}`;
   format: {
-    documentSchemaVersion: 1;
+    documentSchemaVersion: 2;
     engineVersion: string;
     persistenceFormatVersion: 1;
     oramaSchemaFingerprint: string;
@@ -439,7 +438,7 @@ type SearchRevisionDescriptor = {
 };
 ```
 
-`CatalogSearchDocuments` Envelope v1 的 `data` 使用
+`CatalogSearchDocuments` Envelope v2 的 `data` 使用
 `CatalogSearchDocumentsData`。它不包含 `searchRevision`：该 revision 由包括
 legacy payload 自身 hash 在内的 descriptor 计算，写回 payload 会产生不可解的
 自引用。Orama 原生 snapshot 同样不保存项目 metadata。
@@ -605,7 +604,7 @@ manifest 用相同 `documentSetHash` 绑定两个 payload。该 hash 来自生�
 的领域稳定顺序。
 
 `legacy` 是算法角色，不是 schema 兼容承诺：legacy writer 只产生
-`CatalogSearchDocuments` Envelope v1，reader 不接受无版本、历史或未知未来格式。
+`CatalogSearchDocuments` Envelope v2，reader 不接受无版本、历史或未知未来格式。
 
 reader 至少执行：
 
@@ -614,8 +613,8 @@ reader 至少执行：
    manifest URL 中的 revision 完全一致；
 3. 验证 manifest 的 `sourceVersion/generatedAt` 与 owning surface 一致；
 4. 按 payload 对应硬上限有界读取，并验证实际解码 bytes 的 SHA-256；
-5. legacy reader 解码 `CatalogSearchDocuments` Envelope v1，核对
-   `sourceVersion/generatedAt/scope/documentSetHash`；
+5. legacy reader 解码 `CatalogSearchDocuments` Envelope v2，核对
+   `sourceVersion/scope/documentSetHash`；
 6. Orama reader 恢复固定版本的原生 snapshot，再通过 Orama 公开 search API 以
    `limit: documentCount` 有界枚举全部原始 document；
 7. 对恢复文档执行当前 Zod schema、document count、key 唯一性、scope key 前缀与
@@ -723,9 +722,14 @@ Workshop 不新增搜索 contract/index lineage：
 authoring relation target 搜索继续使用现有数据库、权限、分页和 SWR HTTP 边界，不在
 首个 Workshop 切片迁移。
 
-## 11. 迁移与兼容
+## 11. Deployment-local 切换与兼容
 
 迁移采用 deployment-local 原子切换：
+
+该 manifest、完整 artifact 集合、routes 与 reader closure 从同一 checkout 生成并原子发布，
+所以 manifest Envelope 只接受当前 v1、documents Envelope 只接受当前 v2；
+`schemaVersion` 用于严格识别当前 bytes，而不是要求历史 migration。`.legacy.json` 中的
+`legacy` 只表示当前 substring fallback 算法，不表示历史 schema 或跨 deployment 兼容。
 
 - manifest、六份 artifact、routes 和三个 Wiki 搜索消费者必须在同一次部署切换；
 - 当前部署只服务自己的 `searchRevision`，不读取或兼容上一代 Production 搜索
@@ -816,7 +820,7 @@ Fortune descriptions endpoint 当前同时服务详情展示，因此保留；�
 | D-045 | Accepted | 共享 SearchMatchTier 只定义 0–4 序数；Catalog 与 Workshop 各自在 owning contract 定义语义映射 |
 | D-046 | Accepted | query 取消 reject 并传播 signal.reason，不产生 cancelled outcome；generation 变化 abort 旧调用并在发布前复核 |
 | D-047 | Accepted | SearchProvider 只提供无参数 preload() 启动 signal-free 共享加载；不新增公共 loader/dispose abstraction |
-| D-048 | Accepted | manifest 与统一 legacy documents 分别使用项目 Envelope v1；Orama 保持受 manifest 约束的原生 persistence JSON |
+| D-048 | Accepted (Refined) | manifest 使用项目 Envelope v1，统一 legacy documents 使用 current-only Envelope v2；Orama 保持受 manifest 约束的原生 persistence JSON |
 | D-049 | Accepted | 七个 revisioned 成功响应使用一年 browser/CDN immutable + no-transform 与 payload ETag；410/404 no-store |
 | D-050 | Accepted (Refined) | Catalog Data 生成 sourceVersion→searchRevision deployment metadata 并由 Wiki 客户端携带；不扩张 RSC 或增加 latest discovery |
 | D-051 | Accepted (Correction) | Workshop 只保留现有 Registry substring 搜索；不使用 Orama，不新增搜索 artifact/manifest/searchRevision 或 Registry wire |

@@ -1,14 +1,11 @@
-import {
-  characterRecordSchema,
-  characterRecordV4Schema,
-  migrateCharacterRecordV4,
-} from '@daoyuan/catalog/character/domain/contracts';
+import { characterRecordSchema } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
 import {
+  createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -128,56 +125,9 @@ const modalCharacterAssetDataSchema = z.strictObject({
     PUBLISHED_VERSION_KEYS.length,
   ),
 }).superRefine(addModalCharacterAvailabilityIssues);
-// v1 carried generatedAt; v1 and v2 also embedded Character v4 portraits.
-// Current assets are timestamp-free and embed Character v5 ordered images.
-function withoutGeneratedAt<Data extends Record<string, unknown>>(
-  data: Data,
-): Omit<Data, 'generatedAt'> {
-  const { generatedAt, ...rest } = data;
-  void generatedAt;
-  return rest;
-}
-const legacyModalCharacterAssetDataShape = {
-  sourceVersion: publishedVersionSchema,
-  character: characterRecordV4Schema,
-  versionsWithCharacter: z.array(publishedVersionSchema).max(
-    PUBLISHED_VERSION_KEYS.length,
-  ),
-};
-const legacyModalCharacterAssetDataSchemaV2 = z.strictObject(
-  legacyModalCharacterAssetDataShape,
-).superRefine(addModalCharacterAvailabilityIssues);
-const legacyModalCharacterAssetDataSchemaV1 = z.strictObject({
-  ...legacyModalCharacterAssetDataShape,
-  generatedAt: canonicalIsoTimestampSchema,
-}).superRefine(addModalCharacterAvailabilityIssues);
-const modalCharacterAssetEnvelopeSchema = createEnvelopeSchema(
-  MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
-  modalCharacterAssetDataSchema,
-);
-const legacyModalCharacterAssetEnvelopeSchemaV2 = createEnvelopeSchema(
-  2 as const,
-  legacyModalCharacterAssetDataSchemaV2,
-);
-const legacyModalCharacterAssetEnvelopeSchemaV1 = createEnvelopeSchema(
-  1 as const,
-  legacyModalCharacterAssetDataSchemaV1,
-);
-
-export const modalCharacterAssetCodec = createVersionedEnvelopeCodec({
+export const modalCharacterAssetCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
   dataSchema: modalCharacterAssetDataSchema,
-  persistedSchema: z.union([
-    modalCharacterAssetEnvelopeSchema,
-    legacyModalCharacterAssetEnvelopeSchemaV2,
-    legacyModalCharacterAssetEnvelopeSchemaV1,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === MODAL_CHARACTER_ASSET_SCHEMA_VERSION
-    ? persisted.data
-    : {
-        ...withoutGeneratedAt(persisted.data),
-        character: migrateCharacterRecordV4(persisted.data.character),
-      },
 });
 
 const modalCharacterNavigationEntrySchema = z.strictObject({
@@ -207,27 +157,9 @@ const modalLinksAssetDataSchema = z.strictObject({
     ...value.loreEntriesForLinks.flatMap((entry) => [entry.title, ...entry.keys]),
   ], 'links', context);
 });
-// v1 carried generatedAt; see modalCharacterAssetDataSchema for why it is gone.
-const legacyModalLinksAssetDataSchema = modalLinksAssetDataSchema.extend({
-  generatedAt: canonicalIsoTimestampSchema,
-});
-const modalLinksAssetEnvelopeSchema = createEnvelopeSchema(
-  MODAL_LINKS_ASSET_SCHEMA_VERSION,
-  modalLinksAssetDataSchema,
-);
-const legacyModalLinksAssetEnvelopeSchema = createEnvelopeSchema(
-  1 as const,
-  legacyModalLinksAssetDataSchema,
-);
-
-export const modalLinksAssetCodec = createVersionedEnvelopeCodec({
+export const modalLinksAssetCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: MODAL_LINKS_ASSET_SCHEMA_VERSION,
   dataSchema: modalLinksAssetDataSchema,
-  persistedSchema: z.union([
-    modalLinksAssetEnvelopeSchema,
-    legacyModalLinksAssetEnvelopeSchema,
-  ]),
-  migrate: (persisted) => withoutGeneratedAt(persisted.data),
 });
 
 export type ModalCharacterAssetData = z.infer<typeof modalCharacterAssetDataSchema>;

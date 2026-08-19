@@ -1,13 +1,8 @@
 import {
-  createEnvelopeSchema,
-  createUnversionedLegacySchema,
-  createVersionedEnvelopeCodec,
+  createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  characterImageSizeSchema,
-  characterRecordV4Schema,
   characterRecordSchema,
-  migrateCharacterRecordV4,
 } from '@daoyuan/catalog/character/domain/contracts';
 import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
@@ -77,60 +72,18 @@ function addDatasetIndexIssues(
 }
 
 const datasetIndexDataSchema = datasetIndexDataBaseSchema.superRefine(addDatasetIndexIssues);
-const legacyDatasetIndexSchema = datasetIndexDataBaseSchema.extend({
-  schemaVersion: z.literal(2),
-}).superRefine(addDatasetIndexIssues);
-const currentDatasetIndexSchema = createEnvelopeSchema(
-  DATASET_INDEX_SCHEMA_VERSION,
-  datasetIndexDataSchema,
-);
-
-export const datasetIndexCodec = createVersionedEnvelopeCodec({
+export const datasetIndexCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: DATASET_INDEX_SCHEMA_VERSION,
   dataSchema: datasetIndexDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetIndexSchema,
-    currentDatasetIndexSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 2
-    ? {
-        sourceVersion: persisted.sourceVersion,
-        generatedAt: persisted.generatedAt,
-        stats: persisted.stats,
-        characters: persisted.characters,
-      }
-    : persisted.data,
 });
 
 export const datasetCharacterDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   character: characterRecordSchema,
 });
-const currentDatasetCharacterSchema = createEnvelopeSchema(
-  DATASET_CHARACTER_SCHEMA_VERSION,
-  datasetCharacterDataSchema,
-);
-const legacyDatasetCharacterSchema = createEnvelopeSchema(
-  4,
-  z.object({
-    sourceVersion: concreteVersionSchema,
-    character: characterRecordV4Schema,
-  }),
-);
-
-export const datasetCharacterCodec = createVersionedEnvelopeCodec({
+export const datasetCharacterCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
   dataSchema: datasetCharacterDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetCharacterSchema,
-    currentDatasetCharacterSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 4
-    ? {
-        sourceVersion: persisted.data.sourceVersion,
-        character: migrateCharacterRecordV4(persisted.data.character),
-      }
-    : persisted.data,
 });
 
 const loreCategorySchema = z.enum(LORE_CATEGORIES);
@@ -167,29 +120,9 @@ function addLoreIndexIssues(
 }
 
 const datasetLoreIndexDataSchema = datasetLoreIndexDataBaseSchema.superRefine(addLoreIndexIssues);
-const legacyDatasetLoreIndexSchema = datasetLoreIndexDataBaseSchema.extend({
-  schemaVersion: z.literal(1),
-}).superRefine(addLoreIndexIssues);
-const currentDatasetLoreIndexSchema = createEnvelopeSchema(
-  DATASET_LORE_INDEX_SCHEMA_VERSION,
-  datasetLoreIndexDataSchema,
-);
-
-export const datasetLoreIndexCodec = createVersionedEnvelopeCodec({
+export const datasetLoreIndexCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: DATASET_LORE_INDEX_SCHEMA_VERSION,
   dataSchema: datasetLoreIndexDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetLoreIndexSchema,
-    currentDatasetLoreIndexSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        sourceVersion: persisted.sourceVersion,
-        generatedAt: persisted.generatedAt,
-        stats: persisted.stats,
-        entries: persisted.entries,
-      }
-    : persisted.data,
 });
 
 const loreRecordSchema = z.object({
@@ -205,24 +138,9 @@ const datasetLoreFileDataSchema = z.object({
   sourceVersion: concreteVersionSchema,
   entry: loreRecordSchema,
 });
-const legacyDatasetLoreFileSchema = datasetLoreFileDataSchema.extend({
-  schemaVersion: z.literal(1),
-});
-const currentDatasetLoreFileSchema = createEnvelopeSchema(
-  DATASET_LORE_FILE_SCHEMA_VERSION,
-  datasetLoreFileDataSchema,
-);
-
-export const datasetLoreFileCodec = createVersionedEnvelopeCodec({
+export const datasetLoreFileCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: DATASET_LORE_FILE_SCHEMA_VERSION,
   dataSchema: datasetLoreFileDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetLoreFileSchema,
-    currentDatasetLoreFileSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? { sourceVersion: persisted.sourceVersion, entry: persisted.entry }
-    : persisted.data,
 });
 
 const fortuneCategoryIdSchema = z.enum([
@@ -282,30 +200,9 @@ function addFortuneIndexIssues(
 }
 
 const datasetFortuneIndexDataSchema = datasetFortuneIndexDataBaseSchema.superRefine(addFortuneIndexIssues);
-const legacyDatasetFortuneIndexSchema = datasetFortuneIndexDataBaseSchema.extend({
-  schemaVersion: z.literal(1),
-}).superRefine(addFortuneIndexIssues);
-const currentDatasetFortuneIndexSchema = createEnvelopeSchema(
-  DATASET_FORTUNE_INDEX_SCHEMA_VERSION,
-  datasetFortuneIndexDataSchema,
-);
-
-export const datasetFortuneIndexCodec = createVersionedEnvelopeCodec({
+export const datasetFortuneIndexCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: DATASET_FORTUNE_INDEX_SCHEMA_VERSION,
   dataSchema: datasetFortuneIndexDataSchema,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    legacyDatasetFortuneIndexSchema,
-    currentDatasetFortuneIndexSchema,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        sourceVersion: persisted.sourceVersion,
-        generatedAt: persisted.generatedAt,
-        stats: persisted.stats,
-        categories: persisted.categories,
-        fortunes: persisted.fortunes,
-      }
-    : persisted.data,
 });
 
 const changelogPortraitSchema = z.object({
@@ -322,14 +219,13 @@ const changelogPortraitSchema = z.object({
     });
   }
 });
-const legacyChangelogAddedItemSchema = z.object({
+const changelogAddedItemSchema = z.object({
   name: z.string(),
   gender: z.string(),
   realm: z.string(),
   realmTier: z.string(),
   affiliation: z.string(),
-  imageThumb: z.string(),
-  imageThumbSize: characterImageSizeSchema.optional(),
+  portrait: changelogPortraitSchema,
 });
 const changelogRemovedItemSchema = z.object({ name: z.string() });
 const changelogSettingChangeSchema = z.object({
@@ -337,44 +233,14 @@ const changelogSettingChangeSchema = z.object({
   oldValue: z.string(),
   newValue: z.string(),
 });
-const legacyChangelogUpdatedItemSchema = z.object({
+const changelogUpdatedItemSchema = z.object({
   name: z.string(),
-  image: z.object({
-    oldThumb: z.string(),
-    oldThumbSize: characterImageSizeSchema.optional(),
-    newThumb: z.string(),
-    newThumbSize: characterImageSizeSchema.optional(),
-  }).optional(),
   settings: z.array(changelogSettingChangeSchema),
   textUpdatedFields: z.array(z.string()),
   gender: z.string(),
   realm: z.string(),
   realmTier: z.string(),
   affiliation: z.string(),
-  imageThumb: z.string(),
-  imageThumbSize: characterImageSizeSchema.optional(),
-});
-const legacyCatalogChangelogEntrySchema = z.object({
-  version: concreteVersionSchema,
-  label: z.string(),
-  added: z.array(legacyChangelogAddedItemSchema),
-  removed: z.array(changelogRemovedItemSchema),
-  updated: z.array(legacyChangelogUpdatedItemSchema),
-});
-const legacyCatalogChangelogDataSchema = z.object({
-  entries: z.array(legacyCatalogChangelogEntrySchema),
-});
-const changelogAddedItemSchema = legacyChangelogAddedItemSchema.omit({
-  imageThumb: true,
-  imageThumbSize: true,
-}).extend({
-  portrait: changelogPortraitSchema,
-});
-const changelogUpdatedItemSchema = legacyChangelogUpdatedItemSchema.omit({
-  image: true,
-  imageThumb: true,
-  imageThumbSize: true,
-}).extend({
   image: z.object({
     oldPortrait: changelogPortraitSchema,
     newPortrait: changelogPortraitSchema,
@@ -391,95 +257,9 @@ const catalogChangelogEntrySchema = z.object({
 const catalogChangelogDataSchema = z.object({
   entries: z.array(catalogChangelogEntrySchema),
 });
-const legacyCatalogChangelogV1Schema = createUnversionedLegacySchema(
-  z.array(legacyCatalogChangelogEntrySchema),
-);
-const legacyCatalogChangelogV2Schema = createEnvelopeSchema(
-  2,
-  legacyCatalogChangelogDataSchema,
-);
-const currentCatalogChangelogSchema = createEnvelopeSchema(
-  CATALOG_CHANGELOG_SCHEMA_VERSION,
-  catalogChangelogDataSchema,
-);
-
-function migrateLegacyChangelogPortrait(
-  url: string,
-  size: z.infer<typeof characterImageSizeSchema> | undefined,
-): z.infer<typeof changelogPortraitSchema> {
-  return {
-    url,
-    ...(size ? { width: size.width, height: size.height } : {}),
-  };
-}
-
-function migrateLegacyCatalogChangelogEntry(
-  entry: z.infer<typeof legacyCatalogChangelogEntrySchema>,
-): z.infer<typeof catalogChangelogEntrySchema> {
-  return {
-    version: entry.version,
-    label: entry.label,
-    added: entry.added.map((character) => ({
-      name: character.name,
-      gender: character.gender,
-      realm: character.realm,
-      realmTier: character.realmTier,
-      affiliation: character.affiliation,
-      portrait: migrateLegacyChangelogPortrait(
-        character.imageThumb,
-        character.imageThumbSize,
-      ),
-    })),
-    removed: entry.removed,
-    updated: entry.updated.map((character) => ({
-      name: character.name,
-      ...(character.image
-        ? {
-            image: {
-              oldPortrait: migrateLegacyChangelogPortrait(
-                character.image.oldThumb,
-                character.image.oldThumbSize,
-              ),
-              newPortrait: migrateLegacyChangelogPortrait(
-                character.image.newThumb,
-                character.image.newThumbSize,
-              ),
-            },
-          }
-        : {}),
-      settings: character.settings,
-      textUpdatedFields: character.textUpdatedFields,
-      gender: character.gender,
-      realm: character.realm,
-      realmTier: character.realmTier,
-      affiliation: character.affiliation,
-      portrait: migrateLegacyChangelogPortrait(
-        character.imageThumb,
-        character.imageThumbSize,
-      ),
-    })),
-  };
-}
-
-export const catalogChangelogCodec = createVersionedEnvelopeCodec({
+export const catalogChangelogCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: CATALOG_CHANGELOG_SCHEMA_VERSION,
   dataSchema: catalogChangelogDataSchema,
-  persistedSchema: z.union([
-    legacyCatalogChangelogV1Schema,
-    legacyCatalogChangelogV2Schema,
-    currentCatalogChangelogSchema,
-  ]),
-  migrate: (persisted) => {
-    if (Array.isArray(persisted)) {
-      return { entries: persisted.map(migrateLegacyCatalogChangelogEntry) };
-    }
-    if (persisted.schemaVersion === 2) {
-      return {
-        entries: persisted.data.entries.map(migrateLegacyCatalogChangelogEntry),
-      };
-    }
-    return persisted.data;
-  },
 });
 
 export type DatasetIndex = z.infer<typeof datasetIndexDataSchema>;

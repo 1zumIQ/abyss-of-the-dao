@@ -129,3 +129,19 @@ export function createVersionedEnvelopeCodec<
     },
   });
 }
+
+/** Strict codec for current-only boundaries that have no historical reader lifecycle. */
+export function createCurrentVersionedEnvelopeCodec<
+  const Version extends number,
+  CurrentData,
+>(options: Readonly<{
+  schemaVersion: Version;
+  dataSchema: z.ZodType<CurrentData>;
+}>) {
+  const persistedSchema = createEnvelopeSchema(options.schemaVersion, options.dataSchema);
+  return createVersionedEnvelopeCodec({
+    ...options,
+    persistedSchema,
+    migrate: (persisted) => persisted.data,
+  });
+}

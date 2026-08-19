@@ -172,7 +172,6 @@ type ArtifactCase = Readonly<{
   safeDecode: (value: unknown) => { success: boolean };
   legacy: unknown;
   malformed: unknown;
-  acceptsLegacy?: boolean;
   acceptsAdditiveFields?: boolean;
   addUnknownFields?: (current: SchemaEnvelope<number, unknown>) => unknown;
 }>;
@@ -289,12 +288,8 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
     expect(artifact.decode(current)).toEqual(current);
   });
 
-  it('migrates its legacy representation to the current Envelope', () => {
-    if (artifact.acceptsLegacy === false) {
-      expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
-    } else {
-      expect(artifact.decode(artifact.legacy)).toEqual(artifact.encode());
-    }
+  it('rejects its historical representation', () => {
+    expect(artifact.safeDecode(artifact.legacy).success).toBe(false);
   });
 
   it('strips additive fields while preserving known data', () => {
@@ -321,7 +316,7 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
   });
 });
 
-describe('catalog changelog migrations', () => {
+describe('catalog changelog current-only contract', () => {
   const legacyEntry = {
     version: 'v52' as const,
     label: 'v52',
@@ -352,81 +347,12 @@ describe('catalog changelog migrations', () => {
       imageThumbSize: { width: 320, height: 480 },
     }],
   };
-  const migratedEntry = {
-    version: 'v52',
-    label: 'v52',
-    added: [{
-      name: '林若悠',
-      gender: '女',
-      realm: '玄仙初期',
-      realmTier: '玄仙境',
-      affiliation: '玉灵宫',
-      portrait: {
-        url: 'https://example.com/lin.thumb.webp',
-        width: 240,
-        height: 360,
-      },
-    }],
-    removed: [{ name: '旧人物' }],
-    updated: [{
-      name: '韩立',
-      image: {
-        oldPortrait: {
-          url: 'https://example.com/han.old.thumb.webp',
-        },
-        newPortrait: {
-          url: 'https://example.com/han.new.thumb.webp',
-          width: 320,
-          height: 480,
-        },
-      },
-      settings: [],
-      textUpdatedFields: ['description'],
-      gender: '男',
-      realm: '化神初期',
-      realmTier: '化神期',
-      affiliation: '青元宫',
-      portrait: {
-        url: 'https://example.com/han.new.thumb.webp',
-        width: 320,
-        height: 480,
-      },
-    }],
-  };
-
-  it('migrates v1 arrays while preserving URLs and known dimensions', () => {
-    expect(catalogChangelogCodec.decode([legacyEntry])).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
-  });
-
-  it('keeps accepting additive fields inside historical image sizes', () => {
-    const additiveLegacyEntry = {
-      ...legacyEntry,
-      added: [{
-        ...legacyEntry.added[0],
-        imageThumbSize: {
-          ...legacyEntry.added[0]?.imageThumbSize,
-          additive: true,
-        },
-      }],
-    };
-
-    expect(catalogChangelogCodec.decode([additiveLegacyEntry])).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
-  });
-
-  it('migrates v2 Envelopes without inventing blur placeholders', () => {
-    expect(catalogChangelogCodec.decode({
+  it('rejects both historical changelog representations', () => {
+    expect(catalogChangelogCodec.safeDecode([legacyEntry]).success).toBe(false);
+    expect(catalogChangelogCodec.safeDecode({
       schemaVersion: 2,
       data: { entries: [legacyEntry] },
-    })).toEqual({
-      schemaVersion: 3,
-      data: { entries: [migratedEntry] },
-    });
+    }).success).toBe(false);
   });
 
   it('fails closed for unknown future versions', () => {
