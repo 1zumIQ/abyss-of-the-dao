@@ -13,12 +13,14 @@ import {
   reviewPublicationPagePath,
   reviewQueuePagePath,
   reviewSubmissionDiffApiPath,
+  reviewSubmissionEntryApiPath,
 } from './routes';
 import {
   parseReviewSubmissionSectionSearch,
 } from './submission-routes';
 
 const ids = {
+  entry: 'entry_01890d57-02d8-7cc1-98a1-123456789a03',
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
   submission: '01890d57-02d8-7cc1-98a1-123456789a02',
 };
@@ -68,6 +70,9 @@ describe('review client-data routes', () => {
     })).toBe(`/workshop/review/submissions/${ids.submission}?section=relations`);
     expect(reviewSubmissionDiffApiPath(ids.submission)).toBe(
       `/workshop/api/review/submissions/${ids.submission}/diff`,
+    );
+    expect(reviewSubmissionEntryApiPath(ids.submission, ids.entry)).toBe(
+      `/workshop/api/review/submissions/${ids.submission}/entries/${ids.entry}`,
     );
   });
 

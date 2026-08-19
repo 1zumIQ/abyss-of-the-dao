@@ -46,6 +46,14 @@ describe('Workshop SWR resource keys', () => {
       'draft',
       7,
     ]);
+    expect(workshopDataKeys.reviewSubmissionEntry('submission', 'entry'))
+      .toEqual([
+        'workshop-data',
+        'review',
+        'submission-entry',
+        'submission',
+        'entry',
+      ]);
   });
 
   it('never adds session or credential identity to a resource key', () => {
@@ -62,6 +70,7 @@ describe('Workshop SWR resource keys', () => {
         kind: 'relations',
         offset: 0,
       }),
+      workshopDataKeys.reviewSubmissionEntry('submission', 'entry'),
       workshopDataKeys.reviewPublication('publication'),
       workshopDataKeys.administrationPublishers({
         status: 'all',

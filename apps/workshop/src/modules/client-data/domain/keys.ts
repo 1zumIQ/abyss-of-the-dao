@@ -115,6 +115,9 @@ export const workshopDataKeys = Object.freeze({
       'path' in section ? section.path : null,
     ] as const
   ),
+  reviewSubmissionEntry: (submissionId: string, entryId: string) => (
+    ['workshop-data', 'review', 'submission-entry', submissionId, entryId] as const
+  ),
   reviewPublication: (releasePublicationId: string) => (
     ['workshop-data', 'review', 'publication', releasePublicationId] as const
   ),
