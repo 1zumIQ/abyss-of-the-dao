@@ -33,9 +33,7 @@ import {
   type DymodEntryDocumentsV1,
 } from '@/modules/dymod/domain';
 import {
-  decodeTrustedCatalogSnapshotData,
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,
 } from '@/modules/resolution/domain';
 
@@ -66,14 +64,6 @@ const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value
   }
 }, 'Expected an exact HTTPS origin without a path');
 
-export const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
-  expectedPackage: packageIdentitySchemaV1,
-  packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),
-  publicBlobOrigin: exactPublicBlobOriginSchema,
-  trustedCatalog: trustedCatalogSnapshotDataSchemaV1,
-});
-
 export const dymodArchiveVerificationContextSchemaV2 = z.strictObject({
   schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
   expectedPackage: packageIdentitySchemaV1,
@@ -82,36 +72,15 @@ export const dymodArchiveVerificationContextSchemaV2 = z.strictObject({
   trustedCatalog: trustedCatalogSnapshotDataSchemaV2,
 });
 
-export const dymodArchiveVerificationContextPersistedSchema =
-  z.discriminatedUnion('schemaVersion', [
-    dymodArchiveVerificationContextSchemaV1,
-    dymodArchiveVerificationContextSchemaV2,
-  ]);
-
-export type DymodArchiveVerificationContextV1 = z.infer<
-  typeof dymodArchiveVerificationContextSchemaV1
->;
 export type DymodArchiveVerificationContextV2 = z.infer<
   typeof dymodArchiveVerificationContextSchemaV2
 >;
-export type DymodArchiveVerificationContext = z.infer<
-  typeof dymodArchiveVerificationContextPersistedSchema
->;
+export type DymodArchiveVerificationContext = DymodArchiveVerificationContextV2;
 
-/** Reads known historical contexts and emits only the current V2 shape. */
 export function decodeDymodArchiveVerificationContext(
   value: unknown,
 ): DymodArchiveVerificationContextV2 {
-  const persisted = dymodArchiveVerificationContextPersistedSchema.parse(value);
-  return persisted.schemaVersion === DymodArchiveVerificationContextSchemaVersion
-    ? persisted
-    : dymodArchiveVerificationContextSchemaV2.parse({
-        ...persisted,
-        schemaVersion: DymodArchiveVerificationContextSchemaVersion,
-        trustedCatalog: decodeTrustedCatalogSnapshotData(
-          persisted.trustedCatalog,
-        ),
-      });
+  return dymodArchiveVerificationContextSchemaV2.parse(value);
 }
 
 function sha256(bytes: Uint8Array): string {

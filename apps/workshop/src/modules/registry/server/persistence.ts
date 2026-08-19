@@ -89,23 +89,6 @@ export type WorkshopRegistryExactReleaseRead = Readonly<{
   assets: readonly WorkshopRegistryReleaseAssetRead[];
 }>;
 
-export type WorkshopRegistryArtifactRead = Readonly<{
-  packageRecordId: string;
-  packageId: string;
-  version: string;
-  buildEnvelope: unknown;
-  buildHash: string;
-  signingKeyId: string;
-  store: 'public' | 'private';
-  storeIdentity: string;
-  pathname: string;
-  url: string;
-  downloadUrl: string | null;
-  sha256: string;
-  byteLength: number;
-  contentType: string;
-}>;
-
 export type WorkshopRegistryListReadInput = Readonly<{
   query: string | null;
   type: 'all' | WorkshopRegistryPackageType;
@@ -172,9 +155,4 @@ export type WorkshopRegistryPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     packageIds: readonly string[],
   ) => Promise<readonly WorkshopRegistryTargetDependencyNodeRead[]>;
-  readArtifact: (
-    transaction: Transaction,
-    packageRecordId: string,
-    version: string,
-  ) => Promise<WorkshopRegistryArtifactRead | null>;
 }>;

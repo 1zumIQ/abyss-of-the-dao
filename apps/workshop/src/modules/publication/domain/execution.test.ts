@@ -41,24 +41,6 @@ type TestEnvelopeCodec<Data> = Readonly<{
   decode(persisted: unknown): Readonly<{ schemaVersion: number; data: Data }>;
 }>;
 
-function expectDurableStepOutputContract<Data>(
-  codec: TestEnvelopeCodec<Data>,
-  legacyOutcome: Data,
-): void {
-  const legacySnapshot = structuredClone(legacyOutcome);
-  const encoded = codec.encode(legacyOutcome);
-  expect(encoded).toEqual({ schemaVersion: 1, data: legacyOutcome });
-  expect(codec.decode({
-    ...encoded,
-    resumeRootField: 'ignored',
-    data: { ...encoded.data, resumeDataField: 'ignored' },
-  })).toEqual(encoded);
-  expect(codec.decode(legacyOutcome)).toEqual(encoded);
-  expect(legacyOutcome).toEqual(legacySnapshot);
-  expect(() => codec.decode({ schemaVersion: 2, data: legacyOutcome })).toThrow();
-  expect(() => codec.decode({ schemaVersion: 1, data: { status: 'unknown' } })).toThrow();
-}
-
 function expectCurrentOnlyStepOutputContract<Data>(
   codec: TestEnvelopeCodec<Data>,
   outcome: Data,
@@ -93,14 +75,7 @@ describe('publication execution contracts', () => {
     })).toEqual({ schemaVersion: 1, data: input });
   });
 
-  it('migrates V0 claimed-step arguments and writes one current envelope', () => {
-    const legacyArguments = Object.freeze([input, generation] as const);
-    expect(publicationWorkflowClaimedStepInputCodec.decode(legacyArguments)).toEqual({
-      schemaVersion: 1,
-      data: { ...input, generation },
-    });
-    expect(legacyArguments).toEqual([input, generation]);
-
+  it('round-trips the current claimed-step envelope', () => {
     const encoded = publicationWorkflowClaimedStepInputCodec.encode({
       ...input,
       generation,
@@ -139,19 +114,7 @@ describe('publication execution contracts', () => {
     })).toThrow();
   });
 
-  it('migrates V0 failure-step arguments while keeping failures strict', () => {
-    const legacyArguments = Object.freeze([input, generation, safeFailure] as const);
-    expect(publicationWorkflowFailureStepInputCodec.decode(legacyArguments)).toEqual({
-      schemaVersion: 2,
-      data: {
-        ...input,
-        generation,
-        phase: { owner: 'core', phase: 'legacy_publication' },
-        failure: safeFailure,
-      },
-    });
-    expect(legacyArguments).toEqual([input, generation, safeFailure]);
-
+  it('keeps current failure-step envelopes strict', () => {
     const encoded = publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
@@ -183,19 +146,7 @@ describe('publication execution contracts', () => {
     })).toThrow();
   });
 
-  it('migrates V1 core failures and requires Registry request binding for publish', () => {
-    expect(publicationWorkflowFailureStepInputCodec.decode({
-      schemaVersion: 1,
-      data: { ...input, generation, failure: safeFailure },
-    })).toEqual({
-      schemaVersion: 2,
-      data: {
-        ...input,
-        generation,
-        phase: { owner: 'core', phase: 'legacy_publication' },
-        failure: safeFailure,
-      },
-    });
+  it('requires current Registry request binding for publish failures', () => {
     expect(publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
@@ -291,16 +242,16 @@ describe('publication execution contracts', () => {
     })).toThrow();
   });
 
-  it('versions every durable step outcome and migrates V0 plain results', () => {
-    expectDurableStepOutputContract(publicationWorkflowClaimStepOutputCodec, {
+  it('versions every durable current step outcome', () => {
+    expectCurrentOnlyStepOutputContract(publicationWorkflowClaimStepOutputCodec, {
       status: 'completed',
       value: { status: 'acquired', generation },
     });
-    expectDurableStepOutputContract(publicationWorkflowPlanStepOutputCodec, {
+    expectCurrentOnlyStepOutputContract(publicationWorkflowPlanStepOutputCodec, {
       status: 'completed',
       value: { assetObjectCount: 2 },
     });
-    expectDurableStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
+    expectCurrentOnlyStepOutputContract(publicationWorkflowAssetStepOutputCodec, {
       status: 'completed',
       value: { verifiedCount: 2 },
     });
@@ -315,7 +266,7 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { objectIds: [assetObjectId, assetObjectId] },
     })).toThrow();
-    expectDurableStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
+    expectCurrentOnlyStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
       status: 'completed',
       value: { artifactSha256: 'a'.repeat(64), byteLength: 512 },
     });
@@ -368,16 +319,16 @@ describe('publication execution contracts', () => {
     })).toThrow();
   });
 
-  it('versions failure-record acknowledgements and migrates V0 void results', () => {
+  it('versions current failure-record acknowledgements', () => {
     const encoded = publicationWorkflowFailureRecordStepResultCodec.encode({
       status: 'recorded',
     });
     expect(encoded).toEqual({ schemaVersion: 2, data: { status: 'recorded' } });
-    expect(publicationWorkflowFailureRecordStepResultCodec.decode(undefined)).toEqual(encoded);
-    expect(publicationWorkflowFailureRecordStepResultCodec.decode({
+    expect(() => publicationWorkflowFailureRecordStepResultCodec.decode(undefined)).toThrow();
+    expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 1,
       data: { recorded: true },
-    })).toEqual(encoded);
+    })).toThrow();
     expect(publicationWorkflowFailureRecordStepResultCodec.decode({
       ...encoded,
       resumeRootField: 'ignored',
@@ -408,15 +359,12 @@ describe('publication execution contracts', () => {
     })).toThrow();
   });
 
-  it('writes current final-result envelopes and migrates V0 plain results', () => {
+  it('writes current final-result envelopes', () => {
     const terminal = {
       status: 'terminal',
       publicationStatus: 'terminated' as const,
     };
-    expect(publicationWorkflowResultCodec.decode(terminal)).toEqual({
-      schemaVersion: 1,
-      data: terminal,
-    });
+    expect(() => publicationWorkflowResultCodec.decode(terminal)).toThrow();
 
     const succeeded = {
       status: 'succeeded',
@@ -434,7 +382,7 @@ describe('publication execution contracts', () => {
       resumeRootField: 'ignored',
       data: { ...encoded.data, resumeDataField: 'ignored' },
     })).toEqual(encoded);
-    expect(publicationWorkflowResultCodec.decode(succeeded)).toEqual(encoded);
+    expect(() => publicationWorkflowResultCodec.decode(succeeded)).toThrow();
     expect(() => publicationWorkflowResultCodec.decode({
       schemaVersion: 2,
       data: succeeded,

@@ -1,6 +1,6 @@
 ---
 feature: workshop-prelaunch-historical-debt-cleanup
-status: designed
+status: in-progress
 updated: 2026-08-19
 branch: dev-cf
 commits: pending
@@ -94,7 +94,8 @@ configuration 表的过时叙述。最终 source/test 扫描对 ADR 指定 legac
   消失，相关 focused tests 通过 (covers: S2.1, S2.3)
 - [ ] T4: 从最终 integrity 基线删除四个孤儿函数并更新 reviewed catalog evidence — acceptance: 2-entry
   catalog function count 为 89，source→final-target 差异与 manifests 已人工审查，retained invariants 无
-  引用，四个函数名全仓零命中，全部 database verification gates 通过 (covers: S2.2; depends: T2)
+  引用，四个函数名除 ADR/spec 与 reviewed removal evidence 外零命中，全部 database verification
+  gates 通过 (covers: S2.2; depends: T2)
 - [ ] T5: 同步架构事实并完成原子交付验证 — acceptance: 两份 ADR、schema evolution 与 content platform
   事实一致，legacy 终扫无残留，Workshop typecheck/lint/test、module boundaries、`pnpm check`、
   Cloudflare/Vercel builds 通过且没有远端副作用 (covers: S2.3, S2.4; depends: T1, T2, T3, T4)

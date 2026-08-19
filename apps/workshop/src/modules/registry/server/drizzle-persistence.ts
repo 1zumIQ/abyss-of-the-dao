@@ -33,7 +33,6 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type {
-  WorkshopRegistryArtifactRead,
   WorkshopRegistryExactReleaseRead,
   WorkshopRegistryListReadInput,
   WorkshopRegistryPackageReleaseSummaryRead,
@@ -518,45 +517,6 @@ async function readLatestTargetDependencyNodes(
   return [...nodes.values()];
 }
 
-async function readArtifact(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-  version: string,
-): Promise<WorkshopRegistryArtifactRead | null> {
-  const [row] = await transaction.select({
-    packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackages.packageId,
-    version: workshopPackageReleases.version,
-    buildEnvelope: workshopPublicationBuilds.buildEnvelope,
-    buildHash: workshopPublicationBuilds.buildHash,
-    signingKeyId: workshopPackageReleases.signingKeyId,
-    store: workshopReleasePublicationObjects.store,
-    storeIdentity: workshopReleasePublicationObjects.storeIdentity,
-    pathname: workshopReleasePublicationObjects.pathname,
-    url: sql<string>`${workshopReleasePublicationObjects.url}`,
-    downloadUrl: sql<string>`${workshopReleasePublicationObjects.downloadUrl}`,
-    sha256: sql<string>`${workshopReleasePublicationObjects.sha256}`,
-    byteLength: sql<number>`${workshopReleasePublicationObjects.byteLength}`,
-    contentType: sql<string>`${workshopReleasePublicationObjects.contentType}`,
-  }).from(workshopPackageReleases).innerJoin(
-    workshopPackages,
-    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
-  ).innerJoin(
-    workshopPublicationBuilds,
-    eq(workshopPublicationBuilds.buildId, workshopPackageReleases.buildId),
-  ).innerJoin(
-    workshopReleasePublicationObjects,
-    eq(
-      workshopReleasePublicationObjects.objectId,
-      workshopPackageReleases.artifactObjectId,
-    ),
-  ).where(and(
-    eq(workshopPackageReleases.packageRecordId, packageRecordId),
-    eq(workshopPackageReleases.version, version),
-  )).limit(1);
-  return row ?? null;
-}
-
 export function createDrizzleWorkshopRegistryPersistence(): WorkshopRegistryPersistence<
   WorkshopDatabaseTransaction
 > {
@@ -569,6 +529,5 @@ export function createDrizzleWorkshopRegistryPersistence(): WorkshopRegistryPers
     readAvailableTargetPackageIds,
     searchTargetPackages,
     readLatestTargetDependencyNodes,
-    readArtifact,
   });
 }

@@ -20,7 +20,7 @@ import {
   normalizedPrivateImageMetadataSchemaV2,
   privateImagePreviewMetadataSchemaV1,
   WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
@@ -338,7 +338,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -351,7 +351,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -364,7 +364,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -388,7 +388,7 @@ describe('Workshop image protocol', () => {
       data: {
         uploadIntentId,
         status: 'ready',
-        normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+        normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
         mimeType: 'image/webp',
         width: 1024,
         height: 1536,
@@ -453,7 +453,7 @@ describe('Workshop image protocol', () => {
       byteLength: 1,
     }).success).toBe(false);
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${'b'.repeat(64)}`,
       sha256,
       mimeType: 'image/webp',
@@ -466,7 +466,7 @@ describe('Workshop image protocol', () => {
   it('requires bounded WebP blur metadata on every current normalized image', () => {
     const sha256 = 'a'.repeat(64);
     const metadata = {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp' as const,

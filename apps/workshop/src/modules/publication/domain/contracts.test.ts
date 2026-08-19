@@ -142,7 +142,7 @@ function configuredPlan(): FrozenPublicationPlanV2 {
     publicStoreIdentity: 'workshop-preview-blob-public',
     publicOrigin: origin,
     approvalCatalog: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { cardManifests: [], packages: [] },
     },
     approvalCatalogHash: hashes.catalog,
@@ -480,6 +480,13 @@ describe('publication build plan V2', () => {
       schemaVersion: 2,
       data: { ...plan, trustDomain: 'production' },
     }).success).toBe(false);
+    expect(publicationBuildPlanCodec.safeDecode({
+      schemaVersion: 2,
+      data: {
+        ...plan,
+        approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 1 },
+      },
+    }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 3, data: plan }).success)
       .toBe(false);
   });
@@ -713,52 +720,11 @@ describe('publication object ledger', () => {
     }).success).toBe(false);
   });
 
-  it('migrates historical public artifact identity without allowing a new public writer', () => {
-    const pathname = releaseArtifactPathname(ids.packageRecord, version);
-    const url = publicationObjectUrl(origin, pathname);
-    const historical = {
-      objectId: ids.artifactObject,
-      releasePublicationId: ids.releasePublication,
-      ordinal: 1,
-      buildPlanHash: hashes.plan,
-      objectInventoryHash: hashes.inventory,
-      owner: { packageRecordId: ids.packageRecord, packageId, version },
-      environment: 'preview' as const,
-      publicStoreIdentity: 'workshop-preview-blob-public' as const,
-      publicOrigin: origin,
-      pathname,
-      object: {
-        kind: 'artifact' as const,
-        sha256: hashes.artifact,
-        byteLength: 4_096,
-      },
-      status: 'verified' as const,
-      destination: {
-        url,
-        downloadUrl: providerDownloadUrl(url),
-        etag: 'legacy-artifact-etag',
-        contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
-      },
-      createdAt: times.created,
-      updatedAt: times.finished,
-      writtenAt: times.started,
-      verifiedAt: times.finished,
-    };
-
-    const migrated = publicationObjectLedgerCodec.decode({
+  it('fails closed on historical object ledger envelopes', () => {
+    expect(publicationObjectLedgerCodec.safeDecode({
       schemaVersion: 1,
-      data: historical,
-    });
-    expect(migrated).toMatchObject({
-      schemaVersion: 2,
-      data: {
-        store: 'public',
-        storeIdentity: 'workshop-preview-blob-public',
-        destination: { store: 'public' },
-      },
-    });
-    expect(publicationObjectLedgerCodec.currentSchema.safeParse(migrated).success)
-      .toBe(false);
+      data: assetObject(),
+    }).success).toBe(false);
   });
 });
 
@@ -801,10 +767,10 @@ describe('publication cleanup handoff', () => {
       blobCleanupBatchCodec,
       blobCleanupBatchCodec.encode(waiting),
     );
-    expect(blobCleanupBatchCodec.decode({
+    expect(blobCleanupBatchCodec.safeDecode({
       schemaVersion: 1,
       data: waiting,
-    })).toEqual({ schemaVersion: 2, data: waiting });
+    }).success).toBe(false);
     expect(blobCleanupBatchCodec.safeDecode({
       schemaVersion: 1,
       data: { ...waiting, itemCount: 102 },
@@ -867,19 +833,10 @@ describe('publication cleanup handoff', () => {
       schemaVersion: 3,
       data: pendingItem,
     }).success).toBe(true);
-    const {
-      store,
-      storeIdentity,
-      ...historicalPendingItem
-    } = pendingItem;
-    expect(store).toBe('public');
-    expect(blobCleanupItemCodec.decode({
+    expect(blobCleanupItemCodec.safeDecode({
       schemaVersion: 2,
-      data: {
-        ...historicalPendingItem,
-        publicStoreIdentity: storeIdentity,
-      },
-    })).toEqual({ schemaVersion: 3, data: pendingItem });
+      data: pendingItem,
+    }).success).toBe(false);
     expectOrdinaryEnvelopeCompatibility(
       blobCleanupItemCodec,
       blobCleanupItemCodec.encode(pendingItem),

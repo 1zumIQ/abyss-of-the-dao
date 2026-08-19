@@ -52,12 +52,7 @@ import type {
 } from './publisher-administration-persistence';
 import { wouldRemoveLastActiveWorkshopAdministrator } from './last-active-administrator';
 
-const LEGACY_STATUS_EVENT_TYPE = 'workshop.profile_status_changed' as const;
-const LEGACY_ROLE_EVENT_TYPES = [
-  'workshop.role_granted',
-  'workshop.role_revoked',
-  'workshop.bootstrap_admin',
-] as const;
+const BOOTSTRAP_ADMIN_EVENT_TYPE = 'workshop.bootstrap_admin' as const;
 
 type ProfileRow = Readonly<{
   profileId: string;
@@ -894,10 +889,10 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         )
         .where(and(
           eq(workshopSecurityAuditEvents.subjectProfileId, target.profileId),
-          inArray(workshopSecurityAuditEvents.eventType, [
+          eq(
+            workshopSecurityAuditEvents.eventType,
             WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
-            LEGACY_STATUS_EVENT_TYPE,
-          ]),
+          ),
           historyCursorCondition(query.cursor),
         ))
         .orderBy(
@@ -909,43 +904,24 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         .limit(query.limit + 1);
       const page = rows.slice(0, query.limit);
       const items = page.map((event) => {
-        if (event.eventType === WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE) {
-          const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
-            event.detailsEnvelope,
-          );
-          if (
-            !decoded.success
-            || decoded.data.data.action !== 'status_changed'
-            || decoded.data.data.mutationId !== event.eventId
-            || decoded.data.data.publisherId !== publisherId
-          ) {
-            throw integrityFailure('Workshop publisher punishment history is invalid');
-          }
-          const data = decoded.data.data;
-          return Object.freeze({
-            eventId: event.eventId,
-            actorPublisherId: event.actorPublisherId,
-            previousStatus: data.before.status,
-            nextStatus: data.after.status,
-            reason: data.reason,
-            occurredAt: event.occurredAt.toISOString(),
-          });
-        }
-        const legacy = workshopSecurityAuditCodec.safeDecode(event.detailsEnvelope);
+        const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
+          event.detailsEnvelope,
+        );
         if (
-          !legacy.success
-          || legacy.data.data.action !== 'profile_status_changed'
-          || legacy.data.data.subjectProfileId !== target.profileId
+          !decoded.success
+          || decoded.data.data.action !== 'status_changed'
+          || decoded.data.data.mutationId !== event.eventId
+          || decoded.data.data.publisherId !== publisherId
         ) {
-          throw integrityFailure('Legacy Workshop publisher punishment history is invalid');
+          throw integrityFailure('Workshop publisher punishment history is invalid');
         }
-        const data = legacy.data.data;
+        const data = decoded.data.data;
         return Object.freeze({
           eventId: event.eventId,
           actorPublisherId: event.actorPublisherId,
-          previousStatus: data.previousStatus,
-          nextStatus: data.nextStatus,
-          reason: null,
+          previousStatus: data.before.status,
+          nextStatus: data.after.status,
+          reason: data.reason,
           occurredAt: event.occurredAt.toISOString(),
         });
       });
@@ -985,7 +961,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           inArray(workshopSecurityAuditEvents.eventType, [
             WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
             WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
-            ...LEGACY_ROLE_EVENT_TYPES,
+            BOOTSTRAP_ADMIN_EVENT_TYPE,
           ]),
           historyCursorCondition(query.cursor),
         ))
@@ -1033,35 +1009,19 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
             occurredAt: event.occurredAt.toISOString(),
           });
         }
-        const legacy = workshopSecurityAuditCodec.safeDecode(event.detailsEnvelope);
+        const bootstrap = workshopSecurityAuditCodec.safeDecode(event.detailsEnvelope);
         if (
-          !legacy.success
-          || legacy.data.data.action === 'profile_status_changed'
-          || (
-            event.eventType === 'workshop.role_granted'
-            && legacy.data.data.action !== 'role_granted'
-          )
-          || (
-            event.eventType === 'workshop.role_revoked'
-            && legacy.data.data.action !== 'role_revoked'
-          )
-          || (
-            event.eventType === 'workshop.bootstrap_admin'
-            && legacy.data.data.action !== 'bootstrap_admin'
-          )
-          || legacy.data.data.subjectProfileId !== target.profileId
+          !bootstrap.success
+          || bootstrap.data.data.action !== 'bootstrap_admin'
+          || bootstrap.data.data.subjectProfileId !== target.profileId
         ) {
-          throw integrityFailure('Legacy Workshop publisher role history is invalid');
+          throw integrityFailure('Workshop bootstrap role history is invalid');
         }
-        const data = legacy.data.data;
+        const data = bootstrap.data.data;
         return Object.freeze({
           eventId: event.eventId,
           actorPublisherId: event.actorPublisherId,
-          action: data.action === 'bootstrap_admin'
-            ? 'bootstrap' as const
-            : data.action === 'role_granted'
-              ? 'granted' as const
-              : 'revoked' as const,
+          action: 'bootstrap' as const,
           role: data.role,
           reason: null,
           beforeRoles: null,

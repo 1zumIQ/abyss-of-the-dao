@@ -593,7 +593,7 @@ Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权�
 
 Workflow 输入输出只传 `releasePublicationId`、数据库主键、哈希和小型结果元数据；图片、README、CSS 与 artifact 字节由步骤直接读取当前环境的 Neon/Blob，禁止经过 Workflow payload。Production 与 Preview 的 Workflow 只能连接各自环境的 Neon 数据库和 Blob 前缀/Store，不能凭传入 ID 跨环境读取。人工审批已在 Workflow 启动前完成，不使用 Workflow hook 承载 reviewer 决策。
 
-所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前 V1 的版本化 Zod envelope。writer 只写当前版本，同一 V1 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，未知未来版本失败关闭；reader 只显式迁移既有 V0：apply-style 二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome，以及 failure-record 的 `void` 结果。迁移值必须重新通过当前 Schema，旧形态不能继续作为新的持久化输出。
+所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前版本化 Zod envelope。writer 与 reader 只接受当前版本；同版本 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，历史、损坏和未知未来版本都失败关闭。
 
 PackageRelease 的 artifact、ReleaseDocument 与正式图片先全部写入并验证，再由串行 RegistrySnapshot publisher 将这次唯一目录 mutation 编入下一 generation 并原子切换 signed `current`。公开页面只读取该 Index，因此切换前继续展示上一代，首次发布失败的 package 继续不可见；切换成功并确认相同 generation/hash 后才把 ReleasePublication 标记为 `succeeded`。发布重试必须复用冻结的资源映射、目标 pathname 和构建配置；已存在且字节身份完全匹配的对象可以复用，不匹配对象禁止覆盖。ReleasePublication 及尝试记录以 Neon 为事实源，不能只存在于 Redis、请求内存或日志。
 
@@ -680,9 +680,9 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
 - 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入；Cloudflare provider 经 Images binding 解码与校验，历史 Vercel provider 保留 sharp 实现。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
-- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。数据库新写入只接受 `retentionPolicyVersion = 2` 且 eligibility 期限不超过 6 小时；历史 V1 行继续按原 24 小时上限读取，不允许新建或降级为旧策略。
+- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务以 `10 */2 * * *` 在每个偶数小时的 `:10 UTC` 运行；在 Blob/数据库无持续故障且无积压时，上传创建后正常处理上界约 7 小时，并以 8 小时作为含执行抖动的完成目标。数据库以 `expiresAt` 的 6 小时 CHECK 约束 eligibility；已删除的 retention policy version 不再读取或持久化。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
-- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`（Patch 1 private 交付已实施），当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
+- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；正式归档只写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
 - 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
@@ -962,7 +962,7 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease 一一绑定并有两分钟 TTL，Blob fetch 与图片规范化计算只能在 permit admission 成功后开始。过期 permit 可回收，但任何最终状态写入仍须通过原 upload-intent lease fence。
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
-用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。现有配置表与数据属于待退役实现；迁移或清理必须另行盘点和执行，文档更新本身不授权删除。
+用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。`workshop_configurations` 表已删除；保留的 `/workshop/api/configurations/**` 只返回固定退役响应，不读取配置数据。
 
 每个 profile 拥有独立的 8 MiB PostgreSQL 可变草稿逻辑配额：
 
@@ -982,7 +982,10 @@ Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接
   functions、constraint triggers 与 deferred cross-row invariants；catalog
   contract 另行盘点 owner、对象 ACL 与 default privileges。当前 SQL 不生成
   `GRANT`/`REVOKE`，不得把它描述成另一套 role policy。
-  生成并提交 Git 的 SQL migration 是不可变部署历史。禁止只在数据库控制台
+  Workshop 上线后，生成并提交 Git 的 SQL migration 是不可变部署历史。未上线阶段可以按
+  pre-launch policy 将所有 producer、consumer、migration 与固定 catalog 证据原子 rebaseline
+  为单一最终态；已存在的远端数据库必须在独立授权下按新基线重置，不能把 lineage 改写当作
+  普通 migrate。禁止只在数据库控制台
   手工改表后再反向猜测代码结构。
 - Workshop 首次公开发布前的 migration 基线收敛已获得有条件的两环境执行授权，
   详见
@@ -1068,7 +1071,7 @@ owner、ACL 和 default privileges 必须由独立安全策略核验。所有 re
 执行。精确资源、hash、operation/deployment identity 和探测结果见上述 ADR 的 Completion
 evidence。
 
-迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
+常规迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交。Workshop 上线后，后续变更采用 forward-only 的 expand/backfill/validate/contract 方式；未上线期间的 direct rebaseline 必须原子更新完整本地 lineage 与证据，并通过单独授权的远端重置落地，不能混用普通 migrate 或自动 down migration。
 
 四个 phase 的 statement ownership 固定为：
 

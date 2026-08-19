@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 
 import { ReviewBadge as Badge } from './ReviewBadge';
 
-import type { ReviewPublicationView } from '../contracts';
+import type { WorkshopPublicationStatusDataV1 } from '@/modules/publication/domain/browser-transport';
 import { formatWorkshopDate } from './format';
 
 export interface PublicationStatusProps {
-  publication: ReviewPublicationView;
+  publication: WorkshopPublicationStatusDataV1;
   children?: ReactNode;
 }
 

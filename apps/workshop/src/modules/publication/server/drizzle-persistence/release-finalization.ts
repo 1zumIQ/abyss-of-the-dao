@@ -48,8 +48,6 @@ import { publicationCanonicalIdentity } from '../canonical';
 import type {
   CompletePublicationFinalizationRecord,
   CompletePublicationFinalizationResult,
-  FinalizePublicationRecord,
-  FinalizePublicationResult,
   MaterializeReleaseRecord,
   MaterializeReleaseResult,
   PublicationCurrentEligibilityLock,
@@ -775,7 +773,7 @@ type ReleaseFinalizationContext = Readonly<{
 /** Acquires the shared package -> publication -> attempt -> object -> release -> build lock order. */
 async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
-  record: FinalizePublicationRecord,
+  record: MaterializeReleaseRecord,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
   let release: PackageReleasePrivateDataV3;
   try {
@@ -1134,78 +1132,6 @@ export async function completeFinalization(
     throw new Error('Workshop publication finalization lost a locked invariant');
   }
   return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
-}
-
-async function materializeReleasePreflight(
-  transaction: WorkshopDatabaseTransaction,
-  record: FinalizePublicationRecord,
-): Promise<PublicationPersistenceResult<FinalizePublicationResult>> {
-  const context = await lockReleaseFinalizationContext(transaction, record);
-  if (!context.ok) return context;
-  const {
-    release,
-    packages,
-    publication,
-    attempt,
-    objects,
-    existingRelease,
-    build,
-  } = context.value;
-  const sourcePackage = packages.find(({ packageRecordId }) => (
-    packageRecordId === release.sourceLineage.packageRecordId
-  ));
-  if (sourcePackage === undefined) return failure('data_integrity');
-  if (existingRelease && !sameVerifiedReleaseObjectInventory(release, objects)) {
-    return failure('data_integrity');
-  }
-  if (existingRelease && !await sameReleaseProjectionReplay(
-    transaction,
-    existingRelease,
-    release,
-    build,
-    publication,
-  )) return failure('data_integrity');
-  if (publication.status === 'succeeded') {
-    return existingRelease && attempt.status === 'succeeded'
-      ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
-      : failure('data_integrity');
-  }
-  if (sourcePackage.deletedAt !== null) {
-    return failure('state_conflict');
-  }
-  if (
-    !exactFence(publication, record.fence)
-    || !await hasLiveFence(transaction, record.fence)
-    || attempt.status !== 'running'
-    || attempt.generation !== record.fence.generation
-    || attempt.workflowRunId !== record.fence.workflowRunId
-    || publication.plannedReleaseId !== release.releaseId
-    || objects.length === 0
-    || objects.some(({ status }) => status !== 'verified')
-  ) return failure('fence_lost');
-  return success(Object.freeze({ releaseId: release.releaseId, changed: false }));
-}
-
-/** Temporary pre-Registry compatibility path; keep the old all-or-nothing contract. */
-export async function finalize(
-  transaction: WorkshopDatabaseTransaction,
-  record: FinalizePublicationRecord,
-): Promise<PublicationPersistenceResult<FinalizePublicationResult>> {
-  const preflight = await materializeReleasePreflight(transaction, record);
-  if (!preflight.ok) return preflight;
-  const materialized = await materializeRelease(transaction, record);
-  if (!materialized.ok) return materialized;
-  const completed = await completeFinalization(transaction, record);
-  if (!completed.ok) {
-    if (materialized.value.changed) {
-      throw new Error('Workshop publication compatibility finalization must roll back');
-    }
-    return completed;
-  }
-  return success(Object.freeze({
-    releaseId: completed.value.releaseId,
-    changed: materialized.value.changed || completed.value.changed,
-  }));
 }
 
 export async function recordFailure(

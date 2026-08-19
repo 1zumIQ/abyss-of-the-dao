@@ -72,25 +72,6 @@ describe('Workshop Preview Registry maintenance relay', () => {
     }));
   });
 
-  it('migrates a historical Preview V1 response before projection', async () => {
-    const relay = createWorkshopPreviewRegistryMaintenanceRelay({
-      environment,
-      fetchImplementation: async () => jsonResponse({
-        schemaVersion: 1,
-        data: {
-          environment: 'preview',
-          local: {
-            initialDrain: { succeededCount: 0, recoveredCount: 0 },
-            action: { kind: 'none', reason: 'descriptor_fresh' },
-          },
-          relayedPreview: null,
-        },
-      }),
-    });
-
-    await expect(relay()).resolves.toEqual(execution);
-  });
-
   it.each([
     {
       schemaVersion: 3,

@@ -217,11 +217,6 @@ export const publicationObjectLedgerDataSchemaV1 = z.discriminatedUnion('status'
   }
 });
 
-export const publicationObjectLedgerEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  publicationObjectLedgerDataSchemaV1,
-);
-
 export const publicationPublicObjectDestinationSchemaV2 = z.strictObject({
   store: z.literal('public'),
   url: publicationObjectUrlSchema,
@@ -383,11 +378,6 @@ export const publicationObjectLedgerDataSchemaV2 = z.discriminatedUnion('status'
   }
 });
 
-/**
- * V2 readers retain historical public artifact ledgers so cleanup and
- * migration can use the durable object identity. New writers are stricter:
- * assets remain public while every newly planned artifact is private.
- */
 export const publicationObjectLedgerCurrentDataSchemaV2 =
   publicationObjectLedgerDataSchemaV2.superRefine((ledger, context) => {
     if (ledger.object.kind === 'artifact' && ledger.store !== 'private') {
@@ -411,44 +401,11 @@ export const publicationObjectLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
   publicationObjectLedgerCurrentDataSchemaV2,
 );
 
-function migratePublicationObjectLedgerV1(
-  ledger: z.infer<typeof publicationObjectLedgerDataSchemaV1>,
-): z.infer<typeof publicationObjectLedgerDataSchemaV2> {
-  const { publicStoreIdentity, destination, ...shared } = ledger;
-  return publicationObjectLedgerDataSchemaV2.parse({
-    ...shared,
-    store: 'public',
-    storeIdentity: publicStoreIdentity,
-    destination: destination === null
-      ? null
-      : { ...destination, store: 'public' },
-  });
-}
-
-const publicationObjectLedgerReadCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PublicationObjectLedgerSchemaVersion,
-  dataSchema: publicationObjectLedgerDataSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    publicationObjectLedgerEnvelopeSchemaV1,
-    publicationObjectLedgerEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migratePublicationObjectLedgerV1(persisted.data)
-    : persisted.data,
-});
-
-const publicationObjectLedgerWriterCodec = createVersionedEnvelopeCodec({
+export const publicationObjectLedgerCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationObjectLedgerSchemaVersion,
   dataSchema: publicationObjectLedgerCurrentDataSchemaV2,
   persistedSchema: publicationObjectLedgerEnvelopeSchemaV2,
   migrate: (persisted) => persisted.data,
-});
-
-export const publicationObjectLedgerCodec = Object.freeze({
-  ...publicationObjectLedgerReadCodec,
-  currentSchema: publicationObjectLedgerWriterCodec.currentSchema,
-  encode: publicationObjectLedgerWriterCodec.encode,
-  encodeJson: publicationObjectLedgerWriterCodec.encodeJson,
 });
 
 export type PublicationAssetObjectDescriptorV1 = z.infer<
@@ -462,13 +419,6 @@ export type PublicationObjectDescriptorV1 = z.infer<
 >;
 export type PublicationObjectDestinationV1 = z.infer<
   typeof publicationObjectDestinationSchemaV1
->;
-export type PublicationObjectLedgerDataV1 = z.infer<
-  typeof publicationObjectLedgerDataSchemaV1
->;
-export type VerifiedPublicationObjectLedgerDataV1 = Extract<
-  PublicationObjectLedgerDataV1,
-  { status: 'verified' }
 >;
 export type PublicationObjectDestinationV2 = z.infer<
   typeof publicationObjectDestinationSchemaV2

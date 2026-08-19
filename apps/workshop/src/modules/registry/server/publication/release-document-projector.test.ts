@@ -349,7 +349,7 @@ const content = contentFixture();
 const submissionEnvelope = Object.freeze({ schemaVersion: 1, data: content });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
-  schemaVersion: 1,
+  schemaVersion: 2,
   data: { cardManifests: [], packages: [] },
 });
 const approvalCatalogHash = canonicalIdentity(approvalCatalog).hash;

@@ -3,6 +3,7 @@ CREATE TYPE "public"."workshop_blob_cleanup_object_kind" AS ENUM('asset', 'artif
 CREATE TYPE "public"."workshop_blob_cleanup_run_status" AS ENUM('active', 'terminal');--> statement-breakpoint
 CREATE TYPE "public"."workshop_blob_cleanup_status" AS ENUM('waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded');--> statement-breakpoint
 CREATE TYPE "public"."workshop_blob_environment" AS ENUM('preview', 'production');--> statement-breakpoint
+CREATE TYPE "public"."workshop_cleanup_outbox_topic" AS ENUM('asset_expiry', 'asset_gc', 'publication_cleanup');--> statement-breakpoint
 CREATE TYPE "public"."workshop_image_upload_intent_state" AS ENUM('reserved', 'uploaded', 'processing', 'ready', 'attached', 'failed', 'expired');--> statement-breakpoint
 CREATE TYPE "public"."workshop_package_release_entry_kind" AS ENUM('worldbook', 'character', 'regex');--> statement-breakpoint
 CREATE TYPE "public"."workshop_package_release_entry_order_group" AS ENUM('worldbook', 'regex');--> statement-breakpoint
@@ -29,33 +30,11 @@ CREATE TYPE "public"."workshop_validation_severity" AS ENUM('error', 'warning', 
 CREATE TYPE "public"."workshop_work_item_status" AS ENUM('draft', 'submitted', 'awaiting_review', 'rejected', 'approved', 'publishing', 'publish_failed', 'published');--> statement-breakpoint
 CREATE SEQUENCE "public"."workshop_registry_generation_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
--- Structural CHECK constraints below depend on these immutable domain helpers.
-CREATE OR REPLACE FUNCTION public.workshop_utf16_length(value text)
- RETURNS integer
- LANGUAGE plpgsql
- IMMUTABLE PARALLEL SAFE STRICT
- SET search_path TO pg_catalog, public, pg_temp
-AS $function$
-DECLARE
-	character_index integer;
-	code_point integer;
-	result integer := char_length("value");
-BEGIN
-	FOR character_index IN 1..char_length("value") LOOP
-		code_point := ascii(substr("value", character_index, 1));
-		IF code_point > 65535 THEN
-			result := result + 1;
-		END IF;
-	END LOOP;
-	RETURN result;
-END;
-$function$;
---> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_try_public_display_name(value text)
  RETURNS text
  LANGUAGE plpgsql
  IMMUTABLE PARALLEL SAFE STRICT
- SET search_path TO pg_catalog, public, pg_temp
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
 	character_index integer;
@@ -83,6 +62,27 @@ BEGIN
 		RETURN NULL;
 	END IF;
 	RETURN projected;
+END;
+$function$;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_utf16_length(value text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ IMMUTABLE PARALLEL SAFE STRICT
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+	character_index integer;
+	code_point integer;
+	result integer := char_length("value");
+BEGIN
+	FOR character_index IN 1..char_length("value") LOOP
+		code_point := ascii(substr("value", character_index, 1));
+		IF code_point > 65535 THEN
+			result := result + 1;
+		END IF;
+	END LOOP;
+	RETURN result;
 END;
 $function$;
 --> statement-breakpoint
@@ -466,10 +466,7 @@ CREATE TABLE "workshop_private_image_objects" (
         (("workshop_private_image_objects"."reference_count" = 0) = ("workshop_private_image_objects"."unreferenced_at" is not null))
       ))
       and ("workshop_private_image_objects"."state" = 'active' or "workshop_private_image_objects"."reference_count" = 0)
-      and ("workshop_private_image_objects"."mutable_reference_count" = 0 or "workshop_private_image_objects"."quota_released_at" is null)
-      and ("workshop_private_image_objects"."reference_count" = 0
-        or "workshop_private_image_objects"."mutable_reference_count" > 0
-        or "workshop_private_image_objects"."quota_released_at" is not null)),
+      and ("workshop_private_image_objects"."mutable_reference_count" = 0 or "workshop_private_image_objects"."quota_released_at" is null)),
 	CONSTRAINT "workshop_private_images_deletion_shape" CHECK ((("workshop_private_image_objects"."state" in ('pending_delete', 'deleted', 'abandoning', 'abandoned'))
         = ("workshop_private_image_objects"."pending_delete_at" is not null))
       and (("workshop_private_image_objects"."state" in ('deleted', 'abandoned'))
@@ -528,6 +525,23 @@ CREATE TABLE "workshop_private_image_objects" (
         or "workshop_private_image_objects"."deleted_at" >= coalesce("workshop_private_image_objects"."pending_delete_at", "workshop_private_image_objects"."created_at"))
       and ("workshop_private_image_objects"."reconciled_at" is null
         or "workshop_private_image_objects"."reconciled_at" >= "workshop_private_image_objects"."reconcile_until_at"))
+);
+--> statement-breakpoint
+CREATE TABLE "workshop_cleanup_outbox" (
+	"outbox_id" uuid PRIMARY KEY NOT NULL,
+	"topic" "workshop_cleanup_outbox_topic" NOT NULL,
+	"aggregate_id" uuid NOT NULL,
+	"payload" jsonb NOT NULL,
+	"available_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_cleanup_outbox_aggregate_unique" UNIQUE("topic","aggregate_id"),
+	CONSTRAINT "workshop_cleanup_outbox_id_v7" CHECK ("workshop_cleanup_outbox"."outbox_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+	CONSTRAINT "workshop_cleanup_outbox_aggregate_id_v7" CHECK ("workshop_cleanup_outbox"."aggregate_id"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+	CONSTRAINT "workshop_cleanup_outbox_payload_envelope" CHECK ((
+    jsonb_typeof("workshop_cleanup_outbox"."payload") = 'object'
+    and jsonb_typeof("workshop_cleanup_outbox"."payload" -> 'schemaVersion') = 'number'
+    and jsonb_typeof("workshop_cleanup_outbox"."payload" -> 'data') = 'object'
+  ) is true)
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_package_asset_identities" (
@@ -594,14 +608,15 @@ CREATE TABLE "workshop_packages" (
 --> statement-breakpoint
 CREATE TABLE "workshop_profile_usage" (
 	"profile_id" uuid PRIMARY KEY NOT NULL,
-	"mutable_draft_bytes" bigint DEFAULT 0 NOT NULL,
-	"private_blob_bytes" bigint DEFAULT 0 NOT NULL,
+	"unpublished_content_bytes" bigint DEFAULT 0 NOT NULL,
+	"unpublished_private_blob_bytes" bigint DEFAULT 0 NOT NULL,
 	"private_blob_reserved_bytes" bigint DEFAULT 0 NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "workshop_profile_usage_mutable_draft_bytes_range" CHECK ("workshop_profile_usage"."mutable_draft_bytes" between 0 and 8388608),
-	CONSTRAINT "workshop_profile_usage_private_blob_bytes_range" CHECK ("workshop_profile_usage"."private_blob_bytes" between 0 and 134217728),
 	CONSTRAINT "workshop_profile_usage_private_blob_reserved_bytes_range" CHECK ("workshop_profile_usage"."private_blob_reserved_bytes" between 0 and 134217728),
-	CONSTRAINT "workshop_profile_usage_private_blob_total_range" CHECK ("workshop_profile_usage"."private_blob_bytes" + "workshop_profile_usage"."private_blob_reserved_bytes" <= 134217728)
+	CONSTRAINT "workshop_profile_usage_unpublished_content_bytes_range" CHECK ("workshop_profile_usage"."unpublished_content_bytes" between 0 and 8388608),
+	CONSTRAINT "workshop_profile_usage_unpublished_private_blob_bytes_range" CHECK ("workshop_profile_usage"."unpublished_private_blob_bytes" between 0 and 134217728),
+	CONSTRAINT "workshop_profile_usage_private_blob_total_range" CHECK ("workshop_profile_usage"."unpublished_private_blob_bytes"
+      + "workshop_profile_usage"."private_blob_reserved_bytes" <= 134217728)
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_publisher_profiles" (
@@ -1385,7 +1400,7 @@ CREATE TABLE "workshop_release_publications" (
       and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,schemaVersion}')
         = 'number'
       and jsonb_typeof("workshop_release_publications"."input_envelope" #> '{data,approvalCatalog,data}') = 'object'
-      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalog,schemaVersion}' in ('1', '2')
+      and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalog,schemaVersion}' = '2'
       and "workshop_release_publications"."input_envelope" #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and "workshop_release_publications"."planned_release_id" is not null
       and "workshop_release_publications"."input_envelope" #>> '{data,plannedReleaseId}'
@@ -1432,6 +1447,28 @@ CREATE TABLE "workshop_release_publications" (
         or "workshop_release_publications"."object_plan_sealed_at" is not null)),
 	CONSTRAINT "workshop_release_publications_timestamps" CHECK ("workshop_release_publications"."updated_at" >= "workshop_release_publications"."created_at"),
 	CONSTRAINT "workshop_release_publications_version_format" CHECK ("workshop_release_publications"."version" ~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
+);
+--> statement-breakpoint
+CREATE TABLE "workshop_unpublished_private_image_allocations" (
+	"package_record_id" uuid NOT NULL,
+	"private_object_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_unpublished_private_image_allocations_pk" PRIMARY KEY("package_record_id","private_object_id"),
+	CONSTRAINT "workshop_unpublished_private_image_allocations_object_unique" UNIQUE("private_object_id")
+);
+--> statement-breakpoint
+CREATE TABLE "workshop_unpublished_quota_allocations" (
+	"package_record_id" uuid PRIMARY KEY NOT NULL,
+	"work_item_id" uuid NOT NULL,
+	"content_owner_profile_id" uuid,
+	"content_bytes" bigint DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "workshop_unpublished_quota_allocations_work_item_unique" UNIQUE("work_item_id"),
+	CONSTRAINT "workshop_unpublished_quota_allocations_package_work_item_unique" UNIQUE("package_record_id","work_item_id"),
+	CONSTRAINT "workshop_unpublished_quota_allocations_content_bytes_range" CHECK ("workshop_unpublished_quota_allocations"."content_bytes" between 0 and 9007199254740991),
+	CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_shape" CHECK (("workshop_unpublished_quota_allocations"."content_owner_profile_id" is null) = ("workshop_unpublished_quota_allocations"."content_bytes" = 0)),
+	CONSTRAINT "workshop_unpublished_quota_allocations_timestamp_order" CHECK ("workshop_unpublished_quota_allocations"."updated_at" >= "workshop_unpublished_quota_allocations"."created_at")
 );
 --> statement-breakpoint
 CREATE TABLE "workshop_package_release_registry_states" (
@@ -2182,7 +2219,7 @@ CREATE TABLE "workshop_validation_snapshots" (
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog}') = 'object'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,schemaVersion}')
         = 'number'
-      and "workshop_validation_snapshots"."content_envelope" #>> '{data,trustedCatalog,schemaVersion}' in ('1', '2')
+      and "workshop_validation_snapshots"."content_envelope" #>> '{data,trustedCatalog,schemaVersion}' = '2'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,trustedCatalog,data}') = 'object'
       and jsonb_typeof("workshop_validation_snapshots"."content_envelope" #> '{data,assetSources}') = 'object'
     ) is true),
@@ -2253,6 +2290,11 @@ ALTER TABLE "workshop_release_publication_objects" ADD CONSTRAINT "workshop_rele
 ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_approved_decision_fk" FOREIGN KEY ("approval_decision_id","decision_outcome","submission_id","package_record_id") REFERENCES "public"."workshop_review_decisions"("decision_id","outcome","submission_id","package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_submission_fk" FOREIGN KEY ("submission_id","package_record_id","version") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id","version") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_release_publications" ADD CONSTRAINT "workshop_release_publications_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_quota_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_unpublished_quota_allocations"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_private_image_allocations" ADD CONSTRAINT "workshop_unpublished_private_image_allocations_object_fk" FOREIGN KEY ("package_record_id","private_object_id") REFERENCES "public"."workshop_private_image_objects"("package_record_id","private_object_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_package_fk" FOREIGN KEY ("package_record_id") REFERENCES "public"."workshop_packages"("package_record_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_workflow_fk" FOREIGN KEY ("package_record_id","work_item_id") REFERENCES "public"."workshop_package_version_workflows"("package_record_id","work_item_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "workshop_unpublished_quota_allocations" ADD CONSTRAINT "workshop_unpublished_quota_allocations_content_owner_fk" FOREIGN KEY ("content_owner_profile_id") REFERENCES "public"."workshop_publisher_profiles"("profile_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_release_fk" FOREIGN KEY ("package_record_id","release_id") REFERENCES "public"."workshop_package_releases"("package_record_id","release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_document_fk" FOREIGN KEY ("release_document_object_id","release_id") REFERENCES "public"."workshop_registry_objects"("object_id","planned_release_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "workshop_package_release_registry_states" ADD CONSTRAINT "workshop_package_release_registry_states_snapshot_fk" FOREIGN KEY ("first_visible_snapshot_id","first_visible_generation") REFERENCES "public"."workshop_registry_snapshots"("snapshot_id","generation") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -2309,6 +2351,7 @@ CREATE INDEX "workshop_private_images_owner_state_idx" ON "workshop_private_imag
 CREATE INDEX "workshop_private_images_gc_idx" ON "workshop_private_image_objects" USING btree ("unreferenced_at") WHERE "workshop_private_image_objects"."state" = 'active' and "workshop_private_image_objects"."reference_count" = 0;--> statement-breakpoint
 CREATE INDEX "workshop_private_images_delete_lease_idx" ON "workshop_private_image_objects" USING btree ("delete_next_attempt_at","delete_lease_expires_at") WHERE "workshop_private_image_objects"."state" in ('pending_delete', 'abandoning')
       or ("workshop_private_image_objects"."state" = 'abandoned' and "workshop_private_image_objects"."reconciled_at" is null);--> statement-breakpoint
+CREATE INDEX "workshop_cleanup_outbox_pending_idx" ON "workshop_cleanup_outbox" USING btree ("topic","created_at","outbox_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_packages_package_id_unique" ON "workshop_packages" USING btree ("package_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_packages_mod_owner_slug_unique" ON "workshop_packages" USING btree ("owner_profile_id","slug") WHERE "workshop_packages"."type" = 'mod';--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_packages_dlc_slug_unique" ON "workshop_packages" USING btree ("slug") WHERE "workshop_packages"."type" = 'dlc';--> statement-breakpoint
@@ -2343,6 +2386,8 @@ CREATE UNIQUE INDEX "workshop_release_publication_objects_blob_unique" ON "works
 CREATE UNIQUE INDEX "workshop_release_publication_objects_asset_sha_unique" ON "workshop_release_publication_objects" USING btree ("release_publication_id","sha256") WHERE "workshop_release_publication_objects"."kind" = 'asset';--> statement-breakpoint
 CREATE INDEX "workshop_release_publication_objects_status_idx" ON "workshop_release_publication_objects" USING btree ("release_publication_id","status");--> statement-breakpoint
 CREATE INDEX "workshop_release_publications_status_created_idx" ON "workshop_release_publications" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_private_image_allocations_package_idx" ON "workshop_unpublished_private_image_allocations" USING btree ("package_record_id");--> statement-breakpoint
+CREATE INDEX "workshop_unpublished_quota_allocations_owner_idx" ON "workshop_unpublished_quota_allocations" USING btree ("content_owner_profile_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_registry_objects_release_unique" ON "workshop_registry_objects" USING btree ("environment","planned_release_id") WHERE "workshop_registry_objects"."kind" = 'release_document';--> statement-breakpoint
 CREATE INDEX "workshop_registry_objects_pending_idx" ON "workshop_registry_objects" USING btree ("environment","status","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "workshop_registry_requests_running_unique" ON "workshop_registry_publication_requests" USING btree ("trust_domain") WHERE "workshop_registry_publication_requests"."status" = 'running';--> statement-breakpoint

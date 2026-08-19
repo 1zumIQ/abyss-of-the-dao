@@ -245,16 +245,6 @@ export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   ]),
 ]);
 
-const workerAnalysisReasonSchemaV1 = z.enum([
-  'initializing',
-  'pending-card-context',
-  'solver-not-implemented',
-  'unsupported-card',
-  'snapshot-expired',
-  'check-incomplete',
-  'ended-reload-required',
-]);
-
 const workerTransitionSchemaV1 = z.enum([
   'registry-ready',
   'first-card-merged',
@@ -317,11 +307,6 @@ const workerReleaseDocumentFetchResourceSchemaV1 = z.object({
 });
 
 const workshopPreviewWorkerViewStateBaseSchema = z.object({
-  analysis: z.object({
-    status: z.enum(['checking', 'no-verdict']),
-    verdict: z.null(),
-    reason: workerAnalysisReasonSchemaV1,
-  }),
   readOnly: z.boolean(),
   card: workerCardSummarySchemaV1.nullable(),
   installedReleases: z.array(workerInstalledReleaseSummarySchemaV1)
@@ -360,7 +345,7 @@ const workerAnalysisSchema = z.discriminatedUnion('status', [
 ]);
 
 export const workshopPreviewWorkerCurrentViewStateSchema =
-  workshopPreviewWorkerViewStateBaseSchema.omit({ analysis: true }).extend({
+  workshopPreviewWorkerViewStateBaseSchema.extend({
     analysis: workerAnalysisSchema,
     projection: localPreviewProjectionSchemaV1,
   });

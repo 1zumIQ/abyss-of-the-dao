@@ -312,27 +312,6 @@ describe('release publication durable orchestration', () => {
     expect(maximumActive).toBe(PUBLICATION_ASSET_WORK_CONCURRENCY);
   });
 
-  it('migrates historical V0 core outcomes without mutating their durable identity', async () => {
-    const legacyOutcomes = structuredClone(completedOutcomes);
-    mockRegisterStep.mockResolvedValue(legacyOutcomes.claim);
-    mockPlanStep.mockResolvedValue(legacyOutcomes.plan);
-    mockAssetsStep.mockResolvedValue(legacyOutcomes.assets);
-    mockArtifactStep.mockResolvedValue(legacyOutcomes.artifact);
-
-    await expect(releasePublicationWorkflow(
-      publicationWorkflowInputCodec.encode(input),
-    )).resolves.toEqual(publicationWorkflowResultCodec.encode({
-      status: 'succeeded',
-      releaseId,
-      changed: true,
-      assetObjectCount: 2,
-      verifiedAssetCount: 2,
-      artifactSha256,
-      artifactByteLength: 512,
-    }));
-    expect(legacyOutcomes).toEqual(completedOutcomes);
-  });
-
   it.each([
     ['claim', mockRegisterStep, completedOutcomes.claim, mockPlanStep],
     ['plan', mockPlanStep, completedOutcomes.plan, mockAssetWorkStep],
@@ -372,12 +351,11 @@ describe('release publication durable orchestration', () => {
     expect(mockRecordFailureStep).not.toHaveBeenCalled();
   });
 
-  it('records a decoded failure through one current envelope and accepts a V0 void ack', async () => {
+  it('records a decoded core failure through current envelopes', async () => {
     mockPlanStep.mockResolvedValue(publicationWorkflowPlanStepOutputCodec.encode({
       status: 'failed',
       failure: safeFailure,
     }));
-    mockRecordFailureStep.mockResolvedValue(undefined);
 
     await expect(releasePublicationWorkflow(
       publicationWorkflowInputCodec.encode(input),

@@ -117,13 +117,10 @@ export type WorkshopProfilePersistence<Transaction> = Readonly<{
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
   ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
   /**
-   * Compatibility name for existing callers that compose authenticated GETs.
-   * The callback runs in a repeatable-read, read-only transaction and never
-   * retains a profile lock. A miss returns null without creating profile or
-   * usage rows. The callback may receive a banned actor so the consuming query
-   * can apply its exact capability policy.
+   * Runs an authenticated read in a repeatable-read transaction, then applies
+   * bounded identity observation maintenance after that read completes.
    */
-  withExistingProfile: <Result>(
+  withMaintainedProfile: <Result>(
     lookup: WorkshopProfileLookup,
     callback: WorkshopExistingProfileCallback<Transaction, Result>,
   ) => Promise<WorkshopExistingProfileOutcome<Result> | null>;

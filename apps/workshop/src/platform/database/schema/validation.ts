@@ -156,7 +156,7 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
       and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog}') = 'object'
       and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog,schemaVersion}')
         = 'number'
-      and ${table.contentEnvelope} #>> '{data,trustedCatalog,schemaVersion}' in ('1', '2')
+      and ${table.contentEnvelope} #>> '{data,trustedCatalog,schemaVersion}' = '2'
       and jsonb_typeof(${table.contentEnvelope} #> '{data,trustedCatalog,data}') = 'object'
       and jsonb_typeof(${table.contentEnvelope} #> '{data,assetSources}') = 'object'
     ) is true`,

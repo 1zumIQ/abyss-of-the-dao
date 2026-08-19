@@ -22,15 +22,7 @@ function getWorkshopMaterializedRegistryRequestService(): WorkshopRegistryRouteS
       loadSnapshot: runtime.loadSnapshot,
       fetchReleaseDocumentBytes: runtime.fetchReleaseDocumentBytes,
     });
-    requestService = createWorkshopRegistryRequestService({
-      ...materialized,
-      // The artifact route has its own materialized redirect handler. Keeping
-      // this unreachable port fail-closed prevents a legacy Neon fallback from
-      // returning to the generic compatibility composition.
-      async getArtifactRedirect() {
-        throw new TypeError('Artifact redirects use the dedicated materialized handler');
-      },
-    });
+    requestService = createWorkshopRegistryRequestService(materialized);
   }
   return requestService;
 }

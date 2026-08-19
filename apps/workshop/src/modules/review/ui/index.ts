@@ -2,7 +2,6 @@
 
 import './review.css';
 
-export * from './contracts';
 export * from './display';
 export * from './review-claim-visibility';
 export * from './review-queue';

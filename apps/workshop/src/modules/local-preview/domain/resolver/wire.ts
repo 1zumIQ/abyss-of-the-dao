@@ -237,10 +237,3 @@ export type LocalPreviewSolverMetricsV1 = z.infer<typeof solverMetricsSchemaV1>;
 export function decodeLocalPreviewSolverOutputV1(input: unknown): LocalPreviewSolverOutputV1 {
   return localPreviewSolverOutputSchemaV1.parse(input);
 }
-
-/** V1 is the first solver-wire lineage, so migration is intentionally identity-only. */
-export function migrateLocalPreviewSolverOutputV1ToCurrent(
-  input: LocalPreviewSolverOutputV1,
-): LocalPreviewSolverOutputV1 {
-  return localPreviewSolverOutputSchemaV1.parse(input);
-}

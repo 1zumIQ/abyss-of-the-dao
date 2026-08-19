@@ -30,37 +30,19 @@ function availablePackage(): TrustedCatalogSnapshotDataV2['packages'][number] {
 }
 
 describe('Dymod dependency and conflict target closure', () => {
-  it('migrates V1 verification contexts and rejects unknown future versions', () => {
+  it('accepts only current verification contexts and rejects malformed versions', () => {
     const fixture = createDymodTestBuild();
-    const legacy = {
+    expect(decodeDymodArchiveVerificationContext(
+      fixture.options.verificationContext,
+    )).toEqual(fixture.options.verificationContext);
+    expect(() => decodeDymodArchiveVerificationContext({
       ...fixture.options.verificationContext,
       schemaVersion: 1,
-      trustedCatalog: {
-        ...fixture.options.verificationContext.trustedCatalog,
-        packages: [{
-          availability: 'available',
-          id: knownPackageId,
-          type: 'dlc',
-          releases: [{
-            version: '1.0.0',
-            artifactSha256: 'b'.repeat(64),
-            blobIds: [],
-            dependencies: { 'daoyuan.core': '^5.2.0' },
-            conflicts: {},
-            entries: [],
-          }],
-        }],
-      },
-    };
-
-    expect(decodeDymodArchiveVerificationContext(legacy)).toMatchObject({
-      schemaVersion: 2,
-      trustedCatalog: {
-        packages: [{
-          releases: [{ availability: 'available', version: '1.0.0' }],
-        }],
-      },
-    });
+    })).toThrow();
+    expect(() => decodeDymodArchiveVerificationContext({
+      ...fixture.options.verificationContext,
+      trustedCatalog: { packages: [] },
+    })).toThrow();
     expect(() => decodeDymodArchiveVerificationContext({
       ...fixture.options.verificationContext,
       schemaVersion: 3,

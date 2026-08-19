@@ -30,9 +30,8 @@ import {
 } from '@/modules/validation/server';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
-  decodeTrustedCatalogSnapshotData,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@/modules/resolution/domain';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
@@ -192,7 +191,7 @@ function createValidationFixtureDraft() {
 }
 
 function createTrustedCatalogFixture() {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -415,7 +414,7 @@ async function insertRejectedSubmissionEvidence(input: Readonly<{
     schemaVersion: 1,
     data: {
       catalogHash: input.contentHash,
-      trustedCatalog: { schemaVersion: 1, data: {} },
+      trustedCatalog: { schemaVersion: 2, data: {} },
       assetSources: {},
     },
   };
@@ -878,7 +877,7 @@ describe('Workshop authoring private read models', () => {
           schemaVersion: 1,
           data: {
             catalogHash: 'a'.repeat(64),
-            trustedCatalog: { schemaVersion: 1, data: {} },
+            trustedCatalog: { schemaVersion: 2, data: {} },
             assetSources: {},
           },
         }),
@@ -1025,9 +1024,7 @@ describe('Workshop authoring private read models', () => {
       },
     });
     const encoded = encodeAuthoringDraftForStorage(draft);
-    const trustedCatalog = trustedCatalogSnapshotCodec.encode(
-      decodeTrustedCatalogSnapshotData(createTrustedCatalogFixture()),
-    );
+    const trustedCatalog = trustedCatalogSnapshotCodec.encode(createTrustedCatalogFixture());
     const snapshot = validationSnapshotDataSchemaV1.parse({
       packageRecordId: ids.package,
       packageId: `mod:${ownerPublisherId}.snow`,

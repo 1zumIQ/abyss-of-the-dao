@@ -7,7 +7,6 @@ import {
   getReviewSubmissionCommandSchemaV1,
   listReviewQueueQuerySchemaV1,
   rejectSubmissionCommandSchemaV1,
-  releasePublicationInputCodec,
   releasePublicationStatusSchema,
   reviewClaimAuditCodec,
   reviewDecisionDetailsCodec,
@@ -166,25 +165,6 @@ describe('Workshop review V1 contracts', () => {
         reason: 'Needs revision.',
         feedback: [feedback, feedback],
       },
-    }).success).toBe(false);
-  });
-
-  it('freezes the complete release publication lineage in a migratable envelope', () => {
-    const encoded = releasePublicationInputCodec.encode({
-      releasePublicationId: ids.publicationId,
-      approvalDecisionId: ids.decisionId,
-      ...lineage,
-    });
-
-    expect(releasePublicationInputCodec.decode(encoded)).toEqual(encoded);
-    expect(releasePublicationInputCodec.decode({
-      ...encoded,
-      extension: true,
-      data: { ...encoded.data, extension: true },
-    })).toEqual(encoded);
-    expect(releasePublicationInputCodec.safeDecode({
-      schemaVersion: 2,
-      data: encoded.data,
     }).success).toBe(false);
   });
 

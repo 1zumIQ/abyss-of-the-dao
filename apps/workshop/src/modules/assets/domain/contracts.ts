@@ -38,9 +38,6 @@ export const WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION =
   'sharp-static-webp-v1' as const;
 export const WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION =
   'sharp-static-cover-webp-v1' as const;
-/** @deprecated Prefer the purpose-specific normalizer version constants. */
-export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
 export const WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE = 'image/webp' as const;
 export const WORKSHOP_COVER_ASSET_PATH = 'assets/cover.webp' as const;
 
@@ -61,9 +58,6 @@ export const WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS = Object.freeze({
     lossless: true,
   }),
 });
-/** @deprecated Prefer the purpose-specific normalizer options constants. */
-export const WORKSHOP_IMAGE_NORMALIZER_OPTIONS =
-  WORKSHOP_ASSET_IMAGE_NORMALIZER_OPTIONS;
 
 export const WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS = Object.freeze({
   autoOrient: true,

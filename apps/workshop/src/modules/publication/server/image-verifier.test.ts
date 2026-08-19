@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 
@@ -29,7 +29,7 @@ async function fixture(): Promise<Readonly<{
   return {
     bytes,
     metadata: {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
@@ -61,7 +61,7 @@ describe('publication image verifier', () => {
     const corrupt = Buffer.from('not a webp');
     const sha256 = createHash('sha256').update(corrupt).digest('hex');
     await expect(verifyNormalizedPublicationImage(corrupt, {
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',

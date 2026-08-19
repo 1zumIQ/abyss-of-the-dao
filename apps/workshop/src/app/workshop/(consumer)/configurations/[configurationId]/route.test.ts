@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { GET } from './route';
+import { isWorkshopConfigurationPath } from '@/modules/local-preview/ui/panel';
 
-describe('legacy Workshop configuration route', () => {
-  it('returns a temporary HTTP redirect with an exact Location', async () => {
-    const response = GET();
-
-    expect(response.status).toBe(307);
-    expect(response.headers.get('location'))
-      .toBe('/workshop/configurations');
-    await expect(response.text()).resolves.toBe('');
+describe('Workshop configuration route identity', () => {
+  it('recognizes only the current local-preview route', () => {
+    expect(isWorkshopConfigurationPath('/workshop/configurations')).toBe(true);
+    expect(isWorkshopConfigurationPath('/workshop/configurations/retired-bookmark'))
+      .toBe(false);
   });
 });

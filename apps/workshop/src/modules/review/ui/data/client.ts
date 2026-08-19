@@ -16,12 +16,10 @@ import {
   requestWorkshopData,
 } from '@/modules/client-data';
 import {
-  reviewPublicationViewSchema,
-  type ReviewPublicationView,
-} from '@/modules/review/ui';
-import {
+  workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
-} from '@/modules/review/ui/publication-http';
+  type WorkshopPublicationStatusDataV1,
+} from '@/modules/publication/domain/browser-transport';
 import {
   reviewPublicationApiPath,
   reviewQueueApiPath,
@@ -69,10 +67,10 @@ export async function getReviewSubmissionSection(
 
 export async function getReviewPublication(
   releasePublicationId: string,
-): Promise<ReviewPublicationView> {
+): Promise<WorkshopPublicationStatusDataV1> {
   const response = await requestWorkshopData(
     reviewPublicationApiPath(releasePublicationId),
     workshopPublicationStatusResponseSchemaV1,
   );
-  return reviewPublicationViewSchema.parse(response.data);
+  return workshopPublicationStatusDataSchemaV1.parse(response.data);
 }

@@ -28,7 +28,6 @@ import {
 import { submissionContentCodec } from '@/modules/validation/domain';
 
 import type {
-  WorkshopRegistryArtifactRead,
   WorkshopRegistryExactReleaseRead,
   WorkshopRegistryPackageReleaseSummaryRead,
   WorkshopRegistryPersistence,
@@ -183,7 +182,6 @@ function exactReleaseFixture(
   releaseId = releaseIdV10,
 ): Readonly<{
   exact: WorkshopRegistryExactReleaseRead;
-  artifact: WorkshopRegistryArtifactRead;
 }> {
   const summary = releaseSnapshot(version, releaseId);
   const content = releaseContent(version);
@@ -229,7 +227,7 @@ function exactReleaseFixture(
   });
   const snapshotEnvelopeHash = sha256(requireCanonicalJson(snapshotEnvelope));
   const approvalCatalog = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: { cardManifests: [], packages: [] },
   };
   const buildPlan = publicationBuildPlanCodec.encode({
@@ -322,22 +320,6 @@ function exactReleaseFixture(
   };
   return {
     exact,
-    artifact: {
-      packageRecordId,
-      packageId,
-      version,
-      buildEnvelope,
-      buildHash,
-      signingKeyId,
-      store: 'private',
-      storeIdentity: 'workshop-preview-blob-private',
-      pathname: artifactPathname,
-      url: artifactUrl,
-      downloadUrl: null,
-      sha256: artifactSha256,
-      byteLength: artifactByteLength,
-      contentType: 'application/octet-stream',
-    },
   };
 }
 
@@ -351,7 +333,6 @@ type MutableState = {
   targetDependencyNodes: WorkshopRegistryTargetDependencyNodeRead[];
   targetSearchInputs: WorkshopRegistryTargetSearchReadInput[];
   targetDependencyReadInputs: string[][];
-  artifact: WorkshopRegistryArtifactRead | null;
 };
 
 function createHarness(
@@ -369,7 +350,6 @@ function createHarness(
     targetDependencyNodes: [],
     targetSearchInputs: [],
     targetDependencyReadInputs: [],
-    artifact: fixture.artifact,
     ...overrides,
   };
   const persistence: WorkshopRegistryPersistence<Transaction> = {
@@ -404,9 +384,6 @@ function createHarness(
       return state.targetDependencyNodes.filter(({ packageId: targetId }) => (
         packageIds.includes(targetId)
       ));
-    },
-    async readArtifact(_transaction, _packageRecordId, version) {
-      return state.artifact?.version === version ? state.artifact : null;
     },
   };
   const cardCatalog = cardCatalogOverride ?? [{
@@ -874,31 +851,4 @@ describe('Workshop Registry service', () => {
     }]);
   });
 
-  it('keeps compatibility redirects limited to historical public artifacts', async () => {
-    const fixture = exactReleaseFixture();
-    const publicUrl = publicationObjectUrl(origin, fixture.artifact.pathname);
-    const legacyPublicArtifact = {
-      ...fixture.artifact,
-      store: 'public' as const,
-      storeIdentity: 'workshop-preview-blob-public',
-      url: publicUrl,
-      downloadUrl: `${publicUrl}?download=1`,
-    };
-    const { service, state } = createHarness({ artifact: legacyPublicArtifact });
-    await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))
-      .resolves.toMatchObject({
-        packageId,
-        version: '10.0.0',
-        location: legacyPublicArtifact.downloadUrl,
-        artifact: { sha256: fixture.artifact.sha256 },
-      });
-
-    state.artifact = fixture.artifact;
-    await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))
-      .rejects.toMatchObject({ code: 'REGISTRY_UNAVAILABLE' });
-
-    state.artifact = { ...fixture.artifact, pathname: 'packages/wrong/artifact.dymod' };
-    await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))
-      .rejects.toMatchObject({ code: 'REGISTRY_UNAVAILABLE' });
-  });
 });

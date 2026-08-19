@@ -75,11 +75,10 @@ function parseWorkflowInput(rawArguments: readonly unknown[]): PublicationWorkfl
 function parseClaimedStepInput(
   rawArguments: readonly unknown[],
 ): PublicationWorkflowClaimedStepInputDataV1 {
-  const persisted = rawArguments.length === 1
-    ? rawArguments[0]
-    : rawArguments;
-  const parsed = publicationWorkflowClaimedStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
+  const parsed = rawArguments.length === 1
+    ? publicationWorkflowClaimedStepInputCodec.safeDecode(rawArguments[0])
+    : null;
+  if (parsed === null || !parsed.success) {
     throw new FatalError('Publication Workflow claimed step input is invalid');
   }
   return parsed.data.data;
@@ -353,11 +352,10 @@ export async function recordPublicationExecutionFailureStep(
 ): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
   'use step';
 
-  const persisted = rawArguments.length === 1
-    ? rawArguments[0]
-    : rawArguments;
-  const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
+  const parsed = rawArguments.length === 1
+    ? publicationWorkflowFailureStepInputCodec.safeDecode(rawArguments[0])
+    : null;
+  if (parsed === null || !parsed.success) {
     throw new FatalError('Publication Workflow failure record is invalid');
   }
   const {

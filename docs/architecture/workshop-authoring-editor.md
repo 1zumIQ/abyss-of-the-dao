@@ -365,7 +365,7 @@ Workflow 只负责执行，不取代领域记录：ApprovalDecision、ReleasePub
 
 Workflow 的步骤输入和输出只允许携带 `releasePublicationId`、数据库主键、哈希及其它小型元数据。README、CSS、归档和图片字节必须由步骤按冻结来源直接读取 Neon/Blob，不能经过 Workflow 事件载荷传递；这同时避免图片大小超过 Workflow 单步 payload 限制。人工审批已经在 Workflow 启动前完成，V1 不使用 Workflow hook 表达人审。
 
-Workflow 所有持久化步骤输入、步骤输出、失败记录与最终结果都使用带 `schemaVersion` 的当前 V1 Zod envelope。writer 只产生当前版本；同一 V1 envelope/data 或 step-outcome 根的 additive 字段在读取时由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构仍严格校验；未知未来版本失败关闭。reader 只显式兼容已经存在的 V0 形态，并迁移 apply-style 的二参数 claimed-step tuple、三参数 failure-step tuple、普通 step outcome、普通 final outcome，以及 failure-record 的 `void` 结果；迁移后必须再次通过当前 Schema，不能用宽松联合长期保留旧形态。
+Workflow 所有持久化步骤输入、步骤输出、失败记录与最终结果都使用带 `schemaVersion` 的当前 Zod envelope。writer 与 reader 只接受当前版本；同版本 envelope/data 或 step-outcome 根的 additive 字段在读取时由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构仍严格校验；历史、损坏和未知未来版本都失败关闭。
 
 Blob 读取/写入、README/CSS 编译、归档、签名或数据库最终确认发生技术失败时：
 

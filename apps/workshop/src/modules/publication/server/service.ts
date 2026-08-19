@@ -30,7 +30,6 @@ import {
   publicationWorkflowClaimResultSchema,
   publicationWorkflowDispatchPreparationSchema,
   publicationWorkflowFailureRecordSchemaV1,
-  publicationWorkflowFinalizeResultSchema,
   publicationWorkflowInputDataSchemaV1,
   publicationWorkflowPlanResultSchema,
   publicationWorkflowRunAddressSchemaV1,
@@ -82,7 +81,6 @@ import type {
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
-import { projectPackageRelease } from './release-projector';
 import {
   decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
@@ -98,7 +96,6 @@ const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
 const publicationPlanResultSchema = publicationWorkflowPlanResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
-const publicationFinalizeResultSchema = publicationWorkflowFinalizeResultSchema;
 
 export type PublicationStepFailurePhase = PublicationWorkflowFailurePhase;
 export type PublicationStepFence = PublicationWorkflowFence;
@@ -244,7 +241,6 @@ function phaseForWorkflow(
     case 'plan_objects': return 'planning';
     case 'publish_assets': return 'asset_copy';
     case 'build_artifact': return 'artifact_build';
-    case 'finalize_publication': return 'finalization';
   }
 }
 
@@ -645,24 +641,6 @@ export function createWorkshopPublicationService<Transaction>(
         artifactSha256: built.artifactSha256,
         byteLength: built.artifactByteLength,
       });
-    },
-
-    async finalizePublication(rawFence) {
-      const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const read = unwrap(await runTransaction((transaction) => (
-        persistence.readFinalization(transaction, fence)
-      )));
-      return publicationFinalizeResultSchema.parse(unwrap(await runTransaction(
-        async (transaction) => {
-          const lock = unwrap(await persistence.lockFinalization(
-            transaction,
-            fence,
-            read,
-          ));
-          const release = projectPackageRelease(read, lock.publishedAt);
-          return persistence.finalize(transaction, { fence, release });
-        },
-      )));
     },
 
     classifyFailure(phase, error): ClassifiedPublicationFailure {

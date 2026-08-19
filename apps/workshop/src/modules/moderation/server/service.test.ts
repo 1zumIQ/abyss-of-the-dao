@@ -27,18 +27,6 @@ function actor(
   };
 }
 
-function legacyCommand(reason = 'Policy violation') {
-  return {
-    schemaVersion: 1 as const,
-    data: {
-      packageRecordId: ids.packageRecord,
-      expectedDeletedAt: null,
-      expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
-      reason,
-    },
-  };
-}
-
 function currentCommand(reason = 'Policy violation') {
   return {
     schemaVersion: 2 as const,
@@ -58,7 +46,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
     softDeletePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
       value: {
-        sourceCommandSchemaVersion: record.command.sourceCommandSchemaVersion,
+        sourceCommandSchemaVersion: 2 as const,
         mutationId: record.command.mutationId,
         state: {
           packageRecordId: ids.packageRecord,
@@ -76,7 +64,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
     restorePackage: vi.fn(async (_transaction, record) => ({
       ok: true as const,
       value: {
-        sourceCommandSchemaVersion: record.command.sourceCommandSchemaVersion,
+        sourceCommandSchemaVersion: 2 as const,
         mutationId: record.command.mutationId,
         state: {
           packageRecordId: ids.packageRecord,
@@ -95,44 +83,10 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
 }
 
 describe('Workshop moderation service', () => {
-  it.each<readonly [WorkshopActor['roles']]>([
-    [['moderator']],
-    [['admin']],
-    [['moderator', 'admin']],
-  ])('migrates V1 commands for current roles %j without inventing a mutation ID', async (roles) => {
-    const adapter = persistence();
-    const clock = vi.fn(() => new Date('2026-07-19T01:00:00.000Z'));
-    const service = createWorkshopModerationService(
-      adapter,
-      () => ids.audit,
-      clock,
-    );
-
-    await expect(service.softDeletePackage(actor(roles), transaction, legacyCommand()))
-      .resolves.toMatchObject({
-        sourceCommandSchemaVersion: 1,
-        mutationId: null,
-        changed: true,
-      });
-    expect(adapter.softDeletePackage).toHaveBeenCalledWith(transaction, {
-      actor: actor(roles),
-      command: {
-        sourceCommandSchemaVersion: 1,
-        mutationId: null,
-        ...legacyCommand().data,
-      },
-      auditEventId: ids.audit,
-      createOccurredAt: expect.any(Function),
-    });
-    const record = vi.mocked(adapter.softDeletePackage).mock.calls[0]![1];
-    expect(clock).not.toHaveBeenCalled();
-    expect(record.createOccurredAt()).toBe('2026-07-19T01:00:00.000Z');
-  });
-
   it('uses the V2 mutation ID as the stable audit identity', async () => {
     const adapter = persistence();
-    const generateId = vi.fn(() => ids.audit);
-    const service = createWorkshopModerationService(adapter, generateId);
+    const clock = vi.fn(() => new Date('2026-07-19T01:00:00.000Z'));
+    const service = createWorkshopModerationService(adapter, clock);
 
     await expect(service.softDeletePackage(
       actor(['moderator']),
@@ -144,14 +98,11 @@ describe('Workshop moderation service', () => {
     });
     expect(adapter.softDeletePackage).toHaveBeenCalledWith(transaction, {
       actor: actor(['moderator']),
-      command: {
-        sourceCommandSchemaVersion: 2,
-        ...currentCommand().data,
-      },
-      auditEventId: ids.mutation,
+      command: currentCommand().data,
       createOccurredAt: expect.any(Function),
     });
-    expect(generateId).not.toHaveBeenCalled();
+    const record = vi.mocked(adapter.softDeletePackage).mock.calls[0]![1];
+    expect(record.createOccurredAt()).toBe('2026-07-19T01:00:00.000Z');
   });
 
   it.each([

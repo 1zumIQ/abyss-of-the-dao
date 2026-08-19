@@ -5,9 +5,7 @@ import {
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
 import type {
-  RestoreWorkshopPackageCommandV1,
   RestoreWorkshopPackageCommandV2,
-  SoftDeleteWorkshopPackageCommandV1,
   SoftDeleteWorkshopPackageCommandV2,
   WorkshopPackageModerationMutationV2,
 } from '@/modules/moderation/domain';
@@ -19,12 +17,12 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type WorkshopModerationRequestService = Readonly<{
   softDeletePackage: (
     request: Request,
-    command: SoftDeleteWorkshopPackageCommandV1 | SoftDeleteWorkshopPackageCommandV2,
+    command: SoftDeleteWorkshopPackageCommandV2,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopPackageModerationMutationV2>;
   restorePackage: (
     request: Request,
-    command: RestoreWorkshopPackageCommandV1 | RestoreWorkshopPackageCommandV2,
+    command: RestoreWorkshopPackageCommandV2,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopPackageModerationMutationV2>;
 }>;

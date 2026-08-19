@@ -60,7 +60,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(4);
+    expect(migrations.rows[0]?.count).toBe(2);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],

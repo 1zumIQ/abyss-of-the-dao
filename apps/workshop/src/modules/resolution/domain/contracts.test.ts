@@ -17,7 +17,6 @@ import {
   type ResolverRequestDataV1,
   type ResolvedResponseDataV1,
   type ResolverResponseDataV1,
-  type TrustedCatalogSnapshotDataV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 
@@ -70,7 +69,7 @@ function createRequest(): ResolverRequestDataV1 {
   };
 }
 
-function createCatalog(): TrustedCatalogSnapshotDataV1 {
+function createCatalog(): TrustedCatalogSnapshotDataV2 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -98,6 +97,7 @@ function createCatalog(): TrustedCatalogSnapshotDataV1 {
       id: packageId,
       type: 'mod',
       releases: [{
+        availability: 'available',
         version: '1.0.0',
         artifactSha256,
         blobIds: [blobId],
@@ -111,10 +111,6 @@ function createCatalog(): TrustedCatalogSnapshotDataV1 {
       }],
     }],
   };
-}
-
-function createCatalogV2(): TrustedCatalogSnapshotDataV2 {
-  return trustedCatalogSnapshotCodec.encode(createCatalog()).data;
 }
 
 const noCompatibleReleaseIssue = {
@@ -358,9 +354,9 @@ describe('resolver request contract', () => {
 });
 
 describe('trusted resolver catalog contract', () => {
-  it('writes only V2 and round-trips a strict trusted snapshot', () => {
-    const legacyCatalog = createCatalog();
-    const encoded = trustedCatalogSnapshotCodec.encode(legacyCatalog);
+  it('round-trips the current strict trusted snapshot', () => {
+    const catalog = createCatalog();
+    const encoded = trustedCatalogSnapshotCodec.encode(catalog);
 
     expect(encoded).toEqual({
       schemaVersion: 2,
@@ -371,44 +367,12 @@ describe('trusted resolver catalog contract', () => {
       }),
     });
     expect(trustedCatalogSnapshotCodec.decodeJson(
-      trustedCatalogSnapshotCodec.encodeJson(legacyCatalog),
+      trustedCatalogSnapshotCodec.encodeJson(catalog),
     )).toEqual(encoded);
   });
 
-  it('migrates V1 releases as historically available without mutating the input', () => {
-    const catalog = createCatalog();
-    const before = structuredClone(catalog);
-    const decoded = trustedCatalogSnapshotCodec.decode({
-      schemaVersion: 1,
-      data: catalog,
-    });
-
-    expect(decoded.schemaVersion).toBe(2);
-    expect(decoded.data.packages[0]?.releases[0]?.availability).toBe('available');
-    expect(catalog).toEqual(before);
-
-    const availablePackage = catalog.packages[0];
-    if (!availablePackage || availablePackage.availability !== 'available') {
-      throw new Error('Expected an available package fixture');
-    }
-    const deleted = trustedCatalogSnapshotCodec.decode({
-      schemaVersion: 1,
-      data: {
-        ...catalog,
-        packages: [{
-          availability: 'unavailable',
-          id: availablePackage.id,
-          type: availablePackage.type,
-          reason: 'soft_deleted',
-          releases: availablePackage.releases,
-        }],
-      },
-    });
-    expect(deleted.data.packages[0]?.releases[0]?.availability).toBe('available');
-  });
-
   it('strips additive fields throughout the ordinary versioned envelope', () => {
-    const catalog = createCatalogV2();
+    const catalog = createCatalog();
     const currentPackage = catalog.packages[0];
     const currentManifest = catalog.cardManifests[0];
     if (!currentPackage || !currentManifest) {
@@ -450,8 +414,12 @@ describe('trusted resolver catalog contract', () => {
     expect(decoded).toEqual({ schemaVersion: 2, data: catalog });
   });
 
-  it('rejects future versions and duplicate trusted identities', () => {
-    const catalog = createCatalogV2();
+  it('rejects historical and future versions and duplicate trusted identities', () => {
+    const catalog = createCatalog();
+    expect(trustedCatalogSnapshotCodec.safeDecode({
+      schemaVersion: 1,
+      data: catalog,
+    }).success).toBe(false);
     expect(trustedCatalogSnapshotCodec.safeDecode({
       schemaVersion: 3,
       data: catalog,
@@ -467,7 +435,7 @@ describe('trusted resolver catalog contract', () => {
   });
 
   it('requires an explicit known release availability in V2', () => {
-    const catalog = createCatalogV2();
+    const catalog = createCatalog();
     const availablePackage = catalog.packages[0];
     if (!availablePackage || availablePackage.availability !== 'available') {
       throw new Error('Expected an available package fixture');
@@ -514,7 +482,7 @@ describe('trusted resolver catalog contract', () => {
   });
 
   it('requires exact package namespaces and a required core component', () => {
-    const catalog = createCatalogV2();
+    const catalog = createCatalog();
     expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
       ...catalog,
       packages: [{ ...catalog.packages[0], type: 'dlc' }],
@@ -547,7 +515,7 @@ describe('trusted resolver catalog contract', () => {
   });
 
   it('retains immutable releases for soft-deleted package snapshots', () => {
-    const catalog = createCatalogV2();
+    const catalog = createCatalog();
     const releases = catalog.packages[0]?.availability === 'available'
       ? catalog.packages[0].releases
       : [];

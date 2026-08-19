@@ -20,7 +20,6 @@ import {
   WorkshopRegistryError,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
-  artifactDownloadResponseDataSchemaV1,
   decodeRegistryTargetsCursor,
   decodePackageListCursor,
   encodeRegistryTargetsCursor,
@@ -46,7 +45,6 @@ import {
   registryReleaseReadmeRawApiPath,
   registryTargetsQueryCodec,
   registryTargetsResponseDataSchemaV1,
-  type ArtifactDownloadResponseDataV1,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -73,7 +71,6 @@ import {
 } from '@/modules/resolution/domain';
 
 import type {
-  WorkshopRegistryArtifactRead,
   WorkshopRegistryExactReleaseRead,
   WorkshopRegistryPackageReleaseSummaryRead,
   WorkshopRegistryPersistence,
@@ -93,18 +90,10 @@ const utf8Decoder = new TextDecoder('utf-8', {
   ignoreBOM: true,
 });
 
-const immutableArtifactLocationSchema = z.url()
-  .startsWith('https://')
-  .max(2_048);
-
 export const MAX_REGISTRY_RELEASE_HISTORY_ITEMS = 256;
 export const MAX_REGISTRY_TARGET_DEPENDENCY_NODES = 1_024;
 
 export type WorkshopRegistryEnvironment = 'preview' | 'production';
-
-export type WorkshopRegistryArtifactRedirect = ArtifactDownloadResponseDataV1 & Readonly<{
-  location: string;
-}>;
 
 export type WorkshopRegistryReadTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
@@ -175,9 +164,6 @@ export type WorkshopRegistryService = Readonly<{
   listTargets: (
     query: RegistryTargetsQueryV1,
   ) => Promise<RegistryTargetsResponseDataV1>;
-  getArtifactRedirect: (
-    input: Readonly<{ packageId: string; version: string }>,
-  ) => Promise<WorkshopRegistryArtifactRedirect>;
 }>;
 
 export type WorkshopRegistryServiceDependencies<Transaction> = Readonly<{
@@ -728,38 +714,6 @@ function projectReleaseRelations(
       verified.read.release.packageId,
       verified.read.release.version,
     ),
-  });
-}
-
-function projectArtifactRedirect(
-  read: WorkshopRegistryArtifactRead,
-  expectedEnvironment: WorkshopRegistryEnvironment,
-  expectedPublicOrigin: string,
-  publication: WorkshopRegistryPublicationReadPort,
-): WorkshopRegistryArtifactRedirect {
-  verifyArtifact(
-    read,
-    expectedEnvironment,
-    expectedPublicOrigin,
-    publication,
-  );
-  if (read.store !== 'public' || read.downloadUrl === null) {
-    throw new TypeError('Private artifacts never produce compatibility redirects');
-  }
-  const data = artifactDownloadResponseDataSchemaV1.parse({
-    packageId: read.packageId,
-    version: read.version,
-    artifact: {
-      sha256: read.sha256,
-      byteLength: read.byteLength,
-      contentType: read.contentType,
-      downloadUrl: registryArtifactDownloadApiPath(read.packageId, read.version),
-    },
-    signingKeyId: read.signingKeyId,
-  });
-  return Object.freeze({
-    ...data,
-    location: immutableArtifactLocationSchema.parse(read.downloadUrl),
   });
 }
 
@@ -1359,31 +1313,6 @@ export function createWorkshopRegistryService<Transaction>(
               )
             : null;
           return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
-        });
-      });
-    },
-
-    async getArtifactRedirect(input) {
-      return protectRegistryRead(async () => {
-        const packageId = parsePackageId(input.packageId);
-        const version = parseVersion(input.version);
-        return dependencies.runRead(async (transaction) => {
-          const workshopPackage = requireVisiblePackage(
-            await dependencies.persistence.readVisiblePackage(transaction, packageId),
-            packageId,
-          );
-          const artifact = await dependencies.persistence.readArtifact(
-            transaction,
-            workshopPackage.packageRecordId,
-            version,
-          );
-          if (!artifact) throw notFound('RELEASE_NOT_FOUND');
-          return projectArtifactRedirect(
-            artifact,
-            dependencies.expectedEnvironment,
-            dependencies.publicOrigin,
-            dependencies.publication,
-          );
         });
       });
     },

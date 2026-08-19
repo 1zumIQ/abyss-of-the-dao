@@ -115,12 +115,6 @@ describe('CardManifest administration response codec', () => {
       .not.toHaveProperty('sourceBinding');
   });
 
-  it('migrates the explicitly supported flat view v1 reader shape', () => {
-    expect(cardManifestAdministrationResponseCodec.decode(view)).toEqual(
-      cardManifestAdministrationResponseCodec.encode(view),
-    );
-  });
-
   it('rejects known fields with invalid types', () => {
     expect(cardManifestAdministrationResponseCodec.safeDecode({
       schemaVersion: 1,

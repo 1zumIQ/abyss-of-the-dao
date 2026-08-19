@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   projectWorkshopPackageModerationHttpMutation,
-  restoreWorkshopPackageCommandInputSchema,
-  softDeleteWorkshopPackageCommandInputSchema,
+  restoreWorkshopPackageCommandSchemaV2,
+  softDeleteWorkshopPackageCommandSchemaV2,
   workshopModerationPackageRecordIdSchema,
   workshopPackageModerationHttpResponseCodec,
   workshopPackageModerationMutationSchemaV2,
@@ -121,7 +121,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      softDeleteWorkshopPackageCommandInputSchema,
+      softDeleteWorkshopPackageCommandSchemaV2,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {
@@ -165,7 +165,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      restoreWorkshopPackageCommandInputSchema,
+      restoreWorkshopPackageCommandSchemaV2,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {

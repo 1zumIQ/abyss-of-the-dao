@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import * as legacyDiffRoute from '../../submissions/[submissionId]/diff/route';
-import * as rejectionRoute from '../../submissions/[submissionId]/rejection/route';
-import * as revisionRoute from '../../submissions/[submissionId]/revisions/route';
+import * as rejectionRoute from '../../authoring/submissions/[submissionId]/rejection/route';
+import * as revisionRoute from '../../authoring/submissions/[submissionId]/revision/route';
 import * as previewRoute from '../submissions/[submissionId]/assets/[assetId]/preview/route';
 import * as claimRoute from '../submissions/[submissionId]/claim/route';
 import * as decisionRoute from '../submissions/[submissionId]/decisions/route';
@@ -19,9 +18,8 @@ describe('Workshop review Route Handler wiring', () => {
     ['detail', detailRoute.runtime, detailRoute.dynamic, detailRoute.GET],
     ['decision', decisionRoute.runtime, decisionRoute.dynamic, decisionRoute.POST],
     ['diff', diffRoute.runtime, diffRoute.dynamic, diffRoute.GET],
-    ['legacy diff', legacyDiffRoute.runtime, legacyDiffRoute.dynamic, legacyDiffRoute.GET],
-    ['rejection', rejectionRoute.runtime, rejectionRoute.dynamic, rejectionRoute.GET],
-    ['revision', revisionRoute.runtime, revisionRoute.dynamic, revisionRoute.POST],
+    ['authoring rejection', rejectionRoute.runtime, rejectionRoute.dynamic, rejectionRoute.GET],
+    ['authoring revision', revisionRoute.runtime, revisionRoute.dynamic, revisionRoute.POST],
     ['asset preview', previewRoute.runtime, previewRoute.dynamic, previewRoute.GET],
   ] as const)('keeps %s on the dynamic Node runtime', (_name, runtime, dynamic, handler) => {
     expect(runtime).toBe('nodejs');

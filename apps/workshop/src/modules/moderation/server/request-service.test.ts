@@ -52,8 +52,8 @@ describe('Workshop moderation request service', () => {
       softDeletePackage: vi.fn(async () => ({
         ok: true as const,
         value: {
-          sourceCommandSchemaVersion: 1 as const,
-          mutationId: null,
+          sourceCommandSchemaVersion: 2 as const,
+          mutationId: ids.audit,
           state: {
             packageRecordId: ids.packageRecord,
             packageId,
@@ -74,16 +74,17 @@ describe('Workshop moderation request service', () => {
     };
     const moderation = createWorkshopModerationService(
       persistence,
-      () => ids.audit,
       () => new Date('2026-07-19T01:00:00.000Z'),
     );
     const requests = createWorkshopModerationRequestService(identity, moderation);
     const command = {
-      schemaVersion: 1 as const,
+      schemaVersion: 2 as const,
       data: {
+        mutationId: ids.audit,
         packageRecordId: ids.packageRecord,
-        expectedDeletedAt: null,
-        expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
+        expectedAvailability: 'available' as const,
+        expectedAvailabilityRevision: 0,
+        expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
         reason: 'Policy violation',
       },
     };

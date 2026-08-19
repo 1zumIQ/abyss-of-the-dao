@@ -7,7 +7,7 @@ import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
   BlobCleanupBatchDataV2,
-  BlobCleanupItemDataV1,
+  BlobCleanupItemDataV3,
   FrozenPublicationPlanV2,
   PackageReleaseAuthoringSnapshotDataV1,
   PackageReleasePrivateDataV3,
@@ -221,12 +221,12 @@ export type PublicationCurrentEligibilityLock = Readonly<{
   state: 'eligible';
 }>;
 
-export type FinalizePublicationRecord = Readonly<{
+export type MaterializeReleaseRecord = Readonly<{
   fence: PublicationFence;
   release: PackageReleasePrivateDataV3;
 }>;
 
-export type FinalizePublicationResult = Readonly<{
+export type MaterializeReleaseResult = Readonly<{
   releaseId: string;
   changed: boolean;
 }>;
@@ -239,12 +239,9 @@ export type FinalizePublicationResult = Readonly<{
  * up. Callers must prove the exact frozen publication/attempt/build binding;
  * this operation deliberately does not complete any workflow state.
  */
-export type MaterializeReleaseRecord = FinalizePublicationRecord;
-export type MaterializeReleaseResult = FinalizePublicationResult;
-
 /** Completes the mutable success state after an exact release exists. */
-export type CompletePublicationFinalizationRecord = FinalizePublicationRecord;
-export type CompletePublicationFinalizationResult = FinalizePublicationResult;
+export type CompletePublicationFinalizationRecord = MaterializeReleaseRecord;
+export type CompletePublicationFinalizationResult = MaterializeReleaseResult;
 
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;
@@ -365,11 +362,6 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: CompletePublicationFinalizationRecord,
   ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>>;
-  /** @deprecated Temporary compatibility wrapper until Registry owns finalization. */
-  finalize(
-    transaction: Transaction,
-    record: FinalizePublicationRecord,
-  ): Promise<PublicationPersistenceResult<FinalizePublicationResult>>;
   recordFailure(
     transaction: Transaction,
     record: RecordPublicationFailureRecord,
@@ -426,7 +418,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
   listItems(
     transaction: Transaction,
     cleanupBatchId: string,
-  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV1[]>>;
+  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV3[]>>;
   freezeItemDestination(
     transaction: Transaction,
     record: Readonly<{
@@ -435,7 +427,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       destination: PublicationObjectDestinationV2;
       updatedAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
   recordItemDeleted(
     transaction: Transaction,
     record: Readonly<{
@@ -443,7 +435,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       cleanupItemId: string;
       deletedAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
   recordItemFailure(
     transaction: Transaction,
     record: Readonly<{
@@ -453,7 +445,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
       failedAt: string;
       nextAttemptAt: string;
     }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV3>>;
   completeBatch(
     transaction: Transaction,
     record: Readonly<{ cleanupBatchId: string; completedAt: string }>,

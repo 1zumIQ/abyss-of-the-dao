@@ -15,20 +15,6 @@
       "when": 1786640569118,
       "tag": "20260813170249_workshop_database_integrity",
       "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1786865826062,
-      "tag": "20260816073706_rebaseline_unpublished_quota_lifecycle",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1786891262074,
-      "tag": "20260816144102_rebaseline_cleanup_queues",
-      "breakpoints": true
     }
   ]
 }

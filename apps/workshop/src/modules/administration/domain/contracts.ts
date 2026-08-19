@@ -83,30 +83,18 @@ export const cardManifestAdministrationViewSchemaV1 = z.object({
   }),
 });
 
-const currentCardManifestAdministrationResponseSchemaV1 = createEnvelopeSchema(
+export const cardManifestAdministrationResponseSchemaV1 = createEnvelopeSchema(
   WorkshopCardManifestAdministrationSchemaVersion,
   cardManifestAdministrationViewSchemaV1,
 );
 
-/**
- * The flat view is the pre-SWR RSC boundary. The HTTP writer only emits the
- * current Envelope, while the browser reader can normalize either shape.
- */
 export const cardManifestAdministrationResponseCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
     dataSchema: cardManifestAdministrationViewSchemaV1,
-    persistedSchema: z.union([
-      currentCardManifestAdministrationResponseSchemaV1,
-      cardManifestAdministrationViewSchemaV1,
-    ]),
-    migrate: (persisted) => (
-      'data' in persisted ? persisted.data : persisted
-    ),
+    persistedSchema: cardManifestAdministrationResponseSchemaV1,
+    migrate: (persisted) => persisted.data,
   });
-
-export const cardManifestAdministrationResponseSchemaV1 =
-  cardManifestAdministrationResponseCodec.currentSchema;
 
 export type CardManifestAdministrationViewV1 = z.infer<
   typeof cardManifestAdministrationViewSchemaV1

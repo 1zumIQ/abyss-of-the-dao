@@ -16,7 +16,7 @@ import {
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
 import {
-  trustedCatalogSnapshotPersistedEnvelopeSchema,
+  trustedCatalogSnapshotEnvelopeSchemaV2,
 } from '@/modules/resolution/domain';
 
 import {
@@ -64,7 +64,7 @@ export const frozenPublicationPlanDataSchemaV2 = z.object({
   buildProfile: publicationBuildProfileSchemaV1,
   publicStoreIdentity: publicationPublicStoreIdentitySchema,
   publicOrigin: publicationPublicOriginSchema,
-  approvalCatalog: trustedCatalogSnapshotPersistedEnvelopeSchema,
+  approvalCatalog: trustedCatalogSnapshotEnvelopeSchemaV2,
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
 }).superRefine((plan, context) => {

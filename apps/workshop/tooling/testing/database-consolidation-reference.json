@@ -78,57 +78,57 @@
     "migrations": [
       {
         "tag": "20260813170247_workshop_database_baseline",
-        "sha256": "0418f8a8ef76bb94c6f36ae6e49eb70f70776209a2b59178d018e67eeaf83bae"
+        "sha256": "d2936f0451fa3555d18f462e78280b82d94017b64200d2205ddf15391c9fa2bc"
       },
       {
         "tag": "20260813170249_workshop_database_integrity",
-        "sha256": "ed30e901b4439a1726a24dfb6031586e454890e54c97b6efacba92481698d781"
+        "sha256": "342e52b284e61d7106cdb68f9241bae9ce3e152821b25028b0072bd60b8b92f3"
       }
     ],
-    "journalSha256": "7019988bf6cad58264c2f3647f82a3f7193d6f0f34847a3a656e339e7c831753",
+    "journalSha256": "bd896ce3cc1300ecc88a267c788fc3cc398007a54076c771f84fd1fe2a25ac0d",
     "catalogSummary": {
       "namespace": {
         "count": 1,
         "sha256": "5bfa6b69933831c3d1ae692dceaf55b1e5adaf5906cc6b5ca810a960093c7b0f"
       },
       "enums": {
-        "count": 100,
-        "sha256": "9fd041f63d72dca0e59892929738aa0e8456b4431a787d5de1713819e905e8bd"
+        "count": 103,
+        "sha256": "1740bbf9cd7daf4f8b0fe37a4ec1938fdd7e9842a38e0c27a02af7eac75b1a07"
       },
       "sequences": {
         "count": 2,
         "sha256": "6c159aff17d194d7cac698c5eefa5811f9c25c49f1440283dbdf178e7fea7862"
       },
       "tables": {
-        "count": 42,
-        "sha256": "da29320c0716f9d7c44e259be8f4175198df4f8b3a2d5f1a92eee5bdb6d7a3f6"
+        "count": 45,
+        "sha256": "3984e56fcba9b428e6238f0d0b59c878f158c0dde5e33cddd8dc6dd972a152c4"
       },
       "columns": {
-        "count": 563,
-        "sha256": "b0345af0127433a2cf3f041b8244f5df0dd2de8efcb6d2276caad67faee65b63"
+        "count": 578,
+        "sha256": "e2769510f2ec0fa2c3d618117e4a99fb21e9397828ae0589cb5381a847cef5aa"
       },
       "constraints": {
-        "count": 455,
-        "sha256": "94d5b7e656c7c56a824067857d15f137502e28adc7027397de6b8bbfd86a02d7"
+        "count": 483,
+        "sha256": "50fc44c8c07e39e3793a02af8184af60ae31d0433ce616a70c03f7e2fe74a055"
       },
       "indexes": {
-        "count": 198,
-        "sha256": "e96c0ee2d29868898d064973e7cc33be8d2547d744e240cb33ddd4b3678c6d2c"
+        "count": 208,
+        "sha256": "0847b401d6303b3b9cd508088dd9b8b54e1a88a1109288b456eb1ac36685f3ca"
       },
       "functions": {
-        "count": 87,
-        "sha256": "5a8768acee77629c95d7691fad76179e5a87f2407d25f9aef825e177325df71a"
+        "count": 89,
+        "sha256": "c3f02e866c7c9a6d88220ad46d8dee45b412ac13a651c34c15b6530266cb3444"
       },
       "triggers": {
-        "count": 89,
-        "sha256": "7bf7849896991dfd269fdc533bcdce051d9933fe0aec559095c30df6173a03e5"
+        "count": 102,
+        "sha256": "435277fa33b975899c24e250f4e1a2d715f4fed4fa2351c9184c52dc85d87413"
       },
       "defaultPrivileges": {
         "count": 0,
         "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     },
-    "catalogManifestSha256": "01da66d04d6e157207cb21e39d67ba2ad36707b80881b603f395a1b83c49194c",
+    "catalogManifestSha256": "7b2560700aa74f68983939f614032c57682f46cc644f5cb162a0151376389ffa",
     "columns": [
       {
         "key": "[\"workshop_authoring_draft_slices\",\"draft_id\"]",
@@ -473,6 +473,30 @@
       {
         "key": "[\"workshop_blob_cleanup_sources\",\"source_release_publication_id\"]",
         "sha256": "d924138f36c8bfc5678db3d79ac5bf1ba26120d90ca936685b7aa7dd150dbe97"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"outbox_id\"]",
+        "sha256": "da2e11ab62214484780171e3b2c3dfa2070010ba6f848291530a25d4f1eaf781"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"topic\"]",
+        "sha256": "4589446bafdd67d25c08de88974f18c18431e95264ea345bdf7db910d6a34a21"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"aggregate_id\"]",
+        "sha256": "c68f23065366352cf315b32d408b48fb13285854fe77504815124f9b3b581e79"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"payload\"]",
+        "sha256": "6e5ca71e4b9fb899a31e42e908d25b4526af556a05bb706c2e4db0d38de5180c"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"available_at\"]",
+        "sha256": "bfea3f279ec396e67049aad6e05089550174b8d8fd1d1888f4f318f73b0892f0"
+      },
+      {
+        "key": "[\"workshop_cleanup_outbox\",\"created_at\"]",
+        "sha256": "daef0a51caf1ed53de9907a0d4abe2717a117c6fe2bfdf781a3033dcaecab9f9"
       },
       {
         "key": "[\"workshop_draft_private_image_references\",\"draft_id\"]",
@@ -1207,12 +1231,12 @@
         "sha256": "f6dea92414a0e2b532dd96fe3adb836cbcc78e17f236d46d50da1a01169bebed"
       },
       {
-        "key": "[\"workshop_profile_usage\",\"mutable_draft_bytes\"]",
-        "sha256": "1403eb016a044ef105b5ddeb8ff1721d0ad510d0d15592ac5e71383ba9b0c5d3"
+        "key": "[\"workshop_profile_usage\",\"unpublished_content_bytes\"]",
+        "sha256": "4b0a1137f58bc0efc7a1be01827621b2dd6906a08d84184285ec11b6c7073e1f"
       },
       {
-        "key": "[\"workshop_profile_usage\",\"private_blob_bytes\"]",
-        "sha256": "dc1b23fed201e1a55e924ba2e4ac9c4db8dd9a0318bb4802c7a14392b320b37a"
+        "key": "[\"workshop_profile_usage\",\"unpublished_private_blob_bytes\"]",
+        "sha256": "81846cedb067d4cbc340a737170a3b2a587a6e88161f347db648fd12c5a8502d"
       },
       {
         "key": "[\"workshop_profile_usage\",\"private_blob_reserved_bytes\"]",
@@ -2151,6 +2175,42 @@
         "sha256": "ec69418615fcba182dddeeb6c3fcbf9cfc11726aff7662a12db84b6eda799621"
       },
       {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"package_record_id\"]",
+        "sha256": "b9c7f2c0ef86e3f0b2c1efe360953560c977d7049c26b7e9c1374c0520aea164"
+      },
+      {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"private_object_id\"]",
+        "sha256": "e16ba783e58960c53deee3116735952f2947b18fd1372152c9e8c5da9083299d"
+      },
+      {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"created_at\"]",
+        "sha256": "77f3b7113e88b46fdb2efda1a7e956c8771e33b103c35cfc4e86c515c04971a4"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"package_record_id\"]",
+        "sha256": "9956a357d9e8328f9e88749a4989dbe147f2064d79838d19f740137a1228072c"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"work_item_id\"]",
+        "sha256": "8ec68cc92d00fa8fd84884b70ae1713dd4bddb0ab87e8e11a693706e92127bf8"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"content_owner_profile_id\"]",
+        "sha256": "7c7a67e5c2db08e8ff3860ee097a66e13e1b8bcfdf634a10f98e864e1893c837"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"content_bytes\"]",
+        "sha256": "12f70c219249f13b9978b93a71f8a9aa1b6b2ed52bce0761b1cc81172018f8b7"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"created_at\"]",
+        "sha256": "22e2c92b8c9191d67b2a6aa4b808a67045ee63d293ba8cbb5e623aaf767599f4"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"updated_at\"]",
+        "sha256": "deade885e58bd5504dede35b7b0e243063006b5c78709bec09f2a51fb9e3fbed"
+      },
+      {
         "key": "[\"workshop_validation_admission_windows\",\"profile_id\"]",
         "sha256": "a2e368548d16122c0414e42a2e20916f846ca623cf2c56977097f89cff9524a7"
       },
@@ -2417,6 +2477,14 @@
         "owningInvariant": "authoring draft revision, slice, and private-reference consistency"
       },
       {
+        "key": "[\"workshop_authoring_drafts\",\"workshop_authoring_drafts_validate_unpublished_quota_commit\"]",
+        "sha256": "4a55a11f84e5dc17198c6ec6b721c944a8de4d42ffe0ddb300139320e7334117",
+        "tableName": "workshop_authoring_drafts",
+        "triggerName": "workshop_authoring_drafts_validate_unpublished_quota_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Draft mutations preserve the package unpublished quota allocation closure"
+      },
+      {
         "key": "[\"workshop_blob_cleanup_batches\",\"workshop_blob_cleanup_batches_guard\"]",
         "sha256": "ffaa77549bb85d08a3680c7597cc881ae325e470ffaa07f6b1083b850a1033b8",
         "tableName": "workshop_blob_cleanup_batches",
@@ -2505,6 +2573,14 @@
         "owningInvariant": "authoring draft revision, slice, and private-reference consistency"
       },
       {
+        "key": "[\"workshop_draft_private_image_references\",\"workshop_draft_private_images_validate_quota_commit\"]",
+        "sha256": "395cf72306336edf7f38c195285ff437874d5aeafd24c23d3216f60407816182",
+        "tableName": "workshop_draft_private_image_references",
+        "triggerName": "workshop_draft_private_images_validate_quota_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Draft private image references remain covered by unpublished image allocations"
+      },
+      {
         "key": "[\"workshop_image_upload_intents\",\"workshop_image_upload_intents_guard_purpose_update\"]",
         "sha256": "6e91f3809b1e814bcde7b8253ac4e1cbc81b94e94333f35b74ccb9bb60b29ac9",
         "tableName": "workshop_image_upload_intents",
@@ -2535,6 +2611,14 @@
         "triggerName": "workshop_image_upload_intents_validate_insert",
         "callsFunction": "workshop_validate_image_upload_intent_insert",
         "owningInvariant": "private image lifecycle, quota accounting, and worker fencing"
+      },
+      {
+        "key": "[\"workshop_image_upload_intents\",\"workshop_image_upload_intents_validate_usage_commit\"]",
+        "sha256": "c00f5e7c92465eeb4a0afecb4ffc4181391957af31965a218654de79822dcb21",
+        "tableName": "workshop_image_upload_intents",
+        "triggerName": "workshop_image_upload_intents_validate_usage_commit",
+        "callsFunction": "workshop_validate_profile_usage_ledger_commit",
+        "owningInvariant": "Upload reservations and private objects remain equal to the profile usage ledger"
       },
       {
         "key": "[\"workshop_package_asset_identities\",\"workshop_package_asset_identities_guard_delete\"]",
@@ -2705,6 +2789,14 @@
         "owningInvariant": "package identity, authoring workflow, and immutable package audit"
       },
       {
+        "key": "[\"workshop_package_version_workflows\",\"workshop_workflows_validate_unpublished_quota_commit\"]",
+        "sha256": "257a0dcb5306b4b6ae8264a9e9fc455fa9db4cd5190491e91952b095f42b538b",
+        "tableName": "workshop_package_version_workflows",
+        "triggerName": "workshop_workflows_validate_unpublished_quota_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Unpublished quota allocations remain attached to the active package workflow"
+      },
+      {
         "key": "[\"workshop_packages\",\"workshop_packages_availability_guard\"]",
         "sha256": "c9bb17995d9620bc740dce176f3ab1e16eaff315fac79e313f707ea0625583e1",
         "tableName": "workshop_packages",
@@ -2745,6 +2837,14 @@
         "owningInvariant": "package identity, authoring workflow, and immutable package audit"
       },
       {
+        "key": "[\"workshop_packages\",\"workshop_packages_validate_unpublished_quota_commit\"]",
+        "sha256": "280dbdd0f6a2dd26d46c21dc38afca45a3970fb73c7ebe918cf972921540671d",
+        "tableName": "workshop_packages",
+        "triggerName": "workshop_packages_validate_unpublished_quota_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Unpublished quota allocations remain attached to their owning package"
+      },
+      {
         "key": "[\"workshop_private_image_objects\",\"workshop_private_image_objects_guard_update\"]",
         "sha256": "67d9ce3d33f4c437ca3b05f2837920cca1c641e3920f44c41cac1c7ac3558ac9",
         "tableName": "workshop_private_image_objects",
@@ -2783,6 +2883,22 @@
         "triggerName": "workshop_private_images_activation_commit",
         "callsFunction": "workshop_validate_private_image_activation_commit",
         "owningInvariant": "private image lifecycle, quota accounting, and worker fencing"
+      },
+      {
+        "key": "[\"workshop_private_image_objects\",\"workshop_private_images_validate_usage_commit\"]",
+        "sha256": "b2812c163d60c5f28e3618d7d231656518e5ffc6d3cf4e9dba784b9d74480b02",
+        "tableName": "workshop_private_image_objects",
+        "triggerName": "workshop_private_images_validate_usage_commit",
+        "callsFunction": "workshop_validate_profile_usage_ledger_commit",
+        "owningInvariant": "Private image bytes remain equal to the profile unpublished blob ledger"
+      },
+      {
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_validate_unpublished_commit\"]",
+        "sha256": "a3550d36322660b38306d5575a75163726b1da6c205faf7c8ed0dfa5aa018e2a",
+        "tableName": "workshop_profile_usage",
+        "triggerName": "workshop_profile_usage_validate_unpublished_commit",
+        "callsFunction": "workshop_validate_profile_usage_ledger_commit",
+        "owningInvariant": "Profile unpublished counters equal their canonical content and image ledgers"
       },
       {
         "key": "[\"workshop_publication_attempts\",\"workshop_publication_attempts_canonical_lease_expiry_guard\"]",
@@ -2969,6 +3085,14 @@
         "owningInvariant": "submission evidence, review claims, decisions, and private references"
       },
       {
+        "key": "[\"workshop_submission_private_image_references\",\"workshop_submission_private_images_validate_quota_commit\"]",
+        "sha256": "2c9519020894c6e59e6aea594c6ed8dd01a8305b9d6da4c7f8d3650332631a80",
+        "tableName": "workshop_submission_private_image_references",
+        "triggerName": "workshop_submission_private_images_validate_quota_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Submission private images remain covered by the package unpublished allocation"
+      },
+      {
         "key": "[\"workshop_submission_review_claims\",\"workshop_submission_review_claims_guard\"]",
         "sha256": "ebbc46b0dd4692b868d4a9a40601ad25b5906980e9a94a505c80f8dcf2e782ec",
         "tableName": "workshop_submission_review_claims",
@@ -2991,6 +3115,46 @@
         "triggerName": "workshop_submissions_validate_commit",
         "callsFunction": "workshop_validate_submission_commit",
         "owningInvariant": "submission evidence, review claims, decisions, and private references"
+      },
+      {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_immutable\"]",
+        "sha256": "b46393674ca5c997c1bab230232b9cd025422b58df3db864a7fc89b80115b5e4",
+        "tableName": "workshop_unpublished_private_image_allocations",
+        "triggerName": "workshop_unpublished_private_image_allocations_immutable",
+        "callsFunction": "workshop_reject_row_update",
+        "owningInvariant": "Unpublished private image allocation identity is immutable"
+      },
+      {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_sync_usage\"]",
+        "sha256": "ef2d06efa970e1f3f7c0c01473a6a1e5be2334a0b635c092332f98c705ca7b23",
+        "tableName": "workshop_unpublished_private_image_allocations",
+        "triggerName": "workshop_unpublished_private_image_allocations_sync_usage",
+        "callsFunction": "workshop_sync_unpublished_private_image_usage",
+        "owningInvariant": "Private image allocation changes update the owning profile usage ledger"
+      },
+      {
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_validate_commit\"]",
+        "sha256": "b768def493cace7bc9c5d1aec967301403b73e9805483eb617158d3b71b4f8f5",
+        "tableName": "workshop_unpublished_private_image_allocations",
+        "triggerName": "workshop_unpublished_private_image_allocations_validate_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Private image allocations satisfy the unpublished quota aggregate closure"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_sync_content\"]",
+        "sha256": "a8cfe93cce6814f5a4899a47e6ea21c255cca49c19e6a057eb7111c8a547b22c",
+        "tableName": "workshop_unpublished_quota_allocations",
+        "triggerName": "workshop_unpublished_quota_allocations_sync_content",
+        "callsFunction": "workshop_sync_unpublished_content_usage",
+        "owningInvariant": "Content allocation changes update the owning profile usage ledger"
+      },
+      {
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_validate_commit\"]",
+        "sha256": "a467ff23b3eddf28d16ab69105d29e99923e14afedb1b9f3a5853aa299f25c42",
+        "tableName": "workshop_unpublished_quota_allocations",
+        "triggerName": "workshop_unpublished_quota_allocations_validate_commit",
+        "callsFunction": "workshop_validate_unpublished_quota_commit",
+        "owningInvariant": "Content allocations satisfy the unpublished quota aggregate closure"
       },
       {
         "key": "[\"workshop_validation_admission_windows\",\"workshop_validation_admission_windows_guard\"]",
@@ -3099,9 +3263,27 @@
     ]
   },
   "reviewedDifferences": {
-    "count": 613,
-    "sha256": "7dc5b8f4f449e779b13a1c77b69d0ad101c6ab4837c6039bed28dd976c3cca3f",
+    "count": 709,
+    "sha256": "eefff58836c886f7de004b4bf2171033b605001d6e55c6b4b89b8721b9c10fae",
     "entries": [
+      {
+        "category": "enums",
+        "key": "[\"workshop_cleanup_outbox_topic\",\"asset_expiry\"]",
+        "kind": "added",
+        "candidateSha256": "15d5c83075f5b5dded2227953bfa4c1237e9779da75b83409718ea3f168930b2"
+      },
+      {
+        "category": "enums",
+        "key": "[\"workshop_cleanup_outbox_topic\",\"asset_gc\"]",
+        "kind": "added",
+        "candidateSha256": "fc189b21fc30df5f55f4307b4318e2224ce263787f5426dc3bd20ba5c1b9d13d"
+      },
+      {
+        "category": "enums",
+        "key": "[\"workshop_cleanup_outbox_topic\",\"publication_cleanup\"]",
+        "kind": "added",
+        "candidateSha256": "bc3ab2352402cec3dcafcb6d9bbf9c1094ce1fbc811507b37ce8d300541f5b5e"
+      },
       {
         "category": "enums",
         "key": "[\"workshop_registry_snapshot_status\",\"current\"]",
@@ -3129,6 +3311,12 @@
       },
       {
         "category": "tables",
+        "key": "[\"workshop_cleanup_outbox\"]",
+        "kind": "added",
+        "candidateSha256": "d364ab3196a5e71966e59146f4889f6e7e4db3c57af95f1f370c3809681b983c"
+      },
+      {
+        "category": "tables",
         "key": "[\"workshop_configurations\"]",
         "kind": "removed",
         "referenceSha256": "766f400bab3f8ae8e4bf2d4830f7ba04530302a971c8d9a9790c2b72e2542096"
@@ -3138,6 +3326,18 @@
         "key": "[\"workshop_review_feedback\"]",
         "kind": "removed",
         "referenceSha256": "31d92e51163daf534b8868321a2ae0eb15a506f4ffaef6631b826c67e63709ba"
+      },
+      {
+        "category": "tables",
+        "key": "[\"workshop_unpublished_private_image_allocations\"]",
+        "kind": "added",
+        "candidateSha256": "670bc0709f7a478d5b1c74018b79fd442c0331288c88a4d5522535c81d530ee0"
+      },
+      {
+        "category": "tables",
+        "key": "[\"workshop_unpublished_quota_allocations\"]",
+        "kind": "added",
+        "candidateSha256": "722bcb765fd7e3a17474019ef1a665fff6d9bf51350fd169ebcd65c9e31b89d6"
       },
       {
         "category": "tables",
@@ -3514,6 +3714,42 @@
         "kind": "changed",
         "referenceSha256": "54aa61fb8f671cbdb0d801b452381149f6e2cf9932debc981c488d68b649e72f",
         "candidateSha256": "51cb0d27de825241337edbdb77dd08b21b58d01b7c863771de10899e1b1e4be8"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"aggregate_id\"]",
+        "kind": "added",
+        "candidateSha256": "c68f23065366352cf315b32d408b48fb13285854fe77504815124f9b3b581e79"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"available_at\"]",
+        "kind": "added",
+        "candidateSha256": "bfea3f279ec396e67049aad6e05089550174b8d8fd1d1888f4f318f73b0892f0"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"created_at\"]",
+        "kind": "added",
+        "candidateSha256": "daef0a51caf1ed53de9907a0d4abe2717a117c6fe2bfdf781a3033dcaecab9f9"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"outbox_id\"]",
+        "kind": "added",
+        "candidateSha256": "da2e11ab62214484780171e3b2c3dfa2070010ba6f848291530a25d4f1eaf781"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"payload\"]",
+        "kind": "added",
+        "candidateSha256": "6e5ca71e4b9fb899a31e42e908d25b4526af556a05bb706c2e4db0d38de5180c"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_cleanup_outbox\",\"topic\"]",
+        "kind": "added",
+        "candidateSha256": "4589446bafdd67d25c08de88974f18c18431e95264ea345bdf7db910d6a34a21"
       },
       {
         "category": "columns",
@@ -4427,10 +4663,34 @@
       },
       {
         "category": "columns",
+        "key": "[\"workshop_profile_usage\",\"mutable_draft_bytes\"]",
+        "kind": "removed",
+        "referenceSha256": "1403eb016a044ef105b5ddeb8ff1721d0ad510d0d15592ac5e71383ba9b0c5d3"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_profile_usage\",\"private_blob_bytes\"]",
+        "kind": "removed",
+        "referenceSha256": "dc1b23fed201e1a55e924ba2e4ac9c4db8dd9a0318bb4802c7a14392b320b37a"
+      },
+      {
+        "category": "columns",
         "key": "[\"workshop_profile_usage\",\"private_blob_reserved_bytes\"]",
         "kind": "changed",
         "referenceSha256": "3de9446d51c1b1581cb1303dc5970f1d00a45638cdff7f64ef13cadcfb662fe5",
         "candidateSha256": "fba435861cbb931854a1525bfa30d614b5f033cc90d55ab3e058b29185cf6245"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_profile_usage\",\"unpublished_content_bytes\"]",
+        "kind": "added",
+        "candidateSha256": "4b0a1137f58bc0efc7a1be01827621b2dd6906a08d84184285ec11b6c7073e1f"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_profile_usage\",\"unpublished_private_blob_bytes\"]",
+        "kind": "added",
+        "candidateSha256": "81846cedb067d4cbc340a737170a3b2a587a6e88161f347db648fd12c5a8502d"
       },
       {
         "category": "columns",
@@ -5589,6 +5849,60 @@
       },
       {
         "category": "columns",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"created_at\"]",
+        "kind": "added",
+        "candidateSha256": "77f3b7113e88b46fdb2efda1a7e956c8771e33b103c35cfc4e86c515c04971a4"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"package_record_id\"]",
+        "kind": "added",
+        "candidateSha256": "b9c7f2c0ef86e3f0b2c1efe360953560c977d7049c26b7e9c1374c0520aea164"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"private_object_id\"]",
+        "kind": "added",
+        "candidateSha256": "e16ba783e58960c53deee3116735952f2947b18fd1372152c9e8c5da9083299d"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"content_bytes\"]",
+        "kind": "added",
+        "candidateSha256": "12f70c219249f13b9978b93a71f8a9aa1b6b2ed52bce0761b1cc81172018f8b7"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"content_owner_profile_id\"]",
+        "kind": "added",
+        "candidateSha256": "7c7a67e5c2db08e8ff3860ee097a66e13e1b8bcfdf634a10f98e864e1893c837"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"created_at\"]",
+        "kind": "added",
+        "candidateSha256": "22e2c92b8c9191d67b2a6aa4b808a67045ee63d293ba8cbb5e623aaf767599f4"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"package_record_id\"]",
+        "kind": "added",
+        "candidateSha256": "9956a357d9e8328f9e88749a4989dbe147f2064d79838d19f740137a1228072c"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"updated_at\"]",
+        "kind": "added",
+        "candidateSha256": "deade885e58bd5504dede35b7b0e243063006b5c78709bec09f2a51fb9e3fbed"
+      },
+      {
+        "category": "columns",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"work_item_id\"]",
+        "kind": "added",
+        "candidateSha256": "8ec68cc92d00fa8fd84884b70ae1713dd4bddb0ab87e8e11a693706e92127bf8"
+      },
+      {
+        "category": "columns",
         "key": "[\"workshop_validation_rules\",\"definition_hash\"]",
         "kind": "removed",
         "referenceSha256": "739f9503229442e5c95cbcd2d00184d5bd22d8f73b92812942bf64d6ae747bd3"
@@ -5887,6 +6201,42 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_authoring_drafts\",\"workshop_authoring_drafts_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "9c14a0fd425a61f5aca0e0adf59ed8c12dd76b7b3dd4141be06914a47fa4847c"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_aggregate_id_v7\"]",
+        "kind": "added",
+        "candidateSha256": "cf965c5d07700fd91799316db7393fbb34112b1d5b2b35800ccc97ae86507297"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_aggregate_unique\"]",
+        "kind": "added",
+        "candidateSha256": "b5e26360c5e3408da1084f08453937959850fbc4fa4d6500e97d09121f4489db"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_id_v7\"]",
+        "kind": "added",
+        "candidateSha256": "a459047f9fb62baacfdbf2af36db348c46615825e6e017c15e12ba9d8dbb2c5c"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_payload_envelope\"]",
+        "kind": "added",
+        "candidateSha256": "e92b1341915c73b41d9044de2c8e50ecf299f13a73b40c7dfd9dfe1b42d02b0b"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_pkey\"]",
+        "kind": "added",
+        "candidateSha256": "fc683848a96a40bd462a42dc717810e2d4922251d92542f05d787f36a4315f50"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_configurations\",\"workshop_configurations_active_package_count_range\"]",
         "kind": "removed",
         "referenceSha256": "3d052282e42d4b25a983c253825c984c67143ca7aea90f7a3afa29c9b0c4e0c1"
@@ -5980,6 +6330,18 @@
         "key": "[\"workshop_configurations\",\"workshop_configurations_updated_after_created\"]",
         "kind": "removed",
         "referenceSha256": "ccf8326ed0116be101ab83e1102cac7e09d903cdebb408dd652f2f6d526c11c8"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_draft_private_image_references\",\"workshop_draft_private_images_validate_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "ee39716adf1e829090ec8598ab0daf6b58c09d535c8c28f144c07ed264df1394"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_image_upload_intents\",\"workshop_image_upload_intents_validate_usage_commit\"]",
+        "kind": "added",
+        "candidateSha256": "2bcf5aecbc99f382235e5a6daeff39cdf9500e81c52836ec7a452cd5a3d39c3d"
       },
       {
         "category": "constraints",
@@ -6093,9 +6455,71 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_package_version_workflows\",\"workshop_workflows_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "2a6f34cc89b8234b7b0d9a141ad994c93763b735c2be9c64371d0e02ad351e35"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_packages\",\"workshop_packages_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "ef94991839da1ff0bd477c7016bfa55a4eb811aed8c1037b63bb944d3dc5781a"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_private_image_objects\",\"workshop_private_images_object_blob_unique\"]",
         "kind": "added",
         "candidateSha256": "15ecf58e0442700a8ae3fba561f62d52fbadccc2496378ab3a908da02a0c87db"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_private_image_objects\",\"workshop_private_images_reference_shape\"]",
+        "kind": "changed",
+        "referenceSha256": "79ed45a6735786c7de32f51149fd110a3abc9860e50f9d58690b4f6f5a96cc02",
+        "candidateSha256": "338a7bc464b3579df47faeaa7348d13634ba0289c23a0e301a095f4f15fddcff"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_private_image_objects\",\"workshop_private_images_validate_usage_commit\"]",
+        "kind": "added",
+        "candidateSha256": "dfc3953346f35b924798bfb7a8c914b379ea34d51ac0bc698491d0da3b92f0d1"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_mutable_draft_bytes_range\"]",
+        "kind": "removed",
+        "referenceSha256": "e9119ca55740facb62a162e010b24ef6c756c44bf1841abd8c23edf8013b3c24"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_private_blob_bytes_range\"]",
+        "kind": "removed",
+        "referenceSha256": "a4624dcbdcb8b1220acc2c989a3df6ef5324a33d50dffb027dec92864c5bc82f"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_private_blob_total_range\"]",
+        "kind": "changed",
+        "referenceSha256": "824d8b4ebe7ee5e322935de053ea468676a411e922b1678debbf35755e66957a",
+        "candidateSha256": "78b0958c5ce7e665176cf030d870ced1a70edd216780c1b863a1f49097bc778c"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_unpublished_content_bytes_range\"]",
+        "kind": "added",
+        "candidateSha256": "aeec9d6e862fe875841798a682fcf4ab2c6de58cc6c5c383c32388ea17da88cd"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_unpublished_private_blob_bytes_range\"]",
+        "kind": "added",
+        "candidateSha256": "740b0c567e4baa5b9cf42bd3d60612a4f6881638413d561338ed653de92dba47"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_validate_unpublished_commit\"]",
+        "kind": "added",
+        "candidateSha256": "d65ad40f859dbfc8bd596f132ff70c379dbcd756c7435525ee12ae110f709275"
       },
       {
         "category": "constraints",
@@ -6193,7 +6617,7 @@
         "category": "constraints",
         "key": "[\"workshop_release_publications\",\"workshop_release_publications_execution_input\"]",
         "kind": "added",
-        "candidateSha256": "6dc14b01117e5c451cc3dbad57b3538657912faed16145c73216df0949b77a5b"
+        "candidateSha256": "3d9bac8cb3f385570dfb21720d863a1145e57c619f888361bc56aa46b5685499"
       },
       {
         "category": "constraints",
@@ -6398,6 +6822,12 @@
       },
       {
         "category": "constraints",
+        "key": "[\"workshop_submission_private_image_references\",\"workshop_submission_private_images_validate_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "d1508b2b73de2014f16b82218b545084cba50e431437cf7b001c21538c15eaa9"
+      },
+      {
+        "category": "constraints",
         "key": "[\"workshop_submission_review_claims\",\"workshop_submission_review_claims_snapshot_hash_format\"]",
         "kind": "removed",
         "referenceSha256": "0d6034788b7e903537b2055da336a7a1046314a2610abbe93a94bb8dccd5cd02"
@@ -6506,6 +6936,96 @@
         "key": "[\"workshop_submissions\",\"workshop_submissions_submission_package_unique\"]",
         "kind": "added",
         "candidateSha256": "0b1c335500cd07c678fc5bc700da4532549145ffb06794b88a2f0de372f99d51"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_object_fk\"]",
+        "kind": "added",
+        "candidateSha256": "aa3fd79c5c518bc43aba158fe487e80376ae4055080df29945c8c80900e0de00"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_object_unique\"]",
+        "kind": "added",
+        "candidateSha256": "2b74901ec82d2809e6213fb2823e33d290f7554f371a176b2860fe601a8cb57d"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_pk\"]",
+        "kind": "added",
+        "candidateSha256": "bf0eae57ef231c0915f8a905d8744ba5f715ccb44a352d7ed84081d30f5fc438"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_quota_fk\"]",
+        "kind": "added",
+        "candidateSha256": "9f3c0996d3a9071f973bf046801e79de2223be71d571803fba53a57b50ab8223"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_validate_commit\"]",
+        "kind": "added",
+        "candidateSha256": "490b8fde0eb463afcffef44cfb1940018b5cb1cd96f85dcf349349d1bb60c38a"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_content_bytes_range\"]",
+        "kind": "added",
+        "candidateSha256": "2a77703e7368efba589ce3c0bed69011139b69bdbc464c094a0130288dfaa36b"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_content_owner_fk\"]",
+        "kind": "added",
+        "candidateSha256": "10eff38e5c906e6a2f6059967e8e4d91184bc40ae7a5527d748236d5a6a04a1a"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_content_owner_shape\"]",
+        "kind": "added",
+        "candidateSha256": "9f093b6c222ae1c244592f42647a5d678713a534961a89dc477589de7e36d2f6"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_package_fk\"]",
+        "kind": "added",
+        "candidateSha256": "50c28809e81574e933f10e735e33aaf9851b0e649bb3538c17f6d23a7f95db03"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_package_work_item_unique\"]",
+        "kind": "added",
+        "candidateSha256": "481bea14edc7d6758507c6976c728d2e2c3c4ab127a236ae88bf19aa8c45c8e4"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_pkey\"]",
+        "kind": "added",
+        "candidateSha256": "e02ac95e88b2702945b79e98e1c6198a1aac07cbd4d3d180bba58e5d7a21fe90"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_timestamp_order\"]",
+        "kind": "added",
+        "candidateSha256": "28f0cd134a7aa019f94c19b9031b9ae473ab95e5f3bb1577160d5f8bf0a0a44e"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_validate_commit\"]",
+        "kind": "added",
+        "candidateSha256": "b7c1421264fb9fdd55edd2c38c96768d389784202274f6eb6c207914bce226c8"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_work_item_unique\"]",
+        "kind": "added",
+        "candidateSha256": "bd6a5e8d56c3805940b20d406ec60eb04aea2eeb5400b9ff31597fdfcd2a9234"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_workflow_fk\"]",
+        "kind": "added",
+        "candidateSha256": "894b629a158bb5aa20cca9e485471a400765d710206c46c1ae8cfbdd97e62e6d"
       },
       {
         "category": "constraints",
@@ -6630,6 +7150,31 @@
         "kind": "changed",
         "referenceSha256": "0ec942ffdda9bd7034511ce26f2df860b626df5f8ced94bf5f8176c5661dde35",
         "candidateSha256": "043f6d7ceb7fffdb875695af51609e458cbddd94bff003cfa8c4cf1765ff3da1"
+      },
+      {
+        "category": "constraints",
+        "key": "[\"workshop_validation_snapshots\",\"workshop_validation_snapshots_frozen_evidence\"]",
+        "kind": "changed",
+        "referenceSha256": "fc8b2b566958eb9d50df624cfca07693140f2dccf1051570950a47b65f8aff2a",
+        "candidateSha256": "21c163882b4305b677cfaaa411a59d130c8cbe12c1cdbfa1e2d87d03eb290a5d"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_aggregate_unique\"]",
+        "kind": "added",
+        "candidateSha256": "50e665eb1f3d391d827e083811b48146bb468b9358945b9a3ed15c1857ee7a05"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_pending_idx\"]",
+        "kind": "added",
+        "candidateSha256": "feb87c5df4bdb03916beda4ebbddfadabd61efa320822d08fe61d3c765e64243"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_cleanup_outbox\",\"workshop_cleanup_outbox_pkey\"]",
+        "kind": "added",
+        "candidateSha256": "c601afe9993277fea184ec167f1a75da26da8c662b07341d7d7cb0a94f50fe73"
       },
       {
         "category": "indexes",
@@ -6799,6 +7344,48 @@
       },
       {
         "category": "indexes",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_object_unique\"]",
+        "kind": "added",
+        "candidateSha256": "53a112cae0120fd629ddd8ec0a9518f241e3dc5f4531faddc9197bfe7e16c7bc"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_package_idx\"]",
+        "kind": "added",
+        "candidateSha256": "4e96f9c76064650f6d445e4532ff77a7567e44c84d5b15571d3b26720020c16d"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_pk\"]",
+        "kind": "added",
+        "candidateSha256": "d4de990f1402145b7282b4c1bf3076ccf92ea6b102c5c3baf2e8578ee28b3cac"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_owner_idx\"]",
+        "kind": "added",
+        "candidateSha256": "11505d72685b070f9eb8db06746c9f06db6d03dd00307b73db16c7d8685eb570"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_package_work_item_unique\"]",
+        "kind": "added",
+        "candidateSha256": "0c212555f4e1b220b1ef9bc55402cbfe275b69564b266758a889f55c87f53853"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_pkey\"]",
+        "kind": "added",
+        "candidateSha256": "d2f4a1a0573e161c5a7f418bd9c49ee4cb3a5a4e63b1cb594e6b1de54b53f27e"
+      },
+      {
+        "category": "indexes",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_work_item_unique\"]",
+        "kind": "added",
+        "candidateSha256": "a4c390461e3adfbbe1576a034ca0d1744efdf2782f368c24eebab5671ca084c6"
+      },
+      {
+        "category": "indexes",
         "key": "[\"workshop_validation_rules\",\"workshop_validation_rules_pk\"]",
         "kind": "removed",
         "referenceSha256": "8ea2993f78f399fd8cab3b8ddeca9b6932cd3d20c35c88cb899aff37d1735b06"
@@ -6894,6 +7481,13 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_guard_private_image_object_update\",\"\"]",
+        "kind": "changed",
+        "referenceSha256": "72c424d1ddba445cfb53dae4910d77825fbc9604af3d2de86f4538e5b5b4ec26",
+        "candidateSha256": "25f9f2ae292b984a3bbbdafaf11ebc153bebf5ca66822261ce5222779ba2bba8"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_guard_publication_attempt\",\"\"]",
         "kind": "changed",
         "referenceSha256": "b1caf59fe4e6851f27b0af9975c629870fccb0b13641f0ef60b1088835e80b05",
@@ -6943,6 +7537,12 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_guard_review_feedback\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "fb6663696ecdb377b472b8f6a9c85fb2603de38e6ee3c8314f8608d07931dc30"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_guard_submission\",\"\"]",
         "kind": "changed",
         "referenceSha256": "0d4b65869d2d7d10198af0e3b9a9decaa029f60f680d8f329fb23a1402484205",
@@ -6961,6 +7561,12 @@
         "kind": "changed",
         "referenceSha256": "d1dd3fbc5d667815bb5587ee871b7d86f557b5384dd3e3cf79c2284bf4094338",
         "candidateSha256": "cd07dc5f6f84244a155226b8dd9c52d642f99a3d05a105f87ea7e8dc509fa2a7"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_guard_upload_retention_policy\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "23c3c22490147a0879768057bb1dee3d5dce34ecf36b159f5ba4c511edd41205"
       },
       {
         "category": "functions",
@@ -6992,10 +7598,48 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_release_package_private_image_quota\",\"\"]",
+        "kind": "changed",
+        "referenceSha256": "ae2bd8dc406bf41b8f4a775ea90cc17c2a0de14f9a27a5c06f123d13145d77ef",
+        "candidateSha256": "aa64ac951ffe2ac877bc107dbf387e87cefb895813e6a4e1b48a645c3527b47a"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_release_private_image_quota_if_unallocated\",\"target_private_object_id uuid\"]",
+        "kind": "added",
+        "candidateSha256": "6d3e10fda5aff0267de525385950c1422f8503201770aebd30bd2e961a1e885f"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_sync_private_image_reference_count\",\"\"]",
+        "kind": "changed",
+        "referenceSha256": "314b44723cce36db46adf74b74461966065ee852f06d6a8275d95e2027113004",
+        "candidateSha256": "f1bb85bc4b0371770d4def8f29fb3f211de3552885aebdf64bc9224f8f3ffe70"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_sync_submission_private_image_reference\",\"\"]",
         "kind": "changed",
         "referenceSha256": "736f96e1aa2e0dd6bcd75d44bd84842ff82679e108e9c576486baa5cb697e81a",
-        "candidateSha256": "0e4a96d56395d392b90c3183cc29d5cc124fa9033dccca2d7716b0b31ebcdb2d"
+        "candidateSha256": "b8baddd56511e0ae01960ba8aa9b7846f6297274c0df370e7861e0815617312a"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_sync_unpublished_content_usage\",\"\"]",
+        "kind": "added",
+        "candidateSha256": "0d4de6bee87ba93f470e588abe16bda7cef969f76220833ffc8f354ae5104659"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_sync_unpublished_private_image_usage\",\"\"]",
+        "kind": "added",
+        "candidateSha256": "d479528320aee7650e9a7a16b571fc28e7f514551cd60a59ead72b943c12147d"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_legacy_publication_configuration_commit\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "cc89df736371a8337d9f99b54c50233d8c46d324a52aa17cd2f830825fea5840"
       },
       {
         "category": "functions",
@@ -7010,6 +7654,12 @@
         "kind": "changed",
         "referenceSha256": "247661cda018e36d76439a46191272611d61d69e4a0079e890d1a09d5caf9841",
         "candidateSha256": "84283aef6dbbd671f4703d4419f241b1e402000727ab7d58b8ee4d9721722568"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_profile_usage_ledger_commit\",\"\"]",
+        "kind": "added",
+        "candidateSha256": "7fa4842719e5811818365ac084003b21615d7dc71ffebf2c4a3b5eb461ecddc8"
       },
       {
         "category": "functions",
@@ -7034,6 +7684,12 @@
       },
       {
         "category": "functions",
+        "key": "[\"workshop_validate_review_feedback_commit\",\"\"]",
+        "kind": "removed",
+        "referenceSha256": "3f0203fdec0d8e06a4740539c1dc6c2cf27bbb22c484b43f6546506a21736425"
+      },
+      {
+        "category": "functions",
         "key": "[\"workshop_validate_review_workflow_commit\",\"\"]",
         "kind": "changed",
         "referenceSha256": "ddb76a9fd054b638f4c0282c1a3337b04d89494a9c57db16fb8f67d7f85607de",
@@ -7051,7 +7707,19 @@
         "key": "[\"workshop_validate_submission_commit\",\"\"]",
         "kind": "changed",
         "referenceSha256": "af17b3d2c84864a1bbbf9441c8baef9e8e97487d380bd1f5a2acc54a023c576b",
-        "candidateSha256": "426de4865aec5666954f97c3a6c42349c2070357d881bb4d8561fd66ebcd4410"
+        "candidateSha256": "663dbbd661c0b6fdbb1e415732c0c154b96d002b77e82acd88b5634691ab3bb1"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_unpublished_quota_commit\",\"\"]",
+        "kind": "added",
+        "candidateSha256": "f7e7acd5c3b41540ad7fc48dc7667f514aef524350e9b7c43ba6e15f2b3adf8a"
+      },
+      {
+        "category": "functions",
+        "key": "[\"workshop_validate_unpublished_quota_package\",\"target_package_record_id uuid\"]",
+        "kind": "added",
+        "candidateSha256": "13ff36d9121e6c1c452edbb606461c202bed46ac37faa7043c8941fc5a6ddc38"
       },
       {
         "category": "functions",
@@ -7069,9 +7737,27 @@
       },
       {
         "category": "triggers",
+        "key": "[\"workshop_authoring_drafts\",\"workshop_authoring_drafts_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "4a55a11f84e5dc17198c6ec6b721c944a8de4d42ffe0ddb300139320e7334117"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_draft_private_image_references\",\"workshop_draft_private_images_validate_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "395cf72306336edf7f38c195285ff437874d5aeafd24c23d3216f60407816182"
+      },
+      {
+        "category": "triggers",
         "key": "[\"workshop_image_upload_intents\",\"workshop_image_upload_intents_retention_policy_guard\"]",
         "kind": "removed",
         "referenceSha256": "29f78e2bbcb2d8d9d00fa3696b726f7f5191c71ce48fc5d34b77ec9385a4fae2"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_image_upload_intents\",\"workshop_image_upload_intents_validate_usage_commit\"]",
+        "kind": "added",
+        "candidateSha256": "c00f5e7c92465eeb4a0afecb4ffc4181391957af31965a218654de79822dcb21"
       },
       {
         "category": "triggers",
@@ -7079,6 +7765,30 @@
         "kind": "changed",
         "referenceSha256": "8ab860674c57bbb5424ef67565834486a5e04fed2b0aceb1053174ddf3e12ee4",
         "candidateSha256": "8cfdabc0b56d3be5260d8261a497511c3bc74b69f04156a48055559abd322ae1"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_package_version_workflows\",\"workshop_workflows_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "257a0dcb5306b4b6ae8264a9e9fc455fa9db4cd5190491e91952b095f42b538b"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_packages\",\"workshop_packages_validate_unpublished_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "280dbdd0f6a2dd26d46c21dc38afca45a3970fb73c7ebe918cf972921540671d"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_private_image_objects\",\"workshop_private_images_validate_usage_commit\"]",
+        "kind": "added",
+        "candidateSha256": "b2812c163d60c5f28e3618d7d231656518e5ffc6d3cf4e9dba784b9d74480b02"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_profile_usage\",\"workshop_profile_usage_validate_unpublished_commit\"]",
+        "kind": "added",
+        "candidateSha256": "a3550d36322660b38306d5575a75163726b1da6c205faf7c8ed0dfa5aa018e2a"
       },
       {
         "category": "triggers",
@@ -7104,6 +7814,42 @@
         "key": "[\"workshop_review_feedback\",\"workshop_review_feedback_validate_commit\"]",
         "kind": "removed",
         "referenceSha256": "8ba6dd3e1b7c6d10f2503a4ac2e3cacd3ac78d0f7086b56d4c75d2904a880184"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_submission_private_image_references\",\"workshop_submission_private_images_validate_quota_commit\"]",
+        "kind": "added",
+        "candidateSha256": "2c9519020894c6e59e6aea594c6ed8dd01a8305b9d6da4c7f8d3650332631a80"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_immutable\"]",
+        "kind": "added",
+        "candidateSha256": "b46393674ca5c997c1bab230232b9cd025422b58df3db864a7fc89b80115b5e4"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_sync_usage\"]",
+        "kind": "added",
+        "candidateSha256": "ef2d06efa970e1f3f7c0c01473a6a1e5be2334a0b635c092332f98c705ca7b23"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_unpublished_private_image_allocations\",\"workshop_unpublished_private_image_allocations_validate_commit\"]",
+        "kind": "added",
+        "candidateSha256": "b768def493cace7bc9c5d1aec967301403b73e9805483eb617158d3b71b4f8f5"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_sync_content\"]",
+        "kind": "added",
+        "candidateSha256": "a8cfe93cce6814f5a4899a47e6ea21c255cca49c19e6a057eb7111c8a547b22c"
+      },
+      {
+        "category": "triggers",
+        "key": "[\"workshop_unpublished_quota_allocations\",\"workshop_unpublished_quota_allocations_validate_commit\"]",
+        "kind": "added",
+        "candidateSha256": "a467ff23b3eddf28d16ab69105d29e99923e14afedb1b9f3a5853aa299f25c42"
       },
       {
         "category": "triggers",

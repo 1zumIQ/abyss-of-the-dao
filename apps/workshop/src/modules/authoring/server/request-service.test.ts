@@ -37,7 +37,6 @@ function loadedDraft(style = '.hero { background: url(./snow.webp); }'): LoadedA
     draftId,
     revision: 3,
     schemaVersion: 1,
-    migrated: false,
     draft: {
       ...blank,
       readme: '![snow](./assets/snow.webp)',

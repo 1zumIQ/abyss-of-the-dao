@@ -1956,7 +1956,7 @@
         },
         "workshop_private_images_reference_shape": {
           "name": "workshop_private_images_reference_shape",
-          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned') or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n        and \"workshop_private_image_objects\".\"unreferenced_at\" is null\n      ))\n      and (\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned') or (\n        ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null))\n      ))\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)\n      and (\"workshop_private_image_objects\".\"reference_count\" = 0\n        or \"workshop_private_image_objects\".\"mutable_reference_count\" > 0\n        or \"workshop_private_image_objects\".\"quota_released_at\" is not null)"
+          "value": "\"workshop_private_image_objects\".\"reference_count\" >= 0\n      and \"workshop_private_image_objects\".\"mutable_reference_count\" between 0 and \"workshop_private_image_objects\".\"reference_count\"\n      and (\"workshop_private_image_objects\".\"state\" not in ('planned', 'abandoning', 'abandoned') or (\n        \"workshop_private_image_objects\".\"reference_count\" = 0\n        and \"workshop_private_image_objects\".\"mutable_reference_count\" = 0\n        and \"workshop_private_image_objects\".\"unreferenced_at\" is null\n      ))\n      and (\"workshop_private_image_objects\".\"state\" in ('planned', 'abandoning', 'abandoned') or (\n        ((\"workshop_private_image_objects\".\"reference_count\" = 0) = (\"workshop_private_image_objects\".\"unreferenced_at\" is not null))\n      ))\n      and (\"workshop_private_image_objects\".\"state\" = 'active' or \"workshop_private_image_objects\".\"reference_count\" = 0)\n      and (\"workshop_private_image_objects\".\"mutable_reference_count\" = 0 or \"workshop_private_image_objects\".\"quota_released_at\" is null)"
         },
         "workshop_private_images_deletion_shape": {
           "name": "workshop_private_images_deletion_shape",
@@ -1977,6 +1977,107 @@
         "workshop_private_images_timestamp_order": {
           "name": "workshop_private_images_timestamp_order",
           "value": "\"workshop_private_image_objects\".\"updated_at\" >= \"workshop_private_image_objects\".\"created_at\"\n      and (\"workshop_private_image_objects\".\"unreferenced_at\" is null or \"workshop_private_image_objects\".\"unreferenced_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"pending_delete_at\" is null\n        or \"workshop_private_image_objects\".\"pending_delete_at\" >= coalesce(\"workshop_private_image_objects\".\"unreferenced_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_next_attempt_at\" is null\n        or \"workshop_private_image_objects\".\"delete_next_attempt_at\" >= \"workshop_private_image_objects\".\"pending_delete_at\")\n      and (\"workshop_private_image_objects\".\"delete_lease_acquired_at\" is null\n        or \"workshop_private_image_objects\".\"delete_lease_acquired_at\" >= \"workshop_private_image_objects\".\"delete_next_attempt_at\")\n      and (\"workshop_private_image_objects\".\"quota_released_at\" is null\n        or \"workshop_private_image_objects\".\"quota_released_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"deleted_at\" is null\n        or \"workshop_private_image_objects\".\"deleted_at\" >= coalesce(\"workshop_private_image_objects\".\"pending_delete_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"reconciled_at\" is null\n        or \"workshop_private_image_objects\".\"reconciled_at\" >= \"workshop_private_image_objects\".\"reconcile_until_at\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workshop_cleanup_outbox": {
+      "name": "workshop_cleanup_outbox",
+      "schema": "",
+      "columns": {
+        "outbox_id": {
+          "name": "outbox_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "topic": {
+          "name": "topic",
+          "type": "workshop_cleanup_outbox_topic",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "aggregate_id": {
+          "name": "aggregate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "available_at": {
+          "name": "available_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "workshop_cleanup_outbox_pending_idx": {
+          "name": "workshop_cleanup_outbox_pending_idx",
+          "columns": [
+            {
+              "expression": "topic",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "outbox_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "workshop_cleanup_outbox_aggregate_unique": {
+          "name": "workshop_cleanup_outbox_aggregate_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "topic",
+            "aggregate_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "workshop_cleanup_outbox_id_v7": {
+          "name": "workshop_cleanup_outbox_id_v7",
+          "value": "\"workshop_cleanup_outbox\".\"outbox_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
+        },
+        "workshop_cleanup_outbox_aggregate_id_v7": {
+          "name": "workshop_cleanup_outbox_aggregate_id_v7",
+          "value": "\"workshop_cleanup_outbox\".\"aggregate_id\"::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'"
+        },
+        "workshop_cleanup_outbox_payload_envelope": {
+          "name": "workshop_cleanup_outbox_payload_envelope",
+          "value": "(\n    jsonb_typeof(\"workshop_cleanup_outbox\".\"payload\") = 'object'\n    and jsonb_typeof(\"workshop_cleanup_outbox\".\"payload\" -> 'schemaVersion') = 'number'\n    and jsonb_typeof(\"workshop_cleanup_outbox\".\"payload\" -> 'data') = 'object'\n  ) is true"
         }
       },
       "isRLSEnabled": false
@@ -2407,15 +2508,15 @@
           "primaryKey": true,
           "notNull": true
         },
-        "mutable_draft_bytes": {
-          "name": "mutable_draft_bytes",
+        "unpublished_content_bytes": {
+          "name": "unpublished_content_bytes",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
-        "private_blob_bytes": {
-          "name": "private_blob_bytes",
+        "unpublished_private_blob_bytes": {
+          "name": "unpublished_private_blob_bytes",
           "type": "bigint",
           "primaryKey": false,
           "notNull": true,
@@ -2456,21 +2557,21 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "workshop_profile_usage_mutable_draft_bytes_range": {
-          "name": "workshop_profile_usage_mutable_draft_bytes_range",
-          "value": "\"workshop_profile_usage\".\"mutable_draft_bytes\" between 0 and 8388608"
-        },
-        "workshop_profile_usage_private_blob_bytes_range": {
-          "name": "workshop_profile_usage_private_blob_bytes_range",
-          "value": "\"workshop_profile_usage\".\"private_blob_bytes\" between 0 and 134217728"
-        },
         "workshop_profile_usage_private_blob_reserved_bytes_range": {
           "name": "workshop_profile_usage_private_blob_reserved_bytes_range",
           "value": "\"workshop_profile_usage\".\"private_blob_reserved_bytes\" between 0 and 134217728"
         },
+        "workshop_profile_usage_unpublished_content_bytes_range": {
+          "name": "workshop_profile_usage_unpublished_content_bytes_range",
+          "value": "\"workshop_profile_usage\".\"unpublished_content_bytes\" between 0 and 8388608"
+        },
+        "workshop_profile_usage_unpublished_private_blob_bytes_range": {
+          "name": "workshop_profile_usage_unpublished_private_blob_bytes_range",
+          "value": "\"workshop_profile_usage\".\"unpublished_private_blob_bytes\" between 0 and 134217728"
+        },
         "workshop_profile_usage_private_blob_total_range": {
           "name": "workshop_profile_usage_private_blob_total_range",
-          "value": "\"workshop_profile_usage\".\"private_blob_bytes\" + \"workshop_profile_usage\".\"private_blob_reserved_bytes\" <= 134217728"
+          "value": "\"workshop_profile_usage\".\"unpublished_private_blob_bytes\"\n      + \"workshop_profile_usage\".\"private_blob_reserved_bytes\" <= 134217728"
         }
       },
       "isRLSEnabled": false
@@ -5855,7 +5956,7 @@
         },
         "workshop_release_publications_execution_input": {
           "name": "workshop_release_publications_execution_input",
-          "value": "(\n      (\n    jsonb_typeof(\"workshop_release_publications\".\"input_envelope\") = 'object'\n    and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" -> 'schemaVersion') = 'number'\n    and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" -> 'data') = 'object'\n  ) is true\n      and \"workshop_release_publications\".\"input_envelope\" ->> 'schemaVersion' = '2'\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,configuration}' = 'configured'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog}') = 'object'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog,schemaVersion}')\n        = 'number'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog,data}') = 'object'\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,approvalCatalog,schemaVersion}' in ('1', '2')\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'\n      and \"workshop_release_publications\".\"planned_release_id\" is not null\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,plannedReleaseId}'\n        = \"workshop_release_publications\".\"planned_release_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,releasePublicationId}'\n        = \"workshop_release_publications\".\"release_publication_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,approvalDecisionId}'\n        = \"workshop_release_publications\".\"approval_decision_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,submissionId}'\n        = \"workshop_release_publications\".\"submission_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,packageRecordId}'\n        = \"workshop_release_publications\".\"package_record_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,version}' = \"workshop_release_publications\".\"version\"\n    ) is true"
+          "value": "(\n      (\n    jsonb_typeof(\"workshop_release_publications\".\"input_envelope\") = 'object'\n    and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" -> 'schemaVersion') = 'number'\n    and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" -> 'data') = 'object'\n  ) is true\n      and \"workshop_release_publications\".\"input_envelope\" ->> 'schemaVersion' = '2'\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,configuration}' = 'configured'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog}') = 'object'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog,schemaVersion}')\n        = 'number'\n      and jsonb_typeof(\"workshop_release_publications\".\"input_envelope\" #> '{data,approvalCatalog,data}') = 'object'\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,approvalCatalog,schemaVersion}' = '2'\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'\n      and \"workshop_release_publications\".\"planned_release_id\" is not null\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,plannedReleaseId}'\n        = \"workshop_release_publications\".\"planned_release_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,releasePublicationId}'\n        = \"workshop_release_publications\".\"release_publication_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,approvalDecisionId}'\n        = \"workshop_release_publications\".\"approval_decision_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,submissionId}'\n        = \"workshop_release_publications\".\"submission_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,packageRecordId}'\n        = \"workshop_release_publications\".\"package_record_id\"::text\n      and \"workshop_release_publications\".\"input_envelope\" #>> '{data,sourceLineage,version}' = \"workshop_release_publications\".\"version\"\n    ) is true"
         },
         "workshop_release_publications_planned_release_id_v7": {
           "name": "workshop_release_publications_planned_release_id_v7",
@@ -5876,6 +5977,238 @@
         "workshop_release_publications_version_format": {
           "name": "workshop_release_publications_version_format",
           "value": "\"workshop_release_publications\".\"version\" ~ '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.workshop_unpublished_private_image_allocations": {
+      "name": "workshop_unpublished_private_image_allocations",
+      "schema": "",
+      "columns": {
+        "package_record_id": {
+          "name": "package_record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "private_object_id": {
+          "name": "private_object_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "workshop_unpublished_private_image_allocations_package_idx": {
+          "name": "workshop_unpublished_private_image_allocations_package_idx",
+          "columns": [
+            {
+              "expression": "package_record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "workshop_unpublished_private_image_allocations_quota_fk": {
+          "name": "workshop_unpublished_private_image_allocations_quota_fk",
+          "tableFrom": "workshop_unpublished_private_image_allocations",
+          "tableTo": "workshop_unpublished_quota_allocations",
+          "columnsFrom": [
+            "package_record_id"
+          ],
+          "columnsTo": [
+            "package_record_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "workshop_unpublished_private_image_allocations_object_fk": {
+          "name": "workshop_unpublished_private_image_allocations_object_fk",
+          "tableFrom": "workshop_unpublished_private_image_allocations",
+          "tableTo": "workshop_private_image_objects",
+          "columnsFrom": [
+            "package_record_id",
+            "private_object_id"
+          ],
+          "columnsTo": [
+            "package_record_id",
+            "private_object_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workshop_unpublished_private_image_allocations_pk": {
+          "name": "workshop_unpublished_private_image_allocations_pk",
+          "columns": [
+            "package_record_id",
+            "private_object_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "workshop_unpublished_private_image_allocations_object_unique": {
+          "name": "workshop_unpublished_private_image_allocations_object_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "private_object_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.workshop_unpublished_quota_allocations": {
+      "name": "workshop_unpublished_quota_allocations",
+      "schema": "",
+      "columns": {
+        "package_record_id": {
+          "name": "package_record_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "work_item_id": {
+          "name": "work_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_owner_profile_id": {
+          "name": "content_owner_profile_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_bytes": {
+          "name": "content_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "workshop_unpublished_quota_allocations_owner_idx": {
+          "name": "workshop_unpublished_quota_allocations_owner_idx",
+          "columns": [
+            {
+              "expression": "content_owner_profile_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "workshop_unpublished_quota_allocations_package_fk": {
+          "name": "workshop_unpublished_quota_allocations_package_fk",
+          "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_packages",
+          "columnsFrom": [
+            "package_record_id"
+          ],
+          "columnsTo": [
+            "package_record_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "workshop_unpublished_quota_allocations_workflow_fk": {
+          "name": "workshop_unpublished_quota_allocations_workflow_fk",
+          "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_package_version_workflows",
+          "columnsFrom": [
+            "package_record_id",
+            "work_item_id"
+          ],
+          "columnsTo": [
+            "package_record_id",
+            "work_item_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "workshop_unpublished_quota_allocations_content_owner_fk": {
+          "name": "workshop_unpublished_quota_allocations_content_owner_fk",
+          "tableFrom": "workshop_unpublished_quota_allocations",
+          "tableTo": "workshop_publisher_profiles",
+          "columnsFrom": [
+            "content_owner_profile_id"
+          ],
+          "columnsTo": [
+            "profile_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "workshop_unpublished_quota_allocations_work_item_unique": {
+          "name": "workshop_unpublished_quota_allocations_work_item_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "work_item_id"
+          ]
+        },
+        "workshop_unpublished_quota_allocations_package_work_item_unique": {
+          "name": "workshop_unpublished_quota_allocations_package_work_item_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "package_record_id",
+            "work_item_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "workshop_unpublished_quota_allocations_content_bytes_range": {
+          "name": "workshop_unpublished_quota_allocations_content_bytes_range",
+          "value": "\"workshop_unpublished_quota_allocations\".\"content_bytes\" between 0 and 9007199254740991"
+        },
+        "workshop_unpublished_quota_allocations_content_owner_shape": {
+          "name": "workshop_unpublished_quota_allocations_content_owner_shape",
+          "value": "(\"workshop_unpublished_quota_allocations\".\"content_owner_profile_id\" is null) = (\"workshop_unpublished_quota_allocations\".\"content_bytes\" = 0)"
+        },
+        "workshop_unpublished_quota_allocations_timestamp_order": {
+          "name": "workshop_unpublished_quota_allocations_timestamp_order",
+          "value": "\"workshop_unpublished_quota_allocations\".\"updated_at\" >= \"workshop_unpublished_quota_allocations\".\"created_at\""
         }
       },
       "isRLSEnabled": false
@@ -8677,7 +9010,7 @@
         },
         "workshop_validation_snapshots_frozen_evidence": {
           "name": "workshop_validation_snapshots_frozen_evidence",
-          "value": "(\n      \"workshop_validation_snapshots\".\"content_envelope\" ->> 'schemaVersion' = '1'\n      and (\"workshop_validation_snapshots\".\"content_envelope\" #>> '{data,catalogHash}') ~ '^[0-9a-f]{64}$'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog}') = 'object'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog,schemaVersion}')\n        = 'number'\n      and \"workshop_validation_snapshots\".\"content_envelope\" #>> '{data,trustedCatalog,schemaVersion}' in ('1', '2')\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog,data}') = 'object'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,assetSources}') = 'object'\n    ) is true"
+          "value": "(\n      \"workshop_validation_snapshots\".\"content_envelope\" ->> 'schemaVersion' = '1'\n      and (\"workshop_validation_snapshots\".\"content_envelope\" #>> '{data,catalogHash}') ~ '^[0-9a-f]{64}$'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog}') = 'object'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog,schemaVersion}')\n        = 'number'\n      and \"workshop_validation_snapshots\".\"content_envelope\" #>> '{data,trustedCatalog,schemaVersion}' = '2'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,trustedCatalog,data}') = 'object'\n      and jsonb_typeof(\"workshop_validation_snapshots\".\"content_envelope\" #> '{data,assetSources}') = 'object'\n    ) is true"
         },
         "workshop_validation_snapshots_payload_bytes": {
           "name": "workshop_validation_snapshots_payload_bytes",
@@ -8732,6 +9065,15 @@
       "values": [
         "preview",
         "production"
+      ]
+    },
+    "public.workshop_cleanup_outbox_topic": {
+      "name": "workshop_cleanup_outbox_topic",
+      "schema": "public",
+      "values": [
+        "asset_expiry",
+        "asset_gc",
+        "publication_cleanup"
       ]
     },
     "public.workshop_image_upload_intent_state": {

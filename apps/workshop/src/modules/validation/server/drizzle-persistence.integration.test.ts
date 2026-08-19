@@ -660,7 +660,7 @@ describe('Drizzle Workshop validation persistence', () => {
     }]);
   });
 
-  it('verifies Draft wire integrity before freezing its migrated current projection', async () => {
+  it('verifies Draft wire integrity before freezing its current projection', async () => {
     const extendedEnvelope = {
       ...authoringDraftCodec.encode(createValidValidationDraft()),
       envelopeExtension: true,

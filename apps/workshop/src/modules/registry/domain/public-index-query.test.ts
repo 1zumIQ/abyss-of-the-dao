@@ -404,14 +404,14 @@ describe('consumer Registry Index projections', () => {
     expect(decodedWithOptionalFields).toEqual(packagePage);
 
     expect(() => consumerDirectoryPageCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...directory,
         items: [...directory.items, directory.items[0]],
       },
     })).toThrow();
     expect(() => consumerDirectoryPageCodec.decode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...directory,
         items: [{

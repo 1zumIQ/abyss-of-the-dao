@@ -151,9 +151,9 @@ function requireExactIdentityDelta(
   const assets = changedRecordIds(current.assets, proposed.assets);
   const declaredCreatedEntryIds = declared.createdEntryIds.map((id) => entryIdSchema.parse(id));
   const declaredDeletedEntryIds = declared.deletedEntryIds.map((id) => entryIdSchema.parse(id));
-  const declaredCreatedAssetIds = (declared.createdAssetIds ?? [])
+  const declaredCreatedAssetIds = declared.createdAssetIds
     .map((id) => assetIdSchema.parse(id));
-  const declaredDeletedAssetIds = (declared.deletedAssetIds ?? [])
+  const declaredDeletedAssetIds = declared.deletedAssetIds
     .map((id) => assetIdSchema.parse(id));
 
   if (

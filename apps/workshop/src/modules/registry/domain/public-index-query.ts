@@ -31,7 +31,6 @@ import {
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
   packageListResponseDataSchemaV2,
-  publicPackageListItemSchemaV1,
   publicPackageListItemSchemaV2,
   publicPublisherDetailSchemaV1,
   publicPublisherSummarySchemaV1,
@@ -375,8 +374,6 @@ export const materializedPublisherPageSchemaV1 = z.strictObject({
   packages: packageListResponseDataSchemaV1,
 });
 
-export const ConsumerDirectoryPageSchemaVersionV1 = 1 as const;
-export const ConsumerPublisherPageSchemaVersionV1 = 1 as const;
 export const ConsumerDirectoryPageSchemaVersion = 2 as const;
 export const ConsumerPublisherPageSchemaVersion = 2 as const;
 export const ConsumerPackagePageSchemaVersion = 1 as const;
@@ -397,58 +394,6 @@ const consumerRecentAvailableVersionsSchemaV1 = z.array(packageVersionSchema)
       });
     });
   });
-
-export const consumerDirectoryItemSchemaV1 = z.intersection(
-  publicPackageListItemSchemaV1,
-  z.object({
-    recentAvailableVersions: consumerRecentAvailableVersionsSchemaV1,
-  }),
-).superRefine((item, context) => {
-  if (item.latestRelease.version !== item.recentAvailableVersions[0]) {
-    context.addIssue({
-      code: 'custom',
-      path: ['recentAvailableVersions', 0],
-      message: 'The latest release must head the recent available version list',
-    });
-  }
-});
-
-export const consumerDirectoryPageSchemaV1 = z.object({
-  items: z.array(consumerDirectoryItemSchemaV1)
-    .max(CONSUMER_DIRECTORY_MAX_PAGE_SIZE)
-    .superRefine((items, context) => {
-      const packageIds = new Set<string>();
-      items.forEach((item, index) => {
-        if (packageIds.has(item.packageId)) {
-          context.addIssue({
-            code: 'custom',
-            path: [index, 'packageId'],
-            message: 'Consumer directory package IDs must be unique',
-          });
-        }
-        packageIds.add(item.packageId);
-        if (index === 0) return;
-        const previous = items[index - 1];
-        const byPublishedAt = compareIsoInstants(
-          previous.latestRelease.publishedAt,
-          item.latestRelease.publishedAt,
-        );
-        if (
-          byPublishedAt > 0
-          || (
-            byPublishedAt === 0
-            && compareBinaryText(previous.packageId, item.packageId) < 0
-          )
-        ) return;
-        context.addIssue({
-          code: 'custom',
-          path: [index, 'packageId'],
-          message: 'Consumer directory items must use stable public ordering',
-        });
-      });
-    }),
-  nextCursor: packageListResponseDataSchemaV1.shape.nextCursor,
-});
 
 export const consumerDirectoryItemSchemaV2 = z.intersection(
   publicPackageListItemSchemaV2,
@@ -500,20 +445,6 @@ export const consumerDirectoryPageSchemaV2 = z.object({
       });
     }),
   nextCursor: packageListResponseDataSchemaV2.shape.nextCursor,
-});
-
-export const consumerPublisherPageSchemaV1 = z.object({
-  publisher: publicPublisherDetailSchemaV1,
-  packages: consumerDirectoryPageSchemaV1,
-}).superRefine((page, context) => {
-  page.packages.items.forEach((item, index) => {
-    if (item.publisher?.publisherId === page.publisher.publisherId) return;
-    context.addIssue({
-      code: 'custom',
-      path: ['packages', 'items', index, 'publisher'],
-      message: 'Publisher page packages must belong to the selected publisher',
-    });
-  });
 });
 
 export const consumerPublisherPageSchemaV2 = z.object({
@@ -730,14 +661,6 @@ export const consumerExactReleasePageSchemaV1 = z.object({
   }
 });
 
-export const consumerDirectoryPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerDirectoryPageSchemaVersionV1,
-  consumerDirectoryPageSchemaV1,
-);
-export const consumerPublisherPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerPublisherPageSchemaVersionV1,
-  consumerPublisherPageSchemaV1,
-);
 export const consumerPackagePageEnvelopeSchemaV1 = createEnvelopeSchema(
   ConsumerPackagePageSchemaVersion,
   consumerPackagePageSchemaV1,
@@ -758,39 +681,14 @@ export const consumerPublisherPageEnvelopeSchemaV2 = createEnvelopeSchema(
 export const consumerDirectoryPageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerDirectoryPageSchemaVersion,
   dataSchema: consumerDirectoryPageSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    consumerDirectoryPageEnvelopeSchemaV1,
-    consumerDirectoryPageEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        items: persisted.data.items.map((item) => ({
-          ...item,
-          thumbnail: null,
-        })),
-      }
-    : persisted.data,
+  persistedSchema: consumerDirectoryPageEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 export const consumerPublisherPageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerPublisherPageSchemaVersion,
   dataSchema: consumerPublisherPageSchemaV2,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    consumerPublisherPageEnvelopeSchemaV1,
-    consumerPublisherPageEnvelopeSchemaV2,
-  ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? {
-        ...persisted.data,
-        packages: {
-          ...persisted.data.packages,
-          items: persisted.data.packages.items.map((item) => ({
-            ...item,
-            thumbnail: null,
-          })),
-        },
-      }
-    : persisted.data,
+  persistedSchema: consumerPublisherPageEnvelopeSchemaV2,
+  migrate: (persisted) => persisted.data,
 });
 export const consumerPackagePageCodec = createVersionedEnvelopeCodec({
   schemaVersion: ConsumerPackagePageSchemaVersion,
@@ -826,23 +724,14 @@ export type MaterializedExactReleasePageV1 = z.infer<
 export type MaterializedPublisherPageV1 = z.infer<
   typeof materializedPublisherPageSchemaV1
 >;
-export type ConsumerDirectoryItemV1 = z.infer<
-  typeof consumerDirectoryItemSchemaV1
->;
 export type ConsumerDirectoryItemV2 = z.infer<
   typeof consumerDirectoryItemSchemaV2
 >;
 export type ConsumerExactReleaseV1 = z.infer<
   typeof consumerExactReleaseSchemaV1
 >;
-export type ConsumerDirectoryPageV1 = z.infer<
-  typeof consumerDirectoryPageSchemaV1
->;
 export type ConsumerDirectoryPageV2 = z.infer<
   typeof consumerDirectoryPageSchemaV2
->;
-export type ConsumerPublisherPageV1 = z.infer<
-  typeof consumerPublisherPageSchemaV1
 >;
 export type ConsumerPublisherPageV2 = z.infer<
   typeof consumerPublisherPageSchemaV2

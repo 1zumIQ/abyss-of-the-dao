@@ -9,14 +9,12 @@ import {
   packageTypeSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
-  normalizeTrustedCatalogSnapshotData,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,
   trustedPackageReleaseSchemaV1,
   type ResolvedResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 import {
@@ -329,13 +327,10 @@ function resolvedAttempt(
  */
 export function resolvePrePublicationCandidate(
   candidateValue: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2,
+  snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
-  const catalog = catalogWithCandidate(
-    candidate,
-    normalizeTrustedCatalogSnapshotData(snapshot),
-  );
+  const catalog = catalogWithCandidate(candidate, snapshot);
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
