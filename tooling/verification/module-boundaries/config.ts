@@ -2822,6 +2822,11 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/platform/observability/client',
     entryFile: 'apps/workshop/src/platform/observability/client/index.ts',
     importPath: '@/platform/observability/client',
+    additionalEntries: [{
+      entryFile:
+        'apps/workshop/src/platform/observability/client/loader.ts',
+      importPath: '@/platform/observability/client/loader',
+    }],
     runtimeKind: 'client',
   },
   {
