@@ -15,6 +15,7 @@ describe('ReviewIdentifier', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
       .mockImplementation(function scrollWidth(this: HTMLElement) {
         if (this.textContent === 'near-boundary-value') return 239;
+        if (this.textContent === 'one-pixel-overflow') return 241;
         return (this.textContent?.length ?? 0) * 8;
       });
     vi.stubGlobal('ResizeObserver', class {
@@ -51,6 +52,11 @@ describe('ReviewIdentifier', () => {
     rerender(<ReviewIdentifier value="near-boundary-value" />);
     expect(screen.queryByRole('button', { name: '展开完整标识符' }))
       .not.toBeInTheDocument();
+
+    rerender(<ReviewIdentifier value="one-pixel-overflow" />);
+    act(() => resize?.());
+    expect(screen.getByRole('button', { name: '展开完整标识符' }))
+      .toBeInTheDocument();
 
     rerender(<ReviewIdentifier value={`mod:${'a'.repeat(80)}`} />);
     act(() => resize?.());

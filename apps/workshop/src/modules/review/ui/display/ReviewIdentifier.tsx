@@ -24,7 +24,7 @@ export function ReviewIdentifier({
     if (!measureElement || typeof ResizeObserver === 'undefined') return undefined;
 
     const measure = () => {
-      const overflowed = measureElement.scrollWidth > measureElement.clientWidth + 1;
+      const overflowed = measureElement.scrollWidth > measureElement.clientWidth;
       setCanExpand(overflowed);
       if (!overflowed) setExpanded(false);
     };
