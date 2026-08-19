@@ -1,14 +1,30 @@
 ---
 feature: catalog-upstream-image-index
-status: in-progress
+status: delivered
 updated: 2026-08-20
 branch: preview-cf
-commits: 638a25b76a45ee195fefe2e77475d93774e2ed96..HEAD
+commits: 638a25b76a45ee195fefe2e77475d93774e2ed96..6f46ee785
 ---
 
 # Catalog Upstream Image Index
 
 ## Report
+
+- Delivered one shared `@daoyuan/catalog/images` ImageIndex v2 contract and pinned the latest
+  upstream v53 `images.json`: 203 entities (179 character, 24 sect) and 635 source images decode
+  strictly, including open themes/metadata and own-property names such as `__proto__`.
+- Replaced the fixed portrait buckets with one ordered, theme-aware image lineage. Manifest v6,
+  Character artifact v5 and Wiki Modal Character asset v3 have explicit historical migrations;
+  history fills missing URLs without duplicating an upstream image after theme reclassification.
+- Catalog v53 now generates 176 characters and 615 managed character images with no missing image
+  metadata or per-character duplicate URL. Wiki exposes exact female/special controls and places
+  every other open theme in the existing main carousel; sect data remains typed and unrendered.
+- After the authorized R2 sync, 278 objects were uploaded and 695 manifest entries were written;
+  the final resync was idempotent with 0 uploads and 695 skips. No deployment, Scripts release,
+  Registry/database write or push was performed.
+- Final gates passed: focused Catalog Data 70 tests, `check:affected` 42/42, 3398 production-source
+  module boundaries, `build:cloudflare` 5/5 and deterministic `build:data`. Independent review of
+  `638a25b76..6f46ee785` passed with no unresolved findings.
 
 ## [S1] Problem
 
@@ -90,19 +106,19 @@ Cloudflare build where the final diff crosses those boundaries.
 
 ## Tasks
 
-- [ ] T1: Consolidate the upstream ImageIndex v2 contract and v53 snapshot — acceptance: one shared
+- [x] T1: Consolidate the upstream ImageIndex v2 contract and v53 snapshot — acceptance: one shared
   schema strictly decodes the pinned latest `images.json`, including character and sect entities,
   and Workshop consumes the same schema/types without a duplicate ImageIndex definition (covers:
   S2.1)
-- [ ] T2: Replace portrait discovery with the theme-aware source and manifest lineage — acceptance:
+- [x] T2: Replace portrait discovery with the theme-aware source and manifest lineage — acceptance:
   v53 preserves ordered theme/tags/comment records, v49-v52 adapt to the same model, alias
   resolution and R2 usage closure are deterministic, and the existing manifest can be explicitly
   migrated to the current usage identity (covers: S2.2, S2.4; depends: T1)
-- [ ] T3: Evolve Character artifacts and Wiki grouping — acceptance: current character payloads
+- [x] T3: Evolve Character artifacts and Wiki grouping — acceptance: current character payloads
   contain one ordered managed-image collection with upstream metadata, v4 payloads migrate
   explicitly, every character image is reachable through the existing main/female/special UI
   grouping, and no sect image is rendered (covers: S2.2, S2.3; depends: T2)
-- [ ] T4: Complete local gates and independent review — acceptance: focused behavior tests,
+- [x] T4: Complete local gates and independent review — acceptance: focused behavior tests,
   relevant workspace checks, generated-data verification, module boundaries and required builds
   have fresh results; independent review passes spec compliance, correctness and codebase
   consistency with no unresolved critical finding (covers: S2.4; depends: T1, T2, T3)
