@@ -56,7 +56,7 @@ export function ReviewClaimControl({
         responseSchema: reviewClaimTransportResponseSchemaV1,
       });
       setClaim(response.data.advisoryClaim);
-      setMessage('领取状态已更新。最终操作仍会重新校验权限。');
+      setMessage('领取状态已更新。提交决定时仍会校验权限。');
       for (const key of workshopDataInvalidations.reviewClaimChanged(submissionId)) {
         void mutate(key);
       }
@@ -87,7 +87,7 @@ export function ReviewClaimControl({
         responseSchema: reviewClaimTransportResponseSchemaV1,
       });
       setClaim(response.data.advisoryClaim);
-      setMessage('已释放领取。');
+      setMessage('已取消领取。');
       for (const key of workshopDataInvalidations.reviewClaimChanged(submissionId)) {
         void mutate(key);
       }
@@ -103,7 +103,7 @@ export function ReviewClaimControl({
       <div className="c-review-claim__head">
         <div>
           <h3 className="c-review-claim__title" id="review-claim-title">协作领取</h3>
-          <p className="c-review-message">领取是十分钟协作提示,不授予或阻止审核权限。</p>
+          <p className="c-review-message">领取用于告诉其他审核者你正在处理这条提交,十分钟后自动过期,不影响任何人的审核权限。</p>
         </div>
         <Badge variant={claim.expiresAt !== null ? 'secondary' : 'outline'}>
           {claim.expiresAt !== null
@@ -118,7 +118,13 @@ export function ReviewClaimControl({
           type="button"
           variant="outline"
         >
-          {pending ? '正在更新…' : claim.claimed ? '续期或接管' : '领取审核'}
+          {pending
+            ? '正在更新…'
+            : !claim.claimed
+              ? '领取审核'
+              : claim.ownedByViewer
+                ? '延长领取'
+                : '接管审核'}
         </Button>
         {claim.ownedByViewer && claim.releaseToken !== null ? (
           <Button
@@ -127,7 +133,7 @@ export function ReviewClaimControl({
             type="button"
             variant="ghost"
           >
-            释放领取
+            取消领取
           </Button>
         ) : null}
       </div>
