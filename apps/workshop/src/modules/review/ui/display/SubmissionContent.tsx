@@ -1,5 +1,6 @@
 import { ReviewBadge as Badge } from './ReviewBadge';
 import { reviewEntryTypeLabels } from './ReviewEntryView';
+import { ReviewIdentifier } from './ReviewIdentifier';
 
 import type { ReactNode } from 'react';
 
@@ -8,22 +9,27 @@ import type {
   ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
-import { ReviewSectionLink } from '../review-section-link';
+import {
+  ReviewSectionLink,
+  type ReviewSectionSelect,
+} from '../review-section-link';
 
 export interface SubmissionContentProps {
   submissionId: string;
   summary: ReviewSubmissionDetailTransportV1['contentSummary'];
   section?: ReviewSubmissionSectionTransportV1 | null;
+  onSelectSection: ReviewSectionSelect;
   renderEntry: (
     section: Extract<ReviewSubmissionSectionTransportV1, { kind: 'entry' }>,
   ) => ReactNode;
 }
 
 function Pagination({
+  onSelectSection,
   submissionId,
   section,
 }: Readonly<{
+  onSelectSection: ReviewSectionSelect;
   submissionId: string;
   section: Extract<
     ReviewSubmissionSectionTransportV1,
@@ -34,10 +40,9 @@ function Pagination({
     <div className="c-review-pagination">
       <ReviewSectionLink
         className="c-button c-button--outline"
-        href={reviewSubmissionPagePath(submissionId, {
-          kind: section.kind,
-          offset: section.nextOffset,
-        })}
+        onSelectSection={onSelectSection}
+        query={{ kind: section.kind, offset: section.nextOffset }}
+        submissionId={submissionId}
       >
         下一页
       </ReviewSectionLink>
@@ -46,10 +51,12 @@ function Pagination({
 }
 
 function SelectedSection({
+  onSelectSection,
   renderEntry,
   submissionId,
   section,
 }: Readonly<{
+  onSelectSection: ReviewSectionSelect;
   renderEntry: SubmissionContentProps['renderEntry'];
   submissionId: string;
   section: ReviewSubmissionSectionTransportV1;
@@ -68,7 +75,7 @@ function SelectedSection({
           </div>
           <div className="c-facts__row">
             <dt>包 ID</dt>
-            <dd><code className="c-mono">{section.package.id}</code></dd>
+            <dd><ReviewIdentifier value={section.package.id} /></dd>
           </div>
           <div className="c-facts__row">
             <dt>摘要</dt>
@@ -94,7 +101,11 @@ function SelectedSection({
               </li>
             ))}
           </ul>
-          <Pagination section={section} submissionId={submissionId} />
+          <Pagination
+            onSelectSection={onSelectSection}
+            section={section}
+            submissionId={submissionId}
+          />
         </>
       );
     case 'entries':
@@ -110,10 +121,9 @@ function SelectedSection({
                 <Badge variant="outline">{reviewEntryTypeLabels[entry.type]}</Badge>
                 <ReviewSectionLink
                   className="c-review-entry-link"
-                  href={reviewSubmissionPagePath(submissionId, {
-                    kind: 'entry',
-                    entryId: entry.entryId,
-                  })}
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'entry', entryId: entry.entryId }}
+                  submissionId={submissionId}
                 >
                   <strong>{entry.label}</strong>
                   <code className="c-mono c-faint">{entry.entryId}</code>
@@ -121,7 +131,11 @@ function SelectedSection({
               </li>
             ))}
           </ul>
-          <Pagination section={section} submissionId={submissionId} />
+          <Pagination
+            onSelectSection={onSelectSection}
+            section={section}
+            submissionId={submissionId}
+          />
         </>
       );
     case 'entry':
@@ -162,13 +176,21 @@ function SelectedSection({
           <ul className="c-review-list">
             {section.items.map(({ path }) => (
               <li className="c-review-list__row" id={`review-file-${path}`} key={path}>
-                <ReviewSectionLink href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
+                <ReviewSectionLink
+                  onSelectSection={onSelectSection}
+                  query={{ kind: 'style', path }}
+                  submissionId={submissionId}
+                >
                   <code className="c-mono">{path}</code>
                 </ReviewSectionLink>
               </li>
             ))}
           </ul>
-          <Pagination section={section} submissionId={submissionId} />
+          <Pagination
+            onSelectSection={onSelectSection}
+            section={section}
+            submissionId={submissionId}
+          />
         </>
       );
     case 'style':
@@ -224,7 +246,11 @@ function SelectedSection({
               </li>
             ))}
           </ul>
-          <Pagination section={section} submissionId={submissionId} />
+          <Pagination
+            onSelectSection={onSelectSection}
+            section={section}
+            submissionId={submissionId}
+          />
         </>
       );
     case 'validation':
@@ -234,6 +260,7 @@ function SelectedSection({
 }
 
 export function SubmissionContent({
+  onSelectSection,
   renderEntry,
   submissionId,
   summary,
@@ -242,18 +269,31 @@ export function SubmissionContent({
   const chips: readonly Readonly<{
     label: string;
     query: ReviewSubmissionSectionQueryV1;
+    count?: number;
   }>[] = [
     { label: '包信息', query: { kind: 'package' } },
-    { label: '依赖与冲突', query: { kind: 'relations', offset: 0 } },
-    { label: '条目', query: { kind: 'entries', offset: 0 } },
+    {
+      label: '依赖与冲突',
+      query: { kind: 'relations', offset: 0 },
+      count: summary.dependencyCount + summary.conflictCount,
+    },
+    { label: '条目', query: { kind: 'entries', offset: 0 }, count: summary.entryCount },
     ...(summary.hasReadme
       ? [{ label: 'README', query: { kind: 'readme' } as const }]
       : []),
     ...(summary.styleCount > 0
-      ? [{ label: '样式', query: { kind: 'styles', offset: 0 } as const }]
+      ? [{
+        label: '样式',
+        query: { kind: 'styles', offset: 0 } as const,
+        count: summary.styleCount,
+      }]
       : []),
     ...(summary.assetCount > 0
-      ? [{ label: '图片', query: { kind: 'assets', offset: 0 } as const }]
+      ? [{
+        label: '图片',
+        query: { kind: 'assets', offset: 0 } as const,
+        count: summary.assetCount,
+      }]
       : []),
   ];
   const activeKind = section?.kind === 'entry'
@@ -273,44 +313,28 @@ export function SubmissionContent({
       </div>
 
       <div className="c-panel__body c-review-section__body">
-        <dl className="c-stats">
-          <div className="c-stat">
-            <dt className="c-stat__label">依赖</dt>
-            <dd className="c-stat__value">{summary.dependencyCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">冲突</dt>
-            <dd className="c-stat__value">{summary.conflictCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">条目</dt>
-            <dd className="c-stat__value">{summary.entryCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">样式</dt>
-            <dd className="c-stat__value">{summary.styleCount}</dd>
-          </div>
-          <div className="c-stat">
-            <dt className="c-stat__label">图片</dt>
-            <dd className="c-stat__value">{summary.assetCount}</dd>
-          </div>
-        </dl>
-
         <nav className="c-review-filters" aria-label="提交内容区段">
           {chips.map((chip) => (
             <ReviewSectionLink
               aria-current={activeKind === chip.query.kind ? 'page' : undefined}
               className="c-review-chip"
-              href={reviewSubmissionPagePath(submissionId, chip.query)}
               key={chip.query.kind}
+              onSelectSection={onSelectSection}
+              query={chip.query}
+              submissionId={submissionId}
             >
               {chip.label}
+              {chip.count === undefined ? null : (
+                <span className="c-review-chip__count">{chip.count}</span>
+              )}
             </ReviewSectionLink>
           ))}
           {section !== null ? (
             <ReviewSectionLink
               className="c-review-chip"
-              href={reviewSubmissionPagePath(submissionId, null)}
+              onSelectSection={onSelectSection}
+              query={null}
+              submissionId={submissionId}
             >
               收起
             </ReviewSectionLink>
@@ -320,6 +344,7 @@ export function SubmissionContent({
         {section && section.kind !== 'validation' && section.kind !== 'feedback' ? (
           <div className="c-review-subsection">
             <SelectedSection
+              onSelectSection={onSelectSection}
               renderEntry={renderEntry}
               section={section}
               submissionId={submissionId}

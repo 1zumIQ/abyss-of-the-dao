@@ -4,11 +4,13 @@ import type {
   ReviewDecisionTransportV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
-import { ReviewSectionLink } from '../review-section-link';
+import {
+  ReviewSectionLink,
+  type ReviewSectionSelect,
+} from '../review-section-link';
 
 import { formatWorkshopDate } from './format';
 import { LocatorLink } from './LocatorLink';
-import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
 
 export interface ReviewDecisionProps {
   decision: ReviewDecisionTransportV1;
@@ -17,11 +19,13 @@ export interface ReviewDecisionProps {
     { kind: 'feedback' }
   > | null;
   submissionId: string;
+  onSelectSection: ReviewSectionSelect;
 }
 
 export function ReviewDecision({
   decision,
   feedback = null,
+  onSelectSection,
   submissionId,
 }: ReviewDecisionProps) {
   const approved = decision.outcome === 'approved';
@@ -76,10 +80,9 @@ export function ReviewDecision({
                 <div>
                   <ReviewSectionLink
                     className="c-button c-button--outline"
-                    href={reviewSubmissionPagePath(submissionId, {
-                      kind: 'feedback',
-                      offset: 0,
-                    })}
+                    onSelectSection={onSelectSection}
+                    query={{ kind: 'feedback', offset: 0 }}
+                    submissionId={submissionId}
                   >
                     按页查看精确反馈
                   </ReviewSectionLink>
@@ -111,10 +114,9 @@ export function ReviewDecision({
                 <div className="c-review-pagination">
                   <ReviewSectionLink
                     className="c-button c-button--outline"
-                    href={reviewSubmissionPagePath(submissionId, {
-                      kind: 'feedback',
-                      offset: feedback.nextOffset,
-                    })}
+                    onSelectSection={onSelectSection}
+                    query={{ kind: 'feedback', offset: feedback.nextOffset }}
+                    submissionId={submissionId}
                   >
                     下一页精确反馈
                   </ReviewSectionLink>

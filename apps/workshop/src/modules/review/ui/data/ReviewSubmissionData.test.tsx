@@ -117,7 +117,7 @@ describe('ReviewSubmissionData section loading', () => {
   it('keeps the decision draft mounted while a newly selected section loads', () => {
     const view = render(
       <ReviewSubmissionData
-        sectionQuery={null}
+        initialSectionQuery={null}
         submissionId={submissionId}
       />,
     );
@@ -127,7 +127,7 @@ describe('ReviewSubmissionData section loading', () => {
     mocks.detailState.isLoading = true;
     view.rerender(
       <ReviewSubmissionData
-        sectionQuery={null}
+        initialSectionQuery={null}
         submissionId={submissionId}
       />,
     );
@@ -138,7 +138,7 @@ describe('ReviewSubmissionData section loading', () => {
     mocks.sectionState.isLoading = true;
     view.rerender(
       <ReviewSubmissionData
-        sectionQuery={{ kind: 'package' }}
+        initialSectionQuery={{ kind: 'package' }}
         submissionId={submissionId}
       />,
     );
@@ -151,7 +151,7 @@ describe('ReviewSubmissionData section loading', () => {
     mocks.sectionState.isLoading = false;
     view.rerender(
       <ReviewSubmissionData
-        sectionQuery={{ kind: 'package' }}
+        initialSectionQuery={{ kind: 'package' }}
         submissionId={submissionId}
       />,
     );
@@ -173,7 +173,7 @@ describe('ReviewSubmissionData section loading', () => {
     mocks.sectionState.isLoading = false;
     view.rerender(
       <ReviewSubmissionData
-        sectionQuery={{ kind: 'package' }}
+        initialSectionQuery={{ kind: 'package' }}
         submissionId={submissionId}
       />,
     );
@@ -186,7 +186,7 @@ describe('ReviewSubmissionData section loading', () => {
     mocks.detailState.data = detail(nextSubmissionId);
     view.rerender(
       <ReviewSubmissionData
-        sectionQuery={null}
+        initialSectionQuery={null}
         submissionId={nextSubmissionId}
       />,
     );

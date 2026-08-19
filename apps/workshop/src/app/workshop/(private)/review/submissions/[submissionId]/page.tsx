@@ -27,7 +27,7 @@ export default async function ReviewSubmissionPage({
   if (sectionQuery === undefined) notFound();
   return (
     <ReviewSubmissionData
-      sectionQuery={sectionQuery}
+      initialSectionQuery={sectionQuery}
       submissionId={parsedSubmissionId.data}
     />
   );

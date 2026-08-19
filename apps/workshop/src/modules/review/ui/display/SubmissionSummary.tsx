@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ReviewBadge as Badge } from './ReviewBadge';
+import { ReviewIdentifier } from './ReviewIdentifier';
 
 import type { ReviewQueueItemTransportV1 } from '@/modules/review/domain';
 
@@ -31,7 +32,7 @@ export function SubmissionSummary({ submission, children }: SubmissionSummaryPro
       <div className="c-panel__body c-review-section__body">
         <div>
           <p className="c-review-summary__name">{submission.displayName}</p>
-          <code className="c-mono c-faint">{submission.packageId}</code>
+          <ReviewIdentifier className="c-faint" value={submission.packageId} />
         </div>
 
         <dl className="c-facts">
@@ -45,14 +46,14 @@ export function SubmissionSummary({ submission, children }: SubmissionSummaryPro
           </div>
           <div className="c-facts__row">
             <dt>提交编号</dt>
-            <dd><code className="c-mono">{submission.submissionId}</code></dd>
+            <dd><ReviewIdentifier value={submission.submissionId} /></dd>
           </div>
           <div className="c-facts__row">
             <dt>所有者</dt>
             <dd>
               {submission.owner.kind === 'official'
                 ? 'DaoYuan 官方'
-                : submission.owner.publisherId}
+                : <ReviewIdentifier value={submission.owner.publisherId} />}
             </dd>
           </div>
         </dl>
