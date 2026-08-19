@@ -150,10 +150,19 @@ describe('Vinext browser route manifest', () => {
 
   it('remains registered when navigation functions attach', () => {
     const manifest = createRouteManifest();
+    const route = manifest.segmentGraph.routes.get(browserRouteId)!;
     const browserManifest = {
       graphVersion: manifest.graphVersion,
       segmentGraph: {
-        routes: manifest.segmentGraph.routes,
+        routes: new Map([[browserRouteId, {
+          id: route.id,
+          patternParts: route.patternParts,
+          isDynamic: route.isDynamic,
+          rootBoundaryId: route.rootBoundaryId,
+          pageId: route.pageId,
+          layoutIds: route.layoutIds,
+          slotIds: route.slotIds,
+        }]]),
         slotBindings: manifest.segmentGraph.slotBindings,
         interceptions: manifest.segmentGraph.interceptions,
         interceptionsBySlotId: manifest.segmentGraph.interceptionsBySlotId,
