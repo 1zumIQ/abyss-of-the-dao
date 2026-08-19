@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -31,35 +31,48 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 李牧（铁血侯）\n职位: 神策军大统领 / 镇国大将军\n境界: 合体后期（武道体修）\n\n角色外观\n\n外貌描述:\n面容如刀削般冷峻，目光锐利如鹰隼，鼻梁横贯一道旧刀疤，煞气逼人。\n常年身披千斤黑玄铁战甲，腰悬双柄巨型战刀，浑身杀伐之气，宛如从尸山血海中归来的战神。\n\n性格与事迹\n\n性格:\n冷酷果断，铁血无情。忠于皇朝，信奉绝对秩序，以军令与胜利为唯一准则。\n\n事迹:\n· 曾率神策军镇压不服朝廷管辖的宗门势力，以雷霆手段维护皇权。\n· 多次率军征战边疆，斩灭妖族与叛乱势力，被称为“人族战场杀神”。\n· 作为姬昊天最锋利的刀，让天下宗门闻名色变。\n\n功法/能力\n\n主修功法: 《白虎杀神诀》\n武道杀伐秘典，以战养战，杀气越盛，肉身与战力越强。\n\n佩器：双生虎魄刀\n上古杀伐先天灵宝，以白虎煞气淬炼而成，刀出则引动无边杀意。\n\n神通\n\n· 军阵·不动如山【军魂神通】：连接数万神策军气机，凝聚军魂法相，可硬撼大乘之威一击。\n\n· 白虎杀域：释放滔天杀气形成领域，压制敌方心神与战意。\n\n· 杀神降世：燃烧自身杀意，短时间爆发恐怖战力。\n\n· 虎魄裂天：挥动双刀斩出白虎刀罡，撕裂护体灵力。\n\n· 铁血战魂：以战场煞气淬炼肉身，越战越强，伤势越重战意越盛。\n\n· 镇军八荒：召唤神策军军魂之力，镇压八方敌军。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.0402092fb0.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoHAAoAAkA4JaQAApyqLFeU14AA/vqTjKDjBFMTj3AsCrAfOgrFhOIwVU/euEVq5r4CXu6wAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.339d5455b0.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.40092e166f.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAQCdASoHAAoAAkA4JZwCdAEWURkmiWAA/vb9HKcNvsXjYNjAEgaFoVqb5iSMWl1a4epZAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.eee8cd1bbb.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.0402092fb0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoHAAoAAkA4JaQAApyqLFeU14AA/vqTjKDjBFMTj3AsCrAfOgrFhOIwVU/euEVq5r4CXu6wAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.339d5455b0.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.40092e166f.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAADwAQCdASoHAAoAAkA4JZwCdAEWURkmiWAA/vb9HKcNvsXjYNjAEgaFoVqb5iSMWl1a4epZAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.eee8cd1bbb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.image.ccf22f8aa9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwAAp3PxlryIAAA/vW2NyWoUTfVhcsa/nt4jfcs3qRL2Y+Oya2cYUTbijJpXHsaEsq9680AAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9D%8E%E7%89%A7.og.4b9491398b.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

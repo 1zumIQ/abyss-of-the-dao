@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -19,34 +19,48 @@
       "realm": "八阶大圆满妖帝",
       "realmTier": "大乘期",
       "rawText": "角色信息\n\n名称: 敖凌霜\n职位: 蛟龙一族女王\n境界: 八阶大圆满妖帝\n\n角色外观\n\n外貌描述:\n身高一米七七，身姿冷傲挺拔，银白宫装素净凛然，是寒冰中冷与傲的极致化身。\n容貌绝色倾城，气质冰寒高傲，如万载玄冰不可亲近。\n眉心一枚淡蓝色龙鳞印记清冷夺目，及膝银白长发随寒气飘舞。\n冰蓝色竖瞳冷冽慑人，散出的龙威足以冻结炼虚修士心神。\n全力催动血脉时，头顶生出华美珊瑚龙角，身后浮现上古冰夷蛟龙法相，威压北冥。\n\n性格与事迹\n\n性格:\n霸道冷酷，孤傲强势，极度自负。视万族为棋子，唯认可真正强大的存在。\n对蛟龙血脉极为执着，将化龙视为毕生目标。\n\n事迹:\n· 北冥黑渊绝对主宰，曾以一己之力冰封南梁古国沿海郡城。\n· 为夺水属性通天灵宝掀起万丈海啸，令诸族震惧。\n· 长期收集化龙秘材，寻找突破准真灵级、蜕变九天真龙之机。\n· 曾镇压北冥海域三大妖族联军，奠定蛟龙一族霸主地位。\n\n功法/能力\n\n血脉:\n上古冰夷蛟龙血脉，继承水神冰夷之力，天生掌控万水与极寒。\n\n主修功法:\n《冰夷御海诀》\n蛟龙王族秘传功法，可操纵玄冰癸水，冻结天地灵气，化万里海域为自身领域。\n\n佩器:\n玄冥龙渊珠\n上古冰夷遗留至宝伪仙器，蕴含无尽玄冥寒气，可镇压海脉、操控冰潮，亦可增强龙族血脉之力。\n\n神通\n\n· 万龙囚海【领域神通】\n召唤无尽玄冰癸水，化作绝对零度冰海，将领域内一切生灵冻结镇杀。\n\n· 冰夷封界\n凝聚上古寒域，将空间与灵力一同冻结，使敌人无法施展遁术与神通。\n\n· 龙吟葬潮\n发出冰夷龙吟，引动万海寒潮，震碎敌人神魂并冻结肉身。\n\n· 霜华逆鳞\n激活逆鳞之力，短暂提升防御与血脉威压，反弹部分攻击。\n\n· 寒渊化龙\n燃烧蛟龙精血，短时间显化冰夷真身，大幅提升力量与速度。\n\n· 玄冥锁魂\n以玄冥寒气侵蚀神魂，将敌人的意识逐渐冻结，封入冰魄之中。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwCdADzgwjoAAD+rQPt7nmyZglveVt0gnDdY1zctS/PQaw5yZBYT5J20/pt4u7DGrp2PSHKYAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.ad77324908.jpg",
-              "width": 512,
-              "height": 768
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwCdADzgwjoAAD+rQPt7nmyZglveVt0gnDdY1zctS/PQaw5yZBYT5J20/pt4u7DGrp2PSHKYAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.ad77324908.jpg",
+            "width": 512,
+            "height": 768
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.6140c578a0.webp",
-            "width": 1200,
-            "height": 1310,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoJAAoAAkA4JZwCdAELMi3F5twA/vfcLCtPpLb9Mm1bUNK5HYZWrVWS6+1cMymiDrCC4LmnfWLgqiQE2wAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.bc63af7e7b.jpg",
-              "width": 512,
-              "height": 559
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.6140c578a0.webp",
+          "width": 1200,
+          "height": 1310,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoJAAoAAkA4JZwCdAELMi3F5twA/vfcLCtPpLb9Mm1bUNK5HYZWrVWS6+1cMymiDrCC4LmnfWLgqiQE2wAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.bc63af7e7b.jpg",
+            "width": 512,
+            "height": 559
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.1aa156c361.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JZQCdADz24akrgAA/vNmGJgMX9Z/l+lg7WZ/IoUU95XXX/j2MmvDBgj5SzIJ/o3kco1SJu02fFADZ8kAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.og.69dcdc2724.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

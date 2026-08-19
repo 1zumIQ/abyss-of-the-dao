@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -20,23 +20,21 @@
       "realm": "真仙后期",
       "realmTier": "真仙境",
       "rawText": "**姓名**：苏清禾\n**身份**：玉灵宫大师姐\n**境界**：真仙后期\n**种族**：人族\n**外貌**：身高166cm，C罩杯温婉娴静；清浅杏色眼瞳柔和安定，墨黑顺滑长发松挽素雅道髻，鬓边垂两缕软发。着素色浅蓝道袍。\n**能力**：清心灵体，可稳定弟子道心，擅长疗伤与阵法护持；本命法器清宁玉簪，能布护心阵。\n**性格**：温柔靠谱、大师姐范，是顾长枫座下大弟子、宗门定心丸，对迷糊的林若悠格外照顾。\n**事迹**：遇事总能冷静兜底。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.image.f024270198.webp",
-            "width": 1536,
-            "height": 1024,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoKAAcAAkA4JZwAD4SNXmS2AAD+6K4jiVtbKiAGufNlmGkGPJAL9u9Hx1jeagbXdN+syllVF+i4o3T/nU2Rzkj0xQL+BoAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.og.5b6cf92670.jpg",
-              "width": 512,
-              "height": 341
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.image.f024270198.webp",
+          "width": 1536,
+          "height": 1024,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoKAAcAAkA4JZwAD4SNXmS2AAD+6K4jiVtbKiAGufNlmGkGPJAL9u9Hx1jeagbXdN+syllVF+i4o3T/nU2Rzkj0xQL+BoAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E7%A6%BE.og.5b6cf92670.jpg",
+            "width": 512,
+            "height": 341
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

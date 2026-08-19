@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -19,35 +19,48 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 叶冰\n职位: 蜀山剑门传功长老\n境界: 合体后期\n\n角色外观\n\n外貌描述:\n身高一米七七，身姿端庄挺拔，气质沉稳威严。容颜温婉却带凌厉，眼角浅藏岁月痕迹，更添成熟风韵。眉宇常含严肃之意，唯有面对天赋弟子时，才会流露温和赞许。周身气息内敛如渊，出剑时锋芒毕露。\n\n性格与事迹\n\n性格:\n严谨克制，外冷内热，执教严苛，护短重情。\n\n事迹:\n· 曾是修仙界闻名的痴情剑仙，因情劫一夜白头，斩断情丝后创出《无情心剑》。\n· 掌管传功殿数百年，培养无数蜀山精英，被誉为蜀山第一严师。\n· 曾以自身修为逆斩弟子心魔，将其从入魔边缘救回。\n\n功法/能力\n\n主修功法: 《无情心剑》\n以情入剑，以念斩心，专攻神魂与道心，可破幻境、斩执念。\n\n佩剑：问心\n先天灵宝，由上古剑胚与九天寒玉炼成，可映照人心破绽，动摇敌方道心。\n\n神通\n\n· 问心剑域【领域神通】：展开剑域，映照敌心，使其道心动摇，战力受损。\n\n· 无情断念斩：一剑斩灭执念，直击神魂，破除心魔幻术。\n\n· 冰心锁魂：以寒冰剑意封锁神魂，限制灵识运转。\n\n· 万念归寂：压制七情六欲，使敌人心境陷入绝对寂静。\n\n· 剑渡无痕：化身剑光瞬息千里，剑至无声。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.8e41f24ea1.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.fcb4d55b7e.webp",
-            "width": 1024,
-            "height": 1535,
-            "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAqzIRj4kIAD+9fDTpv/yG7Po5ciuNK1pgQYO1XrqnrQSfZjg/PlEAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.99c6da6846.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ]
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.8e41f24ea1.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.fcb4d55b7e.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAqzIRj4kIAD+9fDTpv/yG7Po5ciuNK1pgQYO1XrqnrQSfZjg/PlEAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.99c6da6846.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.5092a70475.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAADwAQCdASoHAAoAAkA4JZACdAD0kHGkiEAA/u+uQX7RJHXQzuyIQgNN6N1a8kcf4d2mx6iCefXzyob1R2XZuqWy9fdF5wHVwE1el9cf2uKw0QMdxBjK1Lmz1Ub79L2SkR1gAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.og.7ec148d5ac.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

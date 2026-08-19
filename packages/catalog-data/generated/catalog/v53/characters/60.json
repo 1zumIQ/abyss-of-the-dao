@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -19,23 +19,35 @@
       "realm": "合体后期",
       "realmTier": "合体期",
       "rawText": "角色信息\n\n名称: 云舒窈\n职位: 昆仑道门外交长老\n境界: 合体后期\n\n角色外观\n\n外貌描述:\n身高一米七二，身姿挺拔利落，一袭劲装道袍干练飒爽，尽显昆仑智者风范。\n容颜成熟端庄，气质精明果决，面带温和笑意，却让人难以看透真实想法。\n举手投足间皆有掌控全局的从容，周身弥漫着深不可测的谋略气息。\n\n性格与事迹\n\n性格:\n聪慧冷静，圆滑老练，善于洞察人心。表面温和随和，实则心思缜密，习惯将一切纳入算计之中。\n\n事迹:\n· 昆仑道门最年轻的外交长老，被誉为修仙界“铁算盘”。\n· 曾凭一场谈判，让敌对宗门主动割让中品灵石矿脉，化干戈为利益交换。\n· 一手促成昆仑与蜀山等正道大派联盟，被称为“昆仑之舌”。\n\n功法/能力\n\n主修功法: 《玲珑心经》\n昆仑秘传心法，可洞察人心变化，推演对方意图，在谈判、谋略与斗法中占尽先机。\n\n佩器：玲珑天盘\n先天灵宝，以万年玄玉与天地灵纹炼制而成，可推演气机、解析因果，是云舒窈掌控局势的核心器物。\n\n神通\n\n· 玲珑棋局【领域神通】：以天地为棋盘，灵气为棋子，将敌我双方气机化作棋局，可提前推演战局变化，限制对手行动。\n\n· 一言定契：以《玲珑心经》凝聚言灵之力，与目标达成约定后，可形成天地契约，违背者将遭受因果反噬。\n\n· 洞玄观心：看穿敌人情绪、欲望与破绽，甚至能判断其下一步行动。\n\n· 借势移局：引导天地气运与周围环境，将敌人的优势转化为自身布局的一部分。\n\n· 乾坤换筹：临时交换双方某种条件，例如位置、灵力消耗、攻击方向，以巧妙手段逆转局势。\n\n· 万象归算：短暂进入绝对推演状态，计算万千变化，寻找最优解，被誉为“算尽一切的一步棋”。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0Zj8/yAAA/uKc7I/+g8J35C/tdgDnjSkZiCbNUTkQ9IJ+4RuU6GB1ULbu8e18iA8ILsZyD4ytdj2uAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.0489d4d36f.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.ed4cc4b4c7.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZQCdAD0Zj8/yAAA/uKc7I/+g8J35C/tdgDnjSkZiCbNUTkQ9IJ+4RuU6GB1ULbu8e18iA8ILsZyD4ytdj2uAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.0489d4d36f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.image.cbbeb1864f.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwAQCdASoHAAoAAkA4JQBOgCLKD28V+AAA/tJtRInO/Le7f6xPyD8cboguzx/+exQ8vSdPJ6lXYZoYiTLv8yooCBXVfryOcTf/BquGF+jOMuz2fHd+AAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E8%88%92%E7%AA%88.og.9a109f4e1b.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

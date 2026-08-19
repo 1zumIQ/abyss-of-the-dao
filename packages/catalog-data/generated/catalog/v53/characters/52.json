@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,35 +20,48 @@
       "realm": "金丹初期",
       "realmTier": "金丹期",
       "rawText": "姓名：龙傲飞\n身份：散修 / 天命之子\n境界：金丹初期\n\n外貌：五官棱角分明，双眸坚毅如火，蕴藏不屈战意。身着朴素布衣，身姿挺拔如剑，气质兼具草根修士的倔强与天命之子的霸道锋芒。\n\n性格：坚韧不屈，恩怨分明，重情重义。从不向命运低头，遇强则强，越是绝境战意越盛。常言：“三十年河东，三十年河西，莫欺少年穷！”\n\n出身事迹：出身偏远山村，资质平凡，因退婚之辱立下此誓，觉醒逆天之心。历经生死，获上古传承与真龙血脉，曾凭替死傀儡绝境逃生，反得逆天机缘，被世人称为天命之子。\n\n功法血脉：主修《太古龙皇诀》，霸道炼体凝龙力；身怀真龙血脉，随修为渐醒，肉身与潜力远超同阶。\n\n保命底牌：九转替命傀儡（共十具），可挡必死之击，并将本体随机传送万里之外。\n\n气运特性：天命之子，气运惊人，逢凶化吉，绝境中常得机缘，危难时有贵人相助。\n\n神通：\n\n· 真龙战体：激活血脉，全面增幅肉身战力。\n· 龙威镇世：释放龙威，震慑低阶修士。\n· 苍龙裂天拳：龙力凝拳，撕裂防御。\n· 逆鳞爆发：短暂越阶爆发，代价巨大。\n· 九转替命：替死传送，保命根本。\n· 天命感应：冥冥中感知凶吉与机缘所在。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.173ae8624b.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d1ef5049a8.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JZwAAp2qr02AAP7xueDRlv0VG8V82NreQseh3CMAXEPrGX77pg13zXQphlaco9sLEYBxrAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.6843b89626.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d468873ebc.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADwAQCdASoHAAoAAkA4JZQCdADzgC+D0AAA/sku9F0GjuSoFXU8mHtkvamKnEhhohdjOkKh73gXZUcL6lNu5Azk+bSIQQmWUAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.173ae8624b.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.d1ef5049a8.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACwAQCdASoHAAoAAkA4JZwAAp2qr02AAP7xueDRlv0VG8V82NreQseh3CMAXEPrGX77pg13zXQphlaco9sLEYBxrAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.6843b89626.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.image.86b08d9b01.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JZQCdAYoBkr0yB3AAM4/TafR+0LNrlVynk4H/HhpLso+CwcnBudmMLvZ/oTPXDtpv+TpsYi1/iECI9JOWAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E5%82%B2%E9%A3%9E.og.f5cc11c8f0.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

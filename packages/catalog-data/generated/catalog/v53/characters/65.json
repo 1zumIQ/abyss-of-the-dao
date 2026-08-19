@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -24,35 +24,48 @@
       "realm": "大乘后期",
       "realmTier": "大乘期",
       "rawText": "角色信息\n\n名称: 慧空\n职位: 大雷音寺之主\n境界: 大乘后期\n\n角色外观\n\n外貌描述:\n一位宝相庄严的老僧，身披金色袈裟，眉心烙印佛门金印。\n面容慈悲平和，双目开合间却有金光流转，蕴含无上威严。周身佛光浩荡，如同一尊行走世间的古佛，让人心生敬畏。\n\n性格与事迹\n\n性格:\n慈悲庄严，沉稳坚定，心怀众生。面对邪魔时杀伐果断，面对世人则慈悲渡化。\n\n事迹:\n· 坐镇大雷音寺数百年，以自身佛法镇压寺下上古大魔，守护西漠佛国安宁。\n· 曾独自镇压魔窟暴乱，以一人佛光压制万千魔物。\n· 被天下佛修尊为当代佛门领袖，其一句“魔高一尺，佛高一丈”流传万年。\n\n功法/能力\n\n主修功法: 《大日如来经》\n佛门至高功法，修炼无上佛力，可凝聚佛陀法相，镇压邪祟，破灭魔障。\n\n佩器：紫金钵盂\n伪仙器，佛门传承至宝，内蕴无边佛力，可镇压妖魔，封禁邪灵。\n\n神通\n\n· 丈六金身【佛门神通】：化身万丈金身佛陀，肉身无垢，万法难侵，拥有降魔之力。\n\n· 大日佛光【领域神通】：展开浩瀚佛光领域，净化邪气，压制魔道力量。\n\n· 因果渡化：以佛法引动因果之力，化解敌人杀念，甚至渡化心魔。\n\n· 金刚伏魔印：凝聚佛门法印镇压敌人，专破妖邪魔功。\n\n· 梵音镇魂：以佛门真言震荡神魂，使邪念消散，心魔退避。\n\n· 佛国净世：展开微型佛国领域，以无上佛力净化天地邪气，镇压万邪。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdADc9yxHojAA/vm2g50GVNiSUKF/WS1hASyGF4DIBq+0pH79Ae7fh4m/aPJsjFGXkHJ+sCTmKtJJuRAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.1dd3ab874b.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.228393c637.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JQBOgB6J3rgCAAD+iRIq/V703dDtU0H36f4lqeBfjUfF23NHSVQGVtlMxZ9+3y8vxref6WSnmdmyKkVJinPdNPhUwAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.04abf84640.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdADc9yxHojAA/vm2g50GVNiSUKF/WS1hASyGF4DIBq+0pH79Ae7fh4m/aPJsjFGXkHJ+sCTmKtJJuRAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.1dd3ab874b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.228393c637.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADQAQCdASoHAAoAAkA4JQBOgB6J3rgCAAD+iRIq/V703dDtU0H36f4lqeBfjUfF23NHSVQGVtlMxZ9+3y8vxref6WSnmdmyKkVJinPdNPhUwAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.04abf84640.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.c1ef364b1b.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACwAQCdASoHAAoAAkA4JZQCdADzVMtAAP72/7fl8Pf8w3rH6+vpPKNppS6xxvh7XbD3+GqXmnIyRvqn2TOBMk8bJpq1QokeF21MBPDNcAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.og.10e4e25d0e.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

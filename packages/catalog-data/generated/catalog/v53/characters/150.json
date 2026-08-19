@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -17,35 +17,48 @@
       "realm": "筑基后期",
       "realmTier": "筑基期",
       "rawText": "白小纯人物设定:\n \n- 境界：筑基后期\n- 身份：散修\n- 体质：不死皮、不死金刚身，肉身极强，自愈恐怖，防御同阶无敌\n- 功法：不死长生功、紫气驭鼎功、寒门养念诀\n- 核心能力：\n- 天道筑基，灵力纯度、寿元、战力远超普通筑基期\n- 炼丹天赋逆天，可炼高阶丹药，成功率极高\n- 精通炼灵，可大幅强化法器、宝物\n- 神识强、遁术快、保命能力拉满\n- 性格：极度惜命、怂萌爱装、护短、讲义气、惹事狂魔\n- 外观：面容白净俊秀，眉眼软嫩自带几分稚气，唇色偏淡，脸型圆润不显凌厉，看着人畜无害。身形偏清瘦却暗藏恐怖肉身底蕴，平日里总爱摆出一本正经、故作高深的模样，装腔作势时眼神故作沉稳严肃，可慌乱胆怯时眼睛瞬间瞪大，眉眼耷拉，怂态尽显。常穿宽松素雅的青灰色寒门布袍，衣料普通却干净整洁，腰间系着简易布带，挂着药葫与储物袋，偶尔会将龟纹锅斜挎在身，整体模样看着就是个平平无奇的寻常少年，毫无凶煞之气，反差感极强。\n- 法器：龟纹锅、神鹤盾、金乌剑、药葫、储物袋\n- 特点：同阶战力碾压，越阶杀敌轻松，擅长苟命、偷袭、炼丹制胜\n- 事迹: 和侯小妹一起意外穿越到了玄天界",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.392d49b9f8.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZwCdAD0uL4TmAAA/vpNks2Fpwk22A9073P2hbRw3lDfFlCxAtupQtshhh9iruqrENXI3UajoPDDWB+60frYAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.966544a7fb.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.4dbcf246f4.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwCdADzVKYAAP7xs3a8KEZu1F7QSQx81wMhUPUEGtFJ8Ga6r3hRXS76PmRE5gdMxL8OisXkAsRAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.0ed6d1b361.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.392d49b9f8.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JZwCdAD0uL4TmAAA/vpNks2Fpwk22A9073P2hbRw3lDfFlCxAtupQtshhh9iruqrENXI3UajoPDDWB+60frYAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.966544a7fb.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.4dbcf246f4.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoHAAoAAkA4JZwCdADzVKYAAP7xs3a8KEZu1F7QSQx81wMhUPUEGtFJ8Ga6r3hRXS76PmRE5gdMxL8OisXkAsRAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.0ed6d1b361.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.image.e0f7c9ffc0.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JYwC7AYtBkrkmY7AAP734XJllxN233OArVLPAMoN+5uO66pOzpLufa5Sam+FBPEWqYs+ZJjKTOo/GCLTn2BoZAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%B0%8F%E7%BA%AF.og.f5e26df868.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

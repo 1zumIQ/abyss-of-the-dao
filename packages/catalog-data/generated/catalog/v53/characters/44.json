@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -20,57 +20,74 @@
       "realm": "化神后期",
       "realmTier": "化神期",
       "rawText": "苏清雪\n \n角色信息\n名称: 苏清雪\n职位: 蜀山剑门圣女，掌门白薇亲传弟子\n境界: 化神后期\n \n角色外观\n外貌描述: 身高一米七九，身形高挑挺拔。常着素青道袍，斜负古朴长剑，不饰金玉、不施脂粉。容貌清丽绝俗，眼眸澄澈坚定，兼具清泉明净与寒锋锐利。气质洗尽铅华，孤高纯粹，剑心磐石不移，恍若空山新雨、长剑初鸣。\n \n角色性格与事迹\n**性格：**极致剑痴，心无旁骛，性情寡淡果决，恪守无情剑道，言语简练。\n事迹：\n \n- 白薇唯一亲传弟子，乃是蜀山寄予厚望的小剑主。\n- 一心苦修剑道，除此以外诸事皆无法勾起兴趣。\n- 十年前青云论剑，尚处元婴初期，连败三名元婴后期各派天才，一战扬名。\n- 口头禅：“你的剑，太慢了。”\n \n功法/能力\n特殊体质：通明剑心，万中无一剑道圣体，参悟剑术极易直达本源，交战之中不易滋生心魔。\n主修功法: 《太乙分光剑诀》\n蜀山嫡传核心剑术，剑光迅疾，千重分化，虚实交错令人防不胜防。\n剑意：初悟无情剑意，剑招蕴含斩断牵绊杂念的决绝之力。\n通天灵宝：寒疏剑\n自蜀山远古剑冢孕育而生，剑身素朴无雕，常年流转霜色清辉。与无情剑道天生契合，大幅强化剑光分化之力；可稳固通明剑心，抵挡神魂幻术心魔，剑锋斩击能够割裂情绪执念，完美适配《太乙分光剑诀》。\n \n神通\n \n- 分光剑墟【领域神通】：展开剑心神域，虚实剑影漫天交织，扰乱敌人感知，使其无法预判剑招轨迹。\n- 万影同裁：剑光无限分裂，真假剑影同步出击，同一瞬爆发层层叠叠斩击。\n- 忘缘断神：借无情剑意迸发剑击，可直侵神魂，斩断对手执念与心神联结。\n- 空迹剑痕：剑光撕裂空间留下永久剑痕，触碰者身法、灵力流转持续受阻。\n- 剑隐千重：自身融于漫天分光剑影之内，随心置换方位，虚实难辨，踪迹无从锁定。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwAApyqAJiQgAD+7mZaMhtOmBu3bcRfuPaLDVtlJgU1OEjcefYK4U1H1r4v81fHjpqajMeBjrdHHCXeLgAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.aaa36d6537.jpg",
-              "width": 512,
-              "height": 769
-            }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwAApyqAJiQgAD+7mZaMhtOmBu3bcRfuPaLDVtlJgU1OEjcefYK4U1H1r4v81fHjpqajMeBjrdHHCXeLgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.aaa36d6537.jpg",
+            "width": 512,
+            "height": 769
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.702cd90de1.webp",
-            "width": 1195,
-            "height": 1316,
-            "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoJAAoAAkA4JZwAAlpoyj8AAP70FMbon3euQO7aQr+6fKRLuncs7WoSBTotnZ/3wH7gEKTDT2QokvzvKgV1bfmvKE9OAn+1+rCwnaoVCgAAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.842e9ce077.jpg",
-              "width": 512,
-              "height": 564
-            }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.702cd90de1.webp",
+          "width": 1195,
+          "height": 1316,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAACwAQCdASoJAAoAAkA4JZwAAlpoyj8AAP70FMbon3euQO7aQr+6fKRLuncs7WoSBTotnZ/3wH7gEKTDT2QokvzvKgV1bfmvKE9OAn+1+rCwnaoVCgAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.842e9ce077.jpg",
+            "width": 512,
+            "height": 564
           },
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.4780e03435.webp",
-            "width": 1023,
-            "height": 1537,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwCdADzYrBIAADgNBgUnCOu3aQ89yjP7HirUPZilZvwUySXrXdxKzyXgn/Dq78fDdZXHpip7NpWWBgUgAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ea291731b1.jpg",
-              "width": 512,
-              "height": 769
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.ac16302513.webp",
-            "width": 1086,
-            "height": 1448,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwCdAD0eXwe+hgA/vViaUxqveV5bh34f9iVf1sj3fJjRqeWTp9pasj00kMXLqy0f1sAAAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ae2ed1fee0.jpg",
-              "width": 512,
-              "height": 683
-            }
-          }
-        ]
-      }
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.4780e03435.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwCdADzYrBIAADgNBgUnCOu3aQ89yjP7HirUPZilZvwUySXrXdxKzyXgn/Dq78fDdZXHpip7NpWWBgUgAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ea291731b1.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.ac16302513.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JZwCdAD0eXwe+hgA/vViaUxqveV5bh34f9iVf1sj3fJjRqeWTp9pasj00kMXLqy0f1sAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.ae2ed1fee0.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.2a5c812040.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYwCdAYZeVr8r4QA8CES3EC6uUdPeLaAROmB3XSfsCDVgLVD4zkIEA7ueqw+9Trfvt+tXvzk1tjCQTfvlqAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.og.226cfeb660.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

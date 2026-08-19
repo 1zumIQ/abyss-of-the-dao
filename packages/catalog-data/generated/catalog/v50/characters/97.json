@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v50",
     "character": {
@@ -21,23 +21,21 @@
       "realm": "七阶大圆满妖圣",
       "realmTier": "合体期",
       "rawText": "## 角色信息\n**名称:** 蛛心儿 (Zhū Xīn'er)\n**职位:** 万蛛谷谷主\n**境界:** 七阶大圆满 妖圣\n\n## 角色外观\n**外貌描述:**\n身高一米六八，身姿柔弱无骨，楚楚动人我见犹怜，是魅惑中险与艳的极致化身。\n有着倾国倾城的绝色容颜，一双水汪汪的眼眸含情凝睇，只一眼便教人心生怜爱。\n常着贴身黑紫纱裙，玲珑曲线勾勒得惊心动魄，步履轻摇若隐若现，勾人遐想。\n笑容清甜无害，眉眼温顺纯良，可在那柔媚皮囊之下，却藏着淬满剧毒的锋利獠牙。\n\n## 功法/能力\n**血脉:** 上古魔蛛天欲蛛母 - 一种以吞噬雄性生灵精气神来补完自身的邪异血脉。\n**神通:** [情丝天罗] - 她吐出的蛛丝并非凡物，而是由情欲与神魂之力交织而成的“情丝”。一旦被缠上，修士不仅肉身被缚，神魂更会陷入其编织的温柔幻境中，心甘情愿地被她吸干一切。\n\n## 事迹\n- 万蛛谷是所有男性修士的噩梦之地。谷中全是和蛛心儿一样的女妖，她们会伪装成落难女修，引诱过路的修士，并将其作为繁衍后代和提升修为的“养料”。\n- 蛛心儿是其中最出色的一位，据说已有数位合体期级别的修士折损在她手中。她目前正处于突破妖帝的边缘，急需一位更高阶的“炉鼎”，为此，她已将目光投向了那些成名已久的妖圣，甚至是一些人族的合体老怪。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBOgB6PXmz8AAD++yDLCHwGgnjG5Cn/JDPT4reyv2kYwoaC7Yq9kwiPpMCiwAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.og.63988176c4.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": []
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBOgB6PXmz8AAD++yDLCHwGgnjG5Cn/JDPT4reyv2kYwoaC7Yq9kwiPpMCiwAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.og.63988176c4.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        }
+      ]
     }
   }
 }

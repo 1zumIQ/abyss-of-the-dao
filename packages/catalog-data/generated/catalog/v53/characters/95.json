@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -22,35 +22,48 @@
       "realm": "六阶后期妖尊",
       "realmTier": "炼虚期",
       "rawText": "角色信息\n\n名称: 袁琪\n职位: 神猿族少主 / 战狂\n性别：女性\n境界: 六阶后期 妖尊\n\n角色外观\n\n外貌描述:\n身高一米八二，身姿高挑健美，肌肉线条流畅而充满爆发力，宛如战火孕育出的狂战神。\n一头赤红长发束成狂野马尾，眸光炽烈如焰，燃烧着永不熄灭的战意。\n常着赤色战甲与劲装，身躯遍布战痕，每一道都是击败强敌后的荣耀印记。\n容貌明艳张扬，眉宇间尽是桀骜不驯，笑容肆意洒脱，天生便有睥睨群雄的霸气。\n\n性格与事迹\n\n性格:\n狂傲好战，直来直往，崇尚绝对力量。\n不屑阴谋诡计，认为真正的强者只需凭拳锋证明自身。\n对战斗有近乎疯狂的执着，越是强大的敌人越能激发她的斗志。\n\n事迹:\n· 神猿族千年难遇的战斗天才，被誉为年轻一代最强战猿。\n· 曾孤身踏入人族修仙界，连续挑战多宗天骄，无一败绩。\n· 曾以六阶妖尊之身硬撼合体修士，凭肉身将其战败。\n· 因蔑视九尾天狐幻术，多次主动闯入狐族领地，只为证明力量才是唯一真理。\n\n功法/能力\n\n血脉:\n通臂神猿血脉，上古四大神猴之一，天生掌控斗战之力，战斗越久实力越强。\n\n主修功法:\n《通臂战天诀》\n神猿族斗战秘典，以肉身为兵器，可不断强化气血与力量，越战越勇。\n\n先天灵宝:撼岳神棍\n由上古神铁炼制而成的妖族战兵，可随心变化大小，挥动间拥有崩山裂地之威，是神猿族少主的象征。\n\n神通\n\n· 法天象地【血脉神通】\n显化通天巨猿真身，肉身力量暴涨，一拳可碎山河。\n\n· 战意燃魂\n燃烧自身战意提升战力，敌人越强，爆发出的力量越恐怖。\n\n· 通臂裂空\n爆发双臂神力，隔空轰碎虚空，对远距离敌人造成毁灭打击。\n\n· 斗战狂潮\n进入狂战状态，每承受一次攻击便增强自身力量与速度。\n\n· 金刚猿体\n激活神猿血脉，肉身化作不灭战躯，大幅提升防御与恢复能力。\n\n· 破天三棍\n施展神猿族绝学，连续挥出三道毁灭棍影，专破护体灵光与防御法宝。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp",
-            "width": 1254,
-            "height": 1254,
-            "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCP7tlEpomYAAP78A3NOkjA74FYe/swvNTYp5HvwkH2jEG25a7CmWlxGbSSvUF08AAA=",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.e5417df393.jpg",
-              "width": 512,
-              "height": 512
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.e07624aab2.webp",
-            "width": 1024,
-            "height": 1536,
-            "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYgCdAD0Tvmw3QAA/vslCCrR7wCy9reH4+mbLjQT1n2VFPun3L3Km6MEjq8wPWJejeqhlgEAAA==",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.2804539f9e.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ]
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCP7tlEpomYAAP78A3NOkjA74FYe/swvNTYp5HvwkH2jEG25a7CmWlxGbSSvUF08AAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.e5417df393.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.e07624aab2.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYgCdAD0Tvmw3QAA/vslCCrR7wCy9reH4+mbLjQT1n2VFPun3L3Km6MEjq8wPWJejeqhlgEAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.2804539f9e.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.cb312accc9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADwAQCdASoHAAoAAkA4JQBOgCKUWVa5gAAA/vNS/SDWzOgsM6PK1qDsdf3VelINq4LOAwTse8LS0NTZWslBeed3bTXDw7U2dP6MgF5bThs2eXPI59fnoUFc4AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.og.cbfd4913c2.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }

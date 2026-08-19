@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -21,35 +21,48 @@
       "realm": "化神大圆满",
       "realmTier": "化神期",
       "rawText": "角色信息\n\n名称: 般若\n职位: 大雷音寺佛女\n境界: 化神大圆满\n\n角色外观\n\n外貌描述:\n身高一米七三，身姿清雅端方，一袭素衣不染尘埃。\n容颜圣洁清丽，一头青丝如瀑，气质空灵出尘。双眸澄澈如琉璃，目光温和纯净，仿佛能洗涤人心杂念，令人不敢生亵渎之念。\n\n性格与事迹\n\n性格:\n慈悲温和，心性纯净，智慧超然。看似柔弱，却拥有坚定无比的佛心。\n\n事迹:\n· 本为凡间孤女，于破庙菩提树下顿悟，被慧空亲自接引入大雷音寺。\n· 天生佛心，修行速度惊世，被誉为观音转世。\n· 曾与魔道巨擘论法七日七夜，以佛理破其魔心，令其自行兵解。\n\n功法/能力\n\n特殊体质: 天生佛心\n万中无一的佛门圣体，亲近佛法，不染心魔，可快速领悟高深佛理。\n\n主修功法: 《般若心经》\n佛门至高心法，修心明性，以智慧之力破除虚妄。\n\n佩器：净世莲灯\n通天灵宝，由万年佛莲与舍利子炼制而成，可净化邪念，护持神魂，亦能施展佛门净世之力。\n\n神通\n\n· 言出法随【本命神通】：一言蕴含佛理，可镇压邪念，强化自身与友方状态。\n\n· 菩提净心【领域神通】：展开菩提佛域，净化心魔，使敌人难以维持杀意与执念。\n\n· 佛音渡世：以佛音影响神魂，使迷失者恢复清明。\n\n· 莲华渡厄：凝聚佛莲护体，抵挡灾劫与致命伤害。\n\n· 慧眼观心：看透他人情绪与执念，洞察内心破绽。\n\n· 万法皆空：进入空灵之境，短暂免疫幻术、魅惑与精神攻击。\n\n功法补充：\n《欢喜禅》——佛门双修秘法，并非单纯采补之术，而是讲究阴阳相济、以情悟道。般若虽持有此法，却因佛心纯净，一直未曾寻得真正契合之人。",
-      "portraits": {
-        "default": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp",
-            "width": 1024,
-            "height": 1535,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JQBOgCPQS24WnsAA9rY8KT/sKUIJdWJORCSGiNGJGGltnAeFnJIXNmrtUcvZUdERFMKyc1SXS5rkq9aKSAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.d3c1e41231.jpg",
-              "width": 512,
-              "height": 768
-            }
-          }
-        ],
-        "female": [],
-        "special": [
-          {
-            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.385edd2ce2.webp",
-            "width": 1054,
-            "height": 1492,
-            "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JYgCdAD0mZdF2LcAAM4KgLQNpOuLkXL1gXbNtrVnVc2itHM3d+mwaExkkgjZsVVXEJAg/pq3px7El/muCAAA",
-            "og": {
-              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.c133ecfdfa.jpg",
-              "width": 512,
-              "height": 725
-            }
-          }
-        ]
-      }
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp",
+          "width": 1024,
+          "height": 1535,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JQBOgCPQS24WnsAA9rY8KT/sKUIJdWJORCSGiNGJGGltnAeFnJIXNmrtUcvZUdERFMKyc1SXS5rkq9aKSAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.d3c1e41231.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.385edd2ce2.webp",
+          "width": 1054,
+          "height": 1492,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JYgCdAD0mZdF2LcAAM4KgLQNpOuLkXL1gXbNtrVnVc2itHM3d+mwaExkkgjZsVVXEJAg/pq3px7El/muCAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.c133ecfdfa.jpg",
+            "width": 512,
+            "height": 725
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.1cd2144f10.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmQAAABXRUJQVlA4IFgAAADwAQCdASoHAAoAAkA4JYwCdAD0Y//EhgAA/u0m0A+7twxvVYuyrEzRoWGjm62lrGvSaH8jO0KsrE62p4/GUyKqLFPYYK0sir9LrfBI+IVHD2A+vmzt6/AA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.og.8520a1109f.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
     }
   }
 }
