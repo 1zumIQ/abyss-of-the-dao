@@ -1,9 +1,9 @@
 ---
 feature: review-submissions-dashboard
 status: delivered
-updated: 2026-08-19
+updated: 2026-08-20
 branch: feat/review-submissions-dashboard
-commits: 638a25b76..e516b8fb0
+commits: 638a25b76..556f07378
 ---
 
 # Review Submissions Dashboard
@@ -19,6 +19,7 @@ commits: 638a25b76..e516b8fb0
 - `'use client'` 从公共入口桶被移除会触发 module-boundaries 的 runtime-boundary 校验失败——该桶登记为 client entry,指令不可省。
 - App Router 下同页 search 导航默认滚顶;凡是"只换 query 不换页"的链接都应集中走一个 `scroll={false}` 包装组件,而不是散点加 prop。
 - `pnpm build:cloudflare` 会扰动 `packages/catalog-data/generated/**` 的 `generatedAt` 时间戳,验证后需 `git checkout` 还原,勿当作交付物提交。
+- 服务端页面从 client 桶(`'use client'`)导入纯函数会触发 Next "client reference called on server" 运行时错误;本分支交付后补了根治:所有纯路由助手合并进新登记的 browser-safe 模块 `@/modules/review/ui/routes`(`reviewSubmissionPagePath` 与其反函数 `parseReviewSubmissionSectionSearch` 同处一处,共享同一份 search 构造逻辑),边界配置以 browser-safe runtimeKind 结构性防回归。桶文件层面的 `'use client'` 删除不是修法——桶登记为 client entry 时指令不可省。
 
 ## [S1] Problem
 
@@ -54,7 +55,7 @@ commits: 638a25b76..e516b8fb0
 不复用 authoring 表单组件(见 S1 约束),而是在 review 内建只读检视器,复用 `content/domain` 的条目 schema 与现有展示原语(`c-facts`、`c-review-list`、Badge、chips、`c-review-source`):
 
 - **server**(`apps/workshop/src/modules/review/server/transport.ts` entries 投影器 + `domain/transport.ts` 的 `reviewEntrySummaryTransportSchemaV1`):条目摘要增加 `label: string`(worldbook/character 取 `content.displayName`,regex 取 `content.scriptName`),生产者与消费者同提交更新,不加历史读取路径。
-- **client data**:`ui/data/client.ts` 新增 `getReviewSubmissionEntry(submissionId, entryId)`,走 `requestWorkshopData` + `reviewSubmissionEntryRawTransportResponseSchemaV1`;`ui/data/routes.ts` 加 `reviewSubmissionEntryApiPath`;`@/modules/client-data` 的 `workshopDataKeys` 加 `reviewSubmissionEntry(submissionId, entryId)`;`ui/data/hooks.ts` 加 `useReviewSubmissionEntry`。
+- **client data**:`ui/data/client.ts` 新增 `getReviewSubmissionEntry(submissionId, entryId)`,走 `requestWorkshopData` + `reviewSubmissionEntryRawTransportResponseSchemaV1`;路由助手统一收在 browser-safe 的 `@/modules/review/ui/routes`(含 `reviewSubmissionEntryApiPath`);`@/modules/client-data` 的 `workshopDataKeys` 加 `reviewSubmissionEntry(submissionId, entryId)`;`ui/data/hooks.ts` 加 `useReviewSubmissionEntry`。
 - **展示组件** `ui/display/ReviewEntryView.tsx`(纯展示,无 fetch):
   - worldbook/character(`worldbookEntitySchemaV1` 解析后):displayName + 状态徽章(启用/常驻/选择性/正则)、主关键词与次要关键词 chips、备注、正文(转义 `<pre>`)、插入位置与顺序等关键 facts、images 缩略图(复用 review 资源预览路由 `/workshop/api/review/submissions/{id}/assets/{assetId}/preview`)。
   - regex(`regexEntrySchemaV1` 解析后):scriptName + 状态徽章(停用/编辑时运行/仅 Markdown/仅提示词)、findRegex 与 replaceString(mono `<pre>`)、placement 中文标签、深度范围 facts。
